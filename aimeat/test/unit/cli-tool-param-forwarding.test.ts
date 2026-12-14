@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-14 — aimeat_account_move is probed on "confirm", the action that carries request_id and move_key.
  *   2026-12-14 — aimeat_federation_network's `hub` rides on "connect" and "leave", measured in
  *     federation-network-dispatch.test.ts.
  *   2026-12-13 — aimeat_federation_network is probed on "invite"; name, roles, hub_url, code, member_url and group
@@ -159,6 +160,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_privacy_proof: { always: { action: 'preview' } },
     // The action picks the route; `offer` is the one that sends the recipient, the choices and the note.
     aimeat_app_transfer: { always: { action: 'offer' } },
+    // request_id and move_key ride only on 'confirm' (the home move); the other actions send an empty body.
+    aimeat_account_move: { always: { action: 'confirm' } },
     // by_part is what sends `side`: without it the usage route takes no side.
     aimeat_app_space_usage: { always: { by_part: true } },
     // ai_tools rides with organism_id: the onboarding of one team records the tools (POST

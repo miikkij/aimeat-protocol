@@ -159,6 +159,19 @@ try {
   await test('a refusal: her agent cannot confirm the move, on REST or on MCP, and it still waits after', async () => {
     const rest = await H.json('/v1/identity/move/confirm', { method: 'POST', headers: auth(agent.token), body: '{}' });
     assert(rest.status === 403, `REST refuses the agent: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
+    // Every other act of a move and the move key are the person's in person too.
+    for (const path of ['/v1/identity/move/cancel', '/v1/identity/move-key', '/v1/identity/move', '/v1/identity/move/arrived']) {
+      const r = await H.json(path, { method: 'POST', headers: auth(agent.token), body: '{}' });
+      assert(r.status === 403, `REST refuses the agent on ${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    }
+    // Reading the move takes memory:read: an agent without it is refused.
+    const narrow = await makeAgent(H.baseUrl, alice, ['organism:read'], `hmnarrow${stamp}`.slice(0, 30));
+    const read = await H.json('/v1/identity/move', { headers: auth(narrow.token) });
+    assert(read.status === 403, `an agent without memory:read cannot read the move: ${read.status} ${JSON.stringify(read.body?.error)}`);
+    const own = await H.json('/v1/identity/move', { headers: auth(alice.token) });
+    assert(own.status === 200 && own.body.data.move_out?.state === 'waiting', `she reads it: ${own.status} ${JSON.stringify(own.body?.data).slice(0, 200)}`);
+    const keyAfter = (await H.json('/v1/identity', { headers: auth(alice.token) })).body.data;
+    assert(keyAfter.move_key === false, `the refused move-key call made no key: ${JSON.stringify(keyAfter).slice(0, 200)}`);
     const mcp = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent'), 'aimeat_account_move', { action: 'confirm' });
     assert(mcp.isError && mcp.text.includes('OWNER_IN_PERSON') && mcp.text.includes('/v1/profile?tab=access'), `MCP answers the page: ${mcp.text.slice(0, 300)}`);
     const status = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent2'), 'aimeat_account_move', { action: 'status' });

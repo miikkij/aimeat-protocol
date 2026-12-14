@@ -43981,8 +43981,8 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                request_id: { type: string, maxLength: 80, description: The move that waits; optional, there is at most one }
-                move_key: { type: string, maxLength: 200, description: The person's move key, when they made one }
+                request_id: { type: string, maxLength: 80, description: "The move that waits; optional, there is at most one" }
+                move_key: { type: string, maxLength: 200, description: "The person's move key, when they made one" }
       responses:
         '200':
           description: '`move`: the move, state `confirmed`; `told_new_home`: the new home took it.'
@@ -44086,7 +44086,7 @@ paths:
                       data:
                         type: object
                         properties:
-                          move_key: { type: string, description: The private key, base64; shown once }
+                          move_key: { type: string, description: "The private key, base64; shown once" }
                           public_key: { type: string }
                           person_id: { type: string }
                           note: { type: string }

@@ -34,6 +34,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { revokeOwnerCredentials } from '../owner/lifecycle.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from './person-log.js';
 import { appendSignedEntry, homeLogOf, personOfId } from './person-store.js';
@@ -110,7 +111,7 @@ export async function confirmMoveOut(
   // named an address of that node, receiveMoveRequest). localAccountName keeps another node's address
   // whole, which is right everywhere else.
   const newOwner = held.to.ghii.slice(0, -(held.to.node_id.length + 1));
-  const agents = await deps.storage.getAgentsByOwner(ownerName);
+  const agents = await loadOwnerAgents(deps.storage, ownerName);
   const agentMoves = agents.map(a => ({ from: a.gaii, to: `${a.name}#${newOwner}@${held.to.node_id}` }));
   const entry: PersonLogEntry = {
     kind: PERSON_LOG_KIND, op: 'move', seq: read.state.seq + 1, prev: read.state.head, at: new Date().toISOString(),
@@ -161,7 +162,7 @@ async function tellNewHome(deps: MoveDeps, move: MoveOut, log: unknown): Promise
   const peer = deps.peers.get(move.to.node_id);
   if (!peer) return false;
   const ownerName = localAccountName(move.ghii);
-  const agents = (await deps.storage.getAgentsByOwner(ownerName)).map(a => ({
+  const agents = (await loadOwnerAgents(deps.storage, ownerName)).map(a => ({
     name: a.name, public_key: a.publicKey, display_name: a.displayName ?? null, description: a.description ?? null,
     capabilities: a.capabilities ?? [], scopes: a.defaultScopes ?? [],
   }));

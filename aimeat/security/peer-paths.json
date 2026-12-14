@@ -270,6 +270,18 @@
     "src/services/identity/person-vouch.ts": {
       "count": 3,
       "why": "vouchedPerson takes the peer whose attestation or forwarded call already verified against its pinned key: it fetches the person's log only from that peer record's url (peerFetch), and accepts the log only when it names the peer's node id and pinned key as the person's home (federation phase 4, 4.1, 2026-12-14)."
+    },
+    "src/services/identity/move-home.ts": {
+      "count": 4,
+      "why": "The old home of a move reads the new home's peer record: a move request is taken only when the signed sender is the node it names as the new home and names the key this node pinned for it; the confirmation again requires that peer active with the same pinned key; the confirmed move and the new log go only to active peers through sendMove, to the url of their own peer record (federation phase 4, 4.2, 2026-12-14)."
+    },
+    "src/services/identity/move-new.ts": {
+      "count": 2,
+      "why": "The new home of a move reads the old home's peer record: it asks only an active peer, at that record's url, and takes the confirmed move only from the peer it asked, whose signature verified against its pinned key, and only when the log names this node and its own key as the person's home (federation phase 4, 4.2, 2026-12-14)."
+    },
+    "src/services/identity/move-wire.ts": {
+      "count": 3,
+      "why": "personMoveRefusal takes a move message only from an active peer, verified against the Ed25519 key (and the ML-DSA key once pinned) this node holds for it, over the kind, the request id and the body hash; sendMove posts only to the url of the peer record the caller passed (federation phase 4, 4.2, 2026-12-14)."
     }
   }
 }

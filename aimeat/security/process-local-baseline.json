@@ -478,7 +478,7 @@
       "reason": "nothing; a constant set of three action names, the same in every process"
     },
     "src/server-bootstrap/service-init.ts :: interval :: initializeServices": {
-      "count": 8,
+      "count": 9,
       "reason": "DEBT"
     },
     "src/server-bootstrap/static-files.ts :: let :: nodeRobotsTxt": {

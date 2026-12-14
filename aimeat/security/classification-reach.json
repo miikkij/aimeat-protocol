@@ -2745,6 +2745,19 @@
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.1), the node's own read: person logs under the system identity __person_identity__ (a home log, the identifier index, another node's copy). Signed entries naming an address, a home node and its key; no content of the account."
     },
+    "src/services/identity/move-home.ts": {
+      "reads": {
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own memory and their own agents' memory, listed to carry it to their own account at their new home after they confirmed the move in person (as the account export carries it to them), and listed again to remove what moved. No other principal's record is read."
+    },
+    "src/services/identity/move-store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts). No content of the account."
+    },
     "src/services/federation/network/relations.ts": {
       "reads": {
         "getMemory": 2

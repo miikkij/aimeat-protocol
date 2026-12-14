@@ -50,6 +50,33 @@ type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number;
 const ConfirmBody = z.object({ request_id: z.string().max(80).optional(), move_key: z.string().max(200).optional() }).strict();
 const EmptyBody = z.object({}).strict();
 
+// The node messages, checked after their signature (the signature covers the raw body, which a
+// check never changes: validateBody keeps req.body as it came).
+const Id = z.string().max(128);
+const Ghii = z.string().max(300);
+const LogBody = z.object({
+  id: z.string().max(64),
+  entries: z.array(z.object({
+    text: z.string().max(400_000), signature: z.string().max(512), signer: z.enum(['home', 'move']), possession: z.string().max(512).optional(),
+  }).strict()).min(1).max(1000),
+}).strict();
+const Loose = z.record(z.string().max(64), z.unknown());
+const MoveRequestBody = z.object({
+  kind: z.literal('move-request'), request_id: Id, person_id: Id, ghii: Ghii,
+  to: z.object({ node_id: Id, url: z.string().max(500), key: z.string().max(512), ghii: Ghii }).strict(),
+}).strict();
+const MoveConfirmedBody = z.object({
+  kind: z.literal('move-confirmed'), request_id: Id, person_id: Id, log: LogBody,
+  agents: z.array(Loose).max(500).optional(), morsels: z.number().int().min(0).optional(), consents: z.array(Loose).max(2000).optional(),
+}).strict();
+const MoveRecordsBody = z.object({
+  kind: z.literal('move-records'), request_id: Id, person_id: Id, source: z.number().int().min(0).max(1000).optional(), after: z.string().max(512).nullable().optional(),
+}).strict();
+const MoveDoneBody = z.object({
+  kind: z.literal('move-done'), request_id: Id, person_id: Id, counts: Loose.nullable().optional(), purge: z.boolean().optional(),
+}).strict();
+const PersonMovedBody = z.object({ kind: z.literal('person-moved'), request_id: Id, log: LogBody }).strict();
+
 export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Router {
   const router = Router();
   const deps: MoveDeps = { storage, config, peers };
@@ -107,14 +134,14 @@ export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: 
     if (msg.kind !== kind) { res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', `This route takes a ${kind} message.`)); return; }
     answer(res, await run(msg));
   };
-  router.post('/v1/federation/person/move-request', nodeRate, signed, handle('move-request', msg => receiveMoveRequest(deps, msg)));
-  router.post('/v1/federation/person/move-confirmed', nodeRate, signed, handle('move-confirmed', msg => receiveMoveConfirmed(deps, msg)));
-  router.post('/v1/federation/person/move-records', nodeRate, signed, handle('move-records', async msg => {
+  router.post('/v1/federation/person/move-request', nodeRate, signed, validateBody(MoveRequestBody, config.nodeId), handle('move-request', msg => receiveMoveRequest(deps, msg)));
+  router.post('/v1/federation/person/move-confirmed', nodeRate, signed, validateBody(MoveConfirmedBody, config.nodeId), handle('move-confirmed', msg => receiveMoveConfirmed(deps, msg)));
+  router.post('/v1/federation/person/move-records', nodeRate, signed, validateBody(MoveRecordsBody, config.nodeId), handle('move-records', async msg => {
     const out = await recordsPage(deps, msg);
     return out.ok ? { ok: true, ...out.data } : out;
   }));
-  router.post('/v1/federation/person/move-done', nodeRate, signed, handle('move-done', msg => moveDone(deps, msg)));
-  router.post('/v1/federation/person/moved', nodeRate, signed, handle('person-moved', msg => receivePersonMoved(deps, msg)));
+  router.post('/v1/federation/person/move-done', nodeRate, signed, validateBody(MoveDoneBody, config.nodeId), handle('move-done', msg => moveDone(deps, msg)));
+  router.post('/v1/federation/person/moved', nodeRate, signed, validateBody(PersonMovedBody, config.nodeId), handle('person-moved', msg => receivePersonMoved(deps, msg)));
 
   return router;
 }
