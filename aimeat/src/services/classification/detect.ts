@@ -25,9 +25,17 @@
  *   names as theirs) has SCOPE_MS_PER_MINUTE of rule time per minute; past it, its rules are skipped
  *   until the minute is over, logged once, and the run says `deferred` so the item is matched again
  *   later (classifier.ts).
+ *   THE BUDGETS COUNT CPU TIME (2026-12-14). ITEM_MS, SCOPE_MS_PER_MINUTE and NODE_MS_PER_MINUTE are
+ *   charged with the CPU time the calling thread spent on the rules (threadCpuMs), so a pause of the
+ *   process does not use them up; the wall clock only decides when a minute is over. The per-rule
+ *   limit (RULE_MS, testWithin) stays a wall-clock limit, because V8's watchdog that interrupts a
+ *   match counts wall time.
  * @structure RuleHit · RuleRun · REGEX_TEXT · ruleApplies() · matchRules() · runRules() · resetRegexBudgets()
  * @usage const { hit, deferred } = runRules(policy, target, text, { budgetKey }); if (hit) await setLabel(deps, ruleActor, target, { label: hit.label });
  * @version-history
+ *   v1.6.0 — 2026-12-14 — The item, account and node budgets are charged with the calling thread's
+ *     CPU time (process.threadCpuUsage), not wall time: a paused process used an item's budget up and
+ *     deferred it (doc-mxmqjs3ohnif). The per-minute window and the per-rule limit stay wall clock.
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: keyword rule time counts against the item, account and
  *     node budgets (keyword-rules-no-time-limit); runRules takes the account an organism belongs to as
  *     its budget key, and reports `deferred` when a budget skipped a rule (node-regex-budget-starvation).
@@ -87,6 +95,24 @@ const SCOPE_MS_PER_MINUTE = 3000;
  */
 const NODE_MS_PER_MINUTE = 15_000;
 const NODE_BUDGET = '\u0000node';
+
+/**
+ * The CPU time the calling thread has used, in milliseconds: what the budgets above count.
+ *
+ * Not the wall clock: it also counts the time the thread did not run (another process on the core,
+ * a stopped VM, a pause of the whole process), so a pause used an item's budget up and the item
+ * waited for a retry with no rule at fault (doc-mxmqjs3ohnif, 2026-12-14). Not process.cpuUsage():
+ * it sums every thread of the process, the libuv pool's zlib and crypto work, the GC helper threads
+ * and every worker thread, so on a busy server other requests' work would be charged to these rules.
+ * A rule's match runs synchronously on the thread that calls runRules (the vm watchdog that stops it
+ * is a thread of its own and is not counted), so this thread's time is the rule's cost, in the main
+ * thread and in a worker alike. On Linux the reading is precise to the microsecond; on Windows it
+ * moves in clock ticks of about 15.6 ms, which averages out over a minute's budget.
+ */
+function threadCpuMs(): number {
+  const u = process.threadCpuUsage();
+  return (u.user + u.system) / 1000;
+}
 const scopeSpent = new Map<string, { since: number; ms: number }>();
 
 /**
@@ -232,23 +258,25 @@ export function runRules(policy: ClassificationPolicy, target: ContentLabelTarge
       deferred = true;
       continue;
     }
-    const t0 = performance.now();
-    const left = scopeLeft(key, t0);
+    // The wall clock decides only which minute a charge belongs to; the charge itself is CPU time.
+    const now = performance.now();
+    const left = scopeLeft(key, now);
     if (left <= 0) {
       sayOnce(`${key}\u0000budget`, 'was skipped: the rules of this account used up their time for this minute', { scope: target.scope, key: target.key });
       deferred = true;
       continue;
     }
     let hit: boolean | null;
+    const c0 = threadCpuMs();
     if (rule.kind === 'regex') {
       hit = testWithin(re, regexBody, Math.min(RULE_MS, ITEM_MS - spent, left));
       if (hit === null) sayOnce(rule.id, `reached its time limit (${RULE_MS} ms) and counts as no match`, { key: target.key, chars: regexBody.length });
     } else {
       hit = re.test(body);
     }
-    const took = performance.now() - t0;
+    const took = threadCpuMs() - c0;
     spent += took;
-    chargeScope(key, took, t0);
+    chargeScope(key, took, now);
     if (!hit) continue;
     if (!best || r > best.rank) best = { label: rule.minLabel, rank: r, rules: [rule.id] };
     else if (r === best.rank) best.rules.push(rule.id);
