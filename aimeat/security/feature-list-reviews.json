@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:f440b734b5fca43e3381be50"
+      "digest": "sha256:22b250dd90ff0a0ccab06b86"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-14",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:dc1ca32c3647127705dd0be0"
+      "digest": "sha256:dc11b4abaa56dc028ca6f620"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-14",
@@ -939,13 +939,13 @@
       "aimeat/src/services/secret-shares/device-keys.ts": "714382e3799ae9a8",
       "aimeat/src/services/secret-shares/events.ts": "bcbba764e85621a4",
       "aimeat/src/services/secret-shares/notices.ts": "720278cd5cb0e668",
-      "aimeat/src/services/secret-shares/pickup.ts": "fc2b68fd3f47b601",
+      "aimeat/src/services/secret-shares/pickup.ts": "b380716dd7cb0585",
       "aimeat/src/services/secret-shares/rules.ts": "d72ae2659015fda8",
       "aimeat/src/services/secret-shares/service.ts": "15b2ae9fe1d34609",
       "aimeat/src/services/secret-shares/view.ts": "3ea341cd6da1c1c5",
       "aimeat/src/routes/secrets.ts": "d97badf3c10162f4",
       "aimeat/src/services/group-shares.ts": "ce429683ca7eb46f",
-      "aimeat/src/routes/sharing-groups.ts": "f513f39850fdb8bd",
+      "aimeat/src/routes/sharing-groups.ts": "c08d795d566e88ba",
       "aimeat/src/services/db/data-wallet-db-service.ts": "cf2aec965e6cbd47",
       "aimeat/src/routes/parties.ts": "9498a48235a10e5b",
       "aimeat/src/routes/account-events.ts": "8d72e9e3074424b0",
@@ -968,7 +968,7 @@
       "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "0886771b1f04f933",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
-      "aimeat/src/services/organism-join-requests/requests.ts": "f852b9cee1122332",
+      "aimeat/src/services/organism-join-requests/requests.ts": "81746b15b41bb0ab",
       "aimeat/src/routes/organisms/membership.ts": "66f475a284422abe",
       "aimeat/src/routes/organisms/workspace-rows.ts": "18f4d61b9bef92a9",
       "aimeat/src/routes/organisms/intake.ts": "c75fd82170a01d18",
