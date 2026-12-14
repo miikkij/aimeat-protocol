@@ -46,6 +46,10 @@
  *   if (await hiddenBySourceLabel(deps, reader, ownerGhii, name, hash)) return null;
  *   const file = meta ? await storedFileShownTo({ storage, config }, reader, gaii, key, meta) : undefined;
  * @version-history
+ *   v2.5.1 — 2026-12-14 — `whole` only where the content is served: storedFileShownTo and
+ *     packageFileHiddenBySourceLabel take it (default true, the bytes), and storedFilesShownTo asks
+ *     without it, so a list names a protect or drop file and package file with its details protected,
+ *     as before 2.5.0 (change review of C4).
  *   v2.5.0 — 2026-12-14 — A stored file's bytes are asked with `whole`: content of a regulated domain
  *     whose details an outside AI reader gets only replaced or removed is held back from that reader
  *     instead of served whole with a mark saying "protected". A version's rows are structured, so
@@ -175,9 +179,6 @@ export async function fileCopyTargets(storage: Storage, ownerGaii: string, key: 
     return [fileTarget(ownerGaii, key, workspaceRef), ...(v ? await versionLabelSources(storage, ownerGaii, v.name, v.hash) : [])];
 }
 
-/** What a gate here tells show(): the original bytes are served after it (reader.ts ShowPath). */
-const WHOLE = { whole: true } as const;
-
 /**
  * True when one of the items' labels keeps this reader out. One item per label is asked (file header).
  * `opts.whole` (the default): the caller serves the original bytes, so a regulated domain whose details
@@ -257,25 +258,27 @@ export function packageVersionOfFile(key: string): { name: string; hash: string 
  * that shape in an agent's or an app's namespace is no package file and asks nothing.
  */
 export async function packageFileHiddenBySourceLabel(
-    deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, ownerGhii: string, key: string,
+    deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, ownerGhii: string, key: string, opts: { whole?: boolean } = {},
 ): Promise<boolean> {
     const v = packageVersionOfFile(key);
-    return v && isValidGHII(ownerGhii) ? hiddenBySourceLabel(deps, reader, ownerGhii, v.name, v.hash) : false;
+    return v && isValidGHII(ownerGhii) ? hiddenBySourceLabel(deps, reader, ownerGhii, v.name, v.hash, opts) : false;
 }
 
 /**
  * The stored file as this reader may see it, else undefined: the file's own label and, for a file of a
  * package version, the labels the version keeps, the two GET /v1/pub asks. A read that hands a stored
  * file's content to a caller asks here, so a reader GET /v1/pub answers 404 gets the file nowhere else
- * (secaudit2026nov08b round 15b).
+ * (secaudit2026nov08b round 15b). The caller serves the file's bytes by default, so the ask is `whole`
+ * (C4); a caller that reads or changes only the file's metadata passes `whole: false` and gets the
+ * record with its details protected, as a list does.
  */
 export async function storedFileShownTo<F extends { workspaceRef?: string | null }>(
-    deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, ownerGaii: string, key: string, file: F,
+    deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, ownerGaii: string, key: string, file: F, opts: { whole?: boolean } = {},
 ): Promise<F | undefined> {
-    // The bytes are served as stored, so the ask is `whole` (C4): show() answers the item it was given or nothing.
-    const [shown] = await reader.show([file], () => fileTarget(ownerGaii, key, file.workspaceRef), WHOLE);
+    const path = { whole: opts.whole ?? true };
+    const [shown] = await reader.show([file], () => fileTarget(ownerGaii, key, file.workspaceRef), path);
     if (!shown || deps.config.classificationMode === 'off') return shown;
-    return await packageFileHiddenBySourceLabel(deps, reader, ownerGaii, key) ? undefined : shown;
+    return await packageFileHiddenBySourceLabel(deps, reader, ownerGaii, key, path) ? undefined : shown;
 }
 
 /**
@@ -299,9 +302,12 @@ export async function readStoredFileShownTo(
 export async function storedFilesShownTo<F extends { key: string; ownerGaii: string; workspaceRef?: string | null }>(
     deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, files: F[],
 ): Promise<F[]> {
-    // A file the read holds back (`whole`, C4) is not named by the list either.
-    const shown = await reader.show(files, f => fileTarget(f.ownerGaii, f.key, f.workspaceRef), WHOLE);
+    // A list serves metadata, not bytes: a file in a regulated domain whose details an outside AI
+    // reader gets only protected is listed with them protected, as before; only local and block keep
+    // it out of the list (coherence review 2026-12, C4, narrowed after the change review).
+    const metadata = { whole: false };
+    const shown = await reader.show(files, f => fileTarget(f.ownerGaii, f.key, f.workspaceRef), metadata);
     if (deps.config.classificationMode === 'off') return shown;
-    const hidden = await Promise.all(shown.map(f => packageFileHiddenBySourceLabel(deps, reader, f.ownerGaii, f.key)));
+    const hidden = await Promise.all(shown.map(f => packageFileHiddenBySourceLabel(deps, reader, f.ownerGaii, f.key, metadata)));
     return shown.filter((_, i) => !hidden[i]);
 }

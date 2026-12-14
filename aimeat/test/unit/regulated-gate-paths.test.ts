@@ -30,7 +30,7 @@ import { setRegulatedSource, type RegulatedFact } from '../../src/services/class
 import { addException } from '../../src/services/classification/exceptions.js';
 import { pendingClassificationAudit, resetClassificationAudit } from '../../src/services/classification/audit.js';
 import { protectValue } from '../../src/services/classification/pseudonymise.js';
-import { hiddenByLabelSources, storedFileShownTo } from '../../src/services/datapackage/source-labels.js';
+import { hiddenByLabelSources, storedFileShownTo, storedFilesShownTo } from '../../src/services/datapackage/source-labels.js';
 import { publishPackage, readAllRows } from '../../src/services/datapackage/store.js';
 import { loadConfig } from '../../src/config.js';
 
@@ -145,6 +145,22 @@ describe('regulated content on the paths that pass it as it is', () => {
       expect(fileTarget(ALICE, key, 'o1/ws1').key).toContain('patients');
       expect(await storedFileShownTo(deps(), readerFor(deps(), agentAuth), ALICE, key, file)).toBeUndefined();
       expect(await storedFileShownTo(deps(), readerFor(deps(), personAuth), ALICE, key, file)).toBe(file);
+    });
+
+    it('a list names a protect-domain file and a package file to an outside AI reader, its details protected', async () => {
+      await publish();
+      const pkgKey = (await storage.listStorageFiles(ALICE)).map(f => f.key).find(k => /^datapkg\/visits\/[a-f0-9]{64}\/data\//.test(k))!;
+      expect(pkgKey).toBeDefined();
+      const files = [
+        { key: 'patients/scan.pdf', ownerGaii: ALICE, workspaceRef: 'o1/ws1', description: 'Scan for maija@example.com' },
+        { key: pkgKey, ownerGaii: ALICE, workspaceRef: null, description: 'Visits table' },
+      ];
+      const listed = await storedFilesShownTo({ storage, config: { ...config, classificationMode: 'all' as const } }, readerFor(deps(), agentAuth), files);
+      expect(listed.map(f => f.key)).toEqual(['patients/scan.pdf', pkgKey]);
+      expect(listed[0]!.description).not.toContain('maija@example.com');
+      expect(listed[0]!.description).toMatch(/\[email-[0-9a-f]{8}\]/);
+      // The bytes of the same files stay held from that reader (the byte-hold tests above and below).
+      expect(await storedFileShownTo({ storage, config: { ...config, classificationMode: 'all' as const } }, readerFor(deps(), agentAuth), ALICE, pkgKey, files[1]!)).toBeUndefined();
     });
 
     it('a record read through show() still reaches the outside AI reader protected', async () => {

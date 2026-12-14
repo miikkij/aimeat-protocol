@@ -5,6 +5,9 @@
  * @description File-storage routes under /v1/memory/files: upload (presigned or inline base64),
  *   visibility/tags PATCH, list, download, delete. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.17.1 -- 2026-12-14 -- PATCH /v1/memory/files/:key asks storedFileShownTo with `whole: false`: a tag
+ *     change serves no bytes, so a file in a regulated domain's protect or drop mode is still tagged by an
+ *     outside AI reader, as before (coherence review 2026-12, C4).
  *   v1.17.0 -- 2026-12-13 -- POST with mode 'presigned' mints through the shared mint
  *     (services/stored-files/write.ts mintStorageUploadUrl) after this route's own checks, in place of
  *     a token of its own: the anonymous agent is refused a key outside anonymous/ before it gets a URL,
@@ -327,7 +330,9 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // A file this caller may not see answers as an absent one, as the download and the list beside
     // this route do: the classification reader decides on the file's metadata, without its bytes.
     const meta = await storage.getStorageFileMeta(gaii, key);
-    const visible = meta ? await storedFileShownTo({ storage, config }, readerFor({ storage, config }, req.auth), gaii, key, meta) : undefined;
+    // Tags are metadata: no byte is served, so a file whose details an outside AI reader gets only
+    // protected is still tagged (`whole: false`, datapackage/source-labels.ts).
+    const visible = meta ? await storedFileShownTo({ storage, config }, readerFor({ storage, config }, req.auth), gaii, key, meta, { whole: false }) : undefined;
     const updated = visible ? await storage.updateFileTagsByKey(gaii, key, tags) : null;
     if (!updated) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'File not found'));
