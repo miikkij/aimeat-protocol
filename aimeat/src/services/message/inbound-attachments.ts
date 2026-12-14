@@ -1,5 +1,5 @@
 /**
- * @file src/routes/federation-sync/inbound-attachments.ts
+ * @file src/services/message/inbound-attachments.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The re-stamping of an inbound federated message's attachment descriptors, so the bytes
@@ -7,6 +7,7 @@
  * @structure normalizeInboundAttachments
  * @usage const attachments = normalizeInboundAttachments(body.attachments, senderGhii, sourceNode);
  * @version-history
+ *   v1.0.1 — 2026-12-15 — Moved from routes/federation-sync/ unchanged, beside the intake that uses it (services/message/federated-intake.ts).
  *   v1.0.0 — 2026-10-27 — Extracted from routes/federation-sync/messaging.ts (max-file-lines), unchanged.
  */
 import type { DirectMessageAttachment } from '../../storage/interface.js';
