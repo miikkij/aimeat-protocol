@@ -2668,6 +2668,9 @@ const ALL_SUITES = [
     'test/e2e-package-dependencies.ts',
     'test/e2e-memory-bin-purge.ts',
     'test/e2e-docsign-caller-refusals.ts',
+    'test/e2e-refusals-apps.ts',
+    'test/e2e-refusals-apps-2.ts',
+    'test/e2e-refusals-apps-3.ts',
     'test/e2e-docsign-validation.ts',
     // The purpose suites (PURPOSE_SUITES below): a designed use of AIMEAT, end to end, named in each title.
     'test/e2e-purpose-shared-extensions.ts',
