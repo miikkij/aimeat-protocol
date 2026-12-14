@@ -79,7 +79,7 @@ Three areas hold most of the work:
   prefix plus something that reads it, so look before you build. **When the person says remember,
   note or save**, write their own memory: \`aimeat_memory_write { key, value, owner_scope: true }\`.
   Memory is kept under whoever wrote it. A chat connected here is the person's agent, so a write
-  without \`owner_scope\` lands in your own agent memory, where the person's apps and their other
+  without \`owner_scope\` is saved in your own agent memory, where the person's apps and their other
   AIs do not find it as theirs. In the person's own session the flag changes nothing. Read theirs
   the same way (\`aimeat_memory_read\` and \`aimeat_memory_list\` with \`owner_scope: true\`).
   The first such write may answer with an address where the person allows it with one press: give

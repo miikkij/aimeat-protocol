@@ -117,7 +117,7 @@ const CORE = `You are connected to an AIMEAT node, which multiplies what AI can 
 Call aimeat_handbook_get first, with no arguments. It is this node's operating guide: it names the tools that matter for the job in front of you, and it lists this node's skills by the situation each one covers.
 
 Three areas hold most of the work:
-- Memory holds the person's own knowledge. When they say remember, note or save, write it here with aimeat_memory_write and owner_scope true, not in your client's memory; without owner_scope it lands in your own agent memory. aimeat_memory_search finds by content.
+- Memory holds the person's own knowledge. When they say remember, note or save, write it here with aimeat_memory_write and owner_scope true, not in your client's memory; without owner_scope it is saved in your own agent memory. aimeat_memory_search finds by content.
 - Apps are single-file web apps published on this node. aimeat_app_list gives each one a \`url\`, which is the address to give the person when they want to open it.${KEEP_SENTENCE}
 - Organisms and workspaces are how the person shares knowledge with others. Skills (aimeat_skill_list, aimeat_skill_get) are the operating guide for one named capability.
 
