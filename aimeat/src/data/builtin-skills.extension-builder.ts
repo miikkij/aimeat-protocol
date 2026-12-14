@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-14 — Section 9: ctx.files.write's visibilities, 'owner' among them, and how an agent names such a file.
  *   2026-12-14 — Section 3: `workspace.structure`, createWorkspace and addSpace as the caller.
  *   2026-12-12 — Section 11: on a Central with people, the access request carries the person's email
  *     and becomes an invitation, and the AI gets its key with a device code the person approves.
@@ -417,7 +418,10 @@ Every action can have two values, and they do different jobs:
   account, reach that host, and the owner withdraws it on the Access page.
   Never put a key in a script or a return value.
 - Files: a client uploads through the storage API and passes the keys; \`ctx.files\` reads and writes
-  stored files by reference. Return references, not large payloads.
+  stored files by reference. Return references, not large payloads. A file \`ctx.files.write\` stores
+  is private unless the script asks \`visibility: 'public'\`, or \`'owner'\`, which opens it to the
+  owner's own agents and apps and nobody else: an agent then names it \`<owner@node>/<key>\`, for
+  example as the \`storage_key\` of an icon_upload.
 - **A file linked from a workspace record opens to that workspace's members.** When a record that
   contains \`/v1/pub/<owner>/<key>\` is written or published into a workspace, a private file of the
   writer becomes readable by the workspace's members; a file of somebody else stays as it is.

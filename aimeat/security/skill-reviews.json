@@ -494,7 +494,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:23a99e900f07bce1f1764781"
+      "digest": "sha256:01f22bdd4cfbc49fda4e0723"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-13",
@@ -697,7 +697,7 @@
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:f1541dfe02806549d4d0873a"
+      "digest": "sha256:098b7b83d2ce064d1c60cbd4"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-11",
@@ -998,7 +998,7 @@
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "89ff6b2cbc60e7bd",
       ".githooks/pre-commit": "60ffdf31d52edf96",
-      "aimeat/src/services/builder/extension-prompt.ts": "53508f984db9a537"
+      "aimeat/src/services/builder/extension-prompt.ts": "c5787fffe1444160"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
@@ -1068,7 +1068,7 @@
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
     },
     "node:aimeat-extension-builder": {
-      "aimeat/src/services/builder/extension-prompt.ts": "53508f984db9a537",
+      "aimeat/src/services/builder/extension-prompt.ts": "c5787fffe1444160",
       "aimeat/src/services/extension/ctx-contract.ts": "be565e99a4b305d6",
       "aimeat/src/services/extension/manifest.ts": "21aa19b661bca4b3",
       "aimeat/src/services/extension-access/paywall.ts": "891677781af794e9",
