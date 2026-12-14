@@ -24,6 +24,9 @@
  *     test/run-e2e-ci.ts --test=memory-doors
  *
  * @version-history
+ *   2026-12-14 — The hands test finds the oldest hand by first_at, not by its place in a list sorted by
+ *     last_at: a tally flush inside the test moved the owner's own hand up and turned the suite red on
+ *     PostgreSQL in CI (about one run in seventy with the 15-second flush).
  *   2026-10-16 — The TTL sweep takes a person's expired record out of the key count, and a create-only
  *     write of the key succeeds after it (QA audit D4-01, E4-01). The comment on the read test no longer
  *     says the read deletes: only SQLite's does.
@@ -839,12 +842,17 @@ await test('the hands on a key count a delete, and come back newest first across
 
   const { status, body } = await json(`/v1/memory/${encodeURIComponent(key)}/hands`, { headers: ownerAuth() });
   assert(status === 200, `hands ${status}: ${JSON.stringify(body?.error)}`);
-  const hands = body.data.hands as Array<{ writer: string; writes: number; deletes: number; last_at: string; namespace: string }>;
+  const hands = body.data.hands as Array<{ writer: string; writes: number; deletes: number; first_at: string; last_at: string; namespace: string }>;
   const deleter = hands.find(h => h.namespace === agentGaii && h.writer === ownerGhii);
   assert(deleter?.deletes === 1, `the owner's delete of the agent's copy is a hand: ${JSON.stringify(hands)}`);
   const times = hands.map(h => h.last_at);
   assert(JSON.stringify(times) === JSON.stringify([...times].sort().reverse()), `newest first: ${JSON.stringify(times)}`);
-  assert(hands[hands.length - 1].namespace === ownerGhii, `the owner's own first write is the oldest: ${JSON.stringify(hands)}`);
+  // first_at, not the place in the list: the owner's delete of its own copy touches a hand that is
+  // already stored, so it waits for the next flush, and a flush that falls inside this test moves
+  // that hand's last_at past the agent's write. A first sighting is written at once, so first_at is
+  // the same whenever the flush runs.
+  const oldest = [...hands].sort((a, b) => a.first_at.localeCompare(b.first_at))[0];
+  assert(oldest.namespace === ownerGhii && oldest.writer === ownerGhii, `the owner's own first write is the oldest: ${JSON.stringify(hands)}`);
 });
 
 await test('the bin route is not reached by a caller with no token (401)', async () => {
