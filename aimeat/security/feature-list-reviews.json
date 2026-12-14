@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:64d970cbdedffd903af3b1ce"
+      "digest": "sha256:b9b7774418ee8b32e9e89926"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-12",
@@ -916,10 +916,10 @@
       "aimeat/src/services/consent/audit-buffer.ts": "efb1d0fadb122b98",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "8a079a718fdd191b",
-      "aimeat/src/services/consent/everyone-cap.ts": "c1a8aca6b51944ed",
+      "aimeat/src/services/consent/everyone-cap.ts": "da5b763480634980",
       "aimeat/src/services/consent/organism-member-stamp.ts": "0510583a2f94bd82",
       "aimeat/src/services/consent/organism-member.ts": "fe4af1ef7a155cdb",
-      "aimeat/src/services/consent/write.ts": "074ed7a0d5c99e9b",
+      "aimeat/src/services/consent/write.ts": "3b51f3f6fcb9bb9a",
       "aimeat/src/routes/consent.ts": "70e28e2387a4ad34",
       "aimeat/src/routes/app-grants.ts": "e3c5729206a4dbb7",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
