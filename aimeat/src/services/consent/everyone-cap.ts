@@ -25,11 +25,15 @@
  *   const capped = await everyoneConsentCapRefusal({ storage, config }, fileUnder, pattern, by, where);
  *   if (capped) return capped;   // 409 LABEL_CAPS_AUDIENCE, nothing stored
  * @version-history
+ *   2026-12-14 — A knowledge package's records are not counted (a consent to everyone never opens one,
+ *     consentToEveryoneKeptOut), so the package's Federation switch is granted again; `domain:*` is asked
+ *     as a consent to everyone (change-prover run of 2026-12-14).
  *   2026-12-14 — Initial: a consent to everyone asks the label cap of each record, file and board it
  *     opens, on every grant path and on the approval of a consent request (decision of 2026-12-14).
  */
 import type { ContentLabelTarget } from '../../storage/interface.js';
 import { consentMatchPattern } from '../../storage/pattern-utils.js';
+import { consentToEveryoneKeptOut } from '../consent.js';
 import {
     audienceCapOf, audienceOfVisibility, LABEL_CAPS_AUDIENCE, type CapCtx, type CapOptions,
 } from '../classification/audience-cap.js';
@@ -58,6 +62,10 @@ async function openedBy(ctx: CapCtx, ownerGaii: string, pattern: string): Promis
     const out: Opened[] = [];
     // Archived records too: a consent read reads them (getMemory answers them).
     for (const r of await storage.listMemoryMeta(ownerGaii, { ...(prefix ? { prefix } : {}), archived: 'include' })) {
+        // A consent to everyone never opens a knowledge package's record (consentToEveryoneKeptOut, the
+        // rule the consent read asks), so it is not counted here: the Federation switch of a package
+        // grants `packages/<id>/*` to everyone and opens none of its private entries.
+        if (consentToEveryoneKeptOut('*', r.key)) continue;
         if (consentMatchPattern(pattern, r.key)) out.push({ target: memoryTarget(ownerGaii, r.key), visibility: r.visibility, name: `the record "${r.key}"` });
     }
     if (mayReach(prefix, 'storage:')) {

@@ -96,7 +96,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
-import { auditDataAccess } from '../consent.js';
+import { auditDataAccess, recipientMeansEveryone } from '../consent.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
@@ -436,7 +436,8 @@ export async function grantConsent(
     // file and board it opens, as a write that widens one to public is (services/consent/everyone-cap.ts;
     // decision of 2026-12-14). Asked before the publish gate, so a refused consent files no request,
     // and here, because REST, the MCP tool and an approved consent request all reach this function.
-    if (input.recipient === EVERYONE) {
+    // `domain:*` names every node's accounts, so it is a consent to everyone here too (recipientMeansEveryone).
+    if (recipientMeansEveryone(input.recipient)) {
         const capped = await everyoneConsentCapRefusal(deps, fileUnder, input.dataPattern,
             { principal: caller.ownerGaii, kind: isScopedPrincipal(caller) ? 'ai' : 'human' }, 'consent to everyone');
         if (capped) return capped;
