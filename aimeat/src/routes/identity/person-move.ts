@@ -12,6 +12,7 @@
  *     POST /v1/identity/move/cancel     on their home: refuse it
  *     POST /v1/identity/move/arrived    on their new home: everything arrived; the old home removes its copies
  *     POST /v1/identity/move-key        on their home: make the move key, answered once
+ *     POST /v1/identity/move/with-key   on the new home, without the old one: move with the move key (move-key.ts)
  *   A move and a move key change where the account is and who may move it, so they take the person
  *   in person, as two-step sign-in does (requireOwnerPrincipal); their AI reads the state and gives
  *   them the page.
@@ -26,6 +27,7 @@
  * @structure personMoveRouter(config, storage, peers)
  * @usage app.use(personMoveRouter(config, storage, peers));
  * @version-history
+ *   v1.1.0 — 2026-12-14 — POST /v1/identity/move/with-key (federation phase 4, 4.3).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
 import { Router, type Request, type Response } from 'express';
@@ -45,6 +47,8 @@ import { confirmArrived, moveStatus, receiveMoveConfirmed, startMoveIn } from '.
 import { receivePersonMoved } from '../../services/identity/moved-notice.js';
 import { createMoveKey, PersonStoreError } from '../../services/identity/person-store.js';
 import type { MoveKind } from '../../services/identity/move-wire.js';
+import { moveWithKey } from '../../services/identity/move-key.js';
+import { KeyMoveAgentsSchema, PersonLogSchema } from '../../models/person-move.js';
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
 
@@ -55,12 +59,8 @@ const EmptyBody = z.object({}).strict();
 // check never changes: validateBody keeps req.body as it came).
 const Id = z.string().max(128);
 const Ghii = z.string().max(300);
-const LogBody = z.object({
-  id: z.string().max(64),
-  entries: z.array(z.object({
-    text: z.string().max(400_000), signature: z.string().max(512), signer: z.enum(['home', 'move']), possession: z.string().max(512).optional(),
-  }).strict()).min(1).max(1000),
-}).strict();
+const LogBody = PersonLogSchema;
+const WithKeyBody = z.object({ move_key: z.string().max(200), log: PersonLogSchema.optional(), agents: KeyMoveAgentsSchema.optional() }).strict();
 const Loose = z.record(z.string().max(64), z.unknown());
 const MoveRequestBody = z.object({
   kind: z.literal('move-request'), request_id: Id, person_id: Id, ghii: Ghii,
@@ -118,6 +118,11 @@ export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: 
     answer(res, await confirmArrived(deps, callerOf(req, config.nodeId, storage).ownerGhii));
   });
 
+  router.post('/v1/identity/move/with-key', requireAuth(), requireOwnerPrincipal(), validateBody(WithKeyBody, config.nodeId), async (req, res) => {
+    const b = req.body as z.infer<typeof WithKeyBody>;
+    answer(res, await moveWithKey(deps, callerOf(req, config.nodeId, storage).ownerGhii, b));
+  });
+
   router.post('/v1/identity/move-key', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
     const caller = callerOf(req, config.nodeId, storage);
     try {
@@ -125,7 +130,7 @@ export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: 
       res.set('Cache-Control', 'no-store');
       res.json(success(config.nodeId, {
         move_key: made.privateKey, public_key: made.publicKey, person_id: made.state.id,
-        note: 'This is your move key. It is shown this once and not kept here. Keep it where you keep a recovery code: from now on a move of your home needs it as well as your sign-in.',
+        note: 'This is your move key. It is shown this once and not kept here. Keep it where you keep a recovery code: from now on a move of your home needs it as well as your sign-in, and with it and an account export you move even without this node.',
       }));
     } catch (err) {
       if (err instanceof PersonStoreError) { res.status(err.status).json(error(config.nodeId, err.code, err.message)); return; }

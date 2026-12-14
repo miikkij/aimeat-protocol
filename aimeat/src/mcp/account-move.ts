@@ -27,6 +27,7 @@ import { identityStatus } from '../services/identity/person-status.js';
 import { cancelMoveOut, confirmMoveOut } from '../services/identity/move-home.js';
 import { confirmArrived, startMoveIn } from '../services/identity/move-new.js';
 import { createMoveKey, PersonStoreError } from '../services/identity/person-store.js';
+import { moveWithKey, type KeyMoveInput } from '../services/identity/move-key.js';
 
 type Out = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; message: string };
 
@@ -48,8 +49,8 @@ export function registerAccountMoveTools(
       const out = await identityStatus(deps, c);
       return out.ok ? { ok: true, data: { ...out.status } } : { ok: false, code: out.code, message: out.message };
     }
-    if (!['start', 'confirm', 'cancel', 'arrived', 'move_key'].includes(String(a.action))) {
-      return { ok: false, code: 'INVALID_INPUT', message: 'action is status, start, confirm, cancel, arrived or move_key.' };
+    if (!['start', 'confirm', 'cancel', 'arrived', 'move_key', 'with_key'].includes(String(a.action))) {
+      return { ok: false, code: 'INVALID_INPUT', message: 'action is status, start, confirm, cancel, arrived, move_key or with_key.' };
     }
     if (!c.inPerson) {
       return { ok: false, code: 'OWNER_IN_PERSON', message: `The person does this in person: give them ${page}, where they press it. "status" shows how it stands.` };
@@ -58,6 +59,10 @@ export function registerAccountMoveTools(
     if (a.action === 'confirm') return asData(await confirmMoveOut(deps, c.ownerGhii, { request_id: a.request_id as string | undefined, move_key: a.move_key as string | undefined }));
     if (a.action === 'cancel') return asData(await cancelMoveOut(deps, c.ownerGhii));
     if (a.action === 'arrived') return asData(await confirmArrived(deps, c.ownerGhii));
+    if (a.action === 'with_key') {
+      if (typeof a.move_key !== 'string' || !a.move_key) return { ok: false, code: 'INVALID_INPUT', message: 'with_key takes move_key.' };
+      return asData(await moveWithKey(deps, c.ownerGhii, { move_key: a.move_key, log: a.log, agents: a.agents as KeyMoveInput['agents'] }));
+    }
     try {
       const made = await createMoveKey(storage, config, c.ownerGhii);
       return { ok: true, data: { move_key: made.privateKey, public_key: made.publicKey, person_id: made.state.id } };

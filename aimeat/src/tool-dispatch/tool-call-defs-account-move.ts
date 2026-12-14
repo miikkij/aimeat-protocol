@@ -29,7 +29,14 @@ export const accountMoveCliTools: ConnectCliToolDefinition[] = [
       if (action === 'cancel') return client.post('/v1/identity/move/cancel', {});
       if (action === 'arrived') return client.post('/v1/identity/move/arrived', {});
       if (action === 'move_key') return client.post('/v1/identity/move-key', {});
-      throw new Error('INVALID_INPUT: action is status, start, confirm, cancel, arrived or move_key.');
+      if (action === 'with_key') {
+        return client.post('/v1/identity/move/with-key', {
+          move_key: optionalString(input, 'move_key') ?? '',
+          ...(input.log !== undefined ? { log: input.log } : {}),
+          ...(input.agents !== undefined ? { agents: input.agents } : {}),
+        });
+      }
+      throw new Error('INVALID_INPUT: action is status, start, confirm, cancel, arrived, move_key or with_key.');
     },
   },
 ];

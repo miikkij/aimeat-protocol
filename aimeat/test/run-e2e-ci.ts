@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-14 -- e2e-federation-key-move.ts joins the list (not the guard tier): a move with the move key, the old home stopped (federation phase 4, 4.3).
  *   2026-12-14 -- e2e-federation-home-move.ts joins the list (not the guard tier): a home move between four
  *     node processes (federation phase 4, 4.2).
  *   2026-12-14 -- e2e-federation-network-hubs.ts joins the list (not the guard tier): two hubs with networks
@@ -1321,6 +1322,8 @@ const ALL_SUITES = [
     'test/e2e-federation-network-hubs.ts',
     // A person moves their home between four real nodes, each its own process (federation phase 4, 4.2).
     'test/e2e-federation-home-move.ts',
+    // A person moves their home with their move key, the old home stopped (federation phase 4, 4.3).
+    'test/e2e-federation-key-move.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

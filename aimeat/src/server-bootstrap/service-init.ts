@@ -222,6 +222,7 @@ import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { moveRound } from '../services/identity/move-home.js';
+import { announceKeyMoves } from '../services/identity/move-key.js';
 import { syncAllNetworkGroups } from '../services/federation/network/distribution.js';
 import { registerAccountNoticePeers } from '../services/federation/member-account/notice.js';
 import { registerForwarding } from '../services/federation/member-act/forward.js';
@@ -656,7 +657,9 @@ export async function initializeServices(
   {
     const MOVE_ROUND_MS = 3_600_000;
     const moveTick = claimedSweep(storage, config, 'identity-move-round', MOVE_ROUND_MS, () => {
-      moveRound({ storage, config, peers }).catch(err => logger.warn('Move round failed', { error: String(err) }));
+      moveRound({ storage, config, peers })
+        .then(() => announceKeyMoves({ storage, config, peers }))
+        .catch(err => logger.warn('Move round failed', { error: String(err) }));
     });
     setTimeout(moveTick, 60_000);
     // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.

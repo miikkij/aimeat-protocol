@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-14 — aimeat_account_move: log and agents ride on "with_key", measured in account-move-dispatch.test.ts.
  *   2026-12-14 — aimeat_account_move is probed on "confirm", the action that carries request_id and move_key.
  *   2026-12-14 — aimeat_federation_network's `hub` rides on "connect" and "leave", measured in
  *     federation-network-dispatch.test.ts.
@@ -276,6 +277,10 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
  * first; that is the move that would have hidden every defect this file exists to catch.
  */
 const UNREACHABLE: Record<string, Record<string, string>> = {
+    aimeat_account_move: {
+        log: "Conditional, not dropped: it rides only on action='with_key', in the body of POST /v1/identity/move/with-key, and the probe holds `action` at 'confirm'. Every action is measured in test/unit/account-move-dispatch.test.ts.",
+        agents: "Same condition (action='with_key') and the same test.",
+    },
     aimeat_federation_network: {
         name: "Conditional, not dropped: it rides only on action='create', in the body of POST /v1/federation/networks, "
             + "and the probe holds `action` at 'invite'. Every action is measured in test/unit/federation-network-dispatch.test.ts.",

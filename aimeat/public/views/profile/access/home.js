@@ -10,11 +10,14 @@
  *     - on the old home, when a server asks: the decision box, Move or Refuse, with the move key when
  *       they made one (POST /v1/identity/move/confirm, /move/cancel);
  *     - on the new home, when the move is done: "Everything arrived" (POST /v1/identity/move/arrived);
- *     - on their home: "Make a move key" (POST /v1/identity/move-key), shown once.
+ *     - on their home: "Make a move key" (POST /v1/identity/move-key), shown once;
+ *     - on a new server, without the old home: the account export's account.json and the move key
+ *       (POST /v1/identity/move/with-key; federation phase 4, 4.3).
  *   The row reads again on the `aimeat-live-update` event, as the rest of the tab does.
  * @structure useHome({ toast, confirm }) · homeSub(data) · homeDoors(ctx) · homeBlock(ctx)
  * @usage const home = useHome({ toast, confirm }); row('home', x('row.home'), homeSub(home.data), homeDoors(ctx), homeBlock(ctx))
  * @version-history
+ *   v1.1.0 — 2026-12-14 — Moving here with the move key and the account export (4.3).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
 import { h } from 'preact';
@@ -29,6 +32,7 @@ import { Mark, Code, Label } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { Box } from '/components/Box.js';
 import { TextField } from '/components/TextField.js';
+import { FileDrop } from '/components/FileDrop.js';
 import { x, dateWord } from './frame.js';
 
 const html = htm.bind(h);
@@ -39,6 +43,8 @@ export function useHome({ toast, confirm }) {
   const [busy, setBusy] = useState(false);
   const [moveKey, setMoveKey] = useState('');
   const [madeKey, setMadeKey] = useState('');
+  const [withKey, setWithKey] = useState('');
+  const [exportPick, setExportPick] = useState(null);
   const load = useCallback(async () => {
     try {
       const r = await apiGet('/v1/identity');
@@ -63,7 +69,7 @@ export function useHome({ toast, confirm }) {
   };
   const out = data?.move?.move_out;
   return {
-    data, busy, moveKey, setMoveKey, madeKey,
+    data, busy, moveKey, setMoveKey, madeKey, withKey, setWithKey, exportPick,
     clearMadeKey: () => setMadeKey(''),
     makeMoveKey: () => confirm(x('home.keyConfirm'), () => run('key', '/v1/identity/move-key', {}, (d) => setMadeKey(d.move_key || ''))),
     startMove: () => confirm(x('home.startConfirm', { node: data?.home?.node_id || '' }), () => run('start', '/v1/identity/move', {}, () => toast(x('home.started')))),
@@ -72,6 +78,22 @@ export function useHome({ toast, confirm }) {
         { request_id: out?.request_id, ...(moveKey.trim() ? { move_key: moveKey.trim() } : {}) },
         () => { setMoveKey(''); toast(x('home.moved')); }), { danger: true }),
     cancelMove: () => run('cancel', '/v1/identity/move/cancel', {}, () => toast(x('home.refused'))),
+    /** The account export's account.json: the person's log and the agents with their keys. */
+    pickExport: async (file) => {
+      try {
+        const raw = JSON.parse(await file.text());
+        const j = raw && raw.data && raw.data.person_log ? raw.data : raw;
+        const log = j?.person_log?.home ?? j?.person_log?.copy ?? null;
+        if (!log) { toast(x('home.exportNoLog'), true); return; }
+        const agents = (Array.isArray(j.agents) ? j.agents : []).filter(a => a && a.gaii && a.public_key).map(a => ({
+          gaii: a.gaii, public_key: a.public_key, default_scopes: a.default_scopes ?? null, display_name: a.display_name ?? null, description: a.description ?? null,
+        }));
+        setExportPick({ name: file.name, log, agents });
+      } catch (e) { swallowed('access home: export file', e); toast(x('home.exportBad'), true); }
+    },
+    moveWithKey: () => confirm(x('home.withKeyConfirm'), () => run('withKey', '/v1/identity/move/with-key',
+      { move_key: withKey.trim(), ...(exportPick ? { log: exportPick.log, agents: exportPick.agents } : {}) },
+      () => { setWithKey(''); setExportPick(null); toast(x('home.withKeyDone')); }), { danger: true }),
     arrived: () => confirm(x('home.arrivedConfirm'), () => run('arrived', '/v1/identity/move/arrived', {}, () => toast(x('home.arrivedDone')))),
   };
 }
@@ -94,7 +116,7 @@ export function homeDoors(ctx) {
 /** What one arrival says, by its state. */
 function intoLine(into) {
   const c = into.counts || { records: 0, files: 0, agents: 0, morsels: 0 };
-  return x('home.into.' + into.state, {
+  return x(into.by_key ? 'home.into.byKey' : 'home.into.' + into.state, {
     node: into.from.node_id, when: dateWord(into.done_at || into.confirmed_at || into.asked_at),
     records: c.records, files: c.files ?? 0, agents: c.agents, morsels: c.morsels, error: into.error || '',
   });
@@ -134,10 +156,16 @@ export function homeBlock(ctx) {
     ${into ? html`<${Note}>${intoLine(into)}<//>` : null}
     ${into && toldLine(into) ? html`<${Note}>${toldLine(into)}<//>` : null}
     ${into?.counts?.refused ? html`<${Note} kind="aside" tone="irreversible">${x('home.notTaken', { refused: into.counts.refused, node: into.from.node_id })}<//>` : null}
-    ${into?.state === 'done' && !d.member_account ? html`<${Actions}><${Action} small disabled=${busy} onClick=${() => home.arrived()}>${x('home.arrived')}<//><//>` : null}
+    ${into?.state === 'done' && !d.member_account && !into.by_key ? html`<${Actions}><${Action} small disabled=${busy} onClick=${() => home.arrived()}>${x('home.arrived')}<//><//>` : null}
     ${d.member_account && (!into || into.state === 'failed') ? html`
       <${Note}>${x('home.startHint', { node: d.home.node_id })}<//>
       <${Actions}><${Action} small disabled=${busy} onClick=${() => home.startMove()}>${x('home.start')}<//><//>` : null}
+    ${(!into || into.state === 'failed') && (d.member_account || ((d.addresses || []).length <= 1 && !d.move_key)) ? html`
+      <${Note}>${x('home.withKeyHint')}<//>
+      <${FileDrop} button=${x('home.pickExport')} accept=".json" onFiles=${([file]) => file && home.pickExport(file)} />
+      ${home.exportPick ? html`<${Note}>${x('home.exportPicked', { name: home.exportPick.name, agents: home.exportPick.agents.length })}<//>` : null}
+      <${TextField} secret placeholder=${x('home.keyPlaceholder')} ariaLabel=${x('home.keyPlaceholder')} value=${home.withKey} onInput=${(v) => home.setWithKey(v)} />
+      <${Actions}><${Action} small tone="danger" disabled=${busy || !home.withKey.trim() || (!home.exportPick && !d.member_account)} onClick=${() => home.moveWithKey()}>${x('home.withKeyMove')}<//><//>` : null}
     ${!d.member_account && !d.move_key && !home.madeKey ? html`
       <${Note}>${x('home.keyHint')}<//>
       <${Actions}><${Action} small soft disabled=${busy} onClick=${() => home.makeMoveKey()}>${x('home.makeKey')}<//><//>` : null}

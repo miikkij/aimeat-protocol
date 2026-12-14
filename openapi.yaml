@@ -44057,6 +44057,45 @@ paths:
           description: MOVE_NOT_DONE — the records are still coming, or no move came here; HOME_UNREACHABLE — the old home is no peer of this node
         '502':
           description: NODE_UNREACHABLE — the old home did not answer; ask again later
+  /v1/identity/move/with-key:
+    post:
+      operationId: moveHomeWithKey
+      summary: Move the caller's home here with their move key, without the old home (in person)
+      description: |
+        For a person whose old home is gone or refuses. The caller is an account of this node: their
+        member account, or an account whose own identifier was never used. With the move key and the
+        log (`person_log.home` of the account export from the old home; a member account's copy here
+        is used when `log` is left out) this node signs the move entry with the key, makes the account
+        the person's home and makes the export's agents with their keys. Every active peer gets the new
+        log, the old home too when it answers: its account becomes a member account of this node. The
+        records and files come back from the same export through `POST /v1/memory/import` and the file
+        upload. The same as `aimeat_account_move` with action `with_key`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [move_key]
+              additionalProperties: false
+              properties:
+                move_key: { type: string, maxLength: 200 }
+                log: { type: object, description: "The person's log, person_log.home of the account export" }
+                agents: { type: array, maxItems: 500, items: { type: object, properties: { gaii: { type: string }, public_key: { type: string }, default_scopes: { type: array, items: { type: string } } } } }
+      responses:
+        '200':
+          description: '`move`: the move, state `done`, `by_key` true.'
+        '400':
+          description: LOG_REQUIRED; a log that does not verify; WRONG_MOVE_KEY — not a key
+        '403':
+          description: OWNER_IN_PERSON — the person's own session only; WRONG_MOVE_KEY — not the move key of this identifier
+        '409':
+          description: NO_MOVE_KEY — the identifier has no move key; ALREADY_HOME; ANOTHER_PERSON — the account or another account here holds another identifier; ACCOUNT_HAS_IDENTITY — the account's own identifier was used; LOG_FORK; STALE_LOG — this node knows a later log
+        '503':
+          description: NODE_KEY_MISSING
   /v1/identity/move-key:
     post:
       operationId: createMoveKey
@@ -44290,8 +44329,11 @@ paths:
       operationId: federationPersonMoved
       summary: A person's home moved (node to node)
       description: |
-        Credential kind `person-move`, sent by the old home to its peers. The log must extend the
-        copy this node holds and its home before the last entry must be the sender. This node keeps
+        Credential kind `person-move`, sent by the old home to its peers, or by the new home for a move
+        the person's move key signed. The log must extend the copy this node holds, and the sender must
+        be the home before the last entry or, for a move signed with the move key, the new home it names.
+        When this node is the home the person left with their key, its account becomes a member account
+        of the new home. This node keeps
         the new log, and its member account of the person follows them to the new home (the same
         row, so nothing that names it changes), then tells the new home the person's organisms here.
       tags: [Federation]
