@@ -323,7 +323,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:815c2accbbc04b09213f7e24"
+      "digest": "sha256:247d20af22ba4d8bbf6305e1"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -655,7 +655,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "8d9d10cda890ab60",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "c84183259076e5ce",
+      "aimeat/security/process-local-baseline.json": "b5265ccd16f2ca5e",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
