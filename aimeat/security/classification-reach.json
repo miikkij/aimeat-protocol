@@ -182,9 +182,9 @@
     },
     "src/mcp/commerce.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Payment settings (the secret is never returned), a manifest read-to-update, app-id key names, and a tool manifest returned only when it is the caller's own or public."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Payment settings (the secret is never returned), app-id key names, and a tool manifest returned only when it is the caller's own or public. The manifest read-to-update moved to src/services/app-tools/publish.ts on 2026-12-14."
     },
     "src/mcp/core-resources.ts": {
       "reads": {
@@ -1044,6 +1044,12 @@
         "listMemory": 1
       },
       "why": "Moved 2026-11-13 from src/mcp/commerce.ts and src/mcp/exchange-run.ts with appToolManifestIds (structure programme unit 2). Reviewed 2026-09-29 (TARGET-082 V4) there, the node's own read: app-id key names for a hint, private ones only for the owner. Moved 2026-11-14 from src/mcp/exchange-run.ts with loadPublicToolManifest (structure programme 2026-11, unit 2b, B14), the node's own read: a public tool manifest read to route an invocation, which POST .../webmcp/tools/:tool and aimeat_app_tool_invoke both ask. Added 2026-11-20 (resolveToolManifestId, wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla), the node's own read: whether a manifest key exists under each name an app may be stored as, to pick the key; the value is not returned, and the caller then reads the chosen key through the reads above, which hold the visibility rules."
+    },
+    "src/services/app-tools/publish.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Moved 2026-12-14 from src/mcp/commerce.ts (reviewed there 2026-09-29, TARGET-082 V4), the node's own read: the owner's own tool manifest, read only for its version number before the publish writes the next one. No content reaches a model or a caller."
     },
     "src/services/app-ui/service.ts": {
       "reads": {

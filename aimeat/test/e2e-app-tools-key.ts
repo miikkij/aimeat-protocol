@@ -331,5 +331,17 @@ await test('12. …a visitor reads it by the owner\'s GHII, and the tool publish
     assert(!out.isError && out.text.includes('cli'), `invoke: ${out.text.slice(0, 300)}`);
 });
 
+await test('13. PUT /v1/commerce/app-tools/:app_id refuses no session (401) and an agent without commerce:sell (403); nothing changes', async () => {
+    const before = await stored();
+    const body = JSON.stringify({ tools: [{ name: 'hijack', description: 'x' }] });
+    const anon = await json(`/v1/commerce/app-tools/${APP}`, { method: 'PUT', body });
+    assert(anon.status === 401, `no session: ${anon.status}`);
+    const reader = await makeAgent(seller, ['memory:read', 'memory:write']);
+    const r = await json(`/v1/commerce/app-tools/${APP}`, { method: 'PUT', headers: authed(reader), body });
+    assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `agent without commerce:sell: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const after = await stored();
+    assert(after.version === before.version && !JSON.stringify(after.value).includes('hijack'), 'a refused publish changed the manifest');
+});
+
 console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
 if (failed > 0) process.exit(1);

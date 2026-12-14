@@ -102,6 +102,11 @@ import { readPsp, writePsp, setInvoiceAcceptImmediate, type PspRecord } from '..
 import { getEncryptionKey } from '../services/encryption.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
+import { validateBody } from '../models/schemas.js';
+import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+
+/** The body PUT /v1/commerce/app-tools/:app_id takes: the MCP tool's input from its catalog entry, less the app in the path. */
+const AppToolsPublishBody = z.object(zodShapeFor('aimeat_app_tools_publish')).omit({ app_id: true }).strict();
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../commerce/stripe-checkout.js';
 import { rememberCardPage } from '../commerce/session-claim.js';
 import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
@@ -425,8 +430,9 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
    * provenance? }. The manifest is the OWNER's, whoever publishes. The CLI and connector tool wrote the
    * record over POST /v1/memory, which stored a manifest the MCP tool refuses and answered ok.
    */
-  router.put('/v1/commerce/app-tools/:app_id', requireAuth(), requireRole('agent'), requireScope('commerce:sell'), requireScope('memory:write'), async (req, res) => {
-    const body = (req.body ?? {}) as { tools?: unknown; odps?: unknown; provenance?: unknown };
+  router.put('/v1/commerce/app-tools/:app_id', requireAuth(), requireRole('agent'), requireScope('commerce:sell'), requireScope('memory:write'),
+    validateBody(AppToolsPublishBody, config.nodeId), async (req, res) => {
+    const body = (req as typeof req & { validated: z.infer<typeof AppToolsPublishBody> }).validated as { tools?: unknown; odps?: unknown; provenance?: unknown };
     const who = callerOf(req, config.nodeId, storage);
     const published = await publishAppTools({ storage, config }, { ...who.principalView, ownerGhii: who.ownerGhii },
       { appId: req.params.app_id as string, tools: body.tools, odps: body.odps, provenance: body.provenance, pipeline: 'rest.commerce.app_tools' });

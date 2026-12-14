@@ -899,8 +899,8 @@
     },
     "app-record-key": {
       "src/tool-dispatch/tool-call-defs-commerce.ts": {
-        "count": 2,
-        "why": "The CLI dispatch of aimeat_app_tools_publish and _get builds the key it sends to the REST memory route; the read tries each name the app can be stored under (appFilenameCandidates), the publish uses the filename the caller gives, which keeps .html as appToolsKey does."
+        "count": 1,
+        "why": "The CLI dispatch of aimeat_app_tools_get builds the key it sends to the REST memory route, and tries each name the app can be stored under (appFilenameCandidates). The publish builds no key since 2026-12-14: PUT /v1/commerce/app-tools/:app_id decides it."
       }
     },
     "child-env": {

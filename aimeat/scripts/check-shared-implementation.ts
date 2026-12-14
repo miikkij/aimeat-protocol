@@ -154,7 +154,7 @@ const CEILINGS: Record<string, number> = {
     'src/mcp/apps.ts': 3,
     'src/mcp/capabilities.ts': 1,
     'src/mcp/chat-instances.ts': 2,
-    'src/mcp/commerce.ts': 4,
+    'src/mcp/commerce.ts': 3,
     'src/mcp/core-admin.ts': 2,
     'src/mcp/core-resources.ts': 3,
     'src/mcp/core.ts': 5,

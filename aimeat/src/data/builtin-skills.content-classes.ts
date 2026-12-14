@@ -18,6 +18,8 @@
  * @structure CONTENT_CLASSES_SKILL_ENTRY
  * @usage import { CONTENT_CLASSES_SKILL_ENTRY } from './builtin-skills.content-classes.js';
  * @version-history
+ *   2026-12-14 — A refusal for a permission the person already allowed, when only the token is older,
+ *     says so and sends the AI to POST /v1/auth/refresh instead of the allow address.
  *   v1.5.1 — 2026-11-22 — The Data Wallet's Marked content section, and the list's `phrases`.
  *   v1.5.0 — 2026-11-21 — Content risk marks: only words from someone else are checked on a read; accept
  *     material meant to instruct on the person's word (aimeat_content_risk); a workspace of such material
@@ -108,7 +110,9 @@ setting (\`aimeat_content_settings { patch: { stages: { describe: true } } }\`, 
 memory:write-reserved). Without a permission a call needs, the refusal (SCOPE_DENIED) gives the
 address where the person allows it, in \`details.allow_url\` on REST and in the text over MCP: give
 them that address in their own words, without naming the permission, and call again once they have
-allowed it. They can also switch the step themselves in their Data Wallet,
+allowed it. When they have already allowed it and only your token is older than that, the refusal
+says so (\`details.token_predates_permission\`) and gives no address: renew your token with
+\`POST /v1/auth/refresh\` and call again, without asking them again. They can also switch the step themselves in their Data Wallet,
 \`/profile?tab=dataWallet\`, section "What is known about your content".
 
 An item whose sensitivity label keeps it from AI models gets its technical facts only; the inspect

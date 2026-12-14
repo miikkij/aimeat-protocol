@@ -100,7 +100,7 @@
       "digest": "sha256:8a3a0aee0711948ce2a98111"
     },
     "node:aimeat-content-classes": {
-      "reviewedOn": "2026-11-21",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/content/pipeline.ts",
         "aimeat/src/services/content/ai-stages.ts",
@@ -110,7 +110,7 @@
         "aimeat/src/services/content/shared-profile.ts",
         "aimeat/src/services/content/shared-profile-settings.ts"
       ],
-      "digest": "sha256:b6ee458c6d631fcc933942fc"
+      "digest": "sha256:7ec2515d04503950a00d9c02"
     },
     "node:aimeat-context": {
       "reviewedOn": "2026-12-13",
@@ -1133,7 +1133,7 @@
     "node:aimeat-content-classes": {
       "aimeat/src/services/content/pipeline.ts": "4a4de30f3d30123d",
       "aimeat/src/services/content/ai-stages.ts": "96d3366e8f153380",
-      "aimeat/src/services/content/service.ts": "7eb4c0aee1fbf62a",
+      "aimeat/src/services/content/service.ts": "b3ba2f1ba320f4c0",
       "aimeat/src/services/content/settings.ts": "88f590eac833c17c",
       "aimeat/src/data/content-classes.ts": "9c81bbcf83c62949",
       "aimeat/src/services/content/shared-profile.ts": "b8dd9094c864d784",

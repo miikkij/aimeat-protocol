@@ -23181,8 +23181,8 @@ paths:
                 model: { type: string, description: The model that ran (self-identified). }
                 verdict: { type: string, enum: [pass, fail] }
                 evidence: { type: string, description: A URL or a node storage or memory reference to the run's evidence. }
-                test_set: { type: string, description: Repeatable test-set id, when one was used. }
-                tokens: { type: number, description: Output tokens the run used, when known. }
+                test_set: { type: string, description: "Repeatable test-set id, when one was used." }
+                tokens: { type: number, description: "Output tokens the run used, when known." }
       responses:
         '201':
           description: data.attached, data.subject_type, data.subject_id (a community pack as owner/name), data.proofs_total and data.self_reported.

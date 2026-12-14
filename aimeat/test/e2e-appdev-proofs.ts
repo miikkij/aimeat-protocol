@@ -344,6 +344,17 @@ await test('CLI: the pack owner\'s agent attaches a third proof, and /v1/library
     assert(again.ok === false && again.error?.code === 'DUPLICATE_PROOF', `repeat not refused: ${JSON.stringify(again).slice(0, 200)}`);
 });
 
+await test('POST /v1/appdev/proofs refuses no session (401) and an agent without memory:write (403), and writes nothing', async () => {
+    const body = JSON.stringify({ subject_type: 'library_pack', subject_id: extName, model: 'refused-model', verdict: 'pass', evidence: 'x://y' });
+    const anon = await json('/v1/appdev/proofs', { method: 'POST', body });
+    assert(anon.status === 401, `no session: ${anon.status}`);
+    const reader = (await makeAgent(BASE, { name: ownerA, token: tokenA }, ['memory:read'], 'pfrread')).token;
+    const r = await json('/v1/appdev/proofs', { method: 'POST', headers: { Authorization: `Bearer ${reader}` }, body });
+    assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `reader: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const l = await ledger(cliA, extName);
+    assert(!JSON.stringify(l?.value ?? {}).includes('refused-model'), 'a refused proof was written');
+});
+
 console.log('\n' + '─'.repeat(40));
 console.log(`AppDev proofs E2E: ${passed} passed, ${failed} failed of ${passed + failed}`);
 if (failed > 0) process.exit(1);

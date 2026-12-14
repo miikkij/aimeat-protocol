@@ -278,7 +278,7 @@
       "digest": "sha256:351e76301339a4337f6f1732"
     },
     "14. Economy, marketplace and payments": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/tool-catalog/definitions/commerce.ts",
         "aimeat/src/tool-catalog/definitions/exchange.ts",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:947e3508385bca30ea7326e5"
+      "digest": "sha256:8bd57cb91afff8abb653d38c"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-13",
@@ -1203,7 +1203,7 @@
       "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
       "aimeat/src/routes/commerce-webhooks.ts": "eb7d6fb62c9695f2",
       "aimeat/src/services/morsel.ts": "3d5e33c362495127",
-      "aimeat/src/routes/commerce.ts": "56b0065a54d36e24",
+      "aimeat/src/routes/commerce.ts": "601212c833648eb0",
       "aimeat/src/routes/exchange.ts": "24b56cee74596649",
       "aimeat/src/routes/commerce-beneficiaries.ts": "275433a2ba59d0c5",
       "aimeat/src/routes/disputes.ts": "3c507796d3ddbacb",
