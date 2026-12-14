@@ -80,6 +80,7 @@ number is never reused.
 | 128 | A search engine reports a page as a duplicate of the same page on another node or account | 3 |
 | 130 | A pure `git mv` refactor typechecks, and one route answers 404 or an empty list | · |
 | 131 | A record exists, and a cross-owner list that should name it does not | 1 |
+| 132 | On a local node an app stays signed out; on aimeat.io the same app signs in | · |
 
 ---
 
@@ -392,3 +393,11 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 - **The case.** `services/skill/records.ts` `listAcrossOwners` read `listAllMemory({ prefix: 'skills.', limit: 2000 })` and `services/skills.ts` filtered manifests and the binding in JavaScript. Both backends order that read by key, then owner, so the window is the first 2000 rows in the alphabet, file and version rows included, and on aimeat.io on 2026-12-03 every skill whose key sorted later was cut without a word: an app's bound skill was not listed and the app's update was refused with APP_OWES_ITEMS. Fixed by reading the manifests alone by key shape with the binding in SQL (`listAllMemoryByKeyShape` with `infix` and `valueEquals`), tested past the old window in `test/unit/skill-registry-window.test.ts`.
 - **The rule.** A cross-owner read is either complete or a page the caller pages through. Never take a fixed `limit` and then filter in JavaScript: put the filter in the query (`listAllMemoryByKeyShape`, `ownerPrefix`, `visibility`), or page with `offset` until a page comes back short. A test of such a read seeds more rows than the old limit, sorting before the one it looks for. About 90 calls under `aimeat/src` took `listAllMemory` with a fixed `limit` and no `offset` on 2026-12-03; each one is this trap where its prefix can outgrow the limit.
 - **The tell.** `listAllMemory({ prefix, limit: N })` followed by `.filter(`, and a fixture with a handful of rows.
+
+## 132. On a local node an app stays signed out, and on aimeat.io the same app signs itself in
+
+*Symptoms: on a node whose base address is bare `localhost`, a person signs in on the node, opens an app on `<name>.apps.localhost`, and the app stays signed out; its silent sign-in answers `login_required`. The same app on aimeat.io signs itself in. Separately, a Node script or test given `aimeat.localhost` fails with `fetch failed` (`ENOTFOUND`) on Windows.*
+
+- **The case.** A browser decides "same site" by the registrable domain: `localhost` and `apps.localhost` are two sites, and aimeat.io and `x.apps.aimeat.io` are one. An app's silent sign-in loads the node's `/app-silent.html` in a frame (`aimeat/src/static/sdk-libs/auth/app-origin.js`, answered in `auth/session.js`), and the browser does not send the node's session cookie to that frame from another site. So until 2026-12-14 the app-origin sign-in failed on every `pnpm sandbox` and in local tests while it worked in production, and the workaround (the sign-in window, or `loginWithPassword` evaluated on the app origin) hid the difference. Found in the fifth-walk WebMCP work; the sandbox moved the same day (db71bd60c).
+- **The rule.** A local node that must show an app signing itself in runs under a name its apps share a site with: `AIMEAT_BASE_URL=http://aimeat.localhost:<port>` and `AIMEAT_APP_HOST=apps.aimeat.localhost`, as `aimeat/scripts/sandbox.ts` and `aimeat/test/e2e-webmcp-probe-browser.ts` do. Node's resolver does not find `*.localhost` on Windows, so a script's or a test's own requests go to `localhost` or `127.0.0.1` on the same port (the sandbox's `baseUrl`; its `webUrl` is the browser's), and a redirect to the browser address is followed on that address (`connectMailbox` in `sandbox.ts`, `publishedHtml` in `aimeat/scripts/cold-agent/app-quality.ts`).
+- **The tell.** A browser check of an app's sign-in on a node at bare `localhost` that passes only through the sign-in window, or a script that reads the browser address from `.sandbox.json` (`webUrl`) and calls it with `fetch`.
