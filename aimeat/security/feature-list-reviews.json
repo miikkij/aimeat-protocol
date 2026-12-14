@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:4ade2ab276129bb7915f58a6"
+      "digest": "sha256:464d3b493e555b0609e7b2ff"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
@@ -1113,7 +1113,7 @@
       "aimeat/src/services/app/rollback-ops.ts": "28a9a08c2d3dd15b"
     },
     "11. Served libraries and the Design Book": {
-      "aimeat/src/data/library-packs/cortex.ts": "4686019b4b2e8960",
+      "aimeat/src/data/library-packs/cortex.ts": "3af164d19b5c9841",
       "aimeat/src/data/library-packs/sdk-ai.ts": "0d94376d1f26ccba",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "619e3ad555e0bbdd",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "81a1dcf9e263ffe6",
