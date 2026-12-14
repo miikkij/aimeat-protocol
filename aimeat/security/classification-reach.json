@@ -2715,10 +2715,16 @@
     },
     "src/services/federation/network/store.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 4,
         "listMemory": 2
       },
-      "why": "Reviewed 2026-12-13 (federation phase 1), the node's own read: the network records under the system identity __federation_network__ (a network this node runs as hub, a membership it holds). Signed rules, credentials and node ids; no person's content."
+      "why": "Reviewed 2026-12-13 (federation phase 1), the node's own read: the network records under the system identity __federation_network__ (a network this node runs as hub, a membership it holds). Signed rules, credentials and node ids; no person's content. 2026-12-14 (federation phase 4, L1): the membership record phase 1 wrote under the network id alone, read once to move it to its key by hub."
+    },
+    "src/services/federation/network/relations.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, L4), the node's own read: the record under the system identity __federation_network__ of the tier and flags the networks last applied to a peer link. Node ids and permission words; no person's content."
     },
     "src/services/federation/network/member-status.ts": {
       "reads": {
