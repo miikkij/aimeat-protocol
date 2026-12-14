@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:3d1d26e432eb7a01b074279e"
+      "digest": "sha256:3bc0a4fa08d44da2c4d60381"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-14",
@@ -1019,7 +1019,7 @@
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
       "aimeat/src/routes/agent-tasks/completion.ts": "06ce23d153f802c0",
-      "aimeat/src/routes/agent-tasks/create-read.ts": "2b29796ce8ef8f37",
+      "aimeat/src/routes/agent-tasks/create-read.ts": "41720bed2e6e9936",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "bbfe9654cd06d631",
       "aimeat/src/routes/agent-tasks/helpers.ts": "8e532f5f296ce335",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "e721781e12c40bd8",
