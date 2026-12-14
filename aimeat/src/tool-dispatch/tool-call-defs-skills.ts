@@ -19,6 +19,8 @@
  *     body_only and path, and a ref may carry an @{semver} pin, as the node's MCP takes it.
  *   v1.4.0 -- 2026-11-12 -- aimeat_skill_delete → DELETE /v1/skills/:name
  *     (wish-the-owner-s-ai-can-remove-an-agent-end-its-task-and-delete-a).
+ *   2026-12-14 -- skill_publish without skill_md asks POST /v1/skills for an upload address (mode
+ *     presigned), as the node MCP tool answers one; it refused the call.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, optionalBoolean } from './tool-call-helpers.js';
@@ -34,13 +36,11 @@ export const skillTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_skill_publish',
         handler: ({ client }, input) => {
-            // Without skill_md the node's MCP hands out an upload URL for a skill ZIP. No route mints
-            // one, so over HTTP the content has to come inline.
-            if (!optionalString(input, 'skill_md')) {
-                return Promise.resolve({ ok: false as const, error: { code: 'INVALID_INPUT', message: 'skill_md is required on the connector and the shell: pass the SKILL.md content inline. Uploading a skill ZIP needs the node MCP endpoint.' } });
-            }
+            // Without skill_md, the upload address for a skill directory ZIP that POST /v1/skills mints
+            // in its presigned mode, the one the node MCP tool answers.
+            const skillMd = optionalString(input, 'skill_md');
             return client.post('/v1/skills', {
-                skill_md: requiredString(input, 'skill_md'),
+                ...(skillMd ? { skill_md: skillMd } : { mode: 'presigned' }),
                 files: input.files,
                 ...(optionalBoolean(input, 'keep_files') !== undefined ? { keep_files: optionalBoolean(input, 'keep_files') } : {}),
                 scope: optionalString(input, 'scope'),

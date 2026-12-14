@@ -6,6 +6,8 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-14 -- aimeat_app_publish without content asks POST /v1/apps for an upload address (mode
+ *     presigned), as the node MCP tool answers one.
  *   2026-12-14 -- aimeat_appdev_proof_attach calls POST /v1/appdev/proofs, which runs the node MCP
  *     tool's function. attachProofOverHttp() copied the ledger append over /v1/memory and never
  *     checked that the pack exists or is the caller's, so it attached a public proof to any name.
@@ -176,10 +178,13 @@ export const appTools: ConnectCliToolDefinition[] = [
             const raw = optionalString(input, 'content');
             const encoded = optionalString(input, 'content_base64')
                 ?? (raw !== undefined ? Buffer.from(raw, 'utf-8').toString('base64') : undefined);
+            // Without content, the upload address POST /v1/apps mints in its presigned mode, as the node
+            // MCP tool answers: PUT the file there (docs/coding-guidelines/mcp-uploads.md). This door
+            // sent no content and the route refused it (CLI/MCP parity suite, 2026-12-14).
             const body: JsonObject = {
                 filename: requiredString(input, 'filename'),
                 name: requiredString(input, 'name'),
-                ...(encoded !== undefined ? { content: encoded } : {}),
+                ...(encoded !== undefined ? { content: encoded } : { mode: 'presigned' }),
             };
             for (const field of ['description', 'category', 'icon', 'version', 'mime_type', 'owner', 'roadmap', 'spec_token', 'spec_ack'] as const) {
                 const v = optionalString(input, field);

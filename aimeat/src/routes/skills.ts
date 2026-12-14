@@ -19,6 +19,8 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-14 -- POST /v1/skills with mode "presigned" answers an upload address for a skill directory
+ *     ZIP, the one aimeat_skill_publish gives without skill_md (services/upload/skill-upload-mint.ts).
  *   2026-12-06 -- The skill zip is named through attachmentDisposition.
  *   2026-12-04 -- POST, PATCH and DELETE /v1/skills ask skills:write, which memory:write still covers
  *     (utils/scope-coverage.ts); attaching a skill to an agent stays memory:write.
@@ -74,6 +76,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { resolveIdentity, localAccountName, isForeignPrincipal } from '../utils/gaii.js';
+import { mintSkillUpload } from '../services/upload/skill-upload-mint.js';
 import { success, error } from '../middleware/envelope.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -207,13 +210,27 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'workspace scope requires organism and ws in the body'));
         return;
       }
-      if (typeof skill_md !== 'string' || skill_md.length === 0) {
-        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'skill_md (the SKILL.md content) is required'));
-        return;
-      }
       const level = visibility === undefined ? undefined : parseSkillVisibility(visibility);
       if (level === null) {
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', SKILL_VISIBILITY_HINT));
+        return;
+      }
+      // Presigned mode: an upload address for a skill directory ZIP, the one aimeat_skill_publish
+      // answers without skill_md (services/upload/skill-upload-mint.ts). The upload applies the
+      // publish gate and the workspace access, as it does for the MCP tool's address.
+      if ((req.body ?? {}).mode === 'presigned') {
+        const provenanceId = (req.body ?? {}).ai_provenance_id;
+        res.json(success(config.nodeId, await mintSkillUpload(config, {
+          sub: resolveIdentity(req.auth!, config.nodeId), scope,
+          ...(level ? { visibility: level } : {}),
+          ...(scope === 'workspace' ? { organism: organism as string, ws: ws as string } : {}),
+          ...((req.body ?? {}).ai_provenance ? { ai_provenance: (req.body ?? {}).ai_provenance } : {}),
+          ...(typeof provenanceId === 'string' && provenanceId ? { ai_provenance_id: provenanceId } : {}),
+        })));
+        return;
+      }
+      if (typeof skill_md !== 'string' || skill_md.length === 0) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'skill_md (the SKILL.md content) is required, or mode "presigned" for an upload address'));
         return;
       }
       // Making a user skill public asks the node's publish gate (plan doc-mvcn6c7e4e5q, V4): on an ask

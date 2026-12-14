@@ -329,7 +329,9 @@ not built, and a skill reaches another node only inside a package (above) or a w
 
 ## Security
 
-Skill ZIP uploads go through the hardened `safeUnzip` (traversal/symlink/zip-bomb guards) with
+A skill directory ZIP is PUT to an upload address that `aimeat_skill_publish` without `skill_md`, or
+`POST /v1/skills` with `mode: "presigned"`, answers (the CLI and the connector ask the route since
+2026-12-14). Skill ZIP uploads go through the hardened `safeUnzip` (traversal/symlink/zip-bomb guards) with
 the path rule of the contract above; publish/link are owner-authed; operator config-writes use
 propose-then-confirm tokens.
 

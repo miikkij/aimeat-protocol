@@ -14,6 +14,8 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-14 — aimeat_skill_publish without skill_md mints its upload address in
+ *     services/upload/skill-upload-mint.ts, which POST /v1/skills (mode presigned) calls too.
  *   2026-11-29 — The accessor moved to mcp/skill-accessor.ts unchanged, so the MCP Skills extension
  *     (mcp/skills-extension.ts) decides access on the same code (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  *   2026-11-21 — aimeat_skill_publish: a new user skill bound to an app with no visibility named is
@@ -70,7 +72,7 @@ import { mcpSkillAccessor } from './skill-accessor.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
-import { generateUploadToken } from '../services/upload/token.js';
+import { mintSkillUpload } from '../services/upload/skill-upload-mint.js';
 import {
   publishSkill, listSkills, listSkillLibrary, resolveSkillRef, setSkillVisibility, deleteSkill,
   listSkillsByBinding, SkillAccessError, type SkillAccessor, type SkillScope,
@@ -141,30 +143,12 @@ export function registerSkillsTools(
             }
 
             // Upload mode: no inline content -> presigned URL for a skill-dir ZIP.
+            // The same address POST /v1/skills mints with mode "presigned" (services/upload/skill-upload-mint.ts).
             if (!skill_md) {
-                const token = await generateUploadToken({
-                    sub: agentGaii,
-                    utype: 'skill',
-                    meta: {
-                        scope: targetScope,
-                        ...(visibility ? { visibility } : {}),
-                        ...(targetScope === 'workspace' ? { organism: organism_id, ws: workspace_id } : {}),
-                        // How SKILL.md in the ZIP was written; routes/upload-skill.ts records it (aiprov E12).
-                        ...(ai_provenance ? { ai_provenance } : {}),
-                        ...(ai_provenance_id ? { ai_provenance_id } : {}),
-                    },
-                    maxBytes: 20 * 1024 * 1024,
-                    contentType: 'application/zip',
-                });
-                return ok({
-                    mode: 'upload',
-                    upload_url: `${config.baseUrl}/v1/upload/${token}`,
-                    method: 'PUT',
-                    content_type: 'application/zip',
-                    max_bytes: 20 * 1024 * 1024,
-                    expires_in_seconds: 3600,
-                    instructions: 'PUT a ZIP of the skill directory (SKILL.md at the root or inside a single wrapping directory, and any other files of the skill beside it: scripts/, references/, assets/, a LICENSE.txt; images and other binary files are kept as their bytes). The response returns the published skill.',
-                });
+                return ok(await mintSkillUpload(config, {
+                    sub: agentGaii, scope: targetScope, visibility,
+                    organism: organism_id, ws: workspace_id, ai_provenance, ai_provenance_id,
+                }));
             }
 
             // Making a user skill public asks the node's publish gate, as POST /v1/skills does.

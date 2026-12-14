@@ -14,8 +14,13 @@
  *     6. aimeat_operator_agent_configure sets an agent's description; another owner's agent cannot.
  *     7. aimeat_schedule_report_internal stores the agent's report; a person is refused (AGENT_ONLY).
  *     8. aimeat_operator_ai_config proposes and applies a model choice; an agent without the word is refused.
+ *     9. aimeat_app_publish without content gives the upload address; the PUT publishes the app.
+ *    10. aimeat_skill_publish without skill_md gives the upload address; the ZIP publishes the skill;
+ *        node scope is refused to another owner's agent.
+ *    11. aimeat_board_read and GET /v1/boards/:id/posts answer NOT_FOUND for a missing board.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-tool-parity
  * @version-history
+ *   2026-12-14 — Claims 9 to 11, from the differences the CLI/MCP parity suite listed.
  *   2026-12-14 — Initial, with the fixes of the seven tools.
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -23,6 +28,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { ZipArchive } from 'archiver';
 
 const STAMP = Date.now().toString(36).slice(-6);
 const auth = (token: string, opts: RequestInit = {}): RequestInit =>
@@ -165,6 +171,60 @@ await test('8. operator_ai_config: a model choice is proposed, confirmed with it
     assert(mine.status === 200 && mine.body.data.mode === 'proposal', `the owner's proposal: ${mine.status} ${JSON.stringify(mine.body.error ?? mine.body.data).slice(0, 300)}`);
     const done = await json('/v1/ai/config', auth(op.token, { method: 'POST', body: JSON.stringify({ model: `probe/owner-${STAMP}`, confirm_token: mine.body.data.confirm_token }) }));
     assert(done.status === 200 && done.body.data.mode === 'applied' && (await modelOf()) === `probe/owner-${STAMP}`, `the owner's apply: ${done.status} ${JSON.stringify(done.body.error ?? done.body.data).slice(0, 300)}`);
+});
+
+await test('9. app_publish without content: the CLI gets the upload address, the PUT publishes, and the app is read back', async () => {
+    // As the node MCP tool answers (CLI/MCP parity suite, 2026-12-14): the CLI refused a call with no content.
+    const filename = `cliup${STAMP}.html`;
+    const marker = `uploaded-by-cli-${STAMP}`;
+    const r = await cli('aimeat_app_publish', op.token, { filename, name: `CLI upload ${STAMP}`, description: 'A page published through the CLI upload address.' });
+    assert(r.ok === true && typeof r.data?.upload_url === 'string', `the upload address: ${JSON.stringify(r).slice(0, 300)}`);
+    const html = `<!DOCTYPE html><html><head><title>${marker}</title></head><body><p>${marker}</p></body></html>`;
+    const put = await fetch(r.data.upload_url, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: html });
+    assert(put.status === 200 || put.status === 201, `the PUT publishes: ${put.status} ${(await put.text()).slice(0, 300)}`);
+    const back = await fetch(`${BASE}/v1/apps/${encodeURIComponent(op.name)}/${filename}`, { headers: { Authorization: `Bearer ${op.token}` } });
+    assert(back.status === 200 && (await back.text()).includes(marker), `the app is live with the uploaded file: ${back.status}`);
+});
+
+await test('10. skill_publish without skill_md: the CLI gets the upload address, the ZIP publishes, and the skill is read back; node scope is refused to another owner', async () => {
+    const name = `cli-zip-${STAMP}`;
+    const r = await cli('aimeat_skill_publish', worker.token, {});
+    assert(r.ok === true && typeof r.data?.upload_url === 'string' && r.data.content_type === 'application/zip', `the upload address: ${JSON.stringify(r).slice(0, 300)}`);
+    const skillMd = `---\nname: ${name}\ndescription: A skill uploaded as a ZIP through the CLI. Use when testing the upload.\n---\n\n# Uploaded ${STAMP}\n`;
+    const zip = await new Promise<Buffer>((resolve, reject) => {
+        const a = new ZipArchive({ zlib: { level: 9 } });
+        const chunks: Buffer[] = [];
+        a.on('data', (c: Buffer) => chunks.push(c));
+        a.on('end', () => resolve(Buffer.concat(chunks)));
+        a.on('error', reject);
+        a.append(skillMd, { name: `${name}/SKILL.md` });
+        a.append('# Notes', { name: `${name}/references/notes.md` });
+        void a.finalize();
+    });
+    const up = await fetch(r.data.upload_url, { method: 'PUT', body: new Uint8Array(zip) });
+    const upBody = await up.json() as any;
+    assert(up.status === 200 && upBody.skill?.name === name, `the upload publishes: ${up.status} ${JSON.stringify(upBody).slice(0, 300)}`);
+    const back = await json(`/v1/skills/${name}`, auth(op.token));
+    assert(back.status === 200 && back.body.data.skill.files.length === 2, `the owner reads both files: ${back.status} ${JSON.stringify(back.body.data?.skill?.files ?? back.body.error).slice(0, 300)}`);
+    // Node scope is the operator's: another owner's agent gets no address, and nothing is published.
+    const refused = await cli('aimeat_skill_publish', stranger.token, { scope: 'node' });
+    assert(refused.ok === false && !JSON.stringify(refused).includes('upload_url'), `node scope for another owner's agent: ${JSON.stringify(refused).slice(0, 300)}`);
+    const rest = await json('/v1/skills', auth(stranger.token, { method: 'POST', body: JSON.stringify({ mode: 'presigned', scope: 'node' }) }));
+    assert(rest.status === 403, `POST /v1/skills presigned, node scope, not the operator: ${rest.status}`);
+});
+
+await test('11. board_read: a board that does not exist is NOT_FOUND on REST and over the CLI; a real board is read', async () => {
+    const made = await json('/v1/boards', auth(op.token, { method: 'POST', body: JSON.stringify({ name: `CLI board ${STAMP}`, visibility: 'public' }) }));
+    assert(made.status === 201, `board: ${made.status} ${JSON.stringify(made.body.error ?? {})}`);
+    const boardId = made.body.data.id as string;
+    const posted = await json(`/v1/boards/${boardId}/posts`, auth(op.token, { method: 'POST', body: JSON.stringify({ title: `Notice ${STAMP}`, body: 'Read me back.' }) }));
+    assert(posted.status === 201, `post: ${posted.status} ${JSON.stringify(posted.body.error ?? {})}`);
+    const read = await cli('aimeat_board_read', worker.token, { board_id: boardId });
+    assert(read.ok === true && read.data.posts.some((p: any) => p.title === `Notice ${STAMP}`), `the real board: ${JSON.stringify(read).slice(0, 300)}`);
+    const missing = await cli('aimeat_board_read', worker.token, { board_id: `board-none-${STAMP}` });
+    assert(missing.ok === false && missing.error?.code === 'NOT_FOUND', `the missing board over the CLI: ${JSON.stringify(missing).slice(0, 300)}`);
+    const rest = await json(`/v1/boards/board-none-${STAMP}/posts`, auth(op.token));
+    assert(rest.status === 404 && rest.body.error?.code === 'NOT_FOUND', `the missing board on REST: ${rest.status}`);
 });
 
 finish();

@@ -13,6 +13,8 @@
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2026-12-14 — GET /v1/boards/:id/posts answers 404 NOT_FOUND for a board that does not exist, as POST
+ *     to it and aimeat_board_read do; it answered an empty page.
  *   2026-11-21 — A deleted post's content risk marks go with it (services/content/risk-keys.ts); GET
  *     /v1/boards/:id/posts carries each post's content_risk to an AI reader (services/content/risk-read.ts).
  *   2026-11-14 — PATCH /v1/boards/:boardId/members passes its caller object (callerOf) to setBoardMembersAs.
@@ -378,8 +380,9 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     // `limit` live posts; the cursor for the next page is the last of them, cut before the flags.
     const read = await boardPostsPage({ storage, config }, { reader: gaii, viewer: gaii, auth: req.auth }, boardId, { category, cursor, limit });
     if ('missing' in read) {
-      // Board doesn't exist yet — return empty posts, not 404
-      res.json(success(config.nodeId, { posts: [], total: 0 }));
+      // A board that does not exist is named, as POST to its posts and aimeat_board_read name it. It
+      // answered an empty page, which a caller read as a quiet board (CLI/MCP parity suite, 2026-12-14).
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Board not found: ${boardId}`));
       return;
     }
     if ('refusal' in read) {
