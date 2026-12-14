@@ -5,6 +5,8 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — A node admitted to a network gets the sum of what every network that links the two
+ *     gives (services/federation/network/relations.ts, finding L4 of federation phase 4).
  *   2026-12-13 — A node admitted to a network with an AIMEAT group joins the group at once
  *     (services/federation/network/distribution.ts, federation phase 3).
  *   2026-12-13 — A code that names a network this node runs as hub admits the node with the role's
@@ -80,6 +82,8 @@ import { computeServiceSummary } from '../../utils/service-summary.js';
 import { deriveTierFlags, type PeerTier } from '../../services/federation/tiers.js';
 import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
 import { admitToNetwork } from '../../services/federation/network/admission.js';
+import { applyNetworkRelations } from '../../services/federation/network/relations.js';
+import { appliedOf } from '../../services/federation/network/links.js';
 import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
 import { getHubNetwork } from '../../services/federation/network/store.js';
 import { getActivePolicy, evaluateAutoAdmit } from '../../services/network-policy.js';
@@ -460,6 +464,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             };
             peers.set(node_id, admittedPeer);
             await storage.saveFederationPeer(admittedPeer);
+            // The row gets what every network that links the two gives it, this admission included
+            // (services/federation/network/relations.ts, finding L4 of federation phase 4).
+            if (admission) await applyNetworkRelations({ storage, peers, config }, node_id, { prior: appliedOf({ tier: admission.tier, flags: admission.flags }) });
             // A new member of a network with an AIMEAT group joins the group now, not at the next round
             // (services/federation/network/distribution.ts). Not awaited: the answer does not wait on it.
             if (admission) void syncAllNetworkGroups({ storage, config, peers });

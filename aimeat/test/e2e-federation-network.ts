@@ -26,6 +26,8 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network
  * @version-history
+ *   v1.1.1 — 2026-12-14 — A's membership is read with getMembership: the record is keyed by hub and
+ *     network since federation phase 4 (finding L1); the test's setup no longer matched the node.
  *   v1.1.0 — 2026-12-13 — The members behind, and the network's AIMEAT group (federation phase 3).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
@@ -211,7 +213,9 @@ try {
         });
         const forged = await connectAs(A, { text: fake, signature: await sign(A.nodeKey.privateKey, fake) }, 'forged');
         expectRefusal(forged, 401, 'INVALID_SIGNATURE');
-        const aMembership = (await A.storage.getMemory('__federation_network__', `network.member.${NET}`))!.value as any;
+        // The membership is read the way the node reads it: its record is keyed by hub and network
+        // since federation phase 4 (finding L1), so the key phase 1 wrote is gone.
+        const aMembership = (await getMembership(A.storage, NET, K_ID))!;
         const replayedBy = await connectAs(K, aMembership.credential, aMembership.serial);
         expectRefusal(replayedBy, 401);
     });

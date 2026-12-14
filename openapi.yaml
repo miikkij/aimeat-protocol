@@ -5061,6 +5061,10 @@ components:
         rules_version: { type: integer }
         revocations_version: { type: integer }
         joined_at: { type: string, format: date-time }
+        hub_seen_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the hub last answered a sync with its signed status naming the versions this node holds; how fresh the revocations are. Null until the first such answer.
         connections:
           type: array
           items:
@@ -72942,7 +72946,9 @@ paths:
                       data:
                         type: object
                         properties:
-                          code: { type: string }
+                          code:
+                            type: string
+                            description: The token, then `~` and the fingerprint of this hub's key. The joining node refuses a hub whose card answers with another key (HUB_KEY_MISMATCH).
                           expires_at: { type: string, format: date-time }
                           hub_url:
                             type: string
@@ -73111,7 +73117,7 @@ paths:
         '403':
           description: Not an operator
         '409':
-          description: PEER_KEY_MISMATCH — this node holds the hub as a peer under another key than its card names; NETWORK_ROLE_GONE — the hub no longer has the network or role the code named
+          description: PEER_KEY_MISMATCH — this node holds the hub as a peer under another key than its card names; HUB_KEY_MISMATCH — the hub's card names another key than the code's fingerprint; NETWORK_ROLE_GONE — the hub no longer has the network or role the code named
         '502':
           description: HUB_UNREACHABLE — the hub did not answer; INVALID_CREDENTIAL — the hub answered a membership that is not for this node or not signed with its key
         '503':
@@ -73124,8 +73130,9 @@ paths:
       description: |
         Reads the member's node card at `member_url`, shows it this node's membership in a signed
         request (POST /v1/federation/network/connect on the member), and checks the membership it
-        answers. The link gets the tier and flags the network's rules give to the two roles. The same
-        as `aimeat_federation_network` with action `connect`.
+        answers. The link gets the tier and flags the network's rules give to the two roles, added to
+        what any other network that links the two gives. The same as `aimeat_federation_network` with
+        action `connect`.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -73142,6 +73149,12 @@ paths:
                   type: string
                   minLength: 2
                   maxLength: 48
+                hub:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]*[a-z0-9]$'
+                  minLength: 3
+                  maxLength: 128
+                  description: The node id of the network's hub. Needed only when this node belongs to two networks of the same id.
                 member_url:
                   type: string
                   minLength: 1
@@ -73170,6 +73183,8 @@ paths:
           description: Not an operator; ROLES_DO_NOT_CONNECT — the rules do not connect the two roles; MEMBERSHIP_EXPIRED or MEMBERSHIP_REVOKED — the member's membership is not live
         '404':
           description: NOT_A_MEMBER — this node is not a member of that network
+        '409':
+          description: NETWORK_AMBIGUOUS — this node belongs to two networks of that id; name the hub
         '502':
           description: MEMBER_UNREACHABLE — the member did not answer; INVALID_CREDENTIAL — the member answered a membership that is not its own
 
@@ -73197,9 +73212,15 @@ paths:
               additionalProperties: false
               properties:
                 network: { type: string, description: The network id }
+                hub:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]*[a-z0-9]$'
+                  minLength: 3
+                  maxLength: 128
+                  description: The node id of the network's hub. Needed only when this node belongs to two networks of the same id.
       responses:
         '200':
-          description: '`hub_told`: whether the hub took the leave; `parked`: how many links were parked.'
+          description: '`hub_told`: whether the hub took the leave; `parked`: how many links were parked (a link another network still gives stays, with what that network gives).'
           content:
             application/json:
               schema:
@@ -73215,6 +73236,7 @@ paths:
         '401': { description: No session }
         '403': { description: Not the operator }
         '404': { description: "NOT_A_MEMBER, this node is not a member of that network" }
+        '409': { description: "NETWORK_AMBIGUOUS, this node belongs to two networks of that id; name the hub" }
   /v1/federation/networks/{id}/leave:
     post:
       operationId: leaveFederationNetworkAtHub
@@ -73302,11 +73324,17 @@ paths:
                   type: string
                   minLength: 2
                   maxLength: 48
+                hub:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9-]*[a-z0-9]$'
+                  minLength: 3
+                  maxLength: 128
+                  description: The node id of the network's hub, signed with the request. A member that leaves it out is matched by the network id alone.
                 credential:
                   $ref: '#/components/schemas/FederationSignedDocument'
       responses:
         '200':
-          description: '`network`, this node''s own membership as `credential`, and the `tier` of the link.'
+          description: '`network` and `hub`, this node''s own membership as `credential`, and the `tier` of the link.'
           content:
             application/json:
               schema:
@@ -73318,6 +73346,7 @@ paths:
                         type: object
                         properties:
                           network: { type: string }
+                          hub: { type: string }
                           credential:
                             $ref: '#/components/schemas/FederationSignedDocument'
                           tier: { type: string }
@@ -73340,7 +73369,9 @@ paths:
         Called by a member of a network this node runs as hub, in a request signed with the key the
         member was admitted with (x-source-node, x-timestamp, x-signature). Answers the current
         versions, and the signed rules and revocations only when they are newer than the versions the
-        member names.
+        member names. `status` is the hub's signed statement (kind `aimeat.network-status/v1`) of the
+        current versions, for this member, with the time: a member that holds those versions knows
+        how fresh its revocations are even when nothing moved.
       tags: [Federation]
       parameters:
         - name: id
@@ -73379,6 +73410,8 @@ paths:
                           rules:
                             $ref: '#/components/schemas/FederationSignedDocument'
                           revocations:
+                            $ref: '#/components/schemas/FederationSignedDocument'
+                          status:
                             $ref: '#/components/schemas/FederationSignedDocument'
         '400':
           description: STALE_TIMESTAMP — the request's timestamp is too old

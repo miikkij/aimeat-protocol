@@ -26,6 +26,8 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   v1.7.0 — 2026-12-14 — aimeat_federation_network: "connect" and "leave" take `hub`, the hub whose
+ *     network is meant when this node belongs to two networks of one id (federation phase 4, L1).
  *   v1.6.0 — 2026-12-13 — aimeat_federation_network: "distribution" ties the network's AIMEAT group
  *     (federation phase 3, V9).
  *   v1.5.0 — 2026-12-13 — aimeat_federation_network: status, create, roles, publish_rules, invite and
@@ -124,7 +126,7 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
     inputSchema: zodShapeFor('aimeat_federation_network'),
     annotations: annotationsFor('aimeat_federation_network') },
-    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group }) => {
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
       const deps: NetworkDeps = { storage, config, peers };
@@ -151,9 +153,9 @@ export function registerAdminFederationTools(
         case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id! }));
         case 'distribution': return need({ network, group }) ?? answer(await distributionOp(deps, { network: network!, group: group!, by: operator }));
         case 'join': return need({ hub_url, code }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code! }));
-        case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, memberUrl: member_url! }));
+        case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, hub: hub || undefined, memberUrl: member_url! }));
         case 'sync': return answer(await syncOp(deps));
-        case 'leave': return need({ network }) ?? answer(await leaveOp(deps, { network: network! }));
+        case 'leave': return need({ network }) ?? answer(await leaveOp(deps, { network: network!, hub: hub || undefined }));
         default: return toolError('VALIDATION_ERROR', `Unknown action "${String(action)}".`);
       }
     });

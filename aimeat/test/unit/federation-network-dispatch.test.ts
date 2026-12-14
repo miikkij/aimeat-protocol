@@ -10,6 +10,7 @@
  *   One probe run cannot exercise every branch, so they are listed there as conditional and measured here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-dispatch.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-14 — connect and leave forward `hub` (federation phase 4, L1).
  *   v1.1.0 — 2026-12-13 — distribution: a PUT of the group (federation phase 3).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
@@ -91,6 +92,12 @@ describe('aimeat_federation_network reaches the network routes from /local/call'
     });
     it('leave posts the network to the leave route', async () => {
         expect((await run({ action: 'leave', network: 'acme' }))[0]).toMatchObject({ method: 'POST', path: '/v1/federation/network/leave', body: { network: 'acme' } });
+    });
+    it('connect and leave forward the hub when one is named', async () => {
+        expect((await run({ action: 'connect', network: 'acme', hub: 'aimeat-hub-one', member_url: 'https://b.example.org' }))[0])
+            .toMatchObject({ path: '/v1/federation/network/connect-to', body: { network: 'acme', hub: 'aimeat-hub-one', member_url: 'https://b.example.org' } });
+        expect((await run({ action: 'leave', network: 'acme', hub: 'aimeat-hub-one' }))[0])
+            .toMatchObject({ path: '/v1/federation/network/leave', body: { network: 'acme', hub: 'aimeat-hub-one' } });
     });
     it('an action without its required field sends nothing', async () => {
         await expect(run({ action: 'join', hub_url: 'https://hub.example.org' })).rejects.toThrow(/code/);

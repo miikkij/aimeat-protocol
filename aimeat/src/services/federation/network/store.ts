@@ -23,6 +23,10 @@
  *   const net = await createNetwork(storage, config, { id: 'acme', name: 'Acme', createdBy: 'alice' });
  *   const credential = await issueCredential(storage, config, 'acme', { nodeId, nodeUrl, publicKey, role: 'sisainen' });
  * @version-history
+ *   v1.3.0 — 2026-12-14 — A membership is keyed by its hub and network (MembershipRef): two hubs that
+ *     run networks of one id are two memberships, and a phase 1 record is moved to its new key on its
+ *     first read when it names that hub. Membership.hubSeenAt, the last signed status from the hub
+ *     (findings L1 and L3 of federation phase 4, doc-mxmp8be9l8tj).
  *   v1.2.0 — 2026-12-13 — HubNetwork.distributionGroupId and setNetworkDistributionGroup: the package
  *     distribution group a network's members are kept in (federation phase 3, V9).
  *   v1.1.0 — 2026-12-13 — A renewal supersedes the old credential instead of revoking it; it holds only
@@ -107,6 +111,12 @@ export interface Membership {
   hubLinkApplied?: AppliedLink;
   /** The members this node connected to through the network, by the credential each showed. */
   connections?: MemberConnection[];
+  /**
+   * When the hub last answered a sync with its signed status naming the versions this node holds:
+   * how fresh the rules and revocations are (finding L3 of phase 4). Absent until the first such
+   * answer.
+   */
+  hubSeenAt?: string;
 }
 
 /** One relation a member made through the network. */
@@ -302,37 +312,87 @@ export async function renewCredential(
 
 /* ------------------------------------------------------------------ member side */
 
-export async function saveMembership(storage: Storage, membership: Membership): Promise<Membership> {
-  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + membership.network, parseMember, () => membership, { tag: TAG }) as Promise<Membership>;
+/** A network as a member names it: its id and the hub that runs it. Two hubs may run networks of one id. */
+export interface MembershipRef { network: string; hub: string }
+
+/**
+ * The record of a membership is keyed by the hub and the network: two hubs that both run a network
+ * "acme" are two memberships (finding L1 of phase 4, doc-mxmp8be9l8tj). A node id has no dot
+ * (NODE_ID_SCHEMA), so the first dot after the prefix ends the hub.
+ */
+const memberKey = (ref: MembershipRef): string => `${MEMBER_PREFIX}${ref.hub}.${ref.network}`;
+/** The key phase 1 wrote, by the network alone; read once and moved to memberKey (legacyMember). */
+const legacyMemberKey = (network: string): string => MEMBER_PREFIX + network;
+
+/**
+ * Move a phase 1 record of `ref` to its key by hub, when one is there and names the same hub. The
+ * move acts only on that evidence: a record of another hub under the old key stays where it is, for
+ * its own hub's next read.
+ */
+async function legacyMember(storage: Storage, ref: MembershipRef): Promise<void> {
+  const old = parseMember((await storage.getMemory(NETWORK_GAII, legacyMemberKey(ref.network)))?.value);
+  if (!old || old.hub !== ref.hub || old.network !== ref.network) return;
+  await updateRecord(storage, NETWORK_GAII, memberKey(ref), parseMember, cur => (cur ? UNCHANGED : old), { tag: TAG });
+  await storage.deleteMemory(NETWORK_GAII, legacyMemberKey(ref.network));
 }
 
-export async function getMembership(storage: Storage, network: string): Promise<Membership | null> {
-  return parseMember((await storage.getMemory(NETWORK_GAII, MEMBER_PREFIX + network))?.value);
+export async function saveMembership(storage: Storage, membership: Membership): Promise<Membership> {
+  await legacyMember(storage, membership);
+  return updateRecord(storage, NETWORK_GAII, memberKey(membership), parseMember, () => membership, { tag: TAG }) as Promise<Membership>;
+}
+
+/**
+ * The membership of `network`. With `hub` it is that hub's network. Without it, the only network of
+ * that id this node belongs to; two of one id answer NETWORK_AMBIGUOUS, naming the hubs, so the
+ * caller says which.
+ */
+export async function getMembership(storage: Storage, network: string, hub?: string): Promise<Membership | null> {
+  if (hub) {
+    await legacyMember(storage, { network, hub });
+    return parseMember((await storage.getMemory(NETWORK_GAII, memberKey({ network, hub })))?.value);
+  }
+  const matches = (await listMemberships(storage)).filter(m => m.network === network);
+  if (matches.length > 1) {
+    throw new NetworkStoreError(409, 'NETWORK_AMBIGUOUS', `This node belongs to ${matches.length} networks "${network}", of the hubs ${matches.map(m => m.hub).join(', ')}. Name the hub.`);
+  }
+  return matches[0] ?? null;
 }
 
 export async function listMemberships(storage: Storage): Promise<Membership[]> {
   const records = await storage.listMemory(NETWORK_GAII, { prefix: MEMBER_PREFIX });
-  return records.map(r => parseMember(r.value)).filter((m): m is Membership => !!m);
+  // A phase 1 record and its moved copy are one membership: the copy under the hub's key wins.
+  const byId = new Map<string, { m: Membership; current: boolean }>();
+  for (const r of records) {
+    const m = parseMember(r.value);
+    if (!m) continue;
+    const id = `${m.hub}\u0000${m.network}`;
+    const current = r.key === memberKey(m);
+    if (!byId.has(id) || current) byId.set(id, { m, current });
+  }
+  return [...byId.values()].map(x => x.m);
 }
 
 /** Store newer rules or revocations a member fetched; an older or equal version writes nothing. */
 export async function updateMembershipDocuments(
-  storage: Storage, network: string,
-  update: { rules?: { version: number; signed: SignedDocument }; revocations?: { version: number; signed: SignedDocument }; credential?: { signed: SignedDocument; serial: string; expiresAt: string } },
+  storage: Storage, ref: MembershipRef,
+  update: { rules?: { version: number; signed: SignedDocument }; revocations?: { version: number; signed: SignedDocument }; credential?: { signed: SignedDocument; serial: string; expiresAt: string }; hubSeenAt?: string },
 ): Promise<Membership | null> {
-  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + network, parseMember, cur => {
+  await legacyMember(storage, ref);
+  return updateRecord(storage, NETWORK_GAII, memberKey(ref), parseMember, cur => {
     if (!cur) return UNCHANGED;
     let next = cur;
     if (update.rules && update.rules.version > cur.rulesVersion) next = { ...next, rulesVersion: update.rules.version, rules: update.rules.signed };
     if (update.revocations && update.revocations.version > cur.revocationsVersion) next = { ...next, revocationsVersion: update.revocations.version, revocations: update.revocations.signed };
     if (update.credential) next = { ...next, credential: update.credential.signed, serial: update.credential.serial, expiresAt: update.credential.expiresAt, renewedAt: now() };
+    if (update.hubSeenAt && (!cur.hubSeenAt || Date.parse(update.hubSeenAt) > Date.parse(cur.hubSeenAt))) next = { ...next, hubSeenAt: update.hubSeenAt };
     return next === cur ? UNCHANGED : next;
   }, { tag: TAG });
 }
 
-/** Record (or refresh) the relation to `conn.nodeId` made through `network`. */
-export async function recordConnection(storage: Storage, network: string, conn: MemberConnection): Promise<Membership | null> {
-  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + network, parseMember, cur => {
+/** Record (or refresh) the relation to `conn.nodeId` made through `ref`. */
+export async function recordConnection(storage: Storage, ref: MembershipRef, conn: MemberConnection): Promise<Membership | null> {
+  await legacyMember(storage, ref);
+  return updateRecord(storage, NETWORK_GAII, memberKey(ref), parseMember, cur => {
     if (!cur) return UNCHANGED;
     const rest = (cur.connections ?? []).filter(c => c.nodeId !== conn.nodeId);
     return { ...cur, connections: [...rest, conn] };
@@ -341,19 +401,21 @@ export async function recordConnection(storage: Storage, network: string, conn: 
 
 /** Mark relations dropped (revoked, expired, left). */
 export async function markConnectionsDropped(
-  storage: Storage, network: string, nodeIds: string[], why: NonNullable<MemberConnection['droppedWhy']>,
+  storage: Storage, ref: MembershipRef, nodeIds: string[], why: NonNullable<MemberConnection['droppedWhy']>,
 ): Promise<Membership | null> {
-  if (nodeIds.length === 0) return getMembership(storage, network);
-  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + network, parseMember, cur => {
+  if (nodeIds.length === 0) return getMembership(storage, ref.network, ref.hub);
+  await legacyMember(storage, ref);
+  return updateRecord(storage, NETWORK_GAII, memberKey(ref), parseMember, cur => {
     if (!cur) return UNCHANGED;
     const at = now();
     return { ...cur, connections: (cur.connections ?? []).map(c => (nodeIds.includes(c.nodeId) && !c.droppedAt ? { ...c, droppedAt: at, droppedWhy: why } : c)) };
   }, { tag: TAG });
 }
 
-export async function dropMembership(storage: Storage, network: string): Promise<boolean> {
-  const rec = await storage.getMemory(NETWORK_GAII, MEMBER_PREFIX + network);
+export async function dropMembership(storage: Storage, ref: MembershipRef): Promise<boolean> {
+  await legacyMember(storage, ref);
+  const rec = await storage.getMemory(NETWORK_GAII, memberKey(ref));
   if (!rec) return false;
-  await storage.deleteMemory(NETWORK_GAII, MEMBER_PREFIX + network);
+  await storage.deleteMemory(NETWORK_GAII, memberKey(ref));
   return true;
 }

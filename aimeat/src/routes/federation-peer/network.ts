@@ -17,6 +17,9 @@
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   v1.3.0 — 2026-12-14 — connect-to, leave and a member's connect take `hub`, the hub whose network
+ *     is meant when this node belongs to two networks of one id; a member's documents request is
+ *     answered with the hub's signed status (findings L1 and L3 of federation phase 4).
  *   v1.2.0 — 2026-12-13 — PUT /v1/federation/networks/:id/distribution ties the network's AIMEAT group, and
  *     a member's sync request is noted for the hub's view of its members (federation phase 3, V8 and V9).
  *   v1.1.0 — 2026-12-13 — A member leaves a network: POST /v1/federation/network/leave (its operator)
@@ -40,7 +43,7 @@ import { noteMemberSync } from '../../services/federation/network/member-status.
 import { logger } from '../../utils/logger.js';
 import { acceptConnection } from '../../services/federation/network/member.js';
 import { renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
-import type { NetworkRole } from '../../services/federation/network/documents.js';
+import { signDocument, STATUS_KIND, type NetworkRole } from '../../services/federation/network/documents.js';
 
 const RoleSchema = z.object({
   id: z.string().min(2).max(48),
@@ -57,9 +60,12 @@ const InviteBody = z.object({
   label: z.string().max(200).optional(), node_id: z.string().max(200).optional(),
 }).strict();
 const JoinBody = z.object({ hub_url: z.string().min(1).max(500), code: z.string().min(1).max(200) }).strict();
-const ConnectToBody = z.object({ network: z.string().min(2).max(48), member_url: z.string().min(1).max(500) }).strict();
+/** The hub a member names when it belongs to two networks of one id (finding L1 of federation phase 4). */
+const HubId = z.string().min(3).max(128).regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
+const ConnectToBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), member_url: z.string().min(1).max(500) }).strict();
+const LeaveBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional() }).strict();
 const SignedDocumentSchema = z.object({ text: z.string().min(1).max(65536), signature: z.string().min(1).max(512), pq_signature: z.string().max(16384).optional() }).strict();
-const ConnectBody = z.object({ network: z.string().min(2).max(48), credential: SignedDocumentSchema }).strict();
+const ConnectBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), credential: SignedDocumentSchema }).strict();
 const RenewBody = z.object({ network: z.string().min(2).max(48) }).strict();
 const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
 
@@ -117,11 +123,12 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
 
   router.post('/v1/federation/network/connect-to', requireAuth(), requireOperator(storage), validateBody(ConnectToBody, config.nodeId), async (req, res) => {
     const b = req.body as z.infer<typeof ConnectToBody>;
-    answer(res, await connectOp(deps, { network: b.network, memberUrl: b.member_url }));
+    answer(res, await connectOp(deps, { network: b.network, hub: b.hub, memberUrl: b.member_url }));
   });
 
-  router.post('/v1/federation/network/leave', requireAuth(), requireOperator(storage), validateBody(RenewBody, config.nodeId), async (req, res) => {
-    answer(res, await leaveOp(deps, { network: (req.body as z.infer<typeof RenewBody>).network }));
+  router.post('/v1/federation/network/leave', requireAuth(), requireOperator(storage), validateBody(LeaveBody, config.nodeId), async (req, res) => {
+    const b = req.body as z.infer<typeof LeaveBody>;
+    answer(res, await leaveOp(deps, { network: b.network, hub: b.hub }));
   });
 
   router.post('/v1/federation/network/sync', requireAuth(), requireOperator(storage), async (_req, res) => {
@@ -148,10 +155,17 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
         rules: Math.max(heldRules, network.rulesVersion), revocations: Math.max(heldRevocations, network.revocationsVersion),
       })
         .catch(err => logger.warn('A member\'s sync could not be noted', { network: network.id, node: member.nodeId, error: (err as Error).message }));
+      // The signed status says which versions are current now, so the member knows how fresh its
+      // revocations are even when nothing moved (finding L3 of federation phase 4).
+      const status = await signDocument(storage, {
+        kind: STATUS_KIND, network: network.id, hub: config.nodeId, member: member.nodeId,
+        rules_version: network.rulesVersion, revocations_version: network.revocationsVersion, at: new Date().toISOString(),
+      });
       res.json(success(config.nodeId, {
         network: network.id,
         rules_version: network.rulesVersion,
         revocations_version: network.revocationsVersion,
+        ...(status ? { status } : {}),
         ...(network.rulesVersion > heldRules ? { rules: network.rules } : {}),
         ...(network.revocationsVersion > heldRevocations ? { revocations: network.revocations } : {}),
       }));

@@ -14,6 +14,9 @@
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   v1.3.0 — 2026-12-14 — A one-time code carries the hub's key fingerprint; connect and leave take
+ *     `hub`; a member shows `hub_seen_at`; a withdrawal and a new rules version give the hub's links
+ *     what every network still gives them (findings L1 to L4 of federation phase 4).
  *   v1.2.0 — 2026-12-13 — status shows each member's version, health and the rules it holds, and the
  *     members behind (member-status.ts, V8); distributionOp ties the network's AIMEAT group, and a
  *     withdrawn member leaves it (distribution.ts, V9; federation phase 3).
@@ -35,7 +38,9 @@ import {
 } from './store.js';
 import { connectToMember, joinNetwork, leaveNetwork, syncMemberships } from './member.js';
 import { hubSideFlags } from './admission.js';
-import { applyRelation, appliedOf } from './links.js';
+import { appliedOf } from './links.js';
+import { applyNetworkRelations } from './relations.js';
+import { hubKeyFingerprint } from './documents.js';
 import { memberStatusRows } from './member-status.js';
 import { linkDistribution, syncNetworkGroup } from './distribution.js';
 import { getSoftwareVersion } from '../../../utils/version.js';
@@ -48,8 +53,9 @@ import { getSoftwareVersion } from '../../../utils/version.js';
 async function applyRulesToHubLinks(deps: NetworkDeps, before: HubNetwork, after: HubNetwork): Promise<void> {
   for (const member of after.members.filter(m => !m.revokedAt && !m.supersededAt)) {
     const was = before.roles.find(r => r.id === member.role);
-    const now = after.roles.find(r => r.id === member.role);
-    await applyRelation(deps, member.nodeId, was ? appliedOf(hubSideFlags(was)) : undefined, now ? hubSideFlags(now) : null);
+    // The row gets what every network gives it now, this one by its new rules (relations.ts, finding
+    // L4 of federation phase 4); it is parked when none does.
+    await applyNetworkRelations(deps, member.nodeId, { prior: was ? appliedOf(hubSideFlags(was)) : undefined });
   }
 }
 
@@ -90,6 +96,7 @@ const memberSummary = (m: Membership) => {
   return {
     id: m.network, name: names.name, hub: m.hub, hub_url: m.hubUrl, role: m.role, role_name: names.roles.get(m.role) ?? m.role,
     expires_at: m.expiresAt, rules_version: m.rulesVersion, revocations_version: m.revocationsVersion, joined_at: m.joinedAt,
+    hub_seen_at: m.hubSeenAt ?? null,
     connections: (m.connections ?? []).map(c => ({ node_id: c.nodeId, role: c.role, role_name: names.roles.get(c.role) ?? c.role, since: c.at, dropped: c.droppedWhy ?? null })),
   };
 };
@@ -243,7 +250,11 @@ export async function inviteOp(
     tier: coerceTier(role.tier), createdBy: input.createdBy, ttlHours: input.ttlHours, label: input.label,
     ...(input.nodeId ? { nodeId: input.nodeId } : {}), network: net.id, role: role.id,
   });
-  return { ok: true, code: token, expires_at: invite.expiresAt, hub_url: deps.config.baseUrl, network: net.id, role: role.id };
+  // The code carries the fingerprint of this hub's key, so the joining node checks the card it reads
+  // against it before it trusts the card (finding L2 of federation phase 4).
+  const nodeKey = await deps.storage.getNodeKey();
+  if (!nodeKey) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
+  return { ok: true, code: `${token}~${hubKeyFingerprint(nodeKey.publicKey)}`, expires_at: invite.expiresAt, hub_url: deps.config.baseUrl, network: net.id, role: role.id };
 }
 
 /** Withdraw a member, and park the hub's own link to it. */
@@ -253,12 +264,10 @@ export async function revokeOp(
   try {
     const { network, revoked } = await revokeMember(deps.storage, deps.config, input.network, input.nodeId);
     if (revoked === 0) return refuse(404, 'NOT_A_MEMBER', `${input.nodeId} holds no live membership of "${input.network}".`);
-    const row = deps.peers.get(input.nodeId);
-    if (row && row.status === 'active') {
-      const parked = { ...row, status: 'suspended' } as PeerInfo;
-      deps.peers.set(input.nodeId, parked);
-      await deps.storage.saveFederationPeer(parked);
-    }
+    // The hub's own link to the member: it keeps what another network still gives it, and is parked
+    // when none does (relations.ts, finding L4 of federation phase 4).
+    const role = network.roles.find(r => r.id === network.members.find(m => m.nodeId === input.nodeId)?.role);
+    await applyNetworkRelations(deps, input.nodeId, { prior: role ? appliedOf(hubSideFlags(role)) : undefined });
     // A withdrawn member leaves the network's AIMEAT group too (distribution.ts).
     await syncNetworkGroup(deps, network);
     emitChange('federation');
@@ -277,8 +286,8 @@ export async function joinOp(deps: NetworkDeps, input: { hubUrl: string; code: s
 }
 
 /** Leave a network this node belongs to (member.ts leaveNetwork). */
-export async function leaveOp(deps: NetworkDeps, input: { network: string }): Promise<{ ok: true; hub_told: boolean; parked: number } | Refusal> {
-  const out = await leaveNetwork(deps, input.network);
+export async function leaveOp(deps: NetworkDeps, input: { network: string; hub?: string }): Promise<{ ok: true; hub_told: boolean; parked: number } | Refusal> {
+  const out = await leaveNetwork(deps, input.network, input.hub);
   if (!out.ok) return out;
   emitChange('federation');
   return { ok: true, hub_told: out.hubTold, parked: out.parked };
@@ -290,7 +299,7 @@ export async function syncOp(deps: NetworkDeps): Promise<{ ok: true; member: Awa
   return { ok: true, member: (await networkStatus(deps)).member };
 }
 
-export async function connectOp(deps: NetworkDeps, input: { network: string; memberUrl: string }): Promise<{ ok: true; node_id: string; tier: string; made_by_network: boolean } | Refusal> {
+export async function connectOp(deps: NetworkDeps, input: { network: string; hub?: string; memberUrl: string }): Promise<{ ok: true; node_id: string; tier: string; made_by_network: boolean } | Refusal> {
   if (typeof input.memberUrl !== 'string' || !input.memberUrl.trim()) return refuse(400, 'VALIDATION_ERROR', 'member_url is the address of the member to connect to.');
   const linked = await connectToMember(deps, input);
   if (!linked.ok) return linked;

@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-14 — aimeat_federation_network's `hub` rides on "connect" and "leave", measured in
+ *     federation-network-dispatch.test.ts.
  *   2026-12-13 — aimeat_federation_network is probed on "invite"; name, roles, hub_url, code, member_url and group
  *     ride on other actions and are measured in federation-network-dispatch.test.ts.
  *   2026-12-11 — aimeat_package_buy's purchase, stripe_session and test_money ride only on catalogue_complete
@@ -279,6 +281,7 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         code: "Same condition (action='join') and the same test.",
         member_url: "Same test: it rides only on action='connect' (POST /v1/federation/network/connect-to).",
         group: "Same test: it rides only on action='distribution' (PUT /v1/federation/networks/:id/distribution).",
+        hub: "Same test: it rides only on action='connect' and 'leave' (POST /v1/federation/network/connect-to and /leave).",
     },
     aimeat_skill_list: {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',

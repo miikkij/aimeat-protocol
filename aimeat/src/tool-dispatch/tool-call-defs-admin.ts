@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-14 -- aimeat_federation_network "connect" and "leave" forward `hub` (federation phase 4, L1).
  *   2026-12-13 -- aimeat_federation_network "distribution": PUT /v1/federation/networks/{id}/distribution.
  *   2026-12-13 -- aimeat_federation_network: each action one route of routes/federation-peer/network.ts
  *     (GET and POST /v1/federation/networks, PUT .../roles, POST .../publish and .../invites, DELETE
@@ -115,9 +116,15 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                 case 'revoke': return client.delete(`/v1/federation/networks/${net()}/members/${encodeURIComponent(requiredString(input, 'node_id'))}`);
                 case 'distribution': return client.put(`/v1/federation/networks/${net()}/distribution`, { group: requiredString(input, 'group') });
                 case 'join': return client.post('/v1/federation/network/join', { hub_url: requiredString(input, 'hub_url'), code: requiredString(input, 'code') });
-                case 'connect': return client.post('/v1/federation/network/connect-to', { network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url') });
+                case 'connect': return client.post('/v1/federation/network/connect-to', {
+                    network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url'),
+                    ...(optionalString(input, 'hub') ? { hub: optionalString(input, 'hub') } : {}),
+                });
                 case 'sync': return client.post('/v1/federation/network/sync', {});
-                case 'leave': return client.post('/v1/federation/network/leave', { network: requiredString(input, 'network') });
+                case 'leave': return client.post('/v1/federation/network/leave', {
+                    network: requiredString(input, 'network'),
+                    ...(optionalString(input, 'hub') ? { hub: optionalString(input, 'hub') } : {}),
+                });
                 default: throw new Error(`INVALID_INPUT: unknown action "${action}".`);
             }
         },

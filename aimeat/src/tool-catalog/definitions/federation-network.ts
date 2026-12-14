@@ -10,6 +10,8 @@
  * @structure federationNetworkTools
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.2.0 — 2026-12-14 — `hub` for connect and leave; the code carries the hub's key fingerprint, and
+ *     the refusals HUB_KEY_MISMATCH and NETWORK_AMBIGUOUS (federation phase 4, L1 and L2).
  *   v1.1.0 — 2026-12-13 — "status" says how each member stands and which are behind; "distribution" ties the
  *     network's AIMEAT group with `group` (federation phase 3, V8 and V9).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
@@ -44,7 +46,7 @@ export const federationNetworkTools = [
         description: 'Operator-only. Networks of AIMEAT nodes. A network is a set of nodes under one hub node. The hub gives each node a signed membership with a role, and the role says what the node may do with the other members (share its catalogue, copy memory, route, message, broadcast, settle, sign people in) and which roles it connects to. Members connect to each other by themselves, with no operator in between, and a member the hub withdraws loses its links at the next sync round. The roles are rows of the network\'s own organism: its owners edit them there, and `publish_rules` signs what the rows say now as the next rules version. '
             + 'ON THE HUB: "status" (the default) lists the networks this node runs and the networks it belongs to; for each network it runs, `member_status` gives every member\'s version, health, last sync and the rules and withdrawals it holds, and `behind` names the members that are behind or not healthy, which answers "which nodes are behind" in one call; "distribution" ties an AIMEAT group to the network with `group` (a group id, "new" to make one, "none" to untie it): the network\'s live members are then the group\'s members by themselves, so a package or an install bundle (a settings template its operator applies with aimeat_admin_install_set) distributed to the group reaches every member; "create" starts a network (`network` is its id, `name`; without `roles` it starts with template roles); "roles" replaces the roles with `roles` and publishes them at once; "publish_rules" publishes the roles the organism holds now; "invite" makes a one-time code that admits one node with `role` (`ttl_hours` up to 720, `label`, `node_id` to admit only that node), and the code is answered only here, so give it to the other node\'s operator; "revoke" withdraws the member `node_id`. '
             + 'ON THE JOINING OR MEMBER NODE: "join" joins the hub at `hub_url` with the `code` its operator gave; "connect" links to another member at `member_url` through `network`, when the roles connect; "sync" fetches the newest rules and withdrawals from the hubs now, which also runs by itself. '
-            + 'Refusals carry the route\'s code: NETWORK_NOT_FOUND, NETWORK_EXISTS, ROLE_UNKNOWN, NOT_A_MEMBER, ROLES_DO_NOT_CONNECT, INVALID_CODE, HUB_UNREACHABLE, MEMBER_UNREACHABLE, VALIDATION_ERROR, and an operator-role error for non-operators. '
+            + 'Refusals carry the route\'s code: NETWORK_NOT_FOUND, NETWORK_EXISTS, ROLE_UNKNOWN, NOT_A_MEMBER, ROLES_DO_NOT_CONNECT, INVALID_CODE, HUB_KEY_MISMATCH, NETWORK_AMBIGUOUS, HUB_UNREACHABLE, MEMBER_UNREACHABLE, VALIDATION_ERROR, and an operator-role error for non-operators. '
             + 'The same as GET and POST /v1/federation/networks, PUT /v1/federation/networks/{id}/roles and /distribution, POST /v1/federation/networks/{id}/publish and /invites, DELETE /v1/federation/networks/{id}/members/{nodeId}, and POST /v1/federation/network/join, /connect-to and /sync.',
         caller: 'operator',
         visibility: agentEverywhere,
@@ -65,6 +67,7 @@ export const federationNetworkTools = [
             hub_url: { type: 'string', description: 'For join: the hub\'s address, such as https://hub.example.org.', zod: z.string().min(1).max(500) },
             code: { type: 'string', description: 'For join: the one-time code the hub\'s operator gave.', zod: z.string().min(1).max(200) },
             member_url: { type: 'string', description: 'For connect: the address of the member to connect to.', zod: z.string().min(1).max(500) },
+            hub: { type: 'string', description: 'For connect and leave (optional): the node id of the network\'s hub, as status lists it under `hub`. Needed only when this node belongs to two networks of the same id; the answer NETWORK_AMBIGUOUS names the hubs.', zod: z.string().min(3).max(128).regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/) },
             group: { type: 'string', description: 'For distribution: the AIMEAT group id to tie to the network (aimeat_package_distribution lists them), "new" to make one named after the network, or "none" to untie it.', zod: z.string().min(2).max(64) },
         },
     },

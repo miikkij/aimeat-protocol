@@ -31,11 +31,14 @@
  *   const checked = checkMembership(read.document, { network, hub, rules, revocations, now });
  *   const relation = relationBetween(rules, myRole, checked.credential.role);
  * @version-history
+ *   v1.1.0 — 2026-12-14 — NetworkStatus, the hub's signed answer to a sync (finding L3 of federation
+ *     phase 4), and hubKeyFingerprint, which a one-time code carries (finding L2).
  *   v1.0.1 — 2026-12-13 — The ML-DSA-65 signature is made with the key derived from the node's own key,
  *     the one its card publishes: the process-wide key it used was another node's, or none, when
  *     several nodes run in one process, so no signature was made.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
+import { createHash } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import { sign, verify } from '../../../auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../../../auth/node-pq-key.js';
@@ -103,6 +106,32 @@ export interface NetworkRevocations {
   serials: string[];
 }
 
+/**
+ * The hub's answer to a member's sync, signed: which rules and revocations versions are current, and
+ * when it said so. A member that holds those versions knows its documents were current at `at`, even
+ * when nothing moved (finding L3 of federation phase 4: how fresh a member's revocations are).
+ */
+export interface NetworkStatus {
+  kind: typeof STATUS_KIND;
+  network: string;
+  hub: string;
+  /** The member the answer is for, so one member's status is not replayed to another. */
+  member: string;
+  rules_version: number;
+  revocations_version: number;
+  at: string;
+}
+export const STATUS_KIND = 'aimeat.network-status/v1';
+
+/**
+ * The fingerprint of a hub's Ed25519 key a one-time code carries (finding L2 of federation phase 4):
+ * the joining node checks the key the hub's card names against it before it trusts the card. The
+ * first 128 bits of SHA-256 over the raw key, base64url: 22 characters.
+ */
+export function hubKeyFingerprint(publicKeyB64: string): string {
+  return createHash('sha256').update(Buffer.from(publicKeyB64, 'base64')).digest().subarray(0, 16).toString('base64url');
+}
+
 /** A document as it travels: the exact text, and the hub's signatures over it. */
 export interface SignedDocument {
   text: string;
@@ -118,7 +147,7 @@ const refuse = (status: number, code: string, message: string): DocumentRefusal 
 
 /** Sign `document` with this node's keys. Null when the node has no key yet. */
 export async function signDocument(
-  storage: Pick<Storage, 'getNodeKey'>, document: NetworkRules | MembershipCredential | NetworkRevocations,
+  storage: Pick<Storage, 'getNodeKey'>, document: NetworkRules | MembershipCredential | NetworkRevocations | NetworkStatus,
 ): Promise<SignedDocument | null> {
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return null;
