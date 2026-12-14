@@ -49,7 +49,8 @@ let failRecords = 0;
 type Out = { ok: boolean } & Record<string, unknown>;
 const wrap = (out: Out) => {
   if (!out.ok) return out;
-  const { ok: _ok, ...data } = out;
+  const data: Record<string, unknown> = { ...out };
+  delete data.ok;
   return { ok: true, data: JSON.parse(JSON.stringify(data)) };
 };
 

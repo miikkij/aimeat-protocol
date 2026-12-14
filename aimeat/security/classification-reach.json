@@ -2761,9 +2761,9 @@
     "src/services/identity/move-store.ts": {
       "reads": {
         "getMemory": 3,
-        "listMemory": 1
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts). No content of the account."
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts), one record and the lists of moves out and in for the round. No content of the account."
     },
     "src/services/federation/network/relations.ts": {
       "reads": {

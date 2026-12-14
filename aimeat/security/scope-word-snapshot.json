@@ -2088,6 +2088,7 @@
     "src/routes/identity/person-move.ts:POST:/v1/identity/move/arrived": [],
     "src/routes/identity/person-move.ts:POST:/v1/identity/move/cancel": [],
     "src/routes/identity/person-move.ts:POST:/v1/identity/move/confirm": [],
+    "src/routes/identity/person-move.ts:POST:/v1/identity/move/with-key": [],
     "src/routes/instances/install-requests.ts:GET:/v1/package-install-requests": ["packages:write"],
     "src/routes/instances/install-requests.ts:GET:/v1/package-install-requests/:id": ["packages:write"],
     "src/routes/instances/install-requests.ts:POST:/v1/package-install-requests/:id/decision": ["packages:write"],

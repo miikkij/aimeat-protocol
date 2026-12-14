@@ -2456,9 +2456,6 @@
   "test/unit/connect-runner-path-lookup.test.ts": {
    "lintErrors": 1
   },
-  "test/unit/consent-surfaces.test.ts": {
-   "lintErrors": 1
-  },
   "test/unit/cors.test.ts": {
    "lintErrors": 1
   },

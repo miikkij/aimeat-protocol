@@ -172,7 +172,11 @@ async function carryConsents(deps: MoveDeps, move: MoveIn, list: unknown): Promi
 /** A copy that stopped: said on the person's record, so the next confirmed move from the old home starts it again. */
 async function copyFailed(deps: MoveDeps, move: MoveIn, err: unknown): Promise<void> {
   logger.warn('Taking the moved records failed', { person: move.ghii, error: (err as Error).message });
-  await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), error: (err as Error).message }));
+  try {
+    await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), error: (err as Error).message }));
+  } catch (e) {
+    logger.warn('The stopped copy could not be noted', { person: move.ghii, error: (e as Error).message });
+  }
 }
 
 /** Take the person's memory records, and their agents', from the old home; then tell it. */

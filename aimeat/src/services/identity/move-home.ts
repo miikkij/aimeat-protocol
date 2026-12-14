@@ -155,7 +155,7 @@ export async function confirmMoveOut(
     purge_after: daysFrom(at, MOVE_PURGE_DAYS), forward_until: daysFrom(at, MOVE_FORWARD_DAYS),
   }));
   const told = await tellNewHome(deps, move, log);
-  void tellPeers(deps, ghii, log, held.to.node_id);
+  void tellPeers(deps, ghii, log, held.to.node_id).catch(err => logger.warn('Telling the peers of a move failed', { person: ghii, error: (err as Error).message }));
   emitChange('identity');
   logger.info('A person moved their home away', { person: ghii, to: held.to.node_id, told });
   return { ok: true, move, told_new_home: told };
