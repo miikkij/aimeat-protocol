@@ -13,6 +13,8 @@
  * @structure LIVING_PACKS: LibraryPack[]
  * @usage Imported by ./sdk.ts (registry assembly). Do not import directly.
  * @version-history
+ *   v1.5.5 - 2026-12-14 - The aiDoc gains a calls part: mount, validate, describe, types, chain, read
+ *     and the mounted handle, with their arguments and answers. No library changed.
  *   v1.5.4 — 2026-11-15 — The aiDoc says two ways, the mosaic's own update, the same call, the
  *     trigger and the source, in place of roads and doors.
  *   v1.5.3 — 2026-10-21 — The aiDoc: a host on the operator's list binds by itself; one only on the
@@ -58,6 +60,30 @@ export const LIVING_PACKS: LibraryPack[] = [
       'it under a memory key; you write the record; AIMEAT.living.mount(el, record) turns it into a',
       'screen. There is no app code between the record and what is on the screen, so an edit to the',
       'record IS an edit to the document, and the person can ask their own AI for that edit.',
+      '',
+      'THE CALLS, WITH THEIR ARGUMENTS AND ANSWERS:',
+      '  mount(host, record, { onChange?(e), onDelivery?(e), onDecision?(e), chainBlock?, live? (default true),',
+      '    language?, gears? (default true), decide? }) → d, the mounted handle below. host is an element or a',
+      '    selector. A record validate() refuses does not throw: d.ok is false, d.refusals lists the sentences,',
+      '    and host shows them. onChange receives { changed: [id], values, state }, and language after a',
+      '    language change.',
+      '  validate(record) → { ok, refusals: [sentence] }, without running the record.',
+      '  describe() → [type id]; describe(type) → { id, summary, inputs, outputs, options, languages,',
+      '    functions, example, file }, or null for a type it does not know.',
+      '  types() → [type id], the same list without the documentation.',
+      '  chain(el, record) → { el, set(), flash(ids), destroy() }: a read-only drawing of the wiring of a',
+      '    record that is not mounted.',
+      '  read(value) → the value as text a person reads: a number with its unit, a list joined with commas,',
+      '    or the refusal. version is the library version string.',
+      '  d.set(id, value), d.send(event) and d.refresh() → { changed: [id], transitions } · d.get(id) → the',
+      '    node\'s value · d.values() → { id: value, or { value, unit }, or { error } } · d.state() →',
+      '    { machineId: "dotted.state" } · d.chain(el) → the chain view of this mount · d.language() ·',
+      '    d.setLanguage(lang or null) → { changed, language } · d.read(id) asks one url source now ·',
+      '    d.polled() → [{ id, every }] · d.hooks() · d.deliveries() · d.test(triggerId) · d.onDelivery(cb)',
+      '    and d.onRecordChange(cb) → a function that stops listening · d.decide(id) · d.resolve(id, event) ·',
+      '    d.decisions() · d.destroy(). d.ready is a Promise that resolves when the sources were read once;',
+      '    d.refusals is what the kit refused after mounting, d.mosaic the arrangement, d.graph the graph.',
+      '    The parts below say what each one is for.',
       '',
       'THE RECORD: { v: 1, register, look, layout, model }',
       '  layout — an ordinary mosaic arrangement: { v: 1, nav, blocks: [{ id, component, span, props }] }.',
