@@ -2740,6 +2740,7 @@
     "src/routes/schedules.ts:POST:/v1/agents/:name/schedules": ["task:write"],
     "src/routes/schedules.ts:POST:/v1/schedules": ["task:write"],
     "src/routes/schedules.ts:POST:/v1/schedules/:id/trigger": ["task:write"],
+    "src/routes/schedules.ts:PUT:/v1/schedules/self-report": ["memory:write"],
     "src/routes/schemas.ts:DELETE:/v1/memory/:key/schema": [],
     "src/routes/schemas.ts:GET:/v1/memory/:key/schema": [],
     "src/routes/schemas.ts:GET:/v1/schemas": [],

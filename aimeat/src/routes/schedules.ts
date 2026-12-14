@@ -280,7 +280,9 @@ export function schedulesRouter(config: AimeatConfig, storage: Storage, schedule
     const who = callerOf(req, config.nodeId, storage);
     const agentName = parseGaiiLoose(who.principal).agent;
     if (!agentName) {
-      res.status(403).json(error(config.nodeId, 'AGENT_ONLY', 'An agent reports its own recurring jobs; a person sees them on the Agents page.'));
+      res.status(403).json(error(config.nodeId, 'AGENT_ONLY',
+        'Open your Agents page to see the jobs your agents reported. Only an agent can report the jobs it runs on its own.',
+        403, undefined, [{ description: 'Your Agents page, where each agent shows the jobs it reported', method: 'GET', url: '/v1/profile?tab=agents' }]));
       return;
     }
     const { entries } = req.body as { entries: Array<Record<string, unknown>> };

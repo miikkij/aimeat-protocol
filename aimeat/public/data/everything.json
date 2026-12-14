@@ -2131,9 +2131,9 @@
      "cells": [
       "<strong>Scheduler calendar and agent schedules</strong>",
       "See upcoming runs in day, week and month views, including the effective time zone. Frequent jobs are summarised separately. Inspect all schedules or one agent's schedules, including extension jobs and externally run jobs that agents report. Reported external jobs are displayed; their own runtime executes them.",
-      "Settings &amp; Controls &gt; Scheduler, Agents &gt; Schedules, <code>/v1/schedules/occurrences</code>, <code>aimeat_schedule_report_internal</code>"
+      "Settings &amp; Controls &gt; Scheduler, Agents &gt; Schedules, <code>/v1/schedules/occurrences</code>, <code>aimeat_schedule_report_internal</code>, <code>PUT /v1/schedules/self-report</code>"
      ],
-     "plain": "Scheduler calendar and agent schedules See upcoming runs in day, week and month views, including the effective time zone. Frequent jobs are summarised separately. Inspect all schedules or one agent's schedules, including extension jobs and externally run jobs that agents report. Reported external jobs are displayed; their own runtime executes them. Settings & Controls > Scheduler, Agents > Schedules, /v1/schedules/occurrences, aimeat_schedule_report_internal"
+     "plain": "Scheduler calendar and agent schedules See upcoming runs in day, week and month views, including the effective time zone. Frequent jobs are summarised separately. Inspect all schedules or one agent's schedules, including extension jobs and externally run jobs that agents report. Reported external jobs are displayed; their own runtime executes them. Settings & Controls > Scheduler, Agents > Schedules, /v1/schedules/occurrences, aimeat_schedule_report_internal, PUT /v1/schedules/self-report"
     },
     {
      "slug": "g-8-schedule-limits-and-defaults",
