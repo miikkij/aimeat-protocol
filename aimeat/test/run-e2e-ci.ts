@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-14 -- e2e-federation-network-handover.ts joins the list (not the guard tier): one network handed over to its partner (federation phase 4, 4.5).
  *   2026-12-14 -- e2e-federation-network-agreement.ts joins the list (not the guard tier): two networks under one agreement (federation phase 4, 4.4).
  *   2026-12-14 -- e2e-webmcp-probe-browser.ts joins the list (not the guard tier): the WebMCP bridge on an
  *     app page of a signed-in-only node asks its listing once, with the session, in Chromium.
@@ -1331,6 +1332,8 @@ const ALL_SUITES = [
     'test/e2e-federation-key-move.ts',
     // Two networks trust each other through a network agreement, five real nodes (federation phase 4, 4.4).
     'test/e2e-federation-network-agreement.ts',
+    // One network handed over to its partner, four real nodes (federation phase 4, 4.5).
+    'test/e2e-federation-network-handover.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

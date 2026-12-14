@@ -392,7 +392,7 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
     }
     // The network's agreements with other networks, as the hub gives them; agreement-member.ts checks them where used.
     if (Array.isArray(data?.agreements)) update.agreements = (data.agreements as Array<{ id?: unknown; signed?: unknown; end?: unknown }>).slice(0, 200)
-      .filter(a => typeof a?.id === 'string').map(a => ({ id: a.id as string, signed: a.signed, ...(a.end ? { end: a.end } : {}) }));
+      .filter(a => typeof a?.id === 'string').map(a => ({ id: a.id as string, signed: a.signed, ...(a.end ? { end: a.end } : {}), ...((a as { handover?: unknown }).handover ? { handover: (a as { handover?: unknown }).handover } : {}) }));
     if (update.rules || update.revocations || update.agreements) m = (await updateMembershipDocuments(deps.storage, refOf(m), update)) ?? m;
     rulesMoved = !!update.rules;
     const seen = await freshAt(deps, m, data?.status);

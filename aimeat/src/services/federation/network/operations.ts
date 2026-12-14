@@ -38,6 +38,7 @@ import {
 } from './store.js';
 import { connectToMember, joinNetwork, leaveNetwork, syncMemberships } from './member.js';
 import { connectAcrossAgreement, syncAgreementLinks } from './agreement-member.js';
+import { followHandovers } from './agreement-handover.js';
 import { hubSideFlags } from './admission.js';
 import { appliedOf } from './links.js';
 import { applyNetworkRelations } from './relations.js';
@@ -77,7 +78,9 @@ const hubSummary = (n: HubNetwork) => ({
   id: n.id, name: n.name, created_at: n.createdAt, rules_version: n.rulesVersion, revocations_version: n.revocationsVersion,
   organism_id: n.organismId ?? null, roles_workspace: n.rolesWorkspace ?? null,
   roles: n.roles,
-  members: n.members.filter(m => !m.revokedAt && !m.supersededAt).map(m => ({ node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt })),
+  members: n.members.filter(m => !m.revokedAt && !m.supersededAt).map(m => ({ node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt, ...(m.movedTo ? { moved_to: m.movedTo, moved_at: m.movedAt ?? null } : {}) })),
+  // Members that moved to the network this one was handed over to (agreement-handover.ts, federation phase 4).
+  moved: n.members.filter(m => m.movedTo && !m.revokedAt && !m.supersededAt).length,
   withdrawn: new Set(n.members.filter(m => m.revokedAt).map(m => m.nodeId)).size,
 });
 
@@ -103,7 +106,11 @@ const memberSummary = (m: Membership) => {
       ...(c.agreement ? { agreement: c.agreement, partner_role: c.partnerRole ?? null } : {}),
     })),
     // The network's agreements with other networks, as the hub gave them, and when the partner's withdrawals were last fetched.
-    agreements: (m.agreements ?? []).map(a => ({ id: a.id, ended: !!a.end, partner_revocations_at: m.partnerRevocations?.[a.id]?.at ?? null })),
+    // With a handover this node follows, the new network's last refusal (agreement-handover.ts).
+    agreements: (m.agreements ?? []).map(a => ({
+      id: a.id, ended: !!a.end, partner_revocations_at: m.partnerRevocations?.[a.id]?.at ?? null,
+      ...(a.handover ? { handover: true } : {}), ...(m.handoverRefusals?.[a.id] ? { handover_refused: m.handoverRefusals[a.id] } : {}),
+    })),
   };
 };
 
@@ -303,6 +310,7 @@ export async function leaveOp(deps: NetworkDeps, input: { network: string; hub?:
 export async function syncOp(deps: NetworkDeps): Promise<{ ok: true; member: Awaited<ReturnType<typeof networkStatus>>['member'] }> {
   await syncMemberships(deps);
   await syncAgreementLinks(deps);
+  await followHandovers(deps);
   return { ok: true, member: (await networkStatus(deps)).member };
 }
 

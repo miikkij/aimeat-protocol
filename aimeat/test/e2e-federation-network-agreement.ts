@@ -11,7 +11,8 @@
  *     1. The hubs run their networks; H, W and Y join theirs.
  *     2. On K a person who is neither the operator nor an owner of the network's organism is refused,
  *        a map naming a role A does not have is refused, and K holds no agreement after both.
- *     3. K proposes an agreement to K2 for A and B; K2 holds it waiting; K2's operator approves it
+ *     3. K proposes an agreement to K2 for A and B; K2 holds it waiting, and a person of K2 who is not
+ *        its decider can neither approve, refuse nor end it; K2's operator approves it
  *        through their AI over MCP with B's map. Both hubs hold it active, doubly signed.
  *     4. H and W sync: each holds the agreement and the partner network's withdrawals.
  *     5. H connects to W across the agreement: both hold an active link, and H's record names the
@@ -22,6 +23,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-agreement
  * @version-history
+ *   v1.1.0 — 2026-12-14 — A stranger on K2 is refused approve, refuse and end of the waiting proposal.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
@@ -106,6 +108,16 @@ try {
     const proposed = await K.json(`/v1/federation/networks/${NET_A}/agreements`, { method: 'POST', headers: auth(K.operator.token), body: JSON.stringify({ partner_url: K2.baseUrl, partner_network: NET_B, map: { insinoori: 'sisainen' }, valid_days: 30 }) });
     assert(proposed.status === 200 && proposed.body.data.agreement.state === 'proposed', `K proposes: ${proposed.status} ${JSON.stringify(proposed.body).slice(0, 300)}`);
     agreementId = proposed.body.data.agreement.id;
+    // A person of K2 who is not its decider can neither approve, nor refuse, nor end it; it still waits after all three.
+    const stranger = await registerOwner(K2.baseUrl, `nagstrangerb${stamp}`);
+    const approve = await K2.json(`/v1/federation/agreements/${agreementId}/approve`, { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ map: { sisainen: 'insinoori' } }) });
+    assert(approve.status === 403 && approve.body.error?.code === 'NOT_THE_DECIDER', `a stranger cannot approve: ${approve.status} ${JSON.stringify(approve.body?.error)}`);
+    const refuseIt = await K2.json(`/v1/federation/agreements/${agreementId}/refuse`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
+    assert(refuseIt.status === 403 && refuseIt.body.error?.code === 'NOT_THE_DECIDER', `nor refuse: ${refuseIt.status} ${JSON.stringify(refuseIt.body?.error)}`);
+    const endIt = await K2.json(`/v1/federation/agreements/${agreementId}/end`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
+    assert(endIt.status === 403 && endIt.body.error?.code === 'NOT_THE_DECIDER', `nor end: ${endIt.status} ${JSON.stringify(endIt.body?.error)}`);
+    const still = (await K2.json(`/v1/federation/networks/${NET_B}/agreements`, { headers: auth(K2.operator.token) })).body.data.agreements.find((a: { id: string }) => a.id === agreementId);
+    assert(still?.state === 'asked', `it still waits on K2: ${JSON.stringify(still).slice(0, 200)}`);
     // The operator's AI: an agent of K2's operator holding the operator word.
     const ai = await makeAgent(K2.baseUrl, K2.operator, ['organism:read', 'organism:write', 'operator:admin'], `nagai${stamp}`.slice(0, 30));
     const session = await openSession(K2.baseUrl, ai.token, 'nag-k2');

@@ -7,6 +7,7 @@
  * @structure networkAgreementCliTools
  * @usage import { networkAgreementCliTools } from './tool-call-defs-network-agreement.js';
  * @version-history
+ *   v1.1.0 — 2026-12-14 — hand_over and retire: merging two networks (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -29,7 +30,9 @@ export const networkAgreementCliTools: ConnectCliToolDefinition[] = [
       if (action === 'approve') return client.post(`/v1/federation/agreements/${agreement}/approve`, { map: input.map ?? {} });
       if (action === 'refuse') return client.post(`/v1/federation/agreements/${agreement}/refuse`, {});
       if (action === 'end') return client.post(`/v1/federation/agreements/${agreement}/end`, {});
-      throw new Error('INVALID_INPUT: action is list, propose, approve, refuse or end.');
+      if (action === 'hand_over') return client.post(`/v1/federation/agreements/${agreement}/hand-over`, {});
+      if (action === 'retire') return client.post(`/v1/federation/agreements/${agreement}/retire`, {});
+      throw new Error('INVALID_INPUT: action is list, propose, approve, refuse, end, hand_over or retire.');
     },
   },
 ];

@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.57.0 -- 2026-12-14 -- Merging two networks: aimeat_network_agreement hand_over and retire (federation phase 4, 4.5).
  *   v1.56.0 -- 2026-12-14 -- Network agreements: aimeat_network_agreement (federation phase 4, 4.4).
  *   v1.55.0 -- 2026-12-13 -- Networks of nodes: the members behind, and the network's AIMEAT group (federation phase 3).
  *   v1.54.0 -- 2026-12-13 -- Account lifecycle: aimeat_admin_owner_delete erases an account already deactivated.
@@ -244,7 +245,7 @@ stands (\`member_status\`: version, health, the rules it holds, its last sync) a
 or \`none\`) ties an AIMEAT group to the network: its live members are then the group's members by
 themselves, and a package or an install bundle its author distributes to that group reaches every member, whose operator applies an install set with \`aimeat_admin_install_set\`.
 
-**Network agreements.** \`aimeat_network_agreement\` — two networks trust each other with one agreement both hubs sign, instead of a code for every node. On a hub: \`propose\` to another hub (its address, its network, and the map of their role to our role), \`approve\` a proposal that waits with our own map, \`refuse\` it, \`end\` an active one; \`list\` shows them, the waiting ones first. The operator decides, or an owner of the network's organism, or their AI. Before approving, have the person check the other hub's key with its operator. A member then connects across it with \`aimeat_federation_network\` \`connect\` and \`agreement\`; links across it wait when the other network's withdrawals are more than a day old.
+**Network agreements.** \`aimeat_network_agreement\` — two networks trust each other with one agreement both hubs sign, instead of a code for every node. On a hub: \`propose\` to another hub (its address, its network, and the map of their role to our role), \`approve\` a proposal that waits with our own map, \`refuse\` it, \`end\` an active one; \`list\` shows them, the waiting ones first. The operator decides, or an owner of the network's organism, or their AI. Before approving, have the person check the other hub's key with its operator. A member then connects across it with \`aimeat_federation_network\` \`connect\` and \`agreement\`; links across it wait when the other network's withdrawals are more than a day old. To merge two networks, the hub of the network that ends uses \`hand_over\` on the active agreement: its members join the partner network by themselves at their next round, in the mapped roles, and \`status\` of \`aimeat_federation_network\` shows how many have moved; then \`retire\` withdraws the memberships that moved. Confirm with the person before \`hand_over\`: it cannot be taken back, and a role the agreement gives nothing does not move.
 
 **Classification (operator).** Content on this node can have a classification (public, internal,
 confidential, highly confidential, or a level an owner or an organism adds), which decides which

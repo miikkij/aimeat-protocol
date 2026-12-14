@@ -23,6 +23,9 @@
  *   const net = await createNetwork(storage, config, { id: 'acme', name: 'Acme', createdBy: 'alice' });
  *   const credential = await issueCredential(storage, config, 'acme', { nodeId, nodeUrl, publicKey, role: 'sisainen' });
  * @version-history
+ *   v1.4.0 — 2026-12-14 — Network agreements and merging (federation phase 4, 4.4 and 4.5): a membership
+ *     keeps the agreements the hub gave, the partner's withdrawals and the last handover refusal; a
+ *     link records its agreement; a hub member records where it moved (markMemberMoved).
  *   v1.3.0 — 2026-12-14 — A membership is keyed by its hub and network (MembershipRef): two hubs that
  *     run networks of one id are two memberships, and a phase 1 record is read and written where it
  *     is when it names that hub, never moved. Membership.hubSeenAt, the last signed status from the hub
@@ -66,6 +69,9 @@ export interface HubMember {
    * them the new one (member.ts renewOwnCredential).
    */
   supersededAt?: string;
+  /** The member moved to the partner network of a handover (agreement-handover.ts), and when. */
+  movedTo?: string;
+  movedAt?: string;
 }
 
 /** A network this node runs as hub. */
@@ -122,9 +128,15 @@ export interface Membership {
    * (agreement.ts): each doubly signed, with its ending when it ended. Checked again where used
    * (agreement-member.ts), never trusted as stored.
    */
-  agreements?: Array<{ id: string; signed: unknown; end?: unknown }>;
+  agreements?: Array<{ id: string; signed: unknown; end?: unknown; handover?: unknown }>;
   /** The partner network's revocations under each agreement, as its hub signed them, and when fetched. */
   partnerRevocations?: Record<string, { signed: SignedDocument; version: number; at: string }>;
+  /**
+   * Under each agreement whose handover this node follows, the last refusal of the new network's hub
+   * and when (agreement-handover.ts followHandovers); taken away when the join succeeds. Shown to the
+   * operator, so a node that did not move says why.
+   */
+  handoverRefusals?: Record<string, { code: string; message: string; at: string }>;
 }
 
 /** One relation a member made through the network. */
@@ -391,6 +403,8 @@ export async function updateMembershipDocuments(
     credential?: { signed: SignedDocument; serial: string; expiresAt: string }; hubSeenAt?: string;
     agreements?: Membership['agreements'];
     partnerRevocations?: { id: string; signed: SignedDocument; version: number; at: string };
+    /** The hub of a handover's new network refused (a refusal) or took (null) this node, under agreement `id`. */
+    handoverRefusal?: { id: string; refusal: { code: string; message: string } | null };
   },
 ): Promise<Membership | null> {
   return updateRecord(storage, NETWORK_GAII, await keyOf(storage, ref), parseMember, cur => {
@@ -405,6 +419,12 @@ export async function updateMembershipDocuments(
       const p = update.partnerRevocations;
       const held = cur.partnerRevocations?.[p.id];
       if (!held || p.version >= held.version) next = { ...next, partnerRevocations: { ...(cur.partnerRevocations ?? {}), [p.id]: { signed: p.signed, version: p.version, at: p.at } } };
+    }
+    if (update.handoverRefusal) {
+      const { id, refusal } = update.handoverRefusal;
+      const rest = Object.fromEntries(Object.entries(cur.handoverRefusals ?? {}).filter(([k]) => k !== id));
+      if (refusal) next = { ...next, handoverRefusals: { ...rest, [id]: { code: refusal.code.slice(0, 64), message: refusal.message.slice(0, 500), at: now() } } };
+      else if (cur.handoverRefusals?.[id]) next = { ...next, handoverRefusals: rest };
     }
     return next === cur ? UNCHANGED : next;
   }, { tag: TAG });
@@ -437,6 +457,21 @@ export async function restoreConnections(storage: Storage, ref: MembershipRef, n
   return updateRecord(storage, NETWORK_GAII, await keyOf(storage, ref), parseMember, cur => {
     if (!cur) return UNCHANGED;
     return { ...cur, connections: (cur.connections ?? []).map(c => (nodeIds.includes(c.nodeId) && c.droppedWhy === 'frozen' ? { ...c, droppedAt: undefined, droppedWhy: undefined } : c)) };
+  }, { tag: TAG });
+}
+
+/** Mark the member `nodeId` of `network` as moved to `movedTo` (a handover, agreement-handover.ts). */
+export async function markMemberMoved(storage: Storage, network: string, nodeId: string, movedTo: string): Promise<HubNetwork | null> {
+  return updateRecord(storage, NETWORK_GAII, HUB_PREFIX + network, parseHub, cur => {
+    if (!cur) return UNCHANGED;
+    const at = now();
+    let changed = false;
+    const members = cur.members.map(m => {
+      if (m.nodeId !== nodeId || m.movedTo) return m;
+      changed = true;
+      return { ...m, movedTo, movedAt: at };
+    });
+    return changed ? { ...cur, members } : UNCHANGED;
   }, { tag: TAG });
 }
 

@@ -9,12 +9,13 @@
  * @structure NETWORK_AGREEMENT_ACTIONS · networkAgreementTools
  * @usage import { networkAgreementTools } from './definitions/network-agreement.js';
  * @version-history
+ *   v1.1.0 — 2026-12-14 — hand_over and retire: merging two networks (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
-export const NETWORK_AGREEMENT_ACTIONS = ['list', 'propose', 'approve', 'refuse', 'end'] as const;
+export const NETWORK_AGREEMENT_ACTIONS = ['list', 'propose', 'approve', 'refuse', 'end', 'hand_over', 'retire'] as const;
 const ROLE_MAP = z.record(z.string().min(1).max(63), z.string().min(1).max(63));
 
 export const networkAgreementTools = [
@@ -22,16 +23,17 @@ export const networkAgreementTools = [
     name: 'aimeat_network_agreement',
     description: 'A network\'s agreements with other networks of AIMEAT nodes, on the hub that runs the network. An agreement lets the members of two networks connect to each other without a code for each node: both hubs sign it, and each side\'s role map says which of its own roles a role of the other network gets there, so a member of the other network never gets more than a role this network already has. Trust does not pass on: an agreement of the other network with a third network gives this network nothing. When the other network\'s withdrawals are more than 24 hours old at a member, the links across the agreement wait until they are fresh. '
       + '"list" (the default) answers the network\'s agreements, the ones that wait for a decision first; "propose" asks the hub at `partner_url` for an agreement between `network` and its network `partner_network`, with `map` (their role id → our role id) and `valid_days` (default 365); "approve" approves the proposal `agreement` with this network\'s `map`; "refuse" refuses it; "end" ends an active one, and the members of both networks drop the links across it at their next round. '
-      + 'The hub\'s operator decides, or an owner of the network\'s organism, in person or through their AI holding organism:write; anyone else is refused NOT_THE_DECIDER. A member connects across an agreement with aimeat_federation_network action "connect" and `agreement`. The same as GET and POST /v1/federation/networks/{id}/agreements and POST /v1/federation/agreements/{id}/approve, /refuse and /end.',
+      + 'MERGING TWO NETWORKS: "hand_over" hands this network over to the partner of the active `agreement`: its members join the partner network at their next round with no code, each in the role the partner\'s map gives its role, and say so here; the network\'s members in `list` of aimeat_federation_network show `moved_to`; "retire" then withdraws the memberships that moved and answers how many are left to move. The people\'s homes move one person at a time with aimeat_account_move. '
+      + 'The hub\'s operator decides, or an owner of the network\'s organism, in person or through their AI holding organism:write; anyone else is refused NOT_THE_DECIDER. A member connects across an agreement with aimeat_federation_network action "connect" and `agreement`. The same as GET and POST /v1/federation/networks/{id}/agreements and POST /v1/federation/agreements/{id}/approve, /refuse, /end, /hand-over and /retire.',
     caller: 'agent',
     visibility: agentEverywhere,
     annotations: { title: 'Network agreements', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     scope: 'organism:read',
     surfaces: ['agent'],
     input: {
-      action: { type: 'string', enum: [...NETWORK_AGREEMENT_ACTIONS], description: 'list (the default), propose, approve, refuse or end.', zod: z.enum(NETWORK_AGREEMENT_ACTIONS) },
+      action: { type: 'string', enum: [...NETWORK_AGREEMENT_ACTIONS], description: 'list (the default), propose, approve, refuse, end, hand_over or retire.', zod: z.enum(NETWORK_AGREEMENT_ACTIONS) },
       network: { type: 'string', description: 'For list and propose: this hub\'s network id.', zod: z.string().min(2).max(48) },
-      agreement: { type: 'string', description: 'For approve, refuse and end: the agreement id, as list shows it.', zod: z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/) },
+      agreement: { type: 'string', description: 'For approve, refuse, end, hand_over and retire: the agreement id, as list shows it.', zod: z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/) },
       partner_url: { type: 'string', description: 'For propose: the address of the other network\'s hub.', zod: z.string().min(1).max(500) },
       partner_network: { type: 'string', description: 'For propose: the other network\'s id on its hub.', zod: z.string().min(2).max(48) },
       map: { type: 'object', description: 'For propose and approve: this network\'s role map, { "<their role id>": "<our role id>" }: what a member of the other network with that role gets here. Only roles named here connect.', zod: ROLE_MAP },

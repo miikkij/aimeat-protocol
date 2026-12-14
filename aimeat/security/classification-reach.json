@@ -2766,6 +2766,13 @@
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts), one record and the lists of moves out and in for the round. No content of the account."
     },
+    "src/services/federation/network/agreement.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.4 and 4.5), the node's own read: the network agreement records under the system identity __federation_network__ (both networks, their hubs and keys, the role maps, the signed text, an ending or a handover), one record and the list of a network's agreements. Role, network and node ids and signatures; no person's content."
+    },
     "src/services/federation/network/relations.ts": {
       "reads": {
         "getMemory": 2

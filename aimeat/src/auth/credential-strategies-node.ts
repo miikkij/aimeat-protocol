@@ -29,7 +29,7 @@
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
  *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
- *   membershipNotice · personMove · networkAgreement · PackageSeller · packageSeller · PackageClaimant · packageClaimant
+ *   membershipNotice · personMove · networkAgreement · networkHandover · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
  *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
  *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
@@ -70,6 +70,7 @@ import { memberActRefusal, type CheckedAct } from '../services/federation/member
 import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
 import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
 import { agreementMessageRefusal, type AgreementMessage } from '../services/federation/network/agreement-hub.js';
+import { handoverJoinRefusal, type HandoverJoin } from '../services/federation/network/agreement-handover.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
@@ -285,6 +286,14 @@ export const networkAgreement = ({ config, storage }: { config: AimeatConfig; st
     const checked = await agreementMessageRefusal({ storage, config }, req.headers, bodyOf(req));
     if (!checked.ok) return send(res, config, checked);
     return checked.message;
+};
+
+/** A member of a handed-over network joining this hub's network (services/federation/network/agreement-handover.ts). */
+export const networkHandover = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<HandoverJoin>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await handoverJoinRefusal({ storage, config }, req.headers, bodyOf(req));
+    if (!checked.ok) return send(res, config, checked);
+    return checked.join;
 };
 
 /** A node that holds the key its claim names. */

@@ -4660,7 +4660,9 @@
         "acrossRole": "{theirs} allí → {mine}",
         "agreementsCount": "acuerdos: {n}",
         "dropped_frozen": "espera las retiradas de la otra red",
-        "dropped_agreement": "el acuerdo terminó"
+        "dropped_agreement": "el acuerdo terminó",
+        "movedTo": "pasó a {to}",
+        "handoverRefused": "Tu red se traspasó, y este servidor no pudo unirse a la red nueva ({at}): {message} ({code}). Lo intenta de nuevo en cada ronda."
       },
       "agr": {
         "waitsTitle": "{hub} propone un acuerdo entre su red {network} y esta.",
@@ -4687,7 +4689,16 @@
         "refused": "Rechazado. Se avisa al otro servidor central.",
         "ended": "Terminado. Se avisa al otro servidor central.",
         "askLabel": "Pide a tu IA que proponga uno",
-        "ask": "Propón un acuerdo de red entre nuestra red {network} y la red <id> del servidor central en <dirección>. Su rol <rol> recibe nuestro rol <rol>, y vale un año."
+        "ask": "Propón un acuerdo de red entre nuestra red {network} y la red <id> del servidor central en <dirección>. Su rol <rol> recibe nuestro rol <rol>, y vale un año.",
+        "handedOut": "Traspasada a {network}: han pasado {moved} de {members} miembros.",
+        "handedOutDone": "Traspasada a {network}. Aquí ya no queda ninguna membresía.",
+        "handedIn": "La red {network} se traspasó a esta. Sus miembros se unen aquí en su siguiente ronda.",
+        "handOver": "Traspasar",
+        "retire": "Retirar los {n} que pasaron",
+        "confirmHandOver": "¿Traspasar esta red a {network}? Cada miembro se une a {network} en su siguiente ronda, con el rol que el acuerdo da allí a su rol. Esta red sigue hasta que retires las membresías que pasaron.",
+        "handedOver": "Traspasada. Los miembros se unen a la otra red en su siguiente ronda.",
+        "confirmRetire": "¿Retirar las {n} membresías que pasaron? Esos miembros siguen en la otra red.",
+        "retired": "Se retiraron {n} membresías. Aún quedan {left} membresías aquí."
       },
       "loading": "Leyendo la federación…",
       "now": {

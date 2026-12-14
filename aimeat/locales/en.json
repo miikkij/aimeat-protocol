@@ -4617,7 +4617,9 @@
         "acrossRole": "{theirs} there → {mine}",
         "agreementsCount": "agreements: {n}",
         "dropped_frozen": "waits for the other network's withdrawals",
-        "dropped_agreement": "agreement ended"
+        "dropped_agreement": "agreement ended",
+        "movedTo": "moved to {to}",
+        "handoverRefused": "Your network was handed over, and this server could not join the new network ({at}): {message} ({code}). It tries again at each round."
       },
       "agr": {
         "waitsTitle": "{hub} proposes an agreement between its network {network} and this one.",
@@ -4644,7 +4646,16 @@
         "refused": "Refused. The other hub is told.",
         "ended": "Ended. The other hub is told.",
         "askLabel": "Ask your AI to propose one",
-        "ask": "Propose a network agreement between our network {network} and the network <their id> of the hub at <their address>. Their role <their role> gets our role <our role>, and it holds for a year."
+        "ask": "Propose a network agreement between our network {network} and the network <their id> of the hub at <their address>. Their role <their role> gets our role <our role>, and it holds for a year.",
+        "handedOut": "Handed over to {network}: {moved} of {members} members have moved.",
+        "handedOutDone": "Handed over to {network}. No membership holds here any more.",
+        "handedIn": "{network} was handed over to this network. Its members join here at their next round.",
+        "handOver": "Hand over",
+        "retire": "Withdraw the {n} moved",
+        "confirmHandOver": "Hand this network over to {network}? Each member joins {network} at its next round, in the role the agreement gives its role there. This network runs on until you withdraw the memberships that moved.",
+        "handedOver": "Handed over. The members join the other network at their next round.",
+        "confirmRetire": "Withdraw the {n} memberships that moved? Those members stay in the other network.",
+        "retired": "Withdrew {n} memberships. {left} memberships still hold here."
       },
       "loading": "Reading the federation…",
       "now": {

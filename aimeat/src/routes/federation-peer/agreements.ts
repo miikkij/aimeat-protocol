@@ -11,14 +11,22 @@
  *     POST /v1/federation/agreements/:agreementId/approve  approve a proposal with this network's role map
  *     POST /v1/federation/agreements/:agreementId/refuse   refuse it
  *     POST /v1/federation/agreements/:agreementId/end      end an active one
+ *     POST /v1/federation/agreements/:agreementId/hand-over  hand this network over to the partner (4.5)
+ *     POST /v1/federation/agreements/:agreementId/retire   withdraw the memberships that moved
  *
  *   HUB TO HUB (credential 'network-agreement'):
  *     POST /v1/federation/agreements/proposal    another hub proposes
  *     POST /v1/federation/agreements/answer      the hub proposed to approves (with its signature) or refuses
  *     POST /v1/federation/agreements/end         the other hub ended an agreement
- * @structure registerAgreementRoutes(router, config, storage)
- * @usage registerAgreementRoutes(router, config, storage) inside registerNetworkRoutes
+ *     POST /v1/federation/agreements/handover    the other hub handed its network over to ours
+ *   MEMBER TO HUB:
+ *     POST /v1/federation/networks/:id/handover-join  a member of the handed-over network joins (credential 'network-handover')
+ *     POST /v1/federation/networks/:id/moved          a member of ours says it moved (credential 'network-member')
+ * @structure registerAgreementRoutes(router, config, storage, peers)
+ * @usage registerAgreementRoutes(router, config, storage, peers) inside registerNetworkRoutes
  * @version-history
+ *   v1.1.0 — 2026-12-14 — Merging two networks (4.5): hand-over, retire, handover, handover-join, moved;
+ *     the list says which way a handover goes (handed).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import type { Request, Response, Router } from 'express';
@@ -36,6 +44,9 @@ import {
   type AgreementDeps,
 } from '../../services/federation/network/agreement-hub.js';
 import { getAgreement, listAgreements } from '../../services/federation/network/agreement.js';
+import { admitByHandover, handOver, receiveHandover, receiveMoved, retireMoved } from '../../services/federation/network/agreement-handover.js';
+import { revokeOp } from '../../services/federation/network/operations.js';
+import type { PeerInfo } from '../../services/federation.js';
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
 
@@ -53,12 +64,26 @@ const ProposalBody = z.object({
   partner_network: z.string().min(2).max(48), map: RoleMap, valid_until: z.string().max(40),
 }).strict();
 const AnswerBody = z.object({ kind: z.literal('answer'), agreement_id: AgreementId, decision: z.enum(['approve', 'refuse']), text: z.string().max(65536).optional(), ...Signed }).strict();
+const HandoverMessageBody = z.object({
+  kind: z.literal('handover'), agreement_id: AgreementId, handover: z.object({ text: z.string().max(4096), ...Signed }).strict(),
+}).strict();
+const HandoverJoinBody = z.object({
+  agreement: AgreementId, credential: z.object({ text: z.string().min(1).max(65536), signature: z.string().min(1).max(512), pq_signature: z.string().max(16384).optional() }).strict(),
+}).strict();
+const MovedBody = z.object({ network: z.string().min(2).max(48), moved_to: z.string().min(2).max(48) }).strict();
 const EndMessageBody = z.object({
   kind: z.literal('end'), agreement_id: AgreementId, end: z.object({ text: z.string().max(4096), ...Signed }).strict(),
 }).strict();
 
-export function registerAgreementRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
+/** Which way a stored handover goes, seen from this hub; null without one. Its text was read and verified when stored. */
+function handedWay(handover: { text: string } | undefined, nodeId: string): 'out' | 'in' | null {
+  if (!handover) return null;
+  return (JSON.parse(handover.text) as { from?: { hub?: string } }).from?.hub === nodeId ? 'out' : 'in';
+}
+
+export function registerAgreementRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
   const deps: AgreementDeps = { storage, config };
+  const revoke = (network: string, nodeId: string) => revokeOp({ storage, config, peers }, { network, nodeId });
   const nodeRate = rateLimit(() => ({ max: 60, windowMs: 60_000 }));
   const answer = (res: Response, out: Out): void => {
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
@@ -80,7 +105,8 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
     const network = String(req.params.id);
     if (!(await decider(req, res, network))) return;
     const list = (await listAgreements(storage, network)).sort((a, b) => Number(b.state === 'asked') - Number(a.state === 'asked') || b.proposed_at.localeCompare(a.proposed_at));
-    res.json(success(config.nodeId, { network, agreements: list }));
+    // handed: 'out' when this network was handed over to the partner, 'in' when the partner's was handed to it.
+    res.json(success(config.nodeId, { network, agreements: list.map(a => ({ ...a, handed: handedWay(a.handover, config.nodeId) })) }));
   });
 
   router.post('/v1/federation/networks/:id/agreements', requireAuth(), requireScope('organism:write'), validateBody(ProposeBody, config.nodeId), async (req, res) => {
@@ -91,18 +117,23 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
     answer(res, await proposeAgreement(deps, { network, partnerUrl: b.partner_url, partnerNetwork: b.partner_network, map: b.map, validDays: b.valid_days ?? 365 }, by));
   });
 
-  const onAgreement = (action: 'approve' | 'refuse' | 'end') => async (req: Request, res: Response) => {
+  const onAgreement = (action: 'approve' | 'refuse' | 'end' | 'hand-over' | 'retire') => async (req: Request, res: Response) => {
     const rec = await getAgreement(storage, String(req.params.agreementId));
     if (!rec) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such agreement here.')); return; }
     const by = await decider(req, res, rec.network);
     if (!by) return;
     if (action === 'approve') answer(res, await approveAgreement(deps, rec.id, (req.body as z.infer<typeof ApproveBody>).map, by));
     else if (action === 'refuse') answer(res, await refuseAgreement(deps, rec.id, by));
+    else if (action === 'hand-over') answer(res, await handOver(deps, rec.id, by));
+    else if (action === 'retire') answer(res, await retireMoved(deps, rec.id, revoke));
     else answer(res, await endAgreement(deps, rec.id, by));
   };
   router.post('/v1/federation/agreements/:agreementId/approve', requireAuth(), requireScope('organism:write'), validateBody(ApproveBody, config.nodeId), onAgreement('approve'));
   router.post('/v1/federation/agreements/:agreementId/refuse', requireAuth(), requireScope('organism:write'), validateBody(EmptyBody, config.nodeId), onAgreement('refuse'));
   router.post('/v1/federation/agreements/:agreementId/end', requireAuth(), requireScope('organism:write'), validateBody(EmptyBody, config.nodeId), onAgreement('end'));
+  // Merging two networks (federation phase 4, 4.5; agreement-handover.ts).
+  router.post('/v1/federation/agreements/:agreementId/hand-over', requireAuth(), requireScope('organism:write'), validateBody(EmptyBody, config.nodeId), onAgreement('hand-over'));
+  router.post('/v1/federation/agreements/:agreementId/retire', requireAuth(), requireScope('organism:write'), validateBody(EmptyBody, config.nodeId), onAgreement('retire'));
 
   const signedBy = acceptCredential('network-agreement', { config, storage });
   router.post('/v1/federation/agreements/proposal', nodeRate, signedBy, validateBody(ProposalBody, config.nodeId), async (req, res) => {
@@ -113,5 +144,16 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
   });
   router.post('/v1/federation/agreements/end', nodeRate, signedBy, validateBody(EndMessageBody, config.nodeId), async (req, res) => {
     answer(res, await receiveEnd(deps, credentialOf(req, 'network-agreement')));
+  });
+  router.post('/v1/federation/agreements/handover', nodeRate, signedBy, validateBody(HandoverMessageBody, config.nodeId), async (req, res) => {
+    answer(res, await receiveHandover(deps, credentialOf(req, 'network-agreement')));
+  });
+  // A member of a handed-over network joins this hub's network; a member of this hub's network says it moved.
+  router.post('/v1/federation/networks/:id/handover-join', nodeRate, acceptCredential('network-handover', { config, storage }), validateBody(HandoverJoinBody, config.nodeId), async (req, res) => {
+    answer(res, await admitByHandover({ ...deps, peers }, credentialOf(req, 'network-handover')));
+  });
+  router.post('/v1/federation/networks/:id/moved', nodeRate, acceptCredential('network-member', { storage, config, peers }), validateBody(MovedBody, config.nodeId), async (req, res) => {
+    const { network, member } = credentialOf(req, 'network-member');
+    answer(res, await receiveMoved(deps, network.id, member.nodeId, (req.body as z.infer<typeof MovedBody>).moved_to));
   });
 }

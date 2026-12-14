@@ -285,7 +285,7 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         agents: "Same condition (action='with_key') and the same test.",
     },
     aimeat_network_agreement: {
-        agreement: "Conditional, not dropped: it rides on action='approve', 'refuse' and 'end', in the path of POST /v1/federation/agreements/{id}/..., and the probe holds `action` at 'propose'. Every action is measured in test/unit/network-agreement-dispatch.test.ts.",
+        agreement: "Conditional, not dropped: it rides on action='approve', 'refuse', 'end', 'hand_over' and 'retire', in the path of POST /v1/federation/agreements/{id}/..., and the probe holds `action` at 'propose'. Every action is measured in test/unit/network-agreement-dispatch.test.ts.",
     },
     aimeat_federation_network: {
         agreement: "Same test as `hub` below: it rides only on action='connect' (POST /v1/federation/network/connect-to).",

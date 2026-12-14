@@ -312,7 +312,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerCultivarTools(mcp, storage, config, caller);
     registerOwnerExportTools(mcp, storage, config, caller);
     registerAccountMoveTools(mcp, storage, config, peers, caller);
-    registerNetworkAgreementTools(mcp, storage, config, caller);
+    registerNetworkAgreementTools(mcp, storage, config, peers, caller);
     registerMcpProxyTools(mcp, storage, config, agentGaii, scopes);
     registerKnowledgeTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerAppdevPitfallTools(mcp, storage, config, agentGaii, emitResourceUpdated, scopes, caller);

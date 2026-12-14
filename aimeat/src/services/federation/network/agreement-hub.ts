@@ -82,7 +82,7 @@ async function sendToHub(deps: AgreementDeps, url: string, hub: string, path: st
 
 /** A hub-to-hub agreement message, checked: who signed it, its kind, the body and what it is about. */
 export interface AgreementMessage {
-  kind: 'proposal' | 'answer' | 'end';
+  kind: 'proposal' | 'answer' | 'end' | 'handover';
   /** The hub that signed it. */
   from: string;
   body: Record<string, unknown>;
@@ -100,8 +100,8 @@ export interface AgreementMessage {
 export async function agreementMessageRefusal(
   deps: AgreementDeps, headers: Record<string, string | string[] | undefined>, body: Record<string, unknown>,
 ): Promise<{ ok: true; message: AgreementMessage } | Refusal> {
-  const kind = body.kind === 'proposal' || body.kind === 'answer' || body.kind === 'end' ? body.kind : null;
-  if (!kind) return refuse(400, 'VALIDATION_ERROR', 'An agreement message names its kind: proposal, answer or end.');
+  const kind = body.kind === 'proposal' || body.kind === 'answer' || body.kind === 'end' || body.kind === 'handover' ? body.kind : null;
+  if (!kind) return refuse(400, 'VALIDATION_ERROR', 'An agreement message names its kind: proposal, answer, end or handover.');
   const id = str(body.agreement_id);
   if (!/^agr-[A-Za-z0-9_-]{8,64}$/.test(id)) return refuse(400, 'VALIDATION_ERROR', 'An agreement id is agr-….');
   let card: AgreementMessage['card'];
@@ -296,8 +296,8 @@ export async function receiveEnd(deps: AgreementDeps, msg: AgreementMessage): Pr
 }
 
 /** What a member of `network` gets with its documents: the agreements its hub signed, active or ended. */
-export async function agreementsForMembers(storage: Storage, network: string): Promise<Array<{ id: string; signed: SignedAgreement; end?: SignedEnd }>> {
+export async function agreementsForMembers(storage: Storage, network: string): Promise<Array<{ id: string; signed: SignedAgreement; end?: SignedEnd; handover?: SignedEnd }>> {
   return (await listAgreements(storage, network))
     .filter(a => a.signed && (a.state === 'active' || a.state === 'ended'))
-    .map(a => ({ id: a.id, signed: a.signed!, ...(a.end ? { end: a.end } : {}) }));
+    .map(a => ({ id: a.id, signed: a.signed!, ...(a.end ? { end: a.end } : {}), ...(a.handover ? { handover: a.handover } : {}) }));
 }

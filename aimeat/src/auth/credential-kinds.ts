@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-14 — 'network-handover': a member of a handed-over network joining (federation phase 4, 4.5).
  *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
  *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
  *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its own person,
@@ -205,6 +206,12 @@ export const CREDENTIAL_KINDS = {
             + 'personMoveRefusal). What each message may change is checked by its handler: a move of one of this node\'s people '
             + 'only when that person confirms it here, a move here only when this node asked for it, a new log only from the '
             + 'home the person left.',
+        admitsNoCredential: false,
+    },
+    'network-handover': {
+        credential: 'A member of a network another hub handed over to one of this hub\'s networks, joining it: its membership of the '
+            + 'handed-over network, signed by that network\'s hub with the key the agreement names, live and not withdrawn by that hub, '
+            + 'in a request signed with the key the membership names (services/federation/network/agreement-handover.ts handoverJoinRefusal).',
         admitsNoCredential: false,
     },
     'network-agreement': {

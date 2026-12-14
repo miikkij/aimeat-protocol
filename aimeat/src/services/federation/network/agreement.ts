@@ -88,6 +88,8 @@ export interface AgreementRecord {
   valid_until: string;
   signed?: SignedAgreement;
   end?: SignedEnd;
+  /** The handover of this network to the partner (agreement-handover.ts), signed by the hub that handed over. */
+  handover?: SignedEnd;
   proposed_at: string;
   decided_at?: string;
   ended_at?: string;

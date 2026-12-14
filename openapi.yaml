@@ -73786,7 +73786,9 @@ paths:
       description: |
         The agreements of a network this node runs, the ones that wait for a decision first: proposed
         (this hub asked), asked (another hub asked), active, refused or ended, with both role maps and,
-        once active, the text both hubs signed. For the operator or an owner of the network's organism,
+        once active, the text both hubs signed. After a handover, `handed` says which way it goes: `out`
+        when this network was handed over to the partner, `in` when the partner's was handed to this one.
+        For the operator or an owner of the network's organism,
         in person or through their agent. The same as `aimeat_network_agreement` action `list`.
       tags: [Federation]
       security:
@@ -74025,6 +74027,168 @@ paths:
           description: '`network`, `revocations_version` and the signed `revocations`.'
         '404':
           description: NOT_FOUND — this node runs no such network
+  /v1/federation/agreements/{agreementId}/hand-over:
+    post:
+      operationId: handOverNetwork
+      summary: Hand this network over to the partner of an active agreement (the hub's deciders)
+      description: |
+        Merging two networks. This hub signs a handover naming the agreement, its network and the
+        partner's, keeps it, sends it to the partner hub and gives it to its members with the documents.
+        Each member then joins the partner network at its next round, in the role the agreement maps its
+        role to, and says it moved. This network runs on until its deciders withdraw the memberships that
+        moved (`retire`). Handing over twice answers the first handover. The same as
+        `aimeat_network_agreement` action `hand_over`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: agreementId, in: path, required: true, schema: { type: string, maxLength: 80 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: '`agreement` with its `handover`, and `partner_told`.'
+        '403':
+          description: NOT_THE_DECIDER
+        '404':
+          description: NOT_FOUND — no active agreement under that id
+  /v1/federation/agreements/{agreementId}/retire:
+    post:
+      operationId: retireMovedNetworkMembers
+      summary: Withdraw the memberships that moved after a handover (the hub's deciders)
+      description: |
+        On the hub that handed its network over: each membership whose member said it moved is withdrawn
+        as `DELETE /v1/federation/networks/{id}/members/{nodeId}` withdraws one. Answers how many were
+        withdrawn and how many memberships still hold. The same as `aimeat_network_agreement` action `retire`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: agreementId, in: path, required: true, schema: { type: string, maxLength: 80 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: '`withdrawn` and `remaining`.'
+        '403':
+          description: NOT_THE_DECIDER
+        '404':
+          description: NOT_FOUND; NO_HANDOVER — this hub did not hand over under that agreement
+  /v1/federation/agreements/handover:
+    post:
+      operationId: federationAgreementHandover
+      summary: The other hub handed its network over to this hub's network (hub to hub)
+      description: |
+        Credential kind `network-agreement`. The handover is signed by that hub with the key the agreement
+        names for it, and names this hub's network as the one handed over to.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, agreement_id, handover]
+              additionalProperties: false
+              properties:
+                kind: { type: string, enum: [handover] }
+                agreement_id: { type: string, maxLength: 80 }
+                handover:
+                  type: object
+                  required: [text]
+                  additionalProperties: false
+                  properties:
+                    text: { type: string, maxLength: 4096 }
+                    signature: { type: string, maxLength: 512 }
+                    pq_signature: { type: string, maxLength: 16384 }
+      responses:
+        '200':
+          description: '`state`: `handed-over`.'
+        '401':
+          description: UNAUTHORIZED; INVALID_SIGNATURE
+        '403':
+          description: NOT_A_HANDOVER_TO_US
+        '404':
+          description: NOT_FOUND
+        '409':
+          description: AGREEMENT_NOT_ACTIVE
+  /v1/federation/networks/{id}/handover-join:
+    post:
+      operationId: federationHandoverJoin
+      summary: A member of a handed-over network joins this hub's network (member to hub)
+      description: |
+        Credential kind `network-handover`. The member shows its membership of the handed-over network,
+        which that network's hub signed with the key the agreement names, and signs the request with the
+        node key the membership names. This hub fetches the handed-over network's withdrawals from its hub
+        and refuses a withdrawn membership, then issues a membership of the role this network's side of the
+        agreement maps the member's role to, and answers it with the rules and withdrawals, as a join does.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 48 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agreement, credential]
+              additionalProperties: false
+              properties:
+                agreement: { type: string, maxLength: 80 }
+                credential:
+                  type: object
+                  required: [text, signature]
+                  additionalProperties: false
+                  properties:
+                    text: { type: string, maxLength: 65536 }
+                    signature: { type: string, maxLength: 512 }
+                    pq_signature: { type: string, maxLength: 16384 }
+      responses:
+        '200':
+          description: '`network`, `role`, and the signed `membership`, `rules` and `revocations`.'
+        '401':
+          description: UNAUTHORIZED; INVALID_SIGNATURE
+        '403':
+          description: INVALID_CREDENTIAL; CREDENTIAL_EXPIRED; CREDENTIAL_REVOKED; ROLE_NOT_IN_AGREEMENT
+        '404':
+          description: NO_HANDOVER — this hub holds no handover under that agreement
+        '503':
+          description: PARTNER_UNREACHABLE — the withdrawals of the handed-over network could not be checked
+  /v1/federation/networks/{id}/moved:
+    post:
+      operationId: federationNetworkMemberMoved
+      summary: A member says it moved to the network this one was handed over to (member to hub)
+      description: |
+        Credential kind `network-member`: signed with the member's node key, under its live membership of
+        this network. The member is marked as moved only when this network was handed over to `moved_to`;
+        a member says it again at each round until its membership here is withdrawn.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 48 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [network, moved_to]
+              additionalProperties: false
+              properties:
+                network: { type: string, minLength: 2, maxLength: 48 }
+                moved_to: { type: string, minLength: 2, maxLength: 48 }
+      responses:
+        '200':
+          description: '`moved_to`.'
+        '401':
+          description: UNAUTHORIZED
+        '409':
+          description: NO_HANDOVER — this network was not handed over to that network
   /v1/federation/network/join:
     post:
       operationId: joinFederationNetwork

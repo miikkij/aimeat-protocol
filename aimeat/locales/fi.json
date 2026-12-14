@@ -4662,7 +4662,9 @@
         "acrossRole": "{theirs} siellä → {mine}",
         "agreementsCount": "sopimuksia: {n}",
         "dropped_frozen": "odottaa toisen verkoston perumislistaa",
-        "dropped_agreement": "sopimus päättyi"
+        "dropped_agreement": "sopimus päättyi",
+        "movedTo": "siirtyi verkostoon {to}",
+        "handoverRefused": "Verkostosi luovutettiin, mutta tämä palvelin ei päässyt uuteen verkostoon ({at}): {message} ({code}). Palvelin yrittää uudelleen joka kierroksella."
       },
       "agr": {
         "waitsTitle": "{hub} ehdottaa verkkosopimusta verkostonsa {network} ja tämän verkoston välille.",
@@ -4689,7 +4691,16 @@
         "refused": "Hylätty. Toiselle keskukselle kerrotaan.",
         "ended": "Päätetty. Toiselle keskukselle kerrotaan.",
         "askLabel": "Pyydä tekoälyäsi ehdottamaan sopimusta",
-        "ask": "Ehdota verkkosopimusta verkostomme {network} ja keskuksen <osoite> verkoston <tunnus> välille. Heidän roolinsa <rooli> saa meidän roolimme <rooli>, ja sopimus on voimassa vuoden."
+        "ask": "Ehdota verkkosopimusta verkostomme {network} ja keskuksen <osoite> verkoston <tunnus> välille. Heidän roolinsa <rooli> saa meidän roolimme <rooli>, ja sopimus on voimassa vuoden.",
+        "handedOut": "Luovutettu verkostolle {network}: {moved}/{members} jäsentä on siirtynyt.",
+        "handedOutDone": "Luovutettu verkostolle {network}. Täällä ei ole enää yhtään jäsenyyttä.",
+        "handedIn": "Verkosto {network} luovutettiin tälle verkostolle. Sen jäsenet liittyvät tänne seuraavalla kierroksellaan.",
+        "handOver": "Luovuta",
+        "retire": "Peru {n} siirtyneen jäsenyys",
+        "confirmHandOver": "Luovutatko tämän verkoston verkostolle {network}? Jokainen jäsen liittyy verkostoon {network} seuraavalla kierroksellaan siinä roolissa, jonka sopimus antaa sen roolille. Tämä verkosto toimii, kunnes perut siirtyneiden jäsenyydet.",
+        "handedOver": "Luovutettu. Jäsenet liittyvät toiseen verkostoon seuraavalla kierroksellaan.",
+        "confirmRetire": "Perutko {n} siirtyneen jäsenen jäsenyyden täällä? Jäsenet pysyvät toisessa verkostossa.",
+        "retired": "Peruttiin {n} jäsenyyttä. Täällä on vielä {left} jäsenyyttä."
       },
       "loading": "Luetaan federaatiota…",
       "now": {

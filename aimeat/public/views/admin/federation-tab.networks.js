@@ -12,6 +12,7 @@
  * @structure Networks() · HubNetwork() · memberLine() · MemberNetwork() · CodeShown()
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   2026-12-14 — A member that moved to the network this one was handed over to has a mark (4.5).
  *   2026-12-14 — A network's agreements under the network this node runs (federation-tab.agreements.js), and a
  *     member's links across an agreement say the other network's role (federation phase 4, 4.4).
  *   v1.1.0 — 2026-12-13 — A hub's member row says its version, the rules it holds and when it last synced,
@@ -67,6 +68,7 @@ function memberLine(net, m) {
   if (s?.rules_behind) marks.push(html`<${Mark} key="r" tone="coral">${S('rulesBehind')}<//>`);
   if ((s?.versions_behind ?? 0) > 0) marks.push(html`<${Mark} key="v" tone="coral">${S('versionsBehind', { n: s.versions_behind })}<//>`);
   if (s?.health && s.health !== 'active') marks.push(html`<${Mark} key="h" tone="dim">${S('health_' + s.health)}<//>`);
+  if (m.moved_to) marks.push(html`<${Mark} key="m" tone="dim">${S('movedTo', { to: m.moved_to })}<//>`);
   return { meta, marks };
 }
 
@@ -122,6 +124,8 @@ function MemberNetwork({ net }) {
           <//>`)}
       <//>
       <${Note} kind="meta">${S('connectedCount', { n: live.length })}${(net.agreements ?? []).length ? ' · ' + S('agreementsCount', { n: net.agreements.filter(a => !a.ended).length }) : ''}<//>
+      ${(net.agreements ?? []).filter(a => a.handover_refused).map(a => html`
+        <${Note} key=${a.id} kind="aside">${S('handoverRefused', { code: a.handover_refused.code, message: a.handover_refused.message, at: dt(a.handover_refused.at) })}<//>`)}
     <//>`;
 }
 

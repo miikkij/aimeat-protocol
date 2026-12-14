@@ -15,7 +15,8 @@
  * @version-history
  *   2026-12-13 — eraseOwner (DELETE /v1/admin/owners/:name): erase an account already deactivated.
  *   2026-12-13 — Networks: getNetworks, inviteToNetwork, withdrawNetworkMember, publishNetworkRules, syncNetworks.
- *   2026-12-14 — Network agreements: getNetworkAgreements, approveNetworkAgreement, refuseNetworkAgreement, endNetworkAgreement.
+ *   2026-12-14 — Network agreements: getNetworkAgreements, approveNetworkAgreement, refuseNetworkAgreement, endNetworkAgreement;
+ *     merging two networks: handOverNetwork, retireMovedMembers.
  *   2026-12-05 — The inventory of AI tools: getAiTools, importAiTools, inviteToAiTool, getAiToolsQuestion,
  *     askAiToolsQuestion (GET /v1/admin/ai-tools and its import, invite and question routes).
  *   2026-11-19 — setHookWhenMissing (PUT /v1/admin/hooks/:hook with when_missing).
@@ -169,6 +170,8 @@ export const getNetworkAgreements = (network) => apiGet(`/v1/federation/networks
 export const approveNetworkAgreement = (id, map) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/approve`, { map });
 export const refuseNetworkAgreement = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/refuse`, {});
 export const endNetworkAgreement = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/end`, {});
+export const handOverNetwork = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/hand-over`, {});
+export const retireMovedMembers = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/retire`, {});
 export const syncNetworks = () => apiPost('/v1/federation/network/sync', {});
 export const joinGenesisNetwork = (genesisUrl, role) => apiPost('/v1/admin/federation/join', { genesis_url: genesisUrl, role: role || 'contributor' });
 

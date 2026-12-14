@@ -85,13 +85,14 @@ import { getPending, type PendingBooking } from '../services/company-public/book
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
-    memberAct, membershipNotice, personMove, networkAgreement,
+    memberAct, membershipNotice, personMove, networkAgreement, networkHandover,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
 import type { CheckedAct } from '../services/federation/member-act/act.js';
 import type { MoveMessage } from '../services/identity/move-wire.js';
 import type { AgreementMessage } from '../services/federation/network/agreement-hub.js';
+import type { HandoverJoin } from '../services/federation/network/agreement-handover.js';
 import type { MembershipNotice } from '../services/federation/member-act/memberships.js';
 import type { ConnectingMember } from '../services/federation/network/member.js';
 
@@ -132,6 +133,8 @@ export interface CredentialPrincipals {
     'person-move': MoveMessage;
     /** Another hub's message of a network agreement. */
     'network-agreement': AgreementMessage;
+    /** A member of a handed-over network joining this hub's network. */
+    'network-handover': HandoverJoin;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -181,6 +184,7 @@ export interface StrategyOptions {
     'membership-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'person-move': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'network-agreement': { config: AimeatConfig; storage: Storage };
+    'network-handover': { config: AimeatConfig; storage: Storage };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -409,6 +413,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'membership-notice': membershipNotice,
     'person-move': personMove,
     'network-agreement': networkAgreement,
+    'network-handover': networkHandover,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

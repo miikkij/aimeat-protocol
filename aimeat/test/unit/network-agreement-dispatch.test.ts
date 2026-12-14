@@ -7,6 +7,7 @@
  *   "propose"; `agreement`, which rides on approve, refuse and end, is measured here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/network-agreement-dispatch.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-14 — hand_over and retire (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import { describe, it, expect } from 'vitest';
@@ -41,5 +42,10 @@ describe('aimeat_network_agreement on the CLI dispatch', () => {
     expect(a).toEqual({ method: 'POST', path: '/v1/federation/agreements/agr-zqxagreementzqx/approve', body: { map: { c: 'd' } } });
     expect((await run({ action: 'refuse', agreement: 'agr-zqxagreementzqx' }))[0]?.path).toBe('/v1/federation/agreements/agr-zqxagreementzqx/refuse');
     expect((await run({ action: 'end', agreement: 'agr-zqxagreementzqx' }))[0]?.path).toBe('/v1/federation/agreements/agr-zqxagreementzqx/end');
+  });
+
+  it('hand_over and retire name the agreement (4.5, merging two networks)', async () => {
+    expect(await run({ action: 'hand_over', agreement: 'agr-zqxagreementzqx' })).toEqual([{ method: 'POST', path: '/v1/federation/agreements/agr-zqxagreementzqx/hand-over', body: {} }]);
+    expect(await run({ action: 'retire', agreement: 'agr-zqxagreementzqx' })).toEqual([{ method: 'POST', path: '/v1/federation/agreements/agr-zqxagreementzqx/retire', body: {} }]);
   });
 });

@@ -50,9 +50,12 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts",
-        "aimeat/src/services/agent/identities.ts"
+        "aimeat/src/services/agent/identities.ts",
+        "aimeat/src/services/federation/network/agreement-hub.ts",
+        "aimeat/src/services/federation/network/agreement-member.ts",
+        "aimeat/src/services/federation/network/agreement-handover.ts"
       ],
-      "digest": "sha256:7d907344d2ee03fdccf0f64e"
+      "digest": "sha256:59ece82434f76e043242c35f"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -101,9 +104,13 @@
         "aimeat/src/mcp/oauth-jwt-bearer.ts",
         "aimeat/src/routes/scim/scim-agents.ts",
         "aimeat/src/services/sso/scim-agents.ts",
-        "aimeat/src/services/agent/stop-all.ts"
+        "aimeat/src/services/agent/stop-all.ts",
+        "aimeat/src/routes/federation-peer/agreements.ts",
+        "aimeat/src/services/federation/network/agreement-hub.ts",
+        "aimeat/src/services/federation/network/agreement-member.ts",
+        "aimeat/src/services/federation/network/agreement-handover.ts"
       ],
-      "digest": "sha256:0a15d78cabdc8fed9c3ca49f"
+      "digest": "sha256:d966732b802e9a71ae429fd7"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-14",
@@ -316,7 +323,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:39946abf734bc0560324674c"
+      "digest": "sha256:8674986f8105ea361f804705"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -388,7 +395,7 @@
       "LICENSE": "125eb0733ed6fbb1"
     },
     "02-architecture.md": {
-      "aimeat/src/services/federation/network/member.ts": "1fea0e705690d5c9",
+      "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
       "aimeat/src/storage/storage-factory.ts": "fd01b973fcdeec83",
       "aimeat/deploy/aimeat.service": "e43be11816ba9577",
       "aimeat/Dockerfile": "fccac1355ab5d76d",
@@ -411,16 +418,19 @@
       "aimeat/src/services/packages/catalogue/default-repository.ts": "14c4881b38687511",
       "aimeat/src/services/job-seeding.ts": "c25bb6253e8bb032",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "da5fbb7d0af90207",
-      "aimeat/src/services/agent/identities.ts": "ac6f22fa0ec51abf"
+      "aimeat/src/services/agent/identities.ts": "ac6f22fa0ec51abf",
+      "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
+      "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
+      "aimeat/src/services/federation/network/agreement-handover.ts": "212891f957ef268c"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/auth/node-keys.ts": "650862c4bb4123ea"
     },
     "04-identity-access.md": {
-      "aimeat/src/routes/federation-peer/network.ts": "c4c13ad8e602bc4a",
+      "aimeat/src/routes/federation-peer/network.ts": "3c633d73195f3734",
       "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",
-      "aimeat/src/services/federation/network/store.ts": "7f8de4db5daff6df",
+      "aimeat/src/services/federation/network/store.ts": "87abc1fe3a023ea8",
       "aimeat/src/services/federation/home-attestation.ts": "5406471a5481d361",
       "aimeat/src/services/external-login.ts": "1e3ea156832cdff3",
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
@@ -459,7 +469,11 @@
       "aimeat/src/mcp/oauth-jwt-bearer.ts": "f8fc6334dc106b4e",
       "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
-      "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083"
+      "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083",
+      "aimeat/src/routes/federation-peer/agreements.ts": "42cc4ab67984bb78",
+      "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
+      "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
+      "aimeat/src/services/federation/network/agreement-handover.ts": "212891f957ef268c"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",
@@ -627,7 +641,7 @@
       "docs/security/threat-model.md": "10cf3cf1952417f9"
     },
     "18-scope-and-deployment-patterns.md": {
-      "aimeat/src/services/federation/network/member.ts": "1fea0e705690d5c9",
+      "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
       "aimeat/src/services/event-bus.ts": "b17b703d73e09e97",

@@ -208,5 +208,5 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
     });
 
   // Network agreements (federation phase 4, 4.4).
-  registerAgreementRoutes(router, config, storage);
+  registerAgreementRoutes(router, config, storage, peers);
 }
