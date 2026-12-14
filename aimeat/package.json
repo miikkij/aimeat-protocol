@@ -42,6 +42,7 @@
     "check:overrides": "node scripts/check-overrides.mjs",
     "check:no-nul": "node scripts/check-no-nul.mjs",
     "build:everything": "tsx scripts/build-everything.ts",
+    "build:atelier-fallback": "tsx scripts/build-atelier-fallback.ts",
     "release:bump": "tsx scripts/release-bump.ts",
     "release:trust-cutoff": "node scripts/lib/adoption-cutoff.mjs",
     "check:everything": "tsx scripts/build-everything.ts --check",

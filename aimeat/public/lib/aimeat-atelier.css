@@ -463,6 +463,10 @@
 @import url('./aimeat-atelier/fingerprint.css');
 /* LAST on purpose: the generated look blocks (tokens + structure recipes) override the parts. */
 @import url('./aimeat-atelier/looks.css');
+/* After the looks: the plain colours for a browser without color-mix() or oklch(from …), Safari 15
+ * (generated, scripts/build-atelier-fallback.ts). Each rule repeats one above with the same
+ * selector, so it wins by coming later. The contract's own fallback is at the end of this file. */
+@import url('./aimeat-atelier/colour-fallback.css');
 
 /* ══════════════════════════════════════════════════════════════════════════════════════════
    THE CONTRACT — light. Set these to author a look; do not override component selectors.
@@ -809,3 +813,13 @@ html[data-ak-motion='less'] .ak-root *::after,
   animation-iteration-count: 1 !important;
   transition-duration: 1ms !important;
 }
+
+/* ── BEGIN generated colour fallback (pnpm build:atelier-fallback; do not edit by hand) ── */
+@supports not (color: color-mix(in oklab, red, blue)) {
+  :where(:root) { --ak-ink-dim: var(--ak-ink); --ak-accent-text: var(--ak-accent); --ak-mark: var(--color-base-300, #d7dce4); --ak-ok-text: var(--ak-ink); --ak-warn-text: var(--ak-ink); --ak-err-text: var(--ak-ink); --ak-grad: linear-gradient(135deg, var(--ak-accent), var(--ak-spectrum-2)); --ak-scrim: transparent; --ak-hero-image: radial-gradient(at 15% 18%, var(--color-base-300, #d7dce4), transparent 52%), radial-gradient(at 85% 10%, var(--color-base-300, #d7dce4), transparent 54%), radial-gradient(at 68% 96%, var(--color-base-300, #d7dce4), transparent 56%), radial-gradient(at 4% 86%, var(--color-base-300, #d7dce4), transparent 46%); --ak-page-image: radial-gradient(at 96% 8%, var(--ak-bg), transparent 46%), radial-gradient(at 6% 104%, var(--ak-bg), transparent 50%); --ak-glass: transparent }
+  :where(:root[data-theme='dark']) { --ak-bg: var(--color-base-100, #0f1218); --ak-surface: var(--color-base-200, #171b23); --ak-surface-2: var(--color-base-100, #10141a); --ak-line: var(--color-base-300, #2b323d); --ak-switch-knob: var(--ak-ink); --ak-scrim: transparent; --ak-elev-2: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 26px transparent }
+}
+@supports not (color: oklch(from red l c h)) {
+  :where(:root) { --ak-accent: var(--color-primary, #e8564a); --ak-spectrum-2: var(--ak-accent); --ak-spectrum-3: var(--ak-accent) }
+}
+/* ── END generated colour fallback ── */

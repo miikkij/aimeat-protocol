@@ -21,10 +21,14 @@
  *   v1.1.0 — 2026-12-11 — A text colour made with color-mix() (Safari 16.2) sits in an @supports block
  *     after a plain colour. FIRST FAIL: against main 3073a5e30 it names menu-find.css:123 (the admin
  *     menu find's section rows, which showed no words on Safari 15.6) and landing-showroom.css:145.
+ *   v1.2.0 — 2026-12-14 — The Atelier kit's generated plain-colour fallback is fresh, and the plain
+ *     colour of a mix and of a relative colour. FIRST FAIL: on main eb4c778fa the fallback sheet does
+ *     not exist (the kit had 181 custom properties and 295 declarations with no fallback).
  */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { buildAtelierFallback, plainValue, importedSheets, FALLBACK_SHEET, MAIN_SHEET } from '../../scripts/build-atelier-fallback.js';
 
 const ROOT = join(__dirname, '..', '..');
 /** Served browser code: the SPA, the cortex packs and the SDK lib sources (dist is built from them). */
@@ -110,5 +114,39 @@ describe('served browser code runs on Safari 15.4', () => {
       }
     }
     expect(found).toEqual([]);
+  });
+
+  // The Atelier kit (public/lib, which the scans above skip as vendored) composes its colours with
+  // color-mix() and oklch(from …) on purpose. On Safari 15 the primary button lost its background,
+  // chord maps their strokes and accent chips their fill (BrowserStack walk of 64 apps, 2026-12-14).
+  // scripts/build-atelier-fallback.ts writes a plain colour for each such declaration; this holds the
+  // written fallback to what the kit's sources give now, so a new colour rule cannot skip it.
+  it('the Atelier kit carries a fresh plain-colour fallback for Safari before 16.4', () => {
+    const lib = join(ROOT, 'public', 'lib');
+    const built = buildAtelierFallback(lib);
+    const sheet = readFileSync(join(lib, FALLBACK_SHEET), 'utf8');
+    const mainCss = readFileSync(join(lib, MAIN_SHEET), 'utf8');
+    const stale = 'stale: run `pnpm build:atelier-fallback` in aimeat/';
+    expect(sheet.replace(/\r\n/g, '\n'), stale).toBe(built.sheet);
+    expect(mainCss.replace(/\r\n/g, '\n').endsWith(built.mainBlock), stale).toBe(true);
+    // Imported after every sheet it repeats, so each fallback rule comes later than its original.
+    const imports = [...mainCss.matchAll(/@import\s+url\(\s*['"]?\.\/([^'")]+)/g)].map((m) => m[1]);
+    expect(imports[imports.length - 1], 'the fallback sheet is the last import').toBe(FALLBACK_SHEET);
+    expect(importedSheets(mainCss)).toEqual(imports.slice(0, -1));
+    // Nothing the browser cannot read is left in the fallback itself, outside the @supports tests.
+    const body = (built.sheet + built.mainBlock).replace(/\/\*[\s\S]*?\*\//g, '').replace(/@supports[^{]*\{/g, '');
+    expect(body).not.toMatch(/color-mix\(|\(\s*from\s/);
+  });
+
+  it('turns a colour mix into its heavier colour and a relative colour into its origin', () => {
+    expect(plainValue('color-mix(in oklab, var(--ak-accent) 82%, var(--ak-ink))')).toBe('var(--ak-accent)');
+    expect(plainValue('color-mix(in oklab, var(--ak-ink) 30%, var(--ak-bg))')).toBe('var(--color-base-300, #d7dce4)');
+    expect(plainValue('color-mix(in oklab, var(--ak-accent) 5%, var(--ak-surface))')).toBe('var(--ak-surface)');
+    expect(plainValue('color-mix(in oklab, var(--ak-ink) 68%, var(--ak-surface))')).toBe('var(--ak-ink)');
+    expect(plainValue('color-mix(in srgb, var(--ak-accent) 20%, transparent)')).toBe('transparent');
+    expect(plainValue('color-mix(in srgb, var(--ak-accent) 90%, transparent)')).toBe('var(--ak-accent)');
+    expect(plainValue('oklch(from var(--color-primary, #e8564a) min(l, 0.576) c h)')).toBe('var(--color-primary, #e8564a)');
+    expect(plainValue('linear-gradient(135deg, color-mix(in oklab, color-mix(in oklab, red 60%, blue) 70%, white), #000)'))
+      .toBe('linear-gradient(135deg, red, #000)');
   });
 });
