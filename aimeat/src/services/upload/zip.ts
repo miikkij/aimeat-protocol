@@ -12,6 +12,9 @@
  * @usage
  *   import { parseExtensionZip, parseCortexZip } from './zip.js';
  * @version-history
+ *   v1.5.0 — 2026-12-14 — Entries are read through inflate-step.ts openEntryStream (1 MB inflate
+ *     steps, not yauzl's 16 KB), and the ratio refusal destroys the entry's stream, which inflated on
+ *     to the end of the entry after the refusal. The caps and the error are unchanged.
  *   v1.4.0 — 2026-11-06 — The file cap is config.extensionZipMaxFiles (AIMEAT_EXT_ZIP_MAX_FILES,
  *     default 1000) instead of a fixed 50. An extension built from a route table has one script per
  *     action, so a 130-action extension (131 files with its manifest) was refused with "ZIP contains
@@ -36,6 +39,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord, CortexExtensionRecord } from '../../storage/interface.js';
 import { parseCortexManifest } from '../cortex/manifest.js';
 import { isUnsafeName } from '../safe-zip.js';
+import { openEntryStream } from '../inflate-step.js';
 import { buildExtensionRecordFromManifest } from '../extension/manifest.js';
 
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
@@ -229,12 +233,15 @@ function extractZipEntries(buffer: Buffer, maxFiles: number): Promise<Map<string
                     return;
                 }
 
-                zipfile!.openReadStream(entry, (readErr, stream) => {
+                // Deflated entries inflate in steps of up to 1 MB (inflate-step.ts).
+                openEntryStream(zipfile!, entry, (readErr, stream) => {
                     if (readErr) { zipfile!.close(); return reject(readErr); }
                     const chunks: Buffer[] = [];
                     stream!.on('data', (chunk: Buffer) => {
                         totalDecompressed += chunk.length;
                         if (totalDecompressed > maxDecompressed) {
+                            // The inflate stops here: it went on through the rest of the entry after the refusal.
+                            stream!.destroy();
                             zipfile!.close();
                             return reject(new Error('Decompression ratio exceeded (possible zip bomb)'));
                         }

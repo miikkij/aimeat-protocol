@@ -18,6 +18,10 @@
  * @structure PdfFilter · normaliseFilter(name) · decodeMeasure(data, filters, limit) · decodedLength(data, filters, limit)
  * @usage const { length, complete } = await decodeMeasure(data, ['hex', 'flate'], budgetLeft);
  * @version-history
+ *   v1.3.0 — 2026-12-14 — Flate and Brotli inflate in steps of up to 1 MB (inflate-step.ts), not
+ *     zlib's 16 KB: the 256 MB budget was about 16 000 thread-pool round trips, 65 s of wall time for
+ *     0.8 s of CPU on a busy machine. The limit and the answer past it are unchanged; a count passes
+ *     the limit by less than one step (doc-mxmqjs3ohnif).
  *   v1.2.0 — 2026-12-13 — ASCIIHex and ASCII85 hand their output on in 64 kB chunks and stop at the
  *     limit (security audit 2026-12: the PDF decode budget's ASCII85 and ASCIIHex decoders held their
  *     whole output in a JavaScript array without the limit).
@@ -26,6 +30,7 @@
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { createInflate, createBrotliDecompress, constants } from 'node:zlib';
+import { DEFLATE_MAX_RATIO, inflateStep } from '../inflate-step.js';
 
 export type PdfFilter = 'flate' | 'lzw' | 'runlength' | 'hex' | 'a85' | 'brotli' | 'crypt' | 'picture' | 'unknown';
 
@@ -51,10 +56,14 @@ type Sink = (chunk: Buffer) => boolean;
  * A zlib stream (inflate or brotli) fed `data`, its output handed to `sink` until it says stop.
  * Answers false when zlib stopped at an error, so the count is not the whole stream.
  */
-function zlibInto(kind: 'flate' | 'brotli', data: Buffer, sink: Sink): Promise<boolean> {
+function zlibInto(kind: 'flate' | 'brotli', data: Buffer, limit: number, sink: Sink): Promise<boolean> {
   return new Promise((resolve) => {
     let done = false;
-    const z = kind === 'flate' ? createInflate({ finishFlush: constants.Z_SYNC_FLUSH }) : createBrotliDecompress();
+    // Steps of up to 1 MB, never more than the stream can decode to nor than one byte past the limit
+    // (inflate-step.ts). The sink still stops the stream at the first step past the limit.
+    const most = Math.min(kind === 'flate' ? data.length * DEFLATE_MAX_RATIO : Infinity, limit + 1);
+    const chunkSize = inflateStep(most);
+    const z = kind === 'flate' ? createInflate({ finishFlush: constants.Z_SYNC_FLUSH, chunkSize }) : createBrotliDecompress({ chunkSize });
     const finish = (complete: boolean) => { if (!done) { done = true; resolve(complete); } };
     z.on('data', (c: Buffer) => { if (!done && !sink(c)) { z.destroy(); finish(true); } });
     z.on('end', () => finish(true));
@@ -210,7 +219,7 @@ async function decodeOne(kind: PdfFilter, data: Buffer, limit: number, earlyChan
     if (keep && length <= limit) parts.push(chunk);
     return length <= limit;
   };
-  if (kind === 'flate' || kind === 'brotli') complete = await zlibInto(kind, data, sink);
+  if (kind === 'flate' || kind === 'brotli') complete = await zlibInto(kind, data, limit, sink);
   else if (kind === 'lzw') lzwInto(data, earlyChange, sink);
   else if (kind === 'runlength') runLengthInto(data, sink);
   else if (kind === 'hex') hexInto(data, sink);

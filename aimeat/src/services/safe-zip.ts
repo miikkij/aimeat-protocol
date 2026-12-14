@@ -15,12 +15,16 @@
  * @structure ZipSecurityError; SafeZipLimits; safeUnzip(buffer, limits) -> Map<string, Buffer>
  * @usage import { safeUnzip, ZipSecurityError } from '../services/safe-zip.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-14 -- Entries are read through inflate-step.ts openEntryStream: a deflated entry
+ *     inflates in steps of up to 1 MB, not yauzl's 16 KB, and a refused entry's inflate stops. The
+ *     caps and their errors are unchanged (doc-mxmqjs3ohnif).
  *   v1.1.0 -- 2026-07-05 -- Reject symlink entries (unix mode check); export isUnsafeName +
  *     isSymlinkEntry so the hand-rolled extractors (upload-zip, package-zip) share the guards.
  *   v1.0.0 -- 2026-06-09 -- Initial: hardened extractor with bomb + traversal + format guards.
  */
 import yauzl from 'yauzl';
 import { logger } from '../utils/logger.js';
+import { openEntryStream } from './inflate-step.js';
 
 export type ZipSecurityCode =
   | 'NOT_A_ZIP' | 'TOO_MANY_FILES' | 'FILE_TOO_LARGE' | 'TOTAL_TOO_LARGE'
@@ -97,7 +101,8 @@ export function safeUnzip(buffer: Buffer, limits: SafeZipLimits): Promise<Map<st
         if (limits.allowName && !limits.allowName(name)) { fail(new ZipSecurityError('BAD_FORMAT', `Unexpected entry for this format: ${name}`, name)); return; }
         if (entry.uncompressedSize > limits.maxFileBytes) { fail(new ZipSecurityError('FILE_TOO_LARGE', `Entry ${name} exceeds the per-file size cap`, name)); return; }
 
-        zipfile.openReadStream(entry, (e, stream) => {
+        // Deflated entries inflate in steps of up to 1 MB; destroying the stream stops the inflate (inflate-step.ts).
+        openEntryStream(zipfile, entry, (e, stream) => {
           if (e || !stream) { fail(new ZipSecurityError('READ_ERROR', 'Could not read an entry')); return; }
           const chunks: Buffer[] = [];
           let entryBytes = 0;

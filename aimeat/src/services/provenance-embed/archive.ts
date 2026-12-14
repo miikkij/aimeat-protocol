@@ -12,6 +12,9 @@
  *   stored size, no path that climbs out, and MAX_CONCURRENT archives marked at once.
  * @structure markArchive · archiveSlot · ArchiveBusyError
  * @version-history
+ *   v1.2.0 — 2026-12-14 — Entries are read through inflate-step.ts openEntryStream: 1 MB inflate
+ *     steps, not yauzl's 16 KB, and the destroy at a cap now stops the inflate as well. The caps and
+ *     the errors are unchanged.
  *   v1.1.0 — 2026-10-25 — secaudit2026oct22: the unpacked total is bounded by 50 times the stored
  *     ZIP as well as 512 MB, and at most two archives are marked at once (ArchiveBusyError).
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-8).
@@ -20,6 +23,7 @@ import yauzl from 'yauzl';
 import { ZipArchive } from 'archiver';
 import { markPng, markJpeg } from './raster.js';
 import { logger } from '../../utils/logger.js';
+import { openEntryStream } from '../inflate-step.js';
 
 const MAX_ENTRIES = 2000;
 const MAX_BYTES = 512 * 1024 * 1024;
@@ -59,7 +63,8 @@ function readEntries(zip: Buffer): Promise<Array<{ name: string; data: Buffer }>
         if (name.endsWith('/')) { zipfile.readEntry(); return; }
         if (name.split('/').includes('..') || name.startsWith('/')) { zipfile.close(); reject(new Error(`unsafe path in the archive: ${name}`)); return; }
         if (out.length >= MAX_ENTRIES) { zipfile.close(); reject(new Error(`the archive holds more than ${MAX_ENTRIES} files`)); return; }
-        zipfile.openReadStream(entry, (streamError, stream) => {
+        // Deflated entries inflate in steps of up to 1 MB; stream.destroy() below stops the inflate (inflate-step.ts).
+        openEntryStream(zipfile, entry, (streamError, stream) => {
           if (streamError || !stream) { zipfile.close(); reject(streamError ?? new Error(`could not read ${name}`)); return; }
           const chunks: Buffer[] = [];
           stream.on('data', (c: Buffer) => {

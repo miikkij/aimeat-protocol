@@ -14,6 +14,9 @@
  *   - buildZip(pkg) — PackageRecord → ZIP Buffer
  *   - parseZip(buffer, options) — ZIP Buffer → ParsedPackage (with validation)
  * @version-history
+ *   2026-12-14 — Entries are read through inflate-step.ts openEntryStream (1 MB inflate steps, not
+ *     yauzl's 16 KB), and the ratio refusal destroys the entry's stream, which inflated on to the end
+ *     of the entry after the refusal. The caps and the error are unchanged (doc-mxmqjs3ohnif).
  *   2026-12-04 — The decompression ratio counts only past RATIO_FLOOR_BYTES (32 MB) in all: an
  *     extension's repeated script text compresses about 30-fold, and the ratio of 10 refused a real
  *     package when another node pulled it.
@@ -42,6 +45,7 @@ import yauzl from 'yauzl';
 import YAML from 'yaml';
 import type { PackageRecord, PackageComponentType } from '../../../storage/interface.js';
 import { isUnsafeName } from '../../safe-zip.js';
+import { openEntryStream } from '../../inflate-step.js';
 import { yamlErrorText } from '../../extension/manifest.js';
 import { expectsOf, hasExpects, type PackageExpects } from './package-expects.js';
 import { parseCatalog, catalogOf, type PackageCatalog } from '../catalogue/package-catalog.js';
@@ -260,12 +264,15 @@ function readAllEntries(
         return reject(new ZipValidationError('DECOMPRESSION_BOMB', `File ${fileName} exceeds ${opts.maxFileSizeMb} MB`));
       }
 
-      zipfile.openReadStream(entry, (err, stream) => {
+      // Deflated entries inflate in steps of up to 1 MB (inflate-step.ts).
+      openEntryStream(zipfile, entry, (err, stream) => {
         if (err) { zipfile.close(); return reject(err); }
         const chunks: Buffer[] = [];
         stream!.on('data', (chunk: Buffer) => {
           totalDecompressed += chunk.length;
           if (totalDecompressed > maxDecompressed) {
+            // The inflate stops here: it went on through the rest of the entry after the refusal.
+            stream!.destroy();
             zipfile.close();
             return reject(new ZipValidationError('DECOMPRESSION_BOMB', 'Decompression ratio exceeded'));
           }
