@@ -17,13 +17,16 @@
  *     Postgres 0166, SQLite settleOutOncePerTrackingCode) and bound to its payer, recipient, peer
  *     node and amount. Sending it again with the same four after an unknown result (unreachable, a
  *     timeout, a 5xx) debits nothing and only sends again; with any other value it is refused.
- *   - A definite refusal (4xx but 409) gives the morsels back once: the return row is unique per
- *     code too, written before the credit. The code is then spent.
+ *   - A refusal that proves the peer holds no credit for the code (NOT_FOUND, QUOTA_EXCEEDED: both
+ *     come after its duplicate check) gives the morsels back once: the return row is unique per code
+ *     too, written before the credit. The code is then spent. Any other refusal keeps the debit.
  *   The change-prover proved three ways the first version broke this (two refused copies returned
  *   twice, a copy's 409 gave back morsels the peer had credited, a reused code to another recipient
  *   debited nothing); test/unit/settle-outbound.test.ts holds each.
  * @structure sendOutboundSettlement() · OUT_TYPE · RETURNED_TYPE · wireTrackingCode()
  * @version-history
+ *   v1.3.0 — 2026-12-15 — Morsels come back only on NOT_FOUND or QUOTA_EXCEEDED; a refusal given before
+ *     the peer's duplicate check (its rate limiter, the credential layer) keeps the debit (change-prover, second run).
  *   v1.2.0 — 2026-12-14 — The code is the node's at the peer and held once on the node, bound to its
  *     settlement; a 409 is settled; the return is once (change-prover findings 1 to 3).
  *   v1.1.0 — 2026-12-14 — The debit row is written first and is unique (migration 0166).
@@ -137,8 +140,18 @@ export async function sendOutboundSettlement(
     if (response.status >= 500) {
         return { ok: false, status: 502, code: 'FEDERATION_ERROR', message: `${s.targetNode} answered ${response.status}. The morsels stay debited; send it again with the same tracking code.` };
     }
-    // A definite refusal: the code's one debit comes back once, and the code is spent. The return row
-    // is unique per code, written before the credit, so a second refused copy credits nothing.
+    // Only an answer the peer gives AFTER its duplicate check proves that it holds no credit for this
+    // code: NOT_FOUND (no such account, the credit rolled back) and QUOTA_EXCEEDED (its daily ceiling;
+    // the code stays unused there). Every other refusal (its rate limiter's 429, a 401 or 403 of the
+    // credential layer, a 400 of the body's checks) comes before that check and says nothing about an
+    // earlier copy, which may have been credited: the morsels stay debited (change-prover, second run).
+    const peerCode = (response.json as { error?: { code?: unknown } } | undefined)?.error?.code;
+    const notCredited = (response.status === 404 && peerCode === 'NOT_FOUND') || (response.status === 429 && peerCode === 'QUOTA_EXCEEDED');
+    if (!notCredited) {
+        return { ok: false, status: 502, code: 'FEDERATION_ERROR', message: `${s.targetNode} refused the settlement (${response.status} ${String(peerCode ?? '')}): ${JSON.stringify(response.json ?? null)}. The answer does not say whether an earlier copy was credited, so the morsels stay debited; send it again with the same tracking code when the cause is fixed.` };
+    }
+    // A refusal that proves no credit: the code's one debit comes back once, and the code is spent. The
+    // return row is unique per code, written before the credit, so a second refused copy credits nothing.
     try {
         await storage.transaction(async () => {
             await storage.addTransaction({

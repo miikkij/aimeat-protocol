@@ -74843,8 +74843,10 @@ paths:
       description: >-
         Send a signed settlement to a peer node. Operator auth required. The morsels leave the calling
         operator's own account first, in one transaction with a `federation_settlement_out` ledger row,
-        and come back once (a `federation_settlement_out_returned` row) when the peer refuses; the code is
-        then spent. One tracking code is one settlement on this node, bound to its payer, recipient, peer
+        and come back once (a `federation_settlement_out_returned` row) when the peer's refusal proves it
+        credited nothing (`NOT_FOUND`, `QUOTA_EXCEEDED`); the code is then spent. Any other refusal of the
+        peer (its rate limit, its credential checks) is answered 502 and keeps the debit, because it does
+        not say whether an earlier copy was credited. One tracking code is one settlement on this node, bound to its payer, recipient, peer
         node and amount: sending it again with the same values after an unknown result (unreachable, a
         timeout, a 5xx) debits nothing more, and with any other value it is refused 409. The peer sees the
         code as `<this node id>/<code>` (`wire_tracking_code` in the answer), and its 409 for a copy is
@@ -74877,7 +74879,7 @@ paths:
         '409':
           description: CONFLICT — the tracking code is spent (the peer refused it and its morsels came back), was used for another recipient or amount, or is another account's on this node; use a new code
         '502':
-          description: FEDERATION_ERROR — the peer was unreachable or answered 5xx; the morsels stay debited, send again with the same tracking code
+          description: FEDERATION_ERROR — the peer was unreachable, answered 5xx, or refused in a way that does not say whether an earlier copy was credited; the morsels stay debited, send again with the same tracking code
 
   /v1/federation/genesis-peer/{id}/subscriptions:
     get:

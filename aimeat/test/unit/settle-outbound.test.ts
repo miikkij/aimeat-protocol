@@ -7,6 +7,8 @@
  *   version, two refused copies returned the morsels twice (+5), a copy's 409 gave back morsels the
  *   peer had credited (+4), and a reused code to another recipient debited nothing (+50).
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The prover's second run: a 429 of the peer's rate limiter after a credited
+ *     copy gave the morsels back (+4, two ways). Only NOT_FOUND and QUOTA_EXCEEDED return them now.
  *   v1.1.0 — 2026-12-14 — The prover's cases held to the fixed rules (a reused code is refused here),
  *     plus another account's code, a different amount, and the code the peer sees.
  *   v1.0.0 — 2026-12-14 — Initial (change-prover, test/unit/settle-outbound-prover.test.ts).
@@ -15,6 +17,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 
 type PeerAnswer = { ok: true; status: number; json: unknown };
+/** The peer's general rate limiter answers before it looks at the settlement (server.ts, AIMEAT_RL_GLOBAL). */
+const RATE_LIMITED: PeerAnswer = { ok: true, status: 429, json: { ok: false, error: { code: 'RATE_LIMITED' } } };
 let peerHandler: (body: Record<string, unknown>) => Promise<PeerAnswer> = async () => ({ ok: true, status: 200, json: {} });
 vi.mock('../../src/utils/peer-fetch.js', () => ({
     peerFetch: vi.fn(async (_url: string, init: { body: string }) => peerHandler(JSON.parse(init.body))),
@@ -88,12 +92,56 @@ function realisticPeer() {
 }
 
 describe('outbound settlement: the payer pays what the peer credited', () => {
-    it.each(names)('%s: two copies of one code that the peer refuses (403) return the morsels once', async name => {
+    it.each(names)('%s: two copies of one code the peer refuses with NOT_FOUND return the morsels once', async name => {
         const { ctx, payer, balance } = await setup(name);
-        peerHandler = async () => ({ ok: true, status: 403, json: { error: { code: 'FORBIDDEN' } } });
+        peerHandler = async () => ({ ok: true, status: 404, json: { error: { code: 'NOT_FOUND' } } });
         const s = { payer, targetNode: PEER_NODE, gaii: `bob@${PEER_NODE}`, amount: 5, trackingCode: `tc-${randomUUID()}` };
         await Promise.all([sendOutboundSettlement(ctx, s), sendOutboundSettlement(ctx, s)]);
         // Nothing reached the peer, so the payer ends where it started.
+        expect(await balance()).toBe(100);
+    });
+
+    it.each(names)('%s: a refusal given before the peer\'s duplicate check (403) keeps the one debit', async name => {
+        const { ctx, payer, balance } = await setup(name);
+        peerHandler = async () => ({ ok: true, status: 403, json: { error: { code: 'FORBIDDEN' } } });
+        const s = { payer, targetNode: PEER_NODE, gaii: `bob@${PEER_NODE}`, amount: 5, trackingCode: `tc-${randomUUID()}` };
+        const results = await Promise.all([sendOutboundSettlement(ctx, s), sendOutboundSettlement(ctx, s)]);
+        expect(results.every(r => !r.ok && r.status === 502)).toBe(true);
+        expect(await balance()).toBe(95);
+    });
+
+    it.each(names)('%s: two copies at once, the peer credits one and its limiter answers the other 429: the payer pays once', async name => {
+        const { ctx, payer, balance } = await setup(name);
+        let credited = 0;
+        let calls = 0;
+        peerHandler = async b => {
+            calls += 1;
+            if (calls === 1) { credited += Number(b.amount); return { ok: true, status: 200, json: { settled: true } }; }
+            return RATE_LIMITED;
+        };
+        const s = { payer, targetNode: PEER_NODE, gaii: `bob@${PEER_NODE}`, amount: 4, trackingCode: `tc-${randomUUID()}` };
+        await Promise.all([sendOutboundSettlement(ctx, s), sendOutboundSettlement(ctx, s)]);
+        expect(credited).toBe(4);
+        expect(await balance()).toBe(96);
+    });
+
+    it.each(names)('%s: the peer credited but the answer was lost; the resend meets the limiter: the payer pays once', async name => {
+        const { ctx, payer, balance } = await setup(name);
+        let credited = 0;
+        const s = { payer, targetNode: PEER_NODE, gaii: `bob@${PEER_NODE}`, amount: 4, trackingCode: `tc-${randomUUID()}` };
+        peerHandler = async b => { credited += Number(b.amount); return { ok: false, message: 'timeout after 30000 ms' } as never; };
+        expect(await sendOutboundSettlement(ctx, s)).toMatchObject({ ok: false, status: 502 });
+        peerHandler = async () => RATE_LIMITED;
+        expect(await sendOutboundSettlement(ctx, s)).toMatchObject({ ok: false, status: 502 });
+        expect(credited).toBe(4);
+        expect(await balance()).toBe(96);
+    });
+
+    it.each(names)('%s: the peer\'s daily ceiling (QUOTA_EXCEEDED) proves no credit: the morsels come back once', async name => {
+        const { ctx, payer, balance } = await setup(name);
+        peerHandler = async () => ({ ok: true, status: 429, json: { error: { code: 'QUOTA_EXCEEDED' } } });
+        const s = { payer, targetNode: PEER_NODE, gaii: `bob@${PEER_NODE}`, amount: 7, trackingCode: `tc-${randomUUID()}` };
+        expect(await sendOutboundSettlement(ctx, s)).toMatchObject({ ok: false, status: 429, returned: true });
         expect(await balance()).toBe(100);
     });
 
