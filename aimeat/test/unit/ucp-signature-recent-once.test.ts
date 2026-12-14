@@ -9,6 +9,7 @@
  *   answered and the repeated write that is refused, is test 18b of e2e-agent-checkout.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ucp-signature-recent-once.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The spend takes the Signature-Input too, as the route passes it.
  *   v1.0.0 — 2026-12-14 — Initial (F-0fbbd776e5).
  */
 import { describe, it, expect } from 'vitest';
@@ -31,9 +32,10 @@ describe('a received UCP signature', () => {
   });
 
   it('the spend a state-changing request asks takes a signature once; a new signature is taken again', async () => {
-    const first = signed(nowS() - 1).Signature;
-    expect(await spendUcpSignature(first)).toBe(true);
-    expect(await spendUcpSignature(first)).toBe(false);
-    expect(await spendUcpSignature(signed(nowS() - 2).Signature)).toBe(true);
+    const first = signed(nowS() - 1);
+    expect(await spendUcpSignature(first.Signature, first['Signature-Input'])).toBe(true);
+    expect(await spendUcpSignature(first.Signature, first['Signature-Input'])).toBe(false);
+    const other = signed(nowS() - 2);
+    expect(await spendUcpSignature(other.Signature, other['Signature-Input'])).toBe(true);
   });
 });

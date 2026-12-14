@@ -50,6 +50,7 @@ export function watchSocketCredential(opts: SocketCredentialWatch): () => void {
   const ask = opts.revoked ?? credentialRevoked;
   let stopped = false;
   let busy = false;
+  // process-local: nothing breaks; a socket lives in one process, and that process rechecks its credential.
   const timer = setInterval(() => {
     if (stopped || busy) return;
     busy = true;

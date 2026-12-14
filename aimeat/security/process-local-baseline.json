@@ -1,6 +1,26 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/auth/jwt.ts :: let :: listeningForRevocations": {
+      "count": 1,
+      "reason": "Whether this process has subscribed its own revocation cache to the event bus. Each process subscribes once, so nothing breaks with a second process; the subscription is how a revoke reaches the other processes."
+    },
+    "src/auth/socket-credential-watch.ts :: interval :: watchSocketCredential": {
+      "count": 1,
+      "reason": "One timer per open socket, which rechecks that socket's credential. A socket lives in one process, so the process that holds it is the one that rechecks it; nothing breaks with a second process."
+    },
+    "src/mcp/area-rate-limit.ts :: map :: AREA_OF_TOOL": {
+      "count": 1,
+      "reason": "A constant table from tool name to rate-limit area, built from the source at load. The same in every process; nothing breaks with a second process."
+    },
+    "src/middleware/idempotency.ts :: map :: shareCounts": {
+      "count": 1,
+      "reason": "How many entries each caller holds in this process's own replay store, for eviction. The store itself is per process (the cache entry), so a second process keeps its own counts for its own store; a retry that reaches the other process is not replayed, as before."
+    },
+    "src/middleware/rate-limit.ts :: map :: areaCounters": {
+      "count": 1,
+      "reason": "One counter per rate-limit area, shared by the REST routes and the MCP tools of that area in this process. With a second process each counts its own requests, as the REST limiters already did, so the limit applies per process."
+    },
     "src/services/federation/member-act/memberships.ts :: map :: pending": {
       "count": 1,
       "reason": "The membership notices this process is about to send, one per member account, so a burst of changes is sent once. A change a second process makes is sent from that process; the home node may then get the same list twice, which writes nothing new (recordMemberships skips an unchanged list)."

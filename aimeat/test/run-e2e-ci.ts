@@ -2531,6 +2531,8 @@ const ALL_SUITES = [
     // The realtime rooms and the WebSocket at /v1/realtime/ws: every route, every message type and
     // every refusal on the upgrade. Nothing had ever opened that socket.
     'test/e2e-realtime-rooms.ts',
+    // A room socket closes once its session is signed out (auth/socket-credential-watch.ts).
+    'test/e2e-realtime-signout.ts',
     // Encrypted chat for an account of the node, with anonymous chat off: the ticket path and the mode
     // the /v1/echat page names.
     'test/e2e-realtime-echat-signin.ts',

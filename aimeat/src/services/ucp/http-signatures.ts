@@ -19,6 +19,9 @@
  *   SIGNATURE_WINDOW_S · signatureRecent · spendUcpSignature
  * @usage const headers = signMessage({ method: 'POST', url, headers: { 'content-type': ... }, body }, key);
  * @version-history
+ *   v1.1.1 — 2026-12-14 — signatureValueOf: the verification and the single-use spend read the same
+ *     member of the Signature header, the one Signature-Input names, so a replay with another label in
+ *     front is refused as the same signature (change-prover on 3d9c6ac2f).
  *   v1.1.0 — 2026-12-14 — signatureRecent and spendUcpSignature: a received request signature counts
  *     only within five minutes of its `created` time, and a request that changes state counts once
  *     (auth/credential-strategies.ts asks the spend for those only; F-0fbbd776e5).
@@ -112,6 +115,15 @@ export function parseSignatureInput(header: string | undefined): { label: string
   return { label: m[1]!, components, params: m[2]!, keyid };
 }
 
+/**
+ * The base64 value of the Signature header's member `label` (RFC 9421 `label=:…:`), or null. The
+ * label must start the header or follow a comma, so `zsig1=:…:` is not read as `sig1`. Both the
+ * verification and the single-use spend read the value here, so they read the same bytes.
+ */
+export function signatureValueOf(signatureHeader: string, label: string): string | null {
+  return new RegExp(`(?:^|,)\\s*${label}=:([A-Za-z0-9+/=]+):`).exec(signatureHeader)?.[1] ?? null;
+}
+
 /** How far from now a received signature's `created` may be, in either direction, in seconds. */
 export const SIGNATURE_WINDOW_S = 300;
 
@@ -138,8 +150,11 @@ export function signatureRecent(signatureInput: string | undefined, now = Date.n
  * its `created` can still be recent. Two windows from now, because a `created` up to one window ahead
  * stays recent until one window after itself.
  */
-export function spendUcpSignature(signatureHeader: string, now = Date.now()): Promise<boolean> {
-  const bytes = /=:([A-Za-z0-9+/=]+):/.exec(signatureHeader)?.[1] ?? signatureHeader;
+export function spendUcpSignature(signatureHeader: string, signatureInput: string | undefined, now = Date.now()): Promise<boolean> {
+  // The value spent is the one verifyMessage checked: the member under the label Signature-Input
+  // names. Taking the first `=:…:` let a replay put another label in front and be spent under new bytes.
+  const label = parseSignatureInput(signatureInput)?.label;
+  const bytes = (label ? signatureValueOf(signatureHeader, label) : null) ?? signatureHeader;
   const key = createHash('sha256').update(Buffer.from(bytes, 'base64')).digest('hex');
   return spendOnce('ucp-signature', key, now + 2 * SIGNATURE_WINDOW_S * 1000, now);
 }
@@ -151,8 +166,8 @@ export function verifyMessage(parts: MessageParts, body: Buffer | null, keys: Pu
   const input = parseSignatureInput(parts.headers['signature-input']);
   const sigHeader = parts.headers.signature;
   if (!input || !sigHeader) return { ok: false, code: 'signature_missing' };
-  const sigMatch = new RegExp(`${input.label}=:([A-Za-z0-9+/=]+):`).exec(sigHeader);
-  if (!sigMatch) return { ok: false, code: 'signature_invalid' };
+  const sigValue = signatureValueOf(sigHeader, input.label);
+  if (!sigValue) return { ok: false, code: 'signature_invalid' };
   const required = requiredComponents(parts, !!body && body.length > 0);
   if (!required.every((c) => input.components.includes(c))) return { ok: false, code: 'signature_invalid' };
   if (body && body.length > 0 && parts.headers['content-digest'] !== contentDigest(body)) return { ok: false, code: 'digest_mismatch' };
@@ -165,7 +180,7 @@ export function verifyMessage(parts: MessageParts, body: Buffer | null, keys: Pu
   if (base === null) return { ok: false, code: 'signature_invalid' };
   try {
     const pub = createPublicKey({ key: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, ...(jwk.y ? { y: jwk.y } : {}) }, format: 'jwk' });
-    const sig = Buffer.from(sigMatch[1]!, 'base64');
+    const sig = Buffer.from(sigValue, 'base64');
     const good = verify(isEc ? 'sha256' : null, Buffer.from(base), isEc ? { key: pub, dsaEncoding: 'ieee-p1363' } : pub, sig);
     return good ? { ok: true, kid: jwk.kid } : { ok: false, code: 'signature_invalid' };
   } catch (e) {

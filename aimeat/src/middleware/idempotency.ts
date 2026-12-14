@@ -57,6 +57,7 @@ interface CachedResponse {
 const cache = new Map<string, CachedResponse>();
 
 /** How many entries each share holds, so a full store takes a slot from the largest holder. */
+// process-local: the share counts of this process's own replay store; with a second process each store evicts on its own counts, as the store itself is per process.
 const shareCounts = new Map<string, number>();
 
 /**

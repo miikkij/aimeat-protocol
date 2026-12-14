@@ -48,6 +48,7 @@ const AREAS: Record<RateArea, readonly string[]> = {
 };
 
 /** The area a tool's REST twin is limited in, by tool name. */
+// process-local: nothing breaks; a constant table built from the source, the same in every process.
 export const AREA_OF_TOOL: ReadonlyMap<string, RateArea> = new Map(
   (Object.entries(AREAS) as Array<[RateArea, readonly string[]]>).flatMap(([area, tools]) => tools.map(t => [t, area] as [string, RateArea])),
 );

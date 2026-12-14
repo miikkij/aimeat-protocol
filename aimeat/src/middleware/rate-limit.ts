@@ -75,6 +75,7 @@ export type RateArea = 'memory' | 'work' | 'boards' | 'flags' | 'appeals' | 'cat
 /** One count against an area's limit, with the window the limit counts in. */
 export type AreaTake = RateTake & { windowMs: number };
 
+// process-local: one counter per area for REST and MCP in this process; with a second process each counts its own requests, as the REST limiters already do.
 const areaCounters = new Map<RateArea, (principal: { sub: string; roles: readonly string[] }) => AreaTake>();
 
 /**

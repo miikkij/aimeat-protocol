@@ -291,7 +291,7 @@ const ucpPlatform = (mustSign: boolean) => ({ config }: { config: AimeatConfig }
             // idempotency answers a repeat with the stored answer and runs nothing a second time.
             if (!signatureRecent(headers['signature-input'])) return protocolError(401, 'signature_expired', 'The signature\'s created time is missing or more than five minutes from now. Sign each request when it is sent.');
             const changesState = req.method !== 'GET' && req.method !== 'HEAD';
-            if (changesState && !headers['idempotency-key'] && !await spendUcpSignature(headers.signature ?? '')) {
+            if (changesState && !headers['idempotency-key'] && !await spendUcpSignature(headers.signature ?? '', headers['signature-input'])) {
                 return protocolError(401, 'signature_replayed', 'This signed request was already received. Sign each request anew, or send an Idempotency-Key to repeat one.');
             }
         }

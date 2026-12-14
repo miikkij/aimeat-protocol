@@ -416,6 +416,7 @@ const cacheKey = (key: string): string => `${currentNodeId() ?? ''}\u0000${key}`
  * event that is lost, the 60 seconds stay the bound. Nothing is read per request, so a request costs
  * what it did. Listened to once per process, from the first initRevocationStorage.
  */
+// process-local: nothing breaks; each process subscribes its own revocation cache to the event bus once.
 let listeningForRevocations = false;
 function listenForRevocations(): void {
   if (listeningForRevocations) return;
