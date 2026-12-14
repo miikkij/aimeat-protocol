@@ -28,6 +28,9 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-14 — A withdrawal made while a publish writes its files holds: the record refuses a publish
+ *     that may not restore it, publishPackage answers PACKAGE_WITHDRAWN and deletes the new version's
+ *     files (change-prover, secaudit m11).
  *   2026-12-14 — secaudit m11. publishPackage refuses a withdrawn package, before any write, unless a
  *     person asked for the publish now (restoresWithdrawn): a scheduled or on-change data product run,
  *     an extension, a workflow step and an app answer PACKAGE_WITHDRAWN (F-70b50d77ab, F-36e7ad6604).
@@ -450,10 +453,15 @@ export async function publishPackage(
             catalogue: ((await readTrustedVisibility(deps, ownerGhii, input.name)) ?? 'public') !== visibility
                 || !!(await trustedAudienceOf(storage, config.nodeId, ownerGhii, input.name, previous)).withdrawnAt,
             ...(personalPublicConfirmed ? { personalPublicConfirmed } : {}),
-            // Asked above: a withdrawn package reaches here only from a publish that restores it.
-            restore: true,
+            // Asked again inside the record's compare-and-swap: a withdrawal made since the ask above
+            // holds against a publish that may not restore it (change-prover, secaudit m11).
+            restore: restoresWithdrawn(producedBy),
         });
-        if (!moved.ok) return { ok: false, code: 'INVALID_INPUT', message: moved.message, issues: [] };
+        if (!moved.ok) {
+            return moved.code === PACKAGE_WITHDRAWN && moved.withdrawnAt
+                ? { ok: false, code: PACKAGE_WITHDRAWN, issues: [], message: withdrawnPublishMessage(packageId(ownerName, input.name), moved.withdrawnAt) }
+                : { ok: false, code: 'INVALID_INPUT', message: moved.message, issues: [] };
+        }
         // Bytes the package had earlier, and it stood on other bytes a moment ago: the history gets a
         // row for the return, so its newest row is the version the package stands on (./version-returns.ts).
         if (previous?.contentHash && bare(previous.contentHash) !== bare(contentHash)) {
@@ -503,10 +511,20 @@ export async function publishPackage(
     // when it is read (./odps-read.ts, GET /v1/datapackages/{owner}/{name}/odps), so it states the
     // audience the version has now. A sheet stored at publish said public for every package.
 
-    await writeLatest({ storage, config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, input.name, contentHash, descriptorUrl, now, visibility, {
+    const pointed = await writeLatest({ storage, config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, input.name, contentHash, descriptorUrl, now, visibility, {
         ...(personalPublicConfirmed ? { personalPublicConfirmed } : {}),
         facts: versionFactsOf(descriptor, descriptorUrl),
+        // Asked again inside the record's compare-and-swap (change-prover, secaudit m11).
+        restore: restoresWithdrawn(producedBy),
     });
+    if (!pointed.ok) {
+        // The owner withdrew the package while this publish wrote its files. The record and the pointer
+        // were not written, so no read names this version; its files, new under this content hash, are
+        // deleted too, so the refusal leaves no bytes at their addresses.
+        for (const b of bodies) await storage.deleteStorageFile(ownerGhii, resourceKey(input.name, contentHash, b.name));
+        await storage.deleteStorageFile(ownerGhii, dKey);
+        return { ok: false, code: PACKAGE_WITHDRAWN, issues: [], message: withdrawnPublishMessage(packageId(ownerName, input.name), pointed.withdrawnAt) };
+    }
     // Retention, if the owner asked for any. AFTER the new version is live and the pointer moves,
     // never before: pruning first would leave a window where the newest version is gone and the new
     // one is not yet published.

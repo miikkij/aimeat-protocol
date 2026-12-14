@@ -55,6 +55,9 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-14 — recordPackageAudience asks the withdrawal inside its compare-and-swap (`restore`) and
+ *     writes nothing for a publish that may not restore a package withdrawn meanwhile (change-prover,
+ *     secaudit m11).
  *   2026-12-14 — A read before the boot step has finished takes the record where there is one, and a
  *     pointer with no record stored after the step was first tried reads as private, so a failed step
  *     no longer leaves the reads on the writable pointer and tags (secaudit m11, F-c1930019d6). The
@@ -166,12 +169,21 @@ function parseRecord(v: unknown): AudienceRecord | null {
  * `facts` are the descriptor address and the tables of `contentHash`, which the catalogue listing
  * hands out from here rather than from the manifest a memory write can change; a publish without
  * them records none, since earlier facts describe another version.
+ *
+ * `restore` says whether this publish may bring a withdrawn package back (./store.ts
+ * restoresWithdrawn). It is asked here, inside the record's compare-and-swap, because the publish
+ * asked it once before writing its files and the owner may withdraw the package while they are
+ * written: a publish that may not restore then writes nothing here and answers the withdrawal, so the
+ * caller moves no pointer and the version stays unnamed by the record (change-prover, secaudit m11).
  */
 export async function recordPackageAudience(
     storage: Storage, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    confirmed?: PublicConfirmation, facts?: RecordedVersionFacts,
-): Promise<void> {
+    confirmed: PublicConfirmation | undefined, facts: RecordedVersionFacts | undefined, opts: { restore: boolean },
+): Promise<{ ok: true } | { ok: false; withdrawnAt: string }> {
+    let refused: string | undefined;
     await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
+        if (cur?.withdrawnAt && !opts.restore) { refused = cur.withdrawnAt; return UNCHANGED; }
+        refused = undefined;
         const keep = confirmed ?? cur?.personalPublicConfirmed;
         return {
             name,
@@ -182,6 +194,7 @@ export async function recordPackageAudience(
             ...(facts ? { descriptorUrl: facts.descriptorUrl, resources: facts.resources } : {}),
         };
     }, { tag: 'datapackage-audience', ttlHours: null });
+    return refused ? { ok: false, withdrawnAt: refused } : { ok: true };
 }
 
 /**

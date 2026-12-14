@@ -16,6 +16,9 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-14 — writeLatest takes `restore` and moves no pointer when the record refuses a publish of a
+ *     package withdrawn while its files were written; setVersionAudience then puts the files' tier and
+ *     the descriptor's tag back (change-prover, secaudit m11).
  *   2026-12-14 — readTrustedVisibility answers no audience for a withdrawn package, so the publish gate
  *     asks a raise to public of it as of a first version (F-70b50d77ab). setVersionAudience refuses a
  *     withdrawn package unless its caller restores it, so an approved request made before the
@@ -125,11 +128,13 @@ export function versionFactsOf(descriptor: Pick<Descriptor, 'resources'>, descri
 }
 
 /** The mutable pointer for a consumer following the newest version. Clears any recorded failure:
- *  a successful publish IS the answer to "the last attempt broke". */
+ *  a successful publish IS the answer to "the last attempt broke". `restore`: may this publish bring a
+ *  withdrawn package back (./store.ts restoresWithdrawn); when it may not and the package is withdrawn
+ *  by the time the record is written, nothing is written and the answer names the withdrawal. */
 export async function writeLatest(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, descriptorUrl: string, at: string,
-    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts } = {},
-): Promise<void> {
+    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean },
+): Promise<{ ok: true } | { ok: false; withdrawnAt: string }> {
     // The owner's confirmation of a public package from personal data stays with the package
     // (./personal-guard.ts): the one this publish carried, else the one the service recorded
     // (./audience-record.ts), never the earlier pointer's word. Every other field of the earlier
@@ -149,7 +154,10 @@ export async function writeLatest(
     // The audience the reads decide on, written before the pointer moves, so the pointer never names
     // a version the record does not (./audience-record.ts).
     // The version's address and tables go on the record too, which the catalogue listing reads them from.
-    await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts);
+    // The withdrawal is asked again inside the record's compare-and-swap: the owner may have withdrawn
+    // the package while this publish wrote its files. Refused, the pointer does not move.
+    const recorded = await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts, { restore: opts.restore });
+    if (!recorded.ok) return recorded;
     await writeStorageFile(deps, ownerGhii, {
         key: latestKey(name),
         data: Buffer.from(JSON.stringify(pointer, null, 2) + '\n', 'utf8'),
@@ -157,6 +165,7 @@ export async function writeLatest(
         visibility: fileVisibilityOf(visibility),
     });
     await runLatestHooks(deps.storage, ownerGhii, name, pointer);
+    return { ok: true };
 }
 
 /** Run every onLatestWritten hook for a pointer written (or withdrawn, ./withdraw.ts). A hook's failure is logged. */
@@ -301,38 +310,49 @@ export function licenseOf(descriptor: Descriptor): string | undefined {
 export async function setVersionAudience(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, visibility: string,
     opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean },
-): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN }> {
+): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN; withdrawnAt?: string }> {
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);
     if (!descriptorFile) return { ok: false, message: 'the version is not stored' };
     if (!opts.restore) {
         const { withdrawnAt } = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, await readPointer(deps, ownerGhii, name));
         if (withdrawnAt) {
-            return { ok: false, code: PACKAGE_WITHDRAWN, message: `the data package was withdrawn on ${withdrawnAt}, after this was asked; its owner restores it by publishing it again` };
+            return { ok: false, code: PACKAGE_WITHDRAWN, withdrawnAt, message: `the data package was withdrawn on ${withdrawnAt}, after this was asked; its owner restores it by publishing it again` };
         }
     }
     const descriptor = JSON.parse(descriptorFile.data.toString('utf8')) as Descriptor;
     const tier = fileVisibilityOf(visibility);
     const root = `${packageKeyRoot(name)}/${bare(contentHash)}/`;
     const files = (await deps.storage.listStorageFiles(ownerGhii)).filter(f => f.key.startsWith(root) && f.visibility !== tier);
+    const retiered: Array<{ file: NonNullable<Awaited<ReturnType<typeof deps.storage.getStorageFile>>> }> = [];
+    const putAt = (file: NonNullable<Awaited<ReturnType<typeof deps.storage.getStorageFile>>>, at: typeof tier) => writeStorageFile(deps, ownerGhii, {
+        key: file.key, data: file.data, mimeType: file.mimeType, visibility: at,
+        ...(file.tags?.length ? { tags: file.tags } : {}),
+        ...(file.aiProvenanceId ? { aiProvenanceId: file.aiProvenanceId } : {}),
+    });
     for (const meta of files) {
         const file = await deps.storage.getStorageFile(ownerGhii, meta.key);
         if (!file) continue;
-        const written = await writeStorageFile(deps, ownerGhii, {
-            key: file.key, data: file.data, mimeType: file.mimeType, visibility: tier,
-            ...(file.tags?.length ? { tags: file.tags } : {}),
-            ...(file.aiProvenanceId ? { aiProvenanceId: file.aiProvenanceId } : {}),
-        });
+        const written = await putAt(file, tier);
         if (!written.ok) return { ok: false, message: `storing ${file.key} failed: ${written.message}` };
+        retiered.push({ file });
     }
     // The version's own audience, recorded on its descriptor file (./audience.ts versionOpenTo): an
     // organism audience and a private one share a tier, so the tier alone cannot say which it is.
     await deps.storage.updateFileTagsByKey(ownerGhii, dKey, withAudienceTag(descriptorFile.tags, visibility));
     const descriptorUrl = publicUrl(deps.config.baseUrl, ownerGhii, dKey);
-    await writeLatest(deps, ownerGhii, name, contentHash, descriptorUrl, new Date().toISOString(), visibility, {
+    const pointed = await writeLatest(deps, ownerGhii, name, contentHash, descriptorUrl, new Date().toISOString(), visibility, {
         ...(opts.personalPublicConfirmed ? { personalPublicConfirmed: opts.personalPublicConfirmed } : {}),
         facts: versionFactsOf(descriptor, descriptorUrl),
+        restore: !!opts.restore,
     });
+    if (!pointed.ok) {
+        // Withdrawn while the files were re-tiered: they go back to the tier and the tag they had, so the
+        // refused publish changes nothing (change-prover, secaudit m11).
+        for (const { file } of retiered) await putAt(file, file.visibility);
+        await deps.storage.updateFileTagsByKey(ownerGhii, dKey, descriptorFile.tags ?? []);
+        return { ok: false, code: PACKAGE_WITHDRAWN, withdrawnAt: pointed.withdrawnAt, message: `the data package was withdrawn on ${pointed.withdrawnAt}; its owner restores it by publishing it again` };
+    }
     if (opts.catalogue) await upsertCatalogueEntry(deps, ownerGhii, descriptor, descriptorUrl, visibility);
     return { ok: true, descriptorUrl };
 }
