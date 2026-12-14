@@ -3,6 +3,38 @@
   "entries": [
     {
       "date": "2026-12-14",
+      "kind": "feature",
+      "id": "2026-12-14-merging-two-networks",
+      "highlight": false,
+      "audience": ["operator"],
+      "title": { "en": "Merging two networks", "fi": "Verkostojen yhdistäminen" },
+      "body": {
+        "en": "When two organisations become one, their networks can become one too. After the two networks have an agreement, the hub of the network that ends hands it over to the other. Each of its servers joins the other network by itself at its next round, in the role the agreement gives its old role, and nobody sets a server up again. The new hub does not take a server the old network had already withdrawn. When the servers have moved, the old hub withdraws their old memberships with one press. People keep their identifiers and their data. You do this in chat with your AI or in section 08 of the Federation page.",
+        "fi": "Kun kaksi organisaatiota yhdistyy, myös niiden verkostot voivat yhdistyä. Kun verkostoilla on sopimus, päättyvän verkoston keskus luovuttaa verkoston toiselle. Jokainen sen palvelin liittyy toiseen verkostoon itse seuraavalla kierroksellaan siinä roolissa, jonka sopimus antaa sen vanhalle roolille, eikä kenenkään tarvitse asentaa palvelinta uudelleen. Uusi keskus ei ota palvelinta, jonka vanha verkosto on jo poistanut. Kun palvelimet ovat siirtyneet, vanha keskus peruu niiden vanhat jäsenyydet yhdellä painalluksella. Ihmiset pitävät tunnisteensa ja tietonsa. Teet tämän chatissa tekoälysi kanssa tai Federaatio-sivun osiossa 08."
+      },
+      "summary": {
+        "en": "One network hands itself over to its partner, and its servers join the other network by themselves.",
+        "fi": "Verkosto luovuttaa itsensä kumppanilleen, ja sen palvelimet liittyvät toiseen verkostoon itse."
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "kind": "feature",
+      "id": "2026-12-14-network-agreements",
+      "highlight": false,
+      "audience": ["operator"],
+      "title": { "en": "Network agreements", "fi": "Verkkosopimus" },
+      "body": {
+        "en": "Two networks can now trust each other with one agreement, so a hundred customer servers connect to yours without a hundred approvals. One hub proposes and says which of its own roles each role of the other network gets. The other hub checks the proposal and approves it, and both hubs sign it. Members of the two networks then connect by themselves, and a member of the other network never gets more than a role of your own. Either hub can end the agreement. You do this in chat with your AI or in section 08 of the Federation page.",
+        "fi": "Kaksi verkostoa voi nyt luottaa toisiinsa yhdellä sopimuksella, joten sata asiakaspalvelinta yhdistyy sinun palvelimiisi ilman sataa hyväksyntää. Toisen verkoston keskus ehdottaa sopimusta ja kertoo, minkä oman roolinsa se antaa kullekin toisen verkoston roolille. Toinen keskus tarkistaa ehdotuksen ja hyväksyy sen, ja kumpikin keskus allekirjoittaa sen. Sen jälkeen verkostojen jäsenet yhdistyvät toisiinsa itse, eikä toisen verkoston jäsen saa koskaan enempää kuin jonkin sinun oman roolisi. Kumpi tahansa keskus voi päättää sopimuksen. Teet tämän chatissa tekoälysi kanssa tai Federaatio-sivun osiossa 08."
+      },
+      "summary": {
+        "en": "Two networks trust each other with one agreement both hubs sign, and members connect across it in the roles it maps.",
+        "fi": "Kaksi verkostoa luottaa toisiinsa yhdellä sopimuksella, jonka kummankin keskus allekirjoittaa."
+      }
+    },
+    {
+      "date": "2026-12-14",
       "kind": "fix",
       "id": "2026-12-14-atelier-apps-show-their-buttons-and-colours-on-older-safari-too",
       "highlight": false,
