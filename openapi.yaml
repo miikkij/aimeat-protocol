@@ -7300,13 +7300,14 @@ components:
       properties:
         id: { type: string, format: uuid }
         conversationId: { type: string }
-        subject: { type: [string, 'null'] }
+        subject: { type: [string, 'null'], maxLength: 200 }
         senderGhii: { type: string }
         recipientGhii: { type: string, description: The actual recipient; may be an agent or app identity. }
         deliveryGhii: { type: string, description: The person whose mailbox the copy goes to. An older sender omits it and the recipient is used. }
-        body: { type: string }
+        body: { type: string, maxLength: 200000, description: The same limit as a message written on the receiving node; a longer one is refused 400. }
         attachments:
           type: [array, 'null']
+          maxItems: 20
           items:
             $ref: '#/components/schemas/DirectMessageAttachment'
         interactive:
@@ -74839,7 +74840,11 @@ paths:
     post:
       operationId: federationSettleOutbound
       summary: Initiate outbound settlement
-      description: Send settlement to a peer node. Operator auth required.
+      description: >-
+        Send a signed settlement to a peer node. Operator auth required. The morsels leave the calling
+        operator's own account first, in one transaction with a `federation_settlement_out` ledger row,
+        and come back (a `federation_settlement_out_returned` row) when the peer refuses. Sending the same
+        tracking code again after an unknown result (unreachable, a timeout, a 5xx) does not debit twice.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -74849,9 +74854,26 @@ paths:
           application/json:
             schema:
               type: object
+              required: [target_node, gaii, amount, tracking_code]
+              properties:
+                target_node: { type: string, description: The peer node that credits the morsels. }
+                gaii: { type: string, description: The identity on the peer node that is credited. }
+                amount: { type: integer, minimum: 1, description: Whole morsels. }
+                tracking_code: { type: string, description: One settlement per code; the peer credits a code once. }
+                reason: { type: string }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '402':
+          description: INSUFFICIENT_MORSELS — the operator's account has fewer morsels than the amount; nothing was sent
+        '404':
+          description: No active peer for the target node
+        '409':
+          description: CONFLICT — the peer refused this tracking code earlier and its morsels came back; use a new code
+        '502':
+          description: FEDERATION_ERROR — the peer was unreachable or answered 5xx; the morsels stay debited, send again with the same tracking code
 
   /v1/federation/genesis-peer/{id}/subscriptions:
     get:
@@ -86179,6 +86201,8 @@ paths:
           description: Source not an active peer, the sender is not on the source node, or recipient blocked the sender
         '404':
           description: Recipient not hosted on this node
+        '429':
+          description: "RATE_LIMITED — the signing node delivered more than 600 messages in a minute; Retry-After says when to try again"
         '410':
           description: "RECIPIENT_MOVED — the recipient moved their home to another node; `details.moved_to` is their address there, and `details.forward` says whether the sending node should deliver there (true for 90 days after the move)"
 

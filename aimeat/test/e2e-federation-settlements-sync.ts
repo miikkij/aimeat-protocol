@@ -44,6 +44,8 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-federation-settlements-sync.ts
  *   E2E_STACKS=1 adds the stack to every failure, for the ones that come from inside the node.
  * @version-history
+ *   2026-12-14 — A peer that answers an outbound settlement with a 5xx is a 502 that keeps the morsels
+ *     debited and says to send the same tracking code again (federation phase 5, M2).
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   2026-10-22 — The positive memory-inventory request comes after B's operator gives A the sign-in
  *     consent; a new case before it shows the same signed request without the consent is 403
@@ -411,13 +413,14 @@ async function run(): Promise<void> {
         assert(arrived?.body?.reason === 'operator_settlement', `the default reason: ${arrived?.body?.reason}`);
     });
 
-    await test('a peer that refuses the settlement is reported with the peer\'s own status', async () => {
+    await test('a peer that answers 5xx is a 502 that keeps the morsels debited for a second send', async () => {
         modes.settle = 'fail';
         const { status, body } = await A.json('/v1/federation/settle/outbound', {
             method: 'POST', headers: auth(A.ownerToken),
             body: JSON.stringify({ target_node: FAKE_ID, gaii: 'someone@elsewhere', amount: 7, tracking_code: `out-fail-${stamp}`, reason: 'retry' }),
         });
-        assert(status === 500 && body.error?.code === 'FEDERATION_ERROR', `status ${status}: ${JSON.stringify(body)}`);
+        // A 5xx leaves the result unknown: the morsels stay debited and the answer says to send the same code again (phase 5, M2).
+        assert(status === 502 && body.error?.code === 'FEDERATION_ERROR' && /same tracking code/.test(body.error?.message ?? ''), `status ${status}: ${JSON.stringify(body)}`);
         modes.settle = 'ok';
     });
 

@@ -35,6 +35,9 @@
  *   test is what crosses the wire, and the storage of both is the same code either way.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-two-real-nodes
  * @version-history
+ *   2026-12-14 — An outbound settlement debits A's operator with a federation_settlement_out row; the
+ *     same code again debits nothing more and counts as settled; a settlement B refuses comes back to A
+ *     with a return row and its code is spent (federation phase 5, M2).
  *   2026-12-03 — The heartbeat sent by hand as A carries A's ML-DSA-65 request signature, as A's own
  *     heartbeat does: B pins A's key from the first real request and refuses one without it after that.
  *   2026-10-20 — The replica's retention and its retraction: B's cleanup cycle removes an aged replica
@@ -149,26 +152,52 @@ try {
     const TC = `real-settle-${stamp}`;
     await test('A\'s operator settles with B: B verifies A\'s signature and credits its owner, with a ledger row naming A', async () => {
         const before = await walletOf(B, B.ownerToken);
+        const aBefore = await walletOf(A, A.ownerToken);
         const r = await A.json('/v1/federation/settle/outbound', {
             method: 'POST', headers: auth(A.ownerToken),
             body: JSON.stringify({ target_node: B_ID, gaii: B.ownerGhii, amount: 7, tracking_code: TC }),
         });
-        assert(r.status === 200 && r.body.data?.sent === true, `outbound ${r.status}: ${JSON.stringify(r.body)}`);
+        assert(r.status === 200 && r.body.data?.sent === true && r.body.data.debited === true, `outbound ${r.status}: ${JSON.stringify(r.body)}`);
         const after = await walletOf(B, B.ownerToken);
         assert(after === before + 7, `B's owner balance ${before} → ${after}, expected +7`);
         const rows = (await linesOf(B, B.ownerToken, 'federation_settlement')).filter(t => t.tracking_code === `settle:${TC}`);
         assert(rows.length === 1 && rows[0].amount === 7 && rows[0].counterparty_gaii === A_ID, `ledger: ${JSON.stringify(rows)}`);
+        // The morsels left A's operator, with a row on A (federation phase 5, M2): before, A credited B from nothing.
+        const aAfter = await walletOf(A, A.ownerToken);
+        assert(aAfter === aBefore - 7, `A's operator balance ${aBefore} → ${aAfter}, expected -7`);
+        const outRows = (await linesOf(A, A.ownerToken, 'federation_settlement_out')).filter(t => t.tracking_code === `settle-out:${TC}`);
+        assert(outRows.length === 1 && outRows[0].amount === -7, `A's ledger: ${JSON.stringify(outRows)}`);
     });
 
-    await test('the same settlement a second time is refused by B, and A reports B\'s status; nothing more is credited', async () => {
+    await test('the same settlement a second time debits nothing more on A and credits nothing more on B', async () => {
         const before = await walletOf(B, B.ownerToken);
+        const aBefore = await walletOf(A, A.ownerToken);
         const r = await A.json('/v1/federation/settle/outbound', {
             method: 'POST', headers: auth(A.ownerToken),
             body: JSON.stringify({ target_node: B_ID, gaii: B.ownerGhii, amount: 7, tracking_code: TC }),
         });
-        // B answers the replay 409, and A passes B's status on with its own error code.
-        assert(r.status === 409 && r.body.ok === false && r.body.error?.code === 'FEDERATION_ERROR', `replay: ${r.status} ${JSON.stringify(r.body)}`);
+        // B answers the copy 409; A's debit row for the code is already there, so the code counts as settled.
+        assert(r.status === 200 && r.body.data?.status === 'already_settled' && r.body.data.debited === false, `replay: ${r.status} ${JSON.stringify(r.body)}`);
         assert(await walletOf(B, B.ownerToken) === before, 'the replay credited B again');
+        assert(await walletOf(A, A.ownerToken) === aBefore, 'the replay debited A again');
+    });
+
+    await test('a settlement B refuses comes back to A\'s operator, and its tracking code is spent', async () => {
+        const aBefore = await walletOf(A, A.ownerToken);
+        const code = `${TC}-nobody`;
+        const r = await A.json('/v1/federation/settle/outbound', {
+            method: 'POST', headers: auth(A.ownerToken),
+            body: JSON.stringify({ target_node: B_ID, gaii: `nobody${stamp}@${B_ID}`, amount: 3, tracking_code: code }),
+        });
+        assert(r.status === 404 && r.body.ok === false, `refused: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(await walletOf(A, A.ownerToken) === aBefore, 'the refused morsels did not come back');
+        const back = (await linesOf(A, A.ownerToken, 'federation_settlement_out_returned')).filter(t => t.tracking_code === `settle-out-return:${code}`);
+        assert(back.length === 1 && back[0].amount === 3, `A's return row: ${JSON.stringify(back)}`);
+        const again = await A.json('/v1/federation/settle/outbound', {
+            method: 'POST', headers: auth(A.ownerToken),
+            body: JSON.stringify({ target_node: B_ID, gaii: B.ownerGhii, amount: 3, tracking_code: code }),
+        });
+        assert(again.status === 409 && again.body.error?.code === 'CONFLICT', `spent code: ${again.status} ${JSON.stringify(again.body)}`);
     });
 
     // ─── Cross-node work: refused today, honestly ───

@@ -11,6 +11,10 @@
  *   - uses buildHopSigningMessage / computeRelayFeeDistribution for relayed multi-hop settlements
  *
  * @version-history
+ *   2026-12-14 — POST /v1/federation/settle/outbound debits the calling operator's own account and
+ *     writes a federation_settlement_out row before it sends, returns the morsels when the peer
+ *     refuses, and does not debit twice for one tracking code (services/federation/settle-outbound.ts;
+ *     federation phase 5, M2). It credited the peer from nothing until then. The amount is whole morsels.
  *   2026-11-05 — POST /v1/federation/settle declares the 'federation-peer' credential strategy: the body's
  *     checks, the peer (active or depeering, allowed to settle) and its signature, in the same order with
  *     the same refusals and the same log line (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
@@ -49,11 +53,11 @@ import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { logger } from '../utils/logger.js';
 import type { PeerInfo } from '../services/federation.js';
-import { sign, verify } from '../auth/keypair.js';
+import { verify } from '../auth/keypair.js';
 import { acceptCredential } from '../auth/credential-strategies.js';
 import { badInput, bodyOf, signedJson } from '../auth/credential-strategies-node.js';
-import { validateOutboundUrl } from '../utils/url-validator.js';
-import { peerFetch } from '../utils/peer-fetch.js';
+import { callerOf } from '../middleware/caller.js';
+import { sendOutboundSettlement } from '../services/federation/settle-outbound.js';
 import type { RouteManifest } from '../types/route-manifest.js';
 import { buildHopSigningMessage, computeRelayFeeDistribution } from '../types/route-manifest.js';
 import type { RelayFeeDistribution } from '../types/route-manifest.js';
@@ -296,83 +300,30 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
             return;
         }
 
-        if (typeof amount !== 'number' || amount <= 0 || !Number.isFinite(amount)) {
-            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'amount must be a positive finite number'));
+        // Whole morsels: the receiving node credits Math.floor(amount), so a fraction would leave here and arrive nowhere.
+        if (typeof amount !== 'number' || amount <= 0 || !Number.isSafeInteger(amount)) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'amount must be a positive whole number of morsels'));
             return;
         }
 
-        const peer = [...peers.values()].find(p => p.nodeId === target_node && p.status === 'active');
-        if (!peer) {
-            res.status(404).json(error(config.nodeId, 'FEDERATION_ERROR',
-                `No active peer for node ${target_node}`));
-            return;
-        }
-
-        const nodeKey = await storage.getNodeKey();
-        if (!nodeKey?.privateKey) {
-            res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR',
-                'Node private key not available for signing'));
-            return;
-        }
-
-        const settlementTimestamp = new Date().toISOString();
-        const settlementPayload = JSON.stringify({
-            from_node: config.nodeId,
-            to_node: target_node,
-            gaii,
-            amount,
-            tracking_code,
-            reason: reason ?? 'operator_settlement',
-            timestamp: settlementTimestamp,
-        });
-        const settlementSignature = await sign(nodeKey.privateKey, settlementPayload);
-
+        // The morsels leave the calling operator's own account, in one transaction with a ledger row,
+        // and come back when the peer refuses (services/federation/settle-outbound.ts; phase 5, M2).
+        const caller = callerOf(req, config.nodeId, storage);
         try {
-            // SSRF validation
-            const settleUrlCheck = await validateOutboundUrl(peer.url);
-            if (!settleUrlCheck.valid) {
-                res.status(400).json(error(config.nodeId, 'INVALID_URL', settleUrlCheck.reason ?? 'URL validation failed'));
+            const out = await sendOutboundSettlement({ config, storage, peers }, {
+                payer: caller.ownerGhii, targetNode: String(target_node), gaii: String(gaii), amount,
+                trackingCode: String(tracking_code), reason: typeof reason === 'string' ? reason : undefined,
+            });
+            if (!out.ok) {
+                res.status(out.status).json(error(config.nodeId, out.code, out.message));
                 return;
             }
-
-            const response = await peerFetch(`${peer.url}/v1/federation/settle`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    from_node: config.nodeId,
-                    to_node: target_node,
-                    gaii,
-                    amount,
-                    tracking_code,
-                    reason: reason ?? 'operator_settlement',
-                    timestamp: settlementTimestamp,
-                    signature: settlementSignature,
-                }),
-            }, { timeoutMs: 30_000 });
-            if (!response.ok) {
-                // Unreachable, a redirect, a timeout or an answer over the ceiling: the 502 a failed fetch got.
-                res.status(502).json(error(config.nodeId, 'FEDERATION_ERROR',
-                    `Failed to send settlement to ${target_node}: ${response.message}`));
-                return;
-            }
-
-            const data = response.json ?? null;
-
-            if (response.status >= 200 && response.status < 300) {
-                logger.info(`Outbound settlement sent: ${amount} morsels for ${gaii} to node ${target_node} (tc: ${tracking_code})`);
-                res.json(success(config.nodeId, {
-                    sent: true,
-                    target_node,
-                    gaii,
-                    amount,
-                    tracking_code,
-                    response_data: data,
-                }));
-                emitChange('federation');
-            } else {
-                res.status(response.status).json(error(config.nodeId, 'FEDERATION_ERROR',
-                    `Settlement rejected by peer: ${JSON.stringify(data)}`));
-            }
+            res.json(success(config.nodeId, {
+                sent: true, status: out.status, debited: out.debited, payer: caller.ownerGhii,
+                target_node, gaii, amount, tracking_code, response_data: out.response ?? null,
+            }));
+            emitChange('federation');
+            emitChange('wallet');
         } catch (err) {
             res.status(502).json(error(config.nodeId, 'FEDERATION_ERROR',
                 `Failed to send settlement to ${target_node}: ${err instanceof Error ? err.message : 'unknown error'}`));

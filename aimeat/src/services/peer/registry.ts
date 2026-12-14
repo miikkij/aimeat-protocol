@@ -14,11 +14,13 @@
  *   One process can serve several nodes (the two-node test suites boot two), so the id is filed per
  *   map, never in module state. A map made with plain `new Map()` (a test, a dry-run copy) has no id
  *   filed and passes the gate as before.
- * @structure peerRegistry(thisNodeId) · ownNodeIdOf(peers)
+ * @structure peerRegistry(thisNodeId) · ownNodeIdOf(peers) · livePeersOf(nodeId)
  * @usage
  *   const peers = peerRegistry<PeerInfo>(config.nodeId);     // server-bootstrap/service-init.ts
  *   if (sourceNode === ownNodeIdOf(peers)) refuse();          // federation-peer-gate.ts
  * @version-history
+ *   v1.1.0 — 2026-12-14 — livePeersOf(nodeId): each node's live map, filed by its id when it is made,
+ *     for a sender with no request in hand (federation phase 5, M4).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, federation-07: the gate refuses a peer
  *     under this node's own id).
  */
@@ -26,11 +28,24 @@
 /** Each node's peer map, with the id of the node it belongs to. Weak, so a dropped map is not held. */
 const ownIds = new WeakMap<ReadonlyMap<string, unknown>, string>();
 
-/** A new, empty peer map for the node `thisNodeId`. */
+/**
+ * The live peer map of each node in this process, by node id: the one map server-bootstrap makes.
+ * A caller with no request in hand (the welcome message, a help question, a fault report) reads it,
+ * instead of an empty map that sent every cross-node message to the retry job first (federation phase 5, M4).
+ */
+const liveByNode = new Map<string, ReadonlyMap<string, unknown>>();
+
+/** A new, empty peer map for the node `thisNodeId`, filed as that node's live map. */
 export function peerRegistry<T>(thisNodeId: string): Map<string, T> {
     const peers = new Map<string, T>();
     ownIds.set(peers, thisNodeId);
+    liveByNode.set(thisNodeId, peers);
     return peers;
+}
+
+/** The live peer map of the node `nodeId` in this process, or undefined before it booted. */
+export function livePeersOf<T>(nodeId: string): ReadonlyMap<string, T> | undefined {
+    return liveByNode.get(nodeId) as ReadonlyMap<string, T> | undefined;
 }
 
 /** The id of the node that owns this peer map, or undefined for a map made without one. */

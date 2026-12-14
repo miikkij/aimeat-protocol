@@ -12,6 +12,8 @@
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   v1.10.0 -- 2026-12-14 -- A sender that passes no peers (the welcome message, a help question, a fault report) is delivered through this node's live peer map (services/peer/registry.ts livePeersOf; phase 5, M4).
+ *   v1.9.0 -- 2026-12-14 -- A 400 from the receiving node (a message over its limits, services/message/inbound-limits.ts) is undeliverable at once, not retried for a week (federation phase 5, M1).
  *   v1.8.0 -- 2026-12-14 -- A 410 RECIPIENT_MOVED from a moved person's old home: while it forwards, the message is delivered once to the new address it names; after that it is undeliverable with that address (federation phase 4).
  *   v1.7.0 -- 2026-11-04 -- The retry sweep runs in one node process per round (process-lease.ts claimedSweep; codebase analysis 2026-11-03, item HA 2.7).
  *   v1.6.0 -- 2026-10-17 -- The payload carries sentByAgent / sentByAgentName, the agent that sent the message in the sender's name.
@@ -45,6 +47,7 @@ import { sweepReferenceAttachments } from '../attachment-duplication.js';
 import { peerTakesMessages } from '../federation/peer-gate.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { claimedSweep } from '../process-lease.js';
+import { livePeersOf } from '../peer/registry.js';
 
 export interface DeliveryCtx {
   config: AimeatConfig;
@@ -84,8 +87,14 @@ function buildMessagePayload(config: AimeatConfig, record: DirectMessageRecord, 
   };
 }
 
-function peerForNode(peers: Map<string, PeerInfo>, nodeId: string): PeerInfo | undefined {
-  return [...peers.values()].find(p => p.nodeId === nodeId);
+/**
+ * The peer that is node `nodeId`: from the map the caller passed, else from this node's live map. A
+ * sender with no request in hand (the welcome message, a help question) passes an empty map, and its
+ * cross-node message waited for the retry job until 2026-12-14 (federation phase 5, M4).
+ */
+function peerForNode(peers: ReadonlyMap<string, PeerInfo>, nodeId: string, thisNodeId: string): PeerInfo | undefined {
+  const find = (m: ReadonlyMap<string, PeerInfo>) => [...m.values()].find(p => p.nodeId === nodeId);
+  return find(peers) ?? find(livePeersOf<PeerInfo>(thisNodeId) ?? new Map());
 }
 
 /**
@@ -105,7 +114,7 @@ export async function deliverDirectMessage(
   const log = (status: MessageDeliveryLog['status'], extra?: { httpStatus?: number; errorMessage?: string }) =>
     logDelivery(ctx, { messageId: record.id, origin: 'federation', targetNodeId: targetNode, status, latencyMs: Date.now() - started, ...extra });
 
-  const peer = peerForNode(peers, targetNode);
+  const peer = peerForNode(peers, targetNode, config.nodeId);
   if (!peer || (peer.status !== 'active' && peer.status !== 'degraded')) {
     // Not a link that is up (unknown, pending, approved, leaving, parked, down): leave it queued; the
     // retry job tries again (no failure counted). Until 2026-10-01 only offline and unreachable were
@@ -160,8 +169,9 @@ export async function deliverDirectMessage(
       await log('undeliverable', { httpStatus: resp.status, errorMessage: reason });
       return 'undeliverable';
     }
-    if (resp.status === 403) {
-      // Recipient blocked the sender (or policy denied) — terminal, do not retry.
+    if (resp.status === 403 || resp.status === 400) {
+      // Recipient blocked the sender (or policy denied), or the message is over the receiver's limits
+      // (services/message/inbound-limits.ts) — terminal, do not retry: the same bytes get the same answer.
       const reason = (resp.json as { error?: { code?: string } } | undefined)?.error?.code ?? 'rejected';
       await storage.updateMessageDeliveryStatus(record.id, 'undeliverable', { error: reason });
       await log('undeliverable', { httpStatus: resp.status, errorMessage: reason });
@@ -197,7 +207,7 @@ export async function propagateReadReceipt(ctx: DeliveryCtx, message: DirectMess
     await storage.setMessageReadReceipt(message.id, readAt);
     return;
   }
-  const peer = peerForNode(peers, senderNode);
+  const peer = peerForNode(peers, senderNode, config.nodeId);
   if (!peer || !peer.url || !peerTakesMessages(peer)) return;
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return;

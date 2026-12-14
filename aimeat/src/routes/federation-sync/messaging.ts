@@ -5,6 +5,8 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — A message from a peer meets the local send limits (body, subject, attachments) and
+ *     a count of 600 a minute per signing node (services/message/inbound-limits.ts; federation phase 5, M1).
  *   2026-12-14 -- A message for a person or agent who moved their home away is answered 410 RECIPIENT_MOVED with the new address and whether to forward (federation phase 4).
  *   2026-12-11 — A message names the thread binding's supportNode when the sending peer answers this
  *     node's support, so its reply lands in the person's ticket (services/message/thread-binding.ts).
@@ -139,6 +141,7 @@ import { boundInboundConversationId } from '../../services/message/thread-bindin
 import { normalizeInboundAttachments } from './inbound-attachments.js';
 import { movedAddress } from '../../services/identity/move-store.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../../services/content/risk-intake.js';
+import { inboundMessageTooLarge, takeInboundMessage } from '../../services/message/inbound-limits.js';
 
 export function registerMessagingRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     /**
@@ -347,9 +350,12 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
     // Mirrors /v1/federation/replicate's signed-peer verification. Recipient must be a local human.
     router.post('/v1/federation/message', acceptCredential('federation-peer', peerDoor('allowMessaging', {
         before: (req) => {
-            const { source_node, message } = bodyOf(req) as { source_node?: unknown; message?: { id?: unknown; senderGhii?: unknown; recipientGhii?: unknown } };
-            return !source_node || !message || !message.id || !message.senderGhii || !message.recipientGhii
-                ? badInput('source_node and message{id,senderGhii,recipientGhii} are required') : null;
+            const { source_node, message } = bodyOf(req) as { source_node?: unknown; message?: { id?: unknown; senderGhii?: unknown; recipientGhii?: unknown; body?: unknown; subject?: unknown; attachments?: unknown } };
+            if (!source_node || !message || !message.id || !message.senderGhii || !message.recipientGhii) {
+                return badInput('source_node and message{id,senderGhii,recipientGhii} are required');
+            }
+            const tooLarge = inboundMessageTooLarge(message);
+            return tooLarge ? badInput(tooLarge) : null;
         },
         unsigned: { when: 'absent', message: 'Missing signature on message' },
         signed: signedJson('source_node', 'message', 'timestamp'),
@@ -358,6 +364,13 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         const { source_node, message, timestamp } = req.body ?? {};
         const { peer, signed: messagePayload, signature } = credentialOf(req, 'federation-peer');
         if (await refuseOldOrReplayed(res, source_node, timestamp, signature, { signed: messagePayload, body: req.body ?? {}, peer })) return;
+        // Counted per signing node, after the signature, so another node cannot spend this node's count.
+        const counted = takeInboundMessage(String(source_node));
+        if (!counted.ok) {
+            res.setHeader('Retry-After', counted.retryAfterSec);
+            res.status(429).json(error(config.nodeId, 'RATE_LIMITED', `${String(source_node)} may deliver ${counted.limit} messages a minute here. Try again in ${counted.retryAfterSec} s.`));
+            return;
+        }
         // The signature proves which node sent this, not who wrote it: `senderGhii` is the sending
         // node's word. A node speaks for its own people only, so a sender on another node is refused.
         // Until 2026-10-01 a peer could deliver a message that read as from bob@<any node>, and the
