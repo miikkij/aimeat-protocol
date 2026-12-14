@@ -25,6 +25,9 @@
  *   await AIMEAT.connect.measure(sent[0].id);   // costs a provider request, and money on X
  *   const said = await AIMEAT.connect.replies(sent[0].id, { limit: 50 });   // read now, nothing stored; money on X
  * @version-history
+ *   v1.4.1 — 2026-12-14 — setClient() and removeClient() raise the node's refusal with its code
+ *     (INVALID_CLIENT, CLIENT_IN_USE, NOT_FOUND, SCOPE_DENIED, ...), as every other writer here does,
+ *     and announce a change only when there was one. They resolved as if the call had succeeded.
  *   v1.4.0 — 2026-10-15 — replies(attemptId, opts): what people answered to a published item, read
  *     from the provider now (POST /v1/connections/attempts/:id/replies); NOT_READABLE throws with
  *     permanent: true. capabilities() answers publishImage and readReplies, and publish is true for
@@ -341,12 +344,12 @@ async function clients() {
  * that is the only client that can renew it. Reconnect an account to move it.
  */
 async function setClient(provider, clientId, clientSecret) {
-  const res = await authFetch('/v1/connections/clients', {
+  const data = must(await authFetch('/v1/connections/clients', {
     method: 'PUT',
     body: JSON.stringify({ provider, client_id: clientId, client_secret: clientSecret }),
-  });
+  }), 'could not register your app');
   announce();
-  return res?.data?.client;
+  return data.client;
 }
 
 /**
@@ -357,7 +360,8 @@ async function setClient(provider, clientId, clientSecret) {
  * their tokens expire and then failing with an error nobody could trace back to this moment.
  */
 async function removeClient(provider) {
-  await authFetch(`/v1/connections/clients/${encodeURIComponent(provider)}`, { method: 'DELETE' });
+  must(await authFetch(`/v1/connections/clients/${encodeURIComponent(provider)}`, { method: 'DELETE' }),
+    'could not remove your app');
   announce();
   return { removed: true };
 }

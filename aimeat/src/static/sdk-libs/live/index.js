@@ -14,6 +14,10 @@
  *   // A public workspace's records, also for a visitor who is not signed in:
  *   AIMEAT.live.subscribe(['workspace:<organismId>/<ws>'], () => reloadRecords());
  * @version-history
+ *   v1.2.1 — 2026-12-14 — The stream (GET /v1/events) and a visitor's ticket open at the node's
+ *     address (NODE_URL: the aimeat-node meta tag, else the page's origin), where aimeat-auth minted
+ *     the session's ticket. A path of the page's own origin missed the node for an app served
+ *     elsewhere.
  *   v1.2.0 — 2026-12-11 — A subscription to `workspace:<organismId>/<ws>` puts that workspace in the
  *     ticket (`workspaces`, at most 8), and with nobody signed in the stream opens on a visitor's ticket
  *     (POST /v1/events/visitor-ticket): it then hears when a published record or page the workspace's
@@ -39,6 +43,7 @@
 import { makeSession } from '../_core/session.js';
 const { getSession } = makeSession('aimeat-live.js');
 import { attach } from '../_core/namespace.js';
+import { NODE_URL } from '../_core/config.js';
 
 var es = null;
 var subscribers = [];              // { domains: Set<string>|null, fn }  (null = all)
@@ -166,7 +171,7 @@ async function ticketFor(workspaces) {
     return r && r.ok && r.data && r.data.ticket ? r.data.ticket : null;
   }
   if (!workspaces.length) return null;
-  var resp = await fetch('/v1/events/visitor-ticket', {
+  var resp = await fetch(NODE_URL + '/v1/events/visitor-ticket', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, credentials: 'omit',
   });
   // A refused ticket is a failure the caller reconnects on, not an empty answer.
@@ -181,7 +186,8 @@ async function _open() {
     openedFor = workspaces.join(',');
     var ticket = await ticketFor(workspaces);
     if (!ticket) { scheduleReconnect(); return; }
-    es = new EventSource('/v1/events?ticket=' + encodeURIComponent(ticket));
+    // The node's address, where the session minted the ticket: an app on another origin reaches it too.
+    es = new EventSource(NODE_URL + '/v1/events?ticket=' + encodeURIComponent(ticket));
     es.onopen = function () {
       reconnectDelay = 5000;
       if (everOpened) { ingestDomains(null); relay(null); }   // reconnect catch-up: reconcile all

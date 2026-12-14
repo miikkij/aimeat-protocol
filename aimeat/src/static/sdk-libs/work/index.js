@@ -11,6 +11,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-work.js"></script>
  *   const actions = await AIMEAT.work.catalogue();
  * @version-history
+ *   v1.0.2 — 2026-12-14 — getAction() answers null for an unknown action: the node's code is
+ *     ACTION_NOT_FOUND, and the library looked for NOT_FOUND only. waitFor() stops at cancelled, the
+ *     status a rejected request has, instead of waiting until its timeout.
  *   v1.0.1 — 2026-11-15 — JSDoc for request() and deliver(): input and output are JSON objects, as
  *     the node takes them since 2026-11-15.
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-work.ts (SDK-libs migration Phase 2).
@@ -41,11 +44,12 @@ const work = {
     return res.data;
   },
 
-  // Get action details
+  // Get action details, or null for an action the catalogue does not have (the node answers
+  // ACTION_NOT_FOUND; NOT_FOUND is kept for an older node).
   async getAction(actionId) {
     const res = await publicFetch('/v1/catalogue/' + encodeURIComponent(actionId));
     if (!res.ok) {
-      if (res.error?.code === 'NOT_FOUND') return null;
+      if (res.error?.code === 'ACTION_NOT_FOUND' || res.error?.code === 'NOT_FOUND') return null;
       throw new Error(res.error?.message || 'Failed to get action');
     }
     return res.data;
@@ -183,6 +187,9 @@ const work = {
   },
 
   // ── Convenience: Poll for completion ──
+  // Resolves at delivered or rated; throws at cancelled (the provider rejected it, or its peer node
+  // left) and expired. 'rejected', 'failed' and 'completed' are no status the node sets; they stay
+  // for an older node.
   async waitFor(trackingCode, opts) {
     const interval = opts?.interval || 2000;
     const timeout = opts?.timeout || 60000;
@@ -193,7 +200,7 @@ const work = {
       if (data.status === 'delivered' || data.status === 'rated' || data.status === 'completed') {
         return data;
       }
-      if (data.status === 'rejected' || data.status === 'expired' || data.status === 'failed') {
+      if (data.status === 'cancelled' || data.status === 'rejected' || data.status === 'expired' || data.status === 'failed') {
         throw new Error('Work ' + data.status + ': ' + (data.output || trackingCode));
       }
       await new Promise(r => setTimeout(r, interval));

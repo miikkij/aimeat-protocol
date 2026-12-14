@@ -12,6 +12,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-workflows.js"></script>
  *   const { runId } = await AIMEAT.workflows.run('my-flow', { mode: 'full', sandbox: true });
  * @version-history
+ *   v1.0.1 — 2026-12-14 — watchRun() stops at stopped (the node ended the run at its cost cap) and
+ *     refused (the run did not start) as well as at done, partial, red and cancelled; it kept
+ *     fetching such a run.
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-workflows.ts (SDK-libs migration Phase 1).
  */
 import { makeSession } from '../_core/session.js';
@@ -79,12 +82,13 @@ const workflows = {
   // ── live watching ──
   // Re-fetch a run whenever the 'workflows' SSE domain ticks (via aimeat-live when loaded; falls back
   // to polling every pollMs, default 5000). cb(run) fires on every fetch; returns a stop() function.
-  // Stops itself automatically when the run reaches a terminal state.
+  // Stops itself automatically when the run reaches a terminal state: the run states the node ends a
+  // run in (WorkflowRun.status in models/workflow-schemas.ts).
   watchRun(id, runId, cb, opts) {
     let stopped = false;
     let unsub = null;
     let timer = null;
-    const TERMINAL = { done: 1, partial: 1, red: 1, cancelled: 1 };
+    const TERMINAL = { done: 1, partial: 1, red: 1, cancelled: 1, stopped: 1, refused: 1 };
     const pull = async () => {
       if (stopped) return;
       try {

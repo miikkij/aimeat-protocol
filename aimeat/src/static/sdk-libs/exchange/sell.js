@@ -15,6 +15,9 @@
  *   reconcile(opts) · providerHistory() · grants() · grant(spec) · revokeGrant(spec) · normalizeSpec
  * @usage await AIMEAT.exchange.publish({ ext: 'prh-api', action: 'validate', title: '…', usageTerms: {…} });
  * @version-history
+ *   v1.1.1 — 2026-12-14 — publish() sends buyersWithoutAccount, perBuyerDailyLimit and deliversData
+ *     (camelCase or snake_case) when given; normalizeSpec dropped them, so the node never saw them.
+ *     update() carries the listing's own values of them into the republish.
  *   v1.1.0 — 2026-10-11 — An agent-work listing sends its pacing amount as `toll_morsels` (tollMorsels;
  *     priceMorsels is the deprecated 3.x name, sent under its own name so the node reads it as pacing
  *     until 4.0.0 and refuses it after), never as a morsel price
@@ -74,6 +77,13 @@ export function normalizeSpec(spec) {
     usage_terms: pick(s.usageTerms, s.usage_terms),
     provenance: s.provenance,
     odps: s.odps,
+    // agent-work: whether a buyer with no account here may buy it over A2A, and the daily limit for
+    // one such buyer (1 to 1000). Absent: allowed, at the node's default limit.
+    buyers_without_account: pick(s.buyersWithoutAccount, s.buyers_without_account),
+    per_buyer_daily_limit: pick(s.perBuyerDailyLimit, s.per_buyer_daily_limit),
+    // ext-action: whether the listing delivers data. Absent: the action's own statement, else the
+    // node's proposal from the output schema.
+    delivers_data: pick(s.deliversData, s.delivers_data),
   });
 }
 
@@ -84,9 +94,10 @@ export function normalizeSpec(spec) {
  * money price and the pacing amount are read from the source, so a capability with neither is
  * refused with `NOT_PRICED` rather than listed.
  * @param {Record<string, any>} spec
- *   ext-action: `{ ext, action, title?, description?, tags?, usageTerms, provenance?, odps? }`
+ *   ext-action: `{ ext, action, title?, description?, tags?, usageTerms, provenance?, odps?, deliversData? }`
  *   app-tool:   `{ kind: 'app-tool', appId, tool, … }`
- *   agent-work: `{ kind: 'agent-work', agentName, taskType, priceMoney?, tollMorsels?, inputSchema, outputSchema, … }`
+ *   agent-work: `{ kind: 'agent-work', agentName, taskType, priceMoney?, tollMorsels?, inputSchema, outputSchema,
+ *     buyersWithoutAccount?, perBuyerDailyLimit?, … }`
  *     (priceMoney: { amount in micro-units, currency }; tollMorsels: the pacing amount per task)
  * @returns {Promise<any>}  The created offering.
  */
@@ -137,6 +148,10 @@ export async function update(id, patch) {
     priceMoney: o.kind === 'agent-work' && o.unit === 'money' ? { amount: o.basePrice, currency: o.currency } : undefined,
     inputSchema: o.taskSpec ? o.taskSpec.inputSchema : undefined,
     outputSchema: o.taskSpec ? o.taskSpec.outputSchema : undefined,
+    // Kept across the republish, so an update does not reset what the seller chose.
+    buyersWithoutAccount: o.kind === 'agent-work' ? o.buyersWithoutAccount : undefined,
+    perBuyerDailyLimit: o.kind === 'agent-work' ? o.perBuyerDailyLimit : undefined,
+    deliversData: o.kind === 'ext-action' ? o.deliversData : undefined,
     title: o.title,
     description: o.description,
     tags: o.tags,

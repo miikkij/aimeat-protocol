@@ -77,11 +77,12 @@
       if (!res.ok) throw new Error(res.error?.message || "Failed to browse catalogue");
       return res.data;
     },
-    // Get action details
+    // Get action details, or null for an action the catalogue does not have (the node answers
+    // ACTION_NOT_FOUND; NOT_FOUND is kept for an older node).
     async getAction(actionId) {
       const res = await publicFetch("/v1/catalogue/" + encodeURIComponent(actionId));
       if (!res.ok) {
-        if (res.error?.code === "NOT_FOUND") return null;
+        if (res.error?.code === "ACTION_NOT_FOUND" || res.error?.code === "NOT_FOUND") return null;
         throw new Error(res.error?.message || "Failed to get action");
       }
       return res.data;
@@ -214,6 +215,9 @@
       return res.data;
     },
     // ── Convenience: Poll for completion ──
+    // Resolves at delivered or rated; throws at cancelled (the provider rejected it, or its peer node
+    // left) and expired. 'rejected', 'failed' and 'completed' are no status the node sets; they stay
+    // for an older node.
     async waitFor(trackingCode, opts) {
       const interval = opts?.interval || 2e3;
       const timeout = opts?.timeout || 6e4;
@@ -223,7 +227,7 @@
         if (data.status === "delivered" || data.status === "rated" || data.status === "completed") {
           return data;
         }
-        if (data.status === "rejected" || data.status === "expired" || data.status === "failed") {
+        if (data.status === "cancelled" || data.status === "rejected" || data.status === "expired" || data.status === "failed") {
           throw new Error("Work " + data.status + ": " + (data.output || trackingCode));
         }
         await new Promise((r) => setTimeout(r, interval));

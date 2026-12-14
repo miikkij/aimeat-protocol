@@ -284,6 +284,24 @@
     }
   }
 
+  // src/static/sdk-libs/_core/config.js
+  function cfg() {
+    return window.__AIMEAT_SDK_CFG__ || { nodeId: "", baseUrl: "" };
+  }
+  function resolveNodeUrl() {
+    const meta = document.querySelector('meta[name="aimeat-node"]');
+    if (meta) return (meta.getAttribute("content") || "").replace(/\/$/, "");
+    if (location.protocol === "http:" || location.protocol === "https:") return location.origin;
+    if (typeof self !== "undefined" && typeof self.origin === "string" && self.origin.indexOf("http") === 0) {
+      return self.origin;
+    }
+    return cfg().baseUrl;
+  }
+  var NODE_URL = resolveNodeUrl();
+  var APEX_URL = cfg().baseUrl;
+  var NODE_ID = cfg().nodeId;
+  var HEARTBEAT_MS = cfg().heartbeatMs || 3e4;
+
   // src/static/sdk-libs/agents/index.js
   var { authFetch: authFetch2 } = makeSession("aimeat-agents.js");
   var DEDUPE_MS = 6e4;
@@ -307,10 +325,14 @@
      *  opts.fresh bypasses the 30s cache. */
     async list(opts) {
       var now = Date.now();
-      if (!(opts && opts.fresh) && _agentsCache && now - _agentsCache.t < 3e4) return _agentsCache.v;
-      var data = unwrap(await authFetch2("/v1/agents"), "list agents");
-      var v = data.agents || [];
-      _agentsCache = { v, t: now };
+      var v;
+      if (!(opts && opts.fresh) && _agentsCache && now - _agentsCache.t < 3e4) {
+        v = _agentsCache.v;
+      } else {
+        var data = unwrap(await authFetch2("/v1/agents"), "list agents");
+        v = data.agents || [];
+        _agentsCache = { v, t: now };
+      }
       return opts && opts.activeOnly ? v.filter(function(a) {
         return !!a.last_seen;
       }) : v;
@@ -413,18 +435,35 @@
         ttlMs: typeof o.dedupeMs === "number" ? o.dedupeMs : DEDUPE_MS
       });
     },
-    /** Get a single task. */
+    /** Get a single task. A finished task (done, failed, declined) carries the node's
+     *  task.outcome { state, message, at, deliverable_key?, deliverable_url?, shared_with? }. */
     async getTask(name, id) {
-      return unwrap(await authFetch2("/v1/agents/" + enc(name) + "/tasks/" + enc(id)), "get task").task;
+      var data = unwrap(await authFetch2("/v1/agents/" + enc(name) + "/tasks/" + enc(id)), "get task");
+      var task = data.task;
+      if (task && data.outcome) task.outcome = data.outcome;
+      return task;
     },
     /** List an agent's tasks. opts.status filters (queued|active|done|failed|...). */
     async tasks(name, opts) {
       var q = "?per_page=100" + (opts && opts.status ? "&status=" + enc(opts.status) : "");
       return unwrap(await authFetch2("/v1/agents/" + enc(name) + "/tasks" + q), "list tasks").tasks || [];
     },
-    /** The task's event log (oldest-first). */
-    async events(name, id) {
-      return unwrap(await authFetch2("/v1/agents/" + enc(name) + "/tasks/" + enc(id) + "/events"), "list events").events || [];
+    /** The task's event log, oldest first. Without opts it reads every page (100 events a request);
+     *  opts { page, perPage? (1 to 100, default 20) } reads that one page. */
+    async events(name, id, opts) {
+      var base = "/v1/agents/" + enc(name) + "/tasks/" + enc(id) + "/events";
+      if (opts && opts.page) {
+        var one = "?page=" + enc(String(opts.page)) + (opts.perPage ? "&per_page=" + enc(String(opts.perPage)) : "");
+        return unwrap(await authFetch2(base + one), "list events").events || [];
+      }
+      var all = [];
+      for (var page = 1; ; page++) {
+        var data = unwrap(await authFetch2(base + "?page=" + page + "&per_page=100"), "list events");
+        var got = data.events || [];
+        all = all.concat(got);
+        if (got.length < 100 || typeof data.total === "number" && all.length >= data.total) break;
+      }
+      return all;
     },
     /** Live-watch a task: calls onUpdate(task, events) on every server change
      *  (SSE) plus a periodic poll as a safety net. Returns an unsubscribe fn. */
@@ -450,7 +489,7 @@
         try {
           var tk = unwrap(await authFetch2("/v1/events/ticket", { method: "POST" }), "open event stream");
           if (stopped || !tk || !tk.ticket) return;
-          es = new EventSource("/v1/events?ticket=" + enc(tk.ticket));
+          es = new EventSource(NODE_URL + "/v1/events?ticket=" + enc(tk.ticket));
           es.onmessage = debounced;
         } catch {
         }

@@ -27,6 +27,8 @@
  *   const { offerings } = await AIMEAT.exchange.list({ q: 'company' });
  *   const contract = await AIMEAT.exchange.accept(offerings[0].offeringId, { capUnits: 500 });
  * @version-history
+ *   v1.1.2 — 2026-12-14 — publish() sends buyersWithoutAccount, perBuyerDailyLimit and deliversData
+ *     (sell.js 1.1.1); info()'s comment names the fields the node answers (browse.js 1.0.2).
  *   v1.1.1 — 2026-10-11 — fmtPacing(n) is exported: "pacing 5 morsels", for an amount in morsels where a
  *     price would stand.
  *   v1.1.0 — 2026-07-30 — The second rake: declare who shares what a capability earns, read what you

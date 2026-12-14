@@ -832,7 +832,7 @@
           [{ kind: "app-tool", app: ref.app, tool: ref.tool, input: ref.input }],
           opts
         );
-        return commerce.completeCheckout(session.id, opts && opts.payment);
+        return await commerce.completeCheckout(session.id, opts && opts.payment);
       } catch (e) {
         if (e.code === "UNKNOWN_ITEM_KIND" || e.code === "INVALID_CHECKOUT" && /invalid enum|"kind"/i.test(String(e.message))) {
           const err = (

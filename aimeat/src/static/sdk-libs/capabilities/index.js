@@ -10,6 +10,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-capabilities.js"></script>
  *   await AIMEAT.capabilities.list(); await AIMEAT.capabilities.invoke('id', input);
  * @version-history
+ *   v1.0.3 — 2026-12-14 — list() sends the owner filter ({ owner }), so mine() lists only the
+ *     signed-in account's own capabilities; it dropped the filter and answered the same as list().
  *   v1.0.2 — 2026-12-02 — nodeCortexLibUrl() parses with new URL in a try, not URL.canParse, which
  *     Safari has only from 17 (test/unit/safari-floor.test.ts).
  *   v1.0.1 — 2026-10-25 — secaudit2026oct22: invoke() of a cortex capability loads a script only from
@@ -20,7 +22,7 @@
 import { makeSession } from '../_core/session.js';
 const { getSession, authFetch } = makeSession('aimeat-capabilities.js');
 import { attach } from '../_core/namespace.js';
-import { NODE_URL } from '../_core/config.js';
+import { NODE_URL, NODE_ID } from '../_core/config.js';
 
 // Cortex library cache (loaded libs stay in memory)
 const _loadedCortex = {};
@@ -79,6 +81,8 @@ const capabilities = {
       if (filters.authRequired) params.set('authRequired', filters.authRequired);
       if (filters.source_type) params.set('source_type', filters.source_type);
       if (filters.status) params.set('status', filters.status);
+      // The owning account's GHII (owner@node): the node keeps the rows whose ownerGhii is this.
+      if (filters.owner) params.set('owner', filters.owner);
       if (filters.page) params.set('page', String(filters.page));
       if (filters.per_page) params.set('per_page', String(filters.per_page));
     }
@@ -182,9 +186,14 @@ const capabilities = {
     return res.data;
   },
 
+  // The signed-in account's own capabilities. A record names its owner as owner@node; an agent's
+  // session names itself agent#owner@node, so the part after '#' is the owner it acts for.
   async mine() {
     var session = getSession();
-    return capabilities.list({ owner: session.ghii || session.owner });
+    var who = String(session.ghii || session.owner || '');
+    if (who.indexOf('#') >= 0) who = who.slice(who.indexOf('#') + 1);
+    if (who && who.indexOf('@') < 0 && NODE_ID) who = who + '@' + NODE_ID;
+    return capabilities.list({ owner: who });
   },
 
   // ── Testing ──

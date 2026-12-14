@@ -116,12 +116,13 @@
     // ── live watching ──
     // Re-fetch a run whenever the 'workflows' SSE domain ticks (via aimeat-live when loaded; falls back
     // to polling every pollMs, default 5000). cb(run) fires on every fetch; returns a stop() function.
-    // Stops itself automatically when the run reaches a terminal state.
+    // Stops itself automatically when the run reaches a terminal state: the run states the node ends a
+    // run in (WorkflowRun.status in models/workflow-schemas.ts).
     watchRun(id, runId, cb, opts) {
       let stopped = false;
       let unsub = null;
       let timer = null;
-      const TERMINAL = { done: 1, partial: 1, red: 1, cancelled: 1 };
+      const TERMINAL = { done: 1, partial: 1, red: 1, cancelled: 1, stopped: 1, refused: 1 };
       const pull = async () => {
         if (stopped) return;
         try {

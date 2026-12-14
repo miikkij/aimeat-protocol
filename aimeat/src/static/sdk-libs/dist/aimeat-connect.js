@@ -393,15 +393,18 @@
     return must(await authFetch2("/v1/connections/clients"), "could not read your apps").clients ?? [];
   }
   async function setClient(provider, clientId, clientSecret) {
-    const res = await authFetch2("/v1/connections/clients", {
+    const data = must(await authFetch2("/v1/connections/clients", {
       method: "PUT",
       body: JSON.stringify({ provider, client_id: clientId, client_secret: clientSecret })
-    });
+    }), "could not register your app");
     announce();
-    return res?.data?.client;
+    return data.client;
   }
   async function removeClient(provider) {
-    await authFetch2(`/v1/connections/clients/${encodeURIComponent(provider)}`, { method: "DELETE" });
+    must(
+      await authFetch2(`/v1/connections/clients/${encodeURIComponent(provider)}`, { method: "DELETE" }),
+      "could not remove your app"
+    );
     announce();
     return { removed: true };
   }

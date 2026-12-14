@@ -412,8 +412,8 @@
     create: function(opts) {
       return new TunnelClient(opts);
     },
-    // Version
-    version: "1.0.0"
+    // Version: the newest line of the file header's version history.
+    version: "1.1.1"
   };
   attach("tunnel", tunnel);
 })();

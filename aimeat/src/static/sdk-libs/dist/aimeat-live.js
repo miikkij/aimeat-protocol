@@ -39,6 +39,24 @@
     return ns;
   }
 
+  // src/static/sdk-libs/_core/config.js
+  function cfg() {
+    return window.__AIMEAT_SDK_CFG__ || { nodeId: "", baseUrl: "" };
+  }
+  function resolveNodeUrl() {
+    const meta = document.querySelector('meta[name="aimeat-node"]');
+    if (meta) return (meta.getAttribute("content") || "").replace(/\/$/, "");
+    if (location.protocol === "http:" || location.protocol === "https:") return location.origin;
+    if (typeof self !== "undefined" && typeof self.origin === "string" && self.origin.indexOf("http") === 0) {
+      return self.origin;
+    }
+    return cfg().baseUrl;
+  }
+  var NODE_URL = resolveNodeUrl();
+  var APEX_URL = cfg().baseUrl;
+  var NODE_ID = cfg().nodeId;
+  var HEARTBEAT_MS = cfg().heartbeatMs || 3e4;
+
   // src/static/sdk-libs/live/index.js
   var { getSession: getSession2 } = makeSession("aimeat-live.js");
   var es = null;
@@ -166,7 +184,7 @@
       return r && r.ok && r.data && r.data.ticket ? r.data.ticket : null;
     }
     if (!workspaces.length) return null;
-    var resp = await fetch("/v1/events/visitor-ticket", {
+    var resp = await fetch(NODE_URL + "/v1/events/visitor-ticket", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
@@ -185,7 +203,7 @@
         scheduleReconnect();
         return;
       }
-      es = new EventSource("/v1/events?ticket=" + encodeURIComponent(ticket));
+      es = new EventSource(NODE_URL + "/v1/events?ticket=" + encodeURIComponent(ticket));
       es.onopen = function() {
         reconnectDelay = 5e3;
         if (everOpened) {

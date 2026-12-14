@@ -11,7 +11,7 @@ metadata:
   visibility: public
 
 spec:
-  version: "1.0.0"
+  version: "1.0.1"
   license: MIT
   components:
     - type: prompt
@@ -41,9 +41,10 @@ spec:
           Returns { el, destroy(), collapse(bool), openOverlay(), closeOverlay() }.
           Call openOverlay() for mobile slide-in with backdrop.
 
-        BottomNav({ target, items, active? })
+        BottomNav({ target, items })
           Fixed bottom bar for mobile. Hidden at container width > 768px.
           items: [{ label, icon?, onClick?, active?, badge? }] — max 5.
+          Mark the current item with active: true on the item; there is no active option.
           Badge renders as absolute-positioned coral pill with white text.
           Returns { el, destroy() }.
 
@@ -69,5 +70,5 @@ spec:
         AIMEAT.ui.nav.Tabs({target, tabs, active?, onChange?}) → {el, destroy()}
         AIMEAT.ui.nav.Breadcrumbs({target, items, separator?}) → {el, destroy()}
         AIMEAT.ui.nav.Sidebar({target, items, collapsed?, onToggle?}) → {el, destroy(), collapse(bool), openOverlay(), closeOverlay()}
-        AIMEAT.ui.nav.BottomNav({target, items, active?}) → {el, destroy()}
+        AIMEAT.ui.nav.BottomNav({target, items}) → {el, destroy()}
         AIMEAT.ui.nav.BurgerMenu({target, items, logo?, side?}) → {el, destroy()}

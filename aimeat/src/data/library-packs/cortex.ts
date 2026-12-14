@@ -40,6 +40,8 @@
  *     (BottomNav has no active option), ui-dialogs (Modal width is a size word and it returns body),
  *     ui-motion (pulse repeats until stopped); ui-layout's Portrait, Landscape and Fibonacci and the
  *     whole i18n aiDoc (with AIMEAT.fmt) get their arguments. Docs only; no pack version changed.
+ *   v1.5.6 - 2026-12-14 - aimeat-ui-nav 1.0.1: its JSDoc, prompt and api_surface no longer list an
+ *     active option on BottomNav, which never had one.
  */
 import type { LibraryPack } from '../library-packs.js';
 
@@ -145,7 +147,7 @@ export const CORTEX_PACKS: LibraryPack[] = [
     url: '/v1/cortex/aimeat-ui-nav/libs/aimeat-ui-nav.js',
     include: ['<script src="{{BASE_URL}}/v1/cortex/aimeat-ui-nav/libs/aimeat-ui-nav.js"></script>'],
     requires: [],
-    version: '1.0.0',
+    version: '1.0.1',
     license: 'MIT',
     apiSurface: 'AIMEAT.ui.nav',
     aiDoc: [
@@ -155,7 +157,9 @@ export const CORTEX_PACKS: LibraryPack[] = [
       'Sidebar({ target, items:[{ label, icon?, href?, onClick?, active?, children? }], collapsed?, onToggle?(collapsed) }) → also collapse(bool), openOverlay(), closeOverlay(); Breadcrumbs({ target, items:[{ label, href?, onClick? }], separator? }); BurgerMenu({ target, items (as Sidebar), logo?, side? (\'left\' default | \'right\') }).',
       "Example: AIMEAT.ui.nav.Tabs({ target:'#nav', tabs:[{ id:'a', label:'Tab A' }], onChange: id => show(id) });",
     ].join('\n'),
-    changelog: [],
+    changelog: [
+      { version: '1.0.1', date: '2026-12-14', summary: 'The pack\'s own reference (the JSDoc, the assistant prompt and api_surface) no longer lists an active option on BottomNav, which never had one: mark the current item with active: true on the item. No code changed.' },
+    ],
     interviewTriggers: [],
     sizeEstimate: '~10KB',
     status: 'stable',

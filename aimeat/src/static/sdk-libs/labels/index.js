@@ -32,6 +32,8 @@
  *   await AIMEAT.labels.set({ key: 'notes.2026-09', label: picked });   // from the person's own pick
  *   AIMEAT.labels.renderWarning(item, cardEl);
  * @version-history
+ *   v1.2.1 - 2026-12-14 - scan()'s comment says what the node does: 3 named keys are judged inside the
+ *     request (NOW_MAX in services/classification-run/scan.ts), not 20. Comments only.
  *   v1.2.0 - 2026-09-30 - exceptions(), except() and withdrawException(): the exceptions list
  *     (GET, POST and DELETE /v1/classification/exceptions); audit() takes action 'exception'.
  *   v1.1.0 - 2026-09-29 - list(): the classifications on the person's content, and the items where a
@@ -220,7 +222,7 @@ function list(opts) {
 }
 
 /**
- * Ask the Content Classifier to judge memory keys. Up to 20 named keys are judged now; more keys,
+ * Ask the Content Classifier to judge memory keys. Up to 3 named keys are judged now; more keys,
  * or a prefix, wait in a queue the node works through. Its label follows the AI rules: it never
  * lowers a label and never changes one a person set. Resolves with { classified, queued, missing }.
  * @param {{ key?: string, keys?: string[], prefix?: string }} input

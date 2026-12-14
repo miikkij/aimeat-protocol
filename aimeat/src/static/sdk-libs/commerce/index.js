@@ -12,6 +12,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-commerce.js"></script>
  *   const s = await AIMEAT.commerce.buyOffer('vendor#alice@node', 'translate-doc');
  * @version-history
+ *   v1.5.1 — 2026-12-14 — invokeAppTool() awaits completeCheckout inside its try, so a node that
+ *     refuses the app-tool kind at completion (UNKNOWN_ITEM_KIND, when the session re-resolves its
+ *     items) throws APP_TOOL_NOT_AVAILABLE, as a refusal at opening does.
  *   v1.5.0 — 2026-12-01 — One product of an app sold once, without an account (commerce/products.js):
  *     products, buyProduct, finishPurchase, purchase, usePurchase, heldPurchases, paidPurchase, isPaid,
  *     purchaseLink and saleCheck. finishCardPayment() hands a product's return to finishPurchase().
@@ -438,7 +441,8 @@ const commerce = {
     try {
       const session = await commerce.openCheckout(
         [{ kind: 'app-tool', app: ref.app, tool: ref.tool, input: ref.input }], opts);
-      return commerce.completeCheckout(session.id, opts && opts.payment);
+      // Awaited, so a refusal at completion reaches the catch below as one at opening does.
+      return await commerce.completeCheckout(session.id, opts && opts.payment);
     } catch (e) {
       // Older nodes reject the kind at validation (zod enum error naming "kind"); a node with the
       // widened schema but no resolver answers UNKNOWN_ITEM_KIND. Both mean: not sellable here.

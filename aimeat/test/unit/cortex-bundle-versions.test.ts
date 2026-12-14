@@ -15,6 +15,8 @@
  *   version recorded here alongside a hash of the pack's bytes. Change the code and the hash moves,
  *   and this fails until the version is bumped with it.
  * @version-history
+ *   v1.1.8 -- 2026-12-14 -- aimeat-ui-nav 1.0.1 recorded, bumped with its BottomNav JSDoc fix
+ *     (comments only).
  *   v1.1.7 -- 2026-11-28 -- aimeat-i18n 1.4.2 recorded, bumped with the JSDoc on its public
  *     functions (comments only; served as the library reference).
  *   v1.1.6 -- 2026-11-25 -- aimeat-input 1.2.0 recorded, bumped with the same capture fix for on()
@@ -77,7 +79,7 @@ const KNOWN: Record<string, { version: string; sha256: string }> = {
     'aimeat-ui-forms': { version: '1.0.0', sha256: 'edc35e2d8441c1a0' },
     'aimeat-ui-layout': { version: '1.0.0', sha256: 'ae25d30f8878f8dd' },
     'aimeat-ui-motion': { version: '1.0.2', sha256: '36dc71fef2a69084' },
-    'aimeat-ui-nav': { version: '1.0.0', sha256: '949dcbde43c6bf61' },
+    'aimeat-ui-nav': { version: '1.0.1', sha256: 'a849ea45ea31a9a0' },
     'aimeat-ui-viewers': { version: '1.1.0', sha256: 'd8085d04d0064238' },
     'aimeat-viewport': { version: '1.2.0', sha256: 'aa11f59c9610091a' },
     'aimeat-vocab': { version: '1.0.0', sha256: 'a151786d13fe2291' },

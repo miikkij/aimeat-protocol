@@ -108,6 +108,7 @@
         if (filters.authRequired) params.set("authRequired", filters.authRequired);
         if (filters.source_type) params.set("source_type", filters.source_type);
         if (filters.status) params.set("status", filters.status);
+        if (filters.owner) params.set("owner", filters.owner);
         if (filters.page) params.set("page", String(filters.page));
         if (filters.per_page) params.set("per_page", String(filters.per_page));
       }
@@ -192,9 +193,14 @@
       if (!res.ok) throw new Error(res.error?.message || "Failed to delete capability");
       return res.data;
     },
+    // The signed-in account's own capabilities. A record names its owner as owner@node; an agent's
+    // session names itself agent#owner@node, so the part after '#' is the owner it acts for.
     async mine() {
       var session = getSession2();
-      return capabilities.list({ owner: session.ghii || session.owner });
+      var who = String(session.ghii || session.owner || "");
+      if (who.indexOf("#") >= 0) who = who.slice(who.indexOf("#") + 1);
+      if (who && who.indexOf("@") < 0 && NODE_ID) who = who + "@" + NODE_ID;
+      return capabilities.list({ owner: who });
     },
     // ── Testing ──
     async test(id, input) {

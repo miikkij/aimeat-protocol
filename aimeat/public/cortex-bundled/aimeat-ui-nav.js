@@ -519,8 +519,9 @@
 
   // ── BottomNav ─────────────────────────────────────────
   /**
-   * BottomNav({ target, items, active? })
-   * items: [{ label, icon?, onClick?, active?, badge? }] — max 5
+   * BottomNav({ target, items })
+   * items: [{ label, icon?, onClick?, active?, badge? }] — max 5. The current item carries
+   * active: true; BottomNav itself takes no active option.
    * Returns { el, destroy() }
    */
   function BottomNav(opts) {

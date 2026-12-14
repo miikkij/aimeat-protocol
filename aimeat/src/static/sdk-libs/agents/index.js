@@ -11,6 +11,10 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-agents.js"></script>
  *   const { task, deliverable } = await AIMEAT.agents.run('my-agent', { description: '…' });
  * @version-history
+ *   v1.4.0 — 2026-12-14 — events(name, id) reads the whole log (it answered the node's first page of
+ *     20); events(name, id, { page, perPage }) reads one page. getTask() keeps the node's outcome as
+ *     task.outcome. list({ activeOnly }) filters a cached answer too. watch() opens the event stream
+ *     at the node's address, as every other call does, not at a path of the page's own origin.
  *   v1.3.1 — 2026-11-21 — The agent list cache is dropped on AIMEAT.auth's login and logout events
  *     (_core/account-change.js), so another account never reads the previous one's agents.
  *   v1.3.0 — 2026-11-21 — createTask names what it did not store as task.ignored_fields: the fields
@@ -34,6 +38,7 @@ const { authFetch } = makeSession('aimeat-agents.js');
 import { attach } from '../_core/namespace.js';
 import { once, keyOf, confirmSpend, cancelledError, attachSpend } from '../_core/spend.js';
 import { onAccountChange } from '../_core/account-change.js';
+import { NODE_URL } from '../_core/config.js';
 
 // A second identical commission this soon after the first is a double-click, not a second job.
 var DEDUPE_MS = 60000;
@@ -64,10 +69,15 @@ var agents = {
    *  opts.fresh bypasses the 30s cache. */
   async list(opts) {
     var now = Date.now();
-    if (!(opts && opts.fresh) && _agentsCache && (now - _agentsCache.t) < 30000) return _agentsCache.v;
-    var data = unwrap(await authFetch('/v1/agents'), 'list agents');
-    var v = data.agents || [];
-    _agentsCache = { v: v, t: now };
+    var v;
+    if (!(opts && opts.fresh) && _agentsCache && (now - _agentsCache.t) < 30000) {
+      v = _agentsCache.v;
+    } else {
+      var data = unwrap(await authFetch('/v1/agents'), 'list agents');
+      v = data.agents || [];
+      _agentsCache = { v: v, t: now };
+    }
+    // activeOnly applies to a cached answer as well as a fresh one.
     return (opts && opts.activeOnly) ? v.filter(function (a) { return !!a.last_seen; }) : v;
   },
 
@@ -165,9 +175,13 @@ var agents = {
     });
   },
 
-  /** Get a single task. */
+  /** Get a single task. A finished task (done, failed, declined) carries the node's
+   *  task.outcome { state, message, at, deliverable_key?, deliverable_url?, shared_with? }. */
   async getTask(name, id) {
-    return unwrap(await authFetch('/v1/agents/' + enc(name) + '/tasks/' + enc(id)), 'get task').task;
+    var data = unwrap(await authFetch('/v1/agents/' + enc(name) + '/tasks/' + enc(id)), 'get task');
+    var task = data.task;
+    if (task && data.outcome) task.outcome = data.outcome;
+    return task;
   },
 
   /** List an agent's tasks. opts.status filters (queued|active|done|failed|...). */
@@ -176,9 +190,22 @@ var agents = {
     return unwrap(await authFetch('/v1/agents/' + enc(name) + '/tasks' + q), 'list tasks').tasks || [];
   },
 
-  /** The task's event log (oldest-first). */
-  async events(name, id) {
-    return unwrap(await authFetch('/v1/agents/' + enc(name) + '/tasks/' + enc(id) + '/events'), 'list events').events || [];
+  /** The task's event log, oldest first. Without opts it reads every page (100 events a request);
+   *  opts { page, perPage? (1 to 100, default 20) } reads that one page. */
+  async events(name, id, opts) {
+    var base = '/v1/agents/' + enc(name) + '/tasks/' + enc(id) + '/events';
+    if (opts && opts.page) {
+      var one = '?page=' + enc(String(opts.page)) + (opts.perPage ? '&per_page=' + enc(String(opts.perPage)) : '');
+      return unwrap(await authFetch(base + one), 'list events').events || [];
+    }
+    var all = [];
+    for (var page = 1; ; page++) {
+      var data = unwrap(await authFetch(base + '?page=' + page + '&per_page=100'), 'list events');
+      var got = data.events || [];
+      all = all.concat(got);
+      if (got.length < 100 || (typeof data.total === 'number' && all.length >= data.total)) break;
+    }
+    return all;
   },
 
   /** Live-watch a task: calls onUpdate(task, events) on every server change
@@ -201,7 +228,8 @@ var agents = {
       try {
         var tk = unwrap(await authFetch('/v1/events/ticket', { method: 'POST' }), 'open event stream');
         if (stopped || !tk || !tk.ticket) return;
-        es = new EventSource('/v1/events?ticket=' + enc(tk.ticket));
+        // The node's address, as authFetch uses: an app on another origin reaches the node's stream.
+        es = new EventSource(NODE_URL + '/v1/events?ticket=' + enc(tk.ticket));
         es.onmessage = debounced;
       } catch { /* SSE unavailable — poll fallback already running */ }
     })();

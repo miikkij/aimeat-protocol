@@ -8,6 +8,8 @@
  * @structure info() · list(filter) · search(q, filter) · get(id) · odps(id) · odpsYaml(id)
  * @usage const { offerings } = await AIMEAT.exchange.list({ q: 'company', stats: true });
  * @version-history
+ *   v1.0.2 — 2026-12-14 — info()'s comment names the fields GET /v1/exchange/info answers (pacing,
+ *     not morsel_note). Comments only.
  *   v1.0.1 — 2026-11-18 — The node projects ODPS v4.2; comments only.
  *   v1.0.0 — 2026-07-28 — Initial (NOSTE prompt 02 — the EXCHANGE browser library, gap G19).
  */
@@ -16,9 +18,10 @@ import { pub, pubText, maybe, qs } from './client.js';
 const enc = encodeURIComponent;
 
 /**
- * The marketplace's public economics: `{ rake_percent, rake_note, units, morsel_note }` — what the
- * platform takes on each metered call, set by the node operator. Show it BEFORE a seller prices
- * something, so the split is stated rather than discovered on the first sale.
+ * The marketplace's public economics: `{ rake_percent, rake_note, units, pacing: { unit, burn_rate,
+ * note } }` — what the platform takes on each metered call, set by the node operator, and how pacing
+ * works. Show it BEFORE a seller prices something, so the split is stated rather than discovered on
+ * the first sale.
  * @returns {Promise<any>}
  */
 export function info() {

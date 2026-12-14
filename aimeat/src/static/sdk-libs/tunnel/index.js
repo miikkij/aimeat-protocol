@@ -12,6 +12,7 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-tunnel.js"></script>
  *   const tunnel = AIMEAT.tunnel.connect({ onRequest, onMailbox });
  * @version-history
+ *   v1.1.1 — 2026-12-14 — AIMEAT.tunnel.version says this version; it said 1.0.0 since 1.1.0.
  *   v1.1.0 — 2026-10-09 — The session jwt no longer goes in the socket URL (?token=), where reverse
  *     proxies logged it (secrets audit 2026-10-09, d3): each connect and reconnect mints a single-use
  *     ticket (POST /v1/ws/ticket) and opens with ?ticket=. A refused ticket goes offline and backs off.
@@ -457,8 +458,8 @@ var tunnel = {
     return new TunnelClient(opts);
   },
 
-  // Version
-  version: '1.0.0',
+  // Version: the newest line of the file header's version history.
+  version: '1.1.1',
 };
 
 // Mount on AIMEAT namespace

@@ -193,7 +193,14 @@
       tags: s.tags,
       usage_terms: pick(s.usageTerms, s.usage_terms),
       provenance: s.provenance,
-      odps: s.odps
+      odps: s.odps,
+      // agent-work: whether a buyer with no account here may buy it over A2A, and the daily limit for
+      // one such buyer (1 to 1000). Absent: allowed, at the node's default limit.
+      buyers_without_account: pick(s.buyersWithoutAccount, s.buyers_without_account),
+      per_buyer_daily_limit: pick(s.perBuyerDailyLimit, s.per_buyer_daily_limit),
+      // ext-action: whether the listing delivers data. Absent: the action's own statement, else the
+      // node's proposal from the output schema.
+      delivers_data: pick(s.deliversData, s.delivers_data)
     });
   }
   async function publish(spec) {
@@ -223,6 +230,10 @@
       priceMoney: o.kind === "agent-work" && o.unit === "money" ? { amount: o.basePrice, currency: o.currency } : void 0,
       inputSchema: o.taskSpec ? o.taskSpec.inputSchema : void 0,
       outputSchema: o.taskSpec ? o.taskSpec.outputSchema : void 0,
+      // Kept across the republish, so an update does not reset what the seller chose.
+      buyersWithoutAccount: o.kind === "agent-work" ? o.buyersWithoutAccount : void 0,
+      perBuyerDailyLimit: o.kind === "agent-work" ? o.perBuyerDailyLimit : void 0,
+      deliversData: o.kind === "ext-action" ? o.deliversData : void 0,
       title: o.title,
       description: o.description,
       tags: o.tags,
