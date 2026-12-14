@@ -15,6 +15,11 @@
  * @structure sseRouter(config, storage) -> Router
  * @usage app.use(sseRouter(config, storage)); client: EventSource('/v1/events?ticket=...')
  * @version-history
+ *   2026-12-14 -- A signed-in stream also ends when its token passes its own expiry (`event: expired`),
+ *     and its repeated check recomputes which domains a restricted principal hears from what it holds
+ *     now, so a permission the owner takes away stops its domain at the next check (F-74bb309119, C-5).
+ *     The ticket asks isOwnerInPerson directly instead of the narrow alias of the same name as
+ *     auth/account-security.ts isOwnerPrincipal (R7; same answer).
  *   2026-12-11 -- A ticket may follow public workspaces (`workspaces: ["<organismId>/<ws>"]`, at most 8),
  *     on POST /v1/events/ticket and POST /v1/events/visitor-ticket alike: the stream hears the
  *     workspace's domain when a published record or page of it that its share opens to anyone is
@@ -108,9 +113,10 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { BUILD_ID } from './portal-spa.js';
 import { resolveIdentity, localAccountName, runAsNode } from '../utils/gaii.js';
 import { presence } from '../services/presence.js';
-import { allowedDomains, filterDomains, isOwnerPrincipal } from '../auth/sse-domain-scopes.js';
+import { allowedDomains, filterDomains } from '../auth/sse-domain-scopes.js';
+import { isOwnerInPerson, withCurrentScopes } from '../auth/effective-scopes.js';
 import { isOrganismMember, type AudienceAuth } from '../services/audience.js';
-import { streamCredentialOf, streamCredentialRevoked, type StreamCredential } from '../auth/stream-credential.js';
+import { streamCredentialOf, streamCredentialEnd, type StreamCredential, type StreamCredentialEnd } from '../auth/stream-credential.js';
 import { logger } from '../utils/logger.js';
 import { endOnDrain } from '../services/node/lifecycle.js';
 import { createChangeJournal } from '../services/live/change-journal.js';
@@ -242,7 +248,8 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
   // With `{ app: "owner/filename" }` in the body the stream follows that one app instead (its new
   // versions, and its draft when the caller builds it): what an open app page listens to.
   router.post('/v1/events/ticket', requireAuth(), async (req, res) => {
-    const owner = isOwnerPrincipal(req.auth!);
+    // The account holder in person hears every domain of the account; everything else is restricted.
+    const owner = isOwnerInPerson(req.auth!);
     const followed = followedWorkspacesOf(req.body);
     if (!followed.ok) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', followed.message)); return; }
     const asked = (req.body as { app?: unknown } | undefined)?.app;
@@ -419,20 +426,29 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     //    RECHECK_IDLE_MS while idle; when the node no longer honours it (signed out, agent or app grant
     //    removed, account deactivated) the stream sends `event: revoked` and ends, and an owner's
     //    presence goes with it (secaudit2026oct22).
+    //    The same check ends a stream whose token is past its own expiry (`event: expired`; the page
+    //    reopens with its current token), and recomputes which domains a restricted principal hears
+    //    from what it holds now (auth/effective-scopes.ts withCurrentScopes), as every REST and MCP
+    //    request does: a word the owner took away stops its domain at the next check (F-74bb309119, C-5).
     const credential = t.credential;
+    let allow = t.allow;
+    const restricted = !!credential?.verified && !isOwnerInPerson(credential.verified);
     let lastChecked = Date.now();
     let ended = false;
-    const revoked = async (): Promise<boolean> => {
-      if (!credential) return false;
+    const recheck = async (): Promise<StreamCredentialEnd | null> => {
+      if (!credential) return null;
       lastChecked = Date.now();
-      return streamCredentialRevoked(storage, credential).catch((err: unknown) => {
+      return streamCredentialEnd(storage, credential).then(async (end) => {
+        if (!end && restricted) allow = allowedDomains((await withCurrentScopes(storage, credential.verified!)).scopes);
+        return end;
+      }).catch((err: unknown) => {
         logger.warn('sse: credential check failed, the stream stays open until the next check', { error: String(err) });
-        return false;
+        return null;
       });
     };
-    const endRevoked = (): void => {
+    const endStream = (why: StreamCredentialEnd): void => {
       if (ended) return;
-      res.write('event: revoked\ndata: {}\n\n');
+      res.write(`event: ${why}\ndata: {}\n\n`);
       flush();
       cleanup();
       res.end();
@@ -442,21 +458,25 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       const domains = [...pending];
       pending.clear();
       if (!domains.length) return; // everything in this window was filtered out
+      const before = allow;
       const send = (): void => {
         if (ended) return;
+        // A domain the allow-set admitted when it was queued and no longer admits after the check.
+        const out = before === allow ? domains : domains.filter(d => !(filterDomains([d], before).length && !filterDomains([d], allow).length));
+        if (!out.length) return;
         // `at` is the journal's position after the frame, which a reopened stream asks from. It rides in
         // the data, so the frame keeps its one `data:` line for every client that reads it by hand.
-        res.write(`data: ${JSON.stringify({ domains, at: journal.position() })}\n\n`);
+        res.write(`data: ${JSON.stringify({ domains: out, at: journal.position() })}\n\n`);
         flush();
       };
       if (credential && Date.now() - lastChecked >= RECHECK_BEFORE_FRAME_MS) {
-        void revoked().then(gone => runAsNode(config.nodeId, () => { if (gone) endRevoked(); else send(); }));
+        void recheck().then(end => runAsNode(config.nodeId, () => { if (end) endStream(end); else send(); }));
         return;
       }
       send();
     };
     const idleCheck = credential
-      ? setInterval(() => { void revoked().then(gone => { if (gone) runAsNode(config.nodeId, endRevoked); }); }, RECHECK_IDLE_MS)
+      ? setInterval(() => { void recheck().then(end => { if (end) runAsNode(config.nodeId, () => endStream(end)); }); }, RECHECK_IDLE_MS)
       : null;
     // The bus calls this as whoever emitted the event, which in a process that serves more than one
     // node can be another node. So it runs as THIS node, and matches the owner for the node that
@@ -516,7 +536,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       // Scope gate: a restricted principal (app grant, agent, eco app) is told only about the
       // domains its granted scopes cover. The payload is just a domain name, but the name plus
       // its timing is metadata the owner never consented to hand this app.
-      if (!filterDomains([evt.domain], t.allow).length) {
+      if (!filterDomains([evt.domain], allow).length) {
         void hearsPublic(evt).then(ok => { if (ok) runAsNode(config.nodeId, () => queue(evt.domain)); });
         return;
       }
@@ -551,7 +571,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
               continue;
             }
             if (e.ownerGaii && localAccountName(e.ownerGaii) !== ownerKey) continue;
-            if (!filterDomains([e.domain], t.allow).length) {
+            if (!filterDomains([e.domain], allow).length) {
               if (await hearsPublic(e)) out.add(e.domain);
               continue;
             }

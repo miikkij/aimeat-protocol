@@ -9,6 +9,9 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-14 — The app.use('/v1/memory', workspaceAccessMiddleware) mount is removed: a path mount
+ *     carries no `:key`, so it called next() on every request. The memory routes that take an
+ *     organism key run the check on their own route (routes/memory/key.ts, patch.ts) (R12).
  *   2026-12-14 — identityRouter (routes/identity/index.ts) mounts personIdentityRouter and personMoveRouter (a home move; federation phase 4).
  *   2026-12-14 — personIdentityRouter (routes/identity/person-identity.ts): a person's persistent identifier and its log (federation phase 4).
  *   2026-12-13 — agentHelloTestRouter (routes/agents/hello-test.ts): the capability test of the introduction and the capability map.
@@ -125,7 +128,6 @@ import type { Scheduler } from '../services/scheduler.js';
 import type { WorkflowEngine } from '../services/workflow/engine.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
-import { workspaceAccessMiddleware } from '../middleware/workspace-access.js';
 import { requireExtendedFeatures } from '../middleware/extended-features-gate.js';
 import { logger } from '../utils/logger.js';
 import { getWebBotAuthState, signOutboundRequest, resetWebBotAuth } from '../services/web-bot-auth.js';
@@ -593,7 +595,6 @@ export async function mountRoutes(
   app.use(consentRouter(config, storage, stats, notifyDirectoryChange));  // Phase 0.3
   app.use(permissionsRouter(config, storage));  // Phase 0.3 — permission listing API
   app.use(schemaRouter(config, storage));  // MUST be before memoryRouter (Phase 0.1)
-  app.use('/v1/memory', workspaceAccessMiddleware(config, storage));  // Phase 2.3 — organism workspace access
   // Who has had their hands on a key. MUST be before memoryRouter: that router serves
   // /v1/memory/:namespace/:key for public reads, which matches /v1/memory/<key>/hands and answers
   // "Public memory not found" for it. Two segments, two meanings, and the first one mounted wins.

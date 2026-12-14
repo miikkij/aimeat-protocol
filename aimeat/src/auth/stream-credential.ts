@@ -6,13 +6,17 @@
  *   later whether the node still honours it. A live event stream (routes/sse.ts) verifies its
  *   credential once, when its ticket is minted; this is the question it asks again while it runs, so
  *   a sign-out, a password change, a deleted agent, a revoked app grant or a deactivated account ends
- *   the stream (secaudit2026oct22, events-stream-outlives-revoked-credential). A token that merely
- *   expired is not a revocation here: the stream ends when the client closes it, as before.
- * @structure StreamCredential · streamCredentialOf(token) · streamCredentialRevoked(storage, cred)
+ *   the stream (secaudit2026oct22, events-stream-outlives-revoked-credential). A token past its own
+ *   expiry ends the stream too, as `expired`: the client opens a new one with its current token, as
+ *   it does after any end (F-74bb309119; until 2026-12-14 such a stream ran until the client closed it).
+ * @structure StreamCredential · streamCredentialOf(token) · StreamCredentialEnd ·
+ *   streamCredentialEnd(storage, cred) · streamCredentialRevoked(storage, cred)
  * @usage
  *   const credential = await streamCredentialOf(bearerToken);         // at ticket mint
- *   if (credential && await streamCredentialRevoked(storage, credential)) closeTheStream();
+ *   const end = credential && await streamCredentialEnd(storage, credential);   // 'revoked' | 'expired' | null
  * @version-history
+ *   v1.1.0 — 2026-12-14 — streamCredentialEnd: a JWT past its exp ends the connection as `expired`;
+ *     streamCredentialRevoked answers true for either reason (F-74bb309119).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import type { Storage } from '../storage/interface.js';
@@ -35,12 +39,22 @@ export async function streamCredentialOf(token: string | null | undefined): Prom
   return verified ? { token, verified } : null;
 }
 
+/** Why a connection's credential no longer holds: revoked, or past its own expiry. */
+export type StreamCredentialEnd = 'revoked' | 'expired';
+
 /**
- * Whether the node has stopped honouring this credential: credentialRevoked() for a JWT (the token,
- * its session, its app grant, its ecosystem app, its agent, its account, a visitor's home peer), and
- * for a personal access token whether it still resolves.
+ * Whether the node has stopped honouring this credential, and why: a JWT past its `exp` is `expired`;
+ * credentialRevoked() for a JWT (the token, its session, its app grant, its ecosystem app, its agent,
+ * its account, a visitor's home peer) and, for a personal access token, whether it still resolves
+ * (which reads its own expiry) are `revoked`. Null while it holds.
  */
+export async function streamCredentialEnd(storage: Storage, cred: StreamCredential, now = Date.now()): Promise<StreamCredentialEnd | null> {
+  if (!cred.verified) return (await resolvePat(storage, cred.token)) ? null : 'revoked';
+  if (typeof cred.verified.exp === 'number' && cred.verified.exp * 1000 <= now) return 'expired';
+  return (await credentialRevoked(cred.token, cred.verified)) ? 'revoked' : null;
+}
+
+/** Whether the node has stopped honouring this credential, for either reason (streamCredentialEnd). */
 export async function streamCredentialRevoked(storage: Storage, cred: StreamCredential): Promise<boolean> {
-  if (!cred.verified) return !(await resolvePat(storage, cred.token));
-  return credentialRevoked(cred.token, cred.verified);
+  return (await streamCredentialEnd(storage, cred)) !== null;
 }

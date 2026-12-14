@@ -12,6 +12,9 @@
  *   callAuthority(auth) → both, for the remote MCP chokepoint
  * @usage req.auth = await withCurrentScopes(storage, verified);
  * @version-history
+ *   2026-12-14 -- withCurrentScopes narrows an app grant's token to the grant's scopes now, so a word the
+ *     owner takes away from an app is gone from its live token at once, on REST, MCP and the tunnel, as
+ *     for an agent (F-eae7806891).
  *   2026-12-14 -- withCurrentScopes notes the words an agent's record holds and its token does not carry
  *     (utils/request-context.ts noteHeldNotOnToken), so a scope refusal tells the agent to renew its
  *     token. After its person pressed Allow, the same token was refused with the same allow address.
@@ -54,6 +57,7 @@ import { logger } from '../utils/logger.js';
 import { isForeignPrincipal, isOwnerInPerson } from '../utils/gaii.js';
 import { memoGetAgent, memoGetOwner } from '../services/request/memo.js';
 import { visitorPeerScopes } from './visitor-peer.js';
+import { madeAfter, tokenIssuedAt } from './credential-age.js';
 import { sessionConfig } from './node-auth.js';
 import { PRIVATE_READ_WORD } from '../config/operator-services.js';
 import { privateReadHolds } from '../services/operator-services/private-read.js';
@@ -124,6 +128,12 @@ export async function withCurrentScopes(storage: Storage | null, v: VerifiedToke
     });
     return { ...v, scopes: narrowed };
   }
+  // An app grant's token minted before the owner narrowed the grant: at most what the grant holds now.
+  // The owner narrows a grant on the Access page (PATCH /v1/app-grants/:grantId, DELETE
+  // .../read-through) and the app's live token kept the removed word until it expired, while an agent
+  // lost the same word at once. One keyed read of the grant per request of an app; the revocation
+  // check beside it read the same row. Intersection, so a word is only ever taken away here.
+  if (storage && v.app_grant) v = await withCurrentGrantScopes(storage, v);
   // Agents only. An owner session bypasses scopes entirely; a GEAI and an app grant have their
   // permission lists somewhere other than an agent record, so this must not touch them.
   if (!storage || v.anonymous || !v.roles.includes('agent')) return v;
@@ -165,6 +175,28 @@ export async function withCurrentScopes(storage: Storage | null, v: VerifiedToke
   if (effective.length === v.scopes.length && effective.every((s, i) => s === v.scopes[i])) return v;
   logger.info('effective-scopes: narrowed to the agent record', {
     sub: v.sub, token: v.scopes.join(','), record: current.join(','), effective: effective.join(','),
+  });
+  return { ...v, scopes: effective };
+}
+
+/**
+ * An app grant token's scopes intersected with the grant's scopes now, for a token minted before the
+ * owner last narrowed the grant by hand (`scopesFixedAt`: PATCH /v1/app-grants/:grantId, DELETE
+ * .../read-through). A consent given again replaces the grant's list without that stamp, and a token
+ * minted before it keeps what it was minted with, as before. A grant that cannot be read leaves the
+ * token as it is, logged, as an unreadable agent record does: the revocation check has already
+ * answered for a grant that is gone or revoked.
+ */
+async function withCurrentGrantScopes(storage: Storage, v: VerifiedToken): Promise<VerifiedToken> {
+  const grant = await Promise.resolve().then(() => storage.getAppGrant(v.app_grant as string)).catch((err: unknown) => {
+    logger.warn('effective-scopes: the app grant could not be read; proceeding on the token\'s own scopes', { sub: v.sub, grant: v.app_grant, error: String(err) });
+    return null;
+  });
+  if (!grant || !madeAfter(grant.scopesFixedAt, tokenIssuedAt(v))) return v;
+  const effective = intersectScopes(v.scopes, grant.scopes ?? []);
+  if (effective.length === v.scopes.length && effective.every((s, i) => s === v.scopes[i])) return v;
+  logger.info('effective-scopes: an app grant token narrowed to the grant', {
+    sub: v.sub, grant: v.app_grant, token: v.scopes.join(','), effective: effective.join(','),
   });
   return { ...v, scopes: effective };
 }

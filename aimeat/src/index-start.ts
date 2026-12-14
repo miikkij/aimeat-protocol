@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — A personal tunnel and a realtime or echat socket opened with a credential ask every 30 s
+ *     whether the node still honours it, and close with 4401 `credential_revoked` when it does not, as
+ *     the connect tunnel and the event stream already did (auth/socket-credential-watch.ts; C-4).
  *   2026-12-11 — The echat upgrade admits an account of this node by its credential (a single-use
  *     ticket from the /v1/echat page) whatever echat.anonymous says; without one it is refused with
  *     401 SIGN_IN_REQUIRED, not a bare 403, where anonymous chat is off or the node is signed-in-only.
@@ -343,6 +346,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
   if (tunnelManager || realtimeManager || connectTunnelManager) {
     const { WebSocketServer } = await import('ws');
     const { authenticateUpgrade, refuseUpgrade, upgradeDeprecationHeaderLines } = await import('./auth/ws-upgrade.js');
+    const { watchSocketCredential, SOCKET_REVOKED_CLOSE } = await import('./auth/socket-credential-watch.js');
     const { isAnonymousMode, isOwnerPrincipal } = await import('./auth/middleware.js');
     const { isNodeAccount } = await import('./services/audience.js');
     const { CONNECT_TUNNEL_PATH } = await import('./services/connect-tunnel.js');
@@ -405,6 +409,12 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
 
           tunnelWss.handleUpgrade(request, socket, head, (ws) => {
             tunnelManager.handleConnection(ws, personalNode.nodeId, ownerName, personalNode.agentGaiis);
+            // Closed when the session it was opened with stops holding (auth/socket-credential-watch.ts).
+            const stop = watchSocketCredential({
+              token: auth.token, verified: payload, nodeId: config.nodeId,
+              onEnded: () => ws.close(SOCKET_REVOKED_CLOSE.code, SOCKET_REVOKED_CLOSE.reason),
+            });
+            ws.once('close', stop);
           });
         } catch (err) {
           logger.warn('index-start: suppressed failure, continuing', { error: String(err) });
@@ -515,6 +525,14 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
             realtimeWss.handleUpgrade(request, socket, head, (ws) => {
               realtimeManager.handleUpgrade(ws, room.id, anonNick);
               settle();
+              // An account's socket ends with its credential, as the room socket below does.
+              if (auth.outcome === 'verified') {
+                const stop = watchSocketCredential({
+                  token: auth.token, verified: auth.payload, nodeId: config.nodeId,
+                  onEnded: () => ws.close(SOCKET_REVOKED_CLOSE.code, SOCKET_REVOKED_CLOSE.reason),
+                });
+                ws.once('close', stop);
+              }
             });
           } catch (err: unknown) {
             if (err instanceof Error && err.message === 'ROOM_LIMIT_REACHED') {
@@ -584,6 +602,15 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
 
           realtimeWss.handleUpgrade(request, socket, head, (ws) => {
             realtimeManager.handleUpgrade(ws, roomId, nick, visitor);
+            // A socket opened with a credential is closed when that credential stops holding; a visitor
+            // or an anonymous-mode socket carries none (auth/socket-credential-watch.ts).
+            if (auth.outcome === 'verified') {
+              const stop = watchSocketCredential({
+                token: auth.token, verified: auth.payload, nodeId: config.nodeId,
+                onEnded: () => ws.close(SOCKET_REVOKED_CLOSE.code, SOCKET_REVOKED_CLOSE.reason),
+              });
+              ws.once('close', stop);
+            }
           });
         } catch (err) {
           logger.warn('index-start: suppressed failure, continuing', { error: String(err) });

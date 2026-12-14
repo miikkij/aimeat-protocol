@@ -12483,6 +12483,8 @@
   "accesspage.open.lastRightPlace": "the last right: revoke the permission instead",
   "accesspage.open.takeAwayConfirm": "Take \"{right}\" away from {name}? It keeps its other rights.",
   "accesspage.open.narrowed": "Taken away: {right}. It stops within {min} minutes.",
+  "accesspage.open.narrowedNow": "Taken away: {right}. It stops at once.",
+  "accesspage.open.appliesNow": "A right taken away stops at once: the app's next request no longer has it.",
   "accesspage.open.narrowFailed": "Could not take that right away",
   "accesspage.open.revokeAll": "Revoke the whole key",
   "accesspage.open.revokeAllPlace": "Revoke the whole permission",

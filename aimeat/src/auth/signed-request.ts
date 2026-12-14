@@ -28,6 +28,8 @@
  *   if (!signatureTimestampFresh(timestamp)) return refuse('Timestamp too old or too far in the future');
  *   if (!await spendSignature(signature)) return refuse('That signature has already been used');
  * @version-history
+ *   v1.3.0 — 2026-12-14 — A spent signature is remembered for two windows from its first use, so a
+ *     signature whose timestamp was ahead of the node's clock cannot be used again while it is fresh.
  *   v1.2.0 — 2026-11-08 — spendSignature spends the decoded signature bytes, not the text, so a second
  *     base64 spelling of a spent signature is refused (secaudit2026nov08 round 14).
  *   v1.1.0 — 2026-11-04 — spendSignature spends in the node's storage, so a signature spent on one
@@ -59,12 +61,14 @@ export function signatureTimestampFresh(timestamp: string, windowMs = SIGNATURE_
  * the OAuth authorization codes beside it are. Until 2026-11-04 both were Maps in one process, and
  * this comment said they were one decision; they moved together.
  *
- * A spend only has to outlive the freshness window: past it the timestamp check refuses on its own,
- * so nothing is gained by remembering longer.
+ * A spend has to outlive the last moment the signature's timestamp is still fresh. The freshness check
+ * takes a timestamp up to one window AHEAD of now, which stays fresh until one window after itself, so
+ * that moment is at most two windows after the first use. A spend kept one window from the first use
+ * ended while such a timestamp was still fresh, and the same signature was taken a second time.
  */
 export function spendSignature(signature: string, windowMs = SIGNATURE_WINDOW_MS): Promise<boolean> {
     const now = Date.now();
-    return spendOnce('signature', signatureSpendKey(signature), now + windowMs, now);
+    return spendOnce('signature', signatureSpendKey(signature), now + 2 * windowMs, now);
 }
 
 /**

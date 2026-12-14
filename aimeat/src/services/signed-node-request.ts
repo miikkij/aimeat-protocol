@@ -32,6 +32,8 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2026-12-14 — checkNodeRequest spends the request's ML-DSA-65 signature once it verified, so the
+ *     same post-quantum signature a second time is refused REPLAYED (F-93f1a2fa79).
  *   2026-12-03 — checkNodeRequest: when keyOf answers the peer's pinned ML-DSA-65 key, the request must
  *     carry a valid ML-DSA-65 signature over the whole request, read from the request context
  *     (auth/pq-request.ts); PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID otherwise.
@@ -74,7 +76,7 @@ import { AUDIENCE_REQUIRED_BY_DEFAULT_IN, UNPROVEN_FORMAT_REMOVED_IN, unprovenFo
 import { noteDeprecatedUse } from './deprecation.js';
 import { logger } from '../utils/logger.js';
 import { requestContext } from '../utils/request-context.js';
-import { checkPqRequest } from '../auth/pq-request.js';
+import { checkPqRequest, spendPqSignature } from '../auth/pq-request.js';
 
 /**
  * The two versions that end the unproven format: from AUDIENCE_REQUIRED_BY_DEFAULT_IN a node refuses
@@ -177,6 +179,11 @@ export async function checkNodeRequest(
       return { ok: false, status: 401, code: 'PQ_SIGNATURE_REQUIRED', message: `${sourceNode} has signed its requests with ML-DSA-65 since ${key.pqPinnedAt ?? 'earlier'}, so this node refuses one from it without that signature.` };
     }
     if (!pq.ok) return { ok: false, status: 401, code: 'PQ_SIGNATURE_INVALID', message: pq.reason };
+    // The ML-DSA-65 signature is single-use too: it does not cover x-nonce, so a sender who can forge
+    // the Ed25519 half could pair a new nonce with a captured post-quantum signature.
+    if (request && !await spendPqSignature(request, now)) {
+      return { ok: false, status: 401, code: 'REPLAYED', message: 'This signed request was already received. A node signs every request anew.' };
+    }
   }
   // After the signature, so a forged request cannot use up a real node's nonce.
   if (!await nonceAccepted(sourceNode, nonce, now)) {

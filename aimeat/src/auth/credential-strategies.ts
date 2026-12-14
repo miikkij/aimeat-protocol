@@ -31,6 +31,9 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-14 — A UCP platform's signed request must name this node as its host (./own-host.ts), be
+ *     signed within five minutes, and a request that changes state is taken once unless it carries an
+ *     Idempotency-Key; a signed read may be repeated inside the window (F-0fbbd776e5).
  *   2026-12-14 — 'network-agreement' (credential-strategies-node.ts, federation phase 4, 4.4).
  *   2026-12-14 — 'person-move' (credential-strategies-node.ts, federation phase 4).
  *   2026-12-13 — 'member-act' and 'membership-notice' (credential-strategies-node.ts,
@@ -72,7 +75,8 @@ import { catalogError, negotiationError, transferError } from '../services/datas
 import { partyCredentialOf, verifyParty, type PartyContext } from '../services/parties/verify.js';
 import { appPartyFromRequest, type AppPartyCtx } from '../services/app-parties/service.js';
 import { parseUcpAgent, platformProfile } from '../services/ucp/platform-profile.js';
-import { verifyMessage } from '../services/ucp/http-signatures.js';
+import { verifyMessage, signatureRecent, spendUcpSignature } from '../services/ucp/http-signatures.js';
+import { isOwnHost } from './own-host.js';
 import { visitorThread, type VisitorThread } from '../services/intake/visitor-thread.js';
 import { walletSessionFor, openWalletSessionByState, type WalletSession } from '../services/docsign/eudi.js';
 import { DocsignError } from '../services/docsign/records.js';
@@ -276,6 +280,20 @@ const ucpPlatform = (mustSign: boolean) => ({ config }: { config: AimeatConfig }
             const url = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
             const r = verifyMessage({ method: req.method, url, headers }, ucpRawBody(req), profile.keys);
             if (!r.ok) return protocolError(r.code === 'digest_mismatch' || r.code === 'algorithm_unsupported' ? 400 : 401, r.code, 'The request signature did not verify.');
+            // @authority is read from the Host header the sender wrote, so a request signed for another
+            // business verified here when it was sent with that business's Host. It must name this node.
+            if (!isOwnHost(req.get('host'), config)) return protocolError(401, 'signature_invalid', 'The request was signed for another host than this node. Sign it for the address this node publishes in /.well-known/ucp.');
+            // A signature counts within five minutes of its `created` time, and a request that changes
+            // state counts once. A read (GET, HEAD) may come again inside the window: an Ed25519
+            // signature over the same read in the same second is the same bytes, a platform retries
+            // reads, and a repeat gives only what the first read gave. A write that carries an
+            // Idempotency-Key (which the signature covers) may come again too: the checkout's
+            // idempotency answers a repeat with the stored answer and runs nothing a second time.
+            if (!signatureRecent(headers['signature-input'])) return protocolError(401, 'signature_expired', 'The signature\'s created time is missing or more than five minutes from now. Sign each request when it is sent.');
+            const changesState = req.method !== 'GET' && req.method !== 'HEAD';
+            if (changesState && !headers['idempotency-key'] && !await spendUcpSignature(headers.signature ?? '')) {
+                return protocolError(401, 'signature_replayed', 'This signed request was already received. Sign each request anew, or send an Idempotency-Key to repeat one.');
+            }
         }
         return { profileUrl };
     };

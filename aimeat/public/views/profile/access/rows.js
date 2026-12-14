@@ -12,6 +12,8 @@
  * @structure keyRow · keyOpen · secretRow · sessionsBlock · federationBlock
  * @usage import { keyRow, secretRow, sessionsBlock, federationBlock } from './rows.js';
  * @version-history
+ *   v1.21.1 -- 2026-12-14 -- An app's open key says a right taken away stops at once (open.appliesNow):
+ *     the node now takes it from the app's live token on its next request. It said "within N minutes".
  *   v1.21.0 -- 2026-12-13 -- actBlock: the servers this one may act on for the person (federation phase 3).
  *   v1.20.1 -- 2026-10-21 -- The Set column says each fact once: the date set, "Last replaced" only
  *     when the value was replaced, and when it was last used or that it was not used yet.
@@ -94,7 +96,6 @@ export function keyRow(ctx, row) {
 
 function keyOpen(ctx, row) {
   const groups = rightGroups(row.scopes, ctx.basePackage);
-  const minutes = Math.max(1, Math.round((ctx.ov?.access_ttl_seconds || 900) / 60));
   const canTake = (g) => groups.length > 1 || g.scopes.length < row.scopes.length;
   const busy = ctx.busy === row.id;
   return html`
@@ -102,7 +103,7 @@ function keyOpen(ctx, row) {
       <${Action} small tone="danger" disabled=${busy} onClick=${() => ctx.revokeKey(row)}>${x('open.revokeAll')}<//>
       ${row.grant?.app_origin ? html`<${Action} small soft href=${row.grant.app_origin} newTab>${x('open.openApp')}<//>` : null}
       <${Note} inline>${x('open.revokeHint')}<//>`}>
-      <${Note} kind="lead">${x('open.lead', { name: row.name })} ${x('open.applies', { min: minutes })}<//>
+      <${Note} kind="lead">${x('open.lead', { name: row.name })} ${x('open.appliesNow')}<//>
       <${List} cols="label-words-doors" dense apart>
         ${groups.map((g) => html`
           <${Row} key=${g.id}>

@@ -31,6 +31,8 @@
  *   if (auth.outcome === 'none') { refuseUpgrade(socket, 401, 'AUTH_REQUIRED'); return; }
  *   const { payload, token } = auth;
  * @version-history
+ *   v1.3.0 — 2026-12-14 — authenticateUpgrade refuses a token issued for the MCP endpoint (INVALID_TOKEN),
+ *     as REST does from 4.0.0: it opened the realtime socket and the tunnels (C-6).
  *   v1.2.0 — 2026-11-04 — issueSocketTicket: the ticket is kept in the node's storage, so a ticket
  *     issued on one process opens the socket on another (codebase analysis 2026-11-03, HA stage 2).
  *   v1.1.0 — 2026-10-12 — `?token=` is a version gate: refused from WS_QUERY_TOKEN_REMOVED_IN whatever
@@ -48,6 +50,8 @@ import { getStats } from '../services/stats.js';
 import { logger } from '../utils/logger.js';
 import { WS_QUERY_TOKEN_REMOVED_IN } from '../config/security.js';
 import { deprecationHeaders, removedFrom } from '../services/deprecation.js';
+import { sessionConfig } from './node-auth.js';
+import { isMcpBoundToken, MCP_TOKEN_ON_REST_MESSAGE, MCP_TOKEN_ON_REST_REMOVED_IN } from './mcp-token-on-rest.js';
 
 /** The WebSocket endpoints a ticket can be minted for. One ticket opens one kind and no other. */
 export const SOCKET_KINDS = ['realtime', 'personal-tunnel', 'connect-tunnel'] as const;
@@ -157,6 +161,13 @@ export async function authenticateUpgrade(
   const payload = await verifyJWT(token);
   if (!payload || !payload.sub) return refused('INVALID_TOKEN', 'The token is invalid or expired.');
   if (await credentialRevoked(token, payload)) return refused('CREDENTIAL_REVOKED', 'The credential is no longer valid.');
+  // A token issued for the MCP endpoint is refused on REST from MCP_TOKEN_ON_REST_REMOVED_IN, and the
+  // sockets are not the MCP endpoint either: the same answer here (./mcp-token-on-rest.ts). A process
+  // that serves no registered node has no MCP endpoint to compare with.
+  const config = sessionConfig();
+  if (config && isMcpBoundToken(payload, config) && removedFrom(MCP_TOKEN_ON_REST_REMOVED_IN)) {
+    return refused('INVALID_TOKEN', MCP_TOKEN_ON_REST_MESSAGE);
+  }
   if (ticketSub !== null && payload.sub !== ticketSub) return refused('INVALID_TICKET', 'The ticket does not match its credential.');
   if (via === 'query') {
     noteQueryTokenUse(socket);

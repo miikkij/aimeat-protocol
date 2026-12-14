@@ -25,11 +25,13 @@
  *   const refusal = await pqPeerRefusal(req, gate.peer, { storage });
  *   if (refusal) return send(res, config, refusal);
  * @version-history
+ *   v1.1.0 — 2026-12-14 — A verified ML-DSA-65 signature is spent (auth/pq-request.ts spendPqSignature):
+ *     the same signed request a second time is refused REPLAYED (F-93f1a2fa79).
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { FederationPeerRecord, GenesisPeerRecord } from '../../storage/interface.js';
-import { checkPqRequest, carriesPqSignature, type PqSignedRequest } from '../../auth/pq-request.js';
+import { checkPqRequest, carriesPqSignature, spendPqSignature, type PqSignedRequest } from '../../auth/pq-request.js';
 import { ML_DSA_65, mlDsaPublicKeyProblem } from '../../auth/node-pq-key.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { logger } from '../../utils/logger.js';
@@ -102,6 +104,10 @@ export async function pqPeerRefusal(
   if (!key) return null;
   const check = checkPqRequest(req, key, now);
   if (check.present && !check.ok) return { status: 401, code: 'PQ_SIGNATURE_INVALID', message: check.reason };
+  // Single use: the same signed request again within its window is a replay (auth/pq-request.ts).
+  if (check.present && !await spendPqSignature(req, now)) {
+    return { status: 401, code: 'REPLAYED', message: 'This signed request was already received. A node signs every request anew.' };
+  }
   if (!peer.pqPublicKey) {
     peer.pqPublicKey = key;
     peer.pqPinnedAt = new Date(now).toISOString();

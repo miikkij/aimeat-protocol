@@ -11,12 +11,14 @@
  *   node's storage, so a second process or a second spelling of the token does not apply it again.
  * @usage cd aimeat && pnpm exec vitest run test/unit/signed-request-spend.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-14 -- A signature whose timestamp is ahead of the node stays spent while that
+ *     timestamp is fresh (F-25d572a0a7).
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08 round 14).
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { generateKeyPair as joseKeyPair } from 'jose';
 import { generateKeyPair, sign, verify } from '../../src/auth/keypair.js';
-import { spendSignature } from '../../src/auth/signed-request.js';
+import { spendSignature, signatureTimestampFresh } from '../../src/auth/signed-request.js';
 import { initConfirmTokenKeys, mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../../src/services/operator/confirm.js';
 
 /** The same bytes in the URL-safe alphabet with no padding. */
@@ -43,6 +45,26 @@ describe('spendSignature', () => {
     expect(await spendSignature(sig)).toBe(true);
     expect(await spendSignature(respelled)).toBe(false);
     expect(await spendSignature(` ${sig.slice(0, 40)}\n${sig.slice(40)}`)).toBe(false);
+  });
+
+  it('a signature whose timestamp is ahead of the node stays spent for as long as that timestamp is fresh', async () => {
+    const t0 = Date.parse('2026-12-14T10:00:00.000Z');
+    vi.useFakeTimers({ now: t0, toFake: ['Date'] });
+    try {
+      // The signer's clock is four minutes ahead: the timestamp is fresh until t0 + 9 min.
+      const timestamp = new Date(t0 + 4 * 60_000).toISOString();
+      const keys = await generateKeyPair();
+      const sig = await sign(keys.privateKey, `claude#carol@node-a${timestamp}`);
+      expect(signatureTimestampFresh(timestamp)).toBe(true);
+      expect(await spendSignature(sig)).toBe(true);
+      vi.setSystemTime(t0 + 6 * 60_000);
+      expect(signatureTimestampFresh(timestamp)).toBe(true);
+      expect(await spendSignature(sig)).toBe(false);
+      vi.setSystemTime(t0 + 9 * 60_000 + 1);
+      expect(signatureTimestampFresh(timestamp)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

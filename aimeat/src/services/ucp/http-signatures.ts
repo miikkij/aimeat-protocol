@@ -15,14 +15,19 @@
  *
  *   ECDSA signatures are the raw 64 bytes `r||s` (RFC 9421 §3.3.1), not DER; node:crypto gives that
  *   with `dsaEncoding: 'ieee-p1363'`.
- * @structure contentDigest · signatureBase · signMessage · verifyMessage · parseSignatureInput
+ * @structure contentDigest · signatureBase · signMessage · verifyMessage · parseSignatureInput ·
+ *   SIGNATURE_WINDOW_S · signatureRecent · spendUcpSignature
  * @usage const headers = signMessage({ method: 'POST', url, headers: { 'content-type': ... }, body }, key);
  * @version-history
+ *   v1.1.0 — 2026-12-14 — signatureRecent and spendUcpSignature: a received request signature counts
+ *     only within five minutes of its `created` time, and a request that changes state counts once
+ *     (auth/credential-strategies.ts asks the spend for those only; F-0fbbd776e5).
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer E: the own UCP checkout).
  */
 import { createHash, createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
 import type { PublicJwk } from './ucp-keys.js';
 import { logger } from '../../utils/logger.js';
+import { spendOnce } from '../ephemeral-claims.js';
 
 export function contentDigest(body: Buffer | string): string {
   return `sha-256=:${createHash('sha256').update(body).digest('base64')}:`;
@@ -107,7 +112,39 @@ export function parseSignatureInput(header: string | undefined): { label: string
   return { label: m[1]!, components, params: m[2]!, keyid };
 }
 
-export type VerifyResult = { ok: true; kid: string } | { ok: false; code: 'signature_missing' | 'signature_invalid' | 'key_not_found' | 'digest_mismatch' | 'algorithm_unsupported' };
+/** How far from now a received signature's `created` may be, in either direction, in seconds. */
+export const SIGNATURE_WINDOW_S = 300;
+
+/**
+ * Is a received signature recent? Its `created` parameter is within SIGNATURE_WINDOW_S of now, and its
+ * `expires` parameter, when it has one, has not passed. A signature without `created` is not recent:
+ * RFC 9421 leaves replay protection to the application, and the time and the single use (below) are
+ * that protection here. signMessage always writes `created`.
+ */
+export function signatureRecent(signatureInput: string | undefined, now = Date.now()): boolean {
+  const input = parseSignatureInput(signatureInput);
+  if (!input) return false;
+  const created = /;created=(\d{1,12})(?:;|$)/.exec(input.params)?.[1];
+  if (!created) return false;
+  const nowS = Math.floor(now / 1000);
+  if (Math.abs(nowS - Number(created)) > SIGNATURE_WINDOW_S) return false;
+  const expires = /;expires=(\d{1,12})(?:;|$)/.exec(input.params)?.[1];
+  return !expires || Number(expires) >= nowS;
+}
+
+/**
+ * Spend a received signature: true the first time, on every process of the node (kind
+ * 'ucp-signature' in services/ephemeral-claims.ts), false for the same signature bytes again while
+ * its `created` can still be recent. Two windows from now, because a `created` up to one window ahead
+ * stays recent until one window after itself.
+ */
+export function spendUcpSignature(signatureHeader: string, now = Date.now()): Promise<boolean> {
+  const bytes = /=:([A-Za-z0-9+/=]+):/.exec(signatureHeader)?.[1] ?? signatureHeader;
+  const key = createHash('sha256').update(Buffer.from(bytes, 'base64')).digest('hex');
+  return spendOnce('ucp-signature', key, now + 2 * SIGNATURE_WINDOW_S * 1000, now);
+}
+
+export type VerifyResult ={ ok: true; kid: string } | { ok: false; code: 'signature_missing' | 'signature_invalid' | 'key_not_found' | 'digest_mismatch' | 'algorithm_unsupported' };
 
 /** Verify a signed message against a key set (a profile's `keys[]`). */
 export function verifyMessage(parts: MessageParts, body: Buffer | null, keys: PublicJwk[]): VerifyResult {

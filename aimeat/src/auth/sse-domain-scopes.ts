@@ -22,6 +22,8 @@
  *   const allow = allowedDomains(req.auth!.scopes);        // Set<string> | null (null = all)
  *   const visible = filterDomains(['memory', 'wallet'], allow);
  * @version-history
+ *   2026-12-14 — isOwnerPrincipal is marked deprecated: routes/sse.ts asks isOwnerInPerson, and the
+ *     name is shared with the wider test in auth/account-security.ts (R7). Its answer is unchanged.
  *   v1.19.0 — 2026-12-12 — `app-feedback` → app:write: feedback on one of the owner's apps came in or changed.
  *   v1.18.0 — 2026-11-26 — `operator-services` → operator:service-provision (services/operator-services/
  *     events.ts), in WILDCARD_NEVER_OPENS: a '*' principal hears it only while holding that word too.
@@ -199,6 +201,11 @@ export const DOMAIN_SCOPE: Readonly<Record<string, string>> = Object.freeze({
  * True for a human owner session on the apex portal — the principal whose keyspace this is.
  * An app grant carries roles ['app'] (never 'owner'), so it is restricted even though it acts
  * on the owner's behalf; agents and ecosystem apps are restricted for the same reason.
+ *
+ * @deprecated Call isOwnerInPerson (utils/gaii.ts) instead. auth/account-security.ts exports a WIDER
+ * function under this same name (the owner in person, or an account:security holder), and an import
+ * of the wrong one would open every domain to such an agent. routes/sse.ts calls isOwnerInPerson
+ * since 2026-12-14; this stays for the unit tests that import it by name.
  */
 export function isOwnerPrincipal(auth: { roles?: string[] }): boolean {
   // The one role test (isOwnerInPerson), asked of the roles alone as this function always has: the

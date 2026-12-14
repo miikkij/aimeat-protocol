@@ -23,6 +23,8 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v3.2.1 — 2026-12-14 — Taking a right away from an app says it stops at once when the node answers
+ *     applies_within_seconds 0; it read 0 as missing and said "within N minutes".
  *   v3.2.0 — 2026-12-14 — `home` (access/home.js useHome): the person's home, identifier, move key and
  *     home move (federation phase 4).
  *   v3.1.0 — 2026-12-13 — The consents that let this server act for the person on another server
@@ -277,8 +279,15 @@ export default function AccessTab({ session, showToast }) {
       try {
         const r = await apiPatch(`/v1/app-grants/${encodeURIComponent(row.id)}`, { scopes: keep });
         if (r?.ok === false) throw r;
-        const minutes = Math.max(1, Math.round((r?.data?.applies_within_seconds || ov?.access_ttl_seconds || 900) / 60));
-        toast(x('open.narrowed', { right: group.text, min: minutes }));
+        // 0 means the app's live token loses the right on its next request (auth/effective-scopes.ts);
+        // a number above 0 is how long the old token keeps it. A missing value reads as the token's life.
+        const seconds = r?.data?.applies_within_seconds;
+        if (seconds === 0) {
+          toast(x('open.narrowedNow', { right: group.text }));
+        } else {
+          const minutes = Math.max(1, Math.round((seconds || ov?.access_ttl_seconds || 900) / 60));
+          toast(x('open.narrowed', { right: group.text, min: minutes }));
+        }
         await load();
       } catch (e) { toast(errText(e, x('open.narrowFailed')), true); }
       setBusy(false);

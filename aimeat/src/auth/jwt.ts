@@ -10,6 +10,9 @@
  * @structure initNodeKeys / AccountDisabledError / issueJWT / verifyJWT (+ asVisitor) / generateSessionId / tokenIdOf / revokeToken / isRevoked
  * @usage import { issueJWT, verifyJWT } from '../auth/jwt.js';
  * @version-history
+ *   v1.16.0 — 2026-12-14 — A token revoked through one process is revoked on the node's other processes
+ *     at once: revokeToken tells them on the event bus and each files it in its revocation cache, which
+ *     held a "not revoked" answer for 60 seconds before (F-11e7b25b3c).
  *   v1.15.0 — 2026-12-13 — The `relay` claim: the home node a forwarded call of a member account came
  *     through (services/federation/member-act/act.ts). Grants nothing; classification reads it, so what
  *     may not leave an organism does not go back to that node (federation phase 3).
@@ -75,6 +78,7 @@ import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { FEDERATED_ROLE, currentNodeId, homeIdentityOf, isForeignPrincipal } from '../utils/gaii.js';
 import { PerNode } from './node-auth.js';
+import { emitTunnelControl, onTunnelControlEvent } from '../services/event-bus.js';
 
 // jose requires CryptoKey objects, so the raw Ed25519 bytes are imported as such.
 
@@ -403,6 +407,25 @@ const CACHE_TTL_MS = 60_000;
 /** Where a key of the revoked-token table is cached: under the node the code runs as. */
 const cacheKey = (key: string): string => `${currentNodeId() ?? ''}\u0000${key}`;
 
+/**
+ * A revocation made on another process of the node reaches this process's cache at once. The cache
+ * keeps a "not revoked" answer for 60 seconds, so on a node with several processes a token revoked
+ * through one process went on working on the others until their entry ran out. revokeToken tells the
+ * node's processes on the bus (services/event-bus.ts, channel tunnelControl, op 'token', the token
+ * named by its id), and every process files the answer here. The bus delivers at most once: for an
+ * event that is lost, the 60 seconds stay the bound. Nothing is read per request, so a request costs
+ * what it did. Listened to once per process, from the first initRevocationStorage.
+ */
+let listeningForRevocations = false;
+function listenForRevocations(): void {
+  if (listeningForRevocations) return;
+  listeningForRevocations = true;
+  onTunnelControlEvent((evt) => {
+    if (evt.op !== 'token') return;
+    revocationCache.set(`${evt.nodeId}\u0000${evt.tokenId}`, { revoked: true, cachedAt: Date.now() });
+  });
+}
+
 // The storage layer of each node, filed by initRevocationStorage() under the node id and read for the
 // node the code runs as (./node-auth.ts): its revoked-token table and, for the mint check, its
 // accounts. Code that runs as no node reads the one filed last. One expiry sweep per node.
@@ -416,6 +439,7 @@ const cleanupSweeps = new Map<string, ReturnType<typeof setInterval>>();
  */
 export function initRevocationStorage(storage: Storage, nodeId?: string): void {
   const key = revocationStore.set(storage, nodeId);
+  listenForRevocations();
 
   // Periodic cleanup of this node's expired revoked tokens (every 60 seconds)
   const previous = cleanupSweeps.get(key);
@@ -453,6 +477,9 @@ export async function revokeToken(token: string, expiresAt: number): Promise<voi
 
   // Update cache
   revocationCache.set(cacheKey(id), { revoked: true, cachedAt: Date.now() });
+  // And the cache of the node's other processes (listenForRevocations). The connect tunnel hears the
+  // same event and closes a socket held on another process for this token.
+  emitTunnelControl(currentNodeId() ?? '', { op: 'token', tokenId: id });
 
   // P2: if this token, in any spelling (the tunnel matches on tokenIdOf), holds a live connector
   // tunnel, push `auth_revoked` + close it now so the agent re-auths immediately instead of probing

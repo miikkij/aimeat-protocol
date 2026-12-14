@@ -27,10 +27,10 @@
  *   already follows: an owner session resolves to `owner@node`, and everything else is `sub` as it
  *   stands.
  *
- *   IT RUNS BEFORE AUTH, so it reads the token without verifying it. That is safe because it
- *   decides a PATH and nothing else: the route it lands on runs `requireAuth()` and its own
- *   ownership check, so a forged token buys a rewrite to an identity it then fails to authenticate
- *   as. Nothing is read, written or revealed on the strength of this parse.
+ *   IT READS `req.auth`, which optionalAuth set before it (server.ts mounts optionalAuth first). It
+ *   decoded the bearer itself, unverified, until 2026-12-14, on a comment that said req.auth was not
+ *   set yet; the answer was the same for every token optionalAuth lets through. It decides a PATH and
+ *   nothing else: the route it lands on runs `requireAuth()` and its own ownership check.
  *
  *   An OWNER session is deliberately not rewritten: `me` is ambiguous for someone with forty
  *   agents, and 404 is the honest answer to an ambiguous question.
@@ -38,6 +38,8 @@
  * @structure agentMeAliasMiddleware() — one rewrite, mounted once in server.ts
  * @usage app.use(agentMeAliasMiddleware());
  * @version-history
+ *   v2.1.0 -- 2026-12-14 -- Reads the identity optionalAuth verified (req.auth.sub) instead of decoding
+ *     the bearer unverified; a request without a bearer is not rewritten, as before (R16).
  *   v2.0.0 -- 2026-09-03 -- Rewrites to the GAII rather than to a bare name, and covers the bare
  *     `/v1/agents/me` as well as `/v1/agents/me/...`. Replaces a SECOND copy of this rewrite that
  *     lived inline in server-bootstrap/routes-loader.ts: two implementations of one rule, and the
@@ -46,32 +48,28 @@
  */
 import type { Request, Response, NextFunction } from 'express';
 import { parseGAII } from '../utils/gaii.js';
+import { PAT_PREFIX } from '../services/access-token.js';
 
 const ME = '/v1/agents/me';
 /** Served as literals by routes/prompts.ts, and must not be rewritten. */
 const HANDBOOK_LITERAL_RE = /^\/v1\/agents\/me\/handbook(\/|$|\?)/;
 
 /**
- * The caller's identity, read from the bearer without verifying it.
+ * The caller's identity, as optionalAuth verified it.
  *
- * `req.auth` is not set yet — `requireAuth()` runs per route, and this has to decide the path
- * before any router sees it. The answer is the credential's `sub` VERBATIM when that is a GAII,
- * which is the same thing `resolveIdentity()` returns for every non-owner principal. Null for an
- * owner session, an unparseable token, or no token at all.
+ * optionalAuth (auth/middleware.ts) is mounted before this (server.ts) and has already verified the
+ * bearer and set `req.auth`, or answered 401 for a bearer it refuses. The answer is the credential's
+ * `sub` VERBATIM when that is a GAII, which is the same thing `resolveIdentity()` returns for every
+ * non-owner principal. Null for an owner session, a request without a bearer (the identity anonymous
+ * mode injects is not the caller's own), or no session at all.
  */
 function callerIdentity(req: Request): string | null {
     const header = req.headers.authorization;
     if (!header?.startsWith('Bearer ')) return null;
-    try {
-        const payload = JSON.parse(Buffer.from(header.split('.')[1], 'base64url').toString()) as { sub?: unknown };
-        const sub = typeof payload.sub === 'string' ? payload.sub : '';
-        return sub && parseGAII(sub) ? sub : null;
-    } catch {
-        // Not our problem to report: requireAuth() rejects a bad token with a message written for
-        // the caller, and this only decides whether a path is rewritten.
-        // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer: not a token we can route on
-        return null;
-    }
+    // A raw access token was never rewritten (it is no JWT to decode); it keeps that answer.
+    if (header.startsWith(`Bearer ${PAT_PREFIX}`)) return null;
+    const sub = typeof req.auth?.sub === 'string' ? req.auth.sub : '';
+    return sub && parseGAII(sub) ? sub : null;
 }
 
 export function agentMeAliasMiddleware() {

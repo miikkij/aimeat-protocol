@@ -11,6 +11,8 @@
  *   owner's keys never show in another owner's answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=access-page
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The app's token minted before a narrowing loses the removed right at once
+ *     (F-eae7806891).
  *   v1.0.0 — 2026-09-05 — Initial (design canvas "AIMEAT Pääsy-sivu", direction A).
  */
 import * as ed from '@noble/ed25519';
@@ -215,6 +217,16 @@ await test('PATCH /v1/app-grants/:id keeps a subset, stamps the grant, and never
   assert(other.status === 404, `another owner: ${other.status}`);
   const anon = await json(`/v1/app-grants/${grantId}`, { method: 'PATCH', body: JSON.stringify({ scopes: ['memory:read'] }) });
   assert(anon.status === 401, `no credential: ${anon.status}`);
+});
+
+await test('The app\'s live token, minted before the narrowing, loses the removed right at once and keeps the other (F-eae7806891)', async () => {
+  const kept = await json('/v1/memory?limit=1', { headers: auth(appAccess) });
+  assert(kept.status === 200, `the kept right on the old token: ${kept.status} ${JSON.stringify(kept.body.error)}`);
+  const removed = await json('/v1/memory/files/x.txt', { headers: auth(appAccess) });
+  assert(removed.status === 403, `the removed right on the old token: ${removed.status} ${JSON.stringify(removed.body.error)}`);
+  const ov = await json('/v1/access/overview', { headers: auth(A.token) });
+  const g = ov.body.data.appGrants.grants.find((x: any) => x.grant_id === grantId);
+  assert(g && !g.revoked && JSON.stringify(g.scopes) === JSON.stringify(['memory:read']), `the grant stands, narrowed: ${JSON.stringify(g)}`);
 });
 
 await test('The app\'s next refresh mints from the narrowed grant, and the right it lost is refused', async () => {

@@ -32,6 +32,8 @@
  *   heartbeat timeout.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-personal-tunnel
  * @version-history
+ *   2026-12-14 — Phase 7: a tunnel opened with a session that is then signed out closes with 4401
+ *     credential_revoked, and another session of the owner still opens it (C-4).
  *   2026-10-24 — Phase 1: an anchor listing an agent identity of another owner or another node is
  *     refused with AGENT_GAII_NOT_YOURS (secaudit2026oct22, personal-anchor-agent-gaiis-claim-foreign-gaii).
  *   2026-10-16 — The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -57,7 +59,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { waitForServer } from './helpers/wait-for-server.js';
-import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { registerOwner as registerWithPassword, ownerToken as ownerSessionToken } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -640,6 +642,22 @@ async function sharedNodePhases() {
         await s.waitFor('mailbox_sync');
         assert(s.isOpen, 'a query token must still open the tunnel on a node with the default setting');
         await s.close();
+    });
+
+    await test('a tunnel opened with a session that is then signed out closes with 4401 credential_revoked; another session still opens it (C-4)', async () => {
+        const second = await ownerSessionToken(BASE, ownerName);
+        const live = await HomeNodeSocket.connectWith(BASE, { header: second });
+        openSockets.push(live);
+        await live.waitFor('mailbox_sync');
+        const out = await json('/v1/auth/revoke', { method: 'POST', headers: { Authorization: `Bearer ${second}` } });
+        assert(out.status === 200, `sign out: ${out.status} ${JSON.stringify(out.body?.error)}`);
+        // The open socket asks again every 30 s (auth/socket-credential-watch.ts).
+        const closed = await live.waitClosed(40_000);
+        assert(closed.code === 4401 && closed.reason === 'credential_revoked', `close: ${closed.code} "${closed.reason}"`);
+        const again = await HomeNodeSocket.connect(BASE, ownerToken);
+        openSockets.push(again);
+        assert(!!(await again.waitFor('mailbox_sync')) && again.isOpen, 'the owner\'s other session opens the tunnel');
+        await again.close();
     });
 
     // ─── Phase 8: Deregistering closes the socket ───

@@ -13250,6 +13250,8 @@
   "accesspage.open.lastRightPlace": "viimeinen oikeus: peru sen sijaan koko lupa",
   "accesspage.open.takeAwayConfirm": "Otetaanko sovellukselta {name} pois oikeus \"{right}\"? Muut oikeudet se pitää.",
   "accesspage.open.narrowed": "Otettu pois: {right}. Se lakkaa {min} minuutissa.",
+  "accesspage.open.narrowedNow": "Otettu pois: {right}. Se lakkaa heti.",
+  "accesspage.open.appliesNow": "Pois otettu oikeus lakkaa heti: sovelluksen seuraava pyyntö ei enää saa sitä.",
   "accesspage.open.narrowFailed": "Oikeutta ei voitu ottaa pois",
   "accesspage.open.revokeAll": "Peru koko avain",
   "accesspage.open.revokeAllPlace": "Peru koko lupa",

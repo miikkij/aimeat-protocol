@@ -14,6 +14,9 @@
  *   webhook need a real shared payment token at Stripe, so that path is the unit test
  *   test/unit/ucp-guest-checkout.test.ts, against a stand-in for Stripe.
  * @version-history
+ *   v1.2.0 — 2026-12-14 — Test 18b: a platform's signed request is refused when it names another host
+ *     or is older than five minutes; a signed read sent again inside its window is answered, and a
+ *     signed write sent again is refused (F-0fbbd776e5).
  *   v1.1.2 — 2026-12-06 — Tests 1 and 2 read the feed as it is since the euro feeds (690e95b0e): the
  *     reason of a product priced in another currency names that currency, a product with no money
  *     price says so, return_policy_labels stands before seller_name in the Merchant Center header, and
@@ -29,7 +32,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-checkout
 
 import { createHash, generateKeyPairSync } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as ed from '@noble/ed25519';
 import { signMessage } from '../src/services/ucp/http-signatures.js';
@@ -366,6 +369,53 @@ await test('18. an order is read only with the platform\'s signature, and a pack
   assert(signed.status === 200 && signed.body.ucp?.status === 'error' && signed.body.messages[0].code === 'not_found', `${signed.status} ${JSON.stringify(signed.body)}`);
   const pkg = await ucp('POST', `${UCP}/checkout-sessions`, { line_items: [{ item: { id: 'package:repo|group|buy' } }] });
   assert(pkg.status === 200 && pkg.body.messages[0].code === 'item_unavailable' && !pkg.body.id, `${pkg.status} ${JSON.stringify(pkg.body)}`);
+});
+
+/**
+ * A signed request as the platform sends it, with the Host header and `created` time given; `headers`
+ * sends earlier signed headers again as they were.
+ */
+async function signedCall(method: string, path: string, body: unknown, opts: { host?: string; created?: number; headers?: Record<string, string> } = {}): Promise<{ status: number; body: any; headers: Record<string, string> }> {
+  const text = body === undefined ? null : JSON.stringify(body);
+  const authority = opts.host ?? new URL(BASE).host;
+  const base: Record<string, string> = { 'UCP-Agent': AGENT, ...(text === null ? {} : { 'Content-Type': 'application/json' }) };
+  const lower = Object.fromEntries(Object.entries(base).map(([k, v]) => [k.toLowerCase(), v]));
+  const headers = opts.headers ?? { ...base, ...signMessage({ method, url: `http://${authority}${path}`, headers: lower }, text, { kid: 'plat-2026', privateKey: platformKeys.privateKey }, opts.created) };
+  const res = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const r = httpRequest(`${BASE}${path}`, { method, headers: { ...headers, Host: authority } }, (m) => {
+      let out = '';
+      m.on('data', (c: Buffer) => { out += c.toString('utf8'); });
+      m.on('end', () => resolve({ status: m.statusCode ?? 0, text: out }));
+    });
+    r.on('error', reject);
+    r.end(text ?? undefined);
+  });
+  let parsed: any;
+  try { parsed = JSON.parse(res.text); } catch { parsed = { _raw: res.text }; }
+  return { status: res.status, body: parsed, headers };
+}
+
+const ORDER_PATH = `${UCP}/orders/uco_x_00000000000000000000000000000000`;
+
+await test('18b. a platform signature counts for this node and within five minutes of its time; a signed write counts once (F-0fbbd776e5)', async () => {
+  // An Ed25519 signature over the same request in the same second is the same bytes: test 18 sent one.
+  await new Promise((r) => setTimeout(r, 1100));
+  const first = await signedCall('GET', ORDER_PATH, undefined);
+  assert(first.status === 200 && first.body.messages?.[0]?.code === 'not_found', `a fresh signed read is answered: ${first.status} ${JSON.stringify(first.body)}`);
+  // A read retried with the same signature inside its window gives what the first read gave.
+  const replay = await signedCall('GET', ORDER_PATH, undefined, { headers: first.headers });
+  assert(replay.status === 200 && replay.body.messages?.[0]?.code === 'not_found', `the same signed read again: ${replay.status} ${JSON.stringify(replay.body)}`);
+  const otherHost = await signedCall('GET', ORDER_PATH, undefined, { host: 'other-business.example' });
+  assert(otherHost.status === 401 && otherHost.body.code === 'signature_invalid', `a request signed for another business: ${otherHost.status} ${JSON.stringify(otherHost.body)}`);
+  const old = await signedCall('GET', ORDER_PATH, undefined, { created: Math.floor(Date.now() / 1000) - 600 });
+  assert(old.status === 401 && old.body.code === 'signature_expired', `a read signed ten minutes ago: ${old.status} ${JSON.stringify(old.body)}`);
+  // A signed write is taken once: the canceled checkout's change answers checkout_closed, its replay 401.
+  const write = await signedCall('PUT', `${UCP}/checkout-sessions/${checkoutId}`, { line_items: lines });
+  assert(write.status === 200 && write.body.messages?.[0]?.code === 'checkout_closed', `a signed write: ${write.status} ${JSON.stringify(write.body)}`);
+  const writeAgain = await signedCall('PUT', `${UCP}/checkout-sessions/${checkoutId}`, { line_items: lines }, { headers: write.headers });
+  assert(writeAgain.status === 401 && writeAgain.body.code === 'signature_replayed', `the same signed write again: ${writeAgain.status} ${JSON.stringify(writeAgain.body)}`);
+  const read = await ucp('GET', `${UCP}/checkout-sessions/${checkoutId}`);
+  assert(read.body.status === 'canceled', `the refused replay changed nothing: ${read.body.status}`);
 });
 
 platform.close();

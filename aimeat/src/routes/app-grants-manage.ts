@@ -27,6 +27,9 @@
  *   DELETE /v1/app-grants/:grantId
  * @usage app.use(appGrantsManageRouter(config, storage));
  * @version-history
+ *   v1.4.0 — 2026-12-14 — Narrowing a grant and taking read-through away apply to the app's live token
+ *     at once (auth/effective-scopes.ts), so both answer applies_within_seconds: 0 (F-eae7806891).
+ *     Adding read-through still waits for the app's next token.
  *   v1.3.0 — 2026-09-27 — GET /v1/app-grants: the owner, or an agent holding consent:manage
  *     (requireRoleOrScope), and never a federated visitor. The listing moved to
  *     services/app-grant-list.ts (listActiveAppGrants), same answer. Narrowing, the spend cap,
@@ -73,9 +76,9 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
    *
    * Body: `{ scopes: string[] }`, every one of them a scope the grant already carries. A word the
    * grant does not hold is refused (SCOPES_WIDEN), an empty list is refused (that is what DELETE is
-   * for), and the grant is stamped as fixed by its owner. The access token the app already holds
-   * keeps its claims until it expires (config.accessTtlSeconds); the next refresh mints from the
-   * narrowed grant, and the response says how long that can take.
+   * for), and the grant is stamped as fixed by its owner. The access token the app already holds loses
+   * the removed words on its next request (auth/effective-scopes.ts reads the grant on every request of
+   * an app), so `applies_within_seconds` is 0; the next refresh mints from the narrowed grant.
    */
   router.patch('/v1/app-grants/:grantId', requireAuth(), requireRole('owner'), async (req: Request, res: Response) => {
     const owner = req.auth!.owner;
@@ -107,7 +110,8 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
       removed,
       owner_added_scopes: ownerAddedScopes,
       scopes_fixed_at: updated?.scopesFixedAt ?? null,
-      applies_within_seconds: config.accessTtlSeconds,
+      // The app's live token reads the narrowed grant on its next request (auth/effective-scopes.ts).
+      applies_within_seconds: 0,
     }));
   });
 
@@ -174,7 +178,8 @@ export function appGrantsManageRouter(config: AimeatConfig, storage: Storage): R
       grant_id: grant.grantId, app: grant.app, removed: true,
       scopes: updated?.scopes ?? scopes,
       owner_added_scopes: ownerAddedScopes,
-      applies_within_seconds: config.accessTtlSeconds,
+      // Taken from the app's live token on its next request, as the narrowing above.
+      applies_within_seconds: 0,
     }));
   });
 

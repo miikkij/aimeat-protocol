@@ -26,18 +26,24 @@
  *   initializeNode (auth/node-keys.ts). Before that, and in a process with no node key, nothing is
  *   signed and the request goes as it did before.
  * @structure PQ_SIGNATURE_HEADER · PQ_TIMESTAMP_HEADER · setRequestSigningKey · pqRequestMessage ·
- *   pqRequestHeaders(url, init) · checkPqRequest(req, publicKey)
+ *   pqRequestHeaders(url, init) · checkPqRequest(req, publicKey) · spendPqSignature(req)
  * @usage
  *   const headers = { ...ownHeaders, ...pqRequestHeaders(url, { method: 'POST', body }) };
  *   const check = checkPqRequest(req, peer.pqPublicKey);   // { present, ok, reason }
+ *   if (check.present && check.ok && !await spendPqSignature(req)) refuse('replayed');
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The signed host must be one of this node's own names (./own-host.ts), not
+ *     only the Host header the sender wrote, and spendPqSignature makes a signature single-use, so a
+ *     request signed for another node, or one sent twice, is refused (F-93f1a2fa79).
  *   v1.0.1 — 2026-12-04 — The description names every safeFetch sender: the package and sale requests
  *     had been left without the signature, and a repository that pinned a node's key refused them.
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
 import { createHash } from 'node:crypto';
 import { mlDsaSign, mlDsaVerify, type NodeMlDsaKey } from './node-pq-key.js';
-import { PerNode } from './node-auth.js';
+import { PerNode, sessionConfig } from './node-auth.js';
+import { isOwnHost } from './own-host.js';
+import { spendOnce } from '../services/ephemeral-claims.js';
 
 export const PQ_SIGNATURE_HEADER = 'x-aimeat-pq-signature';
 export const PQ_TIMESTAMP_HEADER = 'x-aimeat-pq-timestamp';
@@ -142,8 +148,36 @@ export function checkPqRequest(req: PqSignedRequest, publicKey: string, now = Da
   // is the same text for the JSON a node sends.
   const bytes = req.rawBody ?? (req.body !== undefined && req.body !== null && Object.keys(req.body as object).length ? Buffer.from(JSON.stringify(req.body), 'utf8') : Buffer.alloc(0));
   const host = pick(req.headers, 'host') ?? '';
+  // The signed host must be this node's own name, not only the Host header the sender wrote: a
+  // request signed for another node, sent here with that node's Host, verified as meant for this one.
+  // A process that serves no registered node (a unit harness, the CLI) has no names to compare with.
+  const config = sessionConfig();
+  if (config && !isOwnHost(host, config)) {
+    return { present: true, ok: false, reason: 'The post-quantum signature names another host than this node. A node signs a request for the node it sends it to.' };
+  }
   if (!mlDsaVerify(publicKey, pqRequestMessage(req.method, host, req.originalUrl, timestamp, bytes), signature)) {
     return { present: true, ok: false, reason: 'The post-quantum signature does not verify over this request with the key this node holds for the sender.' };
   }
   return { present: true, ok: true };
+}
+
+/** The requests whose signature this process spent already: one request asked twice is not a replay. */
+const spentOnRequest = new WeakSet<object>();
+
+/**
+ * Spend the ML-DSA-65 signature of a request that checkPqRequest answered ok: true the first time, on
+ * every process of the node (services/ephemeral-claims.ts, kind 'pq-signature'), false for the same
+ * signature again while its time can still be fresh. The spend lasts two windows from now, because a
+ * time up to one window ahead is fresh until one window after itself. Asked after the signature
+ * verified, so a forged request cannot use up a real one; the same request object asked again (a
+ * route and the strategy before it) answers true.
+ */
+export async function spendPqSignature(req: PqSignedRequest, now = Date.now()): Promise<boolean> {
+  if (spentOnRequest.has(req)) return true;
+  const signature = pick(req.headers, PQ_SIGNATURE_HEADER);
+  if (typeof signature !== 'string') return true;
+  const key = createHash('sha256').update(Buffer.from(signature, 'base64')).digest('hex');
+  const first = await spendOnce('pq-signature', key, now + 2 * WINDOW_MS, now);
+  if (first) spentOnRequest.add(req);
+  return first;
 }

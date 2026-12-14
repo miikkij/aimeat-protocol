@@ -9,6 +9,8 @@
  *   A stream whose credential stands keeps receiving its domains.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-sse-revocation
  * @version-history
+ *   v1.1.0 — 2026-12-14 — An agent whose owner took memory:read away hears no further memory frame on
+ *     the stream it opened before, and the stream stays open (C-5).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -112,7 +114,37 @@ await test('The other agent\'s stream still receives the owner\'s memory domain'
     assert(!keptStream.text().includes('event: revoked'), 'the kept stream was told revoked');
 });
 
+// C-5: the domains a restricted stream hears follow what its principal holds now, as REST does.
+const narrowed = await makeAgent(BASE, owner, ['memory:read', 'catalogue:read'], `sserevn${stamp % 100000}`);
+let narrowedStream!: Stream;
+
+await test('An agent\'s stream hears the memory domain while the agent holds memory:read', async () => {
+    narrowedStream = await openStream(narrowed.token);
+    await sleep(300);
+    const w = await write(3);
+    assert(w.status === 201, `a new key is created: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    await waitUntil(() => memoryFrames(narrowedStream.text()) >= 1, 5000, 'a memory frame on the stream');
+});
+
+await test('FAILURE: after the owner takes memory:read away, the open stream hears no memory frame, and stays open', async () => {
+    const patch = await json(`/v1/agents/${narrowed.name}/scopes`, { method: 'PATCH', headers: bearer(owner.token), body: JSON.stringify({ scopes: ['catalogue:read'] }) });
+    assert(patch.status === 200, `narrow the agent: ${patch.status} ${JSON.stringify(patch.body?.error)}`);
+    const rest = await json('/v1/memory?limit=1', { headers: bearer(narrowed.token) });
+    assert(rest.status === 403, `REST refuses the agent's memory read at once: ${rest.status}`);
+    const before = memoryFrames(narrowedStream.text());
+    // The stream asks again before a frame once its last answer is older than five seconds.
+    await sleep(6000);
+    const w = await write(4);
+    assert(w.status === 201, `a new key is created: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    // The kept agent's stream had one frame for each of the four writes.
+    await waitUntil(() => memoryFrames(keptStream.text()) >= 4, 5000, 'the fourth memory frame on the kept stream');
+    await sleep(1500);
+    assert(memoryFrames(narrowedStream.text()) === before, `a memory frame reached the stream after memory:read was taken away (${memoryFrames(narrowedStream.text())} > ${before})`);
+    assert(!narrowedStream.ended() && !narrowedStream.text().includes('event: revoked'), 'the narrowed stream ended; it should stay open for what it still holds');
+});
+
 doomedStream?.close();
 keptStream?.close();
+narrowedStream?.close();
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

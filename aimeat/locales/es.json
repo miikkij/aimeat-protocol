@@ -13247,6 +13247,8 @@
   "accesspage.open.lastRightPlace": "el último permiso: mejor revoca todo el acceso",
   "accesspage.open.takeAwayConfirm": "¿Quitarle \"{right}\" a {name}? Conserva sus otros permisos.",
   "accesspage.open.narrowed": "Quitado: {right}. Se detiene en {min} minutos.",
+  "accesspage.open.narrowedNow": "Se quitó: {right}. Deja de aplicarse de inmediato.",
+  "accesspage.open.appliesNow": "Un permiso que quitas deja de aplicarse de inmediato: la siguiente solicitud de la aplicación ya no lo tiene.",
   "accesspage.open.narrowFailed": "No se pudo quitar ese permiso",
   "accesspage.open.revokeAll": "Revocar toda la llave",
   "accesspage.open.revokeAllPlace": "Revocar todo el acceso",

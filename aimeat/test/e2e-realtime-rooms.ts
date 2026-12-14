@@ -21,6 +21,8 @@
  *   9 the idle reaper.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-rooms
  * @version-history
+ *   2026-12-14 — A socket whose session is signed out closes with 4401, and the owner's other session
+ *     stays in the room (C-4).
  *   2026-11-15 — The federated room's peer is registered with a generated Ed25519 key instead of 32
  *     random bytes, which are a curve point only about half the time: a peer key must be one since
  *     audit 2026-11 L056. No assertion changed.
@@ -43,7 +45,7 @@ import { WebSocket } from 'ws';
 import { createHmac, randomBytes } from 'node:crypto';
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { registerOwner } from './helpers/owner-login.js';
+import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { WS_QUERY_TOKEN_REMOVED_IN } from '../src/config/security.js';
 
@@ -493,6 +495,26 @@ await test('ws upgrade — a valid owner token is accepted, in a room of its own
         if (status !== 404) await sleep(50);
     }
     assert(status === 404, `the room must go with its last peer, still ${status}`);
+});
+
+await test('ws upgrade — a socket whose session is signed out closes with 4401; the owner\'s other session stays in the room (C-4)', async () => {
+    const { body } = await createRoom({ app_type: 'whiteboard', name: 'rt-signout' });
+    const roomId = body.data.id as string;
+    const second = await ownerToken(BASE, ownerA.name);
+    const stays = await Sock.open(`room=${roomId}&ticket=${encodeURIComponent((await mintTicket('realtime', authA())).body.data.ticket)}&nick=stays`);
+    await stays.waitFor('joined');
+    const leaves = await Sock.open(`room=${roomId}&ticket=${encodeURIComponent((await mintTicket('realtime', { Authorization: `Bearer ${second}` })).body.data.ticket)}&nick=leaves`);
+    await leaves.waitFor('joined');
+    const closing = leaves.closeCode(40_000);
+    const out = await json('/v1/auth/revoke', { method: 'POST', headers: { Authorization: `Bearer ${second}` } });
+    assert(out.status === 200, `sign out: ${out.status} ${JSON.stringify(out.body?.error)}`);
+    // The open socket asks again every 30 s (auth/socket-credential-watch.ts).
+    const code = await closing;
+    assert(code === 4401, `the signed-out socket's close code: ${code}`);
+    assert(!stays.isClosed, 'the socket of the session that still holds stays open');
+    const room = await json(`/v1/realtime/rooms/${roomId}`);
+    assert(room.status === 200, `the room stands with its remaining peer: ${room.status}`);
+    stays.close();
 });
 
 // ─── Phase 2b: The socket ticket (secrets audit 2026-10-09, d3) ───
