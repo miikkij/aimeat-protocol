@@ -32,6 +32,7 @@
  *   ghii, back, link?) · registerLoginLinkSecondFactorRoute(router, config, storage)
  * @usage registerLoginLinkSecondFactorRoute(router, config, storage);
  * @version-history
+ *   2026-12-14 — cookieSecure is the shared one in utils/cookies.ts, moved with no change (coherence R4).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-08 — A code key's first sign-in answers the sign-in details screen as `redirect`
  *     (secaudit2026nov08 round 14).
@@ -58,6 +59,7 @@ import { keepErrorMessage } from '../../middleware/internal-error-text.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { logger } from '../../utils/logger.js';
+import { cookieSecure } from '../../utils/cookies.js';
 
 /** The httpOnly cookie that carries the raw ticket between the open route and this one. */
 export const LINK_SECOND_FACTOR_COOKIE = 'aimeat_link_2fa';
@@ -86,10 +88,6 @@ function parseLink(raw: unknown): TicketLink | undefined {
 
 /** Only the hash is stored, so a read of the table does not give a usable ticket. */
 const ticketKey = (raw: string): string => createHash('sha256').update(raw).digest('hex');
-
-function cookieSecure(req: Request): boolean {
-    return req.secure || req.headers['x-forwarded-proto'] === 'https';
-}
 
 function readTicketCookie(req: Request): string | null {
     const header = req.headers.cookie;

@@ -8,6 +8,10 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-14 — The 429 is the node's error envelope, with `node` and `request_id` (coherence C-1).
+ *     A limiter built for an area (memory, work, boards, flags, appeals, catalogue) answers
+ *     countAreaCall too, so an MCP tool call of that area counts against the same limit as its REST
+ *     path (coherence C-7, mcp/area-rate-limit.ts).
  *   v1.6.0 — 2026-12-01 — ipRateKey() keys an IPv4-mapped address (::ffff:a.b.c.d) by its IPv4
  *     address; the /64 rule had put every IPv4 client of a dual-stack socket in one bucket.
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: the shared anonymous identity is keyed by address with
@@ -28,8 +32,10 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { RateLimitTier, RoleMultipliers } from '../config.js';
 import { getStats } from '../services/stats.js';
-import { rateBuckets } from '../services/rate-buckets.js';
+import { rateBuckets, type RateTake } from '../services/rate-buckets.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
+import { error } from './envelope.js';
+import { currentNodeId } from '../utils/gaii.js';
 
 /**
  * Normalise an IP into a rate-limit key. IPv6 addresses are aggregated to their
@@ -60,13 +66,33 @@ export function ipRateKey(ip: string | undefined): string {
 export type RateLimitOptions = Partial<RateLimitTier> & { keyBy?: 'auto' | 'ip' };
 
 /**
+ * The areas whose REST paths have a limit of their own (server.ts mounts each on its path prefix).
+ * An MCP tool call of the same area counts against the same limit (countAreaCall): the tier limits
+ * were mounted by path, so the same act through /v1/mcp met the global limit only (coherence C-7).
+ */
+export type RateArea = 'memory' | 'work' | 'boards' | 'flags' | 'appeals' | 'catalogue';
+
+/** One count against an area's limit, with the window the limit counts in. */
+export type AreaTake = RateTake & { windowMs: number };
+
+const areaCounters = new Map<RateArea, (principal: { sub: string; roles: readonly string[] }) => AreaTake>();
+
+/**
+ * Count one call of `area` for an identified principal against the area's limit, the store its REST
+ * paths count in. Null when no limiter of that area is mounted in this process (a unit harness).
+ */
+export function countAreaCall(area: RateArea, principal: { sub: string; roles: readonly string[] }): AreaTake | null {
+    return areaCounters.get(area)?.(principal) ?? null;
+}
+
+/**
  * @param opts The limiter's numbers, or a function that answers them. They are read on EVERY
  *   request: a tier of `config.rateLimits` is passed as the object it is, and a limiter whose numbers
  *   are settings of their own is passed a function (`() => ({ max: config.loginRateLimitMax, … })`),
  *   so a setting saved on the Config endpoint takes effect on the next request. The numbers were
  *   copied when the limiter was built, so a saved limit waited for a restart (2026-10-11).
  */
-export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}, roleMultipliers?: RoleMultipliers) {
+export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}, roleMultipliers?: RoleMultipliers, area?: RateArea) {
     const read = typeof opts === 'function' ? opts : () => opts;
     const keyBy = read().keyBy ?? 'auto';
 
@@ -75,14 +101,38 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
     let windowMs = read().windowMs ?? 60_000;
     let take = rateBuckets(windowMs);
 
-    return (req: Request, res: Response, next: NextFunction) => {
+    /** The live numbers: a changed window starts a new store. */
+    const live = (): { baseMax: number } => {
         const now = read();
         const liveWindowMs = now.windowMs ?? 60_000;
         if (liveWindowMs !== windowMs) {
             windowMs = liveWindowMs;
             take = rateBuckets(windowMs);
         }
-        const baseMax = now.max ?? 100;
+        return { baseMax: now.max ?? 100 };
+    };
+
+    /** The role multiplier for an identified principal's roles, or for no identity. */
+    const multiplierFor = (roles: readonly string[] | undefined, identified: boolean): number => {
+        if (!roleMultipliers) return 1;
+        if (roles?.includes('operator')) return roleMultipliers.operator;
+        if (roles?.includes('owner')) return roleMultipliers.owner;
+        if (identified) return roleMultipliers.agent;
+        return roleMultipliers.anonymous;
+    };
+
+    // The same bucket store answers an MCP tool call of this area (countAreaCall), keyed by the same
+    // principal, so an act counts once against one limit whichever surface it comes through.
+    if (area) {
+        areaCounters.set(area, (principal) => {
+            const { baseMax } = live();
+            const max = Math.ceil(baseMax * multiplierFor(principal.roles, true));
+            return { ...take(principal.sub, max), windowMs };
+        });
+    }
+
+    return (req: Request, res: Response, next: NextFunction) => {
+        const { baseMax } = live();
         // Key by GAII if authenticated, otherwise by IP (IPv6 aggregated to /64).
         // keyBy:'ip' skips the GAII path entirely — anonymous mode injects one shared
         // identity for every visitor, which would collapse a brute-force limiter into
@@ -98,15 +148,7 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
         if ((keyBy === 'ip' || !identified) && !rawIp) getStats()?.increment('rate_limit.unknown_key');
 
         // Determine role-based multiplier
-        let multiplier = 1;
-        if (roleMultipliers) {
-            const roles = identified?.roles as string[] | undefined;
-            if (roles?.includes('operator')) multiplier = roleMultipliers.operator;
-            else if (roles?.includes('owner')) multiplier = roleMultipliers.owner;
-            else if (identified) multiplier = roleMultipliers.agent;
-            else multiplier = roleMultipliers.anonymous;
-        }
-        const max = Math.ceil(baseMax * multiplier);
+        const max = Math.ceil(baseMax * multiplierFor(identified?.roles, !!identified));
 
         // Counts this request, and counts a refusal in the hit metrics (services/rate-buckets.ts).
         const counted = take(key, max);
@@ -117,21 +159,11 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
 
         if (!counted.ok) {
             res.setHeader('Retry-After', counted.retryAfterSec);
-            res.status(429).json({
-                ok: false,
-                protocol: 'aimeat',
-                version: 'v1',
-                timestamp: new Date().toISOString(),
-                error: {
-                    code: 'RATE_LIMITED',
-                    message: `Too many requests. Limit: ${max} per ${windowMs / 1000}s. Try again at ${new Date(counted.resetAt).toISOString()}`,
-                },
-                hints: {
-                    next_actions: [
-                        { description: 'Wait and retry', method: 'GET', url: '/' },
-                    ],
-                },
-            });
+            // The node's error envelope, with `node` and `request_id` as Core HTTP-01 and the contract's
+            // RateLimited response require (coherence C-1); code, message and next step as before.
+            res.status(429).json(error(currentNodeId() ?? '', 'RATE_LIMITED',
+                `Too many requests. Limit: ${max} per ${windowMs / 1000}s. Try again at ${new Date(counted.resetAt).toISOString()}`,
+                429, undefined, [{ description: 'Wait and retry', method: 'GET', url: '/' }]));
             return;
         }
 

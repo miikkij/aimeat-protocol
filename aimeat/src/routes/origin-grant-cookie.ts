@@ -25,12 +25,15 @@
  *   if (g === 'answered') return;          // the 302 to the clean address went out
  *   if (g === 'refused') return notFound(); // no usable grant in the query or the cookie
  * @version-history
+ *   2026-12-14 — The cookie read is the shared cookieValue (utils/cookies.ts), moved with no change in
+ *     what it answers (coherence R3).
  *   v1.0.0 — 2026-10-18 — Initial.
  */
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { grantExpiresAt } from '../services/app/access-token.js';
 import { logger } from '../utils/logger.js';
+import { cookieValue } from '../utils/cookies.js';
 
 /** The cookie that carries an app-access grant on the app's own origin. */
 export const APP_ACCESS_COOKIE = 'aimeat_app_access';
@@ -58,20 +61,11 @@ function cookieOptions(config: AimeatConfig, path: string) {
 }
 
 function readCookie(req: Request, name: string): string | null {
-  const header = req.headers.cookie;
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq === -1 || part.slice(0, eq).trim() !== name) continue;
-    try {
-      return decodeURIComponent(part.slice(eq + 1).trim());
-    } catch {
-      // A malformed cookie is no grant; the caller clears it like any other that fails to verify.
-      logger.warn('origin grant: a grant cookie could not be decoded and is treated as absent', { cookie: name });
-      return '';
-    }
-  }
-  return null;
+  return cookieValue(req.headers.cookie, name, () => {
+    // A malformed cookie is no grant; the caller clears it like any other that fails to verify.
+    logger.warn('origin grant: a grant cookie could not be decoded and is treated as absent', { cookie: name });
+    return '';
+  });
 }
 
 /**

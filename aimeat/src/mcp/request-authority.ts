@@ -5,6 +5,7 @@
  * @description Request-local credentials for a long-lived MCP server. Reuses VerifiedToken;
  *   no session may lend its bearer or permission snapshot to a concurrent request.
  * @version-history
+ *   2026-12-14 -- roles(): the current request token's roles, for the MCP area rate limit (coherence C-7).
  *   v1.0.0 -- 2026-09-27 -- Bind session principals and expose request-local scopes to registrations.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -40,6 +41,8 @@ export function mcpRequestAuthority() {
   return {
     scopes,
     token: () => context.getStore()?.token,
+    /** The roles of this request's token, read at call time (the area rate limit's multiplier). */
+    roles: (): readonly string[] => context.getStore()?.auth.roles ?? [],
     run<T>(token: string, auth: VerifiedToken, operation: () => T): T {
       const snapshot = { ...auth, scopes: [...auth.scopes] };
       Object.freeze(snapshot.scopes);

@@ -33,6 +33,9 @@
  *   void reportSystemFault({ storage, config }, { code, route, method, requestId });
  *   void reportJobFault({ storage, config }, { jobId, jobName, error });
  * @version-history
+ *   2026-12-14 — The once-an-hour memory keeps at most SEEN_MAX keys (expired first, then the oldest),
+ *     and the route text goes into the message without backticks or line breaks, cut to 200
+ *     characters (open item system-fault.ts:46).
  *   2026-10-16 — reportJobFault: a core scheduled job that ends in error sends the operator this
  *     message, one per job per hour, through the same deduplication (QA audit E4-03).
  *   v1.2.0 — 2026-10-09 — The forwarded caller message is redacted of credential-shaped text; for a
@@ -104,10 +107,11 @@ export async function reportSystemFault(
     input: SystemFaultInput,
 ): Promise<void> {
     if (!FAULT_CODES.has(input.code)) return;
-    if (!firstInWindow(`${input.code} ${input.method} ${input.route}`)) return;
+    const route = plainRoute(input.route);
+    if (!firstInWindow(`${input.code} ${input.method} ${route}`)) return;
 
     const body = [
-        `The node answered **${input.code}** on \`${input.method} ${input.route}\`.`,
+        `The node answered **${input.code}** on \`${input.method} ${route}\`.`,
         '',
         // What the caller saw: for a 500 that is the sentence middleware/internal-error-text.ts put
         // in place of the exception text. Redacted again, for a code answered on another status.
@@ -116,7 +120,7 @@ export async function reportSystemFault(
         '',
         'Reported by the node itself. Nobody was asked to write this, and no user content is in it.',
     ].filter(Boolean).join('\n');
-    await sendToOperator(deps, input.code, `Fault: ${input.code} on ${input.route}`, body);
+    await sendToOperator(deps, input.code, `Fault: ${input.code} on ${route}`, body);
 }
 
 export interface JobFaultInput {
@@ -148,13 +152,27 @@ export async function reportJobFault(
     await sendToOperator(deps, 'JOB_FAILED', `Fault: scheduled job ${input.jobId} failed`, body);
 }
 
-/** True for the first report of this key in the window; records it. */
+/** The most keys the window remembers. Past it, keys whose hour has passed go first, then the oldest. */
+export const SEEN_MAX = 1000;
+
+/** True for the first report of this key in the window; records it. The memory is bounded (SEEN_MAX). */
 function firstInWindow(key: string): boolean {
     const now = Date.now();
     const last = seen.get(key);
     if (last !== undefined && now - last < WINDOW_MS) return false;
+    if (last === undefined && seen.size >= SEEN_MAX) {
+        for (const [k, at] of seen) if (now - at >= WINDOW_MS) seen.delete(k);
+        // A Map keeps insertion order, so the first key is the one seen longest ago.
+        while (seen.size >= SEEN_MAX) seen.delete(seen.keys().next().value as string);
+    }
+    seen.delete(key);
     seen.set(key, now);
     return true;
+}
+
+/** Text that came from a request, made safe for one Markdown code span and a subject line. */
+function plainRoute(route: string): string {
+    return route.replace(/[`\r\n\t]/g, ' ').slice(0, 200);
 }
 
 async function sendToOperator(

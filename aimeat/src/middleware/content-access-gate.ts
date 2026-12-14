@@ -47,6 +47,8 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-14 — isOpenRoute folds the path with the shared routePathKey (middleware/route-path-key.ts,
+ *     coherence R10); the patterns were already case-insensitive, so every answer is the same.
  *   v1.8.0 — 2026-12-14 — A library file of a cortex the node ships (GET /v1/cortex/:name/libs/:file)
  *     passes on the apex and on every origin (services/cortex/lib-open.ts). It answered 401 (404 on an
  *     app origin), so an app built on aimeat-viewport or aimeat-input drew nothing on such a node.
@@ -127,6 +129,7 @@ import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
 import { localAccountName } from '../utils/gaii.js';
 import { prefersHtmlPage } from '../services/markdown-negotiation.js';
 import { fileOpenRedirect } from './file-open-redirect.js';
+import { routePathKey } from './route-path-key.js';
 import { appAccessGranted } from '../services/app/access-token.js';
 import type { Storage } from '../storage/interface.js';
 import {
@@ -272,7 +275,7 @@ const OPEN_ROUTE_TESTS = OPEN_ROUTES.map(r => ({
 }));
 
 export function isOpenRoute(method: string, rawPath: string): boolean {
-  const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+  const path = routePathKey(rawPath);
   const m = method === 'HEAD' ? 'GET' : method;
   return OPEN_ROUTE_TESTS.some(r => (r.method === null || r.method === m) && r.path.test(path));
 }

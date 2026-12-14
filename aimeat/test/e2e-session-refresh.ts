@@ -7,6 +7,8 @@
  *   the prev-token-after-grace reuse path is testable without a 60s wait.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-session-refresh
  * @version-history
+ *   2026-12-14 — An app page's revoke (Sec-Fetch-Site same-site, an app Origin) leaves the cookie
+ *     session renewing; the node's own page still ends it (lead routes/auth.ts:674).
  *   2026-12-12 — Phase 3: the reuse replay comes from another User-Agent; the same browser past its
  *     grace recovers once per session, the skipped newer token ends the session as reuse even after
  *     the other holder renewed, and a second lost answer is reuse.
@@ -461,6 +463,32 @@ async function main() {
             headers: { 'X-AIMEAT-Refresh': '1', Cookie: `aimeat_rt=${encodeURIComponent(b.rt)}; aimeat_rt=${encodeURIComponent(a.rt)}` },
         });
         assert(res.status === 401, `expected 401, got ${res.status}`);
+    });
+
+    // ── Sign-out another site composed (lead routes/auth.ts:674, 2026-12-14) ──
+    // An app page is same-site with the node, so its simple credentialed POST carries the refresh
+    // cookie. Run on the old source: the session was gone after the app's request (refresh 401).
+    /** POST /v1/auth/revoke with the cookie and the headers a browser sets, and no bearer. */
+    const revokeFrom = (rt: string, site: string, origin: string) => fetch(`${BASE}/v1/auth/revoke`, {
+        method: 'POST',
+        headers: { Cookie: `aimeat_rt=${encodeURIComponent(rt)}`, 'Sec-Fetch-Site': site, Origin: origin, 'Content-Type': 'text/plain' },
+    });
+
+    await test('an app page cannot sign the visitor out: its revoke leaves the session working', async () => {
+        const l = await login(username, password);
+        const res = await revokeFrom(l.rt, 'same-site', 'https://shop.apps.example.test');
+        assert(res.status === 200, `the revoke answers as before: ${res.status}`);
+        const after = await call('/v1/auth/refresh', { cookie: l.rt, csrf: true });
+        assert(after.status === 200 && after.data?.ok, `the session must still renew, got ${after.status} ${after.data?.error?.code}`);
+        assert(decodeJwt(after.data.data.token).owner === username, 'the renewed session is the same person');
+    });
+
+    await test('the node\'s own page still signs out with the cookie (the designed sign-out)', async () => {
+        const l = await login(username, password);
+        const res = await revokeFrom(l.rt, 'same-origin', BASE);
+        assert(res.status === 200, `revoke: ${res.status}`);
+        const after = await call('/v1/auth/refresh', { cookie: l.rt, csrf: true });
+        assert(after.status === 401, `refresh after the node's own sign-out should be 401, got ${after.status}`);
     });
 
     console.log('\n─────────────────────────────────────');

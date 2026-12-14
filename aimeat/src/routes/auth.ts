@@ -10,6 +10,9 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-14 — POST /v1/auth/revoke ends the cookie session only when this origin made the request
+ *     (middleware/own-origin-request.ts): an app page's credentialed POST no longer signs the visitor
+ *     out of the node. The bearer on the request is revoked as before, and the answer is the same.
  *   2026-12-14 — POST /v1/auth/token refuses an agent that moved with its person to another home with 403
  *     AGENT_MOVED, naming its new identifier (services/identity/move-store.ts movedAgent; federation phase 4).
  *   2026-11-26 — DELETE /v1/auth/sessions/:id refuses the session of a required operator service's agent
@@ -127,6 +130,7 @@ import { AuthTokenRequestSchema, validateBody } from '../models/schemas.js';
 import { getStats } from '../services/stats.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
 import { movedAgent } from '../services/identity/move-store.js';
+import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
 
 export function authRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -672,7 +676,12 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
   // bearer token, then clear the refresh cookie. optionalAuth so it still works when
   // the short-lived access token has already expired.
   router.post('/v1/auth/revoke', optionalAuth(), async (req, res) => {
-    const rt = readRefreshCookie(req, config);
+    // The cookie session ends only for a request this node's own page, a navigation or a client that
+    // is not a browser made. An app page is same-site with the apex, so its simple credentialed POST
+    // carried the SameSite=Strict cookie and signed the visitor out (lead routes/auth.ts:674). The SPA,
+    // the app-origin logout bridge (/app-silent.html?mode=logout) and the isolated frame's host page
+    // are this origin; a bearer sent with the request is still revoked below, from any origin.
+    const rt = requestMadeByThisOrigin(req, config.baseUrl) ? readRefreshCookie(req, config) : null;
     if (rt) {
       const session = await storage.getSessionByRefreshHash(hashToken(rt));
       if (session) await storage.revokeSession(session.sessionId);

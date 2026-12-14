@@ -11,6 +11,11 @@
  *   - cache / TTL_MS / MAX_CACHE_SIZE: in-memory store with periodic expiry sweep
  *
  * @version-history
+ *   2026-12-14 — A full store frees the oldest finished entry of the caller that holds the most
+ *     entries, counted per principal and, for a caller without an account, per address (/64 for
+ *     IPv6). It freed the oldest finished entry of anyone, so a caller with no account could push out
+ *     another's entries and make that caller's retry run its write twice (F-8b7d07471a). The cache key
+ *     and every answer are as before.
  *   2026-11-07 — The receiver addresses (/v1/receive/) are left to their own idempotency: cached here
  *     before the key check, a keyless request got the program's answer back and a refusal was replayed
  *     to the program's correct retry (found by test/e2e-receivers.ts).
@@ -37,15 +42,71 @@
 import type { Request, Response, NextFunction } from 'express';
 import { carriesCredentialField } from '../utils/redact-credentials.js';
 import { error } from './envelope.js';
+import { ipRateKey } from './rate-limit.js';
+import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 
 interface CachedResponse {
     state: 'pending' | 'complete' | 'unavailable';
     status?: number;
     body?: unknown;
     storedAt: number;
+    /** Whose share of the store the entry is in (shareOf). */
+    share: string;
 }
 
 const cache = new Map<string, CachedResponse>();
+
+/** How many entries each share holds, so a full store takes a slot from the largest holder. */
+const shareCounts = new Map<string, number>();
+
+/**
+ * Whose share of the store a request's entry is in: the principal, or for a caller without an account
+ * (no credential, or the shared anonymous identity) its address, the /64 for IPv6 as the rate limiter
+ * keys it. Every caller without an account was one share, 'anon', so such a caller could fill the
+ * store and push out an account's finished entries; that account's retry then ran its write a second
+ * time instead of getting its answer back (F-8b7d07471a).
+ */
+function shareOf(req: Request): string {
+    const auth = req.auth;
+    if (auth?.sub && !isAnonymousPrincipal(auth)) return `p:${auth.sub}`;
+    return `ip:${ipRateKey(req.ip ?? req.socket?.remoteAddress)}`;
+}
+
+function remember(cacheKey: string, entry: CachedResponse): void {
+    cache.set(cacheKey, entry);
+    shareCounts.set(entry.share, (shareCounts.get(entry.share) ?? 0) + 1);
+}
+
+function forget(cacheKey: string): void {
+    const entry = cache.get(cacheKey);
+    if (!entry) return;
+    cache.delete(cacheKey);
+    const left = (shareCounts.get(entry.share) ?? 1) - 1;
+    if (left > 0) shareCounts.set(entry.share, left);
+    else shareCounts.delete(entry.share);
+}
+
+/**
+ * The finished entry to give its slot when the store is full: the oldest finished entry of the share
+ * that holds the most entries among the shares that have a finished one. A caller that fills the
+ * store pushes out its own entries first, and another caller's entries go only when that caller
+ * holds more than anyone else. Null when every entry is still running.
+ */
+function slotToFree(): string | null {
+    const oldestFinished = new Map<string, { key: string; at: number }>();
+    for (const [key, entry] of cache) {
+        if (entry.state === 'pending') continue;
+        const seen = oldestFinished.get(entry.share);
+        if (!seen || entry.storedAt < seen.at) oldestFinished.set(entry.share, { key, at: entry.storedAt });
+    }
+    let chosen: string | null = null;
+    let most = -1;
+    for (const [share, oldest] of oldestFinished) {
+        const held = shareCounts.get(share) ?? 0;
+        if (held > most) { most = held; chosen = oldest.key; }
+    }
+    return chosen;
+}
 const TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_CACHE_SIZE = 10_000;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,7 +115,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 setInterval(() => {
     const now = Date.now();
     for (const [key, entry] of cache) {
-        if (now - entry.storedAt > TTL_MS) cache.delete(key);
+        if (now - entry.storedAt > TTL_MS) forget(key);
     }
 }, 300_000).unref();
 
@@ -142,7 +203,7 @@ export function idempotency(nodeId: string) {
         const cacheKey = cacheKeyFor(req, idempotencyKey);
         let cached = cache.get(cacheKey);
         if (cached && Date.now() - cached.storedAt >= TTL_MS) {
-            cache.delete(cacheKey);
+            forget(cacheKey);
             cached = undefined;
         }
         if (cached) {
@@ -164,16 +225,11 @@ export function idempotency(nodeId: string) {
         // 'pending' one is work in progress and keeps it. 'unavailable' was kept like 'pending' until
         // 2026-10-25, so 10,000 credential answers, which a caller with no account can collect from
         // POST /v1/mcp/register, made every keyed POST and PUT answer 503 for a day (secaudit2026oct22).
+        // The slot comes from the largest holder's oldest finished entry (slotToFree), so one caller
+        // filling the store pushes out its own entries and not another caller's (F-8b7d07471a).
         if (cache.size >= MAX_CACHE_SIZE) {
-            let oldestKey: string | null = null;
-            let oldestTime = Infinity;
-            for (const [key, entry] of cache) {
-                if (entry.state !== 'pending' && entry.storedAt < oldestTime) {
-                    oldestTime = entry.storedAt;
-                    oldestKey = key;
-                }
-            }
-            if (oldestKey) cache.delete(oldestKey);
+            const freed = slotToFree();
+            if (freed) forget(freed);
             else {
                 res.status(503).json(error(nodeId, 'IDEMPOTENCY_CAPACITY',
                     'The server cannot accept another protected request yet. Try again later.', 503));
@@ -182,8 +238,8 @@ export function idempotency(nodeId: string) {
         }
 
         // This must happen synchronously before next(): a browser timeout does not stop the work.
-        const entry: CachedResponse = { state: 'pending', storedAt: Date.now() };
-        cache.set(cacheKey, entry);
+        const entry: CachedResponse = { state: 'pending', storedAt: Date.now(), share: shareOf(req) };
+        remember(cacheKey, entry);
         const unavailable = () => {
             if (entry.state === 'pending') entry.state = 'unavailable';
         };
@@ -195,7 +251,7 @@ export function idempotency(nodeId: string) {
         res.json = function (body: unknown) {
             if (cache.get(cacheKey) === entry) {
                 // A 401 means the credential was refused, so a refresh may try the same key.
-                if (res.statusCode === 401) cache.delete(cacheKey);
+                if (res.statusCode === 401) forget(cacheKey);
                 // A one-time secret is never kept: the reservation stays, without the body, and a
                 // replay is answered IDEMPOTENCY_RESULT_UNAVAILABLE like a lost response.
                 else if (mustNotKeep(res, body)) entry.state = 'unavailable';

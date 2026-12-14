@@ -12422,6 +12422,10 @@ paths:
         Revoke the current session and clear the refresh cookie (`__Host-aimeat_rt` and `aimeat_rt`
         on https, `aimeat_rt` on plain http). Accepts the
         refresh cookie and/or a Bearer token, and works even after the access token expired.
+        The cookie session is ended only for a request this node's own page made (`Sec-Fetch-Site`
+        `same-origin` or `none`, or an `Origin` of this node), or a client that sends neither header:
+        a request an app page composed revokes its Bearer token, if it sent one, and leaves the
+        browser's cookie session as it was. The answer is the same in both cases.
       tags: [Auth]
       security:
         - BearerAuth: []
@@ -12786,8 +12790,8 @@ paths:
         is on the screen), and an empty list is refused (that is what DELETE is for). The grant is
         stamped `scopes_fixed_at`, which the boot-time vocabulary migration honours, so a right the
         person took away does not come back at the next restart. The access token the app already
-        holds keeps its claims until it expires; the response says how long that can take
-        (`applies_within_seconds`), and the app's next refresh mints from the narrowed grant. A scope
+        holds loses the removed scopes on its next request, on REST, MCP and the connect tunnel, so
+        `applies_within_seconds` is 0; the app's next refresh mints from the narrowed grant. A scope
         the owner added by hand and now leaves out goes from `owner_added_scopes` too. Owner-only.
       tags: [Auth]
       security:
@@ -12855,8 +12859,9 @@ paths:
       description: >-
         Takes `connections:read-through` off this grant, however it got there, and out of
         `owner_added_scopes`; everything else stays, and the grant is stamped `scopes_fixed_at` as a
-        narrowing by hand. Idempotent: a grant without the scope answers `removed: false`. The owner in
-        person only, as for POST.
+        narrowing by hand. The app's live access token loses the scope on its next request
+        (`applies_within_seconds: 0`). Idempotent: a grant without the scope answers `removed: false`.
+        The owner in person only, as for POST.
       tags: [Auth]
       security:
         - BearerAuth: []
@@ -35565,7 +35570,7 @@ paths:
           in: query
           required: false
           schema: { type: string, enum: [csv] }
-          description: 'csv answers the whole resource as text/csv: a stable address that follows the newest version (or the version a share pins), for a spreadsheet.'
+          description: 'csv answers the whole resource as text/csv: a stable address that follows the newest version (or the version a share pins), for a program that reads CSV (DuckDB, pandas). The bytes are the values as published, so a spreadsheet program that opens the CSV may run a cell that starts with =, +, - or @ as a formula: a spreadsheet program (Excel, Power BI) opens the OData feed instead, GET /v1/odata/{owner}/{name}.'
         - name: key
           in: query
           required: false
@@ -73073,6 +73078,11 @@ paths:
         answer 410 to a reader its audience admits. An earlier version stored at `public` answers 404
         to a reader the package's audience now refuses (a package narrowed or withdrawn since), as
         the API does. A version's `odps.yaml` redirects to the sheet projected at read time.
+        An account (or its agent or app) holding an EXCHANGE contract on the package reads its files
+        at the versions the contract covers, as the package reads, the OData feed and MCP do: a
+        resource CSV is metered and charged once, after the access decision and before the bytes are
+        sent, and the pointer and a descriptor are not charged. A version the contract does not cover
+        answers 403 VERSION_NOT_IN_CONTRACT, and a spent budget or an inactive contract 402.
 
         With `mode=handle` the response is a presigned, TTL-limited `download_url` plus metadata
         instead of the bytes, so an agent or liaison can pass the URL to a fetch or a document
@@ -73167,6 +73177,8 @@ paths:
             A browser page navigation (Accept prefers text/html over JSON, no `mode`) with no credential, which would get 404 here (or 401 SIGN_IN_REQUIRED on a node set to signed-in content access), redirects to `/v1/file-open?path=<this address>`, the page that reads the file with the session; a new tab carries no session because the web app keeps it in local storage. An image, media or script request and an API caller keep the 404 or 401.
         '304':
           description: Not modified. The If-None-Match or If-Modified-Since validator still matches.
+        '402':
+          description: A data package's resource CSV read on an EXCHANGE contract or a purchased share whose budget is spent or whose contract is not active (BUDGET_EXHAUSTED, CONTRACT_REQUIRED and the other metered refusals); nothing is charged and no bytes are sent.
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -100395,7 +100407,10 @@ paths:
         A signed-in stream ends with `event: revoked` when the node stops honouring the credential
         its ticket was minted with (signed out, agent or app grant removed, account deactivated),
         checked before a change frame and every 60 seconds; mint a new ticket with a live credential
-        to reconnect.
+        to reconnect. The same check ends it with `event: expired` once that credential is past its
+        own expiry (reconnect with the current token), and recomputes which domains an agent, an app
+        or an ecosystem app hears from the permissions it holds at that moment, so a permission its
+        owner takes away stops that domain's frames from the next check.
       parameters:
         - name: ticket
           in: query

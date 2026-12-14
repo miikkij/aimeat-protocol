@@ -11,6 +11,8 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-14 — The tool chain gets the request token's roles, so a tool of a limited area counts
+ *     against that area's rate limit with the role multiplier REST uses (mcp/area-rate-limit.ts, C-7).
  *   2026-12-13 — The build reader carries whether the agent holds memory:read-as-owner, so the context
  *     index and the situation paragraph name what the agent's memory read admits (security review
  *     2026-12-13, C7).
@@ -379,7 +381,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // and answered with a sentence (mcp/tool-fault.ts). The whole chain and its order: mcp/tool-registrar.ts.
         // The chat surface lists its tools on every model call inside a size it must stay under, so
         // it leaves the declared answer size out (mcp/declared-answer-size.ts).
-        const registrarDeps = { scopes: () => scopes, principal: () => agentGaii, storage, config, declareAnswerSize: role !== 'chat' };
+        const registrarDeps = { scopes: () => scopes, principal: () => agentGaii, roles: authority.roles, storage, config, declareAnswerSize: role !== 'chat' };
         const measuredRegisterTool = toolRegistrar(originalRegisterTool, registrarDeps);
         // Keep the initial surface ceiling and its memory footprint. The SDK reads enabled at
         // list/call time, so a removed permission affects discovery without rebuilding a session.

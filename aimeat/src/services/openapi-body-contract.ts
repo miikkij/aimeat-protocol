@@ -30,6 +30,9 @@
  *   const op = contract?.match('POST', '/v1/memory/notes');
  *   const check = op?.validator();  // null when the schema could not be compiled
  * @version-history
+ *   2026-12-14 — match() compares the path as Express routes it: the literal segments in one case
+ *     (middleware/route-path-key.ts), so /V1/MEMORY/x finds the /v1/memory/{key} operation and its body
+ *     is checked; the path as sent skipped the check (F-cebbb03f7f).
  *   v1.0.1 — 2026-11-16 — normalisePathTemplate's `{name}` pattern excludes `{` from the name, so a
  *     run of `{` is read once rather than once per brace (CodeQL polynomial regex); a real template
  *     has no nested brace, so every key is unchanged.
@@ -42,6 +45,7 @@ import formatsPkg from 'ajv-formats';
 import type { ErrorObject, ValidateFunction } from 'ajv';
 import { findOpenApiFile } from './openapi-file.js';
 import { logger } from '../utils/logger.js';
+import { routePathKey } from '../middleware/route-path-key.js';
 
 // The CommonJS default export, read the way routes/knowledge/manifest-validator.ts reads ajv's.
 const Ajv2020 = ajv2020Pkg.default ?? ajv2020Pkg;
@@ -100,13 +104,16 @@ function insert(root: TrieNode, template: string, method: string, op: BodyOperat
             node.param ??= newNode();
             node = node.param;
         } else if (seg.includes('{')) {
-            const re = new RegExp('^' + seg.split(/\{[^}]*\}/).map(escapeRegExp).join('[^/]+') + '$');
+            // Case-insensitive, as Express matches the literal text around a parameter.
+            const re = new RegExp('^' + seg.split(/\{[^}]*\}/).map(escapeRegExp).join('[^/]+') + '$', 'i');
             let entry = node.mixed.find(m => m.re.source === re.source);
             if (!entry) { entry = { re, node: newNode() }; node.mixed.push(entry); }
             node = entry.node;
         } else {
-            let next = node.literal.get(seg);
-            if (!next) { next = newNode(); node.literal.set(seg, next); }
+            // Stored lower-cased; match() folds the request's segments the same way (routePathKey).
+            const lit = seg.toLowerCase();
+            let next = node.literal.get(lit);
+            if (!next) { next = newNode(); node.literal.set(lit, next); }
             node = next;
         }
     }
@@ -218,7 +225,9 @@ export function buildBodyContract(doc: RawDoc): BodyContract {
     return {
         operations,
         match(method, path) {
-            const segs = path.split('/').filter(Boolean);
+            // The path as the router reads it: Express routes /V1/Memory/x to /v1/memory/:key, so a
+            // lookup of the path as sent skipped the check for any other letter case (F-cebbb03f7f).
+            const segs = routePathKey(path).split('/').filter(Boolean);
             return find(root, segs, 0, method.toUpperCase());
         },
     };

@@ -19,6 +19,9 @@
  * @structure systemFaultReporter() — express middleware, wraps res.json for the life of the request
  * @usage app.use(systemFaultReporter(config, storage));
  * @version-history
+ *   2026-12-14 — A fault no route matched is reported under the path's shape (its first two segments
+ *     and "…"), not the path the caller sent, so new paths do not each send the operator a message
+ *     (open item system-fault.ts:46). A matched route is reported as before.
  *   v1.0.0 — 2026-08-16 — Initial. From the finding that 108 INTERNAL_ERRORs were each a dead end
  *     seen by one person and heard about by nobody.
  */
@@ -33,6 +36,16 @@ interface ErrorEnvelope {
     error?: { code?: string; message?: string };
 }
 
+/**
+ * The shape of a path no route matched: its first two segments and `…`, so a fault in a middleware
+ * mounted with use() is one report for /v1/pub/… and not one per address the caller chose. The concrete
+ * path was the dedupe key, so every new path sent the operator one more message.
+ */
+function unmatchedShape(req: Request): string {
+    const segs = String(req.path ?? '').split('/').filter(Boolean).slice(0, 2);
+    return `/${segs.join('/')}${segs.length ? '/' : ''}… (no route matched)`;
+}
+
 export function systemFaultReporter(config: AimeatConfig, storage: Storage) {
     return (req: Request, res: Response, next: NextFunction): void => {
         const originalJson = res.json.bind(res);
@@ -43,10 +56,10 @@ export function systemFaultReporter(config: AimeatConfig, storage: Storage) {
                 // The ROUTE PATTERN, not the filled-in path: `/v1/agents/:name/tasks/:id` groups the
                 // failures of one route, while the concrete path would make every task id look like
                 // a different fault and defeat the hourly deduplication.
-                const route = (req.route as { path?: string } | undefined)?.path ?? req.path;
+                const route = (req.route as { path?: string } | undefined)?.path;
                 void reportSystemFault({ storage, config }, {
                     code,
-                    route: typeof route === 'string' ? route : req.path,
+                    route: typeof route === 'string' ? route : unmatchedShape(req),
                     method: req.method,
                     requestId: envelope?.request_id,
                     shown: envelope?.error?.message,

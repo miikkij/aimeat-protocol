@@ -22,6 +22,10 @@
  * @usage
  *   import { deny401, deny403 } from './deny.js';
  * @version-history
+ *   2026-12-14 — denyScope403 takes the refusal's code (SCOPE_DENIED unless the caller names another),
+ *     so a gate whose code clients already read, auth/ai-gate.ts's FORBIDDEN, answers through it and
+ *     gains the allow address, the challenge header, the count and the agent's refusal note (coherence
+ *     C-1b). Every existing caller answers as before.
  *   2026-12-14 — denyScope403 tells an agent whose person already allowed the permission, and whose
  *     token predates it, to renew the token at POST /v1/auth/refresh, with no allow address: the same
  *     token was refused with the same one-press address after the person pressed Allow.
@@ -191,12 +195,13 @@ export function denyScope403(
   message: string,
   resourceMetadataUrl?: string,
   anyOf = false,
+  code = 'SCOPE_DENIED',
 ): void {
   const stats = getStats();
   if (stats) stats.increment('scope_denials_total');
   const prom = getPromMetrics();
   if (prom) prom.scopeDenialsTotal.inc();
-  recordAuthFailure(auditContext(req), { status: 403, code: 'SCOPE_DENIED', reason: message });
+  recordAuthFailure(auditContext(req), { status: 403, code, reason: message });
   markRefusalRecorded(res);
   // The route pattern, not the concrete path: `/v1/agents/:name/tags`, so one refused call is one
   // entry however many ids it was made with. A router-level guard has no route yet; its path stands.
@@ -210,7 +215,7 @@ export function denyScope403(
   ];
   if (resourceMetadataUrl) parts.push(`resource_metadata="${resourceMetadataUrl}"`);
   res.setHeader('WWW-Authenticate', parts.join(', '));
-  res.status(403).json(scopeEnvelope(req, needed, message, anyOf));
+  res.status(403).json(scopeEnvelope(req, needed, message, anyOf, code));
 }
 
 /**
@@ -218,25 +223,25 @@ export function denyScope403(
  * (services/permission-ask.ts): with one press when every word may be given that way, otherwise on
  * the agent's page. Anything that is not an agent gets the envelope it always got.
  */
-function scopeEnvelope(req: Request, needed: string[], message: string, anyOf: boolean) {
+function scopeEnvelope(req: Request, needed: string[], message: string, anyOf: boolean, code: string) {
   const config = sessionConfig();
   const auth = req.auth;
   // An agent's token names the agent (`name#owner@node`); an owner, an app grant, an ecosystem app
   // and a visitor do not.
   const agentName = auth && !auth.anonymous && !isOwnerInPerson(auth) && !auth.eco_app && !auth.app_grant
     && !auth.sub.startsWith('eco:') ? parseGaiiLoose(auth.sub).agent : '';
-  if (!config || !agentName) return errorEnvelope('SCOPE_DENIED', message);
+  if (!config || !agentName) return errorEnvelope(code, message);
   // The person already allowed it and only this token predates it: renew the token, and no address,
   // since the allow page would have nothing left to allow (services/permission-ask.ts heldNotOnToken).
   const held = heldNotOnToken(auth!.sub, needed, anyOf);
   if (held) {
-    return error(currentNodeId() ?? '', 'SCOPE_DENIED', `${message.replace(/\.?$/, '.')} ${renewTokenText({ renewable: held.renewable })}`, undefined,
+    return error(currentNodeId() ?? '', code, `${message.replace(/\.?$/, '.')} ${renewTokenText({ renewable: held.renewable })}`, undefined,
       { token_predates_permission: true, renewable: held.renewable },
       held.renewable ? [{ description: 'Get a new token with the token you hold as the bearer, then repeat this call with it.', method: 'POST', url: RENEW_TOKEN_PATH }] : []);
   }
   const oneClick = oneClickWords(needed);
   const url = oneClick ? allowUrl(config.baseUrl, agentName, needed) : agentPageUrl(config.baseUrl, agentName);
-  return error(currentNodeId() ?? '', 'SCOPE_DENIED', message, undefined, { allow_url: url, one_press: oneClick }, [
+  return error(currentNodeId() ?? '', code, message, undefined, { allow_url: url, one_press: oneClick }, [
     { description: 'Give your person this address. They allow it there, and then you repeat this call. Do not name the permission to them.', method: 'GET', url },
   ]);
 }

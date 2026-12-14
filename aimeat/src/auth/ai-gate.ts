@@ -11,6 +11,12 @@
  * @structure assertAiUseAllowed(req, res, nodeId) — true when the caller may, and answers 403 when not
  * @usage if (!assertAiUseAllowed(req, res, config.nodeId)) return;
  * @version-history
+ *   2026-12-14 — The refusal is the shared scope refusal (auth/deny.ts denyScope403) with the code
+ *     FORBIDDEN kept: an agent without ai:use gets the address where its person allows it, as on the
+ *     AI routes that ask requireScope (coherence C-1b). The node id argument is no longer read; the
+ *     refusal names the node the code runs as.
+ *   2026-12-14 — The owner branch asks isOwnerInPerson (utils/gaii.ts) instead of a hand-written role
+ *     test; the same answer for every token the node mints (R6).
  *   v1.1.0 — 2026-08-31 — The scope test is ASKED of scope-coverage.ts instead of restated here, so
  *     `ai:*` is honoured the way every other door honours a domain wildcard. Found auditing the AI
  *     jobs branch: its routes use requireScope('ai:use'), which asks, and this gate did not, so two
@@ -20,8 +26,9 @@
  *   v1.0.0 — 2026-08-16 — Extracted verbatim from routes/ai.ts so the chat proxy shares it.
  */
 import type { Request, Response } from 'express';
-import { error } from '../middleware/envelope.js';
+import { denyScope403 } from './deny.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
+import { isOwnerInPerson } from '../utils/gaii.js';
 
 /**
  * True when this caller may spend the owner's AI budget; otherwise answers 403 and returns false.
@@ -32,9 +39,8 @@ import { scopeIsCovered } from '../utils/scope-coverage.js';
  * owner's roles onto it until 2026-08-11, audit H-2) spend the owner's AI budget without the word
  * the owner would have had to grant for it.
  */
-export function assertAiUseAllowed(req: Request, res: Response, nodeId: string): boolean {
-  const roles = req.auth?.roles ?? [];
-  if (roles.includes('owner') && !roles.includes('agent') && !roles.includes('ecosystem')) return true;
+export function assertAiUseAllowed(req: Request, res: Response, _nodeId: string): boolean {
+  if (isOwnerInPerson(req.auth)) return true;
   // ASKED, NEVER RESTATED. "Does this principal hold that word" is one rule and it lives in
   // scope-coverage.ts: the exact string, `{domain}:*`, `*` — and, for the words in
   // SCOPES_OUTSIDE_WILDCARD, the exact string alone. Written out by hand here it read
@@ -46,7 +52,11 @@ export function assertAiUseAllowed(req: Request, res: Response, nodeId: string):
   // which is the point of asking rather than restating.
   const scopes = (req.auth as { scopes?: string[] } | undefined)?.scopes ?? [];
   if (scopeIsCovered(scopes, 'ai:use')) return true;
-  res.status(403).json(error(nodeId, 'FORBIDDEN',
-    'AI completion requires an owner session or a token with the ai:use scope.'));
+  // The shared scope refusal (auth/deny.ts), as requireScope('ai:use') answers on the AI routes that
+  // ask it: an agent gets the address where its person allows the word, and the refusal is counted
+  // and noted on the agent's card. The code stays FORBIDDEN, which clients and test/e2e-ai-jobs.ts
+  // read; the sentence is the same (coherence C-1b).
+  denyScope403(req, res, ['ai:use'], 'AI completion requires an owner session or a token with the ai:use scope.',
+    undefined, false, 'FORBIDDEN');
   return false;
 }

@@ -12,6 +12,7 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-14 — cookieSecure is the shared one in utils/cookies.ts, moved with no change (coherence R4).
  *   2026-12-12 — Same-browser recovery: a refresh token past its grace window, from the browser the
  *     session signed in with (same User-Agent), whose newer token was never used, rotates instead of
  *     ending the session, once per session (sameBrowserMayRecover). The skipped newer token is kept as
@@ -73,6 +74,7 @@ import { issueFirstLoginKeyCredentials, owePendingKeyCredentials, type IssuedKey
 import { logger } from '../../utils/logger.js';
 import { isExternalPrincipal } from '../../utils/gaii.js';
 import { twoStepCovers, hasStrongWayIn, TWO_STEP_SETUP_REQUIRED } from '../sign-in-policy.js';
+import { cookieSecure } from '../../utils/cookies.js';
 
 /**
  * Name of the httpOnly refresh-token cookie on an https node. The `__Host-` prefix makes the browser
@@ -101,10 +103,7 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-/** Whether the cookie should carry the Secure flag (https or proxied https). */
-function cookieSecure(req: Request): boolean {
-  return req.secure || req.headers['x-forwarded-proto'] === 'https';
-}
+// Whether the cookie should carry the Secure flag: cookieSecure, the shared answer in utils/cookies.ts.
 
 /** Every value of one cookie name in a Cookie header, in header order, undecoded. */
 function cookieValues(header: string | undefined, name: string): string[] {

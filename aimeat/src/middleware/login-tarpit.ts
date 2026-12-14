@@ -33,6 +33,13 @@
  * @structure loginTarpit(config) · noteCredentialOutcome (internal, via res 'finish')
  * @usage router.post('/v1/ghii/login', loginTarpit(config), rateLimit({...}), handler)
  * @version-history
+ *   2026-12-14 — A credential that works takes back only the refusals against the account name it
+ *     signed in to (a count per address and name beside the count per address); a sign-in to one's own
+ *     account no longer resets the count for the other accounts guessed from the same address
+ *     (F-093d25d47b). The two 429 answers are the node's error envelope, with `node` and `request_id`
+ *     (coherence C-1). The refusal records use auth/deny.ts auditContext, so they name the principal
+ *     when the request carries one (R1). The two exports nothing called, resetLoginTarpit and
+ *     currentDelayMs, are gone (R14).
  *   2026-11-04 — The count per address is kept in the node's storage (windowCounter 'login-tarpit'), so
  *     N processes are one tarpit; the same free failures, steps, wall and window (codebase analysis
  *     2026-11-03, HA stage 2). currentDelayMs is async.
@@ -44,7 +51,10 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config-types.js';
 import { ipRateKey } from './rate-limit.js';
 import { getStats } from '../services/stats.js';
-import { recordAuthFailure, markRefusalRecorded, type AuthFailureContext } from '../services/auth-audit.js';
+import { recordAuthFailure, markRefusalRecorded } from '../services/auth-audit.js';
+import { auditContext } from '../auth/deny.js';
+import { error } from './envelope.js';
+import { currentNodeId } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { windowCounter } from '../services/ephemeral-claims.js';
 
@@ -61,19 +71,6 @@ function usernameTried(req: Request): string {
   return typeof raw === 'string' ? raw.slice(0, 80) : '';
 }
 
-/** What the refusal log needs, lifted off the request. The service itself takes plain data. */
-function auditContext(req: Request): AuthFailureContext {
-  return {
-    method: req.method,
-    path: req.path,
-    ip: req.ip ?? req.socket?.remoteAddress ?? '',
-    host: String(req.headers.host ?? ''),
-    userAgent: String(req.headers['user-agent'] ?? ''),
-    authorization: typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined,
-    hasCookie: !!req.headers.cookie,
-  };
-}
-
 /**
  * One count for the whole node: an attacker moving between the login and the code door is one
  * campaign, and giving each door its own count would let them pay the entry price twice over. Each
@@ -82,6 +79,19 @@ function auditContext(req: Request): AuthFailureContext {
  * guesser whose requests a load balancer spreads over N processes meets one tarpit, not N.
  */
 const buckets = windowCounter('login-tarpit');
+
+/**
+ * The same refusals per address AND account name tried, beside the per-address count. A credential
+ * that works takes back only the refusals against the name it signed in to. Cleared by address alone,
+ * one sign-in to the guesser's own account between guesses reset the count for every other account,
+ * so the delay never grew and the block never came (F-093d25d47b).
+ */
+const nameBuckets = windowCounter('login-tarpit-name');
+
+/** The per-name key: the address key and the name tried, in one case. A door with no name has ''. */
+function nameKey(key: string, req: Request): string {
+  return `${key}|${usernameTried(req).trim().toLowerCase()}`;
+}
 
 // process-local: the outcome writes this process started and has not finished, per key. A request
 // from the same address waits for them, so it reads its own last outcome as the in-memory count gave
@@ -107,17 +117,6 @@ async function liveFails(key: string, now: number): Promise<{ fails: number; res
 /** How many requests are currently asleep here. The cap on this is what stops the tarpit from
  *  being the denial of service it exists to prevent. Per process, as the sockets it guards are. */
 let sleeping = 0;
-
-/** Test seam: forget every penalty this process holds in memory. */
-export function resetLoginTarpit(): void {
-  buckets.here.clearAll();
-  sleeping = 0;
-}
-
-/** What this key would wait for its NEXT refusal, in ms. Exported for the operator surface. */
-export async function currentDelayMs(config: AimeatConfig, key: string): Promise<number> {
-  return delayFor(config, (await liveFails(key, Date.now())).fails);
-}
 
 /**
  * What a caller waits, given how many times they have already been refused.
@@ -179,9 +178,12 @@ export function loginTarpit(config: AimeatConfig) {
           reason: `credential refused at ${req.path}${usernameTried(req) ? ` for "${usernameTried(req)}"` : ''}`,
         });
         // One more inside a live window, or 1 in a new one; the window ends a full window from now.
+        // The name's own count moves with it, so a later success knows which refusals were its own.
+        const tried = nameKey(key, req);
         writeInTurn(key, async () => {
           const at = Date.now();
           const counted = await buckets.bump(key, { now: at, windowMs: config.loginTarpitWindowMs, staleBefore: at, sliding: true });
+          await nameBuckets.bump(tried, { now: at, windowMs: config.loginTarpitWindowMs, staleBefore: at, sliding: true });
           if (counted.count === config.loginTarpitBlockAfter) {
             // Once per campaign, not once per guess: the point of the line is that an operator can
             // see a campaign start without the log becoming the flood.
@@ -191,11 +193,22 @@ export function loginTarpit(config: AimeatConfig) {
           }
         });
       } else if (res.statusCode < 400) {
-        // A credential that worked clears a live penalty. The person who mistyped twice and then got
-        // it right should not be slower for the next hour.
+        // A credential that worked takes back the refusals against the name it signed in to. The
+        // person who mistyped twice and then got it right should not be slower for the next hour. The
+        // refusals against OTHER names from this address stay: a guesser who signs in to an account
+        // of their own between guesses keeps paying for the guesses (F-093d25d47b).
+        const tried = nameKey(key, req);
         writeInTurn(key, async () => {
+          const now = Date.now();
+          const own = await nameBuckets.read(tried);
+          const ownFails = own && now <= own.expiresAt ? own.count : 0;
+          if (ownFails <= 0) return;
           const b = await buckets.read(key);
-          if (b && Date.now() <= b.expiresAt) await buckets.clear(key);
+          if (b && now <= b.expiresAt) {
+            if (b.count <= ownFails) await buckets.clear(key);
+            else for (let n = 0; n < ownFails; n++) await buckets.release(key, now);
+          }
+          await nameBuckets.clear(tried);
         });
       }
     });
@@ -206,14 +219,9 @@ export function loginTarpit(config: AimeatConfig) {
       const retryAfterSec = Math.ceil((resetAt - now) / 1000);
       getStats()?.increment('login_tarpit_blocked_total');
       res.setHeader('Retry-After', Math.max(1, retryAfterSec));
-      res.status(429).json({
-        ok: false, protocol: 'aimeat', version: 'v1', timestamp: new Date().toISOString(),
-        error: {
-          code: 'TOO_MANY_ATTEMPTS',
-          message: `Too many failed attempts from this address. Try again in ${Math.max(1, retryAfterSec)} seconds.`,
-        },
-        hints: { next_actions: [{ description: 'Wait, then try again', method: 'POST', url: req.path }] },
-      });
+      res.status(429).json(error(currentNodeId() ?? '', 'TOO_MANY_ATTEMPTS',
+        `Too many failed attempts from this address. Try again in ${Math.max(1, retryAfterSec)} seconds.`,
+        429, undefined, [{ description: 'Wait, then try again', method: 'POST', url: req.path }]));
       return;
     }
 
@@ -225,11 +233,8 @@ export function loginTarpit(config: AimeatConfig) {
     if (sleeping >= config.loginTarpitMaxConcurrent) {
       getStats()?.increment('login_tarpit_shed_total');
       res.setHeader('Retry-After', Math.ceil(delayMs / 1000));
-      res.status(429).json({
-        ok: false, protocol: 'aimeat', version: 'v1', timestamp: new Date().toISOString(),
-        error: { code: 'TOO_MANY_ATTEMPTS', message: 'Too many failed attempts. Try again shortly.' },
-        hints: { next_actions: [{ description: 'Wait, then try again', method: 'POST', url: req.path }] },
-      });
+      res.status(429).json(error(currentNodeId() ?? '', 'TOO_MANY_ATTEMPTS', 'Too many failed attempts. Try again shortly.',
+        429, undefined, [{ description: 'Wait, then try again', method: 'POST', url: req.path }]));
       return;
     }
 

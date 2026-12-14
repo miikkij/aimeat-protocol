@@ -13,6 +13,8 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-14 — The memory, work, boards, flags, appeals and catalogue limiters are built with their
+ *     area, so the MCP tools of each area count against the same limit (mcp/area-rate-limit.ts, C-7).
  *   2026-12-03 — A request carrying an ML-DSA-65 signature header keeps its raw body (req.rawBody),
  *     which the signature covers (auth/pq-request.ts).
  *   2026-12-01 — appDomainRedirect() after subdomainMiddleware: an app's other own addresses redirect
@@ -345,21 +347,23 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // Rate limiting — global (with role multipliers)
   app.use(rateLimit(config.rateLimits.global, config.rateLimits.roleMultipliers));
 
-  // Per-tier rate limits
+  // Per-tier rate limits. A limiter given an area also counts the MCP tools of that area, in the same
+  // store and on the same principal (mcp/area-rate-limit.ts): an act counts once against one limit,
+  // whichever surface it comes through (coherence C-7).
   app.use('/v1/auth', rateLimit(config.rateLimits.auth, config.rateLimits.roleMultipliers));
-  app.use('/v1/work', rateLimit(config.rateLimits.work, config.rateLimits.roleMultipliers));
-  app.use('/v1/memory', rateLimit(config.rateLimits.memory, config.rateLimits.roleMultipliers));
-  app.use('/v1/boards', rateLimit(config.rateLimits.boards, config.rateLimits.roleMultipliers));
+  app.use('/v1/work', rateLimit(config.rateLimits.work, config.rateLimits.roleMultipliers, 'work'));
+  app.use('/v1/memory', rateLimit(config.rateLimits.memory, config.rateLimits.roleMultipliers, 'memory'));
+  app.use('/v1/boards', rateLimit(config.rateLimits.boards, config.rateLimits.roleMultipliers, 'boards'));
 
   // Per-endpoint rate limits (configurable, fall back to global)
   app.use('/v1/auth/challenge', rateLimit(config.rateLimits.authChallenge, config.rateLimits.roleMultipliers));
   app.use('/v1/owners', rateLimit(config.rateLimits.owners, config.rateLimits.roleMultipliers));
   app.use('/v1/ghii', rateLimit(config.rateLimits.ghii, config.rateLimits.roleMultipliers));
-  app.use('/v1/flags', rateLimit(config.rateLimits.flags, config.rateLimits.roleMultipliers));
-  app.use('/v1/appeals', rateLimit(config.rateLimits.appeals, config.rateLimits.roleMultipliers));
+  app.use('/v1/flags', rateLimit(config.rateLimits.flags, config.rateLimits.roleMultipliers, 'flags'));
+  app.use('/v1/appeals', rateLimit(config.rateLimits.appeals, config.rateLimits.roleMultipliers, 'appeals'));
   app.use('/v1/admin/setup', rateLimit(config.rateLimits.adminSetup, config.rateLimits.roleMultipliers));
   app.use('/v1/federation/peer/introduce', rateLimit(config.rateLimits.federation, config.rateLimits.roleMultipliers));
-  app.use('/v1/catalogue', rateLimit(config.rateLimits.catalogue, config.rateLimits.roleMultipliers));
+  app.use('/v1/catalogue', rateLimit(config.rateLimits.catalogue, config.rateLimits.roleMultipliers, 'catalogue'));
 
   // A NUL or a lone surrogate anywhere in the body, the query or the path is refused before any route
   // runs: no storage keeps either as sent (middleware/input-junk.ts). After the rate limits, so a

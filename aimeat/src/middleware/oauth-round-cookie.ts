@@ -18,6 +18,8 @@
  * @structure browserCanBind · issueRoundBinding · roundCookieKind · browserRoundBinding · roundCookiesOf · endRoundBinding · newRoundBinding · setRoundBinding · readRoundBinding · clearRoundBinding
  * @usage ...(browserCanBind(req, caller.inPerson) ? browserRoundBinding(req, res, callbackPath) : {})
  * @version-history
+ *   2026-12-14 — cookieSecure and the cookie read are the shared ones in utils/cookies.ts, moved with no
+ *     change in what they answer (coherence R3, R4); cookieSecure is still exported from here.
  *   2026-10-31 — The outside-account and remote MCP server rounds use the `__Host-` cookie over https
  *     too: browserRoundBinding (start), roundCookiesOf and endRoundBinding (callback), roundCookieKind
  *     (the owner's confirmation); issueRoundBinding takes `host` (secaudit2026oct31w2 round 10, W2-19).
@@ -35,6 +37,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { bindingHash, type RoundBindCookie, type RoundCookies } from '../services/oauth/round-secrets.js';
 import { logger } from '../utils/logger.js';
+import { cookieSecure, cookieValue } from '../utils/cookies.js';
 
 const COOKIE_PREFIX = 'aimeat_oauth_';
 
@@ -47,10 +50,9 @@ function cookieName(state: string, host = false): string {
   return `${host ? '__Host-' : ''}${COOKIE_PREFIX}${createHash('sha256').update(state).digest('hex').slice(0, 16)}`;
 }
 
-/** Whether this request came over https, directly or through the node's proxy. */
-export function cookieSecure(req: Request): boolean {
-  return req.secure || req.headers['x-forwarded-proto'] === 'https';
-}
+// Whether this request came over https: the shared answer (utils/cookies.ts), exported here as before
+// for middleware/login-round-binding.ts.
+export { cookieSecure };
 
 /** True when this request is a page of this node in the owner's own browser. */
 export function browserCanBind(req: Request, ownerInPerson: boolean): boolean {
@@ -128,21 +130,11 @@ export function setRoundBinding(
 
 /** The binding value this request carries for `state` (the `__Host-` cookie when `host`), or ''. */
 export function readRoundBinding(req: Request, state: string, host = false): string {
-  const header = req.headers.cookie;
-  if (!header) return '';
-  const name = cookieName(state, host);
-  for (const part of header.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq === -1 || part.slice(0, eq).trim() !== name) continue;
-    try {
-      return decodeURIComponent(part.slice(eq + 1).trim());
-    } catch {
-      // A malformed cookie binds nothing; the callback then refuses as for a missing one.
-      logger.warn('oauth-round: a round cookie could not be decoded and was ignored');
-      return '';
-    }
-  }
-  return '';
+  return cookieValue(req.headers.cookie, cookieName(state, host), () => {
+    // A malformed cookie binds nothing; the callback then refuses as for a missing one.
+    logger.warn('oauth-round: a round cookie could not be decoded and was ignored');
+    return '';
+  }) ?? '';
 }
 
 /** Remove the round's cookie: the round is finished or refused either way. */

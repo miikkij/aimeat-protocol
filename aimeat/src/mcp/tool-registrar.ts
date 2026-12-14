@@ -12,6 +12,10 @@
  *     1. deferred-scope notice (mcp/deferred-scope-notice.ts) counts a call made without a word the
  *        tool names for a later release; outermost, so it sees the call itself.
  *     2. next step (mcp/error-next-step.ts) appends what to do next to every failing result.
+ *     2b. area rate limit (mcp/area-rate-limit.ts) counts a tool of a limited area (memory, work,
+ *        boards, flags, appeals, catalogue) against the same limit as its REST path, and answers
+ *        RATE_LIMITED over it without running the tool. Inside the next step, so the refusal says
+ *        what to do next.
  *     3. fault (mcp/tool-fault.ts) logs, reports and answers a throw or a caught internal error.
  *        Inside the next step, so the fault answer also says what to do next.
  *     4. usage (mcp/tool-usage-wrap.ts) records the call; it sees a throw before the fault wrapper
@@ -29,6 +33,7 @@
  * @structure toolRegistrar(register, deps)
  * @usage const measuredTool = toolRegistrar(originalTool, { scopes: () => scopes, principal: () => agentGaii, storage, config });
  * @version-history
+ *   2026-12-14 — The area rate limit (mcp/area-rate-limit.ts), inside the next step (coherence C-7).
  *   2026-12-13 — The member node forward (mcp/member-node-forward.ts), between the organism agent gate and
  *     the app reference (federation phase 3).
  *   2026-11-25 — The declared answer size (mcp/declared-answer-size.ts), nearest the SDK.
@@ -45,6 +50,7 @@ import { withToolFault } from './tool-fault.js';
 import { withAppRefInput } from './app-ref-input.js';
 import { withMemberNodeForward } from './member-node-forward.js';
 import { withDeclaredAnswerSize } from './declared-answer-size.js';
+import { withAreaRateLimit } from './area-rate-limit.js';
 import { declaredResultChars } from '../models/answer-budget.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
@@ -52,6 +58,8 @@ type AnyFn = (...args: unknown[]) => unknown;
 export interface ToolRegistrarDeps {
   scopes: () => readonly string[];
   principal: () => string;
+  /** The roles of this request's token, for the area rate limit's role multiplier (mcp/area-rate-limit.ts). */
+  roles?: () => readonly string[];
   storage: Storage;
   config: AimeatConfig;
   /**
@@ -68,7 +76,8 @@ export function toolRegistrar(register: AnyFn, deps: ToolRegistrarDeps): AnyFn {
     : withDeclaredAnswerSize(register, () => declaredResultChars(deps.config));
   const noticed = withDeferredScopeNotice(declared, deps.scopes);
   const stepped = withErrorNextStep(noticed);
-  const faulted = withToolFault(stepped, { storage: deps.storage, config: deps.config, principal: deps.principal });
+  const limited = withAreaRateLimit(stepped, { principal: deps.principal, roles: deps.roles });
+  const faulted = withToolFault(limited, { storage: deps.storage, config: deps.config, principal: deps.principal });
   const gated = withOrganismAgentGate(wrapToolHandler(faulted, deps.principal), deps.principal, deps.storage);
   const forwarded = withMemberNodeForward(gated, { principal: deps.principal, scopes: deps.scopes, config: deps.config });
   return withAppRefInput(forwarded, deps.principal, { storage: deps.storage, config: deps.config });

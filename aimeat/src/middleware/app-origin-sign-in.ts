@@ -37,6 +37,8 @@
  * @structure SIGN_IN_ROUTES · isSignInRoute() · requestFromApp() · appOriginSignIn(config)
  * @usage app.use(appOriginSignIn(config));   // after corsMiddleware
  * @version-history
+ *   2026-12-14 — isSignInRoute folds the path with the shared routePathKey (middleware/route-path-key.ts,
+ *     coherence R10); the same answer for every path.
  *   v1.1.2 — 2026-12-01 — The sign-in link's open route counts for every method: its POST now spends
  *     the link and opens the session (routes/ghii/login-link-open.ts).
  *   v1.1.1 — 2026-11-19 — Comment only: the default stays off by ruling, and why; the earlier
@@ -51,6 +53,7 @@ import type { RequestHandler, Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { error } from './envelope.js';
 import { logger } from '../utils/logger.js';
+import { routePathKey } from './route-path-key.js';
 
 /**
  * The routes that create an account or hand back an owner credential (a session cookie, an owner
@@ -73,8 +76,7 @@ const SAML_ACS = /^\/v1\/ghii\/login\/saml\/[^/]+\/acs$/;
 
 export function isSignInRoute(method: string, rawPath: string): boolean {
     // Lowercased: Express routes paths case-insensitively, so /V1/GHII/LOGIN reaches the same handler.
-    const lower = rawPath.toLowerCase();
-    const path = lower.replace(/\/+$/, '') || lower;
+    const path = routePathKey(rawPath);
     return SIGN_IN_ROUTES.some(r => (r.method === null || r.method === method.toUpperCase()) && r.path.test(path));
 }
 

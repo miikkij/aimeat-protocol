@@ -14,6 +14,10 @@
  *   - setCorsHeaders(): writes Allow-Origin/Methods/Headers/Expose headers
  *
  * @version-history
+ *   2026-12-14 — The cookie routes are recognised whatever the letter case of the path, as Express
+ *     routes them (middleware/route-path-key.ts; coherence R10): /V1/AUTH/REFRESH no longer gets the
+ *     wildcard origin. A route check already refused such a call (the refresh header, the silent
+ *     bridge's Sec-Fetch-Site), so only the CORS headers of that spelling change.
  *   2026-12-01 — A preflight allows X-AIMEAT-Purchases, which an app page sends to its own extension.
  *   2026-11-04 — No getMemory fallback for a storage without getMemoryMeta: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
@@ -38,6 +42,7 @@ import type { RequestHandler, Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
+import { routePathKey } from './route-path-key.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { memoGetAgent, memoGetGHIIByOwner } from '../services/request/memo.js';
 
@@ -54,7 +59,8 @@ export const COOKIE_AUTHED_PATHS = new Set([
 ]);
 
 function isCookieAuthedPath(path: string): boolean {
-    return COOKIE_AUTHED_PATHS.has(path.replace(/\/+$/, '') || path);
+    // As Express routes it: /V1/AUTH/REFRESH reaches the refresh route (coherence R10).
+    return COOKIE_AUTHED_PATHS.has(routePathKey(path));
 }
 
 export function corsMiddleware(config: AimeatConfig, getStorage?: () => Storage | null): RequestHandler {

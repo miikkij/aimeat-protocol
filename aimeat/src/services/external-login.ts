@@ -26,6 +26,8 @@
  *   mapExternalIdentity; finalizeExternalSignup. (safeRedirectPath is utils/same-origin-path.ts.)
  * @usage const mapped = await mapExternalIdentity(storage, { providerId: 'google', … });
  * @version-history
+ *   2026-12-14 — cookieSecure and the cookie read are the shared ones in utils/cookies.ts, moved with no
+ *     change in what they answer (coherence R3, R4).
  *   2026-11-08 — establishForGhii answers the sign-in details screen's address when the sign-in was a
  *     code key's first (secaudit2026nov08 round 14, key-credentials:rotation-gated-on-login-count-not-pending-invitation).
  *   2026-11-04 — The pending sign-up token is signed with its purpose's own key (auth/node-signer.ts);
@@ -73,6 +75,7 @@ import { isOperatorAccount } from '../utils/operator-account.js';
 import { safeRedirectPath } from '../utils/same-origin-path.js';
 import { twoStepArmed } from './passkeys.js';
 import { logger } from '../utils/logger.js';
+import { cookieSecure, cookieValue } from '../utils/cookies.js';
 
 /** Name of the short-lived, signed cookie that carries a not-yet-finalized external signup. */
 export const PENDING_COOKIE = 'aimeat_pending_signup';
@@ -178,30 +181,14 @@ async function verifyPendingPayload(token: string): Promise<{ pending: PendingSi
   }
 }
 
-/** Whether the pending cookie should carry Secure (https or proxied https) — mirrors owner-session. */
-function cookieSecure(req: Request): boolean {
-  return req.secure || req.headers['x-forwarded-proto'] === 'https';
-}
-
-/** The first value of one cookie name in the Cookie header, decoded, or null. */
-function cookieValue(req: Request, name: string): string | null {
-  const header = req.headers.cookie;
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq === -1) continue;
-    if (part.slice(0, eq).trim() === name) {
-      try {
-        return decodeURIComponent(part.slice(eq + 1).trim());
-      } catch {
-        // A value that is not valid percent-encoding is no token of ours; the sign-up step then
-        // answers as for a missing cookie.
-        logger.warn('external-login: a pending sign-up cookie could not be decoded and was ignored');
-        return null;
-      }
-    }
-  }
-  return null;
+/** The first value of one cookie name in the Cookie header, decoded, or null (utils/cookies.ts). */
+function pendingCookieValue(req: Request, name: string): string | null {
+  return cookieValue(req.headers.cookie, name, () => {
+    // A value that is not valid percent-encoding is no token of ours; the sign-up step then
+    // answers as for a missing cookie.
+    logger.warn('external-login: a pending sign-up cookie could not be decoded and was ignored');
+    return null;
+  });
 }
 
 /**
@@ -212,13 +199,13 @@ function cookieValue(req: Request, name: string): string | null {
  */
 export async function readPendingSignup(req: Request): Promise<PendingSignup | null> {
   if (cookieSecure(req)) {
-    const host = cookieValue(req, HOST_PENDING_COOKIE);
+    const host = pendingCookieValue(req, HOST_PENDING_COOKIE);
     if (host) return verifyPendingToken(host);
-    const legacy = cookieValue(req, PENDING_COOKIE);
+    const legacy = pendingCookieValue(req, PENDING_COOKIE);
     const read = legacy ? await verifyPendingPayload(legacy) : null;
     return read && !read.hostCookie ? read.pending : null;
   }
-  const raw = cookieValue(req, PENDING_COOKIE);
+  const raw = pendingCookieValue(req, PENDING_COOKIE);
   return raw ? verifyPendingToken(raw) : null;
 }
 

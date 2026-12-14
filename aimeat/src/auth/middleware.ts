@@ -16,6 +16,16 @@
  *   - the refusal path itself (deny401/deny403 and the audit context) lives in ./deny.ts
  *
  * @version-history
+ *   2026-12-14 — The own-origin test of the PAT browser session is imported from
+ *     middleware/own-origin-request.ts, which /v1/auth/revoke shares; the private copy is gone.
+ *   2026-12-14 — The two routes that take a dead token, and the /v1/auth/ prefix the PAT browser
+ *     session skips, are asked with the path as Express routes it, whatever its letter case
+ *     (middleware/route-path-key.ts, coherence R10): /V1/AUTH/REVOKE with an expired token clears the
+ *     cookie as /v1/auth/revoke does.
+ *   2026-12-14 — requireScope and requireAnyScope ask isOwnerInPerson (utils/gaii.ts) for the owner
+ *     bypass instead of a hand-written role test (R6); the injected anonymous identity's scopes are
+ *     INJECTED_ANONYMOUS_SCOPES in ./anonymous-scopes.ts (R8). Same answers for every token the node
+ *     mints: none carries `owner` beside `app` or `federated`.
  *   2026-12-13 — resolvePatToken carries the PAT's id as `pat`, the claim a JWT exchanged from a PAT
  *     already carries, so a presigned upload URL a raw PAT asks for ends when the PAT is revoked
  *     (services/upload/token.ts; f-portionm2-presign-after-revoke). The raw PAT is still read from
@@ -159,7 +169,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import { verifyJWT, isRevoked, type VerifiedToken } from './jwt.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { isForeignPrincipal, setThisNodeId } from '../utils/gaii.js';
+import { isForeignPrincipal, isOwnerInPerson, setThisNodeId } from '../utils/gaii.js';
+import { INJECTED_ANONYMOUS_SCOPES } from './anonymous-scopes.js';
 import { setRefreshCookie, readRefreshCookie } from '../services/owner/session.js';
 import { resolvePat, PAT_PREFIX } from '../services/access-token.js';
 import type { AimeatConfig } from '../config.js';
@@ -176,6 +187,8 @@ import { getAnonymousCredentials, isAnonymousMode, registerSessionAuth, sessionC
 import { PARTY_TOKEN_PREFIX, takesPartyToken } from '../services/parties/contract.js';
 import { RECEIVER_KEY_PREFIX, takesReceiverKey } from '../services/receivers/contract.js';
 import { takesDataspaceCredential } from '../services/dataspace/contract.js';
+import { routePathKey } from '../middleware/route-path-key.js';
+import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
 
 export { enableAnonymousAuth, isAnonymousMode, getAnonymousCredentials } from './node-auth.js';
 
@@ -198,8 +211,10 @@ const REFUSED_CREDENTIAL_MESSAGE = 'The access token on this request has expired
 /** Three base64url segments: the shape of every JWT this node or a peer issues. */
 const JWT_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/;
 /** Routes that take a dead access token on purpose and answer for it themselves: sign-out clears the
- *  refresh cookie even after the short-lived token expired, and refresh reads its own cookie. */
-const ROUTES_ANSWERING_DEAD_TOKENS = new Set(['/v1/auth/revoke', '/v1/auth/refresh']);
+ *  refresh cookie even after the short-lived token expired, and refresh reads its own cookie. Asked
+ *  with the path as Express routes it (middleware/route-path-key.ts, coherence R10). */
+const DEAD_TOKEN_ROUTES = new Set(['/v1/auth/revoke', '/v1/auth/refresh']);
+const ROUTES_ANSWERING_DEAD_TOKENS = { has: (path: string): boolean => DEAD_TOKEN_ROUTES.has(routePathKey(path)) };
 
 const _lastSeenCache = new Map<string, number>();
 const LAST_SEEN_THROTTLE_MS = 5 * 60_000;
@@ -280,7 +295,7 @@ function maybeSetPatBrowserSession(req: Request, res: Response, rawToken: string
   const config = sessionConfig();
   if (!config) return;
   if (!patAuth.roles.includes('owner')) return;
-  if (req.path.startsWith('/v1/auth/')) return;
+  if (routePathKey(req.path).startsWith('/v1/auth/')) return;
   if (!String(req.headers['user-agent'] || '').includes('Mozilla')) return;
   if (!requestMadeByThisOrigin(req, config.baseUrl)) return;
   if (readRefreshCookie(req, config)) return;
@@ -293,16 +308,9 @@ function maybeSetPatBrowserSession(req: Request, res: Response, rawToken: string
  * apex) could otherwise send its author's owner token with credentials and replace the visitor's
  * apex session with the author's (secaudit2026oct22, maybeSetPatBrowserSession-cross-origin-cookie-set).
  * Sec-Fetch-Site and Origin are set by the browser and a page script cannot change them. A request
- * with neither (an older browser's navigation, a test harness) passes, as before.
+ * with neither (an older browser's navigation, a test harness) passes, as before. The test itself is
+ * requestMadeByThisOrigin in middleware/own-origin-request.ts, which /v1/auth/revoke asks too.
  */
-function requestMadeByThisOrigin(req: Request, baseUrl: string): boolean {
-  const site = req.headers['sec-fetch-site'];
-  if (typeof site === 'string' && site !== 'none' && site !== 'same-origin') return false;
-  const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-  if (!origin) return true;
-  if (origin === `${req.protocol}://${req.get('host') ?? ''}`) return true;
-  return URL.canParse(baseUrl) && new URL(baseUrl).origin === origin;
-}
 
 // Extend Express Request with auth info
 declare global {
@@ -428,7 +436,7 @@ export function optionalAuth(opts: OptionalAuthOptions = {}) {
         node: '',
         roles: ['agent'],
         exp: Math.floor(Date.now() / 1000) + 86400,
-        scopes: ['memory:read', 'catalogue:read', 'social:read'],
+        scopes: [...INJECTED_ANONYMOUS_SCOPES],
         anonymous: true,
       };
     }
@@ -743,8 +751,8 @@ export function requireScope(...requiredScopes: string[]) {
     // operator: a GEAI is a scoped external principal and must NEVER receive the owner bypass.
     // Nor a FEDERATED session: its owner role is the mint's courtesy and its scope list is what the
     // receiving node granted; until 2026-09-08 the role waved a memory:read visitor past a write.
-    if (req.auth.roles.includes('owner') && !isForeignPrincipal(req.auth) &&
-        !req.auth.roles.includes('agent') && !req.auth.roles.includes('ecosystem')) {
+    // The one test (utils/gaii.ts isOwnerInPerson), which also leaves out an app under a grant.
+    if (isOwnerInPerson(req.auth)) {
       next();
       return;
     }
@@ -795,8 +803,8 @@ export function requireAnyScope(...acceptableScopes: string[]) {
       deny401(req, res, 'Authentication required');
       return;
     }
-    if (req.auth.roles.includes('owner') &&
-        !req.auth.roles.includes('agent') && !req.auth.roles.includes('ecosystem')) {
+    // The owner in person, as requireScope asks it (utils/gaii.ts isOwnerInPerson).
+    if (isOwnerInPerson(req.auth)) {
       next();
       return;
     }
