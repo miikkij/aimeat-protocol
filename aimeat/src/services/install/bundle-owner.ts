@@ -28,6 +28,8 @@
  *   install of one of its packages that carries no set install, as it always counted one as present.
  * @structure bundleInstallOf() · installSetForOwner() · setInstallKeyOf()
  * @version-history
+ *   v1.7.0 — 2026-12-14 — A package skill that asks for its organism is shared with that organism's
+ *     members once the organism exists (set-skills.ts), and the plan names it (`skills_for_members`).
  *   v1.6.1 — 2026-12-07 — The plan's `places` says what the install will meet: `exists` for a place
  *     this install of the set made before, and `joins` (with that place's name) for a place another of
  *     the owner's sets made under the same key, which the install adds its workspaces to.
@@ -62,8 +64,9 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import {
     reach, localGroupOf, appliedValue, appliedRecordKey, listAppliedSets,
-    newAppliedRecord, createOrganisms, linkAppsToWorkspaces, sharedOrganismOf, type ApplyDeps, type AppliedRecord,
+    newAppliedRecord, createOrganisms, linkAppsToWorkspaces, sharedOrganismOf, unsharedSkills, type ApplyDeps, type AppliedRecord,
 } from './set-apply.js';
+import { shareSetSkills, skillsForMembers, type SkillForMembers } from './set-skills.js';
 import { exampleRowProblems, placesOfBundle } from './set-examples.js';
 import { readSetState, setIdOf, type SetInstallState } from './set-view.js';
 import { NS_INSTALL_SETS } from './set-trust.js';
@@ -177,6 +180,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
     }
 
     const problems: string[] = [];
+    const toMembers: SkillForMembers[] = [];
     const planned: Array<{ group_id: string; local_group_id: string; result: string; apps?: unknown; app_approval?: unknown }> = [];
     for (const org of bundle.organisms) {
         for (const ws of org.workspaces) {
@@ -203,6 +207,7 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
         // No `installSet`: the owner's pulls meet the package federation switch (secaudit 2026-10-10, I18).
         const got = await reach(deps, owner, remote, pkg.groupId, { preview: true, installSet: false });
         if (!got.ok) { problems.push(got.message); continue; }
+        toMembers.push(...skillsForMembers(pkg.groupId, got.components, bundle, names));
         if (!got.local) { planned.push({ group_id: pkg.groupId, local_group_id: local, result: 'would_pull' }); continue; }
         const dry = await installPackage(deps, caller, { groupId: local, mode: pkg.mode, config: configOf(pkg.groupId, pkg.config), dryRun: true, setInstall: key });
         if (!dry.ok) problems.push(`${pkg.groupId}: ${dry.code}: ${dry.message}`);
@@ -231,6 +236,8 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
                 places: await plannedPlaces(storage, owner, input.groupId, bundle, names, appliedNow),
                 ...(already ? { already_installed: { set_id: setIdOf(owner, key), note: 'Your owner already has this set installed. Installing again continues that install and makes no second copy of a place, a workspace or an example row. A separate second install takes new_install_name.' } } : {}),
                 agents: bundle.agents.map(a => ({ group_id: a.groupId, app: a.app, agent: a.agent })),
+                // The package skills the members of a place this install makes will read (set-skills.ts).
+                skills_for_members: toMembers,
                 problems,
             },
         };
@@ -284,6 +291,8 @@ export async function installSetForOwner(deps: ApplyDeps, caller: PackageActCall
             return { ok: true, kind: 'set-waiting', record, requests };
         }
         await createOrganisms(deps, owner, names as Record<string, string>, bundle, record);
+        await shareSetSkills(deps, owner, bundle, record);
+        warnings.push(...unsharedSkills(record));
         await linkAppsToWorkspaces(deps, owner, bundle, record);
     } catch (err) {
         await finish();

@@ -11505,6 +11505,8 @@
   "pkpage.sheetRunsSub": "Tareas que se inician solas una vez instalado.",
   "pkpage.sheetGuidesK": "Guías para tu IA",
   "pkpage.sheetGuidesSub": "Tu IA recibe estas guías de uso con las aplicaciones, para poder usarlas por ti.",
+  "pkpage.sheetGuidesMembersK": "Guías para los miembros de tu lugar",
+  "pkpage.sheetGuidesMembersSub": "Si instalas este paquete como parte de su conjunto, la IA de cada miembro del lugar compartido que crea el conjunto también puede leer estas guías. Nunca son públicas. Luego puedes volver a dejarlas solo para ti.",
   "pkpage.place.markPlace": "lugar compartido",
   "pkpage.place.markPlaces": "{n} lugares compartidos",
   "pkpage.place.markWorkspace": "espacio de trabajo",

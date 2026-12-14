@@ -11,6 +11,8 @@
  * @structure sheetRows(ctx, o) · appApprovalBlock(ctx, o, key, own)
  * @usage <${Facts} rows=${[...sheetRows(ctx, { group }), appApprovalBlock(ctx, { group }, group, false)]} />
  * @version-history
+ *   v1.4.0 — 2026-12-14 — The guides a set install opens to the members of its shared place have a row
+ *     of their own (`guidesForMembers`; fourth chat walk C5).
  *   v1.3.0 — 2026-12-05 — Moved with the offers to Get apps (the Packages page redesign): sheetRows in
  *     place of sheetBlock, without the data rows (the entry page says what the apps keep) and with a
  *     schedule in words; the settings an install asks are Get apps' own (config-needs), so asksBlock and
@@ -46,6 +48,7 @@ export function sheetRows(ctx, o) {
     s.tools?.length && { k: x('sheetToolsK'), v: lines(s.tools.map((tool) => `${tool.name} (${tool.app})${tool.description ? ': ' + tool.description : ''}`)), sub: x('sheetToolsSub') },
     s.runsOnItsOwn?.length && { k: x('sheetRunsK'), v: lines(s.runsOnItsOwn.map((r) => `${r.component}: ${r.what}${r.when ? ` (${cronWords(r.when)})` : ''}`)), sub: x('sheetRunsSub') },
     s.guides?.length && { k: x('sheetGuidesK'), v: s.guides.join(', '), sub: x('sheetGuidesSub') },
+    s.guidesForMembers?.length && { k: x('sheetGuidesMembersK'), v: s.guidesForMembers.join(', '), sub: x('sheetGuidesMembersSub') },
   ].filter(Boolean);
 }
 

@@ -27,6 +27,9 @@
  *   const problems = await validatePackageComponents({ storage, config }, components, { owner, packageName });
  *   if (problems.length) return packageInvalidRefusal(problems);
  * @version-history
+ *   v1.2.0 — 2026-12-14 — A skill component's `meta.skill.visibility` is "organism" or absent, and its
+ *     `meta.skill.organism` an organism key (package-skill-component.ts; fourth chat walk C5); an install
+ *     bundle whose package's skill names an organism the bundle does not make is a problem.
  *   v1.1.0 — 2026-12-05 — An install bundle whose example rows name a space that is not a row space of
  *     the workspace's manifest is a problem (services/install/set-examples.ts).
  *   v1.0.0 — 2026-12-03 — Initial (aimeat-apps RELEASE.md V1).
@@ -43,7 +46,7 @@ import { buildExtensionRecordFromManifest, EXT_NAME_PATTERN } from '../../extens
 import { odpsWriteRefusal, extensionOdpsKey } from '../../exchange/odps-write.js';
 import { cortexComponentsOf } from './package-component-collisions.js';
 import { reservedKeysInComponent, reservedComponentMessage } from '../install/package-memory-component.js';
-import { skillFilesOf, skillEncodingsOf, rebindSkillMd } from '../install/package-skill-component.js';
+import { skillFilesOf, skillEncodingsOf, rebindSkillMd, skillOrganismRequestOf } from '../install/package-skill-component.js';
 import { validateSkillFiles, SkillValidationError } from '../../skill/md.js';
 import { skillFileBytes } from '../../skill/files.js';
 import { bundleOfComponents } from '../../install/set-spec.js';
@@ -205,6 +208,14 @@ function skillProblems(id: string, content: string, meta: unknown, appIds: Set<s
     if (typeof bindsTo !== 'string' || !appIds.has(bindsTo)) {
         out.push(`${label(id)}: SKILL_UNBOUND: the skill binds to "${String(bindsTo)}" in meta.skill.bindsTo, which is not an app component of this package (its app components: ${[...appIds].map(a => `"${a}"`).join(', ') || 'none'}).`);
     }
+    // A package may ask only that the members of its set's organism read the skill, never more.
+    const asked = (meta as { skill?: { visibility?: unknown; organism?: unknown } } | undefined)?.skill;
+    if (asked?.visibility !== undefined && asked.visibility !== 'organism') {
+        out.push(`${label(id)}: SKILL_VISIBILITY: meta.skill.visibility is "organism" or absent. A package skill installs as the installer's alone, and "organism" shares it with the members of the organism its set makes; a package never makes a skill public.`);
+    }
+    if (asked?.organism !== undefined && (typeof asked.organism !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(asked.organism))) {
+        out.push(`${label(id)}: SKILL_VISIBILITY: meta.skill.organism is the key of an organism the install bundle makes (lowercase letters, digits and hyphens).`);
+    }
     const encodings = skillEncodingsOf(content);
     const fileMap = new Map<string, string | Buffer>(Object.entries(files).map(([path, value]) => [path, encodings[path] ? skillFileBytes(value, encodings[path]) : value]));
     fileMap.set('SKILL.md', rebindSkillMd(files['SKILL.md'], `app:${owner}/${String(bindsTo)}`));
@@ -246,6 +257,14 @@ async function bundleProblems(deps: PackageValidateDeps, opts: PackageValidateOp
         if (!comps) {
             if (!writing.has(pkg.groupId)) out.push(`${where}: it lists the package "${pkg.groupId}", which this node does not have. Write that package first.`);
             continue;
+        }
+        // A skill for the members of an organism names one this bundle makes (install/set-skills.ts).
+        for (const c of comps.filter(k => k.type === 'skill')) {
+            const asked = skillOrganismRequestOf(c.meta);
+            const keys = parsed.value.organisms.map(o => o.key);
+            if (asked && (asked.organism ? !keys.includes(asked.organism) : keys.length !== 1)) {
+                out.push(`${where}: the skill "${c.id}" of "${pkg.groupId}" asks for ${asked.organism ? `the organism "${asked.organism}"` : 'the bundle\'s only organism'} in meta.skill.organism, and the bundle's organisms are: ${keys.map(k => `"${k}"`).join(', ') || 'none'}.`);
+            }
         }
         if (Object.keys(pkg.config).length === 0) continue;
         // The install-set plan checks a group's config the same way (install/set-apply.ts prepare).

@@ -13,7 +13,8 @@
  *   - an APP: the permissions it asks for when it opens (its `aimeat-scopes` meta tag, or the
  *     default every app asks for);
  *   - a CORTEX: its library files and the structure locks it sets;
- *   - a SKILL: its name, the instructions the installer's AI will read;
+ *   - a SKILL: its name, the instructions the installer's AI will read, and whether the set install
+ *     shares it with the members of the organism the set makes (`visible_to`);
  *   - a MEMORY part: the keys it writes into the installer's memory.
  *
  *   `items` is the same summary as a flat list of plain strings, and `hash` the sha256 of that list
@@ -24,6 +25,8 @@
  *   const caps = packageCapabilities(pkg.components, config, owner);
  *   if (caps.carriesCode) ...   // an extension, app, cortex or skill part
  * @version-history
+ *   2026-12-14 — A skill that asks to be visible to its set's organism says so (`visible_to`, item
+ *     `skill:<name>:visible-to-organism`), so the owner approves who else reads it (fourth chat walk C5).
  *   2026-12-14 — An extension's `workspace.structure` is a capability (`extension:<c>:workspace-structure`),
  *     so an update that adds it asks the installer again.
  *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
@@ -54,7 +57,7 @@ import { AI_PROVIDER_DECLARATION_KEY } from '../../extension/ai-provider-declara
 import { SECRET_KEYS_FIELD } from '../../extension/secrets.js';
 import { cortexComponentsOf } from '../compose/package-component-collisions.js';
 import { memoryComponentEntries } from './package-memory-component.js';
-import { skillComponentName } from './package-skill-component.js';
+import { skillComponentName, skillOrganismRequestOf } from './package-skill-component.js';
 import { appScopesOf } from '../../protected-resource.js';
 import { capabilitiesOfRecord, declaredHostsOf } from '../../extension/capability-declaration.js';
 import { hostFieldsOf, type NetworkHostField } from '../../extension/network-hosts.js';
@@ -79,7 +82,9 @@ export interface PackageCapabilities {
   /** `tools`: the tools the app offers agents, as the package carries them (package-app-tools.ts). */
   apps: Array<{ component: string; name: string; scopes: string[]; declared: boolean; tools?: string[] }>;
   cortexes: Array<{ component: string; name: string; libs: number; schema_locks: string[] }>;
-  skills: Array<{ component: string; name: string }>;
+  /** `visible_to`: the set install shares the skill with the members of this organism of its set (the
+   *  key, or null for the set's only one; package-skill-component.ts skillOrganismRequestOf). Absent: the owner's alone. */
+  skills: Array<{ component: string; name: string; visible_to?: { organism: string | null } }>;
   memory: Array<{ component: string; keys: string[] }>;
   /** Parts that carry data the node reads but no code: csm, msm, translation. */
   other: Array<{ component: string; type: string }>;
@@ -155,9 +160,11 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
         });
         break;
       }
-      case 'skill':
-        caps.skills.push({ component: comp.id, name: skillComponentName(comp.content) ?? comp.label });
+      case 'skill': {
+        const toOrganism = skillOrganismRequestOf(comp.meta);
+        caps.skills.push({ component: comp.id, name: skillComponentName(comp.content) ?? comp.label, ...(toOrganism ? { visible_to: toOrganism } : {}) });
         break;
+      }
       case 'memory': {
         let keys: string[];
         try { keys = memoryComponentEntries(comp.content, comp.id).map(e => e.key).filter((k): k is string => typeof k === 'string').sort(); }
@@ -196,7 +203,11 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
     for (const t of a.tools ?? []) items.push(`app:${a.component}:tool:${t}`);
   }
   for (const c of caps.cortexes) { items.push(`cortex:${c.component}`); for (const k of c.schema_locks) items.push(`cortex:${c.component}:lock:${k}`); }
-  for (const s of caps.skills) items.push(`skill:${s.name}`);
+  for (const s of caps.skills) {
+    items.push(`skill:${s.name}`);
+    // Others read it: an update that adds this asks the installer again.
+    if (s.visible_to) items.push(`skill:${s.name}:visible-to-organism`);
+  }
   for (const m of caps.memory) for (const k of m.keys) items.push(`memory:${k}`);
   items.sort();
   const hash = createHash('sha256').update(items.join('\n')).digest('hex');

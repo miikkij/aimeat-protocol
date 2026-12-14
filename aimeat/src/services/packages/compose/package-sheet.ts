@@ -19,6 +19,8 @@
  * @structure PackageSheet · packageSheet(pkg) · sheetOfManifest(manifest)
  * @usage const sheet = packageSheet(pkg, config);
  * @version-history
+ *   v1.4.0 — 2026-12-14 — `guidesForMembers`: the guides a set install opens to the members of the
+ *     shared place it makes (fourth chat walk C5).
  *   v1.3.0 — 2026-12-05 — `places`: the shared places and workspaces the install makes, with their
  *     spaces and example rows, for a package that carries an install bundle.
  *   v1.2.0 — 2026-10-04 — `appAccess`: what each app asks for when it opens, which an install may
@@ -32,6 +34,7 @@ import { parseBundledCrews } from '../../app/bundled-crews.js';
 import { expectsOf, type PackageExpects } from './package-expects.js';
 import { questionsOf } from './package-config-needs.js';
 import { packageCapabilities } from '../install/package-capabilities.js';
+import { skillOrganismRequestOf } from '../install/package-skill-component.js';
 import type { AimeatConfig } from '../../../config.js';
 import { placesOfComponents, type BundlePlace } from '../../install/set-examples.js';
 
@@ -53,6 +56,11 @@ export interface PackageSheet {
     runsOnItsOwn: Array<{ component: string; what: string; when: string }>;
     /** Operating guides the person's AI gets with the apps. */
     guides: string[];
+    /**
+     * Those of `guides` that a set install also opens to the members of the shared place it makes
+     * (`meta.skill.visibility: "organism"`, services/install/set-skills.ts). Never public.
+     */
+    guidesForMembers: string[];
     /** Settings asked before or at install. */
     asks: Array<{ componentId: string; component: string; field: string; title: string; description: string; default: string; required: boolean; secret: boolean }>;
     /** What this node must already have. */
@@ -129,7 +137,7 @@ export function packageSheet(pkg: PackageRecord, config: AimeatConfig): PackageS
     const sheet: PackageSheet = {
         outcome: author.outcome || text(pkg.description, 300),
         prompts: author.prompts,
-        apps: [], data: [], dataUnmapped: [], agents: [], tools: [], runsOnItsOwn: [], guides: [], asks: [],
+        apps: [], data: [], dataUnmapped: [], agents: [], tools: [], runsOnItsOwn: [], guides: [], guidesForMembers: [], asks: [],
         expects: expectsOf(pkg.manifest),
         appAccess: [],
         places: placesOfComponents(pkg.components),
@@ -169,6 +177,7 @@ export function packageSheet(pkg: PackageRecord, config: AimeatConfig): PackageS
             for (const s of extensionSchedules(c)) sheet.runsOnItsOwn.push({ component: c.label, ...s });
         } else if (c.type === 'skill') {
             sheet.guides.push(c.label);
+            if (skillOrganismRequestOf(c.meta)) sheet.guidesForMembers.push(c.label);
         }
     }
     // The same questions the install asks, from the same planner (package-config-needs.ts).

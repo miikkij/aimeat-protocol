@@ -2542,6 +2542,12 @@
       },
       "why": "Reviewed 2026-10-18 (atomic-write round), the node's own read: the applied install-set record in the install-sets system namespace, read to claim one run of a set and to write its end on the version read. The record reads moved here from install-set-apply.ts. 2026-10-31 (secaudit inv-22): releaseRun reads the same record to take back a claim that a refused apply made, on the version read. No content."
     },
+    "src/services/install/set-skills.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-14 (fourth chat walk C5), the node's own read: the set owner's own skill manifest, read for its fromPackage tag and its visibility to decide whether the set install opens that skill to the organism the set made. Only the tag and the visibility are read; no skill text is read and nothing goes to a model."
+    },
     "src/services/install/set-trust.ts": {
       "reads": {
         "listMemory": 1,

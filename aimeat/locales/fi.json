@@ -11508,6 +11508,8 @@
   "pkpage.sheetRunsSub": "Tehtävät, jotka käynnistyvät itsestään asennuksen jälkeen.",
   "pkpage.sheetGuidesK": "Ohjeet tekoälyllesi",
   "pkpage.sheetGuidesSub": "Tekoälysi saa nämä käyttöohjeet sovellusten mukana, jotta se osaa käyttää niitä puolestasi.",
+  "pkpage.sheetGuidesMembersK": "Ohjeet paikkasi jäsenille",
+  "pkpage.sheetGuidesMembersSub": "Kun asennat tämän paketin osana joukkoa, myös joukon tekemän yhteisen paikan jokaisen jäsenen tekoäly saa lukea nämä ohjeet. Ohjeet eivät ole koskaan julkisia. Voit myöhemmin rajata ne taas vain itsellesi.",
   "pkpage.place.markPlace": "yhteinen paikka",
   "pkpage.place.markPlaces": "yhteisiä paikkoja {n}",
   "pkpage.place.markWorkspace": "työtila",

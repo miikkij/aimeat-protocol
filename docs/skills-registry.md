@@ -178,6 +178,29 @@ of that name that the package did not publish, the install leaves it as it is an
 `warnings`. An update replaces, and an uninstall with `removeComponents` removes, only a skill that
 install published. Code: `services/packages/install/package-skill-component.ts`.
 
+**A skill for the members of the set's place.** A skill component's `meta` may ask that the members
+of the organism its install set makes read the skill, for a set whose shared place tells every
+member's AI to load it:
+
+```json
+{ "id": "skill-corp-tyokonteksti", "type": "skill", "dependencies": ["tyonhallinta.html"],
+  "meta": { "skill": { "bindsTo": "tyonhallinta.html", "visibility": "organism", "organism": "yritys" } } }
+```
+
+`organism` is the key of an organism in the install bundle (`organisms[].key`, the key a bundle
+agent's `organism` names); without it, the bundle's only organism. The install still publishes the
+skill as the owner's alone, because the packages install before the organisms exist. The set install
+(the operator's install set and the person's own set install alike) then sets the skill to
+`organism:<id>` of the organism it made or joined, once: the record keeps it in `skills_shared`, so
+installing the set again never undoes what the owner chose since, and a package update keeps the
+skill's visibility. Only a skill that install published and that is still the owner's alone is
+shared. The approval shows it before anything installs: the capability summary marks the skill
+(`visible_to`, item `skill:<name>:visible-to-organism`, so an update that adds it asks again), the
+package sheet lists it under `guidesForMembers`, and the set plan names each skill and the place
+under `skills_for_members`. `visibility` takes no other value: a package write refuses anything else
+with `SKILL_VISIBILITY`, so a package never makes a skill public. A package installed on its own,
+without its set, keeps the skill the owner's alone. Code: `services/install/set-skills.ts`.
+
 ## Consuming from crewaimeat (JSON crew definitions)
 
 crewaimeat resolves registry skills at **crew build time** — fetch-fresh, materialized to a

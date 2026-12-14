@@ -10741,6 +10741,8 @@
   "pkpage.sheetRunsSub": "Jobs that start by themselves once it is installed.",
   "pkpage.sheetGuidesK": "Guides for your AI",
   "pkpage.sheetGuidesSub": "Your AI gets these operating guides with the apps, so it can use them for you.",
+  "pkpage.sheetGuidesMembersK": "Guides for your place's members",
+  "pkpage.sheetGuidesMembersSub": "When you install this package as part of its set, the AI of every member of the shared place the set makes may read these guides too. They are never public. You can make them yours alone again later.",
   "pkpage.place.markPlace": "shared place",
   "pkpage.place.markPlaces": "{n} shared places",
   "pkpage.place.markWorkspace": "workspace",

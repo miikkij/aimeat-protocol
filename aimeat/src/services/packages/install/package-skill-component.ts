@@ -28,13 +28,24 @@
  *   A skill holding a file stored as base64 (an image; skill-files.ts) adds `encodings: { path:
  *   "base64" }`, and only then, so a skill of text files hashes as it always did.
  *   The component depends on its app and says which one in `meta.skill.bindsTo`.
+ *
+ *   VISIBLE TO THE PLACE'S MEMBERS. A skill installs as the owner's alone. A component may ask for
+ *   more with `meta.skill.visibility: "organism"` and `meta.skill.organism: "<organism key>"`, the key
+ *   of an organism its install bundle makes (the key a bundle agent names). The set install shares the
+ *   skill with that organism's members once the organism exists (services/install/set-skills.ts), and
+ *   the install approval says so (package-capabilities.ts). No other value is honoured, so a package
+ *   never makes a skill public, and an update keeps whatever the owner chose since.
  * @structure skillComponentId · skillComponentContent · skillFilesOf · skillEncodingsOf · skillComponentName ·
- *   rebindSkillMd · boundSkillComponents · registerSkillComponent · deleteSkillComponent ·
+ *   skillOrganismRequestOf · rebindSkillMd · boundSkillComponents · registerSkillComponent · deleteSkillComponent ·
  *   fetchSkillComponentContent · skillFileTargets
  * @usage
  *   const comps = await boundSkillComponents(storage, ownerGhii, `app:${owner}/${filename}`, filename);
  *   const out = await registerSkillComponent(storage, { config, owner, ownerGaii, ... });
  * @version-history
+ *   v1.3.0 — 2026-12-14 — skillOrganismRequestOf: a component may ask that its skill be visible to the
+ *     members of an organism its set makes (`meta.skill.visibility: "organism"`, `meta.skill.organism`);
+ *     the fourth chat walk's C5 (Corp's staff workspace told every member's AI to load skills only the
+ *     owner could read; wish-fourth-walk-platform-findings-memory-owner-scope-app-without).
  *   v1.2.1 — 2026-11-21 — SKILL_UNBOUND names meta.skill.bindsTo, the id rule and the package's app
  *     component ids (appdev pitfall publish/hand-written-package-component-shapes). It starts as before.
  *   v1.2.0 — 2026-10-26 — A file stored as base64 travels with its encoding (`encodings`) and installs
@@ -108,6 +119,18 @@ export function skillComponentName(content: string): string | null {
     try { return parseSkillMd(files['SKILL.md']).frontmatter.name; }
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: not a valid SKILL.md, and registration says why
     catch { return null; }
+}
+
+/**
+ * What a skill component asks beyond the owner: `{ organism }` when its `meta.skill.visibility` is
+ * "organism" (`organism` is `meta.skill.organism`, an organism key of the set, or null to mean the
+ * set's only organism), else null. Any other visibility is not honoured: package-validate.ts refuses it
+ * at write time, and an install that meets one keeps the skill the owner's alone.
+ */
+export function skillOrganismRequestOf(meta: unknown): { organism: string | null } | null {
+    const skill = (meta as { skill?: { visibility?: unknown; organism?: unknown } } | undefined)?.skill;
+    if (!skill || skill.visibility !== 'organism') return null;
+    return { organism: typeof skill.organism === 'string' && skill.organism.trim() ? skill.organism.trim() : null };
 }
 
 /**
@@ -238,6 +261,8 @@ export async function registerSkillComponent(
             // installer gets it with the standard's issues named, never a refused install.
             standard: 'warn',
             // A new skill is the owner's alone; an update keeps whatever visibility the owner gave it.
+            // One that asks for its organism is shared by the set install once the organism exists
+            // (set-skills.ts), never here: the organism is made after the packages.
             ...(existing ? {} : { visibility: 'owner' as const }),
             fromPackage: {
                 groupId: ctx.groupId, instanceId: ctx.instanceId,

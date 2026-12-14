@@ -34,6 +34,8 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-14 — A package skill that asks for its organism is shared with that organism's members once
+ *     the organism exists (`skills_shared`, set-skills.ts), and the plan names it (`skills_for_members`).
  *   2026-12-07 — sharedOrganismOf is exported: the set plan (bundle-owner.ts) names the place an
  *     install will join.
  *   2026-12-05 — A workspace the apply makes gets the example rows its bundle carries, once, and the
@@ -132,6 +134,7 @@ import { recordOperatorAction } from '../operator/access-audit.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { htmlFilenameOf } from '../app/app-ref.js';
 import { exampleRowProblems, writeExampleRows, rowHash, type ExampleRows } from './set-examples.js';
+import { shareSetSkills, skillsForMembers, type SkillShareStep, type SkillForMembers } from './set-skills.js';
 
 // The namespace lives with the trust check (install-set-trust.ts), which package-pull.ts reads
 // without importing this file back.
@@ -184,6 +187,8 @@ export interface AppliedRecord {
     agents: Record<string, AgentStep>;
     /** The owner's grant this set recorded for each installed app, by `owner/filename` (install-set-grants.ts). */
     app_grants?: Record<string, AppGrantStep>;
+    /** Each package skill shared with its organism's members, once, by `<group id>/<skill>` (set-skills.ts). */
+    skills_shared?: Record<string, SkillShareStep>;
     secrets_given: string[];
     /** Emails of the accounts this set created, and of those already sent the welcome sign-in link. */
     accounts_created?: string[];
@@ -359,7 +364,7 @@ async function linkRepository(
  */
 async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
     | { ok: false; status: number; code: string; message: string; problems?: string[] }
-    | { ok: true; set: InstallSet; bundle: InstallBundle; bundleVersion: string; bundleLocalGroup: string; remote: boolean; secrets: ConfigBySet; ownerExists: boolean; problems: string[]; warnings: string[] }
+    | { ok: true; set: InstallSet; bundle: InstallBundle; bundleVersion: string; bundleLocalGroup: string; remote: boolean; secrets: ConfigBySet; ownerExists: boolean; problems: string[]; warnings: string[]; toMembers: SkillForMembers[] }
 > {
     const { storage, config } = deps;
     const shape = parseInstallSet(input.installSet);
@@ -390,6 +395,7 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
 
     const problems: string[] = [];
     const warnings: string[] = [];
+    const toMembers: SkillForMembers[] = [];
     for (const org of bundle.organisms) {
         for (const ws of org.workspaces) {
             const why = await checkWorkspaceManifest(storage, 'install-set-check', ws.name, ws.manifest);
@@ -402,6 +408,7 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
         if (await installedInstanceOf(storage, ownerName, localGroup)) continue;
         const got = await reach(ctx, ownerName, remote, pkg.groupId, { preview, installSet: true });
         if (!got.ok) { problems.push(got.message); continue; }
+        toMembers.push(...skillsForMembers(pkg.groupId, got.components, bundle, full.value.organismNames));
         const merged = mergedConfig(pkg, full.value, secrets);
         if (got.local) {
             const dry = await installPackage({ storage, config, scheduler: deps.scheduler }, ownerCaller(ownerName, config), {
@@ -425,7 +432,7 @@ async function prepare(deps: ApplyDeps, input: ApplyInput): Promise<
         // The skills the install would leave out, by the check the install itself makes.
         warnings.push(...(await skillsLeftOut(deps, ownerName, localGroup, got.components)).map(w => `${pkg.groupId}: ${w}`));
     }
-    return { ok: true, set: full.value, bundle, bundleVersion: reached.version, bundleLocalGroup: localGroupOf(shape.value.bundle.groupId, ownerName, !!remote), remote: !!remote, secrets, ownerExists: owner.exists, problems, warnings };
+    return { ok: true, set: full.value, bundle, bundleVersion: reached.version, bundleLocalGroup: localGroupOf(shape.value.bundle.groupId, ownerName, !!remote), remote: !!remote, secrets, ownerExists: owner.exists, problems, warnings, toMembers };
 }
 
 /** Apply (or with dryRun, plan) an install set. The caller has already been checked as the operator. */
@@ -448,6 +455,8 @@ export async function applyInstallSet(deps: ApplyDeps, input: ApplyInput): Promi
             organisms: bundle.organisms.map(o => ({ key: o.key, name: set.organismNames[o.key] ?? o.name, workspaces: o.workspaces.map(w => w.key) })),
             members: set.members.map(m => ({ email: m.email, join: m.join, organisms: m.memberships.map(x => x.organism) })),
             agents: bundle.agents.map(a => ({ group_id: a.groupId, app: a.app, agent: a.agent })),
+            // The package skills the members' AI will read, by place (set-skills.ts).
+            skills_for_members: checked.toMembers,
             auto_update: set.autoUpdate,
             grant_apps: set.grantApps,
             landing: set.landing ? { group_id: set.landing.groupId, app: set.landing.app } : null,
@@ -518,6 +527,7 @@ export async function applyInstallSet(deps: ApplyDeps, input: ApplyInput): Promi
     try {
         await installPackages(deps, set, bundle, remote, secrets, record);
         await createOrganisms(deps, ownerName, set.organismNames, bundle, record);
+        await shareSetSkills(deps, ownerName, bundle, record);
         await linkAppsToWorkspaces(deps, ownerName, bundle, record);
         if (set.grantApps) await grantInstalledApps(storage, config, record);
         for (const user of set.members) {
@@ -576,7 +586,14 @@ async function skillsLeftOut(deps: ApplyDeps, owner: string, localGroup: string,
 
 /** Every package step's warnings, each prefixed with its package, for the apply answer. */
 function setWarnings(record: AppliedRecord): string[] {
-    return Object.values(record.packages).flatMap(p => (p.warnings ?? []).map(w => `${p.group_id}: ${w}`));
+    return Object.values(record.packages).flatMap(p => (p.warnings ?? []).map(w => `${p.group_id}: ${w}`))
+        .concat(unsharedSkills(record));
+}
+
+/** The skills that asked for their organism and did not get it, as warnings (set-skills.ts). */
+export function unsharedSkills(record: AppliedRecord): string[] {
+    return Object.values(record.skills_shared ?? {}).filter(s => s.result === 'error' || (s.result === 'kept' && !s.organism_id))
+        .map(s => `${s.group_id}: The skill "${s.skill}" was not shared with the place's members. ${s.detail ?? ''}`.trim());
 }
 
 async function installPackages(deps: ApplyDeps, set: InstallSet, bundle: InstallBundle, remote: boolean, secrets: ConfigBySet, record: AppliedRecord): Promise<void> {

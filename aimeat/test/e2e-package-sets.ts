@@ -14,8 +14,11 @@
  *   - Phase 5: the buyer installs it: plan, install, organisms and workspaces, each app told where its
  *     workspace is, and installing again makes nothing twice
  *   - Phase 6: an agent without organism:write cannot install a set that makes organisms
+ *   - Phase 7: a package skill that asks for the set's organism: refused wider values, the approval, the
+ *     share once the organism exists, and the owner's later choice kept
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sets
  * @version-history
+ *   v1.2.0 — 2026-12-14 — Phase 7: a skill component's `meta.skill.visibility: "organism"` (fourth chat walk C5).
  *   v1.1.0 — 2026-10-10 — Phase 4: a refusal only the write found (an invalid visibility) is refused
  *     before any app package gets a version (secaudit 2026-10-10, I20).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 4).
@@ -248,6 +251,99 @@ await test('An agent of the buyer without organism:write cannot install a set th
 await test('A stranger cannot compose a set from the author\'s apps', async () => {
     const r = await json('/v1/packages/compose-set', { method: 'POST', headers: authed(buyerToken), body: JSON.stringify({ name: `steal-${stamp}`, apps: [SHOP], dry_run: true }) });
     assert(r.status === 404, `expected 404, got ${r.status}`);
+});
+
+console.log('\nPhase 7 — A package skill for the members of the set\'s place (fourth chat walk C5)');
+
+// Corp Pack's staff workspace told every member's AI to load the package's skills, and the install had
+// made each of them the owner's alone. A skill component now asks for the organism its set makes.
+const GUIDED = `sets-guided-${stamp}`;
+const GUIDED_KIT = `sets-guided-kit-${stamp}`;
+const TEAM_GUIDE = `team-guide-${stamp}`;
+const OWN_GUIDE = `own-guide-${stamp}`;
+const GUIDED_APP = `guided-${stamp}.html`;
+const skillMd = (name: string) => `---\nname: ${name}\ndescription: How the team uses the guided app, for every member's AI. Use whenever operating the guided app.\n---\n# ${name}\n\nOpen the app and follow its steps.\n`;
+const skillComp = (name: string, extra: Record<string, unknown> = {}) => ({
+    id: `skill-${name}`, type: 'skill', label: name, content: JSON.stringify({ files: { 'SKILL.md': skillMd(name) } }),
+    dependencies: [GUIDED_APP], meta: { skill: { bindsTo: GUIDED_APP, ...extra } },
+});
+const writePkg = (name: string, components: unknown[]) => json('/v1/packages', {
+    method: 'POST', headers: authed(authorToken),
+    body: JSON.stringify({ name, description: 'A guided fixture', category: 'utility', visibility: 'public', status: 'published', components }),
+});
+const kitBundle = (key: string, skillOrganism: string) => ({
+    spec: 'aimeat.install-bundle/1', name: 'Guided kit',
+    packages: [{ group_id: `${GUIDED}::${author}`, mode: 'managed' }],
+    organisms: [{ key, name: 'Crew', workspaces: [{ key: 'notes', name: 'Notes', manifest: MANIFEST(`note${skillOrganism}`) }] }],
+    agents: [],
+});
+const skillOf = async (name: string) => {
+    const r = await json(`/v1/skills/${encodeURIComponent(name)}?scope=user`, { headers: authed(buyerToken) });
+    return { status: r.status, visibility: (r.body.data?.skill ?? r.body.data)?.visibility as string | undefined };
+};
+
+await test('A package write refuses a skill visibility other than "organism": a package never makes a skill public', async () => {
+    const r = await writePkg(`sets-public-${stamp}`, [
+        { id: GUIDED_APP, type: 'app', label: 'Guided', content: page('Guided', []), dependencies: [] },
+        skillComp(`public-guide-${stamp}`, { visibility: 'public' }),
+    ]);
+    assert(r.status === 400 && String(r.body.error?.message ?? '').includes('SKILL_VISIBILITY'), `refused: ${r.status} ${JSON.stringify(r.body).slice(0, 500)}`);
+});
+
+await test('The package with a skill for the members is written, and its sheet names that guide apart', async () => {
+    const r = await writePkg(GUIDED, [
+        { id: GUIDED_APP, type: 'app', label: 'Guided', content: page('Guided', []), dependencies: [] },
+        skillComp(TEAM_GUIDE, { visibility: 'organism', organism: 'crew' }),
+        skillComp(OWN_GUIDE),
+    ]);
+    assert(r.status === 201, `written: ${r.status} ${JSON.stringify(r.body).slice(0, 500)}`);
+    const got = await json(`/v1/packages/${encodeURIComponent(`${GUIDED}::${author}`)}`, { headers: authed(buyerToken) });
+    const sheet = got.body.data?.sheet ?? got.body.data?.package?.sheet;
+    assert(JSON.stringify(sheet?.guidesForMembers) === JSON.stringify([TEAM_GUIDE]) && sheet?.guides?.length === 2, `the sheet: ${JSON.stringify(sheet).slice(0, 500)}`);
+});
+
+await test('A bundle whose package asks for an organism it does not make is refused, naming the key', async () => {
+    const r = await writePkg(`sets-guided-bad-${stamp}`, [{ id: 'install-bundle', type: 'memory', label: 'Install bundle', content: JSON.stringify(kitBundle('team', 'a')), dependencies: [] }]);
+    const said = String(r.body.error?.message ?? '');
+    assert(r.status === 400 && said.includes('"crew"') && said.includes('meta.skill.organism'), `refused: ${r.status} ${JSON.stringify(r.body).slice(0, 600)}`);
+});
+
+const kitInstall = (body: Record<string, unknown>) =>
+    json(`/v1/packages/${encodeURIComponent(`${GUIDED_KIT}::${author}`)}/install`, { method: 'POST', headers: authed(buyerToken), body: JSON.stringify({ label: 'Guided kit', ...body }) });
+let guidedRecord: any = null;
+await test('The approval shows it: the package dry run marks the skill, the set plan names the skill and the place', async () => {
+    const w = await writePkg(GUIDED_KIT, [{ id: 'install-bundle', type: 'memory', label: 'Install bundle', content: JSON.stringify(kitBundle('crew', 'b')), dependencies: [] }]);
+    assert(w.status === 201, `the set: ${w.status} ${JSON.stringify(w.body).slice(0, 500)}`);
+    const dry = await json(`/v1/packages/${encodeURIComponent(`${GUIDED}::${author}`)}/install`, { method: 'POST', headers: authed(buyerToken), body: JSON.stringify({ dry_run: true }) });
+    const skills = (dry.body.data?.preview ?? dry.body.data)?.capabilities?.skills as any[] | undefined;
+    const team = skills?.find(s => s.name === TEAM_GUIDE);
+    const own = skills?.find(s => s.name === OWN_GUIDE);
+    assert(team?.visible_to?.organism === 'crew' && own && !own.visible_to, `the capabilities: ${dry.status} ${JSON.stringify(skills ?? dry.body).slice(0, 500)}`);
+    const plan = await kitInstall({ dry_run: true, organism_names: { crew: 'Our crew' } });
+    const named = plan.body.data?.skills_for_members as any[] | undefined;
+    assert(named?.length === 1 && named[0].skill === TEAM_GUIDE && named[0].organism === 'crew' && named[0].place === 'Our crew', `the plan: ${plan.status} ${JSON.stringify(plan.body.data ?? plan.body).slice(0, 600)}`);
+});
+
+await test('The set install shares that skill with the organism it made, and only that one', async () => {
+    const r = await kitInstall({ organism_names: { crew: 'Our crew' } });
+    assert(r.status === 201, `install: ${r.status} ${JSON.stringify(r.body).slice(0, 500)}`);
+    guidedRecord = r.body.data.record;
+    const orgId = guidedRecord.organisms.crew?.id;
+    const step = guidedRecord.skills_shared?.[`${GUIDED}::${author}/${TEAM_GUIDE}`];
+    assert(!!orgId && step?.result === 'shared' && step.organism_id === orgId, `recorded: ${JSON.stringify(guidedRecord.skills_shared)}`);
+    const team = await skillOf(TEAM_GUIDE);
+    assert(team.status === 200 && team.visibility === `organism:${orgId}`, `the members' AI may read it: ${JSON.stringify(team)}`);
+    const own = await skillOf(OWN_GUIDE);
+    assert(own.status === 200 && own.visibility === 'owner', `the other skill stays the owner's: ${JSON.stringify(own)}`);
+});
+
+await test('The owner\'s later choice stands: installing the set again does not open the skill again', async () => {
+    const closed = await json(`/v1/skills/${encodeURIComponent(TEAM_GUIDE)}`, { method: 'PATCH', headers: authed(buyerToken), body: JSON.stringify({ visibility: 'owner' }) });
+    assert(closed.status === 200, `closed: ${closed.status} ${JSON.stringify(closed.body)}`);
+    const again = await kitInstall({});
+    assert(again.status === 201 && again.body.data.continued === true, `again: ${again.status} ${JSON.stringify(again.body).slice(0, 400)}`);
+    const team = await skillOf(TEAM_GUIDE);
+    assert(team.visibility === 'owner', `still the owner's: ${JSON.stringify(team)}`);
 });
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);

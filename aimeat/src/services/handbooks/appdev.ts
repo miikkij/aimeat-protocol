@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-14 — The package line: a skill component may ask that its set's organism's members read it (meta.skill.visibility "organism").
  *   2026-12-13 — The workspace box an agent's writes appear in is named "Participants" (it was "Who works here").
  *   2026-12-12 — The app's feedback: the switch, the Feedback section and the tools that read and handle it.
  *   2026-12-12 — The uploaded icon is the installed icon on every device and the tab's icon, and a
@@ -273,8 +274,10 @@ An install takes \`config\`, each part's values: run it with \`dry_run\` first, 
 field and which required ones are empty, so you ask your owner for them before installing.
 \`aimeat_package_compose\` also includes your own skills bound to the chosen apps. Installing publishes each
 in the installer's skills, bound to their copy of the app; a skill of that name they already have stays
-theirs, and the answer names it in \`warnings\`. Composing again under the same name publishes the next
-version. \`aimeat_package_compose_set\` makes a set to sell: one package per app and an install bundle
+theirs, and the answer names it in \`warnings\`. An installed skill is the installer's alone; a skill
+component whose \`meta.skill\` says \`visibility: "organism"\` and \`organism: "<organism key of the bundle>"\`
+is opened by the set install to the members of that organism, once, and never wider; the set's plan names it.
+Composing again under the same name publishes the next version. \`aimeat_package_compose_set\` makes a set to sell: one package per app and an install bundle
 with the workspaces the apps declare, their crews and your default config. Run it with \`dry_run\` first
 and tell your owner the \`questions\` a buyer will be asked and every \`problem\`. A buyer's AI installs
 the set with \`aimeat_package_install\`, which makes its organism and workspaces for the buyer.
