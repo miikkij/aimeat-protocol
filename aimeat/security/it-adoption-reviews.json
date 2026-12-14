@@ -55,7 +55,7 @@
         "aimeat/src/services/federation/network/agreement-member.ts",
         "aimeat/src/services/federation/network/agreement-handover.ts"
       ],
-      "digest": "sha256:59ece82434f76e043242c35f"
+      "digest": "sha256:14c689084bdc9e172f4f2811"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -110,7 +110,7 @@
         "aimeat/src/services/federation/network/agreement-member.ts",
         "aimeat/src/services/federation/network/agreement-handover.ts"
       ],
-      "digest": "sha256:d966732b802e9a71ae429fd7"
+      "digest": "sha256:f7418dcded3dc77513e5b299"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-14",
@@ -421,7 +421,7 @@
       "aimeat/src/services/agent/identities.ts": "ac6f22fa0ec51abf",
       "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
       "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
-      "aimeat/src/services/federation/network/agreement-handover.ts": "212891f957ef268c"
+      "aimeat/src/services/federation/network/agreement-handover.ts": "54d25f82733e51d2"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
@@ -470,10 +470,10 @@
       "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
       "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083",
-      "aimeat/src/routes/federation-peer/agreements.ts": "42cc4ab67984bb78",
+      "aimeat/src/routes/federation-peer/agreements.ts": "8a95f228bcbcca81",
       "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
       "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
-      "aimeat/src/services/federation/network/agreement-handover.ts": "212891f957ef268c"
+      "aimeat/src/services/federation/network/agreement-handover.ts": "54d25f82733e51d2"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",

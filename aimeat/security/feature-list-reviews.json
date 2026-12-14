@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:c02ad43571d8cb24034db8e3"
+      "digest": "sha256:b46841d91f726944dff57e42"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1298,7 +1298,7 @@
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
       "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
       "aimeat/src/services/settlement-ceiling.ts": "52f0cdf4cc08fc18",
-      "aimeat/src/routes/federation-peer/agreements.ts": "42cc4ab67984bb78",
+      "aimeat/src/routes/federation-peer/agreements.ts": "8a95f228bcbcca81",
       "aimeat/src/routes/federation-peer/introduce.ts": "f705f8385aaa9da8",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
       "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
@@ -1312,6 +1312,7 @@
       "aimeat/src/routes/federation-genesis.ts": "88f1fb83d7e3bc7f",
       "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645",
       "aimeat/src/services/federation/network/admission.ts": "a8d89b0b5bb92b7b",
+      "aimeat/src/services/federation/network/agreement-handover.ts": "54d25f82733e51d2",
       "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
       "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
       "aimeat/src/services/federation/network/agreement.ts": "84b8d2e610bc3138",
