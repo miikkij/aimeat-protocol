@@ -212,7 +212,7 @@
       "digest": "sha256:e3bca54c60c36713d4165e12"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -235,7 +235,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:efc888c1f0be502d649f73ac"
+      "digest": "sha256:0af617516380702c5d93a9a6"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-10",
@@ -561,7 +561,7 @@
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
       "aimeat/src/static/app-sw-offline.js": "a2d64d1dd7bfa006",
-      "aimeat/src/static/sdk-libs/auth/last-identity.js": "5bf2640a302bc906",
+      "aimeat/src/static/sdk-libs/auth/last-identity.js": "3e4540b4bd217809",
       "aimeat/src/static/sdk-libs/offline/store.js": "ba14118fe69ad407",
       "aimeat/src/routes/agents/mandates.ts": "5fb45999b1cf0d0c",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
