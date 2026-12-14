@@ -17,6 +17,8 @@
  *   whose rows it serves, and no more.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=datapackage-odata
  * @version-history
+ *   2026-12-14 -- Test 14b: another account and an anonymous client get 404 for a private package,
+ *     and its owner reads the rows.
  *   2026-12-14 -- Test 16: thousands of $orderby keys are a 400 in OData shape, and a two-key sort still pages in order (security audit 2026-12, F-e30217dd02).
  *   2026-10-15 — Test 15: a table over 5 000 rows arrives whole through @odata.nextLink, and @odata.count is the whole table (feature-list audit #151, #193).
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, the OData surface).
@@ -39,6 +41,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectHiddenFromOther } from './helpers/harness.js';
 async function setupOwner() {
   const name = `od${Date.now()}`;
   let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'OData', password: 'ODataFeed1234' }) });
@@ -250,6 +253,26 @@ await test('14. A feed for a package that does not exist is a 404 in OData\'s ow
   // "something went wrong", which is the same as saying nothing.
   assert(body.error?.code === 'NotFound' && typeof body.error.message === 'string',
     `OData error shape: ${JSON.stringify(body)}`);
+});
+
+await test('14b. REFUSAL: another account gets 404 for a private package, the owner reads its rows', async () => {
+  const PRIV = 'shortages-odata-private';
+  const pub = await json('/v1/datapackages', {
+    method: 'POST', headers: auth(owner.token),
+    body: JSON.stringify({ name: PRIV, changes: 'Private.', title: 'Private shortages', visibility: 'private', resources: [{ name: 'rows', rows: ROWS }] }),
+  });
+  assert(pub.status === 201, `private publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+  const other = await setupOwner();
+  const url = `${BASE}/v1/odata/${encodeURIComponent(owner.name)}/${PRIV}/rows`;
+  const theirs = await fetch(url, { headers: auth(other.token) });
+  const theirsBody = await theirs.text();
+  expectHiddenFromOther(theirs, 'another account reading a private package');
+  assert(!theirsBody.includes('Burana'), 'and no row of the package');
+  const nobody = await fetch(url);
+  assert(nobody.status === 404, `no credential: expected 404, got ${nobody.status}`);
+  const mine = await fetch(url, { headers: auth(owner.token) });
+  const mineBody = await mine.text();
+  assert(mine.status === 200 && mineBody.includes('Burana'), `the owner reads the rows: ${mine.status} ${mineBody.slice(0, 120)}`);
 });
 
 await test('15. A table over 5 000 rows arrives whole: pages, @odata.nextLink and the true @odata.count', async () => {
