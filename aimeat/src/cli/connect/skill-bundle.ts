@@ -17,7 +17,7 @@
  * @version-history v1.9.13 -- 2026-05-28 -- Add shared owner-memory tag guidance.
  * @version-history v1.9.14 -- 2026-05-28 -- Pull MCP tool sequence from shared onboarding-prompt.ts (removes hardcoded duplicate).
  * @version-history v1.9.16 -- 2026-11-25 -- The knowledge line names aimeat_knowledge_create and the entry route POST /v1/knowledge/{id}/entries.
- * @version-history v1.9.17 -- 2026-12-14 -- Entries are read through services/inflate-step.ts openEntryStream (1 MB inflate steps), and the size refusal destroys the entry's stream.
+ * @version-history v1.9.17 -- 2026-12-14 -- Entries are read through services/compression/inflate-step.ts openEntryStream (1 MB inflate steps), and the size refusal destroys the entry's stream.
  * @version-history v1.9.15 -- 2026-10-09 -- The home is prepared before the bundle is written: 0700 and a .gitignore of `*` (home-dir.ts; secrets audit 2026-10-09, S4).
  */
 import { writeFileSync, mkdirSync, existsSync, readFileSync, rmSync } from 'node:fs';
@@ -27,7 +27,7 @@ import { getConfigDir } from './config.js';
 import { prepareConnectorHome } from './home-dir.js';
 import type { AimeatClient } from './api-client.js';
 import { HELLO_INTEGRATION_TOOL_SEQUENCE } from './onboarding-prompt.js';
-import { openEntryStream } from '../../services/inflate-step.js';
+import { openEntryStream } from '../../services/compression/inflate-step.js';
 
 export interface DownloadedSkillBundle {
   bundleDir: string;

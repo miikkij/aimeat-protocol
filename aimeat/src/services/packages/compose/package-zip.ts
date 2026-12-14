@@ -45,7 +45,7 @@ import yauzl from 'yauzl';
 import YAML from 'yaml';
 import type { PackageRecord, PackageComponentType } from '../../../storage/interface.js';
 import { isUnsafeName } from '../../safe-zip.js';
-import { openEntryStream } from '../../inflate-step.js';
+import { openEntryStream } from '../../compression/inflate-step.js';
 import { yamlErrorText } from '../../extension/manifest.js';
 import { expectsOf, hasExpects, type PackageExpects } from './package-expects.js';
 import { parseCatalog, catalogOf, type PackageCatalog } from '../catalogue/package-catalog.js';

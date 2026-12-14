@@ -24,7 +24,7 @@
  */
 import yauzl from 'yauzl';
 import { logger } from '../utils/logger.js';
-import { openEntryStream } from './inflate-step.js';
+import { openEntryStream } from './compression/inflate-step.js';
 
 export type ZipSecurityCode =
   | 'NOT_A_ZIP' | 'TOO_MANY_FILES' | 'FILE_TOO_LARGE' | 'TOTAL_TOO_LARGE'

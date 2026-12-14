@@ -30,7 +30,7 @@
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { createInflate, createBrotliDecompress, constants } from 'node:zlib';
-import { DEFLATE_MAX_RATIO, inflateStep } from '../inflate-step.js';
+import { DEFLATE_MAX_RATIO, inflateStep } from '../compression/inflate-step.js';
 
 export type PdfFilter = 'flate' | 'lzw' | 'runlength' | 'hex' | 'a85' | 'brotli' | 'crypt' | 'picture' | 'unknown';
 

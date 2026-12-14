@@ -23,7 +23,7 @@ import yauzl from 'yauzl';
 import { ZipArchive } from 'archiver';
 import { markPng, markJpeg } from './raster.js';
 import { logger } from '../../utils/logger.js';
-import { openEntryStream } from '../inflate-step.js';
+import { openEntryStream } from '../compression/inflate-step.js';
 
 const MAX_ENTRIES = 2000;
 const MAX_BYTES = 512 * 1024 * 1024;

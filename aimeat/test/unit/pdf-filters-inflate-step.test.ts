@@ -33,7 +33,7 @@ vi.mock('node:zlib', async (importOriginal) => {
 });
 
 const { decodeMeasure } = await import('../../src/services/file-text/pdf-filters.js');
-const { INFLATE_STEP, INFLATE_STEP_MIN } = await import('../../src/services/inflate-step.js');
+const { INFLATE_STEP, INFLATE_STEP_MIN } = await import('../../src/services/compression/inflate-step.js');
 
 const MB = 1024 * 1024;
 

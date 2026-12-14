@@ -1,5 +1,5 @@
 /**
- * @file src/services/inflate-step.ts
+ * @file src/services/compression/inflate-step.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description How many bytes one asynchronous zlib step hands back, and a ZIP entry's read stream

@@ -39,7 +39,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord, CortexExtensionRecord } from '../../storage/interface.js';
 import { parseCortexManifest } from '../cortex/manifest.js';
 import { isUnsafeName } from '../safe-zip.js';
-import { openEntryStream } from '../inflate-step.js';
+import { openEntryStream } from '../compression/inflate-step.js';
 import { buildExtensionRecordFromManifest } from '../extension/manifest.js';
 
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
