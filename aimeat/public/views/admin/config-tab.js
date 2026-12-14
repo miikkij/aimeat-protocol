@@ -33,6 +33,9 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-14 -- A text setting's field is kept out of password managers (TextField noManager), and a
+ *     secret's field says new-password (TextField v1.9.0): the browser filled the operator's sign-in
+ *     name and password into two Support settings.
  *   2026-12-11 -- The `support` section (the Support item's switch and the node that answers this
  *     node's support) stands in Integrations, after Email and Push.
  *   2026-12-06 -- The `companies` section (checking a company's business ID and VAT ID from the public
@@ -360,7 +363,9 @@ function fieldEditor(p, e, val, editable, pending, onChange, bad) {
       options=${values.map(v => [v, choiceLabel(p, v)])} onChange=${(v) => onChange(p, v)} />`;
   }
   if (e.type === 'string') {
-    return html`<${TextField} size="medium" ariaLabel=${label(p)} value=${val || ''} invalid=${bad} onInput=${(v) => onChange(p, v)} disabled=${!editable} />`;
+    // noManager: a password manager took the text field before a secret for the sign-in name and
+    // filled the operator's name into a setting (support.upstream_node_id, 2026-12-14).
+    return html`<${TextField} noManager size="medium" ariaLabel=${label(p)} value=${val || ''} invalid=${bad} onInput=${(v) => onChange(p, v)} disabled=${!editable} />`;
   }
   if (e.type === 'object' && e.json) {
     // A list of JSON objects (the admin view's `json: true`): pretty-printed JSON, parsed on save

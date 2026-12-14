@@ -20,7 +20,8 @@
  *   password managers are told to keep out of a key, unless the page passes `autoComplete`, such as
  *   'new-password' or 'current-password' for a real password),
  *   `unmanaged` (a key typed hidden WITHOUT the eye, main's look for a key field by the lead's ruling:
- *   type password, autocomplete off, password managers told to keep out),
+ *   type password, autocomplete new-password, password managers told to keep out); a kept-out field
+ *   takes no input a person did not make (the browser's autofill, a script's event),
  *   `search` (a search field; `note` is the small count beside it: the Search line), `size` = 'short'
  *   (a number, a time) | 'medium' (a name, a tag) | 'glyph' (one big mark centred in a small square: an
  *   app's icon) | 'mark' (one mark centred, a step larger, the field's whole width), `actions`
@@ -42,6 +43,10 @@
  *          actions=${html`<${Action} small onClick=${save}>${x('save')}<//>`} />`
  *        html`<${TextArea} label=${t('x.body')} rows=${4} value=${body} onInput=${setBody} />`
  * @version-history
+ *   v1.9.0 — 2026-12-14 — A hidden key the managers keep out of (`secret`, `unmanaged`) says
+ *     autocomplete="new-password": Chrome filled a saved password into such a field marked "off", and
+ *     the sign-in name into the text field before it (the admin Config page's Support group). Every
+ *     kept-out field, not only a search, drops an input event no person made (typedByPerson).
  *   v1.8.2 — 2026-10-31 — A `search` field drops an input event no person made (typedByPerson,
  *     Field.js): LastPass ignored the attributes of v1.8.1 and still wrote the sign-in name in.
  *   v1.8.1 — 2026-10-29 — A `search` field is kept out of password managers too (autocomplete off,
@@ -85,6 +90,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { useFieldIds, inField, messageOf, useFieldMessage, describedBy, typedByPerson } from '/components/Field.js';
 import { INPUT_LIMITS } from '/js/input-limits.js';
+import { autoCompleteFor } from '/js/autocomplete-for.js';
 
 const html = htm.bind(h);
 const cx = (...parts) => parts.filter(Boolean).join(' ');
@@ -158,6 +164,9 @@ export function TextField(given) {
 
   const bad = !!invalid || !!messageOf(props.message, error)?.error;
   const kind = secret ? (shown ? 'text' : 'password') : unmanaged ? 'password' : search ? 'search' : (type || 'text');
+  // What the browser is told: a hidden key the managers keep out of says "new-password", which
+  // Chrome does not fill a saved password into (js/autocomplete-for.js).
+  const complete = autoCompleteFor({ autoComplete, keepOut, hidden: !!(secret || unmanaged) });
   // A line of text stops at the server's one-line limit unless the page names its own; a key or a
   // token is pasted whole, so a hidden field takes no default.
   const limit = maxLength ?? (secret || unmanaged || kind === 'number' ? undefined : INPUT_LIMITS.line);
@@ -165,13 +174,13 @@ export function TextField(given) {
     class=${cx('og-input', code && 'og-input--code', SIZES.has(size) && `text-field--${size}`, bad && 'og-input--invalid')}
     type=${kind} value=${value ?? ''} placeholder=${placeholder} title=${title}
     min=${min} max=${max} step=${step} maxLength=${limit} inputMode=${inputMode} list=${list}
-    autoComplete=${autoComplete ?? (keepOut ? 'off' : undefined)} spellCheck=${secret || unmanaged || code ? false : spellCheck}
+    autoComplete=${complete} spellCheck=${secret || unmanaged || code ? false : spellCheck}
     data-1p-ignore=${keepOut ? '' : undefined} data-lpignore=${keepOut ? 'true' : undefined}
     data-bwignore=${keepOut ? 'true' : undefined} data-form-type=${keepOut ? 'other' : undefined}
     required=${required} disabled=${disabled} readOnly=${readOnly}
     aria-label=${ariaLabel} aria-invalid=${bad ? 'true' : undefined}
     aria-describedby=${describedBy(props, ids)}
-    onInput=${onInput ? (e) => { if (!search || typedByPerson(e, value ?? '')) onInput(e.currentTarget.value, e); } : undefined}
+    onInput=${onInput ? (e) => { if (!keepOut || typedByPerson(e, value ?? '')) onInput(e.currentTarget.value, e); } : undefined}
     onChange=${onChange ? (e) => onChange(e.currentTarget.value, e) : undefined}
     onBlur=${onBlur ? (e) => onBlur(e.currentTarget.value, e) : undefined}
     onFocus=${onFocus} onClick=${onClick}
