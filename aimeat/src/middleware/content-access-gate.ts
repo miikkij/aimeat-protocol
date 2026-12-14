@@ -46,6 +46,7 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-14 — GET /v1/federation/person/{id}/log is open: another node reads a person's signed log (federation phase 4).
  *   v1.7.0 — 2026-12-13 — An app origin passes its manifest, its two icons and its tab icon to their
  *     routes for a request carrying an app access grant cookie, as it passes its legal pages; the
  *     routes verify the grant. The manifest answered 404 to members, so no app installed on a
@@ -211,6 +212,9 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   // people and content, so on this node they answer a signed-in account only.
   { method: 'POST', path: /^\/v1\/federation\/.+$/, why: 'federation protocol messages (signed by the peer; the federation policy decides)' },
   { method: 'GET', path: /^\/v1\/federation\/(node-card|peer\/(introduce|request)\/[^/]+\/status)$/, why: 'federation handshake' },
+  // Another node reads a person's signed log at a sign-in through the home or on a forwarded call; it
+  // holds no content of the account (federation phase 4, routes/person-identity.ts).
+  { method: 'GET', path: /^\/v1\/federation\/person\/[^/]+\/log$/, why: 'a person\'s persistent identifier log' },
   // ── The node describing itself to machines (no person, organism or app named) ──
   { method: 'GET', path: /^\/v1\/(health|health\/live|health\/ready|build)$/, why: 'health, the liveness and readiness probes, and build' },
   { method: 'GET', path: /^\/v1\/spec$/, why: 'the API reference page (the contract, no content)' },

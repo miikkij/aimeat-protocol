@@ -18,6 +18,9 @@
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
  * @usage registerFederatedLoginRoutes(router, config, storage, peers) from routes/ghii.ts
  * @version-history
+ *   v1.3.0 — 2026-12-14 — The attestation's persistent identifier is checked against the person's log
+ *     (sent as `person_log` or asked from the home) before the member account is found by it (federation
+ *     phase 4, 4.1).
  *   v1.2.0 — 2026-12-13 — A sign-in to a member account sends the person's home node the account's
  *     organisms here, for the membership map (federation phase 3).
  *   v1.1.1 — 2026-12-13 — The attestation's `ghii_created_at` goes to the member account, so a new
@@ -31,11 +34,12 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../../services/federation.js';
-import { success } from '../../middleware/envelope.js';
+import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { coerceTier, tierCeiling } from '../../services/federation/tiers.js';
 import { ensureMemberAccount, memberAccountsAllowed } from '../../services/federation/member-account/account.js';
+import { vouchedPerson } from '../../services/identity/person-vouch.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { noticeDepsOf, sendMembershipNotice } from '../../services/federation/member-act/memberships.js';
 import { visitorSession } from '../../services/federation/home-attestation.js';
@@ -49,6 +53,10 @@ import { z } from 'zod';
 const FederatedLoginBody = z.object({
   attestation: z.string().min(1).max(8192),
   signature: z.string().min(1).max(512),
+  /** The person's log (services/identity/person-log.ts), when the client has it; else this node asks the home. */
+  person_log: z.object({ id: z.string().max(64), entries: z.array(z.object({
+    text: z.string().max(16384), signature: z.string().max(512), signer: z.enum(['home', 'move']), possession: z.string().max(512).optional(),
+  }).strict()).min(1).max(64) }).strict().optional(),
 }).strict();
 
 /** A path on this node to return to, or '/'. Never an address: a full URL would send the person away. */
@@ -98,7 +106,15 @@ export function registerFederatedLoginRoutes(
       // A member account when this node's operator allows them for that peer (federation phase 2):
       // the person's own account here, found by their home GHII, with an ordinary owner session.
       if (memberAccountsAllowed(config, peer)) {
-        const account = await ensureMemberAccount(storage, config, peer, { ghii: a.ghii, display_name: a.display_name, since: a.ghii_created_at });
+        // The persistent identifier the home signed is taken only when the person's log says this home
+        // is their home now (federation phase 4, services/identity/person-vouch.ts).
+        let personId: string | undefined;
+        if (a.person_id) {
+          const vouched = await vouchedPerson({ storage, config }, { peer, personId: a.person_id, ghii: a.ghii, log: (req.body as { person_log?: unknown }).person_log });
+          if (!vouched.ok) { res.status(vouched.status).json(error(config.nodeId, vouched.code, vouched.message)); return; }
+          personId = vouched.state.id;
+        }
+        const account = await ensureMemberAccount(storage, config, peer, { ghii: a.ghii, display_name: a.display_name, since: a.ghii_created_at, personId });
         logger.info(`Federated sign-in to a member account: ${a.ghii} as ${account.owner.name}, vouched for by ${peer.nodeId}`);
         // The home node learns that the person has a member account here and which organisms it is in,
         // so their AI at home can reach them (federation phase 3, membership map). Not awaited.

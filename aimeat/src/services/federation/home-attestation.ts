@@ -30,6 +30,8 @@
  *   if (!checked.ok) return res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
  *   res.json(success(config.nodeId, await visitorSession(config, checked.peer, checked.attestation)));
  * @version-history
+ *   v1.2.0 — 2026-12-14 — `person_id`: the person's persistent identifier, which the visited node finds
+ *     their member account by (federation phase 4, 4.1).
  *   v1.1.0 — 2026-12-13 — `ghii_created_at`: when the person's account on the home node was made. A
  *     member account on the visited node compares it, so a new person who took a freed name at home
  *     does not open the account of the person who held that name before (member-account/account.ts).
@@ -68,6 +70,12 @@ export interface HomeAttestation {
    * node before 2026-12-13 does not send it.
    */
   ghii_created_at?: string;
+  /**
+   * The person's persistent identifier (services/identity/person-log.ts, federation phase 4): the
+   * visited node finds their member account by it, so it survives a change of address or of home.
+   * Optional: a home node before phase 4 does not send it.
+   */
+  person_id?: string;
   /** The visited node: the only node that takes this attestation. */
   audience: string;
   issued_at: string;
@@ -83,7 +91,7 @@ export interface AttestationRefusal { ok: false; status: number; code: string; m
  */
 export async function signHomeAttestation(
   storage: Pick<Storage, 'getNodeKey'>, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>,
-  input: { ghiiRecord: Pick<GHIIRecord, 'ghii' | 'ownerName' | 'displayName' | 'createdAt'>; audience: string; now?: number },
+  input: { ghiiRecord: Pick<GHIIRecord, 'ghii' | 'ownerName' | 'displayName' | 'createdAt'>; audience: string; personId?: string; now?: number },
 ): Promise<{ attestation: string; signature: string; expires_at: string } | null> {
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return null;
@@ -97,6 +105,7 @@ export async function signHomeAttestation(
     home_node: config.nodeId,
     home_url: config.baseUrl,
     ...(input.ghiiRecord.createdAt ? { ghii_created_at: input.ghiiRecord.createdAt } : {}),
+    ...(input.personId ? { person_id: input.personId } : {}),
     audience: input.audience,
     issued_at: new Date(now).toISOString(),
     expires_at: new Date(now + HOME_ATTESTATION_TTL_MS).toISOString(),
@@ -169,6 +178,9 @@ export async function homeAttestationRefusal(
   if (parsed.ghii_created_at !== undefined
       && (typeof parsed.ghii_created_at !== 'string' || !Number.isFinite(Date.parse(parsed.ghii_created_at)))) {
     return refuse(401, 'INVALID_ATTESTATION', 'The attestation gives no readable time for when your home account was made.');
+  }
+  if (parsed.person_id !== undefined && (typeof parsed.person_id !== 'string' || !/^ap1-[A-Za-z0-9_-]{22}$/.test(parsed.person_id))) {
+    return refuse(401, 'INVALID_ATTESTATION', 'The attestation names a persistent identifier in no known form.');
   }
   const expires = Date.parse(String(parsed.expires_at ?? ''));
   if (!Number.isFinite(expires) || expires <= now) {

@@ -31,6 +31,8 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-14 — The persistent identifier: checked against the person's log, and the member account found
+ *     by it first; under one address a different identifier is a different person (federation phase 4, 4.1).
  *   v1.0.1 — 2026-12-13 — A member account made for a home account of another creation time runs nothing
  *     (FED-35): a newcomer under a freed home name opened the former person's account (change-prover).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
@@ -42,8 +44,10 @@ import { checkNodeRequest } from '../../signed-node-request.js';
 import { isValidGHII, ownerGhiiOf } from '../../../utils/gaii.js';
 import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
 import { coerceTier, tierCeiling } from '../tiers.js';
-import { memberAccountsAllowed, sameTime } from '../member-account/account.js';
-import { findMemberAccount, FEDERATION_SINCE_KEY } from '../member-account/lookup.js';
+import { followMemberAccount, memberAccountsAllowed, sameTime } from '../member-account/account.js';
+import { findMemberAccount, findMemberAccountByPerson, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
+import { vouchedPerson } from '../../identity/person-vouch.js';
+import type { GHIIRecord } from '../../../storage/types/identity.js';
 import { intersectScopes } from '../../../auth/effective-scopes.js';
 import { issueJWT } from '../../../auth/jwt.js';
 import { OPERATOR_WORDS } from '../../permission-ask.js';
@@ -107,7 +111,22 @@ export async function memberActRefusal(
   if (!isMemberNodeTool(body.tool)) {
     return { ok: false, status: 400, code: 'NOT_FORWARDED', message: `${body.tool} is not one of the tools a home node forwards; the person uses it on their home node.` };
   }
-  const found = await findMemberAccount(deps.storage, ghii);
+  // The persistent identifier, when the home sends it, is checked against the person's log: this
+  // home is their home now (federation phase 4, services/identity/person-vouch.ts). The member
+  // account is found by it first, and follows the person to a new address or home.
+  let found: GHIIRecord | null = null;
+  if (body.person_id) {
+    const vouched = await vouchedPerson({ storage: deps.storage, config: deps.config }, { peer: { nodeId: peer.nodeId, url: peer.url, publicKey: peer.publicKey }, personId: body.person_id, ghii });
+    if (!vouched.ok) return vouched;
+    const byPerson = await findMemberAccountByPerson(deps.storage, body.person_id);
+    const byPersonOwner = byPerson ? await deps.storage.getOwner(byPerson.ownerName) : null;
+    if (byPerson && byPersonOwner) found = await followMemberAccount(deps.storage, byPerson, byPersonOwner, peer.nodeId, { ghii, since: body.ghii_created_at });
+  }
+  found = found ?? await findMemberAccount(deps.storage, ghii);
+  const heldPerson = found?.externalIdentities?.[PERSON_PROVIDER];
+  if (found && body.person_id && heldPerson && heldPerson !== body.person_id) {
+    return { ok: false, status: 404, code: 'NO_MEMBER_ACCOUNT', message: `${ghii} has no member account of their own on ${deps.config.nodeId} yet. They get one by signing in here once with their home account.` };
+  }
   const owner = found ? await deps.storage.getOwner(found.ownerName) : null;
   if (!found || !owner || owner.managedBy !== `federation:${peer.nodeId}`) {
     return { ok: false, status: 404, code: 'NO_MEMBER_ACCOUNT', message: `${ghii} has no member account on ${deps.config.nodeId}. They get one by signing in here once with their home account.` };
@@ -115,7 +134,7 @@ export async function memberActRefusal(
   // The account was made for a home account made at another time: the name was freed at home and
   // somebody else holds it now, so this account is not theirs (FED-35). Their own sign-in here
   // closes it and makes them one of their own; until then nothing runs in it.
-  if (sameTime(found.externalIdentities?.[FEDERATION_SINCE_KEY], body.ghii_created_at) === false) {
+  if (!(body.person_id && heldPerson) && sameTime(found.externalIdentities?.[FEDERATION_SINCE_KEY], body.ghii_created_at) === false) {
     return { ok: false, status: 404, code: 'NO_MEMBER_ACCOUNT', message: `${ghii} has no member account of their own on ${deps.config.nodeId} yet. They get one by signing in here once with their home account.` };
   }
   if (owner.disabledAt) {

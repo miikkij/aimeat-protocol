@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-14 — GET /v1/federation/person/{id}/log joins the open list: another node reads a person's
+ *     signed log, which holds no content of the account, as it reads a node card (federation phase 4).
  *   2026-12-14 — Phase 2 and 3 federation routes join the open list, open in the gate as every federation
  *     POST is: account-notice, act and membership-notice take only a signed request from a peer
  *     (acceptCredential 'account-notice', 'member-act', 'membership-notice'), and forward refuses a
@@ -157,7 +159,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // counterparty outside the node (2026-12-05 and 2026-12-06).
     'GET /v1/attestations/{}', 'GET /v1/mandates/{}',
     // Federation: signed protocol messages and the handshake.
-    'GET /v1/federation/node-card', 'GET /v1/federation/peer/introduce/{}/status', 'GET /v1/federation/peer/request/{}/status',
+    'GET /v1/federation/node-card', 'GET /v1/federation/person/{}/log', 'GET /v1/federation/peer/introduce/{}/status', 'GET /v1/federation/peer/request/{}/status',
     'POST /v1/federation/account-notice', 'POST /v1/federation/act', 'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
     'POST /v1/federation/cross-node/work', 'POST /v1/federation/forward', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
     'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/membership-notice', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',

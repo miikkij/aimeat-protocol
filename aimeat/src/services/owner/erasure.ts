@@ -23,6 +23,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-14 — The person's persistent identifier and its log are forgotten (step person_log, federation
+ *     phase 4): a new person under the freed name gets a new identifier.
  *   2026-12-13 — At the end, the peers that may hold the person's member account are told to erase it
  *     too (services/federation/member-account/notice.ts; federation phase 2, decision P1).
  *   2026-12-13 — Step knowledge_reviews also unbinds the operator's reviews of the person's packages
@@ -254,6 +256,7 @@ import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
+import { forgetHomeLog } from '../identity/person-store.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -403,6 +406,9 @@ export async function eraseOwner(
       const removed = await storage.deleteAllMemory(serviceNamespaceOf(ghii));
       return removed ? `service_records:${removed}` : null;
     }, deletionLog, storage);
+    // The person's persistent identifier and its log (federation phase 4): a new person under the freed
+    // name gets a new identifier, so the former person's member accounts elsewhere never open for them.
+    await step('person_log', async () => ((await forgetHomeLog(storage, ghii)) ? 'person_log' : null), deletionLog, storage);
     // The person's classification exceptions are records of system@<node>, keyed by their GHII.
     await step('classification_exceptions', async () => {
       await purgeExceptions(storage, nodeId, { owner: ghii });

@@ -26,6 +26,7 @@
  * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-14 — The call carries the person's persistent identifier, signed (federation phase 4, 4.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { randomBytes } from 'node:crypto';
@@ -42,6 +43,7 @@ import { usageActorOfPrincipal } from '../../caller-facts.js';
 import { logger } from '../../../utils/logger.js';
 import { ACT_INPUT_MAX_BYTES, actSignedFields, receiptSchema, receiptValid, type ActBody } from './wire.js';
 import { actConsentRefusal, hasActConsent } from './consent.js';
+import { homeLogOf } from '../../identity/person-store.js';
 import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
 
 export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }
@@ -118,6 +120,8 @@ export async function forwardToolCall(
     request_id: `fa-${randomBytes(12).toString('hex')}`,
     ghii: caller.ownerGhii, agent: caller.principal, scopes: [...caller.scopes], tool, input,
     ...(createdAt && Number.isFinite(Date.parse(createdAt)) ? { ghii_created_at: new Date(createdAt).toISOString() } : {}),
+    // The persistent identifier: the other node finds the member account by it (federation phase 4).
+    person_id: (await homeLogOf(storage, config, caller.ownerGhii)).id,
   };
   const text = JSON.stringify(body);
   if (Buffer.byteLength(text) > ACT_INPUT_MAX_BYTES) {

@@ -31,6 +31,7 @@
  *   2026-12-05 — registerOrganismGroupTools: an organism's groups (three tools, mcp/organism-groups.ts).
  *   2026-12-04 — registerCultivarTools: the Cultivar part registry (seven tools, mcp/cultivar.ts).
  *   2026-12-01 — registerAppDomainTools: an app on its own domain (seven tools, mcp/app-domains.ts).
+ *   2026-12-14 — registerAccountMoveTools: aimeat_account_move (mcp/account-move.ts, federation phase 4).
  *   2026-11-26 — registerOwnerExportTools: aimeat_account_export (mcp/owner-export.ts).
  *   2026-11-26 — registerEvalTools: aimeat_eval_set, _get and _run (mcp/evals.ts).
  *   2026-11-19 — registerCalibratorTools (aimeat_calibrator: the Prompt Calibrator, mcp/calibrator.ts).
@@ -232,6 +233,7 @@ import { registerBuildWithYouTools } from './build-with-you.js';
 import { registerEvalTools } from './evals.js';
 import { registerCultivarTools } from './cultivar.js';
 import { registerOwnerExportTools } from './owner-export.js';
+import { registerAccountMoveTools } from './account-move.js';
 import { registerMcpProxyTools } from './mcp-proxy.js';
 import { registerAccessTools } from './access.js';
 import { registerEcosystemAppTools } from './ecosystem-apps.js';
@@ -307,6 +309,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerEvalTools(mcp, storage, config, caller);
     registerCultivarTools(mcp, storage, config, caller);
     registerOwnerExportTools(mcp, storage, config, caller);
+    registerAccountMoveTools(mcp, storage, config, caller);
     registerMcpProxyTools(mcp, storage, config, agentGaii, scopes);
     registerKnowledgeTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerAppdevPitfallTools(mcp, storage, config, agentGaii, emitResourceUpdated, scopes, caller);

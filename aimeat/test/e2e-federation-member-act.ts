@@ -31,6 +31,10 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-act
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The persistent identifier on a forwarded call: found by it, and refused when H does not
+ *     vouch for it (federation phase 4, 4.1).
+ *   v1.0.1 — 2026-12-14 — The former person's account holds another persistent identifier too, as the
+ *     account a lost erasure notice leaves does since federation phase 4.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import type { Server } from 'node:http';
@@ -43,6 +47,7 @@ import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { memberAccountName, findMemberAccount, FEDERATION_SINCE_KEY } from '../src/services/federation/member-account/account.js';
 import { actSignedFields, type ActBody } from '../src/services/federation/member-act/wire.js';
+import { homeLogOf } from '../src/services/identity/person-store.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { MEMBERSHIPS_KEY, organismsHash } from '../src/services/federation/member-act/memberships.js';
 import { onUsageRecorded } from '../src/services/usage/usage-buffer.js';
@@ -272,6 +277,22 @@ try {
         assert(none.status === 404 && none.body.error?.code === 'NO_MEMBER_ACCOUNT', `no member account: ${none.status} ${JSON.stringify(none.body)}`);
     });
 
+    await test('the persistent identifier: V finds the member account by the one H vouches for, and refuses one H does not', async () => {
+        const mine = (await homeLogOf(H.storage, H.config, personGhii)).id;
+        const ok = await act(H, actBody({ person_id: mine }));
+        assert(ok.status === 200, `the person's own identifier: ${ok.status} ${JSON.stringify(ok.body).slice(0, 300)}`);
+        const account = await findMemberAccount(V.storage, personGhii);
+        assert(account?.externalIdentities?.person === mine, `V's member account holds H's identifier: ${JSON.stringify(account?.externalIdentities)}`);
+        const other = await registerOwner(H.baseUrl, `faother${stamp}`);
+        const othersId = (await homeLogOf(H.storage, H.config, `${other.name}@${H_ID}`)).id;
+        const wrong = await act(H, actBody({ person_id: othersId }));
+        assert(wrong.status === 401 && wrong.body.error?.code === 'PERSON_NOT_VOUCHED', `another person's identifier: ${wrong.status} ${JSON.stringify(wrong.body).slice(0, 300)}`);
+        const unknown = await act(H, actBody({ person_id: 'ap1-AAAAAAAAAAAAAAAAAAAAAA' }));
+        assert(unknown.status === 401 && unknown.body.error?.code === 'PERSON_NOT_VOUCHED', `an identifier H keeps no log for: ${unknown.status} ${JSON.stringify(unknown.body).slice(0, 300)}`);
+        const after = await findMemberAccount(V.storage, personGhii);
+        assert(after?.externalIdentities?.person === mine && after.ownerName === account!.ownerName, `the member account is unchanged: ${JSON.stringify(after?.externalIdentities)}`);
+    });
+
     await test('a closed member account runs nothing, and opening it again lets the call through', async () => {
         await V.storage.updateOwner(memberName, { disabledAt: new Date().toISOString(), disabledBy: 'test' } as never);
         try {
@@ -315,9 +336,9 @@ try {
 
     await test('a member account made for a former holder of the home name runs nothing for the newcomer (FED-35)', async () => {
         // The state a lost erasure notice leaves: the account on V was made for a home account of
-        // another creation time, so it is a former person's.
+        // another creation time and another persistent identifier, so it is a former person's.
         const found = await findMemberAccount(V.storage, personGhii);
-        await V.storage.updateGHII(found!.ghii, { externalIdentities: { ...(found!.externalIdentities ?? {}), [FEDERATION_SINCE_KEY]: '2020-01-01T00:00:00.000Z' } });
+        await V.storage.updateGHII(found!.ghii, { externalIdentities: { ...(found!.externalIdentities ?? {}), [FEDERATION_SINCE_KEY]: '2020-01-01T00:00:00.000Z', person: 'ap1-AAAAAAAAAAAAAAAAAAAAAA' } });
         const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_list', input: { organism_id: orgId } }) });
         assert(r.status === 404 && r.body.error?.code === 'NO_MEMBER_ACCOUNT', `the former person's account: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
         await eventually('V leaves the newcomer\'s map', async () => !(await membershipMap())?.nodes?.[V_ID]);

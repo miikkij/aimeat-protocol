@@ -27,6 +27,8 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-account
  * @version-history
+ *   v1.1.1 — 2026-12-14 — The freed-name case forgets the person's identifier on H, as H's erasure does
+ *     since federation phase 4; the test's setup no longer matched the node.
  *   v1.1.0 — 2026-12-13 — The home account's creation time: a newcomer under a freed name (FED-35).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
  */
@@ -42,6 +44,7 @@ import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from '.
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+import { forgetHomeLog } from '../src/services/identity/person-store.js';
 
 const stamp = Date.now().toString(36);
 const H_ID = `aimeat-home-mh-${stamp}`;
@@ -175,6 +178,8 @@ try {
         // reached V: on H the GHII is the same and its account was made later.
         const later = new Date(Date.now() + 60_000).toISOString();
         await H.storage.updateGHII(personGhii, { createdAt: later });
+        // H's erasure forgets the person's identifier, so the newcomer gets one of their own (federation phase 4).
+        await forgetHomeLog(H.storage, personGhii);
         const former = memberName;
         const r = await signInThroughHome();
         assert(r.status === 200 && r.body.data.account_created === true, `a new account: ${r.status} ${JSON.stringify(r.body?.data ?? r.body)}`);

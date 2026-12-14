@@ -12,6 +12,8 @@
  * @usage
  *   const account = await findMemberAccount(storage, 'alice@home-node');
  * @version-history
+ *   v1.1.0 — 2026-12-14 — PERSON_PROVIDER and findMemberAccountByPerson: a member account is found by the
+ *     person's persistent identifier (federation phase 4, 4.1).
  *   v1.0.0 — 2026-12-13 — Extracted from account.ts (import cycles through provisioning and lifecycle).
  */
 import { createHash } from 'node:crypto';
@@ -35,6 +37,19 @@ export const FEDERATION_FORMER_KEY = 'federation_former';
 export function memberAccountName(homeGhii: string, extra = 0): string {
   const hash = BigInt('0x' + createHash('sha256').update(homeGhii).digest('hex')).toString(36);
   return `fx-${hash.slice(0, 10 + extra)}`;
+}
+
+/**
+ * The external-identity provider the persistent identifier is kept under (federation phase 4): the
+ * member account is found by it first, so it follows the person to a new address or home.
+ */
+export const PERSON_PROVIDER = 'person';
+/** Every home address a member account was vouched for under, oldest first, comma-separated. */
+export const FEDERATION_ADDRESSES_KEY = 'federation_addresses';
+
+/** The member account of the person with persistent identifier `personId`, or null. */
+export async function findMemberAccountByPerson(storage: Pick<Storage, 'getGHIIByExternalId'>, personId: string): Promise<GHIIRecord | null> {
+  return storage.getGHIIByExternalId(PERSON_PROVIDER, personId);
 }
 
 /** The member account of `homeGhii`, or null. */

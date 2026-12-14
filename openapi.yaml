@@ -43715,6 +43715,91 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
 
+  /v1/identity:
+    get:
+      operationId: getOwnIdentity
+      summary: The caller's persistent identifier and home
+      description: |
+        The person's persistent identifier (it never changes: their member accounts on other AIMEAT
+        servers are found by it, so they follow the person to a new address or home), the address
+        and home it names now, every earlier address, whether this is their home or a member account
+        of a home elsewhere, and whether they made a move key. For a person whose home is this node
+        the identifier is made the first time it is asked for. The same as `aimeat_account_move`
+        with action `status`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The identifier and home.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          person_id: { type: [string, 'null'], description: 'ap1- and 22 characters; null for a member account whose home sent none yet' }
+                          address: { type: string, description: The person's address at their home now }
+                          home:
+                            type: object
+                            properties:
+                              node_id: { type: string }
+                              url: { type: [string, 'null'] }
+                          member_account: { type: boolean, description: The person's home is another node; this is their member account here }
+                          move_key: { type: boolean, description: The person made a move key }
+                          addresses: { type: array, items: { type: string }, description: Every address the person had, oldest first }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: NOT_YOUR_HOME — a visitor's identifier is kept by their home node
+  /v1/federation/person/{id}/log:
+    get:
+      operationId: getFederationPersonLog
+      summary: The log of a person whose home is or was this node (node to node)
+      description: |
+        The signed log of a persistent identifier: entry 0 names the home and the person's address
+        there, and later entries add a move key or move the home. Every entry is signed over its text
+        by the home node or by the person's move key, and names the entry before it by its hash; the
+        identifier is a hash of entry 0, so a node checks the log without asking anyone. Another node
+        asks for it at a sign-in through the home or on a forwarded call. The log holds no content of
+        the account.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^ap1-[A-Za-z0-9_-]{22}$' } }
+      responses:
+        '200':
+          description: The log.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          log:
+                            type: object
+                            properties:
+                              id: { type: string }
+                              entries:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    text: { type: string }
+                                    signature: { type: string }
+                                    signer: { type: string, enum: [home, move] }
+                                    possession: { type: string }
+        '404':
+          description: NOT_FOUND — this node keeps no log for that identifier
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /v1/federation/forward:
     post:
       operationId: federationForward
@@ -43811,6 +43896,7 @@ paths:
                 tool: { type: string }
                 input: { type: object, additionalProperties: true }
                 ghii_created_at: { type: string, description: "When the person's home account was made. A member account made for a home account of another time runs nothing (FED-35)." }
+                person_id: { type: string, pattern: '^ap1-[A-Za-z0-9_-]{22}$', description: "The person's persistent identifier, signed. The receiving node checks it against the person's log and finds the member account by it." }
       responses:
         '200':
           description: '`ok`, `status`, `result` or `error`, `memberships` (the member account''s organisms here: `id`, `name`, `role`) and `receipt` (`request_id`, `node`, `home`, `ghii`, `agent`, `tool`, `status`, `result_hash`, `at`, `signature`).'
@@ -97961,6 +98047,9 @@ paths:
                 signature:
                   type: string
                   description: The home node's Ed25519 signature over that text.
+                person_log:
+                  type: object
+                  description: The person's log (GET /v1/federation/person/{id}/log), when the client has it. Without it this node asks the home for it. The attestation's person_id is taken only when the log names the signing node as the person's home now; otherwise PERSON_NOT_VOUCHED (401).
       responses:
         '200':
           description: The visitor session

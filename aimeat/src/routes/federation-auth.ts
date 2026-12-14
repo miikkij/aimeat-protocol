@@ -20,6 +20,7 @@
  *   The verify endpoint answers only a peer inside the password-relay window (config/federation.ts
  *   passwordRelayAllowed); every other peer gets 403 PASSWORD_RELAY_CLOSED before a password is read.
  * @version-history
+ *   2026-12-14 — The attestation carries the person's persistent identifier (federation phase 4, 4.1).
  *   2026-12-13 — POST /v1/federation/auth/attest, and the verify endpoint closed to peers on 4.7.0 or
  *     newer and to every peer from 4.8.0 (decision 2026-12-13, P5).
  *   2026-11-05 -- The requesting node and its signature are verified by the 'federation-peer' credential strategy after the input checks, in the same order with the same refusals (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
@@ -64,6 +65,7 @@ import { acceptCredential, credentialOf } from '../auth/credential-strategies.js
 import { badInput, bodyOf } from '../auth/credential-strategies-node.js';
 import { hasNodeAuthConsent, linkCarriesSignIn, accountDisabledRefusal, signInConsentRefusal } from '../services/federation/auth-consent.js';
 import { signHomeAttestation } from '../services/federation/home-attestation.js';
+import { homeLogOf } from '../services/identity/person-store.js';
 import { passwordRelayAllowed } from '../config/federation.js';
 import { requireAuth } from '../auth/middleware.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
@@ -312,7 +314,10 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
             const ghiiRecord = await storage.getGHII(ghii);
             if (!ghiiRecord) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Your account record was not found on this node.')); return; }
 
-            const signed = await signHomeAttestation(storage, config, { ghiiRecord, audience });
+            // The persistent identifier goes into what this home signs, so the visited node finds the
+            // person's member account by it (federation phase 4, services/identity/person-log.ts).
+            const personId = (await homeLogOf(storage, config, ghiiRecord.ghii)).id;
+            const signed = await signHomeAttestation(storage, config, { ghiiRecord, audience, personId });
             if (!signed) { res.status(500).json(error(config.nodeId, 'INTERNAL', 'Node keys not available')); return; }
             const fragment = new URLSearchParams({ fed: Buffer.from(signed.attestation).toString('base64url'), sig: signed.signature });
             if (typeof back === 'string') fragment.set('back', back);

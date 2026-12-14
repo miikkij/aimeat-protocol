@@ -28,6 +28,8 @@
  *   .env.test.postgres-kysely.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-journey
  * @version-history
+ *   v1.3.0 — 2026-12-14 — Phase 4: her persistent identifier is the same on H and on V, on REST, MCP and the
+ *     CLI dispatch; H answers her log and V keeps none of its own for her.
  *   v1.2.0 — 2026-12-14 — An agent connected by device authorization and an MCP OAuth token each work
  *     on V through H, read back as the person (testing rule of 2026-12-14: every principal).
  *   v1.1.0 — 2026-12-14 — The CLI dispatch and REST surfaces with read-back, and a refusal followed by a
@@ -81,6 +83,8 @@ let ws = '';
 let session!: McpSession;
 let aiAgent!: McpAgent;
 let groupId = '';
+let aliceOnV = '';
+let personId = '';
 
 /** Run one CLI dispatch definition as `aimeat connect` does, against H, with the agent's own token. */
 async function dispatch(agent: McpAgent, tool: string, input: Record<string, unknown>) {
@@ -139,6 +143,26 @@ try {
     const owners = await V.json('/v1/admin/owners', { headers: auth(V.operator.token) });
     const row = (owners.body?.data?.owners ?? []).find((o: any) => o.home_ghii === alice.ghii);
     assert(row && String(row.managed_by ?? row.managedBy).startsWith(`federation:${H_ID}`), `V's operator sees the account managed by H: ${JSON.stringify(row)}`);
+    aliceOnV = s.body.data.token;
+  });
+
+  await test('phase 4: her persistent identifier is the same on H and on V, read on REST, MCP and the CLI dispatch', async () => {
+    const home = await H.json('/v1/identity', { headers: auth(alice.token) });
+    assert(home.status === 200 && /^ap1-/.test(home.body.data.person_id) && home.body.data.member_account === false && home.body.data.address === alice.ghii,
+      `H answers her identifier: ${home.status} ${JSON.stringify(home.body?.data ?? home.body)}`);
+    personId = home.body.data.person_id;
+    const onV = await V.json('/v1/identity', { headers: auth(aliceOnV) });
+    assert(onV.status === 200 && onV.body.data.person_id === personId && onV.body.data.member_account === true && onV.body.data.home.node_id === H_ID,
+      `V's member account holds the same identifier: ${onV.status} ${JSON.stringify(onV.body?.data ?? onV.body)}`);
+    const log = await V.json(`/v1/federation/person/${personId}/log`);
+    assert(log.status === 404, `V keeps no home log for her: ${log.status}`);
+    const fromH = await H.json(`/v1/federation/person/${personId}/log`);
+    assert(fromH.status === 200 && fromH.body.data.log.id === personId && fromH.body.data.log.entries.length === 1, `H answers her log: ${fromH.status} ${JSON.stringify(fromH.body).slice(0, 300)}`);
+    const agent = await makeAgent(H.baseUrl, alice, ['memory:read'], `fjid${stamp}`.slice(0, 30));
+    const mcp = await callTool(await openSession(H.baseUrl, agent.token, 'fj-id'), 'aimeat_account_move', { action: 'status' });
+    assert(!mcp.isError && mcp.data.person_id === personId, `MCP status: ${mcp.text.slice(0, 300)}`);
+    const cli = await dispatch(agent, 'aimeat_account_move', { action: 'status' });
+    assert(cli.resp.ok && (cli.resp.data as any)?.person_id === personId, `CLI status: ${cli.status} ${JSON.stringify(cli.resp).slice(0, 300)}`);
   });
 
   await test('phase 2: V\'s admin adds her to a team by her home address and gives her the team\'s workspace', async () => {

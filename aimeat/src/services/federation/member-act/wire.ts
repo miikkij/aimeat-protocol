@@ -20,6 +20,8 @@
  *   signReceipt() · receiptValid()
  * @usage const headers = await signNodeRequest(storage, config, peer.nodeId, actSignedFields(body));
  * @version-history
+ *   v1.1.0 — 2026-12-14 — `person_id`, the person's persistent identifier, among the signed fields
+ *     (federation phase 4, 4.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { createHash } from 'node:crypto';
@@ -46,6 +48,8 @@ export const actBodySchema = z.object({
    * was made for (FED-35), so a newcomer under a freed home name never acts in a former person's.
    */
   ghii_created_at: z.string().max(INPUT_LIMITS.name).optional(),
+  /** The person's persistent identifier (federation phase 4): the member account is found by it. */
+  person_id: z.string().regex(/^ap1-[A-Za-z0-9_-]{22}$/).optional(),
 }).strict();
 
 export type ActBody = z.infer<typeof actBodySchema>;
@@ -65,6 +69,7 @@ export function actSignedFields(body: ActBody): Record<string, string> {
     tool: body.tool,
     input_hash: inputHash(body.input),
     ghii_created_at: body.ghii_created_at ?? '',
+    person_id: body.person_id ?? '',
   };
 }
 

@@ -33,6 +33,9 @@
  *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   v1.3.0 — 2026-12-14 — The persistent identifier (federation phase 4, 4.1): a member account is found by
+ *     it first and follows its person to a new address or home (followPerson); under one address, a
+ *     different identifier is a different person, and the former one's account is closed.
  *   v1.2.1 — 2026-12-13 — sameTime is exported: a forwarded call compares the home account's time too
  *     (federation phase 3, member-act/act.ts).
  *   v1.2.0 — 2026-12-13 — The names and the lookup moved to lookup.ts, re-exported here: a service
@@ -50,7 +53,8 @@ import { provisionOwner } from '../../owner/provisioning.js';
 import { deactivateOwner } from '../../owner/lifecycle.js';
 import { logger } from '../../../utils/logger.js';
 import {
-  FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount,
+  FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, FEDERATION_ADDRESSES_KEY, PERSON_PROVIDER,
+  memberAccountName, findMemberAccount, findMemberAccountByPerson,
 } from './lookup.js';
 
 export { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount };
@@ -83,6 +87,29 @@ async function retireFormerAccount(storage: Storage, account: GHIIRecord, homeGh
   });
 }
 
+/**
+ * The member account of a person found by their persistent identifier, brought up to what their
+ * home says now: a new address or a new home (a move, federation phase 4) changes the address the
+ * account is found by and the home that manages it, and keeps every earlier address. The account,
+ * its data and its memberships stay the same row (decision W4). The caller checked the person's log.
+ */
+export async function followMemberAccount(
+  storage: Storage, account: GHIIRecord, owner: OwnerRecord, homeNode: string, vouched: { ghii: string; since?: string },
+): Promise<GHIIRecord> {
+  const ids = account.externalIdentities ?? {};
+  const managed = `federation:${homeNode}`;
+  const learnsSince = !!vouched.since && Number.isFinite(Date.parse(vouched.since)) && ids[FEDERATION_SINCE_KEY] !== vouched.since;
+  if (ids[FEDERATION_PROVIDER] === vouched.ghii && owner.managedBy === managed && !learnsSince) return account;
+  const addresses = (ids[FEDERATION_ADDRESSES_KEY] ?? ids[FEDERATION_PROVIDER] ?? '').split(',').filter(Boolean);
+  if (!addresses.includes(vouched.ghii)) addresses.push(vouched.ghii);
+  const next: Record<string, string> = { ...ids, [FEDERATION_PROVIDER]: vouched.ghii, [FEDERATION_ADDRESSES_KEY]: addresses.join(',') };
+  if (vouched.since && Number.isFinite(Date.parse(vouched.since))) next[FEDERATION_SINCE_KEY] = vouched.since;
+  const updated = await storage.updateGHII(account.ghii, { externalIdentities: next });
+  if (owner.managedBy !== managed) await storage.updateOwner(owner.name, { managedBy: managed });
+  logger.info('A member account follows its person to a new address or home', { account: owner.name, address: vouched.ghii, home: homeNode });
+  return updated ?? account;
+}
+
 /** Whether a person whose home is `peer` gets a member account here (else a visitor session). */
 export function memberAccountsAllowed(config: Pick<AimeatConfig, 'federationMemberAccounts'>, peer: Pick<PeerInfo, 'status' | 'tier'>): boolean {
   return config.federationMemberAccounts === true && peer.status === 'active' && tierRank(coerceTier(peer.tier)) >= tierRank('member');
@@ -94,16 +121,36 @@ export function memberAccountsAllowed(config: Pick<AimeatConfig, 'federationMemb
  */
 export async function ensureMemberAccount(
   storage: Storage, config: AimeatConfig, homePeer: Pick<PeerInfo, 'nodeId'>,
-  vouched: { ghii: string; display_name?: string; since?: string },
+  vouched: { ghii: string; display_name?: string; since?: string; personId?: string },
 ): Promise<{ ghii: GHIIRecord; owner: OwnerRecord; created: boolean }> {
+  // The persistent identifier first (federation phase 4): the same person keeps their member account
+  // when their address or home changed, and a newcomer under a freed address is never taken for them.
+  if (vouched.personId) {
+    const byPerson = await findMemberAccountByPerson(storage, vouched.personId);
+    const owner = byPerson ? await storage.getOwner(byPerson.ownerName) : null;
+    if (byPerson && owner) return { ghii: await followMemberAccount(storage, byPerson, owner, homePeer.nodeId, vouched), owner: (await storage.getOwner(owner.name)) ?? owner, created: false };
+  }
   const found = await findMemberAccount(storage, vouched.ghii);
   if (found) {
-    const same = sameTime(found.externalIdentities?.[FEDERATION_SINCE_KEY], vouched.since);
+    const heldPerson = found.externalIdentities?.[PERSON_PROVIDER];
+    const same = vouched.personId && heldPerson
+      ? heldPerson === vouched.personId
+      : sameTime(found.externalIdentities?.[FEDERATION_SINCE_KEY], vouched.since);
     if (same === false) {
       await retireFormerAccount(storage, found, vouched.ghii, homePeer.nodeId);
     } else {
       const owner = await storage.getOwner(found.ownerName);
       if (owner) {
+        // An account made before the home node sent its identifier learns it now.
+        if (vouched.personId && !heldPerson) {
+          const ghii = await storage.updateGHII(found.ghii, {
+            externalIdentities: {
+              ...(found.externalIdentities ?? {}), [PERSON_PROVIDER]: vouched.personId,
+              ...(vouched.since && Number.isFinite(Date.parse(vouched.since)) ? { [FEDERATION_SINCE_KEY]: vouched.since } : {}),
+            },
+          });
+          return { ghii: ghii ?? found, owner, created: false };
+        }
         // An account made before the home node sent the time learns it at the next sign-in.
         if (same === null && vouched.since && Number.isFinite(Date.parse(vouched.since))) {
           const ghii = await storage.updateGHII(found.ghii, {
@@ -132,6 +179,7 @@ export async function ensureMemberAccount(
         displayName: (vouched.display_name || vouched.ghii).slice(0, 120),
         externalIdentities: {
           [FEDERATION_PROVIDER]: vouched.ghii,
+          ...(vouched.personId ? { [PERSON_PROVIDER]: vouched.personId } : {}),
           ...(vouched.since && Number.isFinite(Date.parse(vouched.since)) ? { [FEDERATION_SINCE_KEY]: vouched.since } : {}),
         },
         noWelcomeBonus: true,
