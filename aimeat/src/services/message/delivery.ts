@@ -12,6 +12,7 @@
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   v1.8.0 -- 2026-12-14 -- A 410 RECIPIENT_MOVED from a moved person's old home: while it forwards, the message is delivered once to the new address it names; after that it is undeliverable with that address (federation phase 4).
  *   v1.7.0 -- 2026-11-04 -- The retry sweep runs in one node process per round (process-lease.ts claimedSweep; codebase analysis 2026-11-03, item HA 2.7).
  *   v1.6.0 -- 2026-10-17 -- The payload carries sentByAgent / sentByAgentName, the agent that sent the message in the sender's name.
  *   v1.5.0 -- 2026-10-06 -- A read receipt carries a delivery proof: the peer and the send time (deliveryProof; secaudit 2026-10 last items, D3).
@@ -91,7 +92,11 @@ function peerForNode(peers: Map<string, PeerInfo>, nodeId: string): PeerInfo | u
  * Attempt to deliver a queued outbound message to its recipient node. Updates the sender's copy
  * status and returns the outcome. Never throws.
  */
-export async function deliverDirectMessage(ctx: DeliveryCtx, record: DirectMessageRecord, deliveryGhii: string = record.recipientGhii): Promise<'delivered' | 'queued' | 'undeliverable'> {
+export async function deliverDirectMessage(
+  ctx: DeliveryCtx, record: DirectMessageRecord, deliveryGhii: string = record.recipientGhii,
+  /** A delivery already sent on from a moved recipient's old home: never sent on again. */
+  hop = false,
+): Promise<'delivered' | 'queued' | 'undeliverable'> {
   const { config, storage, peers } = ctx;
   const targetNode = parseGaiiLoose(deliveryGhii).node;
   const started = Date.now();
@@ -138,6 +143,22 @@ export async function deliverDirectMessage(ctx: DeliveryCtx, record: DirectMessa
       await storage.updateMessageDeliveryStatus(record.id, 'delivered', { deliveredAt: new Date().toISOString() });
       await log('delivered', { httpStatus: resp.status });
       return 'delivered';
+    }
+    if (resp.status === 410) {
+      // The recipient moved their home (federation phase 4). While their old home forwards, the
+      // message goes once to the new address, with the same id; after that it is undeliverable and
+      // says where they are now.
+      const answer = resp.json as { error?: { code?: string; details?: { moved_to?: unknown; forward?: unknown } } } | undefined;
+      const to = answer?.error?.code === 'RECIPIENT_MOVED' && typeof answer.error.details?.moved_to === 'string' ? answer.error.details.moved_to : '';
+      const target = to ? deliveryTargetFor(to) : '';
+      if (to && answer?.error?.details?.forward === true && !hop && parseGaiiLoose(target).node !== targetNode) {
+        await log('undeliverable', { httpStatus: resp.status, errorMessage: 'recipient_moved' });
+        return deliverDirectMessage(ctx, { ...record, recipientGhii: to }, target, true);
+      }
+      const reason = to ? `recipient_moved:${to}` : 'gone';
+      await storage.updateMessageDeliveryStatus(record.id, 'undeliverable', { error: reason });
+      await log('undeliverable', { httpStatus: resp.status, errorMessage: reason });
+      return 'undeliverable';
     }
     if (resp.status === 403) {
       // Recipient blocked the sender (or policy denied) — terminal, do not retry.

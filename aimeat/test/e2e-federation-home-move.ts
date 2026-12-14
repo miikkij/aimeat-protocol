@@ -32,6 +32,7 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
+import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
@@ -153,6 +154,12 @@ try {
     assert(add.status === 201, `in V's team: ${add.status} ${JSON.stringify(add.body).slice(0, 200)}`);
     const member = ((await V.json('/v1/admin/owners', { headers: auth(V.operator.token) })).body?.data?.owners ?? []).find((o: any) => o.home_ghii === alice.ghii);
     await callTool(vs, 'aimeat_workspace_member_grant', { organism_id: orgId, ws, grantee: member.name, role: 'contributor' });
+    // Her agent on H already works in V's team through H (federation phase 3): V holds a relay agent for it.
+    const actLeave = await H.json('/v1/consent', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
+    assert(actLeave.status === 201, `she lets H act on V: ${actLeave.status}`);
+    await eventually('H learns her team on V', async () => JSON.stringify((await H.json('/v1/memory/federation.memberships', { headers: auth(alice.token) })).body?.data?.value ?? '').includes(orgId));
+    const pre = await callTool(await openSession(H.baseUrl, agent.token, 'hm-pre'), 'aimeat_workspace_read', { organism_id: orgId, ws, ids: ['plan'] });
+    assert(!pre.isError && pre.data.node === V_ID, `her agent on H reads V's team before the move: ${pre.text.slice(0, 300)}`);
     const onN = await signInThrough(N);
     aliceOnN = onN.token;
     aliceNAccount = onN.ghii?.ghii ?? '';
@@ -242,18 +249,45 @@ try {
     assert(row.home_ghii === aliceNAccount, `V names her new address: ${JSON.stringify(row)}`);
     const members = await V.json(`/v1/organisms/${orgId}/members`, { headers: auth(V.operator.token) });
     assert(JSON.stringify(members.body).includes(row.name), `still in the team: ${JSON.stringify(members.body).slice(0, 300)}`);
+    // The relay agent V held for her agent follows it to its new identifier, and the old one goes.
+    const oldRelay = `${relayAgentName(`${agent.name}#${alice.name}@${H_ID}`)}#${row.name}@${V_ID}`;
+    const newRelay = `${relayAgentName(`${agent.name}#${aliceNAccount.split('@')[0]}@${N_ID}`)}#${row.name}@${V_ID}`;
+    await eventually('V renames the relay agent', async () => {
+      const relays = ((await V.json('/v1/admin/agents?limit=500', { headers: auth(V.operator.token) })).body?.data?.agents ?? []) as Array<{ gaii: string }>;
+      return relays.some(a => a.gaii === newRelay) && !relays.some(a => a.gaii === oldRelay);
+    });
     // Her leave for V (to sign her in) moved with her; she lets N act on V now.
     const leave = await N.json('/v1/consent', { method: 'POST', headers: auth(aliceOnN), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
-    assert(leave.status === 201, `she lets N act on V: ${leave.status}`);
+    assert(leave.status === 201 || leave.status === 409, `she lets N act on V: ${leave.status}`);
     await eventually('N learns her team on V', async () => JSON.stringify((await N.json('/v1/memory/federation.memberships', { headers: auth(aliceOnN) })).body?.data?.value ?? '').includes(orgId));
     const nAgent = await makeAgent(N.baseUrl, { name: aliceNAccount.split('@')[0]!, token: aliceOnN }, ['organism:read', 'memory:read'], `hmnbot${stamp}`.slice(0, 30));
     const read = await callTool(await openSession(N.baseUrl, nAgent.token, 'hm-n'), 'aimeat_workspace_read', { organism_id: orgId, ws, ids: ['plan'] });
     assert(!read.isError && read.data.node === V_ID && JSON.stringify(read.data.result).includes('Pick them in July.'), `her AI on N reads V's team: ${read.text.slice(0, 300)}`);
   });
 
+  await test('a message to her old address reaches her on N: from a person of H and from a server where she has a member account', async () => {
+    const bob = await registerOwner(H.baseUrl, `hmbob${stamp}`);
+    const fromH = await H.json('/v1/messages', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ to: alice.ghii, body: `From H after the move ${stamp}` }) });
+    assert(fromH.status === 201, `bob writes to her old address: ${fromH.status} ${JSON.stringify(fromH.body).slice(0, 300)}`);
+    const fromV = await V.json('/v1/messages', { method: 'POST', headers: auth(V.operator.token), body: JSON.stringify({ to: alice.ghii, body: `From V after the move ${stamp}` }) });
+    assert(fromV.status === 201, `V's operator writes to her old address: ${fromV.status} ${JSON.stringify(fromV.body).slice(0, 300)}`);
+    const seen = async () => {
+      const inbox = JSON.stringify((await N.json('/v1/messages/inbox', { headers: auth(aliceOnN) })).body ?? '');
+      const asks = JSON.stringify((await N.json('/v1/messages/requests', { headers: auth(aliceOnN) })).body ?? '');
+      return (inbox + asks);
+    };
+    await eventually('both messages are in her mailbox on N', async () => {
+      const all = await seen();
+      return all.includes(`From H after the move ${stamp}`) && all.includes(`From V after the move ${stamp}`);
+    });
+  });
+
   await test('on N she says everything arrived, and H says the move is done', async () => {
     const arrived = await N.json('/v1/identity/move/arrived', { method: 'POST', headers: auth(aliceOnN), body: '{}' });
     assert(arrived.status === 200 && arrived.body.data.purged === true, `arrived: ${arrived.status} ${JSON.stringify(arrived.body).slice(0, 300)}`);
+    // Her report on N: the server where she has a member account took her new address.
+    const report = (await N.json('/v1/identity/move', { headers: auth(aliceOnN) })).body.data.move_in;
+    assert((report.peers ?? []).some((p: { node: string; outcome: string }) => p.node === V_ID && p.outcome === 'followed'), `N says V followed her: ${JSON.stringify(report.peers)}`);
     const again = await N.json('/v1/identity/move', { method: 'POST', headers: auth(aliceOnN), body: '{}' });
     assert(again.status === 409 && again.body.error?.code === 'ALREADY_HOME', `N is her home now: ${again.status} ${JSON.stringify(again.body?.error)}`);
   });

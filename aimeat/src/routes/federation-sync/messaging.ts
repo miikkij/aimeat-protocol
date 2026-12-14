@@ -5,6 +5,7 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 -- A message for a person or agent who moved their home away is answered 410 RECIPIENT_MOVED with the new address and whether to forward (federation phase 4).
  *   2026-12-11 — A message names the thread binding's supportNode when the sending peer answers this
  *     node's support, so its reply lands in the person's ticket (services/message/thread-binding.ts).
  *   2026-11-24 — The replicate's refusal names its cause through peerActRefusal: the operator's
@@ -136,6 +137,7 @@ import { peerActRefusal } from '../../services/federation/auth-consent.js';
 import { NONCE_WINDOW_MS } from '../../services/request/nonce.js';
 import { boundInboundConversationId } from '../../services/message/thread-binding.js';
 import { normalizeInboundAttachments } from './inbound-attachments.js';
+import { movedAddress } from '../../services/identity/move-store.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../../services/content/risk-intake.js';
 
 export function registerMessagingRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
@@ -433,6 +435,13 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         const parsedDelivery = parseGaiiLoose(deliveryGhii);
         if (parsedDelivery.node !== config.nodeId) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Recipient is not hosted on this node'));
+            return;
+        }
+        // A person or agent of this node who moved their home away (federation phase 4): the sending
+        // node is told the new address, and while `forward` holds it delivers there (message/delivery.ts).
+        const moved = await movedAddress(storage, recipientGhii);
+        if (moved) {
+            res.status(410).json(error(config.nodeId, 'RECIPIENT_MOVED', `${recipientGhii} moved to ${moved.to}.`, undefined, { moved_to: moved.to, forward: moved.forward }));
             return;
         }
         const ownerRec = await storage.getOwner(localAccountName(deliveryGhii));

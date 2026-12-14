@@ -36,7 +36,7 @@ import { newAgentClearance } from '../agent/clearance.js';
 import { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { verifyPersonLog, type PersonLog } from './person-log.js';
 import { adoptHomeLog } from './person-store.js';
-import { getMoveIn, putMoveIn, getMoveOut, type MoveIn } from './move-store.js';
+import { getMoveIn, putMoveIn, getMoveOut, type MoveIn, type PeerTold } from './move-store.js';
 import { sendMove, type MoveMessage } from './move-wire.js';
 import type { MoveDeps } from './move-home.js';
 import { pullFiles } from './move-files.js';
@@ -189,7 +189,7 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
   const morsels = (await deps.storage.getGHII(move.ghii))?.morselBalance ?? 0;
   const counts = { records, files: moved.files, agents, morsels, refused: refused + moved.refused };
   const done = await sendMove(deps, peer, 'move-done', { request_id: move.request_id, person_id: move.person_id, counts });
-  await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), state: done.ok ? 'done' : 'moving', counts, ...(done.ok ? { done_at: new Date().toISOString() } : { error: done.message }) }));
+  await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), state: done.ok ? 'done' : 'moving', counts, ...(done.ok && Array.isArray(done.data.peers) ? { peers: done.data.peers as PeerTold[] } : {}), ...(done.ok ? { done_at: new Date().toISOString() } : { error: done.message }) }));
   emitChange('identity');
   logger.info('A person moved their home here', { person: move.ghii, from: move.from.node_id, records, files: moved.files, agents, refused: counts.refused });
 }
@@ -203,6 +203,7 @@ export async function confirmArrived(deps: MoveDeps, ghii: string): Promise<{ ok
   if (!peer) return refuse(409, 'HOME_UNREACHABLE', `${move.from.node_id} is no peer of this node.`);
   const out = await sendMove(deps, peer, 'move-done', { request_id: move.request_id, person_id: move.person_id, counts: move.counts ?? null, purge: true });
   if (!out.ok) return out;
+  if (Array.isArray(out.data.peers)) await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), peers: out.data.peers as PeerTold[] }));
   return { ok: true, purged: out.data.purged === true };
 }
 

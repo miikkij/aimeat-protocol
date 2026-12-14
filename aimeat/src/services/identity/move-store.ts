@@ -20,6 +20,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord } from '../record-cas.js';
 import { PERSON_GAII } from './person-store.js';
+import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER } from '../federation/member-account/lookup.js';
 
 /** An unconfirmed request is dropped after this many days. */
 export const MOVE_REQUEST_DAYS = 7;
@@ -46,8 +47,13 @@ export interface MoveIn {
   done_at?: string;
   /** What arrived: memory records, agents, morsels. */
   counts?: { records: number; files?: number; agents: number; morsels: number; refused?: number };
+  /** The servers the old home told, and what each answered (its moveDone). */
+  peers?: PeerTold[];
   error?: string;
 }
+
+/** What one peer of the old home answered to the person's new log. */
+export interface PeerTold { node: string; outcome: 'followed' | 'no_account' | 'unreachable' | 'refused'; at: string }
 
 /** The old home's record of a move another node asked for one of its people. */
 export interface MoveOut {
@@ -68,6 +74,8 @@ export interface MoveOut {
   forward_until?: string;
   /** The agents that moved: old and new identifier. */
   agents?: { from: string; to: string }[];
+  /** What each peer answered to the new log (move-home.ts tellPeers). */
+  peers?: PeerTold[];
   counts?: { records: number; files?: number; agents: number; morsels: number; refused?: number };
 }
 
@@ -109,6 +117,27 @@ export async function movedAgent(storage: Storage, ghii: string, gaii: string): 
   const out = await getMoveOut(storage, ghii);
   if (!out || (out.state !== 'confirmed' && out.state !== 'done')) return null;
   return out.agents?.find(a => a.from === gaii)?.to ?? null;
+}
+
+/**
+ * Where a person or agent of this node who moved away is now, or null for one who did not move.
+ * `forward`: within the forwarding time after the confirmation (MOVE_FORWARD_DAYS), a message for the
+ * old address goes on to the new one; after it the sender is told the new address. A member account
+ * that was never a home here names no address of this node among its addresses, and is not moved.
+ */
+export async function movedAddress(storage: Storage, address: string, now = Date.now()): Promise<{ to: string; forward: boolean } | null> {
+  const hash = address.indexOf('#');
+  const ghii = hash >= 0 ? address.slice(address.indexOf('#') + 1) : address;
+  const record = await storage.getGHII(ghii);
+  const ids = record?.externalIdentities ?? {};
+  const addresses = (ids[FEDERATION_ADDRESSES_KEY] ?? '').split(',');
+  const home = ids[FEDERATION_PROVIDER];
+  if (!home || !addresses.includes(ghii) || home === ghii) return null;
+  const out = await getMoveOut(storage, ghii);
+  const forward = !!out?.forward_until && Date.parse(out.forward_until) > now;
+  if (hash < 0) return { to: home, forward };
+  const agent = await movedAgent(storage, ghii, address);
+  return agent ? { to: agent, forward } : null;
 }
 
 export const daysFrom = (iso: string, days: number): string => new Date(Date.parse(iso) + days * 86_400_000).toISOString();

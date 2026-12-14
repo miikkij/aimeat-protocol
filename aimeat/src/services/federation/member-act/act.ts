@@ -31,6 +31,7 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-14 -- A member account that follows its person to a new home renames the relay agents of the person's agents (identity/moved-notice.ts followRelayAgents; federation phase 4).
  *   2026-12-14 — The persistent identifier: checked against the person's log, and the member account found
  *     by it first; under one address a different identifier is a different person (federation phase 4, 4.1).
  *   v1.0.1 — 2026-12-13 — A member account made for a home account of another creation time runs nothing
@@ -47,6 +48,7 @@ import { coerceTier, tierCeiling } from '../tiers.js';
 import { followMemberAccount, memberAccountsAllowed, sameTime } from '../member-account/account.js';
 import { findMemberAccount, findMemberAccountByPerson, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
 import { vouchedPerson } from '../../identity/person-vouch.js';
+import { followRelayAgents } from '../../identity/moved-notice.js';
 import type { GHIIRecord } from '../../../storage/types/identity.js';
 import { intersectScopes } from '../../../auth/effective-scopes.js';
 import { issueJWT } from '../../../auth/jwt.js';
@@ -123,6 +125,7 @@ export async function memberActRefusal(
     if (byPerson && byPersonOwner) {
       const moved = byPersonOwner.managedBy !== `federation:${peer.nodeId}`;
       found = await followMemberAccount(deps.storage, byPerson, byPersonOwner, peer.nodeId, { ghii, since: body.ghii_created_at });
+      if (moved) await followRelayAgents(deps, byPerson.ownerName, peer.nodeId, vouched.state.agentMoves);
       // A person who moved their home: the new home learns which teams they are in here.
       const notices = moved ? noticeDepsOf(deps.storage) : undefined;
       if (notices) void sendMembershipNotice(notices, found.ghii);

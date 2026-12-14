@@ -38,7 +38,7 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from './person-log.js';
 import { appendSignedEntry, homeLogOf, personOfId } from './person-store.js';
-import { daysFrom, dropMoveOut, getMoveOut, listMoveOuts, putMoveOut, MOVE_FORWARD_DAYS, MOVE_PURGE_DAYS, MOVE_REQUEST_DAYS, type MoveOut } from './move-store.js';
+import { daysFrom, dropMoveOut, getMoveOut, listMoveOuts, putMoveOut, MOVE_FORWARD_DAYS, MOVE_PURGE_DAYS, MOVE_REQUEST_DAYS, type MoveOut, type PeerTold } from './move-store.js';
 import { sendMove, type MoveMessage } from './move-wire.js';
 import { filesPage, purgeMovedFiles } from './move-files.js';
 
@@ -152,7 +152,7 @@ export async function confirmMoveOut(
     purge_after: daysFrom(at, MOVE_PURGE_DAYS), forward_until: daysFrom(at, MOVE_FORWARD_DAYS),
   }));
   const told = await tellNewHome(deps, move, log);
-  void tellPeers(deps, log, held.to.node_id);
+  void tellPeers(deps, ghii, log, held.to.node_id);
   emitChange('identity');
   logger.info('A person moved their home away', { person: ghii, to: held.to.node_id, told });
   return { ok: true, move, told_new_home: told };
@@ -179,12 +179,19 @@ async function tellNewHome(deps: MoveDeps, move: MoveOut, log: unknown): Promise
 }
 
 /** Every active peer gets the person's new log, so their member accounts follow the person. */
-async function tellPeers(deps: MoveDeps, log: unknown, except: string): Promise<void> {
+async function tellPeers(deps: MoveDeps, ghii: string, log: unknown, except: string, only?: ReadonlySet<string>): Promise<void> {
+  const told: PeerTold[] = [];
   for (const peer of deps.peers.values()) {
     if (peer.status !== 'active' || peer.nodeId === except || peer.nodeId === deps.config.nodeId) continue;
+    if (only && !only.has(peer.nodeId)) continue;
     const out = await sendMove(deps, peer, 'person-moved', { request_id: `pm-${Date.now().toString(36)}`, log });
-    if (!out.ok && out.code !== 'NO_MEMBER_ACCOUNT') logger.warn('A peer did not take the person\'s new log', { peer: peer.nodeId, code: out.code });
+    const outcome: PeerTold['outcome'] = out.ok ? (out.data.followed === true ? 'followed' : 'no_account')
+      : out.code === 'NO_MEMBER_ACCOUNT' ? 'no_account' : out.code === 'NODE_UNREACHABLE' ? 'unreachable' : 'refused';
+    if (outcome === 'refused' || outcome === 'unreachable') logger.warn('A peer did not take the person\'s new log', { peer: peer.nodeId, code: out.ok ? '' : out.code });
+    told.push({ node: peer.nodeId, outcome, at: new Date().toISOString() });
   }
+  // Which servers took the new log, for the person's report at the new home (moveDone answers it).
+  await putMoveOut(deps.storage, ghii, cur => ({ ...(cur as MoveOut), peers: [...(cur?.peers ?? []).filter(p => !told.some(t => t.node === p.node)), ...told] }));
 }
 
 const PAGE = 200;
@@ -234,7 +241,7 @@ async function moveOfRequest(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: tr
 }
 
 /** 4. The new home took everything; with `purge`, the person confirmed it there and the copies here go. */
-export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; purged: boolean } | Refusal> {
+export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; purged: boolean; peers: PeerTold[] } | Refusal> {
   const found = await moveOfRequest(deps, msg);
   if (!found.ok) return found;
   const m = found.move;
@@ -248,7 +255,7 @@ export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: 
   const purge = msg.body.purge === true;
   if (purge) await purgeMoved(deps, m);
   emitChange('identity');
-  return { ok: true, purged: purge };
+  return { ok: true, purged: purge, peers: (await getMoveOut(deps.storage, m.ghii))?.peers ?? [] };
 }
 
 /**
@@ -283,6 +290,9 @@ export async function moveRound(deps: MoveDeps, now = Date.now()): Promise<void>
     try {
       if (m.state === 'waiting' && Date.parse(daysFrom(m.asked_at, MOVE_REQUEST_DAYS)) < now) { await dropMoveOut(deps.storage, m.ghii); continue; }
       if (m.state === 'confirmed' && !m.done_at) await tellNewHome(deps, m, await homeLogOf(deps.storage, deps.config, m.ghii));
+      // A server that did not answer the new log is told again while the old address forwards.
+      const again = new Set((m.peers ?? []).filter(p => p.outcome === 'unreachable').map(p => p.node));
+      if (again.size && m.forward_until && Date.parse(m.forward_until) > now) await tellPeers(deps, m.ghii, await homeLogOf(deps.storage, deps.config, m.ghii), m.to.node_id, again);
       if ((m.state === 'confirmed' || m.state === 'done') && m.purge_after && Date.parse(m.purge_after) < now) await purgeMoved(deps, m);
       if (m.forward_until && Date.parse(m.forward_until) < now) await dropMoveOut(deps.storage, m.ghii);
     } catch (err) {

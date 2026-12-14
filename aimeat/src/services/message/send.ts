@@ -11,6 +11,7 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-14 -- A recipient of this node who moved their home away: within 90 days the message goes to their new address, after it the sender is told it (identity/move-store.ts movedAddress; federation phase 4).
  *   v1.17.0 — 2026-12-12 — senderInPerson and senderScopes carry who sends to the question-thread check:
  *     only the helper in person answers there freely; an agent, an app or an automation answers only
  *     with help:answer and at the helper's AI level (F-ca19a903fa). Nothing stores them.
@@ -96,6 +97,7 @@ import { duplicateMessageAttachments } from '../attachment-duplication.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../local-identity.js';
 import { checkSendLimit, type SendLimitMark } from './send-limit.js';
 import { boundConversationId } from './thread-binding.js';
+import { movedAddress } from '../identity/move-store.js';
 import { logger } from '../../utils/logger.js';
 
 export interface SendMessageInput {
@@ -290,6 +292,14 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   // takes a turn of the send limit; it used to be queued for a node called e.g. `aimeat.io`.
   const badNode = await nodePartRefusal(storage, config, recipientGhii);
   if (badNode) return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: badNode };
+
+  // A person or agent of this node who moved their home away (federation phase 4): for the
+  // forwarding time the message goes on to their new address, and after it the sender is told it.
+  if (parseGaiiLoose(deliveryTargetFor(recipientGhii)).node === config.nodeId) {
+    const moved = await movedAddress(storage, recipientGhii);
+    if (moved && !moved.forward) return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: `${recipientGhii} moved to ${moved.to}. Write to that address.` };
+    if (moved) return sendDirectMessage(ctx, { ...input, recipientGhii: moved.to, conversationId: undefined });
+  }
 
   // The account's send limit, before anything is read or written. Every door reaches delivery
   // through here, so a send nobody counted yet is counted now.

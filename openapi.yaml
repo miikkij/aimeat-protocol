@@ -85675,6 +85675,8 @@ paths:
           description: Source not an active peer, the sender is not on the source node, or recipient blocked the sender
         '404':
           description: Recipient not hosted on this node
+        '410':
+          description: "RECIPIENT_MOVED — the recipient moved their home to another node; `details.moved_to` is their address there, and `details.forward` says whether the sending node should deliver there (true for 90 days after the move)"
 
   /v1/federation/message/receipt:
     post:

@@ -100,6 +100,13 @@ function intoLine(into) {
   });
 }
 
+/** Which servers where the person has an account took the move, and which did not yet. */
+function toldLine(into) {
+  const told = (into.peers || []).filter(p => p.outcome !== 'no_account');
+  if (!told.length) return null;
+  return x('home.told', { list: told.map(p => `${p.node}: ${x('home.toldOutcome.' + p.outcome)}`).join('; ') });
+}
+
 /** What opens under the row. */
 export function homeBlock(ctx) {
   const home = ctx.home;
@@ -124,6 +131,7 @@ export function homeBlock(ctx) {
       <${Row}><${Name}>${x('home.addresses')}<//><${Desc}>${(d.addresses || []).join(' → ')}<//><//>
     <//>
     ${into ? html`<${Note}>${intoLine(into)}<//>` : null}
+    ${into && toldLine(into) ? html`<${Note}>${toldLine(into)}<//>` : null}
     ${into?.counts?.refused ? html`<${Note} kind="aside" tone="irreversible">${x('home.notTaken', { refused: into.counts.refused, node: into.from.node_id })}<//>` : null}
     ${into?.state === 'done' && !d.member_account ? html`<${Actions}><${Action} small disabled=${busy} onClick=${() => home.arrived()}>${x('home.arrived')}<//><//>` : null}
     ${d.member_account && (!into || into.state === 'failed') ? html`
