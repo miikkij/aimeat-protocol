@@ -221,6 +221,7 @@ import { sealPlaintextTotpSecrets } from '../services/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
+import { syncAgreementLinks } from '../services/federation/network/agreement-member.js';
 import { moveRound } from '../services/identity/move-home.js';
 import { announceKeyMoves } from '../services/identity/move-key.js';
 import { syncAllNetworkGroups } from '../services/federation/network/distribution.js';
@@ -641,7 +642,9 @@ export async function initializeServices(
     // was withdrawn or expired, and this node's own credential renewed (services/federation/network/member.ts).
     const NETWORK_SYNC_MS = 300_000;
     const networkTick = claimedSweep(storage, config, 'federation-network-sync', NETWORK_SYNC_MS, () => {
-      syncMemberships({ storage, config, peers }).catch(err => logger.warn('Network sync failed', { error: String(err) }));
+      syncMemberships({ storage, config, peers })
+        .then(() => syncAgreementLinks({ storage, config, peers }))
+        .catch(err => logger.warn('Network sync failed', { error: String(err) }));
       // On the hub: each network's AIMEAT group follows its live members, so an expired one leaves it
       // (services/federation/network/distribution.ts, federation phase 3).
       syncAllNetworkGroups({ storage, config, peers }).catch(err => logger.warn('Network group sync failed', { error: String(err) }));

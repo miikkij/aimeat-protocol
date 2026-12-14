@@ -29,8 +29,9 @@
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
  *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
- *   membershipNotice · personMove · PackageSeller · packageSeller · PackageClaimant · packageClaimant
+ *   membershipNotice · personMove · networkAgreement · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
  *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
  *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its person,
  *     and a node's list of a member account's organisms for that person's home (federation phase 3).
@@ -62,11 +63,13 @@ import { pqPeerRefusal } from '../services/federation/pq-peer.js';
 import { homeAttestationRefusal, type HomeAttestation } from '../services/federation/home-attestation.js';
 import { memberRequestRefusal } from '../services/federation/network/hub-requests.js';
 import { connectRequestRefusal, type ConnectingMember } from '../services/federation/network/member.js';
+import { crossConnectRefusal } from '../services/federation/network/agreement-member.js';
 import type { HubMember, HubNetwork } from '../services/federation/network/store.js';
 import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
 import { memberActRefusal, type CheckedAct } from '../services/federation/member-act/act.js';
 import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
 import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
+import { agreementMessageRefusal, type AgreementMessage } from '../services/federation/network/agreement-hub.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
@@ -225,9 +228,13 @@ export const networkMember = ({ storage, config, peers }: { storage: Storage; co
  */
 export const networkConnect = ({ storage, config, peers }: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> }) => async (req: Request, res: Response): Promise<Verdict<ConnectingMember>> => {
     res.setHeader('Cache-Control', 'no-store');
-    const checked = await connectRequestRefusal({ storage, config, peers }, req.headers, bodyOf(req));
+    const body = bodyOf(req);
+    // Across a network agreement (federation phase 4, 4.4): the credential is the partner network's.
+    const checked = typeof body.agreement === 'string'
+      ? await crossConnectRefusal({ storage, config, peers }, req.headers, body)
+      : await connectRequestRefusal({ storage, config, peers }, req.headers, body);
     if (!checked.ok) return send(res, config, checked);
-    return { membership: checked.membership, rules: checked.rules, credential: checked.credential };
+    return { membership: checked.membership, rules: checked.rules, credential: checked.credential, ...(checked.agreement ? { agreement: checked.agreement } : {}) };
 };
 
 /** A peer's notice about the account of one of its own people. */
@@ -268,6 +275,14 @@ export const membershipNotice = ({ config, peers }: { config: AimeatConfig; peer
 export const personMove = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<MoveMessage>> => {
     res.setHeader('Cache-Control', 'no-store');
     const checked = await personMoveRefusal(config, peers, req.headers, bodyOf(req));
+    if (!checked.ok) return send(res, config, checked);
+    return checked.message;
+};
+
+/** Another hub's message of a network agreement (services/federation/network/agreement-hub.ts). */
+export const networkAgreement = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<AgreementMessage>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await agreementMessageRefusal({ storage, config }, req.headers, bodyOf(req));
     if (!checked.ok) return send(res, config, checked);
     return checked.message;
 };

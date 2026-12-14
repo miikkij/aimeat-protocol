@@ -126,7 +126,7 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
     inputSchema: zodShapeFor('aimeat_federation_network'),
     annotations: annotationsFor('aimeat_federation_network') },
-    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub }) => {
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
       const deps: NetworkDeps = { storage, config, peers };
@@ -153,7 +153,7 @@ export function registerAdminFederationTools(
         case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id! }));
         case 'distribution': return need({ network, group }) ?? answer(await distributionOp(deps, { network: network!, group: group!, by: operator }));
         case 'join': return need({ hub_url, code }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code! }));
-        case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, hub: hub || undefined, memberUrl: member_url! }));
+        case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, hub: hub || undefined, memberUrl: member_url!, agreement: agreement || undefined }));
         case 'sync': return answer(await syncOp(deps));
         case 'leave': return need({ network }) ?? answer(await leaveOp(deps, { network: network!, hub: hub || undefined }));
         default: return toolError('VALIDATION_ERROR', `Unknown action "${String(action)}".`);

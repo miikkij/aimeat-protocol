@@ -74,7 +74,7 @@ type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
 /** The membership of `network` (of `hub` when named), or the refusal: none, or two of one id. */
-async function membershipOf(deps: MemberDeps, network: string, hub?: string): Promise<Membership | Refusal> {
+export async function membershipOf(deps: MemberDeps, network: string, hub?: string): Promise<Membership | Refusal> {
   try {
     const m = await getMembership(deps.storage, network, hub);
     return m ?? refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${network}"${hub ? ` of ${hub}` : ''}.`);
@@ -83,8 +83,8 @@ async function membershipOf(deps: MemberDeps, network: string, hub?: string): Pr
     throw err;
   }
 }
-const isRefusal = (x: Membership | Refusal): x is Refusal => (x as Refusal).ok === false;
-const refOf = (m: Membership): MembershipRef => ({ network: m.network, hub: m.hub });
+export const isRefusal = (x: Membership | Refusal): x is Refusal => (x as Refusal).ok === false;
+export const refOf = (m: Membership): MembershipRef => ({ network: m.network, hub: m.hub });
 
 /**
  * A one-time code as the hub answers it: the token, then `~` and the fingerprint of the hub's key
@@ -109,7 +109,7 @@ const OPERATOR_PARKED = new Set(['suspended', 'depeering']);
  * another network made too gets the sum of what both give (relations.ts, finding L4). Without `via`
  * (the link to the hub at a join) the caller applies the sum once the membership is stored.
  */
-async function linkPeer(
+export async function linkPeer(
   deps: MemberDeps, peer: { nodeId: string; url: string; publicKey: string; tier: PeerInfo['tier']; flags: TierFlags },
   prior?: MemberConnection, via?: { ref: MembershipRef; role: string },
 ): Promise<{ ok: true; madeByNetwork: boolean; applied?: AppliedLink } | Refusal> {
@@ -220,7 +220,11 @@ export async function joinNetwork(
 }
 
 /** A member that showed a live credential in a request signed with the key it names. */
-export interface ConnectingMember { membership: Membership; rules: NetworkRules; credential: MembershipCredential }
+export interface ConnectingMember {
+  membership: Membership; rules: NetworkRules; credential: MembershipCredential;
+  /** Across a network agreement (agreement-member.ts): `credential.role` is then the mapped role. */
+  agreement?: { id: string; partnerRole: string };
+}
 
 /**
  * The verifier of the 'network-connect' credential (auth/credential-strategies-node.ts): the credential
@@ -274,6 +278,7 @@ export async function acceptConnection(
   await recordConnection(deps.storage, refOf(m), {
     nodeId: theirs.node_id, nodeUrl: theirs.node_url, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
     at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork, ...(linked.applied ? { applied: linked.applied } : {}),
+    ...(checked.agreement ? { agreement: checked.agreement.id, partnerRole: checked.agreement.partnerRole } : {}),
   });
   return { ok: true, answer: { network: m.network, hub: m.hub, credential: m.credential, tier: relation.tier } };
 }
@@ -324,7 +329,7 @@ export async function connectToMember(
  * relation). Each row falls back to what the other networks still give it, and is parked when none
  * does; an operator's own link stays (relations.ts, finding L4).
  */
-async function dropNetworkParts(deps: MemberDeps, m: Membership, nodeIds: string[], why: NonNullable<MemberConnection['droppedWhy']>): Promise<void> {
+export async function dropNetworkParts(deps: MemberDeps, m: Membership, nodeIds: string[], why: NonNullable<MemberConnection['droppedWhy']>): Promise<void> {
   if (nodeIds.length === 0) return;
   const was = new Map((m.connections ?? []).filter(c => c.madeByNetwork).map(c => [c.nodeId, c.applied]));
   await markConnectionsDropped(deps.storage, refOf(m), nodeIds, why);
@@ -375,7 +380,7 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
   const answer = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/documents`
     + `?rules_version=${m.rulesVersion}&revocations_version=${m.revocationsVersion}`, { headers }, { timeoutMs: deps.config.federationTimeoutMs });
   if (answer.ok && answer.status === 200) {
-    const data = (answer.json as { data?: { rules?: unknown; revocations?: unknown; status?: unknown } } | undefined)?.data;
+    const data = (answer.json as { data?: { rules?: unknown; revocations?: unknown; status?: unknown; agreements?: unknown } } | undefined)?.data;
     const update: Parameters<typeof updateMembershipDocuments>[2] = {};
     if (data?.rules) {
       const r = await readSignedDocument<NetworkRules>(data.rules, RULES_KIND, hubKeysOf(m));
@@ -385,7 +390,10 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
       const r = await readSignedDocument<NetworkRevocations>(data.revocations, REVOCATIONS_KIND, hubKeysOf(m));
       if (r.ok && r.document.network === m.network) update.revocations = { version: r.document.version, signed: r.signed };
     }
-    if (update.rules || update.revocations) m = (await updateMembershipDocuments(deps.storage, refOf(m), update)) ?? m;
+    // The network's agreements with other networks, as the hub gives them; agreement-member.ts checks them where used.
+    if (Array.isArray(data?.agreements)) update.agreements = (data.agreements as Array<{ id?: unknown; signed?: unknown; end?: unknown }>).slice(0, 200)
+      .filter(a => typeof a?.id === 'string').map(a => ({ id: a.id as string, signed: a.signed, ...(a.end ? { end: a.end } : {}) }));
+    if (update.rules || update.revocations || update.agreements) m = (await updateMembershipDocuments(deps.storage, refOf(m), update)) ?? m;
     rulesMoved = !!update.rules;
     const seen = await freshAt(deps, m, data?.status);
     if (seen) m = (await updateMembershipDocuments(deps.storage, refOf(m), { hubSeenAt: seen })) ?? m;

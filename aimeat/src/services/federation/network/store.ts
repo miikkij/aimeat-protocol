@@ -117,6 +117,14 @@ export interface Membership {
    * answer.
    */
   hubSeenAt?: string;
+  /**
+   * The agreements of this network with other networks, as the hub gave them with the documents
+   * (agreement.ts): each doubly signed, with its ending when it ended. Checked again where used
+   * (agreement-member.ts), never trusted as stored.
+   */
+  agreements?: Array<{ id: string; signed: unknown; end?: unknown }>;
+  /** The partner network's revocations under each agreement, as its hub signed them, and when fetched. */
+  partnerRevocations?: Record<string, { signed: SignedDocument; version: number; at: string }>;
 }
 
 /** One relation a member made through the network. */
@@ -132,8 +140,13 @@ export interface MemberConnection {
   at: string;
   /** The network made the peer row; false when an operator's own link was already there and stands. */
   madeByNetwork: boolean;
+  /** Made across a network agreement (agreement-member.ts): `role` is then the role the agreement maps the partner's to. */
+  agreement?: string;
+  /** The member's role in its own network, for a relation across an agreement. */
+  partnerRole?: string;
   droppedAt?: string;
-  droppedWhy?: 'revoked' | 'expired' | 'left' | 'rules';
+  /** frozen: the partner network's revocations are older than the agreement allows (W11), and it comes back when they are fresh. */
+  droppedWhy?: 'revoked' | 'expired' | 'left' | 'rules' | 'frozen' | 'agreement';
 }
 
 export class NetworkStoreError extends Error {
@@ -373,7 +386,12 @@ export async function listMemberships(storage: Storage): Promise<Membership[]> {
 /** Store newer rules or revocations a member fetched; an older or equal version writes nothing. */
 export async function updateMembershipDocuments(
   storage: Storage, ref: MembershipRef,
-  update: { rules?: { version: number; signed: SignedDocument }; revocations?: { version: number; signed: SignedDocument }; credential?: { signed: SignedDocument; serial: string; expiresAt: string }; hubSeenAt?: string },
+  update: {
+    rules?: { version: number; signed: SignedDocument }; revocations?: { version: number; signed: SignedDocument };
+    credential?: { signed: SignedDocument; serial: string; expiresAt: string }; hubSeenAt?: string;
+    agreements?: Membership['agreements'];
+    partnerRevocations?: { id: string; signed: SignedDocument; version: number; at: string };
+  },
 ): Promise<Membership | null> {
   return updateRecord(storage, NETWORK_GAII, await keyOf(storage, ref), parseMember, cur => {
     if (!cur) return UNCHANGED;
@@ -382,6 +400,12 @@ export async function updateMembershipDocuments(
     if (update.revocations && update.revocations.version > cur.revocationsVersion) next = { ...next, revocationsVersion: update.revocations.version, revocations: update.revocations.signed };
     if (update.credential) next = { ...next, credential: update.credential.signed, serial: update.credential.serial, expiresAt: update.credential.expiresAt, renewedAt: now() };
     if (update.hubSeenAt && (!cur.hubSeenAt || Date.parse(update.hubSeenAt) > Date.parse(cur.hubSeenAt))) next = { ...next, hubSeenAt: update.hubSeenAt };
+    if (update.agreements && JSON.stringify(update.agreements) !== JSON.stringify(cur.agreements ?? [])) next = { ...next, agreements: update.agreements };
+    if (update.partnerRevocations) {
+      const p = update.partnerRevocations;
+      const held = cur.partnerRevocations?.[p.id];
+      if (!held || p.version >= held.version) next = { ...next, partnerRevocations: { ...(cur.partnerRevocations ?? {}), [p.id]: { signed: p.signed, version: p.version, at: p.at } } };
+    }
     return next === cur ? UNCHANGED : next;
   }, { tag: TAG });
 }
@@ -404,6 +428,15 @@ export async function markConnectionsDropped(
     if (!cur) return UNCHANGED;
     const at = now();
     return { ...cur, connections: (cur.connections ?? []).map(c => (nodeIds.includes(c.nodeId) && !c.droppedAt ? { ...c, droppedAt: at, droppedWhy: why } : c)) };
+  }, { tag: TAG });
+}
+
+/** Bring back relations a freeze dropped (agreement-member.ts), when the partner's revocations are fresh again. */
+export async function restoreConnections(storage: Storage, ref: MembershipRef, nodeIds: string[]): Promise<Membership | null> {
+  if (nodeIds.length === 0) return getMembership(storage, ref.network, ref.hub);
+  return updateRecord(storage, NETWORK_GAII, await keyOf(storage, ref), parseMember, cur => {
+    if (!cur) return UNCHANGED;
+    return { ...cur, connections: (cur.connections ?? []).map(c => (nodeIds.includes(c.nodeId) && c.droppedWhy === 'frozen' ? { ...c, droppedAt: undefined, droppedWhy: undefined } : c)) };
   }, { tag: TAG });
 }
 

@@ -12,6 +12,8 @@
  * @structure Networks() · HubNetwork() · memberLine() · MemberNetwork() · CodeShown()
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   2026-12-14 — A network's agreements under the network this node runs (federation-tab.agreements.js), and a
+ *     member's links across an agreement say the other network's role (federation phase 4, 4.4).
  *   v1.1.0 — 2026-12-13 — A hub's member row says its version, the rules it holds and when it last synced,
  *     with a mark when it is behind or not healthy, and the network says how many are behind and which
  *     AIMEAT group it is tied to (federation phase 3, V8 and V9).
@@ -36,6 +38,7 @@ import { Mark } from '/components/Mark.js';
 import { useConfirm } from '/components/Modal.js';
 import { swallowed } from '/js/swallowed.js';
 import * as api from '/js/services/admin.js';
+import { HubAgreements } from './federation-tab.agreements.js';
 
 const S = (key, params) => t('admin.fed.net.' + key, params);
 
@@ -99,6 +102,7 @@ function HubNetwork({ net, busy, onInvite, onWithdraw, onPublish, shown, onClose
       <//>
       ${shown && shown.network === net.id
     ? html`<${CodeShown} shown=${shown} roleName=${net.roles.find(r => r.id === shown.role)?.name ?? shown.role} onClose=${onCloseCode} />` : null}
+      <${HubAgreements} net=${net} />
     <//>`;
 }
 
@@ -113,11 +117,11 @@ function MemberNetwork({ net }) {
         ${net.connections.map(c => html`
           <${ListRow} key=${c.node_id}>
             <${Name} asKey marks=${c.dropped ? [html`<${Mark} key="d" tone="dim">${S('dropped_' + c.dropped)}<//>`] : []}>${c.node_id}<//>
-            <${Cell} meta>${c.role_name ?? c.role}<//>
+            <${Cell} meta>${c.agreement ? S('acrossRole', { theirs: c.partner_role, mine: c.role_name ?? c.role }) : (c.role_name ?? c.role)}<//>
             <${Desc}>${dt(c.since)}<//>
           <//>`)}
       <//>
-      <${Note} kind="meta">${S('connectedCount', { n: live.length })}<//>
+      <${Note} kind="meta">${S('connectedCount', { n: live.length })}${(net.agreements ?? []).length ? ' · ' + S('agreementsCount', { n: net.agreements.filter(a => !a.ended).length }) : ''}<//>
     <//>`;
 }
 

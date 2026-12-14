@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
  *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
  *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its own person,
  *     and a peer's list of one of this node's people's organisms there (federation phase 3).
@@ -204,6 +205,13 @@ export const CREDENTIAL_KINDS = {
             + 'personMoveRefusal). What each message may change is checked by its handler: a move of one of this node\'s people '
             + 'only when that person confirms it here, a move here only when this node asked for it, a new log only from the '
             + 'home the person left.',
+        admitsNoCredential: false,
+    },
+    'network-agreement': {
+        credential: 'Another hub sending a message of a network agreement: a request signed with its node key over the agreement id and '
+            + 'the SHA-256 of the body (services/federation/network/agreement-hub.ts agreementMessageRefusal). A proposal is checked '
+            + 'against the key on the card at the address it names, and waits for a person here; an answer or an ending against the key '
+            + 'this hub read for the partner when the agreement began.',
         admitsNoCredential: false,
     },
     'membership-notice': {

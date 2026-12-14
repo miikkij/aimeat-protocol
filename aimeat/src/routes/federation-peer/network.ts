@@ -42,7 +42,9 @@ import {
 import { noteMemberSync } from '../../services/federation/network/member-status.js';
 import { logger } from '../../utils/logger.js';
 import { acceptConnection } from '../../services/federation/network/member.js';
-import { renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
+import { getHubNetwork, renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
+import { agreementsForMembers } from '../../services/federation/network/agreement-hub.js';
+import { registerAgreementRoutes } from './agreements.js';
 import { signDocument, STATUS_KIND, type NetworkRole } from '../../services/federation/network/documents.js';
 
 const RoleSchema = z.object({
@@ -62,10 +64,11 @@ const InviteBody = z.object({
 const JoinBody = z.object({ hub_url: z.string().min(1).max(500), code: z.string().min(1).max(200) }).strict();
 /** The hub a member names when it belongs to two networks of one id (finding L1 of federation phase 4). */
 const HubId = z.string().min(3).max(128).regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
-const ConnectToBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), member_url: z.string().min(1).max(500) }).strict();
+const AgreementId = z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/);
+const ConnectToBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), member_url: z.string().min(1).max(500), agreement: AgreementId.optional() }).strict();
 const LeaveBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional() }).strict();
 const SignedDocumentSchema = z.object({ text: z.string().min(1).max(65536), signature: z.string().min(1).max(512), pq_signature: z.string().max(16384).optional() }).strict();
-const ConnectBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), credential: SignedDocumentSchema }).strict();
+const ConnectBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), credential: SignedDocumentSchema, agreement: AgreementId.optional() }).strict();
 const RenewBody = z.object({ network: z.string().min(2).max(48) }).strict();
 const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
 
@@ -123,7 +126,7 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
 
   router.post('/v1/federation/network/connect-to', requireAuth(), requireOperator(storage), validateBody(ConnectToBody, config.nodeId), async (req, res) => {
     const b = req.body as z.infer<typeof ConnectToBody>;
-    answer(res, await connectOp(deps, { network: b.network, hub: b.hub, memberUrl: b.member_url }));
+    answer(res, await connectOp(deps, { network: b.network, hub: b.hub, memberUrl: b.member_url, agreement: b.agreement }));
   });
 
   router.post('/v1/federation/network/leave', requireAuth(), requireOperator(storage), validateBody(LeaveBody, config.nodeId), async (req, res) => {
@@ -168,8 +171,19 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
         ...(status ? { status } : {}),
         ...(network.rulesVersion > heldRules ? { rules: network.rules } : {}),
         ...(network.revocationsVersion > heldRevocations ? { revocations: network.revocations } : {}),
+        // The network's agreements with other networks, doubly signed (federation phase 4, 4.4).
+        agreements: await agreementsForMembers(storage, network.id),
       }));
     });
+
+  // Anyone: a network's revocations as its hub signed them, for the members of a partner network
+  // (federation phase 4, 4.4; agreement-member.ts). Serials only, and the hub's signature on them.
+  router.get('/v1/federation/networks/:id/revocations', nodeRate, async (req, res) => {
+    const n = await getHubNetwork(storage, String(req.params.id));
+    if (!n) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'This node is not the hub of that network.')); return; }
+    res.set('Cache-Control', 'no-store');
+    res.json(success(config.nodeId, { network: n.id, revocations_version: n.revocationsVersion, revocations: n.revocations }));
+  });
 
   // Node to node: a member leaves; the hub withdraws its membership as its operator's withdraw does.
   router.post('/v1/federation/networks/:id/leave', nodeRate, validateBody(RenewBody, config.nodeId),
@@ -192,4 +206,7 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
         throw err;
       }
     });
+
+  // Network agreements (federation phase 4, 4.4).
+  registerAgreementRoutes(router, config, storage);
 }

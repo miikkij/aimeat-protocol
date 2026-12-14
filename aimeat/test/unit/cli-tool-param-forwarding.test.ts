@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-14 — aimeat_network_agreement is probed on "propose"; aimeat_federation_network's `agreement` rides on "connect".
  *   2026-12-14 — aimeat_account_move: log and agents ride on "with_key", measured in account-move-dispatch.test.ts.
  *   2026-12-14 — aimeat_account_move is probed on "confirm", the action that carries request_id and move_key.
  *   2026-12-14 — aimeat_federation_network's `hub` rides on "connect" and "leave", measured in
@@ -163,6 +164,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_app_transfer: { always: { action: 'offer' } },
     // request_id and move_key ride only on 'confirm' (the home move); the other actions send an empty body.
     aimeat_account_move: { always: { action: 'confirm' } },
+    // partner_url, partner_network, map and valid_days ride on 'propose'; `agreement` on approve, refuse and end.
+    aimeat_network_agreement: { always: { action: 'propose' } },
     // by_part is what sends `side`: without it the usage route takes no side.
     aimeat_app_space_usage: { always: { by_part: true } },
     // ai_tools rides with organism_id: the onboarding of one team records the tools (POST
@@ -281,7 +284,11 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         log: "Conditional, not dropped: it rides only on action='with_key', in the body of POST /v1/identity/move/with-key, and the probe holds `action` at 'confirm'. Every action is measured in test/unit/account-move-dispatch.test.ts.",
         agents: "Same condition (action='with_key') and the same test.",
     },
+    aimeat_network_agreement: {
+        agreement: "Conditional, not dropped: it rides on action='approve', 'refuse' and 'end', in the path of POST /v1/federation/agreements/{id}/..., and the probe holds `action` at 'propose'. Every action is measured in test/unit/network-agreement-dispatch.test.ts.",
+    },
     aimeat_federation_network: {
+        agreement: "Same test as `hub` below: it rides only on action='connect' (POST /v1/federation/network/connect-to).",
         name: "Conditional, not dropped: it rides only on action='create', in the body of POST /v1/federation/networks, "
             + "and the probe holds `action` at 'invite'. Every action is measured in test/unit/federation-network-dispatch.test.ts.",
         roles: "Same test: it rides on action='create' and 'roles' (PUT /v1/federation/networks/:id/roles).",

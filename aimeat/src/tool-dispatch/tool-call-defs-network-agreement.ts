@@ -1,0 +1,35 @@
+/**
+ * @file src/tool-dispatch/tool-call-defs-network-agreement.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description aimeat_network_agreement on the CLI dispatch (/local/call): each action is the REST
+ *   route of routes/federation-peer/agreements.ts, which decides (federation phase 4, 4.4).
+ * @structure networkAgreementCliTools
+ * @usage import { networkAgreementCliTools } from './tool-call-defs-network-agreement.js';
+ * @version-history
+ *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
+ */
+import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
+import { optionalString } from './tool-call-helpers.js';
+
+export const networkAgreementCliTools: ConnectCliToolDefinition[] = [
+  {
+    name: 'aimeat_network_agreement',
+    handler: async ({ client }, input) => {
+      const action = optionalString(input, 'action') ?? 'list';
+      const network = encodeURIComponent(optionalString(input, 'network') ?? '');
+      const agreement = encodeURIComponent(optionalString(input, 'agreement') ?? '');
+      if (action === 'list') return client.get(`/v1/federation/networks/${network}/agreements`);
+      if (action === 'propose') {
+        return client.post(`/v1/federation/networks/${network}/agreements`, {
+          partner_url: optionalString(input, 'partner_url') ?? '', partner_network: optionalString(input, 'partner_network') ?? '', map: input.map ?? {},
+          ...(typeof input.valid_days === 'number' ? { valid_days: input.valid_days } : {}),
+        });
+      }
+      if (action === 'approve') return client.post(`/v1/federation/agreements/${agreement}/approve`, { map: input.map ?? {} });
+      if (action === 'refuse') return client.post(`/v1/federation/agreements/${agreement}/refuse`, {});
+      if (action === 'end') return client.post(`/v1/federation/agreements/${agreement}/end`, {});
+      throw new Error('INVALID_INPUT: action is list, propose, approve, refuse or end.');
+    },
+  },
+];

@@ -102,4 +102,8 @@ describe('aimeat_federation_network reaches the network routes from /local/call'
     it('an action without its required field sends nothing', async () => {
         await expect(run({ action: 'join', hub_url: 'https://hub.example.org' })).rejects.toThrow(/code/);
     });
+    it('connect forwards agreement to POST /v1/federation/network/connect-to (federation phase 4, 4.4)', async () => {
+        const [sent] = await run({ action: 'connect', network: 'zqxnetzqx', member_url: 'https://member.test', agreement: 'agr-zqxagreementzqx' });
+        expect(sent).toMatchObject({ method: 'POST', path: '/v1/federation/network/connect-to', body: { network: 'zqxnetzqx', member_url: 'https://member.test', agreement: 'agr-zqxagreementzqx' } });
+    });
 });

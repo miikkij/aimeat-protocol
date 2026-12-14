@@ -37,6 +37,7 @@ import {
   type HubNetwork, type Membership,
 } from './store.js';
 import { connectToMember, joinNetwork, leaveNetwork, syncMemberships } from './member.js';
+import { connectAcrossAgreement, syncAgreementLinks } from './agreement-member.js';
 import { hubSideFlags } from './admission.js';
 import { appliedOf } from './links.js';
 import { applyNetworkRelations } from './relations.js';
@@ -97,7 +98,12 @@ const memberSummary = (m: Membership) => {
     id: m.network, name: names.name, hub: m.hub, hub_url: m.hubUrl, role: m.role, role_name: names.roles.get(m.role) ?? m.role,
     expires_at: m.expiresAt, rules_version: m.rulesVersion, revocations_version: m.revocationsVersion, joined_at: m.joinedAt,
     hub_seen_at: m.hubSeenAt ?? null,
-    connections: (m.connections ?? []).map(c => ({ node_id: c.nodeId, role: c.role, role_name: names.roles.get(c.role) ?? c.role, since: c.at, dropped: c.droppedWhy ?? null })),
+    connections: (m.connections ?? []).map(c => ({
+      node_id: c.nodeId, role: c.role, role_name: names.roles.get(c.role) ?? c.role, since: c.at, dropped: c.droppedWhy ?? null,
+      ...(c.agreement ? { agreement: c.agreement, partner_role: c.partnerRole ?? null } : {}),
+    })),
+    // The network's agreements with other networks, as the hub gave them, and when the partner's withdrawals were last fetched.
+    agreements: (m.agreements ?? []).map(a => ({ id: a.id, ended: !!a.end, partner_revocations_at: m.partnerRevocations?.[a.id]?.at ?? null })),
   };
 };
 
@@ -296,12 +302,16 @@ export async function leaveOp(deps: NetworkDeps, input: { network: string; hub?:
 /** Run the members' sync round now, and answer the status after it. */
 export async function syncOp(deps: NetworkDeps): Promise<{ ok: true; member: Awaited<ReturnType<typeof networkStatus>>['member'] }> {
   await syncMemberships(deps);
+  await syncAgreementLinks(deps);
   return { ok: true, member: (await networkStatus(deps)).member };
 }
 
-export async function connectOp(deps: NetworkDeps, input: { network: string; hub?: string; memberUrl: string }): Promise<{ ok: true; node_id: string; tier: string; made_by_network: boolean } | Refusal> {
+export async function connectOp(deps: NetworkDeps, input: { network: string; hub?: string; memberUrl: string; agreement?: string }): Promise<{ ok: true; node_id: string; tier: string; made_by_network: boolean } | Refusal> {
   if (typeof input.memberUrl !== 'string' || !input.memberUrl.trim()) return refuse(400, 'VALIDATION_ERROR', 'member_url is the address of the member to connect to.');
-  const linked = await connectToMember(deps, input);
+  // A member of a partner network, across an agreement of this network (federation phase 4, 4.4).
+  const linked = input.agreement
+    ? await connectAcrossAgreement(deps, { network: input.network, hub: input.hub, memberUrl: input.memberUrl, agreement: input.agreement })
+    : await connectToMember(deps, input);
   if (!linked.ok) return linked;
   emitChange('federation');
   return { ok: true, node_id: linked.nodeId, tier: linked.tier, made_by_network: linked.madeByNetwork };

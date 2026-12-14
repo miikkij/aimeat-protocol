@@ -73779,6 +73779,252 @@ paths:
         '404':
           description: NETWORK_NOT_FOUND — this node runs no network with that id; NOT_A_MEMBER — the node holds no live membership of it
 
+  /v1/federation/networks/{id}/agreements:
+    get:
+      operationId: listNetworkAgreements
+      summary: A network's agreements with other networks (the hub's deciders)
+      description: |
+        The agreements of a network this node runs, the ones that wait for a decision first: proposed
+        (this hub asked), asked (another hub asked), active, refused or ended, with both role maps and,
+        once active, the text both hubs signed. For the operator or an owner of the network's organism,
+        in person or through their agent. The same as `aimeat_network_agreement` action `list`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 48 } }
+      responses:
+        '200':
+          description: '`network` and `agreements`.'
+        '403':
+          description: NOT_THE_DECIDER
+    post:
+      operationId: proposeNetworkAgreement
+      summary: Propose an agreement to another network's hub (the hub's deciders)
+      description: |
+        This hub reads the other hub's node card at `partner_url` and sends it the proposal, signed with
+        its node key: this network, the other network `partner_network`, this network's role map (their
+        role id to our role id: what a member of the other network gets here) and the term. The other
+        hub's deciders approve it with their own map, or refuse it. The same as `aimeat_network_agreement`
+        action `propose`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 48 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [partner_url, partner_network, map]
+              additionalProperties: false
+              properties:
+                partner_url: { type: string, maxLength: 500 }
+                partner_network: { type: string, minLength: 2, maxLength: 48 }
+                map: { type: object, additionalProperties: { type: string, maxLength: 63 }, description: "Their role id to our role id; only our own roles may be named" }
+                valid_days: { type: integer, minimum: 1, maximum: 3650 }
+      responses:
+        '200':
+          description: '`agreement`, state `proposed`.'
+        '400':
+          description: VALIDATION_ERROR — a map naming a role this network does not have
+        '403':
+          description: NOT_THE_DECIDER
+        '404':
+          description: NOT_FOUND — this node runs no such network
+        '502':
+          description: HUB_UNREACHABLE; a refusal of the other hub is passed on with its code
+  /v1/federation/agreements/{agreementId}/approve:
+    post:
+      operationId: approveNetworkAgreement
+      summary: Approve a proposed agreement with this network's role map (the hub's deciders)
+      description: |
+        This hub builds the agreement text with both maps, signs it and sends it to the proposing hub,
+        which countersigns it only when its own side is what it proposed. Both hubs then give it to their
+        members with the rules. The same as `aimeat_network_agreement` action `approve`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: agreementId, in: path, required: true, schema: { type: string, maxLength: 80 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [map]
+              additionalProperties: false
+              properties:
+                map: { type: object, additionalProperties: { type: string, maxLength: 63 } }
+      responses:
+        '200':
+          description: '`agreement`, state `active`.'
+        '400':
+          description: VALIDATION_ERROR
+        '403':
+          description: NOT_THE_DECIDER
+        '404':
+          description: NOT_FOUND — no agreement waits under that id
+        '409':
+          description: AGREEMENT_CHANGED — the proposing hub did not take the text
+        '502':
+          description: HUB_UNREACHABLE
+  /v1/federation/agreements/{agreementId}/refuse:
+    post:
+      operationId: refuseNetworkAgreement
+      summary: Refuse a proposed agreement (the hub's deciders)
+      description: The proposing hub is told. The same as `aimeat_network_agreement` action `refuse`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: agreementId, in: path, required: true, schema: { type: string, maxLength: 80 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: '`agreement`, state `refused`.'
+        '403':
+          description: NOT_THE_DECIDER
+        '404':
+          description: NOT_FOUND
+  /v1/federation/agreements/{agreementId}/end:
+    post:
+      operationId: endNetworkAgreement
+      summary: End an active agreement (the hub's deciders, on either hub)
+      description: |
+        A signed ending, kept here and sent to the other hub; the members of both networks drop the
+        links across the agreement at their next round. The same as `aimeat_network_agreement` action `end`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: agreementId, in: path, required: true, schema: { type: string, maxLength: 80 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: '`agreement`, state `ended`, and `partner_told`.'
+        '403':
+          description: NOT_THE_DECIDER
+        '404':
+          description: NOT_FOUND — no active agreement under that id
+  /v1/federation/agreements/proposal:
+    post:
+      operationId: federationAgreementProposal
+      summary: Another hub proposes a network agreement (hub to hub)
+      description: |
+        Credential kind `network-agreement`: signed with the key on the node card at `hub_url`, over the
+        agreement id and the SHA-256 of the body. The proposal waits for this hub's deciders; at most 20
+        wait per network.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, agreement_id, network, hub_url, partner_network, map, valid_until]
+              properties:
+                kind: { type: string, enum: [proposal] }
+                agreement_id: { type: string }
+                network: { type: string }
+                hub_url: { type: string }
+                partner_network: { type: string }
+                map: { type: object, additionalProperties: { type: string } }
+                valid_until: { type: string, format: date-time }
+      responses:
+        '200':
+          description: '`state`: `asked`.'
+        '401':
+          description: UNAUTHORIZED; REPLAYED
+        '404':
+          description: NOT_FOUND — this node runs no such network
+        '409':
+          description: AGREEMENT_EXISTS
+        '429':
+          description: TOO_MANY_PROPOSALS
+  /v1/federation/agreements/answer:
+    post:
+      operationId: federationAgreementAnswer
+      summary: The hub an agreement was proposed to approves or refuses it (hub to hub)
+      description: |
+        Credential kind `network-agreement`, under the key this hub read for the partner when it proposed.
+        An approval carries the agreement text and the partner's signature; this hub countersigns it only
+        when its own side is exactly what it proposed, and answers its signature.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, agreement_id, decision]
+              properties:
+                kind: { type: string, enum: [answer] }
+                agreement_id: { type: string }
+                decision: { type: string, enum: [approve, refuse] }
+                text: { type: string }
+                signature: { type: string }
+                pq_signature: { type: string }
+      responses:
+        '200':
+          description: '`state`, and for an approval this hub''s `signature` and `pq_signature`.'
+        '401':
+          description: UNAUTHORIZED
+        '404':
+          description: NOT_FOUND
+        '409':
+          description: AGREEMENT_DECIDED; AGREEMENT_CHANGED
+  /v1/federation/agreements/end:
+    post:
+      operationId: federationAgreementEnd
+      summary: The other hub ended an agreement (hub to hub)
+      description: Credential kind `network-agreement`. The ending is signed by that hub with the key the agreement names for it.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, agreement_id, end]
+              properties:
+                kind: { type: string, enum: [end] }
+                agreement_id: { type: string }
+                end: { type: object }
+      responses:
+        '200':
+          description: '`state`: `ended`.'
+        '401':
+          description: UNAUTHORIZED
+        '404':
+          description: NOT_FOUND
+  /v1/federation/networks/{id}/revocations:
+    get:
+      operationId: getNetworkRevocations
+      summary: A network's withdrawals, as its hub signed them (anyone)
+      description: |
+        The serials of the memberships the hub withdrew, signed by the hub. The members of a partner
+        network fetch it each round; when theirs is more than 24 hours old, their links across the
+        agreement wait.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 48 } }
+      responses:
+        '200':
+          description: '`network`, `revocations_version` and the signed `revocations`.'
+        '404':
+          description: NOT_FOUND — this node runs no such network
   /v1/federation/network/join:
     post:
       operationId: joinFederationNetwork
@@ -73873,6 +74119,11 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 500
+                agreement:
+                  type: string
+                  pattern: '^agr-[A-Za-z0-9_-]+$'
+                  maxLength: 80
+                  description: A network agreement of this network; `member_url` is then a member of the partner network, connected across it (federation phase 4).
       responses:
         '200':
           description: '`node_id` and `tier` of the new link, and `made_by_network` (false when an existing peer link was kept as it was).'
@@ -74046,6 +74297,11 @@ paths:
                   description: The node id of the network's hub, signed with the request. A member that leaves it out is matched by the network id alone.
                 credential:
                   $ref: '#/components/schemas/FederationSignedDocument'
+                agreement:
+                  type: string
+                  pattern: '^agr-[A-Za-z0-9_-]+$'
+                  maxLength: 80
+                  description: The network agreement the request comes across; `network`, `hub` and `credential` are then the partner network's.
       responses:
         '200':
           description: '`network` and `hub`, this node''s own membership as `credential`, and the `tier` of the link.'

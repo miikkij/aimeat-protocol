@@ -11,6 +11,7 @@
  * @version-history
  *   2026-12-14 -- aimeat_package_sale sends repository_link with needs, offer and revoke too, as the node
  *     MCP tool does; only claim and grant carried it.
+ *   2026-12-14 -- aimeat_federation_network "connect" forwards `agreement` (federation phase 4, 4.4).
  *   2026-12-14 -- aimeat_federation_network "connect" and "leave" forward `hub` (federation phase 4, L1).
  *   2026-12-13 -- aimeat_federation_network "distribution": PUT /v1/federation/networks/{id}/distribution.
  *   2026-12-13 -- aimeat_federation_network: each action one route of routes/federation-peer/network.ts
@@ -121,6 +122,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                 case 'connect': return client.post('/v1/federation/network/connect-to', {
                     network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url'),
                     ...(optionalString(input, 'hub') ? { hub: optionalString(input, 'hub') } : {}),
+                    ...(optionalString(input, 'agreement') ? { agreement: optionalString(input, 'agreement') } : {}),
                 });
                 case 'sync': return client.post('/v1/federation/network/sync', {});
                 case 'leave': return client.post('/v1/federation/network/leave', {
