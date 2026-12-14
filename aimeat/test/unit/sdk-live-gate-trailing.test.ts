@@ -11,6 +11,8 @@
  *   The lib is browser ESM with module state, so each test imports a fresh copy against a fake
  *   EventSource and a fake session, and drives the clock with fake timers.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — A page location in the stand-in globals: aimeat-live 1.2.1 reads the
+ *     node's address from _core/config.js when it loads.
  *   v1.0.0 — 2026-09-13 — Initial.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -53,6 +55,8 @@ beforeEach(() => {
         close() {}
     };
     g.document = { hidden: false, addEventListener() {}, querySelector: () => null };
+    // The lib reads the node's address (_core/config.js) when it loads, from the page's location.
+    g.location = new URL('https://node.example/app/');
     g.CustomEvent = g.CustomEvent ?? class { type: string; detail: unknown; constructor(t: string, i?: { detail?: unknown }) { this.type = t; this.detail = i?.detail; } };
     g.window = { AIMEAT: { auth: { getSession: () => session } }, addEventListener() {}, dispatchEvent() {} };
 });
