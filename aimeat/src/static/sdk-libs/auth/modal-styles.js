@@ -10,6 +10,8 @@
  * @structure HEART_SVG, RULE_MARKS (the dialog's two marks) · MODAL_CSS (one string, injected by modal.js into its own <style>).
  * @usage import { MODAL_CSS } from './modal-styles.js';
  * @version-history
+ *   v1.8.0 — 2026-12-14 — The "or" line under the provider buttons, which now open the body, sits closer
+ *     to them (.aimeat-providers .aimeat-or).
  *   v1.7.0 — 2026-11-28 — Nothing under a field moves when it loses focus: the hints are always shown and
  *     the username rules stay while there is a value (the create button moved under the press). At
  *     360 px: the action row wraps, the X stays beside the wordmark (the brand takes flex-basis 0), the
@@ -158,6 +160,8 @@ export var MODAL_CSS = [
     'gap:10px;margin-bottom:8px;padding:8px 12px;background:transparent;border:2px solid ' + ink + ';border-radius:0;color:' + ink + ';',
     'cursor:pointer;font:600 14px/1.2 ' + font + ';transition:border-color .15s,color .15s}',
   '.aimeat-oauth-btn:hover{border-color:' + accent + ';color:' + accent + '}',
+  /* The provider buttons open the body; the "or" line under them parts them from the form. */
+  '.aimeat-providers .aimeat-or{margin:14px 0 18px}',
   /* The sub-views (reset, recover, email code) open with a section headline. */
   '.aimeat-sub-title{margin:0 0 8px;font-family:' + section + ';font-weight:var(--font-poster-section-weight,400);font-size:21px;',
     'line-height:.95;text-transform:uppercase;letter-spacing:-.02em;color:' + ink + '}',

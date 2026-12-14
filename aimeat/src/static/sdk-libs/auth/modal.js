@@ -14,6 +14,10 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.34.0 — 2026-12-14 — The configured sign-in providers' buttons (Microsoft Entra, Google, SSO) open
+ *     the dialog's body, above the passkey and the password form, with the "or" line under them
+ *     (providerButtonsHtml). At the bottom under "or", the provider an organisation node uses was the
+ *     last thing in the dialog, and people created a password account instead.
  *   v1.33.0 — 2026-12-13 — A dialog opened without a step of its own while the page holds a checked,
  *     unposted emailed link opens on that link's press (heldLoginLink): the sign-in page's own button
  *     behind the closed link dialog started a new email sign-in.
@@ -161,6 +165,22 @@ import { bandOpenHtml, bandCloseHtml, bandCss } from './modal-band.js';
 const NODE_HOST = (function () {
   try { return new URL(NODE_URL).host; } catch { return (typeof location !== 'undefined' && location.host) || ''; }
 })();
+
+/** One button per sign-in provider this node has configured (Microsoft Entra, Google, an
+ *  organisation's SSO), baked from config, then the "or" line. They open the body, above both tabs:
+ *  on a node that configured one, it is the sign-in its people are meant to use, and the same button
+ *  both creates an account and signs an existing one in. Empty when the node configured none. */
+function providerButtonsHtml(i) {
+  if (!AUTH_PROVIDERS.length) return '';
+  return '<div class="aimeat-providers">'
+    + AUTH_PROVIDERS.map(function (p) {
+      return '<button type="button" class="aimeat-oauth-btn" data-provider="' + escHtml(p.id) + '">'
+        + (PROVIDER_ICONS[p.id] || '')
+        + escHtml((i[p.i18nKey]) || p.label) + '</button>';
+    }).join('')
+    + '<div class="aimeat-or"><span></span><b>' + escHtml(i.orLabel || 'OR') + '</b><span></span></div>'
+    + '</div>';
+}
 
 export function showLoginModal(opts, renderBtn, onClosed) {
   // A first-time provider sign-in is choosing its username in the same #aimeat-modal; opening the
@@ -351,6 +371,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '</div>'
       // Body
       + '<div id="aimeat-modal-body" class="aimeat-body">'
+      + providerButtonsHtml(i)
       // ── Sign-in tab: an identifier the person actually remembers, and a password.
       + '<div id="aimeat-tab-signin"' + (isReg ? ' style="display:none"' : '') + '>'
       // The passkey offer sits FIRST, because it is the shortest way in and needs nothing typed.
@@ -421,16 +442,6 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '<p id="aimeat-reg-error" class="aimeat-err"></p>'
       + '</form>'
       + '</div>'
-      // Social login — one button per enabled OIDC provider, baked from config. Outside both tabs:
-      // the same button both creates an account and signs an existing one in.
-      + (AUTH_PROVIDERS.length ? (
-        '<div class="aimeat-or"><span></span><b>' + escHtml(i.orLabel || 'OR') + '</b><span></span></div>'
-        + AUTH_PROVIDERS.map(function (p) {
-          return '<button type="button" class="aimeat-oauth-btn" data-provider="' + escHtml(p.id) + '">'
-            + (PROVIDER_ICONS[p.id] || '')
-            + escHtml((i[p.i18nKey]) || p.label) + '</button>';
-        }).join('')
-      ) : '')
       + '</div>'
       // The forgot-password, forgot-username and complete-account sub-views (all hidden here).
       + recoveryViewsHtml(i, field)
