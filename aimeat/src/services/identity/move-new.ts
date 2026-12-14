@@ -40,6 +40,7 @@ import { getMoveIn, putMoveIn, getMoveOut, type MoveIn, type PeerTold } from './
 import { sendMove, type MoveMessage } from './move-wire.js';
 import type { MoveDeps } from './move-home.js';
 import { pullFiles } from './move-files.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { memoryCeilings } from '../memory/ceilings.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -207,6 +208,17 @@ export async function confirmArrived(deps: MoveDeps, ghii: string): Promise<{ ok
   return { ok: true, purged: out.data.purged === true };
 }
 
+/** What a move would carry from here, for the person to see before they confirm it. */
+async function leavingOf(storage: MoveDeps['storage'], ghii: string): Promise<{ records: number; files: number; agents: number; morsels: number }> {
+  const agents = await loadOwnerAgents(storage, localAccountName(ghii));
+  const owners = [ghii, ...agents.map(a => a.gaii)];
+  let records = 0;
+  for (const o of owners) records += (await storage.getMemoryTotals(o)).keys;
+  const files = (await storage.sumStorageBytesForOwners(owners)).count;
+  const morsels = Math.max(0, Math.floor((await storage.getGHII(ghii))?.morselBalance ?? 0));
+  return { records, files, agents: agents.length, morsels };
+}
+
 /** What the person sees about a move: the one they asked here, and the one that waits for them here. */
 export async function moveStatus(deps: Pick<MoveDeps, 'storage'>, ghii: string): Promise<{ move_in: MoveIn | null; move_out: unknown }> {
   const personId = (await deps.storage.getGHII(ghii))?.externalIdentities?.[PERSON_PROVIDER] ?? '';
@@ -214,7 +226,10 @@ export async function moveStatus(deps: Pick<MoveDeps, 'storage'>, ghii: string):
   const out = await getMoveOut(deps.storage, ghii);
   return {
     move_in: moveIn && moveIn.ghii === ghii ? moveIn : null,
-    move_out: out ? { request_id: out.request_id, state: out.state, to: { node_id: out.to.node_id, url: out.to.url, address: out.to.ghii }, asked_at: out.asked_at, confirmed_at: out.confirmed_at ?? null } : null,
+    move_out: out ? {
+      request_id: out.request_id, state: out.state, to: { node_id: out.to.node_id, url: out.to.url, address: out.to.ghii }, asked_at: out.asked_at, confirmed_at: out.confirmed_at ?? null,
+      ...(out.state === 'waiting' ? { leaving: await leavingOf(deps.storage, ghii) } : {}),
+    } : null,
   };
 }
 

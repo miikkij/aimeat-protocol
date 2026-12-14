@@ -1477,6 +1477,7 @@ components:
             to: { type: object, properties: { node_id: { type: string }, url: { type: string }, address: { type: string } } }
             asked_at: { type: string, format: date-time }
             confirmed_at: { type: [string, 'null'], format: date-time }
+            leaving: { type: object, description: "While the move waits: what it would carry from here", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer } } }
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]

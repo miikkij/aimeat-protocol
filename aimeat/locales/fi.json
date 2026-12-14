@@ -13101,6 +13101,7 @@
   "accesspage.home.into.done": "Muutit tänne palvelimelta {node} {when}: tietueita {records}, tiedostoja {files}, agentteja {agents}, muruja {morsels}. Tarkista tietosi ja kerro sitten palvelimelle {node}, että kaikki tuli perille. Silloin {node} poistaa oman kopionsa.",
   "accesspage.home.into.failed": "Muutto palvelimelta {node} keskeytyi: {error}. Voit pyytää muuttoa uudelleen.",
   "accesspage.home.notTaken": "{refused} tietuetta tai tiedostoa ei mahtunut tämän palvelimen rajoihin, eikä niitä siirretty. Ne säilyvät palvelimella {node}, kunnes kerrot kaiken tulleen perille, enintään 30 päivää. Sen jälkeen ne poistuvat.",
+  "accesspage.home.leaving": "Siirtyy: tietueita {records}, tiedostoja {files}, agentteja {agents}, muruja {morsels}. Sovelluksesi ja tekemäsi jaetut paikat jäävät tänne.",
   "accesspage.home.told": "Palvelimet, joilla sinulla on tili: {list}.",
   "accesspage.home.toldOutcome.followed": "tilisi siellä seuraa sinua",
   "accesspage.home.toldOutcome.unreachable": "ei ole vielä vastannut; vanha palvelimesi yrittää uudelleen tunnin välein",

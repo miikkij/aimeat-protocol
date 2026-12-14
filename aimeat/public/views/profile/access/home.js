@@ -119,6 +119,7 @@ export function homeBlock(ctx) {
     ${out?.state === 'waiting' ? html`
       <${Box} tone="decide">
         <b>${x('home.waitsTitle', { node: out.to.node_id })}</b> ${x('home.waitsBody', { node: out.to.node_id, address: out.to.address, when: dateWord(out.asked_at) })}
+        ${out.leaving ? html`<br />${x('home.leaving', out.leaving)}` : null}
         ${d.move_key ? html`<${TextField} secret placeholder=${x('home.keyPlaceholder')} ariaLabel=${x('home.keyPlaceholder')} value=${home.moveKey} onInput=${(v) => home.setMoveKey(v)} />` : null}
         <${Actions}>
           <${Action} small tone="danger" disabled=${busy || (d.move_key && !home.moveKey.trim())} onClick=${() => home.confirmMove()}>${x('home.move')}<//>

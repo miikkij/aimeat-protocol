@@ -171,6 +171,9 @@ try {
     assert(start.status === 200 && start.body.data.move.state === 'asked', `start on N: ${start.status} ${JSON.stringify(start.body).slice(0, 300)}`);
     const waits = await H.json('/v1/identity', { headers: auth(alice.token) });
     assert(waits.body.data.move.move_out?.state === 'waiting' && waits.body.data.move.move_out.to.node_id === N_ID, `H holds it: ${JSON.stringify(waits.body.data.move)}`);
+    // Before she confirms she sees what would move: her records, her two files at least and her agent.
+    const leaving = waits.body.data.move.move_out.leaving;
+    assert(leaving && leaving.records >= 7 && leaving.files >= 2 && leaving.agents >= 1, `what would move: ${JSON.stringify(leaving)}`);
   });
 
   await test('a refusal: her agent cannot confirm the move, on REST or on MCP, and it still waits after', async () => {
