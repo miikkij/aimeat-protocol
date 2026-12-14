@@ -33,6 +33,8 @@
  *   const key = await pseudonymKey(storage, nodeId);
  *   const { value, counts } = protectValue(record.value, key, 'workspace\u0000organism:o1\u0000ws-1');
  * @version-history
+ *   v1.2.1 — 2026-12-14 — The rules do not read a stand-in in a text: an all-digit stand-in starting
+ *     with 0 was read as a Finnish phone number and replaced again.
  *   v1.2.0 — 2026-12-14 — A detail in a property name is replaced (protect) or removed (drop) as in a
  *     text, and the value keeps its place under the new name (secaudit 2026-12, F-f8f6bcb3ef).
  *   v1.1.0 — 2026-11-21 — The drop mode (`opts.drop`): the same details removed instead of replaced, and
@@ -109,13 +111,18 @@ function standIn(kind: PseudonymKind, value: string, key: Buffer, container: str
 /** What a detail is replaced with: a stand-in (protect), or a note that it was removed (drop). */
 type Replace = (kind: PseudonymKind, value: string) => string;
 
+/** A stand-in anywhere in a text; the parts between them are what the rules read. */
+const STAND_IN_IN_TEXT = /(\[(?:email|person-id|phone|iban|address|name)-[0-9a-f]{8}\])/;
+
 function protectText(text: string, replace: Replace, counts: Protected<unknown>['counts']): string {
   let out = text;
   for (const { kind, re } of RULES) {
-    out = out.replace(re, m => {
+    // A stand-in is not read again: its eight hex characters can all be digits starting with 0,
+    // which the Finnish phone rule read as a phone number (`[email-[phone-…]]`).
+    out = out.split(STAND_IN_IN_TEXT).map((part, i) => (i % 2 === 1 ? part : part.replace(re, m => {
       counts[kind] = (counts[kind] ?? 0) + 1;
       return replace(kind, m);
-    });
+    }))).join('');
   }
   return out;
 }
