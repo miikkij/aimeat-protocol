@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:646a963c066194a790ff3bd3"
+      "digest": "sha256:087d1accb467d4f3ce11b299"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1314,11 +1314,11 @@
       "aimeat/src/services/federation/network/hub-requests.ts": "9ac1acaee345519e",
       "aimeat/src/services/federation/network/links.ts": "c9b5446bbafde090",
       "aimeat/src/services/federation/network/member-status.ts": "51fc9f8ee264fc37",
-      "aimeat/src/services/federation/network/member.ts": "4b77e9b15cacb47d",
+      "aimeat/src/services/federation/network/member.ts": "1fea0e705690d5c9",
       "aimeat/src/services/federation/network/operations.ts": "4d07f33db52a0f43",
-      "aimeat/src/services/federation/network/relations.ts": "52d0f03c75ae5de1",
+      "aimeat/src/services/federation/network/relations.ts": "53d39999c8a66af9",
       "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",
-      "aimeat/src/services/federation/network/store.ts": "959a3e6d50215404",
+      "aimeat/src/services/federation/network/store.ts": "7f8de4db5daff6df",
       "aimeat/src/tool-catalog/definitions/federation-network.ts": "4f4a235ac2b9ce09"
     },
     "19. Operating a node": {
