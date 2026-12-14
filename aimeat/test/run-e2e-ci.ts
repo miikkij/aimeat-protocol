@@ -16,6 +16,8 @@
  *     a workspace and adds a space as its caller (manifest workspace.structure).
  *   2026-12-14 -- e2e-chat-library-calls.ts joins the list (not the guard tier): a library's guide through
  *     aimeat_invoke, and the answer to a guess at the library's file.
+ *   2026-12-14 -- e2e-federation-journey.ts joins the list (not the guard tier): federation phases 1 to 3
+ *     between three node processes with databases of their own.
  *   2026-12-13 -- e2e-federation-member-act.ts joins the list (not the guard tier): a forwarded tool call
  *     between two real nodes (federation phase 3).
  *   2026-12-13 -- e2e-organism-member-kinds.ts joins the list (not the guard tier): what the organism read routes
@@ -1305,6 +1307,9 @@ const ALL_SUITES = [
     // A person's AI on their home node works in an organism on another node through a forwarded tool
     // call (federation phase 3, plan doc-mxm3wlczgwvg).
     'test/e2e-federation-member-act.ts',
+    // Federation phases 1 to 3 as one journey between three real nodes, each its own process and
+    // database: network, member account, forwarded calls, the hub's view, erasure and withdrawal.
+    'test/e2e-federation-journey.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',
