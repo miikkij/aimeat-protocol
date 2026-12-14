@@ -15,7 +15,10 @@
  *        account. V's admin adds her to a team by her home address and gives her the team's workspace.
  *     3. Phase 3, one MCP for the network. V tells H which teams she is in. Her AI on H, connected to
  *        H only, is asked once for her leave, then lists, reads and writes V's workspace and finds V's
- *        document through discovery on H. Both nodes record the call.
+ *        document through discovery on H. The same works on every surface: the node MCP, the CLI
+ *        dispatch run against H (what `aimeat connect` runs) with `node`, and REST as the person in
+ *        person, each read back; an agent of hers that may only read is refused a write, and V holds
+ *        nothing new. Both nodes record the call.
  *     4. The hub's view. K sees which members are behind and ties an AIMEAT group to the network.
  *     5. The ends. Alice erases her account on H, and V erases her member account. K withdraws V, and
  *        H's link to V is parked at H's next sync, and V leaves the network's group.
@@ -24,12 +27,16 @@
  *   .env.test.postgres-kysely.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-journey
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The CLI dispatch and REST surfaces with read-back, and a refusal followed by a
+ *     read that shows nothing changed (testing rule of 2026-12-14).
  *   v1.0.0 — 2026-12-14 — Initial (federation phases 1 to 3 proven end to end).
  */
 import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
@@ -66,7 +73,17 @@ let alice = { name: '', token: '', ghii: '' };
 let orgId = '';
 let ws = '';
 let session!: McpSession;
+let aiAgent!: McpAgent;
 let groupId = '';
+
+/** Run one CLI dispatch definition as `aimeat connect` does, against H, with the agent's own token. */
+async function dispatch(agent: McpAgent, tool: string, input: Record<string, unknown>) {
+  const def = CONNECT_CLI_TOOLS.find(d => d.name === tool);
+  assert(def, `${tool} has no CLI dispatch definition`);
+  const client = new AimeatClient(H.baseUrl, agent.token);
+  const resp = await def.handler({ client, config: { node_url: H.baseUrl, agent: agent.name, owner: alice.name }, agentPath: encodeURIComponent(agent.name) }, input as never);
+  return { resp, status: client.lastStatus };
+}
 
 console.log('\n=== Federation phases 1 to 3: one journey between three real nodes ===\n');
 
@@ -149,8 +166,8 @@ try {
   });
 
   await test('phase 3: her AI on H, connected to H only, is asked once for her leave and then works in V\'s workspace', async () => {
-    const agent = await makeAgent(H.baseUrl, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write'], `fjclaude${stamp}`.slice(0, 30));
-    session = await openSession(H.baseUrl, agent.token, 'fj-alice-ai');
+    aiAgent = await makeAgent(H.baseUrl, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write'], `fjclaude${stamp}`.slice(0, 30));
+    session = await openSession(H.baseUrl, aiAgent.token, 'fj-alice-ai');
     const first = await callTool(session, 'aimeat_workspace_list', { organism_id: orgId });
     assert(first.isError && first.text.startsWith('CONSENT_REQUIRED') && first.text.includes(`/v1/allow?act_node=${V_ID}`), `asked for her leave: ${first.text.slice(0, 300)}`);
     const leave = await H.json('/v1/consent', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
@@ -163,6 +180,26 @@ try {
     assert(!write.isError && write.data.node === V_ID, `write on V: ${write.text.slice(0, 300)}`);
     const back = await callTool(session, 'aimeat_workspace_read', { organism_id: orgId, ws, ids: ['from-alice'] });
     assert(JSON.stringify(back.data.result ?? '').includes('Written from my home.'), `the document is on V: ${back.text.slice(0, 300)}`);
+  });
+
+  await test('phase 3, the CLI dispatch run against H: the agent writes on V with node, and reads it back the same way', async () => {
+    const write = await dispatch(aiAgent, 'aimeat_workspace_write', { node: V_ID, organism_id: orgId, ws, space: 'notes', id: 'from-cli', value: { title: 'From the CLI', markdown: 'Written through aimeat connect.' } });
+    assert(write.resp.ok && write.status === 200 && (write.resp.data as any)?.node === V_ID, `CLI write on V: ${write.status} ${JSON.stringify(write.resp).slice(0, 300)}`);
+    const read = await dispatch(aiAgent, 'aimeat_workspace_read', { node: V_ID, organism_id: orgId, ws, ids: ['from-cli'] });
+    assert(read.resp.ok && JSON.stringify(read.resp.data).includes('Written through aimeat connect.'), `CLI read-back on V: ${read.status} ${JSON.stringify(read.resp).slice(0, 300)}`);
+  });
+
+  await test('phase 3, REST as the person in person: she reads on V what her AI wrote through the CLI', async () => {
+    const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_read', input: { organism_id: orgId, ws, ids: ['from-cli'] } }) });
+    assert(r.status === 200 && r.body.data.node === V_ID && JSON.stringify(r.body.data.result).includes('Written through aimeat connect.'), `REST read on V: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+  });
+
+  await test('phase 3, a refusal: an agent of hers that may only read is refused a write on V, and V holds nothing new', async () => {
+    const reader = await makeAgent(H.baseUrl, alice, ['organism:read', 'memory:read'], `fjreader${stamp}`.slice(0, 30));
+    const refused = await dispatch(reader, 'aimeat_workspace_write', { node: V_ID, organism_id: orgId, ws, space: 'notes', id: 'refused', value: { title: 'x', markdown: 'should not exist' } });
+    assert(!refused.resp.ok && refused.status === 403 && JSON.stringify(refused.resp).includes('SCOPE_DENIED'), `refused: ${refused.status} ${JSON.stringify(refused.resp).slice(0, 300)}`);
+    const index = await callTool(session, 'aimeat_workspace_read', { organism_id: orgId, ws });
+    assert(!index.isError && !JSON.stringify(index.data.result).includes('"refused"'), `nothing new on V: ${index.text.slice(0, 300)}`);
   });
 
   await test('phase 3: discovery on H finds V\'s document, naming V', async () => {
