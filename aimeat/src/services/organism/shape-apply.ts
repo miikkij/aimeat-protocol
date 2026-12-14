@@ -9,6 +9,8 @@
  * @structure resolveShape(input) · applyOrganismShape(deps, orgId, owner, shape, lang) -> { made, notCreated }
  * @usage const { made, notCreated } = await applyOrganismShape({ storage, config }, org.id, owner, shape, 'fi');
  * @version-history
+ *   2026-12-14 — A made workspace names its `kind` and its `spaces` beside `ws` and `name`, so a chat
+ *     tells the shape's workspace from one an app or a package makes (third walk, 14.12).
  *   2026-10-15 — applyOrganismShape() answers { made, notCreated }: a workspace of the shape that
  *     failed is named in the answer with its reason, so POST /v1/organisms and aimeat_organism_create
  *     say it in the response instead of only the log (feature-list audit #56).
@@ -22,7 +24,11 @@ import { ORGANISM_SHAPES, shapeById, shapeWorkspaceInput, type OrganismShape } f
 import { provisionWorkspace, WorkspaceProvisionError, WorkspaceMetaError } from '../workspace/provision.js';
 import { logger } from '../../utils/logger.js';
 
-export interface ShapedWorkspace { ws: string; name: string }
+/**
+ * A workspace the shape made: its id, its manifest `kind` (the shape's id) and name, and the spaces in
+ * it, so a chat that reads the answer can tell whether this is the workspace it needs or one beside it.
+ */
+export interface ShapedWorkspace { ws: string; kind: string; name: string; spaces: string[] }
 /** A workspace of the shape that the node could not create: its name, its place in the shape, why. */
 export interface ShapedWorkspaceFailure { name: string; index: number; reason: string }
 
@@ -59,7 +65,7 @@ export async function applyOrganismShape(
                 orgId, ownerName, ownerGhii: `${ownerName}@${deps.config.nodeId}`,
                 name: input.name, manifest: input.manifest, schemas: input.schemas, readme: input.readme,
             });
-            made.push({ ws: result.ws, name: input.name });
+            made.push({ ws: result.ws, kind: input.manifest.kind, name: input.name, spaces: input.manifest.objectTypes.map(o => o.name) });
         } catch (err) {
             logger.warn('applyOrganismShape: a workspace of the shape was not created', { orgId, shape: shape.id, index: i, error: String(err) });
             // A manifest refusal is the provisioning service's own sentence; any other failure (storage)

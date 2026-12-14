@@ -24,6 +24,7 @@
  *   R16-R17 update and migration · Cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-install-requests
  * @version-history
+ *   2026-12-14 — R1 and R11: the answer gives approve_url, the owner's one-press page, and next_step hands it on.
  *   v1.0.0 — 2026-09-25 — Initial, written before the requests existed: on the old node every
  *     request-shaped assertion failed on 403 SCOPE_DENIED or on a door answering 404.
  */
@@ -219,6 +220,10 @@ await test('R1. An agent without the owner-memory words gets 202 and a request, 
     });
     assert(r.status === 202, `expected 202, got ${r.status}: ${JSON.stringify(r.body.error ?? r.body.data)}`);
     assert(r.body.data?.status === 'awaiting_owner', `status: ${JSON.stringify(r.body.data)}`);
+    // The owner's one press: the address every awaiting_owner answer gives, and the sentence hands it on.
+    const approveUrl = String(r.body.data.approve_url ?? '');
+    assert(/^https?:\/\/[^/]+\/v1\/profile\?tab=notifications$/.test(approveUrl), `approve_url: ${JSON.stringify(r.body.data.approve_url)}`);
+    assert(String(r.body.data.next_step).includes(approveUrl), `next_step gives the address: ${r.body.data.next_step}`);
     req1 = r.body.data.request_id;
     assert(typeof req1 === 'string' && req1.length > 0, 'a request id');
     for (const word of ['memory:write', 'memory:write-as-owner']) {
@@ -338,6 +343,7 @@ await test('R11. The requester asks on the MCP door; an agent holding the words 
     const asker = await openSession(narrow.token);
     const asked = await callTool(asker, 'aimeat_package_install', { group_id: pkgs[1].groupId, label: 'second' });
     assert(!asked.isError && asked.data?.status === 'awaiting_owner' && asked.data?.request_id, `the MCP twin files a request: ${asked.text.slice(0, 300)}`);
+    assert(String(asked.data.approve_url ?? '').endsWith('/v1/profile?tab=notifications'), `the MCP answer gives approve_url: ${asked.text.slice(0, 400)}`);
     const id = asked.data.request_id as string;
 
     const chat = await openSession(helper.token);

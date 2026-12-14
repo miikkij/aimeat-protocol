@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-14 — aimeat_organism_create says each made workspace carries ws, kind, name and spaces, and that
+ *     an organism for a package or an app that makes its own workspace takes no shape (third walk, 14.12).
  *   2026-12-14 — aimeat_workspace_publish says that with the publish gate on it files an approval for a
  *     person and answers with it; it said the tool refuses and the draft waits.
  *   2026-12-13 — aimeat_workspace_update's add_spaces says that a row space may name apps, and that every
@@ -650,7 +652,7 @@ export const organismsWorkspacesAppsTools = [
     ...workspaceMemberChangeTools,
     {
         name: 'aimeat_organism_create',
-        description: 'Create a new ORGANISM (a shared, governed container for people + agents): one place every AI the person connects and every person they invite reads and writes. You become its creator/admin/member, and it gets a discussion board. Give a `shape` to start it with ready workspaces (own-work, team, company, family, club, project; GET /v1/organisms/shapes lists what each makes), or add workspaces afterwards with aimeat_workspace_create. With a shape the answer lists `workspaces` (made) and `workspaces_not_created` (each with its reason); create a missing one with aimeat_workspace_create. Use this to bootstrap a collaboration space from scratch. When the node asks the owner before making something public, a public organism (the default) is created private and the answer has publish_request: tell the owner what waits and give them its approve_url.',
+        description: 'Create a new ORGANISM (a shared, governed container for people + agents): one place every AI the person connects and every person they invite reads and writes. You become its creator/admin/member, and it gets a discussion board. Give a `shape` to start it with ready workspaces (own-work, team, company, family, club, project; GET /v1/organisms/shapes lists what each makes), or add workspaces afterwards with aimeat_workspace_create. With a shape the answer lists `workspaces` (made, each with its ws id, kind, name and spaces: use that workspace, do not make another for the same purpose) and `workspaces_not_created` (each with its reason); create a missing one with aimeat_workspace_create. When the organism is for a package or an app that makes its own workspace, give no shape: the shape\'s workspace would stay beside it unused. Use this to bootstrap a collaboration space from scratch. When the node asks the owner before making something public, a public organism (the default) is created private and the answer has publish_request: tell the owner what waits and give them its approve_url.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Create Organism', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

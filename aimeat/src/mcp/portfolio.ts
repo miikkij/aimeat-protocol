@@ -21,6 +21,8 @@
  * @structure registerPortfolioTools(mcp, storage, config, getAgentGaii, caller)
  * @usage registerPortfolioTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-14 — `published` is true only when the stored page is served at `url`; `stored` says the page
+ *     was saved. A saved page that was not switched on answered published: true (third walk, 14.12).
  *   2026-10-31 — aimeat_portfolio_publish by a writer without memory:read files the owner's question whether
  *     the page may read their memory, and answers it as memory_read (services/portfolio-read-hold.ts; audit H-9).
  *   2026-10-24 — aimeat_portfolio_publish refuses the shared anonymous principal with AUTH_REQUIRED, as
@@ -140,8 +142,11 @@ export function registerPortfolioTools(
             emitChange('portfolio');
             // Both addresses the node actually serves, and none it does not: the person is told
             // to look, so the link has to open.
+            // `published` is true only when the page this call stored is what the address shows now:
+            // a stored page that is not switched on read as public to a chat (third walk, 14.12).
             return out({
-                published: data !== null,
+                published: data !== null && served,
+                stored: data !== null,
                 served,
                 access: pageAccessOf((await portfolioSwitchState(storage, owner, config.nodeId)).access),
                 ...(data ? { size_kb: Math.round(data.length / 1024) } : {}),

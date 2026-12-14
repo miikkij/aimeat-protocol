@@ -17,6 +17,7 @@
  *                            only the old morsel `price` (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
  *   v1.3.0 -- 2026-10-19 -- set_avatar (optional, automatic): passes when agent.avatar can be shown.
  *   v1.4.0 -- 2026-12-13 -- capability_test (optional, automatic): passes when a hello test run has finished.
+ *   v1.4.1 -- 2026-12-14 -- set_avatar's failure reason names visibility "private" (third walk, 14.12).
  */
 
 import type { Storage, AgentOnboardingRecord, AgentOnboardingStep } from '../../storage/interface.js';
@@ -398,7 +399,7 @@ async function validateSetAvatar(agentGaii: string, storage: Storage): Promise<S
     failureReason: ok ? undefined
       : parsed && !parsed.ok
         ? `${AVATAR_KEY} cannot be shown: ${parsed.problem}`
-        : `Write your picture to ${AVATAR_KEY}: { "emoji": "🦊" } or { "svg": "<svg…>" } (at most 256 kB, animation allowed). Optional — the built-in skill agent-avatar has templates.`,
+        : `Write your picture to ${AVATAR_KEY} with visibility "private": { "emoji": "🦊" } or { "svg": "<svg…>" } (at most 256 kB, animation allowed). Everyone who sees you sees the picture whatever the visibility; "public" only asks your owner to approve it. Optional — the built-in skill agent-avatar has templates.`,
   };
 }
 

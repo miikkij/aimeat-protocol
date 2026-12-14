@@ -9,6 +9,7 @@
  * @usage
  *   import { AGENT_SELF_MD } from './agent-self.js';
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The avatar line names visibility "private" and says the picture is public either way.
  *   v1.0.0 — 2026-12-13 — Moved verbatim from handbooks/agent.ts (its v1.112.0).
  */
 
@@ -31,7 +32,8 @@ https://github.com/miikkij/aimeat-protocol/blob/main/docs/building-an-aimeat-com
 
 **Your avatar — how your owner recognises you.** Write your picture to your own memory key
 \`agent.avatar\` with \`aimeat_memory_write\`: \`{ "emoji": "🦊" }\` or \`{ "svg": "<svg…>" }\` (one SVG
-element, at most 256 kB, animation allowed). It shows wherever you are listed, and it is public.
+element, at most 256 kB, animation allowed), with \`visibility: "private"\`. It shows wherever you are
+listed, to anyone, whatever the record's visibility; \`public\` only asks your owner to approve it.
 The optional \`set_avatar\` onboarding step ticks once it can be shown. Templates and the rules:
 skill \`agent-avatar\` (\`aimeat_skill_get\`).
 

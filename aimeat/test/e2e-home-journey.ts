@@ -19,6 +19,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-home-journey
  * @version-history
+ *   2026-12-14 — Tests 5 and 5a: a stored page that is not served answers published: false and stored: true.
  *   2026-11-14 — Test 5 expects share next: sharing with someone is the fourth stage (Ask someone who knows).
  *   v1.2.0 — 2026-10-12 — The connector's upload (5c) and the agent refusal (6) use the agent's own
  *     token, as `aimeat connect` does; the MCP OAuth token stays on the MCP endpoint, where node 4.0.0
@@ -221,12 +222,16 @@ await test('5. the published card is the first result: it is served, and next sk
     const card = '<!doctype html><html><head><title>Journey Test</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Journey Test"}</script></head><body><h1>Journey Test</h1><p>Bakery.</p><section><h2>For AIs</h2><p>Contact by email.</p></section></body></html>';
     // Without `enable` the page is stored and not public: the file and the switch stay two acts.
     const stored = await rpc('tools/call', { name: 'aimeat_portfolio_publish', arguments: { html: card } }, 5);
-    assert(JSON.parse(toolText(stored)).served === false, `stored, not public: ${toolText(stored)}`);
+    const storedOut = JSON.parse(toolText(stored));
+    // A stored page that is not served is not "published" (third walk, 14.12: a chat read published: true as public).
+    assert(storedOut.served === false && storedOut.stored === true && storedOut.published === false, `stored, not public: ${toolText(stored)}`);
+    assert(/not public yet/.test(storedOut.note) && /enable: true/.test(storedOut.note), `the note says why and what serves it: ${storedOut.note}`);
     assert((await json(`/v1/portfolio/data/${me.ownerName}`)).status === 404, 'not served before enable');
     // On the person's yes, `enable: true` makes it public.
     const body = await rpc('tools/call', { name: 'aimeat_portfolio_publish', arguments: { html: card, enable: true } }, 50);
     assert(body.result?.isError !== true, `publish refused: ${toolText(body)}`);
-    assert(JSON.parse(toolText(body)).served === true, `served: ${toolText(body)}`);
+    const servedOut = JSON.parse(toolText(body));
+    assert(servedOut.served === true && servedOut.published === true && servedOut.stored === true, `served: ${toolText(body)}`);
     const j = await journeyOf(me.ownerToken);
     assert(stage(j, 'first-result').done === true, 'first-result done');
     // Sharing with someone is the fourth stage (2026-11-14), before the declined shared place.
@@ -242,7 +247,7 @@ await test('5a. FAILURE: a page the owner switched off stays off when their AI p
     assert(off.status === 200, `switch off ${off.status}`);
     const body = await rpc('tools/call', { name: 'aimeat_portfolio_publish', arguments: { html: '<!doctype html><html><body><h1>Again</h1></body></html>', enable: true } }, 52);
     const out = JSON.parse(toolText(body));
-    assert(out.published === true && out.served === false, `the answer says the page is off: ${toolText(body)}`);
+    assert(out.stored === true && out.published === false && out.served === false, `the answer says the page is off: ${toolText(body)}`);
     const pub = await json(`/v1/portfolio/data/${me.ownerName}`);
     assert(pub.status === 404, `the owner's off switch holds, got ${pub.status}`);
     const on = await json('/v1/portfolio/config', auth(me.ownerToken, { method: 'PUT', body: JSON.stringify({ enabled: true }) }));

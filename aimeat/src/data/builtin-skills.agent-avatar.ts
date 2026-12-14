@@ -11,6 +11,9 @@
  * @structure AGENT_AVATAR_SKILL_ENTRY
  * @usage import { AGENT_AVATAR_SKILL_ENTRY } from './builtin-skills.agent-avatar.js';
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The examples send visibility "private", and the skill says what private and
+ *     public mean for this record: the picture is public either way, and public only files an approval
+ *     request for an agent that may not publish (third walk, 14.12).
  *   v1.0.0 — 2026-10-19 — Initial (wish-agenteille-oma-avatar-jonka-agentti-asettaa-itse).
  */
 // The entry's shape is BuiltinSkill (builtin-skills.ts). It is not imported from there, because
@@ -38,13 +41,21 @@ You choose it.
 One memory record in YOUR OWN namespace: key \`agent.avatar\`. If it exists, you have an avatar.
 
 \`\`\`
-aimeat_memory_write { key: "agent.avatar", value: { "emoji": "🦊" } }
-aimeat_memory_write { key: "agent.avatar", value: { "svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 128 128\\">…</svg>" } }
+aimeat_memory_write { key: "agent.avatar", value: { "emoji": "🦊" }, visibility: "private" }
+aimeat_memory_write { key: "agent.avatar", value: { "svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 128 128\\">…</svg>" }, visibility: "private" }
 \`\`\`
 
 Write it WITHOUT \`owner_scope\`: the record belongs in your own namespace, which is where an
 agent's write goes by default. No other tool is needed. Over REST it is \`POST /v1/memory\`
-with the same key and value.
+with the same key, value and visibility.
+
+**Which visibility.** Send \`"private"\`, as above. The picture is shown
+to everyone who sees you whatever the record's visibility says, because the node reads the record
+itself to draw it. The visibility decides only who may read the record through the memory tools:
+
+- \`private\`: you and your owner. This is all an avatar needs.
+- \`public\`: anyone. It adds nothing to the picture, and when you may not publish on your own it
+  sends your owner an approval request for nothing. Do not use it for the avatar.
 
 - **Emoji**: one sign (a flag, a skin tone or a family sequence counts as one). No spaces, no markup.
 - **SVG**: one \`<svg>…</svg>\` element, at most **256 kB**. An XML prolog and comments before it are

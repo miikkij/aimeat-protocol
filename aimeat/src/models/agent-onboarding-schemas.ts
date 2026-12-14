@@ -9,6 +9,7 @@
  *   - Step-specific confirmation schemas (IdentifyPlatformSchema, etc.)
  *   - createDefaultSteps() -- factory for fresh onboarding step list
  * @version-history
+ *   2026-12-14 — The set_avatar how-to example sends visibility 'private' (third walk, 14.12).
  *   2026-12-13 — capability_test, an optional step in every flow (order 18): one finished run of
  *     aimeat_hello_test. The full flow has 18 steps, task-runner 9, workstation 6.
  *   2026-11-13 — VALID_MODES moved here unchanged from routes/agents/constants.ts, beside AgentMode, so
@@ -280,8 +281,10 @@ export const STEP_HOWTO: Readonly<Record<OnboardingStepId, StepHowTo>> = Object.
     tool: 'aimeat_memory_write',
     restEndpoint: { method: 'POST', path: '/v1/memory' },
     // An emoji is the one-line example; an SVG (at most 256 kB, animation allowed) goes in `svg`.
-    // The built-in skill agent-avatar has templates and the rules.
-    args: { key: 'agent.avatar', value: { emoji: '🦊' } },
+    // The built-in skill agent-avatar has templates and the rules. Private: the picture is shown to
+    // everyone whatever the record's visibility (services/agent/avatar.ts), and public only files an
+    // approval request for the owner when the agent may not publish (third walk, 14.12).
+    args: { key: 'agent.avatar', value: { emoji: '🦊' }, visibility: 'private' },
   },
   capability_test: {
     actor: 'agent', automatic: true, gatesCompletion: false, validationMethod: 'automatic',

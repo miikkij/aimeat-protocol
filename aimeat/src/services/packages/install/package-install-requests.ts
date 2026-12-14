@@ -31,6 +31,8 @@
  *   const out = await installOrRequest({ storage, config, scheduler }, caller, { groupId, label });
  *   if (out.ok && out.kind === 'requested') res.status(202).json(success(nodeId, requestedBody(out)));
  * @version-history
+ *   v1.5.4 — 2026-12-14 — A filed request answers `approve_url`, the owner's page where its notice carries
+ *     Approve and Decline, as every other awaiting_owner answer does (third walk, 14.12).
  *   v1.5.3 — 2026-12-05 — A request keeps the install's `dependencyInstances`, and the approval installs with them.
  *   v1.5.2 — 2026-12-05 — RequestDeps carries `peers`, for a package named in `expects.packages` that an
  *     install or an update fetches first (package-dependencies.ts).
@@ -71,6 +73,7 @@ import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { grantAppsOfInstance, type AppGrantStep } from '../../install/set-grants.js';
 import { stableStringify } from '../../../utils/stable-json.js';
 import { decisionRefusal, requestExpired, type InstallRequestDecider } from './package-install-request-policy.js';
+import { approveUrl } from '../../publish-requests/store.js';
 import {
     fileInstallRequest, settleInstallRequest, readInstallRequest, listInstallRequests, summarizeRequest,
     packageDigest, requesterName, inRequestQueue,
@@ -90,7 +93,8 @@ export interface PackageActCaller extends PackageInstallCaller {
     client?: string;
 }
 
-export type RequestedAnswer = { ok: true; kind: 'requested'; request: PackageInstallRequest; alreadyWaiting: boolean };
+/** `approveUrl`: the owner's notifications page, where the request's notice carries Approve and Decline. */
+export type RequestedAnswer = { ok: true; kind: 'requested'; request: PackageInstallRequest; alreadyWaiting: boolean; approveUrl: string };
 
 const fail = (status: number, code: string, message: string): InstallRequestFail => ({ ok: false, status, code, message });
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
@@ -122,11 +126,13 @@ export function requestedBody(out: RequestedAnswer) {
         missing: r.missing,
         expires_at: r.expires_at,
         already_waiting: out.alreadyWaiting,
+        approve_url: out.approveUrl,
         next_step: `Nothing was ${r.act === 'install' ? 'installed' : 'changed'} yet. `
             + (r.missing.includes('packages:install-code')
                 ? `It brings code the owner has not approved, which takes ${words}, `
                 : `It writes into the owner's memory, which takes ${words}, `)
-            + `and this session does not hold ${r.missing.length === 1 ? 'it' : 'them'}, so it waits for the owner: they approve or decline it from their notifications. `
+            + `and this session does not hold ${r.missing.length === 1 ? 'it' : 'them'}, so it waits for the owner. `
+            + `Tell them in one sentence what you asked to ${r.act === 'install' ? 'install' : 'change'} (${r.package.name}) and give them this address, where they approve or decline it with one press: ${out.approveUrl}. `
             + 'An agent of theirs that holds the words may approve it with aimeat_package_install_requests. '
             + `You are told when it is decided; until then read it at GET /v1/package-install-requests/${r.id}. It expires ${r.expires_at}.`,
     };
@@ -169,7 +175,7 @@ async function fileFrom(
         missing,
     });
     if (!filed.ok) return filed;
-    return { ok: true, kind: 'requested', request: filed.request, alreadyWaiting: filed.alreadyWaiting };
+    return { ok: true, kind: 'requested', request: filed.request, alreadyWaiting: filed.alreadyWaiting, approveUrl: approveUrl(deps.config.baseUrl) };
 }
 
 /** A `{ string: string }` object, as the install already checked `dependencyInstances` to be. */

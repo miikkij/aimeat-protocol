@@ -5837,7 +5837,7 @@ components:
       description: >-
         What an install, update or migration endpoint answers with 202 when the caller lacks the scopes a
         memory part needs. Asking again for the same thing returns the standing request.
-      required: [request_id, status, act, missing, expires_at, already_waiting, next_step]
+      required: [request_id, status, act, missing, expires_at, already_waiting, approve_url, next_step]
       properties:
         request_id: { type: string, format: uuid }
         status: { type: string, enum: [awaiting_owner] }
@@ -5848,6 +5848,7 @@ components:
           description: The permissions the caller lacks, e.g. memory:write-as-owner.
         expires_at: { type: string, format: date-time, description: Seven days from the request. }
         already_waiting: { type: boolean, description: True when this is a request the same caller already filed. }
+        approve_url: { type: string, description: "The owner's notifications page, where the request's notice approves or declines it with one press. Give it to the owner." }
         next_step: { type: string, description: "What happens now, in a sentence an agent can pass on." }
 
     PackageInstallRequest:
@@ -60133,7 +60134,9 @@ paths:
                               type: object
                               properties:
                                 ws: { type: string }
+                                kind: { type: string, description: "The workspace manifest's kind: the shape's id." }
                                 name: { type: string }
+                                spaces: { type: array, items: { type: string }, description: The names of the spaces in it. }
                           workspaces_not_created:
                             type: array
                             description: >-

@@ -5,6 +5,7 @@
  *   the create answered 201 with nothing to say a workspace was missing (feature-list audit #56).
  * @usage cd aimeat && pnpm exec vitest run test/unit/organism-shape-apply.test.ts
  * @version-history
+ *   2026-12-14 — A made workspace names its kind and spaces (third walk, 14.12).
  *   2026-10-15 — Initial (feature-list audit #56).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -40,6 +41,11 @@ describe('applyOrganismShape', () => {
         const out = await applyOrganismShape(deps, 'org-1', 'alice', shape, 'en');
         expect(out.made).toHaveLength(shape.workspaces.length);
         expect(out.notCreated).toEqual([]);
+    });
+
+    it('a made workspace names its id, kind, name and spaces, so a chat uses it instead of making another', async () => {
+        const out = await applyOrganismShape(deps, 'org-1', 'alice', shapeById('project')!, 'fi');
+        expect(out.made).toEqual([{ ws: 'ws-0', kind: 'project', name: 'Projekti', spaces: ['goal', 'plan', 'deliverable', 'decision', 'resource'] }]);
     });
 
     it('a workspace that fails is named in notCreated with its place and a plain reason', async () => {
