@@ -853,22 +853,27 @@
   function offlineIdentity() {
     return announced;
   }
+  var probing = null;
   function nodeUnreachable() {
     if (typeof navigator !== "undefined" && navigator.onLine === false) return Promise.resolve(true);
+    if (probing) return probing;
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
     const timer = setTimeout(function() {
       if (ctl) ctl.abort();
     }, PROBE_MS);
-    return fetch(NODE_URL + "/v1/build", { cache: "no-store", credentials: "omit", mode: "no-cors", signal: ctl ? ctl.signal : void 0 }).then(function() {
+    probing = fetch(NODE_URL + "/v1/build", { method: "HEAD", cache: "no-store", credentials: "omit", mode: "no-cors", signal: ctl ? ctl.signal : void 0 }).then(function() {
       return false;
     }, function() {
       return true;
     }).finally(function() {
       clearTimeout(timer);
+      probing = null;
     });
+    return probing;
   }
   function settleNoSession(retry, knownDown) {
-    return (knownDown ? Promise.resolve(true) : nodeUnreachable()).then(function(down) {
+    const answer = knownDown === true ? Promise.resolve(true) : knownDown && typeof knownDown.then === "function" ? knownDown : nodeUnreachable();
+    return answer.then(function(down) {
       if (!down) {
         const stood = !!announced || !!load("session");
         remove("session");
@@ -5467,7 +5472,8 @@
           return;
         }
         let settled = false;
-        nodeUnreachable().then((down) => {
+        const probe = nodeUnreachable();
+        probe.then((down) => {
           if (down && !settled && !auth2.getSession()) {
             settled = true;
             settleNoSession(tryRestore, true);
@@ -5476,7 +5482,7 @@
         restoreSessionFromAppOrigin(false).then((s) => {
           if (s || settled) return;
           settled = true;
-          settleNoSession(tryRestore);
+          settleNoSession(tryRestore, probe);
         }).catch(() => {
         });
       };
@@ -5929,5 +5935,5 @@
     });
   }
   var ns = attach("auth", auth);
-  ns.version = "2026-12-13-002";
+  ns.version = "2026-12-14-001";
 })();

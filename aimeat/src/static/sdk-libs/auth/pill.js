@@ -14,6 +14,8 @@
  *   container replaces the first.
  * @usage import { mountPill } from './pill.js';  (auth.mountLoginButton delegates here)
  * @version-history
+ *   v2.3.1 — 2026-12-14 — A page load on an app origin asks whether the node answers once, not twice:
+ *     the settle after the bridge reads the probe the restore started.
  *   v2.3.0 — 2026-12-12 — An updated app that asks for a new permission: the signed-out button says
  *     that (`consentBtn`, "Allow new permission") instead of "Sign In", because the person is signed
  *     in on the node and the click opens the grant page. Redrawn on the auth lib's 'consent-needed'.
@@ -355,11 +357,13 @@ export function mountPill(auth, selector, opts = {}) {
     const tryRestore = () => {
       if (navigator.onLine === false) { settleNoSession(tryRestore, true); return; }
       let settled = false;
-      nodeUnreachable().then((down) => { if (down && !settled && !auth.getSession()) { settled = true; settleNoSession(tryRestore, true); } });
+      // One probe per restore: the settle below reads its answer rather than asking the node again.
+      const probe = nodeUnreachable();
+      probe.then((down) => { if (down && !settled && !auth.getSession()) { settled = true; settleNoSession(tryRestore, true); } });
       restoreSessionFromAppOrigin(false).then((s) => {
         if (s || settled) return;
         settled = true;
-        settleNoSession(tryRestore);
+        settleNoSession(tryRestore, probe);
       }).catch(() => {});
     };
     tryRestore();

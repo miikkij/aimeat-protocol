@@ -29,6 +29,8 @@
  *   import { settleNoSession, offlineIdentity, forgetLastIdentity } from './last-identity.js';
  *   restore().then((s) => s || settleNoSession(restore));
  * @version-history
+ *   v1.1.0 — 2026-12-14 — nodeUnreachable() asks with HEAD, so no response stays open and the page
+ *     reaches network idle; calls during a probe share it; settleNoSession takes a probe's answer.
  *   v1.0.0 — 2026-11-10 — Initial (wish-teht-v-t-todoist-kind-task-app-on-aimeat-with-agents-app-too).
  */
 import { save, load, remove } from './crypto.js';
@@ -83,18 +85,25 @@ export function offlineIdentity() {
   return announced;
 }
 
+/** @type {Promise<boolean>|null} The probe in flight; callers that ask meanwhile share it. */
+let probing = null;
+
 /**
  * Whether the node gives no answer at all. An answer of any status counts as reachable; the request
- * is made without credentials and its body is never read.
+ * is made without credentials. It is a HEAD request, so the response has no body and ends with its
+ * headers: a GET whose opaque body was never read stayed open in the browser, and the page never
+ * reached network idle. Callers that ask while a probe is in flight share its answer.
  * @returns {Promise<boolean>}
  */
 export function nodeUnreachable() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(true);
+  if (probing) return probing;
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = setTimeout(function () { if (ctl) ctl.abort(); }, PROBE_MS);
-  return fetch(NODE_URL + '/v1/build', { cache: 'no-store', credentials: 'omit', mode: 'no-cors', signal: ctl ? ctl.signal : undefined })
+  probing = fetch(NODE_URL + '/v1/build', { method: 'HEAD', cache: 'no-store', credentials: 'omit', mode: 'no-cors', signal: ctl ? ctl.signal : undefined })
     .then(function () { return false; }, function () { return true; })
-    .finally(function () { clearTimeout(timer); });
+    .finally(function () { clearTimeout(timer); probing = null; });
+  return probing;
 }
 
 /**
@@ -103,11 +112,16 @@ export function nodeUnreachable() {
  * signed in, so the kept identity and the stored session leave, and 'logout' is emitted when either
  * a stored session or an announced offline identity stood.
  * @param {() => any} retry  The caller's restore; it calls this function again when it finds nothing.
- * @param {boolean} [knownDown]  True when the caller has already found the node out of reach.
+ * @param {boolean|Promise<boolean>} [knownDown]  True when the caller has already found the node out
+ *   of reach, or the answer of a nodeUnreachable() the caller already started, so the node is not
+ *   asked twice. Anything else asks the node.
  * @returns {Promise<boolean>} True when the node is out of reach.
  */
 export function settleNoSession(retry, knownDown) {
-  return (knownDown ? Promise.resolve(true) : nodeUnreachable()).then(function (down) {
+  const answer = knownDown === true ? Promise.resolve(true)
+    : knownDown && typeof knownDown.then === 'function' ? knownDown
+    : nodeUnreachable();
+  return answer.then(function (down) {
     if (!down) {
       const stood = !!announced || !!load('session');
       remove('session');
