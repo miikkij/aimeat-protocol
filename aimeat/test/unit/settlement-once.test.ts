@@ -11,7 +11,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/settlement-once.test.ts
  *   (with DATABASE_URL set, the PostgreSQL half runs too)
  * @version-history
- *   2026-12-14 -- One federation_settlement_out row per payer and code (federation phase 5, M2; migration 0166).
+ *   2026-12-14 -- One federation_settlement_out row and one return row per code on the node (federation phase 5, M2; migration 0166).
  *   2026-10-29 -- Initial (secaudit2026oct26 round 8c, federation-01).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -68,15 +68,20 @@ describe('one federation settlement row per identity and tracking code', () => {
     expect(await storage.getTransactions(gaii)).toHaveLength(4);
   });
 
-  it.each(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])])('%s: one debit row per outbound settlement, so a second copy debits nothing (migration 0166)', async name => {
+  it.each(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])])('%s: one debit row and one return row per outbound code on the node (migration 0166)', async name => {
     const storage = providers.find(p => p.name === name)!.storage;
     const gaii = `settle-out-once-${randomUUID()}`;
-    written.push({ storage, gaii });
-    await storage.addTransaction(row(gaii, 'settle-out:tc-1', 'federation_settlement_out'));
-    await expect(storage.addTransaction(row(gaii, 'settle-out:tc-1', 'federation_settlement_out'))).rejects.toThrow();
-    // Another code, and the return row of the same code, are taken.
-    await storage.addTransaction(row(gaii, 'settle-out:tc-2', 'federation_settlement_out'));
-    await storage.addTransaction(row(gaii, 'settle-out-return:tc-1', 'federation_settlement_out_returned'));
+    const other = `settle-out-once-${randomUUID()}`;
+    const code = randomUUID();
+    written.push({ storage, gaii }, { storage, gaii: other });
+    await storage.addTransaction(row(gaii, `settle-out:${code}`, 'federation_settlement_out'));
+    await expect(storage.addTransaction(row(gaii, `settle-out:${code}`, 'federation_settlement_out'))).rejects.toThrow();
+    // The same code from another account on the node is refused too.
+    await expect(storage.addTransaction(row(other, `settle-out:${code}`, 'federation_settlement_out'))).rejects.toThrow();
+    await storage.addTransaction(row(gaii, `settle-out-return:${code}`, 'federation_settlement_out_returned'));
+    await expect(storage.addTransaction(row(gaii, `settle-out-return:${code}`, 'federation_settlement_out_returned'))).rejects.toThrow();
+    // Another code is taken.
+    await storage.addTransaction(row(gaii, `settle-out:${code}-2`, 'federation_settlement_out'));
     expect(await storage.getTransactions(gaii)).toHaveLength(3);
   });
 });

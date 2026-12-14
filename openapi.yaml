@@ -74843,8 +74843,12 @@ paths:
       description: >-
         Send a signed settlement to a peer node. Operator auth required. The morsels leave the calling
         operator's own account first, in one transaction with a `federation_settlement_out` ledger row,
-        and come back (a `federation_settlement_out_returned` row) when the peer refuses. Sending the same
-        tracking code again after an unknown result (unreachable, a timeout, a 5xx) does not debit twice.
+        and come back once (a `federation_settlement_out_returned` row) when the peer refuses; the code is
+        then spent. One tracking code is one settlement on this node, bound to its payer, recipient, peer
+        node and amount: sending it again with the same values after an unknown result (unreachable, a
+        timeout, a 5xx) debits nothing more, and with any other value it is refused 409. The peer sees the
+        code as `<this node id>/<code>` (`wire_tracking_code` in the answer), and its 409 for a copy is
+        answered `status: already_settled`.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -74871,7 +74875,7 @@ paths:
         '404':
           description: No active peer for the target node
         '409':
-          description: CONFLICT — the peer refused this tracking code earlier and its morsels came back; use a new code
+          description: CONFLICT — the tracking code is spent (the peer refused it and its morsels came back), was used for another recipient or amount, or is another account's on this node; use a new code
         '502':
           description: FEDERATION_ERROR — the peer was unreachable or answered 5xx; the morsels stay debited, send again with the same tracking code
 

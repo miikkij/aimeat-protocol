@@ -160,7 +160,9 @@ try {
         assert(r.status === 200 && r.body.data?.sent === true && r.body.data.debited === true, `outbound ${r.status}: ${JSON.stringify(r.body)}`);
         const after = await walletOf(B, B.ownerToken);
         assert(after === before + 7, `B's owner balance ${before} → ${after}, expected +7`);
-        const rows = (await linesOf(B, B.ownerToken, 'federation_settlement')).filter(t => t.tracking_code === `settle:${TC}`);
+        // B holds the code under A's id (`<node>/<code>`), so no other node's code can collide with it.
+        assert(r.body.data.wire_tracking_code === `${A_ID}/${TC}`, `wire code: ${r.body.data.wire_tracking_code}`);
+        const rows = (await linesOf(B, B.ownerToken, 'federation_settlement')).filter(t => t.tracking_code === `settle:${A_ID}/${TC}`);
         assert(rows.length === 1 && rows[0].amount === 7 && rows[0].counterparty_gaii === A_ID, `ledger: ${JSON.stringify(rows)}`);
         // The morsels left A's operator, with a row on A (federation phase 5, M2): before, A credited B from nothing.
         const aAfter = await walletOf(A, A.ownerToken);

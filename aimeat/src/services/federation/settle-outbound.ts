@@ -8,20 +8,30 @@
  *   writing a row here, so a settlement added morsels to the federation from nothing and this node's
  *   ledger never showed it (federation phase 5, finding M2).
  *
- *   One tracking code is one settlement. Sending it again after a failure that left the result
- *   unknown (unreachable, a timeout, a 5xx) does not debit twice: the debit row is found by the code
- *   and the settlement is only sent again. The peer credits a tracking code once (409 CONFLICT for a
- *   copy), which this side counts as sent when its debit row was already here. A code the peer
- *   refused and this side returned is spent.
- * @structure sendOutboundSettlement() · OUT_TYPE · RETURNED_TYPE
+ *   ONE TRACKING CODE IS ONE SETTLEMENT, on this node and at the peer:
+ *   - The peer credits a (recipient, code) once. The code it sees is this node's id and the
+ *     operator's code (`<node>/<code>`), so no other node's code can be the one it already holds,
+ *     and its 409 for a copy always means this node's own earlier send: already settled, never a
+ *     reason to give the morsels back.
+ *   - Here the code is held once for the whole node (one federation_settlement_out row per code,
+ *     Postgres 0166, SQLite settleOutOncePerTrackingCode) and bound to its payer, recipient, peer
+ *     node and amount. Sending it again with the same four after an unknown result (unreachable, a
+ *     timeout, a 5xx) debits nothing and only sends again; with any other value it is refused.
+ *   - A definite refusal (4xx but 409) gives the morsels back once: the return row is unique per
+ *     code too, written before the credit. The code is then spent.
+ *   The change-prover proved three ways the first version broke this (two refused copies returned
+ *   twice, a copy's 409 gave back morsels the peer had credited, a reused code to another recipient
+ *   debited nothing); test/unit/settle-outbound.test.ts holds each.
+ * @structure sendOutboundSettlement() · OUT_TYPE · RETURNED_TYPE · wireTrackingCode()
  * @version-history
- *   v1.1.0 — 2026-12-14 — The debit row is written first and is unique per payer and code (migration
- *     0166), so two copies sent at once debit once.
+ *   v1.2.0 — 2026-12-14 — The code is the node's at the peer and held once on the node, bound to its
+ *     settlement; a 409 is settled; the return is once (change-prover findings 1 to 3).
+ *   v1.1.0 — 2026-12-14 — The debit row is written first and is unique (migration 0166).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 5.0, M2): the body of POST /v1/federation/settle/outbound moved here, with the debit, the ledger rows and the return.
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, WalletTransaction } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { sign } from '../../auth/keypair.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
@@ -45,15 +55,27 @@ export interface OutboundSettlement {
 }
 
 export type OutboundResult =
-    | { ok: true; status: 'sent' | 'already_settled'; debited: boolean; response?: unknown }
+    | { ok: true; status: 'sent' | 'already_settled'; debited: boolean; wireTrackingCode: string; response?: unknown }
     | { ok: false; status: number; code: string; message: string; returned?: boolean };
 
 class Insufficient extends Error {}
 
 const outCode = (tc: string) => `settle-out:${tc}`;
 const returnCode = (tc: string) => `settle-out-return:${tc}`;
+const counterparty = (s: OutboundSettlement) => `${s.gaii} (${s.targetNode})`;
 
-/** Debits the payer once per tracking code, sends the signed settlement, and returns the morsels when the peer refuses. */
+/** The code the peer sees: this node's id and the operator's code, so it is this node's alone. */
+export const wireTrackingCode = (nodeId: string, tc: string): string => `${nodeId}/${tc}`;
+
+const conflict = (message: string): OutboundResult => ({ ok: false, status: 409, code: 'CONFLICT', message });
+
+/** Whether an earlier debit row for the code is this same settlement. Null when it is; the refusal when not. */
+function sameSettlement(row: WalletTransaction, s: OutboundSettlement): OutboundResult | null {
+    if (row.counterpartyGaii === counterparty(s) && row.amount === -s.amount) return null;
+    return conflict(`Tracking code ${s.trackingCode} was used for ${row.counterpartyGaii}, ${-row.amount} morsels. One code is one settlement: use a new code.`);
+}
+
+/** Debits the payer once per tracking code, sends the signed settlement, and returns the morsels once when the peer refuses. */
 export async function sendOutboundSettlement(
     ctx: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> },
     s: OutboundSettlement,
@@ -67,18 +89,19 @@ export async function sendOutboundSettlement(
     if (!urlCheck.valid) return { ok: false, status: 400, code: 'INVALID_URL', message: urlCheck.reason ?? 'URL validation failed' };
 
     if (await storage.findTransactionByTrackingCode(s.payer, returnCode(s.trackingCode), RETURNED_TYPE)) {
-        return { ok: false, status: 409, code: 'CONFLICT', message: `The peer refused tracking code ${s.trackingCode} and its morsels came back; send the settlement with a new tracking code.` };
+        return conflict(`The peer refused tracking code ${s.trackingCode} and its morsels came back; send the settlement with a new tracking code.`);
     }
-    // Refuse before you write: the row and the debit are one transaction, the row first. The database
-    // holds one row per payer and code (Postgres 0166, SQLite settleOutOncePerTrackingCode), so a copy
-    // sent at the same moment, by this process or another, fails on the row and debits nothing.
+    // Refuse before you write: the row and the debit are one transaction, the row first. The row is
+    // unique per code on this node, so a copy sent at the same moment, by this process or another,
+    // or the same code from another account here, fails on the row and debits nothing.
     let debited = false;
-    if (!await storage.findTransactionByTrackingCode(s.payer, outCode(s.trackingCode), OUT_TYPE)) {
+    let earlier = await storage.findTransactionByTrackingCode(s.payer, outCode(s.trackingCode), OUT_TYPE);
+    if (!earlier) {
         try {
             await storage.transaction(async () => {
                 await storage.addTransaction({
                     id: `txn-${randomBytes(8).toString('hex')}`, gaii: s.payer, type: OUT_TYPE, amount: -s.amount,
-                    counterpartyGaii: `${s.gaii} (${s.targetNode})`, trackingCode: outCode(s.trackingCode), timestamp: new Date().toISOString(),
+                    counterpartyGaii: counterparty(s), trackingCode: outCode(s.trackingCode), timestamp: new Date().toISOString(),
                 });
                 if (!await storage.debitBalance(s.payer, s.amount)) throw new Insufficient();
             });
@@ -86,12 +109,18 @@ export async function sendOutboundSettlement(
         } catch (err) {
             if (err instanceof Insufficient) return { ok: false, status: 402, code: 'INSUFFICIENT_MORSELS', message: `${s.payer} has fewer than ${s.amount} morsels to send.` };
             if (!isUniqueViolation(err)) throw err;
-            // Another copy wrote the row first: that copy debited, and this one only sends.
+            earlier = await storage.findTransactionByTrackingCode(s.payer, outCode(s.trackingCode), OUT_TYPE);
+            if (!earlier) return conflict(`Tracking code ${s.trackingCode} is another account's settlement on this node: use a new code.`);
         }
     }
+    if (earlier) {
+        const other = sameSettlement(earlier, s);
+        if (other) return other;
+    }
 
+    const wireCode = wireTrackingCode(config.nodeId, s.trackingCode);
     const timestamp = new Date().toISOString();
-    const payload = { from_node: config.nodeId, to_node: s.targetNode, gaii: s.gaii, amount: s.amount, tracking_code: s.trackingCode, reason: s.reason ?? 'operator_settlement', timestamp };
+    const payload = { from_node: config.nodeId, to_node: s.targetNode, gaii: s.gaii, amount: s.amount, tracking_code: wireCode, reason: s.reason ?? 'operator_settlement', timestamp };
     const signature = await sign(nodeKey.privateKey, JSON.stringify(payload));
     const response = await peerFetch(`${peer.url}/v1/federation/settle`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, signature }),
@@ -100,22 +129,26 @@ export async function sendOutboundSettlement(
         return { ok: false, status: 502, code: 'FEDERATION_ERROR', message: `Failed to send settlement to ${s.targetNode}: ${response.message}. The morsels stay debited; send it again with the same tracking code.` };
     }
     if (response.status >= 200 && response.status < 300) {
-        logger.info(`Outbound settlement sent: ${s.amount} morsels for ${s.gaii} to node ${s.targetNode} (tc: ${s.trackingCode})`);
-        return { ok: true, status: 'sent', debited, response: response.json ?? null };
+        logger.info(`Outbound settlement sent: ${s.amount} morsels for ${s.gaii} to node ${s.targetNode} (tc: ${wireCode})`);
+        return { ok: true, status: 'sent', debited, wireTrackingCode: wireCode, response: response.json ?? null };
     }
-    // A copy: the peer credited this code before. It is this side's own earlier send when the debit row
-    // was already here; when this call debited, the code came from elsewhere, and the morsels come back.
-    if (response.status === 409 && !debited) return { ok: true, status: 'already_settled', debited, response: response.json ?? null };
+    // The peer holds this node's code already: an earlier send or a copy of this one was credited.
+    if (response.status === 409) return { ok: true, status: 'already_settled', debited, wireTrackingCode: wireCode, response: response.json ?? null };
     if (response.status >= 500) {
         return { ok: false, status: 502, code: 'FEDERATION_ERROR', message: `${s.targetNode} answered ${response.status}. The morsels stay debited; send it again with the same tracking code.` };
     }
-    // A definite refusal: the morsels come back, and the code is spent.
-    await storage.transaction(async () => {
-        await storage.creditBalance(s.payer, s.amount);
-        await storage.addTransaction({
-            id: `txn-${randomBytes(8).toString('hex')}`, gaii: s.payer, type: RETURNED_TYPE, amount: s.amount,
-            counterpartyGaii: `${s.gaii} (${s.targetNode})`, trackingCode: returnCode(s.trackingCode), timestamp: new Date().toISOString(),
+    // A definite refusal: the code's one debit comes back once, and the code is spent. The return row
+    // is unique per code, written before the credit, so a second refused copy credits nothing.
+    try {
+        await storage.transaction(async () => {
+            await storage.addTransaction({
+                id: `txn-${randomBytes(8).toString('hex')}`, gaii: s.payer, type: RETURNED_TYPE, amount: s.amount,
+                counterpartyGaii: counterparty(s), trackingCode: returnCode(s.trackingCode), timestamp: new Date().toISOString(),
+            });
+            await storage.creditBalance(s.payer, s.amount);
         });
-    });
+    } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
+    }
     return { ok: false, status: response.status, code: 'FEDERATION_ERROR', message: `Settlement rejected by peer: ${JSON.stringify(response.json ?? null)}. The morsels came back.`, returned: true };
 }

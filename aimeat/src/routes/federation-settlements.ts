@@ -320,7 +320,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
             }
             res.json(success(config.nodeId, {
                 sent: true, status: out.status, debited: out.debited, payer: caller.ownerGhii,
-                target_node, gaii, amount, tracking_code, response_data: out.response ?? null,
+                target_node, gaii, amount, tracking_code, wire_tracking_code: out.wireTrackingCode, response_data: out.response ?? null,
             }));
             emitChange('federation');
             emitChange('wallet');
