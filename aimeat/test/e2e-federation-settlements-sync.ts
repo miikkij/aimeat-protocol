@@ -419,7 +419,6 @@ async function run(): Promise<void> {
             method: 'POST', headers: auth(A.ownerToken),
             body: JSON.stringify({ target_node: FAKE_ID, gaii: 'someone@elsewhere', amount: 7, tracking_code: `out-fail-${stamp}`, reason: 'retry' }),
         });
-        // A 5xx leaves the result unknown: the morsels stay debited and the answer says to send the same code again (phase 5, M2).
         assert(status === 502 && body.error?.code === 'FEDERATION_ERROR' && /same tracking code/.test(body.error?.message ?? ''), `status ${status}: ${JSON.stringify(body)}`);
         modes.settle = 'ok';
     });

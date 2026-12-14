@@ -33,6 +33,7 @@ const ownIds = new WeakMap<ReadonlyMap<string, unknown>, string>();
  * A caller with no request in hand (the welcome message, a help question, a fault report) reads it,
  * instead of an empty map that sent every cross-node message to the retry job first (federation phase 5, M4).
  */
+// process-local: each process files the peer map it made at its own boot; a second process files its own, from the same stored peers.
 const liveByNode = new Map<string, ReadonlyMap<string, unknown>>();
 
 /** A new, empty peer map for the node `thisNodeId`, filed as that node's live map. */
