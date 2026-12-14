@@ -4,6 +4,26 @@
     {
       "date": "2026-12-14",
       "kind": "fix",
+      "id": "2026-12-14-atelier-apps-show-their-buttons-and-colours-on-older-safari-too",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "Atelier apps work on older Safari too", "fi": "Atelier-sovellukset toimivat myös vanhoissa Safareissa" },
+      "body": {
+        "en": "On Safari 15 (iOS 15 and macOS Monterey), apps built with the Atelier kit lost many of their colours: a button could show as white text on a white background, and accents and borders were missing. The kit now gives these browsers plain colours that come close to the mixed ones. Newer browsers show the apps as before.",
+        "fi": "Safari 15:ssä (iOS 15 ja macOS Monterey) Atelier-pakkauksella tehdyistä sovelluksista puuttui monta väriä: painike saattoi näkyä valkoisena tekstinä valkoisella pohjalla, ja korostukset ja reunat puuttuivat. Nyt pakkaus antaa näille selaimille tavalliset värit, jotka ovat lähellä sekoitettuja värejä. Uudemmissa selaimissa sovellukset näkyvät kuten ennenkin."
+      },
+      "summary": {
+        "en": "Atelier apps show their buttons and colours on older Safari too (iOS 15, macOS Monterey).",
+        "fi": "Atelier-sovellusten painikkeet ja värit näkyvät myös vanhoissa Safareissa (iOS 15, macOS Monterey)."
+      },
+      "impact": {
+        "en": "Nothing to do: the apps change when they are opened next time.",
+        "fi": "Sinun ei tarvitse tehdä mitään: sovellukset muuttuvat, kun avaat ne seuraavan kerran."
+      }
+    },
+    {
+      "date": "2026-12-14",
+      "kind": "fix",
       "id": "2026-12-14-your-ai-sees-all-your-app-tools",
       "highlight": false,
       "audience": ["user", "agent", "developer"],
@@ -318,6 +338,46 @@
       "summary": {
         "en": "Tell an app's author what does not work, and the answer comes back in the same conversation.",
         "fi": "Kerro sovelluksen tekijälle, mikä ei toimi, ja vastaus tulee samaan keskusteluun."
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "kind": "fix",
+      "id": "2026-12-12-you-stay-signed-in-when-the-connection-drops-while-your-session-renews",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "You stay signed in when the connection drops", "fi": "Kirjautuminen säilyy, vaikka yhteys katkeaa" },
+      "body": {
+        "en": "Your browser renews your session in the background. When the connection dropped before the answer arrived, you were signed out and had to sign in again. Now the same browser gets a new session on its next try, and you stay signed in. A copy of your sign-in in another browser still cannot do this.",
+        "fi": "Selaimesi uusii istuntosi taustalla. Jos yhteys katkesi ennen kuin vastaus tuli, sinut kirjattiin ulos ja jouduit kirjautumaan uudelleen. Nyt sama selain saa uuden istunnon seuraavalla yrityksellä, ja kirjautumisesi säilyy. Toisessa selaimessa oleva kopio kirjautumisestasi ei edelleenkään pysty tähän."
+      },
+      "summary": {
+        "en": "You stay signed in when the connection drops while your session renews.",
+        "fi": "Kirjautuminen säilyy, vaikka yhteys katkeaa kesken istunnon uusimisen."
+      },
+      "impact": {
+        "en": "Nothing to do: you are signed out less often.",
+        "fi": "Sinun ei tarvitse tehdä mitään: sinut kirjataan ulos harvemmin."
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "kind": "fix",
+      "id": "2026-12-12-the-admin-app-list-opens-faster",
+      "highlight": false,
+      "audience": ["operator"],
+      "title": { "en": "The admin app list opens faster", "fi": "Ylläpidon sovelluslista aukeaa nopeammin" },
+      "body": {
+        "en": "The Applications page in the administration shows the first 50 apps, and a button shows the next 50. Before, the page drew every app at once, which was slow on a node with many apps. Search, filters and sorting still go through all apps.",
+        "fi": "Ylläpidon Sovellukset-sivu näyttää ensin 50 sovellusta, ja painike näyttää seuraavat 50. Aiemmin sivu piirsi kaikki sovellukset kerralla, ja se oli hidasta nodessa, jossa on paljon sovelluksia. Haku, suodattimet ja järjestys käyvät edelleen läpi kaikki sovellukset."
+      },
+      "summary": {
+        "en": "The admin app list opens faster: it shows 50 apps at a time.",
+        "fi": "Ylläpidon sovelluslista aukeaa nopeammin: se näyttää 50 sovellusta kerrallaan."
+      },
+      "impact": {
+        "en": "Nothing to do: press the button under the list to see more apps.",
+        "fi": "Sinun ei tarvitse tehdä mitään: näet lisää sovelluksia listan alla olevalla painikkeella."
       }
     },
     {
