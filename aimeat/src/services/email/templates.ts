@@ -9,6 +9,9 @@
  * @structure i18n string table + wrapHtml() layout + per-template builder functions.
  * @usage import { inviteEmailHtml, inviteEmailSubject } from './templates.js';
  * @version-history
+ *   2026-12-14 — An invitation has one first action: its button comes right after what the invitation
+ *     is, before the inviter's message, and a message carrying a link gets a line saying the invitation
+ *     goes first (inviteMessageLinkNote, en/fi/es). The plain text names the button's words beside the address.
  *   2026-12-11 — Every link address in a template is HTML-escaped, the button's and the fallback line's:
  *     the key email's landing address came from the key's maker as written, and a quote in it broke
  *     out of the attribute (unit review 2026-12-10, F-e078e63c11).
@@ -87,7 +90,7 @@ const i18n: Record<string, Record<string, string>> = {
     inviteSubject: "You're invited to join {org} on AIMEAT",
     inviteHeading: "You're invited to AIMEAT",
     inviteSentence: '{inviter} invited you to join {org} on AIMEAT.',
-    inviteNewAccount: "You don't need an account yet — the link below lets you register and join in a single step.",
+    inviteNewAccount: "You don't need an account yet. When you accept the invitation, you can make an account and join in one step.",
     inviteAiLine: 'Bring the AI you already use, such as Claude, ChatGPT, Copilot or Gemini. After you join, the page shows the one step for your AI, and it then reads the same material as everyone else.',
     inviteWorkspacesLabel: "You'll get access to:",
     inviteButton: 'Accept invitation',
@@ -95,6 +98,7 @@ const i18n: Record<string, Record<string, string>> = {
     inviteFallback: 'Or copy and paste this URL into your browser:',
     inviteIgnore: "If you weren't expecting this invitation, you can safely ignore this email.",
     inviteMessageLabel: 'Personal message:',
+    inviteMessageLinkNote: 'Accept the invitation first. A link in the message works for you once you have joined.',
     contactInviteSubject: '{inviter} invited you to AIMEAT',
     contactInviteSentence: '{inviter} would like you to join them on AIMEAT. With an account you can message each other and work in the same organisms and workspaces.',
     keySubject: 'Your access key to {org} on AIMEAT',
@@ -156,7 +160,7 @@ const i18n: Record<string, Record<string, string>> = {
     inviteSubject: 'Sinut on kutsuttu liittymään: {org}',
     inviteHeading: 'Sinut on kutsuttu AIMEAT-palveluun',
     inviteSentence: '{inviter} kutsui sinut liittymään: {org}.',
-    inviteNewAccount: 'Et tarvitse vielä tiliä — alla oleva linkki antaa sinun rekisteröityä ja liittyä yhdellä kertaa.',
+    inviteNewAccount: 'Et tarvitse vielä tiliä. Kun hyväksyt kutsun, voit luoda tilin ja liittyä samalla kertaa.',
     inviteAiLine: 'Ota mukaan tekoäly, jota jo käytät, esimerkiksi Claude, ChatGPT, Copilot tai Gemini. Kun olet liittynyt, sivu näyttää tekoälyllesi yhden ohjeen, ja sen jälkeen se lukee samaa materiaalia kuin muutkin.',
     inviteWorkspacesLabel: 'Saat käyttöoikeuden:',
     inviteButton: 'Hyväksy kutsu',
@@ -164,6 +168,7 @@ const i18n: Record<string, Record<string, string>> = {
     inviteFallback: 'Tai kopioi ja liitä tämä osoite selaimeesi:',
     inviteIgnore: 'Jos et odottanut tätä kutsua, voit ohittaa tämän viestin.',
     inviteMessageLabel: 'Henkilökohtainen viesti:',
+    inviteMessageLinkNote: 'Hyväksy ensin kutsu. Viestissä oleva linkki toimii sinulle, kun olet liittynyt.',
     contactInviteSubject: '{inviter} kutsui sinut AIMEATiin',
     contactInviteSentence: '{inviter} kutsui sinut mukaan AIMEATiin. Tilin kanssa voitte viestitellä keskenänne ja tehdä töitä samoissa organismeissa ja työtiloissa.',
     keySubject: 'Pääsyavaimesi: {org} — AIMEAT',
@@ -225,7 +230,7 @@ const i18n: Record<string, Record<string, string>> = {
     inviteSubject: 'Te invitaron a unirte a {org} en AIMEAT',
     inviteHeading: 'Tienes una invitación a AIMEAT',
     inviteSentence: '{inviter} te invitó a unirte a {org} en AIMEAT.',
-    inviteNewAccount: 'Todavía no necesitas una cuenta: el enlace de abajo te deja registrarte y unirte en un solo paso.',
+    inviteNewAccount: 'Todavía no necesitas una cuenta. Cuando aceptes la invitación, puedes crear tu cuenta y unirte en un solo paso.',
     inviteAiLine: 'Trae la IA que ya usas, como Claude, ChatGPT, Copilot o Gemini. Cuando te unas, la página muestra el único paso para tu IA, y entonces lee el mismo material que todos los demás.',
     inviteWorkspacesLabel: 'Tendrás acceso a:',
     inviteButton: 'Aceptar la invitación',
@@ -233,6 +238,7 @@ const i18n: Record<string, Record<string, string>> = {
     inviteFallback: 'O copia esta dirección en tu navegador:',
     inviteIgnore: 'Si no esperabas esta invitación, puedes ignorar este correo sin problema.',
     inviteMessageLabel: 'Mensaje personal:',
+    inviteMessageLinkNote: 'Primero acepta la invitación. Un enlace del mensaje te sirve cuando ya te hayas unido.',
     contactInviteSubject: '{inviter} te invitó a AIMEAT',
     contactInviteSentence: '{inviter} quiere que te unas a AIMEAT. Con una cuenta pueden enviarse mensajes y trabajar en los mismos organismos y espacios de trabajo.',
     keySubject: 'Tu clave de acceso a {org} en AIMEAT',
@@ -412,6 +418,46 @@ export function inviteEmailSubject(orgName: string, locale?: string): string {
   return t(locale, 'inviteSubject').replace('{org}', orgName);
 }
 
+/** An address in a person's own message: http(s) or a bare www. host, as a mail program links them. */
+const MESSAGE_LINK = /\bhttps?:\/\/|\bwww\./i;
+
+/**
+ * The inviter's own message, which comes after the invitation button in both invitations. A message
+ * may carry a link of its own (an app writes its start page there), and while the message stood
+ * above the button the reader met two links and could not tell which to press first. A message with
+ * a link gets one line under it that says the invitation goes first. The words are the inviter's and
+ * stay as they were written.
+ */
+function inviteMessageParts(message: string | null | undefined, locale?: string): { html: string; text: string[] } {
+  if (!message) return { html: '', text: [] };
+  const note = MESSAGE_LINK.test(message) ? t(locale, 'inviteMessageLinkNote') : '';
+  return {
+    html: `<p style="background:#f0f0f5;border-radius:6px;padding:12px;color:#444;"><em>${t(locale, 'inviteMessageLabel')}</em><br>${esc(message)}</p>`
+      + (note ? `\n    <p style="font-size:13px;color:#777;">${note}</p>` : ''),
+    text: [`${t(locale, 'inviteMessageLabel')} ${message}`, ...(note ? [note] : []), ''],
+  };
+}
+
+/** The one first step of an invitation: its button and the date it ends, right under what it is. */
+function inviteActionHtml(acceptUrl: string, expiresLabel: string | undefined, locale?: string): string {
+  const expiryHtml = expiresLabel
+    ? `<p style="font-size:13px;color:#999;text-align:center;">${t(locale, 'inviteExpiryPrefix')} ${esc(expiresLabel)}.</p>`
+    : '';
+  return `<p style="text-align: center;">
+      <a href="${esc(acceptUrl)}" class="btn">${t(locale, 'inviteButton')}</a>
+    </p>
+    ${expiryHtml}`;
+}
+
+/** The same first step in the plain-text part: the button's words and the address on one line. */
+function inviteActionText(acceptUrl: string, expiresLabel: string | undefined, locale?: string): string[] {
+  return [
+    `${t(locale, 'inviteButton')}: ${acceptUrl}`,
+    ...(expiresLabel ? [`${t(locale, 'inviteExpiryPrefix')} ${expiresLabel}.`] : []),
+    '',
+  ];
+}
+
 export function inviteEmailHtml(args: InviteEmailArgs, locale?: string): { html: string; text: string } {
   const roleLabel = (role: string) => t(locale, role === 'contributor' ? 'roleContributor' : 'roleViewer');
   const sentence = t(locale, 'inviteSentence')
@@ -421,26 +467,21 @@ export function inviteEmailHtml(args: InviteEmailArgs, locale?: string): { html:
   const wsHtml = args.workspaces.length > 0
     ? `<p style="margin-top:16px;">${t(locale, 'inviteWorkspacesLabel')}</p>
        <ul style="color:#555;font-size:14px;line-height:1.6;">
-         ${args.workspaces.map(w => `<li>${esc(w.name || w.ws)} — ${roleLabel(w.role)}</li>`).join('\n')}
+         ${args.workspaces.map(w => `<li>${esc(w.name || w.ws)} (${roleLabel(w.role)})</li>`).join('\n')}
        </ul>`
     : '';
-  const messageHtml = args.message
-    ? `<p style="background:#f0f0f5;border-radius:6px;padding:12px;color:#444;"><em>${t(locale, 'inviteMessageLabel')}</em><br>${esc(args.message)}</p>`
-    : '';
-  const expiryHtml = args.expiresLabel
-    ? `<p style="font-size:13px;color:#999;">${t(locale, 'inviteExpiryPrefix')} ${esc(args.expiresLabel)}.</p>`
-    : '';
+  const message = inviteMessageParts(args.message, locale);
 
+  // ONE FIRST ACTION: what the invitation is, then its button, then the rest. The button used to
+  // come after the inviter's message, and a message carrying a start page link put two links in
+  // front of the reader with nothing saying which one goes first.
   const html = wrapHtml(t(locale, 'inviteHeading'), `
     <p>${sentence}</p>
     <p>${t(locale, 'inviteNewAccount')}</p>
+    ${inviteActionHtml(args.acceptUrl, args.expiresLabel, locale)}
     <p>${t(locale, 'inviteAiLine')}</p>
     ${wsHtml}
-    ${messageHtml}
-    <p style="text-align: center;">
-      <a href="${esc(args.acceptUrl)}" class="btn">${t(locale, 'inviteButton')}</a>
-    </p>
-    ${expiryHtml}
+    ${message.html}
     <p style="font-size: 13px; color: #999;">${t(locale, 'inviteFallback')}</p>
     <p class="url-fallback">${esc(args.acceptUrl)}</p>
     <p style="color: #999; font-size: 13px;">${t(locale, 'inviteIgnore')}</p>
@@ -453,13 +494,11 @@ export function inviteEmailHtml(args: InviteEmailArgs, locale?: string): { html:
     '',
     t(locale, 'inviteNewAccount'),
     '',
+    ...inviteActionText(args.acceptUrl, args.expiresLabel, locale),
     t(locale, 'inviteAiLine'),
     '',
     ...(args.workspaces.length ? [t(locale, 'inviteWorkspacesLabel'), ...args.workspaces.map(w => `  - ${w.name || w.ws} (${roleLabel(w.role)})`), ''] : []),
-    ...(args.message ? [`${t(locale, 'inviteMessageLabel')} ${args.message}`, ''] : []),
-    args.acceptUrl,
-    '',
-    ...(args.expiresLabel ? [`${t(locale, 'inviteExpiryPrefix')} ${args.expiresLabel}.`, ''] : []),
+    ...message.text,
     t(locale, 'inviteIgnore'),
     '',
     `-- ${t(locale, 'footer')}`,
@@ -483,20 +522,12 @@ export interface ContactInviteEmailArgs {
 export function contactInviteEmail(args: ContactInviteEmailArgs, locale?: string): { subject: string; html: string; text: string } {
   const subject = t(locale, 'contactInviteSubject').replace('{inviter}', args.inviterName);
   const sentence = t(locale, 'contactInviteSentence').replace('{inviter}', `<strong>${esc(args.inviterName)}</strong>`);
-  const messageHtml = args.message
-    ? `<p style="background:#f0f0f5;border-radius:6px;padding:12px;color:#444;"><em>${t(locale, 'inviteMessageLabel')}</em><br>${esc(args.message)}</p>`
-    : '';
-  const expiryHtml = args.expiresLabel
-    ? `<p style="font-size:13px;color:#999;">${t(locale, 'inviteExpiryPrefix')} ${esc(args.expiresLabel)}.</p>`
-    : '';
+  const message = inviteMessageParts(args.message, locale);
   const html = wrapHtml(t(locale, 'inviteHeading'), `
     <p>${sentence}</p>
     <p>${t(locale, 'inviteNewAccount')}</p>
-    ${messageHtml}
-    <p style="text-align: center;">
-      <a href="${esc(args.acceptUrl)}" class="btn">${t(locale, 'inviteButton')}</a>
-    </p>
-    ${expiryHtml}
+    ${inviteActionHtml(args.acceptUrl, args.expiresLabel, locale)}
+    ${message.html}
     <p style="font-size: 13px; color: #999;">${t(locale, 'inviteFallback')}</p>
     <p class="url-fallback">${esc(args.acceptUrl)}</p>
     <p style="color: #999; font-size: 13px;">${t(locale, 'inviteIgnore')}</p>
@@ -508,10 +539,8 @@ export function contactInviteEmail(args: ContactInviteEmailArgs, locale?: string
     '',
     t(locale, 'inviteNewAccount'),
     '',
-    ...(args.message ? [`${t(locale, 'inviteMessageLabel')} ${args.message}`, ''] : []),
-    args.acceptUrl,
-    '',
-    ...(args.expiresLabel ? [`${t(locale, 'inviteExpiryPrefix')} ${args.expiresLabel}.`, ''] : []),
+    ...inviteActionText(args.acceptUrl, args.expiresLabel, locale),
+    ...message.text,
     t(locale, 'inviteIgnore'),
     '',
     `-- ${t(locale, 'footer')}`,
