@@ -15,7 +15,7 @@
  *     who=${{ name, meta: origin, text: 'A', mark: html`<${Mark} kind="status" tone="fine">…<//>` }}
  *     doors=${html`<${Action} onClick=${no}>…<//><${Loud} onClick=${yes}>…<//>`}>…<//>`
  * @version-history
- *   v1.1.0 — 2026-12-14 — AskPageFirst: ways in that stand before the form, with the "or" word under
+ *   v1.1.0 — 2026-12-14 — AskPageFirst: buttons that stand before the form, with the "or" word under
  *     them (the invitation page's sign-in providers).
  *   v1.0.0 — 2026-09-27 — Initial: the app-grant consent card (views/app-grant.js, .agr-*) and the
  *     invitation card (views/invite-accept.js, .inv-*) as one component (page group G9).
@@ -63,7 +63,7 @@ export function AskPage({ message, who, tag, title, doors, or, ways, children })
 }
 
 /**
- * Ways in that come before the form, with the "or" word under them: a node's sign-in providers on a
+ * Buttons that come before the form, with the "or" word under them: a node's sign-in providers on a
  * page whose form makes an account, where the provider is the sign-in the node's people are meant to
  * use. A page puts it in AskPage's children, after what the person needs to know and before the
  * fields. `or`: the word under the ways.

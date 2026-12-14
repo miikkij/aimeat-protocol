@@ -133,7 +133,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
                 doors: 'the ways to answer, at the right of the foot (under each other on a phone, the first one lowest)',
                 or: 'the word over the other choices',
                 ways: 'other choices, each on its own line',
-                AskPageFirst: 'AskPageFirst({ or, children }), placed in children: ways in that stand before the form, each on its own line, with the "or" word under them (the invitation page\'s sign-in providers, which an organisation node\'s people are meant to use)',
+                AskPageFirst: 'AskPageFirst({ or, children }), placed in children: buttons that stand before the form, each on its own line, with the "or" word under them (the invitation page\'s sign-in providers, which an organisation node\'s people are meant to use)',
             },
         },
         useFor: ['A consent or an invitation the person answers once: an app asking for access, an invitation to an organism.'],
