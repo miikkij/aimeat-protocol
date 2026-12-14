@@ -300,6 +300,11 @@ const hasScope = (scopes: string[], needed: string): boolean => scopeIsCovered(s
 
 type ConsentRefusal = Extract<ConsentResult<never>, { ok: false }>;
 
+/** An agent or ecosystem session: a SCOPED principal, which never rides its owner's role. */
+function isScopedPrincipal(caller: ConsentCaller): boolean {
+    return caller.roles.includes('agent') || caller.roles.includes('ecosystem');
+}
+
 function gate(caller: ConsentCaller): ConsentRefusal | null {
     // The owner/operator bypass, and the exclusion requireScope carries with it: an agent or
     // ecosystem session is a SCOPED principal and never rides its owner's role, whatever else its
@@ -307,8 +312,7 @@ function gate(caller: ConsentCaller): ConsentRefusal | null {
     // owner's owner/operator roles onto agent tokens, so an agent without consent:manage could
     // still rewrite who may read the owner's data, which is the one record whose whole job is to
     // answer that question.
-    const scopedPrincipal = caller.roles.includes('agent') || caller.roles.includes('ecosystem');
-    const privileged = !scopedPrincipal
+    const privileged = !isScopedPrincipal(caller)
         && (caller.roles.includes('owner') || caller.roles.includes('operator'));
     if (privileged || hasScope(caller.scopes, 'consent:manage')) return null;
     return {
@@ -433,9 +437,8 @@ export async function grantConsent(
     // decision of 2026-12-14). Asked before the publish gate, so a refused consent files no request,
     // and here, because REST, the MCP tool and an approved consent request all reach this function.
     if (input.recipient === EVERYONE) {
-        const scoped = caller.roles.includes('agent') || caller.roles.includes('ecosystem');
         const capped = await everyoneConsentCapRefusal(deps, fileUnder, input.dataPattern,
-            { principal: caller.ownerGaii, kind: scoped ? 'ai' : 'human' }, 'consent to everyone');
+            { principal: caller.ownerGaii, kind: isScopedPrincipal(caller) ? 'ai' : 'human' }, 'consent to everyone');
         if (capped) return capped;
     }
 
