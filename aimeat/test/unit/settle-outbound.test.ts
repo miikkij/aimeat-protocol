@@ -25,6 +25,9 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { sendOutboundSettlement } from '../../src/services/federation/settle-outbound.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('settle-outbound.test.ts');
 
 type TestStorage = Storage & { close(): void | Promise<void> };
 const providers: Array<{ name: string; storage: TestStorage }> = [];
