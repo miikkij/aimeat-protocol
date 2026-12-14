@@ -25,11 +25,18 @@
  *   now calls fails until its entry is deleted. `methodsCalledFloor` is the method count when it was
  *   last raised; a count below it fails (a case was removed), and a count above it asks for the floor
  *   to be raised, so coverage cannot fall back unnoticed.
+ *
+ *   THE POSTGRESQL FLAG. Every two-provider file also refuses a missing DATABASE_URL when the run
+ *   asks for PostgreSQL (honoursRequireFlag). test/unit/postgres-unit-files.test.ts holds the same
+ *   rule, but no import reaches it from a new test file, so `pnpm ready` did not run it and a new
+ *   file without the call turned CI's unit job red on main (three times on 2026-12-13 and 14). This
+ *   check runs in `pnpm check:fast`, before the push.
  * @structure calledMethods(source, names) · coverage(repos, calls) · compare(...) · main()
  * @usage
  *   cd aimeat && pnpm check:storage-conformance          # the gate
  *   cd aimeat && pnpm check:storage-conformance --seed   # rewrite the baseline from today's code (ask first)
  * @version-history
+ *   v1.1.0 — 2026-12-14 — Also refuses a two-provider file that does not take the PostgreSQL flag.
  *   v1.0.0 — 2026-10-20 — Initial (QA audit P4-09): 25 two-provider unit files call 163 of 770
  *     methods, and 33 of 73 repositories have no call.
  */
@@ -38,7 +45,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { storageRepositories, type StorageRepository } from './inventory/storage-methods.js';
-import { postgresUnitFiles } from './lib/postgres-unit-files.js';
+import { honoursRequireFlag, postgresUnitFiles } from './lib/postgres-unit-files.js';
 
 const BASELINE = 'security/storage-conformance-baseline.json';
 
@@ -116,8 +123,18 @@ function main(): void {
     console.log(`  two-provider unit files      ${String(files.length).padStart(4)}`);
     console.log(`  methods called               ${String(called.size).padStart(4)}   of ${total} (${Math.round(100 * called.size / total)} %), floor ${base.methodsCalledFloor}`);
     console.log(`  repositories with no call    ${String(uncovered.length).padStart(4)}   of ${repos.length}`);
-    const bad = v.newlyUncovered.length + v.nowCovered.length + v.gone.length + v.emptyReasons.length + (v.belowFloor ? 1 : 0) + (v.aboveFloor ? 1 : 0);
-    if (!bad) { console.log('\n  ✓ no new repository without a two-provider case, and coverage has not fallen\n'); return; }
+    const noFlag = files.filter(f => !honoursRequireFlag(readFileSync(path.join(root, f), 'utf-8')));
+    const bad = v.newlyUncovered.length + v.nowCovered.length + v.gone.length + v.emptyReasons.length + (v.belowFloor ? 1 : 0) + (v.aboveFloor ? 1 : 0) + noFlag.length;
+    if (!bad) { console.log('\n  ✓ no new repository without a two-provider case, coverage has not fallen, and every two-provider file takes the PostgreSQL flag\n'); return; }
+
+    if (noFlag.length) {
+        console.error('\n  ✖ Two-provider unit files that do not refuse a missing DATABASE_URL when the run asks for PostgreSQL:');
+        for (const f of noFlag) console.error(`    ${f}`);
+        console.error("    Add `import { requirePostgresWhenAsked } from './postgres-arm.js';` and call");
+        console.error("    `requirePostgresWhenAsked('<file name>');` at the top of the file. CI's unit job fails");
+        console.error('    on this through test/unit/postgres-unit-files.test.ts, which pnpm ready does not reach');
+        console.error('    when a new test file is added.');
+    }
 
     if (v.newlyUncovered.length) {
         console.error('\n  ✖ Repositories no two-provider unit file calls:');

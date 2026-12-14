@@ -8,6 +8,7 @@
  *   outlive the erasure, or the next person under the freed name inherits it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/person-log-erasure-race.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-14 — Refuses a missing DATABASE_URL when the run asks for PostgreSQL (postgres-unit-files.test.ts).
  *   v1.0.1 — 2026-12-14 — Green with the fix: homeLogOf forgets a log whose account is gone and refuses.
  *   v1.0.0 — 2026-12-14 — Initial (change-prover, federation phase 4, 4.1).
  */
@@ -20,6 +21,9 @@ vi.mock('../../src/utils/logger.js', () => ({
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { homeLogOf, storedHomeLog, PERSON_GAII } from '../../src/services/identity/person-store.js';
 import { twoProviders, people, holdFirst, eraseDuring, NODE } from './erasure-test-kit.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('person-log-erasure-race');
 
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 

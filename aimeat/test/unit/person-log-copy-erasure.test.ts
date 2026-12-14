@@ -9,6 +9,7 @@
  *   identifier, behind under the system identity.
  * @usage cd aimeat && pnpm exec vitest run test/unit/person-log-copy-erasure.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-14 — Refuses a missing DATABASE_URL when the run asks for PostgreSQL (postgres-unit-files.test.ts).
  *   v1.0.1 — 2026-12-14 — Green with the fix: the erasure forgets the copy (forgetRemoteLog); the home holds
  *     a real account, since a home makes a log only for an account it has.
  *   v1.0.0 — 2026-12-14 — Initial (change-prover, federation phase 4, 4.1).
@@ -28,6 +29,9 @@ import { vouchedPerson } from '../../src/services/identity/person-vouch.js';
 import { ensureMemberAccount } from '../../src/services/federation/member-account/account.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('person-log-copy-erasure');
 
 type S = Storage & { close(): void | Promise<void> };
 const HOME = 'aimeat-copy-home';
