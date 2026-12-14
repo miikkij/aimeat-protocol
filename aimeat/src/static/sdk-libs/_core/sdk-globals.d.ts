@@ -10,6 +10,7 @@
  *   casts, and is shared by every lib (e.g. audio also needs webkitAudioContext).
  * @usage Picked up by tsconfig.sdk.json (its include globs the sdk-libs .d.ts files). No runtime effect.
  * @version-history
+ *   v1.7.0 — 2026-12-14 — __AIMEAT_SDK_CFG__.signedInOnly: the node shows its content to its own accounts only.
  *   v1.6.1 — 2026-12-11 — The Atelier parts lazy-load Motion 15 and anime 5 (comment only).
  *   v1.6.0 — 2026-11-14 — __AIMEAT_HEADER_CFG__: what the served header needs from the node for its bar.
  *   v1.6.0 — 2026-11-28 — __AIMEAT_AUTH_CFG__.operatorContact: the address the password reset step names.
@@ -31,7 +32,7 @@ interface Window {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   AIMEATAgentFace?: Record<string, any>;
   /** Serve-time config prelude prepended to each bundle (see _core/config.js + libs/sdk-serve.ts). */
-  __AIMEAT_SDK_CFG__?: { nodeId: string; baseUrl: string; heartbeatMs?: number; defaultLocale?: string };
+  __AIMEAT_SDK_CFG__?: { nodeId: string; baseUrl: string; heartbeatMs?: number; defaultLocale?: string; signedInOnly?: boolean };
   /** aimeat-header's extra serve-time prelude (routes/libs/sdk-serve.ts headerPrelude): the node's
    *  Learn address, whether it is a customer's node, and whether it is signed-in only. */
   __AIMEAT_HEADER_CFG__?: { learn?: string; customerNode?: boolean; signedInOnly?: boolean };

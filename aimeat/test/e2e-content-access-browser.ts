@@ -15,6 +15,7 @@
  *   Self-spawns its own node (the shared runner keeps the node open).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-browser
  * @version-history
+ *   v1.5.0 — 2026-12-14 — The served libraries' prelude says the node is signed-in only.
  *   v1.4.0 — 2026-12-11 — The open page's address on a node without app origins: the apex inline read
  *     with the grant opens the app in a tab with no session, inline and in the frame; a forged grant or
  *     the grant on another app's address goes to the open page, and an API caller keeps the 401.
@@ -203,6 +204,11 @@ async function main() {
             // node it asks again at the sign-in.
             const webmcp = (await browser('/v1/libs/aimeat-webmcp.js', '*/*')).body;
             assert(/auth\.on\(["']login["']/.test(webmcp), 'aimeat-webmcp.js does not list the app tools again at the sign-in');
+            // The served prelude says the node is signed-in only, so a lib on an app origin (where the
+            // `access=` mark is gone after the first answer) sends no read that this node refuses: every
+            // app's WebMCP listing drew 401s in the console on a sold place (2026-12-14).
+            assert(webmcp.startsWith('window.__AIMEAT_SDK_CFG__=') && /"signedInOnly":true/.test(webmcp.split('\n')[0]),
+                'the served prelude does not say the node is signed-in only');
         });
 
         // Without app origins, the open route answers the apex inline address with the grant, and the open

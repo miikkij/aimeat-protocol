@@ -13,6 +13,10 @@
  * @structure publicFetch(url, init)
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.3.0 — 2026-12-14 — The node says it in the served prelude (`signedInOnly`), and a read that is
+ *     known to need a session and has none is answered here with the node's refusal instead of being
+ *     sent. An app origin drops the `access=` mark with its first answer, so on a sold place every
+ *     app's WebMCP listing still drew 401s in the console as the page loaded.
  *   v1.2.0 — 2026-12-12 — A page known to need a session waits for it (the auth lib's 'login' event,
  *     at most four seconds) before its first read. The WebMCP lib lists the app's tools as the page
  *     loads, before the app grant has made the session, so on a sold place that read still drew one
@@ -31,14 +35,37 @@ let signedInOnly = false;
 /** The same answer for every lib on the page: each bundles its own copy of this module. */
 const SHARED_FLAG = '__aimeatSignedInOnly';
 
-/** Whether this page already knows the node wants a session on its reads. */
+/**
+ * Whether this page already knows the node wants a session on its reads: the node said so in the
+ * served prelude (routes/libs/sdk-serve.ts), a lib learned it from a refusal, or the address carries
+ * an app grant. The prelude is the one that holds on an app origin: that origin moves `access=` into
+ * a cookie with its first answer, so the page never sees the mark there.
+ */
 function knownSignedInOnly() {
   if (signedInOnly) return true;
   const w = typeof window !== 'undefined' ? window : null;
   if (!w) return false;
   if (w[SHARED_FLAG] === true) return true;
+  if (w.__AIMEAT_SDK_CFG__ && w.__AIMEAT_SDK_CFG__.signedInOnly === true) return true;
   const search = w.location && typeof w.location.search === 'string' ? w.location.search : '';
   return /[?&]access=/.test(search);
+}
+
+/**
+ * The node's answer to a read without a session, made here and not asked: on a node that shows its
+ * content to its own accounts only, every read these libs make is refused without one, and each
+ * refusal the browser fetched was an error in the app's console (middleware/content-access-gate.ts).
+ * The same status, code and sentence as the node's own.
+ */
+function refusedWithoutSession() {
+  const body = {
+    ok: false,
+    error: {
+      code: 'SIGN_IN_REQUIRED',
+      message: 'This server shows its content to its own signed-in accounts only. Sign in, or connect your AI to this server, and ask again.',
+    },
+  };
+  return new Response(JSON.stringify(body), { status: 401, headers: { 'Content-Type': 'application/json' } });
 }
 
 function learnSignedInOnly() {
@@ -99,7 +126,10 @@ function withSession(init, jwt) {
  * @returns {Promise<Response>}
  */
 export async function publicFetch(url, init = {}) {
-  const early = knownSignedInOnly() ? await sessionSoon(SESSION_WAIT_MS) : null;
+  const known = knownSignedInOnly();
+  const early = known ? await sessionSoon(SESSION_WAIT_MS) : null;
+  // Known to need a session and none came: the node would refuse the read, so it is not sent.
+  if (known && !early) return refusedWithoutSession();
   const r = await fetch(url, early ? withSession(init, early) : init);
   if (r.status !== 401 || early) return r;
   if (!(r.headers.get('content-type') || '').includes('json')) return r;

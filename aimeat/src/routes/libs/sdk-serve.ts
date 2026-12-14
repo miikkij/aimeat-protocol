@@ -11,6 +11,8 @@
  * @structure configPrelude(config) · headerPrelude(config) · readSdkBundle(name) · sdkLibSource(config, name)
  * @usage import { sdkLibSource } from './libs/sdk-serve.js';  sendJavascriptLibrary(res, sdkLibSource(config, 'speech'));
  * @version-history
+ *   v1.3.0 — 2026-12-14 — The prelude carries `signedInOnly: true` on a node that shows its content to
+ *     its own accounts only, so the libs send no read that the node refuses for certain.
  *   v1.2.0 — 2026-11-14 — headerPrelude(): what the served header needs to draw the shell's bar on a
  *     page outside the shell (the Learn link, a customer's node, a signed-in-only node).
  *   v1.1.0 — 2026-10-31 — The prelude carries `defaultLocale` (site.default_locale) when the node names one.
@@ -51,6 +53,11 @@ export function configPrelude(config: AimeatConfig): string {
     // as the node's own pages do: an app on a Finnish customer's place spoke English to an English
     // browser (crew32 check, 2026-10-31).
     ...(defaultLocale ? { defaultLocale } : {}),
+    // The node shows its content to its own accounts only, so a lib's read without a session is
+    // refused for certain (_core/public-fetch.js). Said here, an app on its own origin knows it
+    // before its first read: the origin drops the `access=` mark with its first answer, and every
+    // app's WebMCP listing drew a 401 in the console as the page loaded (sold places, 2026-12-14).
+    ...(signedInOnly(config) ? { signedInOnly: true } : {}),
   };
   return `window.__AIMEAT_SDK_CFG__=${JSON.stringify(cfg)};\n`;
 }

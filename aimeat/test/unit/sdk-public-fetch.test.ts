@@ -9,6 +9,8 @@
  * @structure open node: one plain request · signed-in-only node: refusal, then the session · no session: the refusal stands · other 401s are not retried
  * @usage pnpm exec vitest run test/unit/sdk-public-fetch.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-14 — The node's prelude says it is signed-in only; a read known to need a session
+ *     and without one is not sent.
  *   v1.1.0 — 2026-12-12 — A page with an app grant waits for its session before the first read.
  *   v1.0.0 — 2026-10-19 — Initial.
  */
@@ -106,7 +108,7 @@ describe('publicFetch', () => {
     expect(handlers).toHaveLength(0);
   });
 
-  it('FAILURE: when no sign-in comes, the wait ends and the read goes out as before', async () => {
+  it('FAILURE: when no sign-in comes, the wait ends with the node\'s refusal and no request is sent', async () => {
     vi.useFakeTimers();
     try {
       const auth = { getSession: () => null, on: () => {}, off: () => {} };
@@ -115,11 +117,44 @@ describe('publicFetch', () => {
       const { publicFetch } = await load();
       const pending = publicFetch('/v1/apps/a/b.html/webmcp');
       await vi.advanceTimersByTimeAsync(4000);
-      expect((await pending).status).toBe(401);
-      expect(calls).toEqual([{ url: '/v1/apps/a/b.html/webmcp', auth: null }]);
+      const r = await pending;
+      expect(r.status).toBe(401);
+      expect(((await r.json()) as any).error.code).toBe('SIGN_IN_REQUIRED');
+      expect(calls).toEqual([]);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // An app origin moves `access=` into a cookie with its first answer, so the page there never sees
+  // the mark; the node says it in the served prelude instead (routes/libs/sdk-serve.ts).
+  it('the node\'s own prelude (signedInOnly) makes the first read carry the session', async () => {
+    vi.stubGlobal('window', {
+      __AIMEAT_SDK_CFG__: { nodeId: 'n', baseUrl: 'https://n', signedInOnly: true },
+      AIMEAT: { auth: { getSession: () => ({ jwt: 'tok' }) } }, location: { search: '' },
+    });
+    stubFetch((c) => (c.auth ? fine() : refusal('SIGN_IN_REQUIRED')));
+    const { publicFetch } = await load();
+    expect((await publicFetch('/v1/apps/a/b.html/webmcp')).status).toBe(200);
+    expect(calls.map(c => c.auth)).toEqual(['Bearer tok']);
+  });
+
+  it('FAILURE: on such a node a page with no session and no auth lib sends nothing and gets the refusal', async () => {
+    vi.stubGlobal('window', { __AIMEAT_SDK_CFG__: { nodeId: 'n', baseUrl: 'https://n', signedInOnly: true }, location: { search: '' } });
+    stubFetch(() => refusal('SIGN_IN_REQUIRED'));
+    const { publicFetch } = await load();
+    const r = await publicFetch('/v1/apps/a/b.html/webmcp');
+    expect(r.status).toBe(401);
+    expect(((await r.json()) as any).error.code).toBe('SIGN_IN_REQUIRED');
+    expect(calls).toEqual([]);
+  });
+
+  it('the served prelude says signedInOnly on a signed-in-only node, and nothing on an open one', async () => {
+    const { configPrelude } = await import('../../src/routes/libs/sdk-serve.js');
+    const cfg = (access: string) => ({ nodeId: 'n', baseUrl: 'https://n', contentAccess: access, siteLinks: {} }) as never;
+    const read = (src: string) => JSON.parse(src.replace(/^window\.__AIMEAT_SDK_CFG__=/, '').replace(/;\n$/, ''));
+    expect(read(configPrelude(cfg('signed-in'))).signedInOnly).toBe(true);
+    expect(read(configPrelude(cfg('open'))).signedInOnly).toBeUndefined();
   });
 
   it('FAILURE: another 401 (an expired token) is not retried with the session', async () => {

@@ -28,8 +28,19 @@
     const w = typeof window !== "undefined" ? window : null;
     if (!w) return false;
     if (w[SHARED_FLAG] === true) return true;
+    if (w.__AIMEAT_SDK_CFG__ && w.__AIMEAT_SDK_CFG__.signedInOnly === true) return true;
     const search = w.location && typeof w.location.search === "string" ? w.location.search : "";
     return /[?&]access=/.test(search);
+  }
+  function refusedWithoutSession() {
+    const body = {
+      ok: false,
+      error: {
+        code: "SIGN_IN_REQUIRED",
+        message: "This server shows its content to its own signed-in accounts only. Sign in, or connect your AI to this server, and ask again."
+      }
+    };
+    return new Response(JSON.stringify(body), { status: 401, headers: { "Content-Type": "application/json" } });
   }
   function learnSignedInOnly() {
     signedInOnly = true;
@@ -65,7 +76,9 @@
     return { ...init, headers };
   }
   async function publicFetch(url, init = {}) {
-    const early = knownSignedInOnly() ? await sessionSoon(SESSION_WAIT_MS) : null;
+    const known = knownSignedInOnly();
+    const early = known ? await sessionSoon(SESSION_WAIT_MS) : null;
+    if (known && !early) return refusedWithoutSession();
     const r = await fetch(url, early ? withSession(init, early) : init);
     if (r.status !== 401 || early) return r;
     if (!(r.headers.get("content-type") || "").includes("json")) return r;
