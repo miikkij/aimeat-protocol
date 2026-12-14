@@ -37,6 +37,8 @@
  *   secrets:manage holder replace a secret and set its address as the vault route lets them.
  * @structure PickupResult · WRONG_CODE_EVENTS · verifyShareCode · pickupShare
  * @version-history
+ *   v1.2.1 — 2026-12-14 — That vault copy is written only if the name is still free, in one storage
+ *     step: a secret the owner stored between the check and the write was overwritten (change-prover).
  *   v1.2.0 — 2026-12-14 — A vault copy by a caller without secrets:manage takes a new name and no
  *     address of its own choosing (F-572d226cf9). Wrong codes are counted per IPv6 /64, and per
  *     account when the call has no address (F-0235b393a2). A share keeps at most 20 refused-code
@@ -222,7 +224,10 @@ export async function pickupShare(
   } else {
     const plain = decrypt(claimed.ciphertext, key);
     if (to === 'vault') {
-      const put = await putOwnerSecret(deps.storage, deps.config, caller!.ownerGhii, vaultName, plain, { host: vaultHost, by: caller!.principal });
+      // A caller that may not replace a vault secret writes only a free name, in one step: the check
+      // above answers early, and this write closes the gap a secret stored in between would fall into.
+      const put = await putOwnerSecret(deps.storage, deps.config, caller!.ownerGhii, vaultName, plain,
+        { host: vaultHost, by: caller!.principal, onlyIfAbsent: !caller!.has(SECRETS_MANAGE_SCOPE) });
       if (!put.ok) return put;
       out.vault = put.data;
       emitChange('secrets', caller!.ownerGhii);

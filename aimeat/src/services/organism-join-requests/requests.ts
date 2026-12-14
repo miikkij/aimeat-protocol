@@ -35,7 +35,9 @@
  *   2026-12-14 — reviewJoinRequest decides and writes inside one review lock per organism, and reads the
  *     request, the membership, the member count and the member list inside it: a second decision of the
  *     same request is 409 ALREADY_REVIEWED, two approvals cannot pass the member limit together, and a
- *     member removed meanwhile is not written back into the member list (F-8af25e9954).
+ *     member removed meanwhile is not written back into the member list (F-8af25e9954). The lock is the
+ *     organism's member-list lock (services/organism/member-list-lock.ts), which the member removal
+ *     takes too.
  *   v1.2.1 — 2026-11-27 — A join request's notice carries i18n (join_request, join_request_message)
  *     like the access request's, so the bell says it in the reader's language; the English title and
  *     body are unchanged.
@@ -56,7 +58,7 @@ import type {
 } from '../../storage/interface.js';
 import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
 import { emitChange } from '../event-bus.js';
-import { RunLock } from '../workflow/engine-lock.js';
+import { inMemberListOrder } from '../organism/member-list-lock.js';
 import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { answerNotifications } from '../notifications/answers.js';
@@ -252,18 +254,6 @@ async function closeNotices(
   }
 }
 
-/** One review lock per storage: the decisions of one organism wait for each other, in this process
- *  and across processes (services/workflow/engine-lock.ts; its lease is `lease.wf-run.join-review.<id>`). */
-const reviewLocks = new WeakMap<Storage, RunLock>();
-function reviewLock(deps: JoinRequestDeps): RunLock {
-  let lock = reviewLocks.get(deps.storage);
-  if (!lock) {
-    lock = new RunLock(deps.storage, deps.config);
-    reviewLocks.set(deps.storage, lock);
-  }
-  return lock;
-}
-
 export interface JoinRequestReviewer {
   /** The bare owner name a membership row keys (req.auth.owner). */
   owner: string;
@@ -290,7 +280,9 @@ export async function reviewJoinRequest(
   // the membership, the member count and the organism's member list afresh inside it. Read before the
   // lock, two decisions of one request both applied, two approvals passed the member limit together,
   // and the member list was written from the copy read before a member was removed (F-8af25e9954).
-  const decided = await reviewLock(deps).run(`join-review.${organism.id}`, async (): Promise<JoinRequestRefusal | { ok: true; request: JoinRequestRecord; now: string }> => {
+  // The lock is the organism's member-list lock, which the member removal takes too: a removal that
+  // landed between this read and the write was written back into the list (change-prover, portion 9).
+  const decided = await inMemberListOrder(storage, config, organism.id, async (): Promise<JoinRequestRefusal | { ok: true; request: JoinRequestRecord; now: string }> => {
     const request = await storage.getJoinRequest(requestId);
     if (!request || request.organismId !== organism.id) return refuse(404, 'NOT_FOUND', 'Join request not found');
     if (request.status !== 'pending') return refuse(409, 'ALREADY_REVIEWED', 'This request has already been reviewed');

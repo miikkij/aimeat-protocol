@@ -41,6 +41,9 @@
  *   const r = await putOwnerSecret(storage, config, ownerGhii, name, value);
  *   if (!r.ok) res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-14 — putOwnerSecret takes `onlyIfAbsent`: the secret is written only when the vault does not
+ *     hold the name, in one storage step (409 VAULT_NAME_TAKEN otherwise), for a caller that may not
+ *     replace a secret (secaudit 2026-12, portion 9, change-prover on secret-shares/pickup.ts).
  *   2026-12-10 — resolveSecretForHeaders reads a secret the extension's installer shares for every
  *     caller (`installerShared`), after the caller's vault and before the shared map, only to a host
  *     it is already bound to (wish-laajennus-k-ytt-asentajan-holvin-avainta-kaikkien-kutsujien-).
@@ -206,7 +209,7 @@ export async function putOwnerSecret(
    * `host`: where the secret may go, set now rather than by its first use (`host` or `host:port`).
    * Absent or null: unbound until its first use. `by`: the principal storing it, recorded with a host.
    */
-  opts: { host?: unknown; by?: string } = {},
+  opts: { host?: unknown; by?: string; onlyIfAbsent?: boolean } = {},
 ): Promise<{ ok: true; data: SecretSummary } | SecretRefusal> {
   if (typeof name !== 'string' || !SECRET_NAME_RE.test(name)) {
     return {
@@ -252,7 +255,7 @@ export async function putOwnerSecret(
   }
 
   const now = new Date().toISOString();
-  const stored = await storage.setSecret({
+  const record = {
     ownerGaii: ownerGhii,
     name,
     ciphertext: encrypt(value, key),
@@ -260,8 +263,22 @@ export async function putOwnerSecret(
     updatedAt: now,
     usedBy: {},
     hosts: host ? [host] : [],
-    hostBinding: host ? { how: 'set', by: opts.by ?? ownerGhii, at: now } : null,
-  });
+    hostBinding: host ? { how: 'set' as const, by: opts.by ?? ownerGhii, at: now } : null,
+  };
+  // A caller that may not replace a secret writes only a name the vault does not hold, in one step:
+  // a check before an upsert let a secret stored in between be overwritten (secret-shares/pickup.ts).
+  if (opts.onlyIfAbsent) {
+    if (!(await storage.createSecretIfAbsent(record))) {
+      return {
+        ok: false, status: 409, code: 'VAULT_NAME_TAKEN',
+        message: `The vault already holds a secret called ${name}. Give another name, or ask the owner to replace it: `
+          + 'replacing a vault secret needs the permission secrets:manage. Nothing was stored.',
+      };
+    }
+    await endSecretQuestions(storage, ownerGhii, name);
+    return { ok: true, data: toSummary(record) };
+  }
+  const stored = await storage.setSecret(record);
   await endSecretQuestions(storage, ownerGhii, name);
   return { ok: true, data: toSummary(stored) };
 }

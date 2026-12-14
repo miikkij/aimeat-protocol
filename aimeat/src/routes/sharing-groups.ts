@@ -74,7 +74,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
 import { callerOf } from '../middleware/caller.js';
 import { sharingGroupsFor, sharingGroupFor } from '../services/sharing-groups/reach.js';
-import { SharingGroupUpdateSchema } from '../models/sharing-group-schemas.js';
+import { SharingGroupUpdateSchema, SharingGroupUpdateMemberSchema } from '../models/sharing-group-schemas.js';
 
 export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -222,10 +222,15 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   // WHO. As DELETE below: the owner, or their agent holding consent:groups, on the owner's groups
   // (codebase analysis 2026-11-03, decision 13a of 2026-11-05: the looser of a path's verbs decides).
   router.patch('/v1/groups/:id/members/:identifier', requireAuth(), requireRole('agent'), requireScope('consent:groups'), async (req, res) => {
-    // Ownership, the input, the member and the write are services/sharing-group-members.ts, inside
-    // the group's lock, so this change and an add or a remove at the same moment both stay.
+    // Ownership, the member and the write are services/sharing-group-members.ts, inside the group's
+    // lock, so this change and an add or a remove at the same moment both stay.
+    const parsed = SharingGroupUpdateMemberSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => i.message).join(', ')));
+      return;
+    }
     const updated = await setSharingGroupMemberPermissions({ storage, config }, groupOwner(req),
-      req.params.id as string, req.params.identifier as string, req.body);
+      req.params.id as string, req.params.identifier as string, parsed.data);
     if (!updated.ok) {
       res.status(updated.status).json(error(config.nodeId, updated.code, updated.message));
       return;
