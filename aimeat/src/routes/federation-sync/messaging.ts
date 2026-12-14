@@ -5,6 +5,8 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — The storage grant's authority check moved unchanged to services/message/attachment-grant.ts,
+ *     which a network member's grant runs too (federation phase 5.1, V6).
  *   2026-12-15 — The message's intake after the signature and the count moved unchanged to
  *     services/message/federated-intake.ts, which the hub-relayed door runs too (federation phase 5.1).
  *   2026-12-14 — A message from a peer meets the local send limits (body, subject, attachments) and
@@ -128,15 +130,12 @@ import { notify } from '../../services/notify.js';
 import { parseGaiiLoose, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { acceptedSameAccount, blockedSenderAccount } from '../../services/contact/same-account.js';
 import { readPeerOperators } from '../../services/federation/book.js';
-import { messagePreview, conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
-import { generateDownloadToken } from '../../services/download-token.js';
-import { sameAccount, isSentVersion, FILE_CHANGED_REASON } from '../../services/attachment-duplication.js';
-import { systemReader } from '../../services/classification/reader.js';
-import { fileTarget } from '../../services/classification/labels.js';
+import { messagePreview, conversationIdFor } from '../../utils/messaging.js';
 import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { peerActRefusal } from '../../services/federation/auth-consent.js';
 import { NONCE_WINDOW_MS } from '../../services/request/nonce.js';
 import { receiveFederatedMessage } from '../../services/message/federated-intake.js';
+import { grantAttachment } from '../../services/message/attachment-grant.js';
 import { inboundMessageTooLarge, takeInboundMessage } from '../../services/message/inbound-limits.js';
 
 export function registerMessagingRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
@@ -518,64 +517,11 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
         // Each grant hands out a fresh download link, so a grant passes once, inside the window.
         if (await refuseOldOrReplayed(res, source_node, timestamp, signature, { signed: grantPayload, body: req.body ?? {}, peer })) return;
 
-        // Authority check: this node must hold the SENDER's own outbound copy of that message,
-        // addressed to a recipient on the requesting node, and that copy must attach this storage key
-        // as a file of this node held by the sender's account. Any copy found under owner_ghii was
-        // taken as proof until 2026-10-22, so a peer that had delivered an inbound message naming a
-        // local person's own key was granted that person's private file (secaudit 2026-10 wave 3,
-        // v81). The inbound copy is the recipient's mailbox row and proves nothing about what was sent.
-        const sender = String(owner_ghii);
-        let msg: Awaited<ReturnType<typeof storage.getDirectMessage>> = null;
-        // A 1:1 send keeps the sender's copy under the sender itself (an agent's under the agent); a
-        // group thread keeps it in the sender's mailbox (deliveryTargetFor).
-        for (const mailbox of new Set([sender, deliveryTargetFor(sender)])) {
-            const copy = await storage.getDirectMessage(String(message_id), mailbox);
-            if (copy && copy.direction === 'outbound' && copy.origin === 'local'
-                && copy.originNodeId === config.nodeId && sameAccount(copy.senderGhii, sender)) { msg = copy; break; }
-        }
-        if (!msg || msg.recipientGhii !== recipient_ghii || source_node === config.nodeId || parseGaiiLoose(String(recipient_ghii)).node !== source_node) {
-            res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'No matching message for this grant'));
-            return;
-        }
-        const sentBy = msg.senderGhii;
-        const att = msg.attachments?.find(a => a.storageKey === storage_key
-            && a.originNodeId === config.nodeId && sameAccount(a.ownerGhii, sentBy));
-        if (!att) {
-            res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Attachment not part of this message'));
-            return;
-        }
-        // The file is read from the identity that HOLDS it, as the send recorded it: the sending agent
-        // for aimeat_dm_send_as_owner, which answered 404 here while the owner's name was read.
-        const holder = att.ownerGhii;
-        const file = await storage.getStorageFile(holder, storage_key);
-        // Only the version that was sent (secaudit 2026-10 wave 3, v82): a file written under the key
-        // after the send, or a stamped version that is gone, is refused for good, so a repeated grant
-        // can only return the bytes the recipient was sent.
-        if (file ? !isSentVersion(file, att, msg.createdAt) : !!att.version) {
-            res.status(409).json(error(config.nodeId, 'FILE_CHANGED', FILE_CHANGED_REASON));
-            return;
-        }
-        if (!file) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Attachment file not found'));
-            return;
-        }
-        // The download token lets the peer pull the bytes, so the file passes leave() before one is
-        // minted. Federation has no caller of this node behind it: the node's own reader (TARGET-082).
-        const { left } = await systemReader({ storage, config }, holder)
-            .leave([storage_key], k => fileTarget(holder, k, file.workspaceRef), { kind: 'federation', peer: source_node });
-        if (left.length) {
-            logger.info('storage grant refused: the attachment is classified', { peer: source_node, key: storage_key, label: left[0]!.label });
-            res.status(403).json(error(config.nodeId, 'CLASSIFIED', `The attachment is ${left[0]!.reason}, so no download is granted.`));
-            return;
-        }
-
-        const token = await generateDownloadToken(
-            { sub: holder, key: storage_key, mimeType: file.mimeType, size: file.size, version: file.createdAt },
-            300,
-        );
-        res.json(success(config.nodeId, {
-            download_url: `${config.baseUrl}/v1/download/${token}`,
-            expires_in_seconds: 300,
-        }));
+        // The authority over this node's own storage, one check for both doors (services/message/attachment-grant.ts).
+        const granted = await grantAttachment({ config, storage }, {
+            sourceNode: String(source_node), messageId: String(message_id), storageKey: String(storage_key),
+            ownerGhii: String(owner_ghii), recipientGhii: String(recipient_ghii),
+        });
+        res.status(granted.status).json(granted.body);
     });
 }
