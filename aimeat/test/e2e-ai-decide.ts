@@ -24,9 +24,6 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-decide.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-ai-decide.ts
  * @version-history
- *   2026-12-14 — 8c: a declined rule proposal makes no rule (Rule 2b, stub scan round 2 B2): the agent and
- *     another owner are refused the decline and the proposal stays open, the owner's decline closes it,
- *     the rule reads 404 and cannot be run, and a later approve answers 404.
  *   v1.9.0 — 2026-10-22 — Phase 13 (secaudit 2026-10, v83 and v84): a run started by an agent without
  *     memory:read-as-owner does not read the owner's private records by keys or prefix, and that agent
  *     does not list, read, resume or stop a run the owner started; the owner, an app grant and an
@@ -761,34 +758,6 @@ const QUESTIONS = {
     assert(run.status === 200, `now it runs, got ${run.status}`);
     const items = await json('/v1/open-items', { headers: auth(A.token) });
     assert(!(items.body.data.items ?? []).some((i: any) => i.object?.id === proposalId), 'the item is closed');
-  });
-  await test('8c. a declined proposal makes no rule: the agent and another owner cannot decline it, the owner\'s decline closes it, and a later approve finds nothing', async () => {
-    const proposed = await json('/v1/ai/decide/rule-proposals', {
-      method: 'POST', headers: auth(agentAi),
-      body: JSON.stringify({ rule: { ...RULE, id: 'refund-no', title: 'Refund every time', use: 'agent' }, reason: 'A rule the owner will say no to.' }),
-    });
-    assert(proposed.status === 202, `propose ${proposed.status} ${JSON.stringify(proposed.body.error)}`);
-    const id = proposed.body.data.proposal_id as string;
-    const openIds = async () => ((await json('/v1/open-items', { headers: auth(A.token) })).body.data.items ?? [])
-      .filter((i: any) => i.object?.type === 'decision-rule-proposal').map((i: any) => i.object.id as string);
-    assert((await openIds()).includes(id), 'the proposal waits on the owner\'s list');
-
-    const byAgent = await json(`/v1/ai/decide/rule-proposals/${id}/decline`, { method: 'POST', headers: auth(agentAi), body: '{}' });
-    assert(byAgent.status === 403, `the proposing agent may not decline, got ${byAgent.status}`);
-    const byOther = await json(`/v1/ai/decide/rule-proposals/${id}/decline`, { method: 'POST', headers: auth(B.token), body: '{}' });
-    assert(byOther.status === 404, `another owner, got ${byOther.status}`);
-    assert((await openIds()).includes(id), 'the refused declines left the proposal open');
-
-    const no = await json(`/v1/ai/decide/rule-proposals/${id}/decline`, { method: 'POST', headers: auth(A.token), body: '{}' });
-    assert(no.status === 200 && no.body.data.declined === true, `decline ${no.status} ${JSON.stringify(no.body.error ?? no.body.data)}`);
-    assert(!(await openIds()).includes(id), 'the item is closed');
-    const rule = await json('/v1/ai/decide/rules/refund-no', { headers: auth(A.token) });
-    assert(rule.status === 404, `no rule exists after the decline, got ${rule.status}`);
-    const run = await runRule(agentAi, 'refund-no', RULE.sample);
-    assert(run.status === 404 && run.body.error?.code === 'RULE_NOT_FOUND', `and it cannot be run, got ${run.status} ${run.body.error?.code}`);
-    const late = await json(`/v1/ai/decide/rule-proposals/${id}/approve`, { method: 'POST', headers: auth(A.token), body: '{}' });
-    assert(late.status === 404, `a later approve finds nothing, got ${late.status}`);
-    assert((await json('/v1/ai/decide/rules/refund-no', { headers: auth(A.token) })).status === 404, 'still no rule after the late approve');
   });
 
   console.log('\nPhase 9: the gate, per agent, off by default');

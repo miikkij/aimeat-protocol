@@ -34,9 +34,6 @@
  *     test/run-e2e-ci.ts --test=mcp-proxy
  *
  * @version-history
- *   2026-12-14 — Phase 5: an agent holding mcp:manage switches a server off over aimeat_mcp_update, the owner
- *     reads it off and the next /call is 403 SERVER_DISABLED, and on again over MCP it answers (Rule 2b,
- *     stub scan round 2 B4).
  *   2026-11-03 — Phase 5f: an agent holding operator:admin cannot remove the saved value of a setting it
  *     may only make stricter (DELETE /v1/admin/config/:path, PERSON_REQUIRED); the operator in person can.
  *   2026-11-03 — Phase 5f: the node setting mcp.capability_use_approval reads operators by default; the
@@ -1299,29 +1296,6 @@ await test('re-enabling it brings it back', async () => {
     body: JSON.stringify({ tool: 'echo', arguments: { text: 'back' } }),
   });
   assert(status === 200, `expected 200, got ${status}`);
-});
-
-await test('the trusted agent switches it off over aimeat_mcp_update, and the next call is refused SERVER_DISABLED; on again over MCP, it answers', async () => {
-  // Rule 2b (stub scan round 2 B4): the tool was seen only refused to an agent it was offered to.
-  // Here it succeeds, and the call it was meant to stop is made.
-  assert(manageAgentToken.length > 0, 'the mcp:manage agent from the test above');
-  const session = await openMcpSession(manageAgentToken);
-  const off = await mcpTool(session, 'aimeat_mcp_update', { server: 'upstream', enabled: false });
-  assert(!off.isError && JSON.parse(off.text).server?.enabled === false, `the agent's switch-off: ${off.text}`);
-  const listed = await json('/v1/mcp-servers', { headers: ownerAuth() });
-  const row = (listed.body.data.servers as any[]).find((x) => x.slug === 'upstream');
-  assert(row?.enabled === false, `the owner reads the server off: ${JSON.stringify(row)}`);
-  const refused = await json('/v1/mcp-servers/upstream/call', {
-    method: 'POST', headers: ownerAuth(), body: JSON.stringify({ tool: 'echo', arguments: { text: 'x' } }),
-  });
-  assert(refused.status === 403 && refused.body.error?.code === 'SERVER_DISABLED', `expected 403 SERVER_DISABLED, got ${refused.status} ${JSON.stringify(refused.body.error)}`);
-
-  const on = await mcpTool(session, 'aimeat_mcp_update', { server: 'upstream', enabled: true });
-  assert(!on.isError && JSON.parse(on.text).server?.enabled === true, `the agent's switch-on: ${on.text}`);
-  const back = await json('/v1/mcp-servers/upstream/call', {
-    method: 'POST', headers: ownerAuth(), body: JSON.stringify({ tool: 'echo', arguments: { text: 'back' } }),
-  });
-  assert(back.status === 200, `the server answers again: ${back.status} ${JSON.stringify(back.body.error)}`);
 });
 
 await test('a flattened tool honours a switch-off made while its session is open', async () => {

@@ -1119,6 +1119,7 @@ const ALL_SUITES = [
     // The owner's connectors as named, remembered machines: listed, renamed and forgotten, a proposal
     // that names one, and an agent that waits for the machine it was ordered to. Opens real tunnels.
     'test/e2e-agent-connectors.ts',
+    'test/e2e-agent-propose-mcp.ts',        // an agent proposed over MCP: refused to the agent and another owner, created by the owner's approval
     // The programs a computer may start for its agents: reported by each agent, asked of the owner,
     // allowed and stopped on REST and MCP, and the decision delivered over the tunnel. Opens real tunnels.
     'test/e2e-connector-programs.ts',
@@ -1343,6 +1344,7 @@ const ALL_SUITES = [
     // not only in the unit suites because those run on SQLite alone, and this is what
     // EXECUTES the Postgres half of the store.
     'test/e2e-mcp-proxy.ts',
+    'test/e2e-mcp-proxy-update.ts',         // an agent holding mcp:manage switches a server off over MCP and the next call is refused
     'test/e2e-hello-mcp.ts',
     'test/e2e-device-token-grace.ts',
     'test/e2e-agent-reapproval.ts',
@@ -1500,6 +1502,7 @@ const ALL_SUITES = [
     // The decision provider (TARGET-080): its own node on 28436 and a TypeSafe stand-in on an
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.
     'test/e2e-ai-decide.ts',
+    'test/e2e-ai-decide-decline.ts',           // a rule proposal declined: refused to the agent and another owner, no rule after it
     // The mail refinery: its own node on 28449, the sandbox's test mailbox in process with its
     // decision and completion stand-ins on an ephemeral port, so each queue a message lands in is
     // the pipeline's doing. Follows the runner's backend.
@@ -1762,7 +1765,8 @@ const ALL_SUITES = [
     'test/e2e-workspace-grant-invite.ts',     // a workspace role granted to an account outside the organism invites it
     'test/e2e-contact-picker.ts',
     'test/e2e-contacts.ts',
-    'test/e2e-colleagues.ts',               // a company server: everyone on it sees each other (members see each other)
+    'test/e2e-contacts-invite-accept.ts',   // a contact invitation accepted: the account is made and the inviter's card becomes it
+    'test/e2e-colleagues.ts',              // a company server: everyone on it sees each other (members see each other)
     'test/e2e-operator-service-agents.ts',  // an operator service gets every person's agent without a press, and each person turns it off
     'test/e2e-operator-service-phase2.ts',  // its audience, a required agent only the operator removes, the private read, the per-account switch
     'test/e2e-cross-owner-dm.ts',           // a co-member of a closed organism is past the first-contact gate
@@ -2246,6 +2250,8 @@ const ALL_SUITES = [
     'test/e2e-connect-tunnel-records.ts',
     'test/e2e-agent-crew.ts',
     'test/e2e-connect-serve-loopback.ts',
+    'test/e2e-cli-dispatch-reads.ts',        // the CLI handlers run as themselves against the node; each write read back by the owner
+    'test/e2e-cli-tool-parity.ts',           // seven CLI tools that lost a field now do what their node MCP tool does
     // The real daemon says why an agent left it: deleted on the node is recorded and survives a
     // restart, a deactivated account is not, and a recreated agent is not reported.
     'test/e2e-connect-departed.ts',
@@ -2449,6 +2455,8 @@ const ALL_SUITES = [
     'test/e2e-workflow-organism-writes.ts',
     // A workspace workflow: drafted by a member, published by a manager, each step done by the member it names.
     'test/e2e-workflows-team.ts',
+    // A workspace workflow and the organism's groups over the node MCP, each read back by the member who needs it.
+    'test/e2e-workflows-team-mcp.ts',
     // The workflow tools over the node MCP answer as their REST routes do; a read-only agent changes nothing.
     'test/e2e-workflows-mcp-tools.ts',
     // Owns its node on 28521 and boots one database three times: a run is a row of the run table and

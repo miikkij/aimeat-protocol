@@ -24,12 +24,6 @@
 //     stays up. A request with no secret is refused with 401 as well.
 //
 // Version history:
-//   2026-12-14 — Rule 2b (stub scan round 2 B7–B10, B14, B24): each /local/call write is read back as the
-//     reader who needs it: a group member listed after add and gone after remove (GET /v1/groups/:id), the
-//     granted consent's data_pattern and recipient (GET /v1/consent), the board's asked visibility (GET
-//     /v1/boards), a presigned upload's minted URL used and its bytes downloaded, the agent's capability
-//     summary (GET /v1/capabilities/:id), and an email invitation naming a workspace accepted by a new
-//     account that then reads the workspace.
 //   2026-11-14 — board_members over /local/call also accepts SCOPE_DENIED: PATCH /v1/boards/:id/members
 //     admits an agent of the board's owner holding social:members, so the daemon's agent, which lacks
 //     the word, is refused by scope. The assertion still proves the parameter reached the route.
@@ -517,15 +511,9 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
   assert(grpGot.status === 200 && grpGot.body.ok !== false, `group_get: ${grpGot.status} ${JSON.stringify(grpGot.body).slice(0, 300)}`);
   assert(JSON.stringify(grpGot.body.data).includes(groupId), `group_get answered about a different group: ${JSON.stringify(grpGot.body.data).slice(0, 300)}`);
 
-  // Each write is read back as the group's owner on GET /v1/groups/:id (Rule 2b, stub scan round 2 B7).
-  const memberIds = async (): Promise<string[]> => {
-    const g = await json(BASE, `/v1/groups/${groupId}`, { headers: { Authorization: `Bearer ${account.ownerToken}` } });
-    assert(g.status === 200, `the owner's group read: ${g.status} ${JSON.stringify(g.body.error)}`);
-    return ((g.body.data.group?.members ?? []) as Array<{ identifier: string }>).map(m => m.identifier);
-  };
-  for (const [tool, body, present] of [
-    ['aimeat_group_add_member', { group_id: groupId, identifier: grantee, identifier_type: 'ghii' }, true],
-    ['aimeat_group_remove_member', { group_id: groupId, identifier: grantee }, false],
+  for (const [tool, body] of [
+    ['aimeat_group_add_member', { group_id: groupId, identifier: grantee, identifier_type: 'ghii' }],
+    ['aimeat_group_remove_member', { group_id: groupId, identifier: grantee }],
   ] as const) {
     const r = await json(loopbackBase, `/local/call/${tool}`, { method: 'POST', body: JSON.stringify(body) });
     const code = r.body.error?.code;
@@ -533,8 +521,6 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
       `${tool} was refused by the DISPATCH, not by the node: ${JSON.stringify(r.body).slice(0, 300)}`);
     assert(r.status === 200 && r.body.ok !== false,
       `${tool} must reach the node and succeed, as the node MCP tool does: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
-    const ids = await memberIds();
-    assert(ids.includes(grantee) === present, `after ${tool} the owner reads the member ${present ? 'listed' : 'gone'}: ${JSON.stringify(ids)}`);
   }
 
   // ── Consent: the door required `recipient` + `keys`, a pair nothing declares. Nothing was ever
@@ -546,11 +532,6 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
   assert(granted.status === 200 && granted.body.ok !== false, `consent_grant: ${granted.status} ${JSON.stringify(granted.body).slice(0, 300)}`);
   const consentId = (granted.body.data?.consent?.id ?? granted.body.data?.id) as string;
   assert(typeof consentId === 'string' && consentId.length > 0, `no consent id in ${JSON.stringify(granted.body.data).slice(0, 300)}`);
-  // Read back as the owner on GET /v1/consent (Rule 2b, stub scan round 2 B8).
-  const consents = await json(BASE, '/v1/consent?status=active', { headers: { Authorization: `Bearer ${account.ownerToken}` } });
-  const stored = ((consents.body.data?.consents ?? []) as any[]).find(c => c.id === consentId);
-  assert(consents.status === 200 && stored?.data_pattern === `loopback.${stamp}.*` && stored.recipient === grantee && stored.purpose === 'dead-door probe',
-    `the owner reads the consent the agent granted: ${consents.status} ${JSON.stringify(stored ?? consents.body).slice(0, 300)}`);
   const revoked = await json(loopbackBase, '/local/call/aimeat_consent_revoke', {
     method: 'POST', body: JSON.stringify({ consent_id: consentId }),
   });
@@ -574,22 +555,6 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
   });
   assert(JSON.stringify(downloaded.body).includes(stamp),
     `the uploaded bytes did not come back: ${JSON.stringify(downloaded.body).slice(0, 300)}`);
-
-  // Without data_base64 the dispatch asks for a presigned upload: the minted URL is used and the bytes
-  // read back through the same door (Rule 2b, stub scan round 2 B10).
-  const presignedKey = `loopback-presigned-${stamp}.txt`;
-  const minted = await json(loopbackBase, '/local/call/aimeat_storage_upload', {
-    method: 'POST', body: JSON.stringify({ key: presignedKey, mime_type: 'text/plain', visibility: 'private' }),
-  });
-  const uploadUrl = minted.body.data?.upload_url as string | undefined;
-  assert(minted.status === 200 && typeof uploadUrl === 'string', `presigned mint: ${minted.status} ${JSON.stringify(minted.body).slice(0, 300)}`);
-  const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: `presigned bytes ${stamp}` });
-  assert(put.ok, `PUT to the minted URL: ${put.status} ${(await put.text()).slice(0, 200)}`);
-  const presignedBack = await json(loopbackBase, '/local/call/aimeat_storage_download', {
-    method: 'POST', body: JSON.stringify({ key: presignedKey, inline: true }),
-  });
-  assert(JSON.stringify(presignedBack.body).includes(`presigned bytes ${stamp}`),
-    `the presigned bytes did not come back: ${JSON.stringify(presignedBack.body).slice(0, 300)}`);
 
   // ── Capabilities: the door required `description` + `type`; the route takes `summary`. POST
   //    /v1/capabilities admits the owner's agent holding capability:write (this one holds '*'), so the
@@ -616,11 +581,6 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
   const agentCap = (capCreate.body.data?.capability ?? capCreate.body.data) as { id?: string; ownerGhii?: string } | undefined;
   assert(typeof agentCap?.id === 'string' && agentCap.ownerGhii?.includes('#') === true,
     `the agent's capability must be stored under its own GAII: ${JSON.stringify(capCreate.body.data).slice(0, 300)}`);
-  // Read back as the owner on GET /v1/capabilities/:id (Rule 2b, stub scan round 2 B24).
-  const capRead = await json(BASE, `/v1/capabilities/${encodeURIComponent(agentCap!.id!)}`, { headers: { Authorization: `Bearer ${account.ownerToken}` } });
-  assert(capRead.status === 200 && capRead.body.data?.summary === 'dead-door probe' && capRead.body.data?.name === `Loopback capability ${stamp} b`
-    && capRead.body.data?.visibility === 'private',
-    `the owner reads the agent's capability: ${capRead.status} ${JSON.stringify(capRead.body.data ?? capRead.body.error).slice(0, 300)}`);
 
   // ── Boards: the door required a `members` array; the route takes add/remove lists.
   const board = await json(loopbackBase, '/local/call/aimeat_board_create', {
@@ -629,12 +589,6 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
   assert(board.status === 200 && board.body.ok !== false, `board_create: ${board.status} ${JSON.stringify(board.body).slice(0, 300)}`);
   const boardId = (board.body.data?.board?.id ?? board.body.data?.id) as string;
   assert(typeof boardId === 'string' && boardId.length > 0, `no board id in ${JSON.stringify(board.body.data).slice(0, 300)}`);
-  // Read back as the owner on GET /v1/boards (there is no GET /v1/boards/:id): the visibility asked,
-  // which is not the node's default 'public' (Rule 2b, stub scan round 2 B9).
-  const boards = await json(BASE, '/v1/boards', { headers: { Authorization: `Bearer ${account.ownerToken}` } });
-  const boardRow = ((boards.body.data?.boards ?? []) as any[]).find(b => b.id === boardId);
-  assert(boards.status === 200 && boardRow?.visibility === 'shared' && boardRow.name === `Loopback board ${stamp}`,
-    `the owner reads the board the agent made: ${JSON.stringify(boardRow ?? boards.body).slice(0, 300)}`);
   // Managing members takes the owner in person, or an agent of the board's owner holding
   // social:members. The daemon's agent does not hold that word, so the node's 403 (SCOPE_DENIED, or
   // ACCESS_DENIED) is the reachable proof: a dispatch refusal would have named the parameter instead.
@@ -821,31 +775,6 @@ await test('POST /local/call/:tool — tools that had a connector MCP handler on
   assert(JSON.stringify(pending.body.data ?? {}).includes(email), `the pending list does not hold ${email}: ${short(pending.body.data)}`);
   const cancelled = await call('aimeat_organism_invitation_email_cancel', { organism_id: orgId, invitation_id: invitationId });
   assert(cancelled.status === 200 && cancelled.body.data?.status === 'cancelled', `invitation cancel: ${cancelled.status} ${short(cancelled.body)}`);
-
-  // ── To its end (Rule 2b, stub scan round 2 B14): an invitation that names a workspace, made through
-  //    the dispatch, is accepted by the invited person, who then reads that workspace as a member.
-  const wsMade = await call('aimeat_workspace_create', {
-    organism_id: orgId, name: 'Invite notes',
-    manifest: {
-      manifestVersion: '1.0', name: 'Invite notes', kind: 'project', status: 'active',
-      objectTypes: [{ name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', backing: 'memory', writeRole: 'member', mode: 'document' }],
-    },
-  });
-  const wsId = wsMade.body.data?.ws as string;
-  assert(wsMade.status === 200 && typeof wsId === 'string' && wsId.length > 0, `workspace_create: ${wsMade.status} ${short(wsMade.body)}`);
-  const joinEmail = `joiner.${stamp}@example.fi`;
-  const joinInvite = await call('aimeat_organism_invite_email', { organism_id: orgId, email: joinEmail, org_role: 'member', workspaces: [{ ws: wsId, role: 'contributor' }] });
-  const acceptUrl = joinInvite.body.data?.accept_url as string | undefined;
-  assert(joinInvite.status === 200 && typeof acceptUrl === 'string', `invite_email with a workspace: ${joinInvite.status} ${short(joinInvite.body)}`);
-  const joinToken = new URL(acceptUrl!).searchParams.get('token') ?? '';
-  const joinerName = `lbjoin${stamp}`;
-  const accepted = await json(BASE, `/v1/invitations/${joinToken}/accept`, { method: 'POST', body: JSON.stringify({ username: joinerName, password: 'Loopback-Join-9x' }) });
-  assert(accepted.status === 200 && accepted.body.data?.status === 'joined' && (accepted.body.data.workspaces ?? []).includes(wsId),
-    `accept: ${accepted.status} ${short(accepted.body)}`);
-  const joinerRead = await json(BASE, `/v1/organisms/${orgId}/workspace?ws=${wsId}`, { headers: { Authorization: `Bearer ${accepted.body.data.token}` } });
-  assert(joinerRead.status === 200, `the new member reads the workspace: ${joinerRead.status} ${short(joinerRead.body)}`);
-  const roster = await call('aimeat_organism_members', { organism_id: orgId, status: 'active' });
-  assert(JSON.stringify(roster.body.data?.members ?? []).includes(joinerName), `the agent reads the new member on the roster: ${short(roster.body.data)}`);
 
   // ── Contacts: the owner's address book reads through the dispatch.
   const book = await call('aimeat_contact_list', {});
