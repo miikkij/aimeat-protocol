@@ -30,6 +30,9 @@
  *     const held = await holdMemoryUpdate(ctx, asker, { ... });   // 202 with held.publishRequest
  *   }
  * @version-history
+ *   v1.3.0 — 2026-12-14 — A held memory change records the app that wrote it (`written_by_app`, null
+ *     for a write no app made), so the approval marks the record with the writer's app and not with
+ *     the earlier writer's (F-e3bb6cd709).
  *   v1.2.0 — 2026-12-13 — A held item records its preview (the start of the new value, a text file's
  *     start) and a file's media type, for the owner's view.
  *   v1.1.0 — 2026-12-13 — A merge patch merges onto the writer's held change of the key
@@ -183,8 +186,11 @@ export async function holdMemoryMerge(
   return holdItem(ctx, ownerGhiiOf(existing.ownerGaii), requester, item, put, heldRev);
 }
 
-/** The new content of a public memory record, as the write path checked it. */
-interface MemoryChange { value: unknown; tags: string[]; ttlHours: number | null; aiProvenanceId?: string }
+/**
+ * The new content of a public memory record, as the write path checked it. `writtenByApp` is the
+ * stable id of the app whose grant wrote it, null for a write no app made (MemoryRecord.writtenByApp).
+ */
+interface MemoryChange { value: unknown; tags: string[]; ttlHours: number | null; aiProvenanceId?: string; writtenByApp?: string | null }
 
 function memoryItem(ctx: PublishStoreCtx, existing: MemoryRecord, change: MemoryChange): [HeldItemInput, (heldKey: string) => Promise<void>] {
   const system = systemNamespace(ctx.config.nodeId);
@@ -198,6 +204,8 @@ function memoryItem(ctx: PublishStoreCtx, existing: MemoryRecord, change: Memory
       value: {
         namespace: existing.ownerGaii, key: existing.key, value: change.value, tags: change.tags,
         ttl_hours: change.ttlHours, ...(change.aiProvenanceId ? { provenance_id: change.aiProvenanceId } : {}),
+        // The app that wrote these bytes, or null: the approval marks the record with it (apply-public-update.ts).
+        written_by_app: change.writtenByApp ?? null,
       },
       visibility: 'private', tags: ['publish-pending'], ttlHours: HELD_HOURS,
     }));

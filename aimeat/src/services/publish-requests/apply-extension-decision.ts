@@ -18,6 +18,9 @@
  * @structure applyExtensionDecision
  * @usage registered in appliers.ts under the kind 'extension-decision'
  * @version-history
+ *   2026-12-14 — The run is held to the digest too (invoke.ts `expectAction`): the invoke resolves the
+ *     extension again, and an action replaced after the check here ran in place of the one the person
+ *     allowed; now it runs nothing and the request ends outdated (security review 2026-12-14).
  *   v1.0.0 — 2026-11-21 — Initial (incident mwqdmtk8).
  */
 import { localAccountName } from '../../utils/gaii.js';
@@ -49,9 +52,9 @@ export async function applyExtensionDecision(
   const now = await resolveExtensionForCall(ctx.storage, extension, ownerName);
   const action = now.ok ? now.ext.actions.find(a => a.id === actionId) : undefined;
   if (!action) return { ok: false, reason: `the action ${actionId} of the extension ${extension} is no longer installed` };
-  if (memoryValueDigest({ script: action.scriptContent, decision: action.decision ?? null }) !== digest) {
-    return { ok: false, reason: `the action ${actionId} of the extension ${extension} changed after it was asked` };
-  }
+  const asAsked = (a: { scriptContent: string; decision?: unknown }) => memoryValueDigest({ script: a.scriptContent, decision: a.decision ?? null }) === digest;
+  const changed = `the action ${actionId} of the extension ${extension} changed after it was asked`;
+  if (!asAsked(action)) return { ok: false, reason: changed };
   const recorder = createRefusalRecorder();
   const out = await invokeExtensionAction({
     config: ctx.config, storage: ctx.storage, enforcePaywall,
@@ -62,8 +65,12 @@ export async function applyExtensionDecision(
     // The person, as their own signed-in call is: roles ['owner'] and no scopes (requireScope's bypass).
     caller: { gaii: ownerGhii, metered: ownerGhii, owner: ownerName, kind: 'owner', roles: ['owner'], scopes: [], appGrantId: null },
     paywall: { res: recorder },
+    // The invoke resolves the extension again: the run uses that definition only while it is the one
+    // checked above, so an action replaced in between runs nothing.
+    expectAction: asAsked,
   });
   if (out.kind === 'ok') return { ok: true };
+  if (out.kind === 'refused' && out.code === 'ACTION_CHANGED') return { ok: false, reason: changed };
   if (out.kind === 'paywall') return { ok: false, reason: recorder.refusal ? refusalText(recorder.refusal) : 'the call was refused' };
   if (out.kind === 'refused') return { ok: false, reason: `the action answered ${out.code}: ${out.message}` };
   return { ok: false, reason: 'the action asked for the person again' };

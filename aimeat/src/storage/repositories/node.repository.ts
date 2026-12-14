@@ -12,6 +12,8 @@
  *   - extension and cortex-extension/lib-file CRUD
  *
  * @version-history
+ *   v1.8.0 — 2026-12-14 — updateExtensionIf: a conditional extension write on the version, actions and
+ *     config a check was made on (F-a25c412b6e).
  *   v1.7.0 — 2026-11-19 — deletePushSubscriptionsForApp: an app delete removes the devices that
  *     subscribed from its origin in one statement instead of reading every subscription.
  *   v1.6.0 — 2026-11-19 — pseudonymiseSiteChangeLog: an erased account's lines name the erasure's
@@ -108,6 +110,13 @@ export interface NodeRepository {
    */
   listExtensions(opts?: { status?: string; lean?: boolean }): Promise<ExtensionRecord[]>;
   updateExtension(name: string, updates: Partial<ExtensionRecord>): Promise<ExtensionRecord | null>;
+  /**
+   * updateExtension, written only while the row's version, actions and config are still the
+   * `expected` ones (the record a check was made on, as getExtension read it). The written record, or
+   * null when there is no such row or it moved: a write that would land on other code or another config
+   * than the one checked lands nowhere (operator-approved appliers, F-a25c412b6e).
+   */
+  updateExtensionIf(name: string, expected: Pick<ExtensionRecord, 'version' | 'actions' | 'config'>, updates: Partial<ExtensionRecord>): Promise<ExtensionRecord | null>;
   deleteExtension(name: string): Promise<boolean>;
   createCortexExtension(record: CortexExtensionRecord): Promise<CortexExtensionRecord>;
   getCortexExtension(name: string): Promise<CortexExtensionRecord | null>;

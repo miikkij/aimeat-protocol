@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-14 — A merge held for the owner records the app that made it, so the approval marks the
+ *     record with that app and not with the earlier writer's (F-e3bb6cd709).
  *   2026-12-13 — The memory change event names the merged key (decision 7 of 2026-12-13).
  *   2026-12-13 — A merge that raises a knowledge package manifest's record past what the operator's
  *     standing review allows is refused, 403 OPERATOR_REVIEW_LIMIT (security review 2026-12-13, F-13edda7f8b).
@@ -404,6 +406,8 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             const out = await holdMemoryMerge({ storage, config }, publicAsker, existing, {
                 value: merged, tags: candidate.tags, ttlHours: candidate.ttlHours ?? null,
                 ...(aiProvenanceId ? { aiProvenanceId } : {}),
+                // The app that made this merge marks the record when the owner approves it.
+                writtenByApp,
             }, heldChange?.rev ?? null);
             // The held change this merge was made onto was replaced meanwhile: read again and merge again.
             if (!out.ok && out.code === 'HELD_CHANGED') continue;

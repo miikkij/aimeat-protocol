@@ -8,6 +8,8 @@
  * @structure nodeExtEscrowMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeExtEscrowMethods) in ../index.ts
  * @version-history
+ *   2026-12-14 — updateExtensionIf: an extension written only while its version, actions and config
+ *     are the ones a check was made on, for the operator-approved appliers (F-a25c412b6e).
  *   2026-12-13 — listExtensionInstancesByOwner: the instances an account made, for its data export.
  *   v1.2.0 — 2026-10-20 — extensions.unattendedReadAuthority is written, updated and deserialized, and
  *     only 'installer' is carried up, as in the Postgres twin (Jouni, 2026-10-20).
@@ -21,6 +23,7 @@
  */
 import type { ExtensionRecord, CortexExtensionRecord, ExtensionInstanceRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import { stableStringify } from '../../../../utils/stable-json.js';
 
 export const nodeExtEscrowMethods = {
 
@@ -92,6 +95,39 @@ export const nodeExtEscrowMethods = {
       updated.unattendedReadAuthority ?? null, updated.installedAt, updated.activatedAt ?? null, name,
     );
     return updated;
+  },
+
+  /**
+   * updateExtension, written only while the row's version, actions and config are still `expected`
+   * (the record a check was made on). Read, compared and written in one synchronous transaction, so
+   * no other write of this process lands in between. Null when the row is gone or moved.
+   */
+  async updateExtensionIf(
+    this: SqliteStorage, name: string, expected: Pick<ExtensionRecord, 'version' | 'actions' | 'config'>, updates: Partial<ExtensionRecord>,
+  ): Promise<ExtensionRecord | null> {
+    const same = (a: unknown, b: unknown) => stableStringify(a ?? null) === stableStringify(b ?? null);
+    return this.db.transaction((): ExtensionRecord | null => {
+      const row = this.db.prepare('SELECT * FROM extensions WHERE name = ?').get(name) as Record<string, unknown> | undefined;
+      if (!row) return null;
+      const existing = this.deserializeExtension(row);
+      if (existing.version !== expected.version || !same(existing.actions, expected.actions) || !same(existing.config, expected.config)) return null;
+      const updated = { ...existing, ...updates };
+      this.db.prepare(
+        `UPDATE extensions SET version = ?, description = ?, author = ?, status = ?,
+         requiredApis = ?, actions = ?, config = ?, limits = ?, federation = ?,
+         instances = ?, installedBy = ?, installedByPrincipal = ?, unattendedReadAuthority = ?,
+         installedAt = ?, activatedAt = ? WHERE name = ?`
+      ).run(
+        updated.version, updated.description, updated.author, updated.status,
+        JSON.stringify(updated.requiredApis), JSON.stringify(updated.actions),
+        JSON.stringify(updated.config), JSON.stringify(updated.limits),
+        JSON.stringify(updated.federation),
+        updated.instances ? JSON.stringify(updated.instances) : null,
+        updated.installedBy, updated.installedByPrincipal ?? null,
+        updated.unattendedReadAuthority ?? null, updated.installedAt, updated.activatedAt ?? null, name,
+      );
+      return updated;
+    })();
   },
 
   async deleteExtension(this: SqliteStorage, name: string): Promise<boolean> {

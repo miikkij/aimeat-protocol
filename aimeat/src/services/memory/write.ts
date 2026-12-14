@@ -29,6 +29,9 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-14 — A change of a public record held for the owner records the writer's app, and
+ *     `input.writtenByApp` marks the record with it when the owner's approval writes it; the approval
+ *     kept the mark of the value it replaced (F-e3bb6cd709).
  *   2026-12-13 — The memory change event names the written key (event-bus.ts emitRecordChangeAt;
  *     decision 7 of 2026-12-13).
  *   2026-12-13 — A refused provenance declaration answers an agent `details.allow_url`, where its person
@@ -588,6 +591,8 @@ export async function writeMemoryRecord(
             const out = await holdMemoryUpdate({ storage, config }, ask.requester, existing, {
                 value: input.value, tags: Array.isArray(input.tags) ? input.tags : existing.tags,
                 ttlHours: input.ttlHours ?? null, ...(aiProvenanceId ? { aiProvenanceId } : {}),
+                // The app that wrote these bytes marks the record when the owner approves them.
+                writtenByApp: await stableIdOfAppRef(storage, config.nodeId, caller.app),
             });
             if (!out.ok) return { ok: false, status: out.status, code: out.code, message: out.message };
             const heldWarnings: MemoryWriteWarning[] = [];
@@ -600,7 +605,9 @@ export async function writeMemoryRecord(
     // The app whose grant made this write, by its stable id, so a person can see, export and delete
     // what one app wrote in their memory. Write-through: a write that no app made carries none; an
     // edit of the metadata alone keeps the mark of the app that wrote the value.
-    const writtenByApp = input.valueUnchanged
+    // Bytes another writer made (an approved held change) carry that writer's mark (input.writtenByApp).
+    const writtenByApp = input.writtenByApp !== undefined ? input.writtenByApp
+        : input.valueUnchanged
         ? existing?.writtenByApp ?? null
         : await stableIdOfAppRef(storage, config.nodeId, caller.app);
     const prepared: MemoryRecord = {

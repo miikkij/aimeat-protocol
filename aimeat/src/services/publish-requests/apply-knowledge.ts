@@ -13,6 +13,9 @@
  * @structure applyKnowledgePublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.knowledge (appliers.ts)
  * @version-history
+ *   2026-12-14 — The writes land on the versions the checks read: the manifest on its version, and each
+ *     entry's record on the version its digest was compared at. An entry or a manifest written after the
+ *     check ends the request outdated instead of being made public (security review 2026-12-14).
  *   2026-11-28 — The manifest writes go through the shared memory writer as the owner in person
  *     (services/knowledge/sharing.ts), and a refused write is the request's reason (secaudit2026nov26).
  *   2026-10-20 — Each named entry is compared with the content digest the request was filed with
@@ -67,6 +70,8 @@ export async function applyKnowledgePublish(ctx: PublishStoreCtx, ownerGhii: str
   const digests = request.target.entry_digests === undefined
     ? null : namedEntries(request.target.entry_digests) as Record<string, unknown> | null;
   const toPublish: string[] = [];
+  // The record version each entry was checked at: its record is written only on it.
+  const checkedAt = new Map<string, number>();
   for (const [key, version] of Object.entries(entries)) {
     const entry = findKnowledgeEntry(manifest, key);
     if (!entry) return { ok: false, reason: 'an entry was removed after the request was made' };
@@ -80,6 +85,7 @@ export async function applyKnowledgePublish(ctx: PublishStoreCtx, ownerGhii: str
     if (entry.visibility === 'public') continue;
     if (entry.visibility !== entryFrom) return { ok: false, reason: 'who may read an entry changed after the request was made' };
     toPublish.push(key);
+    checkedAt.set(key, current?.version ?? 0);
   }
   const audienceNow = packageAudienceOf(manifest);
   if (listing && audienceNow !== 'public' && audienceNow !== request.change.from) {
@@ -92,14 +98,16 @@ export async function applyKnowledgePublish(ctx: PublishStoreCtx, ownerGhii: str
   // (the package was archived meanwhile, a quota) is said as the reason (secaudit2026nov26).
   const row = { record, ownerGaii: ns };
   const deps = { storage: ctx.storage, config: ctx.config, writer: { principal: ownerGhii, scopes: [], roles: ['owner'] } };
+  // Each write lands on the version checked above (the manifest's the first time, the one this loop
+  // wrote after that), so a write that landed since ends the request outdated.
   for (const key of toPublish) {
-    const done = await setKnowledgeEntryVisibility(deps, row, packageId, key, 'public');
-    if (typeof done === 'object') return { ok: false, reason: `the package could not be changed: ${done.message}` };
+    const done = await setKnowledgeEntryVisibility(deps, row, packageId, key, 'public', undefined, { entryVersion: checkedAt.get(key) ?? 0 });
+    if (typeof done === 'object') return { ok: false, reason: done.code === 'VERSION_CONFLICT' ? 'an entry changed after the request was made' : `the package could not be changed: ${done.message}` };
     row.record = (await ctx.storage.getMemory(ns, manifestKey)) ?? row.record;
   }
   if (listing && audienceNow !== 'public') {
-    const { refused } = await setKnowledgeSharing(deps, row, packageId, { audience: 'public' });
-    if (refused) return { ok: false, reason: `the package could not be listed: ${refused.message}` };
+    const { refused } = await setKnowledgeSharing(deps, row, packageId, { audience: 'public' }, {});
+    if (refused) return { ok: false, reason: refused.code === 'VERSION_CONFLICT' ? 'the package changed after the request was made' : `the package could not be listed: ${refused.message}` };
   }
   return { ok: true, url: `${ctx.config.baseUrl.replace(/\/+$/, '')}/v1/knowledge/${encodeURIComponent(packageId)}` };
 }

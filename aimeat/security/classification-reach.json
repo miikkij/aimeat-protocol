@@ -2650,6 +2650,12 @@
       },
       "why": "Written 2026-12-13 (decision 10), the node's own read: the once-only start step scans the knowledge manifest keys (value-free) to find the packages whose standing operator review is a restrict, and narrows their audience on the stored version. Nothing is returned to a caller."
     },
+    "src/services/knowledge/sharing.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-14, the node's own read: when an approved request's entry write finds the entry changed since the check, the package's manifest is read back only to set that entry's line to its previous level on the version just written; nothing is returned to anyone."
+    },
     "src/services/knowledge/shared.ts": {
       "reads": {
         "listAllMemoryMeta": 1
@@ -3472,9 +3478,16 @@
     },
     "src/services/publish-requests/ask.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 2,
+        "getStorageFileMeta": 1
       },
-      "why": "Reviewed 2026-10-21 (secaudit 2026-10, v67), the node's own read: when a request is filed, the record (or each knowledge entry) is read only to store a sha256 digest of its value on the request, which the approval compares; the value itself is returned to nobody."
+      "why": "Reviewed 2026-10-21 (secaudit 2026-10, v67), the node's own read: when a request is filed, the record (or each knowledge entry) is read only to store a sha256 digest of its value on the request, which the approval compares; the value itself is returned to nobody. Reviewed 2026-12-14: a file request reads the file's metadata (no bytes) only to compare its creation time and size with the request before its digest is taken."
+    },
+    "src/services/publish-requests/content-digests.ts": {
+      "reads": {
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-12-14, the node's own read: storedFileDigest reads a stored file's bytes only to compute their sha256, which a file publish request stores at filing and the approval compares; the bytes are returned to nobody."
     },
     "src/services/publish-requests/cap-recheck.ts": {
       "reads": {

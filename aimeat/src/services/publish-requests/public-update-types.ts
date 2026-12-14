@@ -13,10 +13,12 @@
  *   `publish-pending/<request>/<item>`. Both carry the request id in the key, so the request's content
  *   is found and removed by its prefix.
  * @structure PublicUpdateItem · PUBLIC_UPDATE_MAX_ITEMS · systemNamespace · publicUpdateItemId ·
- *   heldMemoryKey · heldFilePrefix · heldFileKey · heldKeyOf · HELD_FILE_ROOT · HELD_MEMORY_ROOT · publicUpdateTitle ·
- *   publicUpdateName · publicUpdateListVar · publicUpdateSentence · publicUpdateItemView
+ *   heldMemoryKey · heldFilePrefix · heldFileKey · heldKeyOf · HELD_FILE_ROOT · HELD_MEMORY_ROOT · publicUpdateRevision ·
+ *   publicUpdateTitle · publicUpdateName · publicUpdateListVar · publicUpdateSentence · publicUpdateItemView
  * @usage const key = heldMemoryKey(request.id, publicUpdateItemId('memory', ns, k));
  * @version-history
+ *   2026-12-14 — publicUpdateRevision: the revision of a request's item list, which the notice's Approve
+ *     carries so the approval applies only the list the owner was shown (F-d78d3d2e8f).
  *   v1.1.0 — 2026-12-13 — An item carries `preview` (the start of a record's new value, or a text
  *     file's) and a file's `mime_type`; the request summary and the notice's list show them, so the
  *     owner sees what they approve.
@@ -71,6 +73,18 @@ export const heldFileKey = (requestId: string, itemId: string): string => `${hel
 /** Where one item's held content is under the node's own identity. */
 export const heldKeyOf = (requestId: string, item: Pick<PublicUpdateItem, 'kind' | 'id'>): string =>
   item.kind === 'memory' ? heldMemoryKey(requestId, item.id) : heldFileKey(requestId, item.id);
+
+/**
+ * The revision of a request's item list: changes when an item joins, leaves or gets new content (its
+ * `rev`, or `at` on an item held before `rev` existed). The notice's Approve carries it, and the
+ * decision refuses an approval whose revision is not the list's now, so an approval applies only the
+ * list the owner was shown (F-d78d3d2e8f).
+ */
+export function publicUpdateRevision(items: readonly Pick<PublicUpdateItem, 'id' | 'rev' | 'at'>[]): string {
+  const h = createHash('sha256');
+  for (const i of [...items].sort((a, b) => a.id.localeCompare(b.id))) h.update(`${i.id}\n${i.rev ?? i.at}\n`);
+  return h.digest('hex').slice(0, 24);
+}
 
 /** The English phrase for the target of a request with `n` items: "3 public items". */
 export function publicUpdateName(n: number): string {

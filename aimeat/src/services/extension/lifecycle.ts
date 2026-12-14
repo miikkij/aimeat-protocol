@@ -39,6 +39,10 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-14 — activateExtension takes `onRecord`: the switch-on is written only while the stored
+ *     extension is the record given, and nothing else runs when it is not. An operator's approval of
+ *     held code passes it, so code written after the approval's write is not switched on by it
+ *     (security review 2026-12-14, F-a25c412b6e).
  *   2026-12-10 — An in-place update keeps the installer's shared vault secrets (carrySharedVaultSecrets).
  *   v1.13.0 — 2026-12-01 — An in-place update keeps the plain config values the owner set and names
  *     them in the outcome (configKept, configDropped; services/extension/owner-config.ts).
@@ -315,14 +319,19 @@ export async function activateExtension(
     deps: ExtensionLifecycleDeps,
     ext: ExtensionRecord,
     actor: string,
+    opts: { onRecord?: boolean } = {},
 ): Promise<ExtensionRecord | null> {
     const { storage, scheduler } = deps;
     const name = ext.name;
 
-    const updated = await storage.updateExtension(name, {
-        status: 'active',
-        activatedAt: new Date().toISOString(),
-    });
+    const switchOn = { status: 'active' as const, activatedAt: new Date().toISOString() };
+    // `onRecord`: switched on only while the stored extension is still `ext` (its version, actions and
+    // config), as an operator's approval of held code checked it. Other code written since is left as it
+    // is, and nothing below runs for it (storage updateExtensionIf).
+    const updated = opts.onRecord
+        ? await storage.updateExtensionIf(name, ext, switchOn)
+        : await storage.updateExtension(name, switchOn);
+    if (opts.onRecord && !updated) return null;
 
     await registerExtensionSchedules({ storage, config: deps.config, scheduler }, ext, actor);
 

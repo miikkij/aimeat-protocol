@@ -19,6 +19,11 @@
  * @structure PublishViewer · listPublishRequestsFor · readPublishRequestFor · decidePublishRequest
  * @usage const out = await decidePublishRequest({ storage, config }, viewer, id, 'approve');
  * @version-history
+ *   v1.9.0 — 2026-12-14 — An approval of a grouped request (`public-update`) that names the revision of
+ *     the list it was shown is refused with 409 REQUEST_CHANGED when an item joined or got new content
+ *     since; nothing is applied, the request keeps waiting and its notice shows the list as it is now.
+ *     The notice's Approve names it, so a writer's replacement after the owner read the notice is no
+ *     longer applied by that press (F-d78d3d2e8f). A decision without a revision is taken as before.
  *   v1.8.0 — 2026-12-13 — An approved grouped request (`public-update`) names in `outcome.skipped` the
  *     items it left as they were, and one request read alone lists all of its items.
  *   v1.7.1 — 2026-11-28 — `outside` asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
@@ -53,6 +58,8 @@ import { publishDecisionRefusal, approvalDecisionRefusal, publishRequestExpired 
 import { PUBLISH_APPLIERS, PUBLISH_DECLINERS } from './appliers.js';
 import { accountGhii } from './ask.js';
 import { requestCapRefusal } from './cap-recheck.js';
+import { publicUpdateRevision } from './public-update-types.js';
+import { refreshPublicUpdateNotice } from './public-update-notice.js';
 
 const fail = (status: number, code: string, message: string): PublishRequestFail => ({ ok: false, status, code, message });
 
@@ -135,7 +142,9 @@ export async function readPublishRequestFor(ctx: PublishStoreCtx, viewer: Publis
  * request that makes nothing public (`approval`) is answered under approvalDecisionRefusal, in the
  * account `account` names when an operator answers another account's question.
  */
-export async function decidePublishRequest(ctx: PublishStoreCtx, decider: PublishViewer, id: string, decision: unknown, account?: unknown) {
+export async function decidePublishRequest(
+  ctx: PublishStoreCtx, decider: PublishViewer, id: string, decision: unknown, account?: unknown, revision?: unknown,
+) {
   if (decision !== 'approve' && decision !== 'decline') return fail(400, 'INVALID_INPUT', 'decision is "approve" or "decline".');
   if (outside(decider)) return fail(403, 'ACCESS_DENIED', NO_REQUESTS_HERE);
   const where = await accountFor(ctx, decider, account);
@@ -169,6 +178,15 @@ export async function decidePublishRequest(ctx: PublishStoreCtx, decider: Publis
       // A kind whose "Don't allow" changes something (appliers.ts PUBLISH_DECLINERS).
       await PUBLISH_DECLINERS[request.kind]?.(ctx, ownerGhii, request);
       return { ok: true as const, decision, request: summarizePublishRequest(settled) };
+    }
+    // An approval that names the revision of a grouped request's list it was shown (the notice's
+    // Approve does) applies only that list: an item that joined or got new content since was not
+    // shown, so nothing is applied, the request keeps waiting, and the notice is brought to the list as
+    // it stands now (F-d78d3d2e8f). A decision that names no revision is taken as before.
+    if (request.kind === 'public-update' && typeof revision === 'string' && revision !== publicUpdateRevision(request.updates ?? [])) {
+      await refreshPublicUpdateNotice(ctx.storage, ownerGhii, request, requesterName(request.requested_by));
+      const n = request.updates?.length ?? 0;
+      return fail(409, 'REQUEST_CHANGED', `The changes in this request changed after you opened it: it now holds ${n} change${n === 1 ? '' : 's'}. Nothing was applied, and the request still waits. Read the new list and approve again.`);
     }
     const kind = decider.caller.kind === 'agent' ? 'ai' as const : 'human' as const;
     const out = await approveOne(ctx, ownerGhii, request, by, kind);

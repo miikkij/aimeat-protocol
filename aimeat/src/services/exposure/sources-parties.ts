@@ -14,6 +14,10 @@
  * @structure namedShareSource · outsidePartySource
  * @usage import { namedShareSource, outsidePartySource } from './sources-parties.js';
  * @version-history
+ *   v1.4.0 — 2026-12-14 — A named share carries the content address of the package it shares (its
+ *     catalogue manifest, as the data package source names it), so a share of a package the caller's
+ *     classification reader hides is counted and not listed; it carried none and was listed to every
+ *     reader with its party and purpose (F-f40e21b1e8).
  *   v1.3.0 — 2026-11-01 — A share to a person on another AIMEAT node is a named share too, party kind
  *     `visitor`, named by their home account (WP9c). Each item carries `close`, the code and identifiers
  *     a page says the instruction with in its language.
@@ -23,7 +27,9 @@
  *   v1.1.0 — 2026-11-01 — A named share carries the freshness of the package it shares (plan D6.1).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D3).
  */
-import { closeAs, type ExposureItem, type ExposureSource } from './exposure-types.js';
+import { closeAs, type ExposureFound, type ExposureItem, type ExposureSource } from './exposure-types.js';
+import { dataPackageContent } from './sources-records.js';
+import { packageId } from '../datapackage/contract.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf } from '../parties/shares.js';
 import { readParties } from '../parties/store.js';
 import { shareReadStats } from '../parties/read-stats.js';
@@ -36,7 +42,7 @@ const enc = encodeURIComponent;
 
 export const namedShareSource: ExposureSource = {
   kind: 'named_share',
-  async list(ctx, _ownerName, ownerGhii) {
+  async list(ctx, ownerName, ownerGhii) {
     const active = await ctx.storage.listConsents(ownerGhii, { status: 'active' });
     const live = active.filter(c => isNamedShare(c) && isLiveShare(c, ctx.nowMs));
     if (!live.length) return [];
@@ -50,8 +56,9 @@ export const namedShareSource: ExposureSource = {
     const { parties } = await readParties(ctx.storage, ownerGhii);
     const byName = new Map(parties.map(p => [p.name, p]));
     const stats = await shareReadStats(ctx.storage, ownerGhii);
-    return live.map((c): ExposureItem => {
-        const pkg = packageOfPattern(c.dataPattern) ?? c.dataPattern;
+    return live.map((c): ExposureFound => {
+        const shared = packageOfPattern(c.dataPattern);
+        const pkg = shared ?? c.dataPattern;
         const ref = parsePartyRef(c.recipient);
         const party = ref?.name ?? c.recipient;
         const p = ref ? byName.get(ref.name) : undefined;
@@ -59,6 +66,9 @@ export const namedShareSource: ExposureSource = {
         // A share to a person on another AIMEAT node names their home account, and they read as a visitor.
         const visitor = shareMetaOf(c).visitor === true;
         return {
+          // The shared package's address, as the data package source names it: a share of a package
+          // the caller's reader hides is counted and not listed (F-f40e21b1e8).
+          ...(shared ? { content: dataPackageContent(ownerGhii, packageId(ownerName, shared)) } : {}),
           kind: 'named_share', id: c.id, title: `${pkg} shared with ${party} until ${(c.expires ?? '').slice(0, 10)}`,
           level: 'named', url: `${ctx.base}/v1/odata/${enc(ref?.owner ?? localAccountName(ownerGhii))}/${enc(pkg)}`,
           how_to_close: `End it with aimeat_consent_revoke (consent_id ${c.id}; DELETE /v1/consent/${enc(c.id)}). The next read is refused; copies already taken stay with the party.`,

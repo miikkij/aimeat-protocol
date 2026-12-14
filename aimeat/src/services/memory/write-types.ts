@@ -10,6 +10,8 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-14 — MemoryWriteInput.writtenByApp: the app mark of bytes another writer made, for an
+ *     approved held change of a public record (F-e3bb6cd709).
  *   2026-12-13 — The refusal code OPERATOR_REVIEW_LIMIT: a knowledge package manifest wider than the
  *     operator's delist or restrict allows (security review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — `held` on a write whose new content for a public record waits for the owner, and the
@@ -79,6 +81,14 @@ export interface MemoryWriteInput {
      */
     valueUnchanged?: boolean;
     keptProvenanceId?: string;
+    /**
+     * The app mark the written value carries (MemoryRecord.writtenByApp), null for none, when the
+     * bytes were written by someone other than this caller: an approved held change of a public
+     * record is written as the owner and keeps the mark of the app that wrote it
+     * (publish-requests/apply-public-update.ts). Left out, the caller's own app marks it, and a
+     * `valueUnchanged` write keeps the record's mark.
+     */
+    writtenByApp?: string | null;
     /** Which road this came down, for the provenance record: 'mcp.memory_write', 'rest.memory' … */
     pipeline: string;
     /**

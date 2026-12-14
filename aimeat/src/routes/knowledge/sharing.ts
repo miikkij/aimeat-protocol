@@ -6,6 +6,10 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — PATCH /v1/knowledge/:id/sharing and PATCH /v1/knowledge/:id/entries/:entryKey/visibility
+ *     hold the manifest and the entry record to their labels' audience caps (409 LABEL_CAPS_AUDIENCE,
+ *     publish-requests/cap-recheck.ts knowledgeCapRefusal), as PUT /v1/memory holds the same records;
+ *     they made either public past its cap (coherence review C1).
  *   2026-12-13 — The clone takes the first copy of the package's key of any visibility, and only when it
  *     is public, so another account's younger public record at a private package's key is not cloned as
  *     the package; the export reads through readablePackageCopy (decisions 1 and 2 of 2026-12-13).
@@ -104,6 +108,7 @@ import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-
 import { isRaiseToPublic } from '../../services/publish-gate.js';
 import { callerOf } from '../../middleware/caller.js';
 import { reviewLimitRefusal } from '../../services/knowledge/review-reach.js';
+import { knowledgeCapRefusal } from '../../services/publish-requests/cap-recheck.js';
 
 /** The classification address of a package record (manifest or entry). */
 const targetOfRecord = (r: MemoryRecord) => memoryTarget(r.ownerGaii, r.key);
@@ -121,6 +126,11 @@ export function registerSharingRoutes(
   helpers: KnowledgeHelpers,
 ): void {
   const { resolve, findOwnerScopeMemory, findReadableManifest } = helpers;
+  /** Who raises a record, as the label cap names them: an agent or an ecosystem app is an AI (memory/publish-gate.ts). */
+  const capBy = (req: Request) => {
+    const caller = callerOf(req, config.nodeId, storage);
+    return { principal: caller.principal, kind: caller.kind === 'agent' || caller.kind === 'ecosystem' ? 'ai' as const : 'human' as const };
+  };
   /** The caller as the shared memory writer takes it, for the manifest writes (services/knowledge/sharing.ts). */
   const writerOf = (req: Request) => ({
     ...callerOf(req, config.nodeId, storage).principalView, federated: isForeignPrincipal(req.auth),
@@ -171,6 +181,11 @@ export function registerSharingRoutes(
     const audienceAfter = closed.warning ? closed.level : (audience ?? (catalog_listed === true ? 'public' : undefined));
     const limited = audienceAfter ? await reviewLimitRefusal(storage, manifestKey, audienceAfter, localAccountName(ownerGaii)) : null;
     if (limited) { res.status(limited.status).json(error(config.nodeId, limited.code, limited.message)); return; }
+    // The manifest is a memory record with a label: an audience past its label's cap is refused as
+    // PUT /v1/memory refuses it, before the publish gate (coherence review C1, 2026-12-14).
+    const capped = audienceAfter ? await knowledgeCapRefusal({ storage, config }, capBy(req), ownerGaii,
+      [{ key: manifestKey, from: existing.visibility, to: audienceAfter }], `PATCH /v1/knowledge/${packageId}/sharing`) : null;
+    if (capped) { res.status(capped.status).json(error(config.nodeId, capped.code, capped.message)); return; }
     const ask = knowledgePublishAsk({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app,
       wantsPublic && audienceNow !== 'public' && !closed.warning);
     if (ask.kind === 'refused') {
@@ -244,6 +259,13 @@ export function registerSharingRoutes(
 
     // A closed node keeps the entry at 'members' and says so (plan V1.6), before the gate.
     const closed = closedNodeLevel(config, visibility as string, 'members' as const, { from: entry.visibility });
+    // The entry's own record is a memory record with a label: a level past its label's cap is refused
+    // as PUT /v1/memory refuses it, before the publish gate (coherence review C1, 2026-12-14).
+    const entryRecordKey = knowledgeEntryKey(packageId, entry.key);
+    const entryNow = await storage.getMemoryMeta(ownerGaii, entryRecordKey);
+    const capped = await knowledgeCapRefusal({ storage, config }, capBy(req), ownerGaii,
+      [{ key: entryRecordKey, from: entryNow?.visibility ?? entry.visibility, to: closed.level }], `PATCH /v1/knowledge/${packageId}/entries/${entryKey}/visibility`);
+    if (capped) { res.status(capped.status).json(error(config.nodeId, capped.code, capped.message)); return; }
     // Making the entry public asks the node's publish gate (plan doc-mvcn6c7e4e5q, V4). On an ask
     // nothing is written (the visibility was the whole change) and the request is filed.
     const ask = knowledgePublishAsk({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app,

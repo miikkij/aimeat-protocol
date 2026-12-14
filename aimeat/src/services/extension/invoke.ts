@@ -27,6 +27,10 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-14 — `expectAction`: a caller that checked the action before calling has the run use the
+ *     definition it resolves only when that definition still passes the check; else 409 ACTION_CHANGED
+ *     and nothing runs. An approved decision checked one definition and the run resolved the extension
+ *     again, so an action replaced in between ran instead (security review 2026-12-14).
  *   2026-12-12 — ctx.ai.fn beside ctx.ai.start, as the installer (ai-fn-hook.ts), and `functionChain`: a run that is an
  *     AI function's body holds its calls to the function's lock (AI functions phase 2).
  *   v1.5.1 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
@@ -84,7 +88,7 @@
  *   v1.0.0 — 2026-10-16 — Moved out of routes/extensions/actions.ts and mcp/extensions.ts (QA audit D2-05).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import type { ExtensionCtx } from './runtime.js';
 import type { EmailService } from '../email.js';
 import type { CallerKind } from '../caller-context.js';
@@ -222,6 +226,12 @@ export interface ExtensionInvokeArgs {
    * ctx.ai.fn calls are held to the function's declared calls and locks. Opaque here.
    */
   functionChain?: unknown;
+  /**
+   * The action as the caller checked it: the run goes ahead only when the definition it resolves and
+   * runs passes this, else it answers 409 ACTION_CHANGED and runs nothing. For a caller that checked the
+   * action before calling (an approved decision), so a definition replaced in between never runs.
+   */
+  expectAction?: (action: ExtensionRecord['actions'][number]) => boolean;
 }
 
 /** ctx.ai with ctx.ai.fn beside start and result, when the AI function service registered its builder. */
@@ -341,6 +351,12 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
   const action = ext.actions.find(a => a.id === actionId);
   if (!action) {
     return { kind: 'refused', status: 404, code: 'NOT_FOUND', message: `Action "${actionId}" not found in extension "${extName}"` };
+  }
+  // The definition a caller checked before it asked for this run (a person's approved decision,
+  // publish-requests/apply-extension-decision.ts): the run uses this very record, so a definition
+  // that no longer passes the check runs nothing.
+  if (args.expectAction && !args.expectAction(action)) {
+    return { kind: 'refused', status: 409, code: 'ACTION_CHANGED', message: `Action "${actionId}" of extension "${extName}" changed after it was checked; nothing ran.` };
   }
   if (args.method && action.method !== 'POST' && action.method !== args.method) {
     return { kind: 'refused', status: 405, code: 'METHOD_NOT_ALLOWED', message: `Action "${actionId}" requires ${action.method}, got ${args.method}` };

@@ -13,14 +13,18 @@
  *   SKILL.md. A cortex's content is its manifest (the YAML every record field comes from) and the
  *   library files it serves. Canonical JSON (memoryValueDigest), so both backends give the same
  *   digest for the same content.
- * @structure userSkillContent · cortexContentDigest
+ * @structure userSkillContent · storedFileDigest · cortexContentDigest
  * @usage
  *   const now = await userSkillContent(ctx, owner, name);   // { version, digest } | null
  *   const digest = await cortexContentDigest(storage, record);
  * @version-history
+ *   2026-12-14 — storedFileDigest: the sha256 of a stored file's bytes, which a file request binds beside
+ *     its creation time and size, so bytes written again with the same time and size are not published
+ *     on the approval (security review 2026-12-14, the file request's binding).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, apply-skill.ts:applySkillPublish:semver-restarts-on-delete-recreate
  *     and apply-cortex.ts:applyCortexPublish:version-not-bound-to-manifest-or-reinstalled-libs).
  */
+import { createHash } from 'node:crypto';
 import type { CortexExtensionRecord, Storage } from '../../storage/interface.js';
 import { resolveSkillRef, formatSkillRef } from '../skills.js';
 import { SkillAccessError } from '../skill/types.js';
@@ -38,6 +42,16 @@ export async function userSkillContent(ctx: PublishStoreCtx, owner: string, name
     if (err instanceof SkillAccessError || err instanceof SkillValidationError) return null;
     throw err;
   }
+}
+
+/**
+ * The sha256 of a stored file's bytes now (read through the file store when they are kept in one), or
+ * null when there is no such file. A file is overwritten in place and its row keeps no content hash,
+ * so a file request binds this beside the creation time and size it names (ask.ts, apply-file.ts).
+ */
+export async function storedFileDigest(storage: Storage, owner: string, key: string): Promise<string | null> {
+  const file = await storage.getStorageFile(owner, key);
+  return file ? createHash('sha256').update(file.data).digest('hex') : null;
 }
 
 /** The digest of a cortex's manifest and the library files it serves now. */

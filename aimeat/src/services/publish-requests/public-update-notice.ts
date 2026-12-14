@@ -13,6 +13,9 @@
  * @structure announcePublicUpdate · refreshPublicUpdateNotice · publicUpdateNoticeWords
  * @usage const itemId = await announcePublicUpdate(ctx, ownerGhii, request, who, link, extraActions);
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The notice's Approve carries the revision of the list it shows, and a refresh
+ *     writes the new revision with the new list, so an approval pressed on an older list is refused and
+ *     never applies content the owner was not shown (F-d78d3d2e8f).
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -23,7 +26,7 @@ import { listOwnerNotificationRecords } from '../notifications/sweeps.js';
 import { notifWords } from '../notifications/recipient-words.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
-import { publicUpdateListVar, type PublicUpdateItem } from './public-update-types.js';
+import { publicUpdateListVar, publicUpdateRevision, type PublicUpdateItem } from './public-update-types.js';
 
 /** The request fields the notice reads. */
 interface Grouped { id: string; item_id: string | null; updates?: PublicUpdateItem[]; requested_by: { principal: string } }
@@ -68,7 +71,8 @@ export async function announcePublicUpdate(
     i18n: words.i18n,
     ref: refOf(request.id),
     actions: [
-      { id: 'approve', label: 'Approve all', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve' }, style: 'primary', i18n: { key: 'publish_update_request.approve' } },
+      // The revision of the list this notice shows: the approval applies only that list (decide.ts).
+      { id: 'approve', label: 'Approve all', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve', revision: publicUpdateRevision(items) }, style: 'primary', i18n: { key: 'publish_update_request.approve' } },
       { id: 'decline', label: 'Decline all', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'decline' }, style: 'default', i18n: { key: 'publish_update_request.decline' } },
       ...extra,
     ],
@@ -87,14 +91,19 @@ export async function refreshPublicUpdateNotice(storage: Storage, ownerGhii: str
   try {
     if (request.item_id) await patchItem(storage, ownerGhii, request.item_id, { title: words.title.slice(0, 200) });
     const said = await notifWords(storage, ownerGhii, words.i18n, { title: words.title, body: words.body });
-    type Stored = { ref?: string; answered?: unknown };
+    const revision = publicUpdateRevision(request.updates ?? []);
+    type Stored = { ref?: string; answered?: unknown; actions?: NotifAction[] };
     for (const row of await listOwnerNotificationRecords(storage, ownerGhii)) {
       const v = row.value as Stored;
       if (v?.ref !== refOf(request.id) || v.answered) continue;
       await updateMemoryRecord(storage, ownerGhii, row.key, rec => {
         const cur = rec?.value as Stored | undefined;
         if (!rec || cur?.ref !== refOf(request.id) || cur.answered) return UNCHANGED;
-        return { value: { ...(cur as object), title: said.title, body: said.body, ...(said.i18n ? { i18n: said.i18n } : {}) } };
+        // Approve names the list the notice shows now (announcePublicUpdate).
+        const actions = Array.isArray(cur.actions)
+          ? cur.actions.map(a => (a.id === 'approve' && a.kind === 'api' ? { ...a, body: { ...(a.body ?? {}), revision } } : a))
+          : cur.actions;
+        return { value: { ...(cur as object), title: said.title, body: said.body, ...(said.i18n ? { i18n: said.i18n } : {}), ...(actions ? { actions } : {}) } };
       });
     }
     emitChange('open-items', ownerGhii);

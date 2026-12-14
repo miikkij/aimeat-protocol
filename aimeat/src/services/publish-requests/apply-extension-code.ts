@@ -11,6 +11,10 @@
  * @structure applyExtensionCode
  * @usage registered in appliers.ts under the kind 'extension-code'
  * @version-history
+ *   2026-12-14 — The hold is cleared and the extension switched on in one write made only on the
+ *     record that was checked (storage updateExtensionIf); code or a hold written after the check ends
+ *     the request outdated instead of being overwritten (F-a25c412b6e). activateExtension runs with
+ *     `onRecord`, so its own switch-on write and the schedules do not reach code written after it.
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, extensions-08).
@@ -34,9 +38,16 @@ export async function applyExtensionCode(ctx: PublishStoreCtx, ownerGhii: string
     return { ok: false, reason: "the extension's code changed after the request was made" };
   }
   const config = withoutCodeHold(ext.config ?? {});
-  const cleared = await ctx.storage.updateExtension(name, { config });
-  if (!cleared) return { ok: false, reason: 'the change could not be saved' };
-  // The schedules belong to the one who installed it, as the package install registers them.
-  await activateExtension({ storage: ctx.storage, config: ctx.config, scheduler: nodeContext().scheduler }, { ...ext, config }, request.requested_by.principal);
+  // Written only on the record checked above (its version, actions and config), with the switch-on in
+  // the same write: new code or a new hold that landed after the check leaves the extension as it is,
+  // and the request ends outdated. Written unconditionally, it cleared a newer hold and switched on code
+  // no operator looked at (F-a25c412b6e).
+  const cleared = await ctx.storage.updateExtensionIf(name, ext, { config, status: 'active', activatedAt: new Date().toISOString() });
+  if (!cleared) return { ok: false, reason: "the extension's code changed after the request was made" };
+  // The schedules belong to the one who installed it, as the package install registers them. The
+  // switch-on is written again only while the record is still the one just written (`onRecord`): code
+  // written in between is not switched on, and its schedules and jobs do not start.
+  const on = await activateExtension({ storage: ctx.storage, config: ctx.config, scheduler: nodeContext().scheduler }, cleared, request.requested_by.principal, { onRecord: true });
+  if (!on) return { ok: false, reason: "the extension's code changed after the request was made" };
   return { ok: true };
 }

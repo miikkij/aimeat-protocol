@@ -8,6 +8,8 @@
  *   Translated 1:1 from the Prisma implementation against the same tables — jsonb columns go
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
+ *   2026-12-14 — updateExtensionIf: an extension written only while its version, actions and config
+ *     are the ones a check was made on, for the operator-approved appliers (F-a25c412b6e).
  *   2026-12-13 — listExtensionInstancesByOwner: the instances an account made, for its data export.
  *   v1.5.0 — 2026-10-20 — Extension.unattendedReadAuthority is written, selected and mapped, and only
  *     'installer' is carried up (migration 0109; Jouni, 2026-10-20).
@@ -124,6 +126,32 @@ export const nodeExtEscrowMethods = {
     if (typeof data.installedAt === 'string') data.installedAt = new Date(data.installedAt);
     data.updatedAt = new Date();
     const rows = await this.db.updateTable('Extension').set(data as never).where('name', '=', name).returningAll().execute();
+    return rows[0] ? toExtension(rows[0]) : null;
+  },
+  /**
+   * updateExtension, written only while the row's version, actions and config are still `expected`
+   * (the record a check was made on): one UPDATE whose WHERE compares them (jsonb equality ignores key
+   * order). Null when the row is gone or moved.
+   */
+  async updateExtensionIf(
+    this: PostgresKyselyStorage, name: string, expected: Pick<ExtensionRecord, 'version' | 'actions' | 'config'>, updates: Partial<ExtensionRecord>,
+  ): Promise<ExtensionRecord | null> {
+    const data: Record<string, unknown> = { ...updates };
+    delete data.name;
+    if ('actions' in data) data.actions = jsonb(data.actions);
+    if ('config' in data) data.config = jsonb(data.config);
+    if ('limits' in data) data.limits = jsonb(data.limits);
+    if ('federation' in data) data.federation = jsonb(data.federation);
+    if ('instances' in data) data.instances = jsonb(data.instances ?? null);
+    if (typeof data.activatedAt === 'string') data.activatedAt = new Date(data.activatedAt);
+    if (typeof data.installedAt === 'string') data.installedAt = new Date(data.installedAt);
+    data.updatedAt = new Date();
+    const rows = await this.db.updateTable('Extension').set(data as never)
+      .where('name', '=', name)
+      .where('version', '=', expected.version)
+      .where(sql<boolean>`"actions" = ${jsonb(expected.actions)}`)
+      .where(sql<boolean>`"config" = ${jsonb(expected.config)}`)
+      .returningAll().execute();
     return rows[0] ? toExtension(rows[0]) : null;
   },
   async deleteExtension(this: PostgresKyselyStorage, name: string): Promise<boolean> {

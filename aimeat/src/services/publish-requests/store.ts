@@ -18,7 +18,8 @@
  *   HOW IT GOES STALE. A request is decidable for seven days (policy.ts); an expired one is settled
  *   `expired` by the next filing, the next decision or the next read. The record lives thirty days
  *   from its creation (the memory TTL), so the one who asked can read the outcome, and then it is
- *   gone. At most twenty wait at once per owner.
+ *   gone. At most twenty wait at once per owner from the owner's own principals, and twenty more from
+ *   other accounts', counted apart.
  *
  *   SETTLED = STATE, ITEM CLOSED, REQUESTER TOLD. An agent that asked gets a turn on the Agent v2
  *   road with the request id as its context. When one of the owner's agents decided rather than the
@@ -32,6 +33,11 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-14 — The twenty waiting requests are counted apart for the account's own principals (the
+ *     person, their agents and apps) and for other accounts', so another account's questions can no
+ *     longer fill every slot and stop the owner's own agents from asking for a week (F-21875afb9b).
+ *     A grouped `public-update` request's summary carries `revision`, the revision of its item list
+ *     (F-d78d3d2e8f).
  *   2026-12-13 — The kind `public-update` (public-update.ts): one grouped request per asking principal for
  *     new content of public items, with its list (`updates`, summarized as `item_count` and `items`),
  *     its own notice (public-update-notice.ts), and its held content removed when it is settled
@@ -135,7 +141,7 @@ import { publishRequestLink } from './request-link.js';
 import { mayStand } from '../ai-standing/words.js';
 import { standingPageUrl } from '../ai-standing/page.js';
 import { PUBLISH_PUBLIC_SCOPE } from '../../utils/scope-coverage.js';
-import { publicUpdateItemView, publicUpdateSentence, type PublicUpdateItem } from './public-update-types.js';
+import { publicUpdateItemView, publicUpdateRevision, publicUpdateSentence, type PublicUpdateItem } from './public-update-types.js';
 import { announcePublicUpdate } from './public-update-notice.js';
 import { dropHeldContent } from './public-update-content.js';
 
@@ -367,8 +373,18 @@ export function summarizePublishRequest(request: PublishRequest, now = Date.now(
     ...(updates ? {
       item_count: updates.length,
       items: (opts.allItems ? updates : updates.slice(0, LISTED_ITEMS)).map(publicUpdateItemView),
+      // The list's revision: a decision that sends it is applied only while the list is this one (decide.ts).
+      revision: publicUpdateRevision(updates),
     } : {}),
   };
+}
+
+/**
+ * Is `principal` of the account `ownerGhii`: the person, or one of their agents, app grants or
+ * ecosystem apps (`<name>#<owner GHII>`)? Another account's person, agent or visitor is not.
+ */
+function askedFromAccount(principal: string, ownerGhii: string): boolean {
+  return principal === ownerGhii || principal.endsWith(`#${ownerGhii}`);
 }
 
 /** Store a request record as it stands (public-update.ts adds an item to a waiting request with it). */
@@ -483,9 +499,14 @@ export async function filePublishRequest(
       await putRequest(storage, ownerGhii, moved);
       return { ok: true as const, request: moved, alreadyWaiting: true };
     }
-    if (waiting.length >= MAX_WAITING) {
-      return fail(409, 'TOO_MANY_REQUESTS',
-        `${MAX_WAITING} requests already wait for an answer on this account. Some need to be answered before another one is filed.`);
+    // The account's own principals and other accounts' are counted apart, each up to MAX_WAITING, so
+    // another account's questions (a workflow's steps, a channel delegation) never fill the slots
+    // the owner's own agents and apps ask in (F-21875afb9b).
+    const own = askedFromAccount(draft.requested_by.principal, ownerGhii);
+    if (waiting.filter(r => askedFromAccount(r.requested_by.principal, ownerGhii) === own).length >= MAX_WAITING) {
+      return fail(409, 'TOO_MANY_REQUESTS', own
+        ? `${MAX_WAITING} requests from this account already wait for an answer. Some need to be answered before another one is filed.`
+        : `${MAX_WAITING} requests from other accounts already wait for an answer on this account. Some need to be answered before another one is filed.`);
     }
     const request: PublishRequest = {
       spec: SPEC, id: randomUUID(), ...draft,

@@ -8,7 +8,7 @@
  *
  *   GET  /v1/publish-requests               the account's requests; an app sees its own
  *   GET  /v1/publish-requests/:id           one of them
- *   POST /v1/publish-requests/:id/decision  { decision: 'approve' | 'decline' }
+ *   POST /v1/publish-requests/:id/decision  { decision: 'approve' | 'decline', revision? }
  *
  *   ONE DECISION ROUTE, TWO KINDS OF CALLER. The owner in person decides here: it is the route the
  *   notification's Approve and Decline run with the owner's own session. An agent of the owner
@@ -22,6 +22,8 @@
  * @structure viewerOf(req) · registerPublishRequestRoutes(router, config, storage)
  * @usage registerPublishRequestRoutes(router, config, storage);  // routes/memory.ts
  * @version-history
+ *   v1.2.0 — 2026-12-14 — The decision takes `revision`: the notice of a grouped request sends the
+ *     revision of the list it shows, and an approval of a list that changed since is refused (F-d78d3d2e8f).
  *   v1.1.0 — 2026-10-25 — The read and the decision take `account`: an operator answers the operators'
  *     question of another account from their own session (secaudit2026oct22, the approval standard).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4.3).
@@ -57,7 +59,7 @@ export function registerPublishRequestRoutes(router: Router, config: AimeatConfi
   });
 
   router.post('/v1/publish-requests/:id/decision', requireAuth(), requireLocalSession(), requireScope('memory:write'), async (req, res) => {
-    const out = await decidePublishRequest(ctx, viewerOf(req), req.params.id as string, req.body?.decision, req.body?.account);
+    const out = await decidePublishRequest(ctx, viewerOf(req), req.params.id as string, req.body?.decision, req.body?.account, req.body?.revision);
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
     res.json(success(config.nodeId, { decision: out.decision, request: out.request }));
   });

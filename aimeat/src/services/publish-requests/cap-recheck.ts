@@ -9,18 +9,24 @@
  *   with 409 LABEL_CAPS_AUDIENCE, saying why.
  *
  *   WHICH KINDS. The ones whose target is classifiable content or a container: a memory record, a
- *   stored file, a board, an organism, an app and a workspace share. Packages, knowledge packages and
- *   data packages have no cap yet (decision 10.4 of the plan); a skill, a cortex library, a personal
- *   welcome page and a company front page carry no classification. Those pass.
+ *   stored file, a board, an organism, an app, a workspace share, and the records of a knowledge
+ *   package (its manifest and its entries are memory records, held to their own labels as PUT
+ *   /v1/memory holds them; knowledgeCapRefusal, which the knowledge routes ask too). A package as a
+ *   container and a data package have no cap of their own yet (decision 10.4 of the plan); a skill, a
+ *   cortex library, a personal welcome page and a company front page carry no classification. Those pass.
  *
  *   The level each kind would get is the one its applier sets: public for a record, a file, a board
  *   and an organism; for an app, what the one held-back field makes it; for a workspace share, the
  *   share with the held-back body merged in, as setWorkspaceShareOp merges it.
- * @structure requestCapRefusal(ctx, ownerGhii, request, by)
+ * @structure KnowledgeRaise · knowledgeCapRefusal(ctx, by, ownerGaii, raises, where) · requestCapRefusal(ctx, ownerGhii, request, by)
  * @usage
  *   const capped = await requestCapRefusal(ctx, ownerGhii, request, { principal: by, kind: 'human' });
  *   if (capped) → settle outdated, answer 409 LABEL_CAPS_AUDIENCE
  * @version-history
+ *   2026-12-14 — A knowledge request holds its manifest and named entries to their labels' caps, and
+ *     knowledgeCapRefusal is the one check the knowledge sharing routes ask too: an entry or a package
+ *     went public past its label's cap through them while PUT /v1/memory refused the same record
+ *     (coherence review C1).
  *   2026-12-12 — An organism's member list request is held to the cap from nothing, as the update that
  *     asked for it is (unit review 2026-12-10, F-2e3968a51c).
  *   2026-11-01 — shareAfter merges the request's end dates, so the recheck sees a page whose passed end
@@ -36,10 +42,12 @@ import {
 } from '../classification/audience-cap.js';
 import { appTarget, boardTarget, organismTarget } from '../classification/containers.js';
 import { fileTarget, memoryTarget } from '../classification/labels.js';
+import { knowledgeEntryKey } from '../knowledge/sharing.js';
 import { appAudienceOf } from '../app/publish-gate.js';
 import { readShareMetaOf } from '../workspace/share.js';
 import { shareCapRefusal } from '../workspace/share-gate.js';
 import type { PublishRequest, PublishStoreCtx } from './store.js';
+import { logger } from '../../utils/logger.js';
 
 type Refusal = { ok: false; status: 409; code: string; message: string };
 
@@ -71,6 +79,54 @@ function shareAfter(prev: ResolvedShare, body: Record<string, unknown>): Resolve
     access: (body.access as ResolvedShare['access'] | undefined) ?? prev.access,
     until,
   };
+}
+
+/** One knowledge record a change raises: its memory key, its level now and the level it gets. */
+export interface KnowledgeRaise { key: string; from: unknown; to: unknown }
+
+/**
+ * The label cap of the knowledge records a change raises: a package's manifest when its audience
+ * widens and an entry's own record when its visibility widens. Both are memory records with a label
+ * address, and PUT /v1/memory holds the same record to the same cap (memory/publish-gate.ts
+ * memoryCapRefusal), so the knowledge routes and an approved knowledge request ask it here
+ * (coherence review C1, 2026-12-14). Null when every raise is allowed; else the first 409.
+ */
+export async function knowledgeCapRefusal(
+  ctx: PublishStoreCtx, by: CapOptions['by'], ownerGaii: string, raises: readonly KnowledgeRaise[], where: string,
+): Promise<Refusal | null> {
+  for (const r of raises) {
+    const refused = capRefusalOf(await audienceCapOf(ctx, memoryTarget(ownerGaii, r.key), audienceOfVisibility(r.to), {
+      from: audienceOfVisibility(r.from), by, where,
+    }));
+    if (refused) return refused;
+  }
+  return null;
+}
+
+/** The records an approved knowledge request raises to public: the manifest for a listing, and each named entry. */
+async function knowledgeRaises(ctx: PublishStoreCtx, request: PublishRequest): Promise<{ ns: string; raises: KnowledgeRaise[] } | null> {
+  const ns = String(request.target.namespace ?? '');
+  const packageId = String(request.target.package_id ?? '');
+  if (!ns || !packageId) return null;
+  const manifestKey = `packages/${packageId}/manifest`;
+  const manifest = await ctx.storage.getMemoryMeta(ns, manifestKey);
+  if (!manifest) return null;
+  const raises: KnowledgeRaise[] = request.change.field === 'audience' ? [{ key: manifestKey, from: manifest.visibility, to: 'public' }] : [];
+  let entries: Record<string, unknown>;
+  try {
+    entries = JSON.parse(String(request.target.entries ?? '{}')) as Record<string, unknown>;
+  } catch (err) {
+    // A damaged entry list raises nothing here: apply-knowledge.ts refuses the request with its own
+    // reason before anything is written.
+    logger.warn('cap-recheck: a knowledge request carries an entry list that does not parse', { id: request.id, error: String(err) });
+    return { ns, raises };
+  }
+  for (const key of Object.keys(entries ?? {})) {
+    const full = knowledgeEntryKey(packageId, key);
+    const entry = await ctx.storage.getMemoryMeta(ns, full);
+    if (entry) raises.push({ key: full, from: entry.visibility, to: 'public' });
+  }
+  return { ns, raises };
 }
 
 /** Null when the request's target may have the level its approval gives; else the 409. */
@@ -119,6 +175,10 @@ export async function requestCapRefusal(
       if (!orgId || !ws || !body || typeof body !== 'object') return null;
       const prev = await readShareMetaOf(ctx.storage, ctx.config, orgId, ws);
       return shareCapRefusal(ctx, orgId, ws, prev, shareAfter(prev, body as Record<string, unknown>), true, by);
+    }
+    case 'knowledge': {
+      const k = await knowledgeRaises(ctx, request);
+      return k ? knowledgeCapRefusal(ctx, by, k.ns, k.raises, where) : null;
     }
     default:
       return null;

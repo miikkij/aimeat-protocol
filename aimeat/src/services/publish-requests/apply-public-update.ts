@@ -19,6 +19,8 @@
  * @structure applyPublicUpdate(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS['public-update'] (appliers.ts)
  * @version-history
+ *   v1.0.2 — 2026-12-14 — An applied memory item is marked with the app that wrote the held change
+ *     (or with none), not with the mark of the value it replaces (F-e3bb6cd709).
  *   v1.0.1 — 2026-12-13 — A held file is written on the row version that was checked, and answers
  *     outdated when the public file changed in between (was an unconditional upsert).
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
@@ -35,8 +37,8 @@ import { heldKeyOf, systemNamespace, type PublicUpdateItem } from './public-upda
 
 type Applied = 'applied' | 'outdated';
 
-/** A held memory value, as public-update.ts stores it. */
-interface HeldValue { value: unknown; tags?: string[]; ttl_hours?: number | null; provenance_id?: string }
+/** A held memory value, as public-update.ts stores it. `written_by_app` is absent on a value held before 2026-12-14. */
+interface HeldValue { value: unknown; tags?: string[]; ttl_hours?: number | null; provenance_id?: string; written_by_app?: string | null }
 
 async function applyMemoryItem(ctx: PublishStoreCtx, ownerGhii: string, requestId: string, item: PublicUpdateItem): Promise<Applied> {
   const held = (await ctx.storage.getMemory(systemNamespace(ctx.config.nodeId), heldKeyOf(requestId, item)))?.value as HeldValue | undefined;
@@ -55,6 +57,10 @@ async function applyMemoryItem(ctx: PublishStoreCtx, ownerGhii: string, requestI
     // approval makes no new claim about who made them.
     valueUnchanged: true,
     ...(held.provenance_id ? { keptProvenanceId: held.provenance_id } : {}),
+    // The same for the app mark: the app that wrote the held bytes, or none when no app wrote them,
+    // never the mark of the value they replace (F-e3bb6cd709). A value held before the mark was
+    // recorded keeps the record's mark, as it did.
+    ...(held.written_by_app !== undefined ? { writtenByApp: held.written_by_app } : {}),
     pipeline: 'rest.publish_request',
   });
   if (!written.ok) {

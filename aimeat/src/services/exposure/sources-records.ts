@@ -18,9 +18,12 @@
  *   Each record and file item carries its content address (`content`), and the report passes it
  *   through the caller's classification reader before it lists the item (exposure-report.ts). The
  *   reads here load metadata only, except one knowledge manifest per exposed package, for its name.
- * @structure memorySource · fileSource · knowledgeSource · skillSource · datapackageSource
+ * @structure memorySource · fileSource · knowledgeSource · skillSource · dataPackageContent · datapackageSource
  * @usage import { memorySource } from './sources-records.js';
  * @version-history
+ *   v1.4.0 — 2026-12-14 — A data package item carries its content address (its catalogue manifest,
+ *     dataPackageContent), so a package the caller's classification reader hides is counted and not
+ *     listed; it carried none and was listed to every reader (F-f40e21b1e8).
  *   v1.3.0 — 2026-11-01 — Each item carries `close` (a row another identity stored `title_parts`): the
  *     code and identifiers a page says the instruction and the title with in its language (WP9c).
  *   v1.2.0 — 2026-11-01 — A data package item carries its freshness (plan doc-mvwxcas3dom3, D6.1).
@@ -36,8 +39,10 @@ import { listPackages as listDataPackages } from '../datapackage/store.js';
 import { packageFreshness } from '../datapackage/freshness-read.js';
 import { MANIFEST_KEY_RE } from '../skill/refs.js';
 import { memoryTarget, fileTarget } from '../classification/labels.js';
+import { catalogueKeyRoot } from '../datapackage/catalogue-facts.js';
+import type { ContentLabelTarget } from '../../storage/types/content-labels.js';
 import {
-  type ExposureFound, type ExposureItem, type ExposureSource, type ExposureClose,
+  type ExposureFound, type ExposureSource, type ExposureClose,
   levelOfVisibility, ownerIdentities, ownerMemoryMeta, closeAs,
 } from './exposure-types.js';
 
@@ -200,6 +205,15 @@ export const skillSource: ExposureSource = {
   },
 };
 
+/**
+ * A data package's classification address: its catalogue manifest `packages/{id}/manifest`, which the
+ * library, the catalogue and the DCAT listings pass through the reader (datapackage/visible.ts,
+ * catalogue-facts.ts). The named share source names a shared package by the same address.
+ */
+export function dataPackageContent(ownerGhii: string, packageIdValue: string): ContentLabelTarget {
+  return memoryTarget(ownerGhii, `${catalogueKeyRoot(packageIdValue)}/manifest`);
+}
+
 export const datapackageSource: ExposureSource = {
   kind: 'datapackage',
   async list(ctx, ownerName, ownerGhii) {
@@ -207,7 +221,7 @@ export const datapackageSource: ExposureSource = {
     // members as signed-in, organism:<id> as organism. A private package is exposed to nobody, and a
     // withdrawn one, or one with only a failed run, has no version anyone reads.
     const pointers = await listDataPackages({ storage: ctx.storage, config: ctx.config }, ownerGhii);
-    const out: ExposureItem[] = [];
+    const out: ExposureFound[] = [];
     for (const p of pointers) {
       if (!p.contentHash || p.status === 'withdrawn') continue;
       const lv = levelOfVisibility(p.visibility ?? 'public');
@@ -216,7 +230,9 @@ export const datapackageSource: ExposureSource = {
       // Against its producer's promise (services/datapackage/freshness.ts, plan D6.1).
       const fresh = await packageFreshness({ storage: ctx.storage, config: ctx.config }, ownerGhii, p.name, { pointer: p, now: new Date(ctx.nowMs) });
       out.push({
-        kind: 'datapackage', id: p.packageId, title: p.name, ...lv,
+        // The package's catalogue entry: the address the library and catalogue listings ask the
+        // reader about (datapackage/visible.ts), so a package hidden from this reader is not named here.
+        kind: 'datapackage', content: dataPackageContent(ownerGhii, p.packageId), id: p.packageId, title: p.name, ...lv,
         ...(lv.level === 'public' ? { url: p.descriptorUrl } : {}),
         how_to_close: `Withdraw it with aimeat_datapackage_withdraw and ref "${p.packageId}" (DELETE ${path}): every read answers 410 and it leaves the catalogue; add ?purge=true to delete its files too. To narrow who reads it instead, publish it again with visibility "private".`,
         close: closeAs('datapackage', { tool: 'aimeat_datapackage_withdraw', ref: p.packageId, route: `DELETE ${path}` }),
