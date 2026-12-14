@@ -13,6 +13,8 @@
  * @structure RowSpace (component) · summaryOf · factRows · factValue (internal)
  * @usage html`<${RowSpace} orgId=${orgId} wsId=${wsId} ot=${ot} wsT=${wsT} />`
  * @version-history
+ *   v1.1.0 -- 2026-12-14 -- A space that names apps says under the rows that every member who uses one of
+ *     them reads all its rows through it (security review portion 7, decision 2).
  *   v1.0.0 -- 2026-12-05 -- Initial: a row space showed only a note that the page does not list its rows.
  */
 import { h } from 'preact';
@@ -120,6 +122,11 @@ function factRows(obj, wsT, ns, depth = 0) {
  * The rows of one row space. `ot` is the space as the manifest declares it; `wsT` the manifest's
  * own words, for the fields' labels.
  */
+/** The apps the organism named on this row space (`owner/filename`), as the server normalises them (services/workspace-rows/row-space.ts). */
+function appsOf(ot) {
+  return Array.isArray(ot.apps) ? ot.apps.filter((a) => typeof a === 'string' && a.includes('/')).map((a) => a.trim().toLowerCase()) : [];
+}
+
 export function RowSpace({ orgId, wsId, ot, wsT }) {
   const [rows, setRows] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -234,5 +241,6 @@ export function RowSpace({ orgId, wsId, ot, wsT }) {
     ${rows.length ? html`<${More} label=${tOr('organisms.ws.rows.more', 'Show more')} onMore=${cursor ? loadMore : undefined} disabled=${busyMore}
       note=${total !== null ? tOr('organisms.ws.rows.shown', '{n} of {total} shown', { n: rows.length, total }) : ''} />` : null}
     ${why && phase === 'ready' ? html`<${Note} kind="quiet" role="alert">${tOr('organisms.ws.rows.readFailed', 'The rows could not be read: {why}', { why })}<//>` : null}
-    <${Hint}>${tOr('organisms.ws.rows.hint', 'Rows are added to the end of the space. Your AI reads and filters them with the row tools.')}<//>`;
+    <${Hint}>${tOr('organisms.ws.rows.hint', 'Rows are added to the end of the space. Your AI reads and filters them with the row tools.')}<//>
+    ${appsOf(ot).length ? html`<${Hint}>${tOr('organisms.ws.rows.appsReadAll', 'Apps named on this space: {apps}. Every member who uses one of these apps reads all rows of this space through it, also without access to this workspace.', { apps: appsOf(ot).join(', ') })}<//>` : null}`;
 }

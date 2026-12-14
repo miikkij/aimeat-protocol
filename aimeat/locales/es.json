@@ -43399,6 +43399,7 @@
   "organisms.ws.workflowsNone": "Aún no hay flujos. Crea uno en la página Flujos o pídele a tu IA que cree uno para este espacio de trabajo.",
   "organisms.ws.rows.none": "Aún no hay filas. Los miembros, sus IA y los flujos agregan filas aquí, y cada fila se guarda tal como se escribió.",
   "organisms.ws.rows.hint": "Una fila nueva se agrega siempre después de las demás. Tu IA lee y filtra las filas con las herramientas de filas.",
+  "organisms.ws.rows.appsReadAll": "Aplicaciones nombradas en este espacio de filas: {apps}. Cada miembro que usa una de estas aplicaciones lee todas las filas de este espacio a través de ella, aunque no tenga acceso a este espacio de trabajo.",
   "organisms.ws.rows.more": "Mostrar más",
   "organisms.ws.rows.shown": "Se muestran {n} de {total}",
   "organisms.ws.rows.openRun": "Abrir la ejecución",

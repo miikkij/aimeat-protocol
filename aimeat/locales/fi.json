@@ -43402,6 +43402,7 @@
   "organisms.ws.workflowsNone": "Työnkulkuja ei ole vielä. Tee työnkulku Työnkulut-sivulla tai pyydä tekoälyäsi tekemään se tähän työtilaan.",
   "organisms.ws.rows.none": "Rivejä ei ole vielä. Jäsenet, heidän tekoälynsä ja työnkulut lisäävät tänne rivejä, ja jokainen rivi säilyy sellaisena kuin se kirjoitettiin.",
   "organisms.ws.rows.hint": "Uusi rivi lisätään aina muiden perään. Tekoälysi lukee ja suodattaa rivejä rivityökaluilla.",
+  "organisms.ws.rows.appsReadAll": "Tälle rivitilalle nimetyt sovellukset: {apps}. Jokainen jäsen, joka käyttää jotakin näistä sovelluksista, lukee sen kautta rivitilan kaikki rivit, vaikka hänellä ei olisi pääsyä tähän työtilaan.",
   "organisms.ws.rows.more": "Näytä lisää",
   "organisms.ws.rows.shown": "Näkyvissä {n}/{total}",
   "organisms.ws.rows.openRun": "Avaa ajo",

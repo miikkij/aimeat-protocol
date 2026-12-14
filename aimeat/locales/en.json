@@ -42504,6 +42504,7 @@
   "organisms.ws.workflowsNone": "No workflows yet. Make one on the Workflows page, or ask your AI to make one for this workspace.",
   "organisms.ws.rows.none": "No rows yet. Members, their AIs and workflows add rows here, and each row is kept as it was written.",
   "organisms.ws.rows.hint": "A new row is always added after the others. Your AI reads and filters the rows with the row tools.",
+  "organisms.ws.rows.appsReadAll": "Apps named on this space: {apps}. Every member who uses one of these apps reads all rows of this space through it, also without access to this workspace.",
   "organisms.ws.rows.more": "Show more",
   "organisms.ws.rows.shown": "{n} of {total} shown",
   "organisms.ws.rows.openRun": "Open the run",
