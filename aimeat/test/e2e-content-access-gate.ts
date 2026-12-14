@@ -20,6 +20,10 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-14 — Phase 2 and 3 federation routes join the open list, open in the gate as every federation
+ *     POST is: account-notice, act and membership-notice take only a signed request from a peer
+ *     (acceptCredential 'account-notice', 'member-act', 'membership-notice'), and forward refuses a
+ *     stranger with requireAuth. e2e-federation-member-act holds the refusal of a forged one.
  *   2026-12-13 — An app's manifest and icon load on its origin with the app's access grant; 404 without
  *     one or with a forged cookie.
  *   2026-12-13 — The federation network routes join the open list: they are open in the gate as every
@@ -154,9 +158,9 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/attestations/{}', 'GET /v1/mandates/{}',
     // Federation: signed protocol messages and the handshake.
     'GET /v1/federation/node-card', 'GET /v1/federation/peer/introduce/{}/status', 'GET /v1/federation/peer/request/{}/status',
-    'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
-    'POST /v1/federation/cross-node/work', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
-    'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',
+    'POST /v1/federation/account-notice', 'POST /v1/federation/act', 'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
+    'POST /v1/federation/cross-node/work', 'POST /v1/federation/forward', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
+    'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/membership-notice', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',
     'POST /v1/federation/message/receipt', 'POST /v1/federation/message/reaction','POST /v1/federation/network-policy/pull', 'POST /v1/federation/package-claims/{}', 'POST /v1/federation/packages/pull',
     'POST /v1/federation/network/connect', 'POST /v1/federation/network/connect-to', 'POST /v1/federation/network/join', 'POST /v1/federation/network/leave',
     'POST /v1/federation/network/sync', 'POST /v1/federation/networks', 'POST /v1/federation/networks/{}/invites', 'POST /v1/federation/networks/{}/leave',

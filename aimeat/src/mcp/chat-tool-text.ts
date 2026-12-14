@@ -18,6 +18,9 @@
  * @structure CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
  * @usage in createMcpServer, for role 'chat', after keepOnly(): shortenChatTools(mcp, toolsForSurface('chat'))
  * @version-history
+ *   2026-12-14 — A forwarded tool's `node` (src/tool-catalog/member-node.ts) stays off the chat
+ *     listing: it took the start set to 27 522 characters, over 26 400, and the chat reaches an
+ *     organism on another server without it. A call may still send it.
  *   2026-11-25 — aimeat_home_waiting, a start tool: what waits for the person, with a short text and
  *     `limit` off the chat listing. The start set is 26 230 characters with it, and its limit in
  *     test/e2e-mcp-v2.ts is 26 300 (26 000 before): the 23 tools before it took 25 903.
@@ -36,6 +39,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { registeredTools } from './sdk-seams.js';
 import { logger } from '../utils/logger.js';
+import { isMemberNodeTool } from '../tool-catalog/member-node.js';
 
 /**
  * A tool's short description on the chat surface, the parameters that get words of their own, and
@@ -213,6 +217,8 @@ export function shortenChatTools(mcp: McpServer, names: Iterable<string>): numbe
         const tool = tools[name] as unknown as { enabled: boolean; inputSchema?: StandardWithJson; update: (u: Record<string, unknown>) => void } | undefined;
         if (!tool || !tool.enabled) continue;
         const text = CHAT_TOOL_TEXT[name];
+        // `node` (another server's id) stays off the listing: an organism there is found without it.
+        const unlisted = [...(text?.unlisted ?? []), ...(isMemberNodeTool(name) ? ['node'] : [])];
         const schema = tool.inputSchema;
         const std = schema?.['~standard'];
         try {
@@ -221,7 +227,7 @@ export function shortenChatTools(mcp: McpServer, names: Iterable<string>): numbe
                     ...std,
                     validate: std.validate,
                     jsonSchema: {
-                        input: (o?: unknown) => listedForChat(std.jsonSchema!.input(o), text?.params, text?.fields, text?.unlisted, text?.plain),
+                        input: (o?: unknown) => listedForChat(std.jsonSchema!.input(o), text?.params, text?.fields, unlisted, text?.plain),
                         output: (o?: unknown) => std.jsonSchema!.output(o),
                     },
                 },
