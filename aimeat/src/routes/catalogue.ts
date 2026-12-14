@@ -9,6 +9,8 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-14 — GET /v1/catalogue/agents takes ?search= and ?category=, filtered as aimeat_catalogue_agents
+ *     filters (matchDirectoryAgents).
  *   2026-12-13 — The cached knowledge list drops only on a memory change under `packages/` or one that
  *     names no keys (MEMORY_PACKAGES_TAG; decision 7 of 2026-12-13).
  *   2026-12-13 — GET /v1/catalogue/knowledge lists a knowledge package only when the first copy of its
@@ -73,7 +75,7 @@ import { logger } from '../utils/logger.js';
 import { datasetFactsOf } from '../services/datapackage/catalogue-facts.js';
 import { visiblePackages, viewerOf } from '../services/datapackage/visible.js';
 import { mountCatalogueDcat } from './catalogue-dcat.js';
-import { listedAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
+import { listedAgents, matchDirectoryAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
 import {
   LIBRARY_REACHES, LIBRARY_KINDS, answerLibraryReach, reachCounts, knowledgeItemOf, freshnessOfFacts, matchesQuery,
   manifestTexts, datasetTexts, publicKnowledgeRowsOnNode, type LibraryReach, type LibraryKind,
@@ -170,7 +172,12 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
 
     // Hide `unlisted` agents from the public directory (e.g. the per-owner Secretary, which is
     // visible to its owner via /v1/agents but is not a marketplace agent). Generic convention.
-    const agents = listedAgents(await cachedAgents());
+    // ?search= and ?category= filter as aimeat_catalogue_agents does, through the same function; the CLI
+    // and connector tool send them here, and the route ignored both.
+    const agents = matchDirectoryAgents(listedAgents(await cachedAgents()), {
+      search: typeof req.query.search === 'string' && req.query.search ? req.query.search : undefined,
+      category: typeof req.query.category === 'string' && req.query.category ? req.query.category : undefined,
+    });
     const start = (page - 1) * perPage;
     const paged = agents.slice(start, start + perPage);
     // The agent's picture is public like its description (services/agent/avatar.ts): one read for the page.

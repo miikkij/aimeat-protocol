@@ -9,6 +9,8 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-14 -- aimeat_package_sale sends repository_link with needs, offer and revoke too, as the node
+ *     MCP tool does; only claim and grant carried it.
  *   2026-12-14 -- aimeat_federation_network "connect" and "leave" forward `hub` (federation phase 4, L1).
  *   2026-12-13 -- aimeat_federation_network "distribution": PUT /v1/federation/networks/{id}/distribution.
  *   2026-12-13 -- aimeat_federation_network: each action one route of routes/federation-peer/network.ts
@@ -258,10 +260,15 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                 for (const k of ['price', 'renewal', 'title', 'state']) if (input[k] !== undefined) body[k] = input[k];
                 return client.put('/v1/package-sales/catalogue', body);
             }
-            const q = (extra: Record<string, string>) => new URLSearchParams({ repository, group_id: groupId, ...extra }).toString();
+            // repository_link goes with every action, as the node MCP tool uses it: in the query for the
+            // reads and the revoke (repository_url, repository_public_key), in the body for claim and grant.
+            // needs, offer and revoke dropped it, so a repository this node did not know yet was refused.
+            const link = input.repository_link as Record<string, unknown> | undefined;
+            const linkQuery: Record<string, string> = link
+                ? { repository_url: String(link.url ?? ''), repository_public_key: String(link.public_key ?? '') } : {};
+            const q = (extra: Record<string, string>) => new URLSearchParams({ repository, group_id: groupId, ...linkQuery, ...extra }).toString();
             if (action === 'needs') return client.get(`/v1/package-sales/config-needs?${q({})}`);
             if (action === 'offer') return client.get(`/v1/package-sales/author-offer?${q({})}`);
-            const link = input.repository_link as Record<string, unknown> | undefined;
             const body: Record<string, unknown> = { repository: link ? { node_id: repository, ...link } : repository, group_id: groupId };
             for (const k of ['updates_until', 'channel', 'note', 'terms_id']) if (input[k] !== undefined) body[k] = input[k];
             if (action === 'claim') return client.put('/v1/package-sales/claims', body);

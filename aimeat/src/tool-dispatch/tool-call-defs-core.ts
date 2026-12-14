@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-14 -- aimeat_datapackage_publish sends license, sources and legal_basis as `provenance`, the
+ *     field the route reads, as the node MCP tool does; they were dropped at the top level.
  *   2026-12-13 -- aimeat_admin_owner_delete: a proxy over DELETE /v1/admin/owners/:name.
  *   2026-12-12 -- The app feedback tools: tool-call-defs-app-feedback.ts.
  *   2026-12-12 -- aimeat_capabilities_invoke forwards dry_run, compare_version and check_output (AI functions phase 2).
@@ -336,7 +338,18 @@ export const coreTools: ConnectCliToolDefinition[] = [
         // One door and no twin: publishing goes through /v1/datapackages, which owns the quality
         // gate, the content hash and the address. A connector that assembled a package itself would
         // be the second implementation the whole format exists to prevent.
-        handler: ({ client }, input) => client.post('/v1/datapackages', input as JsonObject),
+        // license, sources and legal_basis are the tool's names for the package's provenance, which the
+        // route reads from `provenance` (as the node MCP tool sends them). Sent at the top level they
+        // were dropped, and the package was published with no licence, source or legal basis.
+        handler: ({ client }, input) => {
+            const { license, sources, legal_basis, ...rest } = input as JsonObject & { license?: unknown; sources?: unknown; legal_basis?: unknown };
+            const provenance: JsonObject = {
+                ...(license ? { license } as JsonObject : {}),
+                ...(Array.isArray(sources) && sources.length ? { sources } as JsonObject : {}),
+                ...(legal_basis ? { legalBasis: legal_basis } as JsonObject : {}),
+            };
+            return client.post('/v1/datapackages', { ...rest, ...(Object.keys(provenance).length ? { provenance } : {}) });
+        },
     },
     {
         name: 'aimeat_datapackage_export',

@@ -38943,6 +38943,8 @@ paths:
       tags: [Catalogue]
       parameters:
         - $ref: '#/components/parameters/Pagination'
+        - { name: search, in: query, schema: { type: string }, description: "Keep agents whose display name, description or GAII contains this, case-insensitive." }
+        - { name: category, in: query, schema: { type: string }, description: "Keep agents with a capability that contains this, case-insensitive." }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -74802,6 +74804,8 @@ paths:
         - { name: repository, in: query, required: true, schema: { type: string } }
         - { name: group_id, in: query, required: true, schema: { type: string } }
         - { name: node_id, in: query, required: true, schema: { type: string } }
+        - { name: repository_url, in: query, schema: { type: string }, description: "With repository_public_key, links a repository this node does not know yet, as on config-needs." }
+        - { name: repository_public_key, in: query, schema: { type: string } }
       responses:
         '200':
           description: The repository's envelope.
@@ -75091,6 +75095,8 @@ paths:
       parameters:
         - { name: repository, in: query, required: true, schema: { type: string } }
         - { name: group_id, in: query, required: true, schema: { type: string } }
+        - { name: repository_url, in: query, schema: { type: string }, description: "With repository_public_key, links a repository this node does not know yet, as on config-needs." }
+        - { name: repository_public_key, in: query, schema: { type: string } }
       responses:
         '200':
           description: The repository's envelope.
@@ -79721,6 +79727,29 @@ paths:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/schedules/self-report:
+    put:
+      operationId: scheduleSelfReport
+      summary: An agent reports the recurring jobs it runs outside AIMEAT
+      description: >
+        The whole current set each time; it replaces the previous report. Stored as the agent's record
+        agents.{name}.scheduler, which the owner's scheduler view reads, and the owner's open Agents page
+        hears it at once. AIMEAT only shows these jobs and does not run them. The same function as the MCP
+        tool `aimeat_schedule_report_internal`; the CLI and connector tool call this route. An agent only:
+        another caller answers 403 AGENT_ONLY.
+      tags: [Schedules]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [entries], additionalProperties: false, properties: {
+          entries: { type: array, items: { type: object }, description: "[{ id?, name, description?, purpose?, cron?, timezone?, schedule?, status?, kind? }]" } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/AimeatError' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '413': { $ref: '#/components/responses/AimeatError' }
+
   /v1/schedules/occurrences:
     get:
       operationId: listScheduleOccurrences

@@ -18,6 +18,9 @@
  *   who could make it would sell the author's packages in the node's name.
  * @structure registerPackageSaleRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-14 — GET /v1/package-sales/author-offer and DELETE /v1/package-sales/entitlements take
+ *     repository_url and repository_public_key, as config-needs does, so the CLI and connector tool can
+ *     name a repository this node does not know yet on every action.
  *   2026-11-05 — The seller doors declare the 'package-seller' credential strategy (sellerAct moved there
  *     unchanged) and the claim redemption the 'package-claimant' one (codebase analysis 2026-11-03,
  *     decision 2 of 2026-11-05).
@@ -201,11 +204,15 @@ export function registerPackageSaleRoutes(
 
     // `repository_url` and `repository_public_key` link a repository this node does not know yet, as
     // the grant's `repository` object does: the questions are read before the first sale.
+    // The same on the two other reads by query: the author's offer and the revoke (aimeat_package_sale
+    // offers repository_link on every action, and the node MCP tool uses it on every action).
+    const repositoryOf = (q: Record<string, unknown>): unknown => {
+        const url = str(q.repository_url);
+        const key = str(q.repository_public_key);
+        return url || key ? { node_id: str(q.repository), url, public_key: key } : str(q.repository);
+    };
     router.get('/v1/package-sales/config-needs', ...operatorOnly, async (req, res) => {
-        const url = str(req.query.repository_url);
-        const key = str(req.query.repository_public_key);
-        const repository = url || key ? { node_id: str(req.query.repository), url, public_key: key } : str(req.query.repository);
-        forward(res, await saleConfigNeeds(deps, repository, str(req.query.group_id)));
+        forward(res, await saleConfigNeeds(deps, repositoryOf(req.query), str(req.query.group_id)));
     });
 
     router.put('/v1/package-sales/entitlements', ...operatorOnly, async (req, res) => {
@@ -214,12 +221,12 @@ export function registerPackageSaleRoutes(
     });
 
     router.delete('/v1/package-sales/entitlements', ...operatorOnly, async (req, res) => {
-        forward(res, await saleRevoke(deps, str(req.query.repository), str(req.query.group_id), str(req.query.node_id)));
+        forward(res, await saleRevoke(deps, repositoryOf(req.query), str(req.query.group_id), str(req.query.node_id)));
     });
 
     // The author's terms, read as a seller before this node prices the package (services/packages/sale/package-offer.ts).
     router.get('/v1/package-sales/author-offer', ...operatorOnly, async (req, res) => {
-        forward(res, await saleOffer(deps, str(req.query.repository), str(req.query.group_id)));
+        forward(res, await saleOffer(deps, repositoryOf(req.query), str(req.query.group_id)));
     });
 
     // A claim code for a sale the shop makes outside this node's checkout (services/packages/sale/package-claims.ts).

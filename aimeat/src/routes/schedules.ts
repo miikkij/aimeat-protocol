@@ -31,6 +31,8 @@
  *   import { schedulesRouter } from './routes/schedules.js';
  *   app.use(schedulesRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-14 — PUT /v1/schedules/self-report: an agent's report of its own recurring jobs, through
+ *     services/schedule/self-report.ts, the node MCP tool's function, for the CLI and connector tool.
  *   2026-11-06 — PATCH and DELETE /v1/schedules/:id both take workflow:write or memory:write (decision
  *     13a of 2026-11-05, verb parity); PATCH asked only the first and DELETE only the second. Each
  *     keeps its own word first, which the refusal and the deprecation count name.
@@ -104,6 +106,15 @@ import { nodeTimeZone } from '../services/display-prefs.js';
 import { schedulePromptOf } from '../services/schedule/prompt.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerFromAuth } from '../services/caller-context.js';
+import { callerOf } from '../middleware/caller.js';
+import { parseGaiiLoose } from '../utils/gaii.js';
+import { validateBody } from '../models/schemas.js';
+import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { z } from 'zod';
+import { reportOwnSchedules } from '../services/schedule/self-report.js';
+
+/** The body PUT /v1/schedules/self-report takes: the MCP tool's input, from its catalog entry. */
+const SelfReportBody = z.object(zodShapeFor('aimeat_schedule_report_internal')).strict();
 
 // The record build, the per-kind input checks and the write moved to services/schedule/write.ts on
 // 2026-08-11, so the MCP tools that create, edit and cancel schedules produce the same record this
@@ -261,6 +272,23 @@ export function schedulesRouter(config: AimeatConfig, storage: Storage, schedule
   });
 
   // ── GET /v1/schedules/occurrences — project cron fire-times into a window ──
+  // PUT /v1/schedules/self-report — an agent reports the recurring jobs it runs outside AIMEAT, the whole
+  // set each time: services/schedule/self-report.ts, the node MCP tool aimeat_schedule_report_internal's
+  // function, with its catalog schema and word. The CLI and connector tool wrote the record over
+  // POST /v1/memory, so the owner's Agents page heard no `scheduler` event and showed it after a reload.
+  router.put('/v1/schedules/self-report', requireAuth(), requireScope('memory:write'), validateBody(SelfReportBody, config.nodeId), async (req, res) => {
+    const who = callerOf(req, config.nodeId, storage);
+    const agentName = parseGaiiLoose(who.principal).agent;
+    if (!agentName) {
+      res.status(403).json(error(config.nodeId, 'AGENT_ONLY', 'An agent reports its own recurring jobs; a person sees them on the Agents page.'));
+      return;
+    }
+    const { entries } = req.body as { entries: Array<Record<string, unknown>> };
+    const r = await reportOwnSchedules({ storage, config }, who.principalView, { agentName, entries, pipeline: 'rest.schedules.self_report' });
+    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
+    res.json(success(config.nodeId, r.data));
+  });
+
   // Powers the Profile › Scheduler calendar. Uses croner (the same library the
   // real Scheduler runs on) so projected times match what will actually fire —
   // timezone-accurate, no cron parser duplicated in the browser. Only enabled,

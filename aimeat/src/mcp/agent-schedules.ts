@@ -18,6 +18,8 @@
  *   import { registerAgentScheduleTools } from './agent-schedules.js';
  *   registerAgentScheduleTools(mcp, storage, config, () => agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-14 — aimeat_schedule_report_internal calls services/schedule/self-report.ts, which
+ *     PUT /v1/schedules/self-report runs for the CLI and connector tool.
  *   2026-12-12 — aimeat_schedule_create hands `function` and `function_version` to createScheduleRecord (AI functions phase 2).
  *   2026-11-13 — aimeat_schedule_update hands purpose, constraints and input to updateScheduleRecord,
  *     as PATCH /v1/schedules/:id does (unit 3b).
@@ -56,17 +58,15 @@
  *   v1.0.0 — 2026-06-03 — Initial: agent-created recurring schedules + internal mirror
  */
 import { McpServer } from '@modelcontextprotocol/server';
-import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
-import { emitChange } from '../services/event-bus.js';
 import { createScheduleRecord, updateScheduleRecord, deleteScheduleRecord, triggerScheduleRecord, canManageSchedule } from '../services/schedule/write.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import type { ScheduleWriteCaller } from '../services/schedule/write.js';
-import { writeMemoryRecord } from '../services/memory/write.js';
+import { reportOwnSchedules } from '../services/schedule/self-report.js';
 import { schedulePromptOf } from '../services/schedule/prompt.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
@@ -283,28 +283,11 @@ export function registerAgentScheduleTools(
         annotations: annotationsFor('aimeat_schedule_report_internal'),
     },
     async (a) => {
-      const key = `agents.${selfName}.scheduler`;
-      const now = new Date().toISOString();
-      const entries = a.entries.map(e => ({ id: e.id ?? randomUUID(), ...e }));
-      // The mirror is a memory record, so it answers to memory's rules. Writing it straight to
-      // storage meant no value-size limit, no key ceiling, no byte budget, no archive guard, no
-      // schema lock and no memory change event — and the entries list is an unbounded array from the
-      // caller, so the ceiling was the only thing that would ever have bounded it.
-      const session = caller();
-      const written = await writeMemoryRecord({ storage, config }, {
-        ...session.principalView,
-        targetGaii: session.principal,
-      }, {
-        key,
-        value: { version: 1, updatedAt: now, entries },
-        visibility: 'owner',
-        tags: ['scheduler', 'internal'],
-        pipeline: 'mcp.schedule_report_internal',
-        ownerScoped: true,
-      });
-      if (!written.ok) return err(`${written.code}: ${written.message}`);
-      emitChange('scheduler');
-      return text({ reported: true, count: entries.length, key });
+      // services/schedule/self-report.ts, which PUT /v1/schedules/self-report runs too.
+      const reported = await reportOwnSchedules({ storage, config }, caller().principalView,
+        { agentName: selfName, entries: a.entries as Array<Record<string, unknown>>, pipeline: 'mcp.schedule_report_internal' });
+      if (!reported.ok) return err(`${reported.code}: ${reported.message}`);
+      return text(reported.data);
     },
   );
 }

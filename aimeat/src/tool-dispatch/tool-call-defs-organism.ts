@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 (round 2) — aimeat_schedule_report_internal calls PUT /v1/schedules/self-report, the node
+ *     MCP tool's function; it wrote the record over POST /v1/memory and the owner's page heard no change.
  *   2026-12-14 — aimeat_workspace_object_delete calls POST /v1/organisms/:id/workspace/records/delete
  *     with one id, the route that runs the node MCP tool's guards. It listed and deleted keys over
  *     /v1/memory, so an agent got NOT_FOUND for its owner's record and an owner skipped every guard.
@@ -56,7 +58,6 @@
  *     invitation_cancel handlers (name-invite parity with the server MCP).
  *   v1.0.0 -- 2026-07-13 -- Extracted from tool-call.ts (max-file-lines)
  */
-import { randomUUID } from 'node:crypto';
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, optionalNumber, optionalArray, optionalBoolean, optionalRecord, requiredArray, coerceObject, wsRoot } from './tool-call-helpers.js';
 import { shareBodyFromToolInput } from '../services/workspace/share-input.js';
@@ -451,17 +452,9 @@ export const organismTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_schedule_report_internal',
-        handler: ({ client, agentPath }, input) => {
-            const entries = requiredArray(input, 'entries').map((e) => {
-                const obj = (e && typeof e === 'object' && !Array.isArray(e)) ? e as JsonObject : {};
-                return { id: typeof obj.id === 'string' ? obj.id : randomUUID(), ...obj };
-            });
-            return client.post('/v1/memory', {
-                key: `agents.${agentPath}.scheduler`,
-                value: { version: 1, updatedAt: new Date().toISOString(), entries },
-                visibility: 'owner', tags: ['scheduler', 'internal'],
-            });
-        },
+        // → PUT /v1/schedules/self-report, the node MCP tool's function (services/schedule/self-report.ts):
+        // the record, the ids and the `scheduler` event the owner's Agents page listens for are decided there.
+        handler: ({ client }, input) => client.put('/v1/schedules/self-report', { entries: requiredArray(input, 'entries') }),
     },
     // ── Organism WORKSPACES (parity with the appdev MCP surface; the routes enforce membership,
     //    schema validation, the creator-gate, and the publish gate — so authz is unchanged here) ──

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 -- aimeat_operator_agent_configure sets `description` through PATCH /v1/agents/:name/description;
+ *     it listed the field as having no REST route and left the description unchanged.
  *   2026-12-13 -- aimeat_handbook_get's `tier` names "tours" and "tours/<id>" (routes/help/tours.ts).
  *   2026-12-13 -- aimeat_hello_test (POST /v1/agents/:name/hello-test): the capability test of the introduction.
  *   2026-12-13 -- aimeat_agent_identities (GET/PUT /v1/agents/:name/identities, POST .../verify), and
@@ -836,7 +838,10 @@ export const agentTools: ConnectCliToolDefinition[] = [
             // null is a value here (no limit), so it is forwarded as given; the route decides who may.
             if (input.clearance !== undefined) await step('clearance', client.patch(`/v1/agents/${encodeURIComponent(target)}/clearance`, { clearance: input.clearance ?? null }));
             if (optionalString(input, 'display_name') !== undefined) unsupported.push('display_name');
-            if (optionalString(input, 'description') !== undefined) unsupported.push('description');
+            // PATCH /v1/agents/:name/description is the route the node MCP tool's change lands on; this
+            // handler called the field unsupported and left the description as it was.
+            const description = optionalString(input, 'description');
+            if (description !== undefined) await step('description', client.patch(`/v1/agents/${encodeURIComponent(target)}/description`, { description }));
             const data = { agent: target, applied, ...(unsupported.length ? { unsupported, note: 'These fields have no REST route — use the server MCP tool or the profile UI.' } : {}) };
             return refused ? { ok: false as const, data, error: { code: 'PARTLY_REFUSED', message: 'The node refused at least one change; `applied` names which.' } } : { ok: true as const, data };
         },

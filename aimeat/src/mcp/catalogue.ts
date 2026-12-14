@@ -10,6 +10,8 @@
  *   import { registerCatalogueTools } from './catalogue.js';
  *   registerCatalogueTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-14 — aimeat_catalogue_agents filters through matchDirectoryAgents (services/catalogue/catalogue-read.ts),
+ *     the function GET /v1/catalogue/agents now applies too.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-11-13 — aimeat_catalogue_directory filters by country and interests, as GET
@@ -41,7 +43,7 @@ import { nodeDirectory } from '../services/directory.js';
 import { toolError } from './tool-error.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 import { logger } from '../utils/logger.js';
-import { listListedAgents, listPublicBoards } from '../services/catalogue/catalogue-read.js';
+import { listListedAgents, listPublicBoards, matchDirectoryAgents } from '../services/catalogue/catalogue-read.js';
 
 export function registerCatalogueTools(
     mcp: McpServer,
@@ -64,24 +66,8 @@ export function registerCatalogueTools(
             // An agent tagged `unlisted` (the per-owner Secretary, for one) is out of the public
             // directory, as it is on GET /v1/catalogue/agents. This door had not applied the rule,
             // so the same listing hid an agent on REST and named it over MCP (secaudit 2026-10).
-            const agents = await listListedAgents(storage);
-
-            const q = search?.toLowerCase();
-            const cat = category?.toLowerCase();
-
-            const filtered = agents.filter(a => {
-                if (q) {
-                    const inName = (a.displayName ?? a.name).toLowerCase().includes(q);
-                    const inDesc = (a.description ?? '').toLowerCase().includes(q);
-                    const inGaii = a.gaii.toLowerCase().includes(q);
-                    if (!inName && !inDesc && !inGaii) return false;
-                }
-                if (cat) {
-                    const inCaps = a.capabilities.some(c => c.toLowerCase().includes(cat));
-                    if (!inCaps) return false;
-                }
-                return true;
-            });
+            // The two filters are the route's too (services/catalogue/catalogue-read.ts).
+            const filtered = matchDirectoryAgents(await listListedAgents(storage), { search, category });
             // The agent's picture is public like its description (services/agent/avatar.ts): one read for the list.
             const avatars = await readAvatarsOrEmpty(storage, filtered.map(a => a.gaii), logger.warn.bind(logger), 'aimeat_catalogue_agents');
 

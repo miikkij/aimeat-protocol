@@ -12,6 +12,10 @@
  * @structure commerceCliTools[] — the handler table, spread by tool-call.ts
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
+ *   2026-12-14 (round 2) — aimeat_checkout_complete sends the handler as payment.handler, the field the
+ *     route reads (a money session could not be completed here); aimeat_offer_price_set refuses a money
+ *     amount without its currency (CURRENCY_REQUIRED) and rounds it to whole micro-units, as the node
+ *     MCP tool does, instead of pricing it in EUR.
  *   2026-12-14 — aimeat_app_tools_publish calls PUT /v1/commerce/app-tools/:app_id, the node MCP tool's
  *     function. It wrote the record over POST /v1/memory: an invalid manifest was stored and answered
  *     ok, the version was always 1 and the pacing fields were not normalised. aimeat_app_tools_get reads
@@ -38,6 +42,7 @@
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, optionalNumber, optionalBoolean, requiredArray, optionalRecord } from './tool-call-helpers.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
+import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
 import { appFilenameCandidates, splitAppRef } from '../services/app/app-ref.js';
 import { pickManifestTool } from '../services/app-tools/one-tool.js';
 
@@ -207,7 +212,15 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             }
             if (clearToll) delete offer.tollMorsels;
             const moneyMicros = optionalNumber(input, 'money_amount_micros');
-            if (moneyMicros !== undefined) offer.priceMoney = { amount: moneyMicros, currency: optionalString(input, 'money_currency') ?? 'EUR' };
+            if (moneyMicros !== undefined) {
+                // As the node MCP tool: a money amount names its currency, and is a whole number of micro-units.
+                // This handler priced it in EUR when the currency was left out.
+                const currency = optionalString(input, 'money_currency');
+                if (!currency || !isSupportedMoneyCurrency(currency)) {
+                    return { ok: false as const, error: { code: 'CURRENCY_REQUIRED', message: 'money_amount_micros needs money_currency (EUR or USD)' } };
+                }
+                offer.priceMoney = { amount: integerMicros(moneyMicros), currency };
+            }
             if (optionalBoolean(input, 'clear_money')) offer.priceMoney = null;
             const visibility = optionalString(input, 'visibility'); if (visibility) offer.visibility = visibility;
             const strangers = optionalBoolean(input, 'buyers_without_account');
@@ -242,8 +255,10 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             handler: { type: 'string', description: 'Payment handler id for a session with a money total; omit it for a free session.' },
         },
         handler: ({ client }, input) => {
+            // The route reads the handler from `payment` (CompleteSchema in routes/commerce.ts). Sent at the
+            // top level it was never read, so no session with a money total could be completed here.
             const body: JsonObject = {};
-            const handler = optionalString(input, 'handler'); if (handler) body.handler = handler;
+            const handler = optionalString(input, 'handler'); if (handler) body.payment = { handler };
             return client.post(`/v1/commerce/checkout-sessions/${encodeURIComponent(requiredString(input, 'session_id'))}/complete`, body);
         },
     },
