@@ -5,13 +5,14 @@
  * @description A realtime room socket opened with a session closes with 4401 once that session is
  *   signed out, and the same owner's other session stays in the room (coherence C-4 of the C1 review,
  *   auth/socket-credential-watch.ts). Before the fix a signed-out socket stayed open until its client
- *   left. Kept apart from e2e-realtime-rooms.ts, which is past the suite length limit.
+ *   left. Another owner cannot close the room the remaining session keeps open (403, room stands).
+ *   Kept apart from e2e-realtime-rooms.ts, which is past the suite length limit.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-signout
  * @version-history
  *   2026-12-14 — Initial: moved from e2e-realtime-rooms.ts, where it was written the same day.
  */
 import { WebSocket } from 'ws';
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 
 const WS_BASE = BASE.replace(/^http/, 'ws').replace(/\/+$/, '');
@@ -55,6 +56,7 @@ class Sock {
 }
 
 let owner = { name: '', token: '' };
+let other = { name: '', token: '' };
 const auth = (token: string) => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
 
 async function ticket(token: string): Promise<string> {
@@ -63,9 +65,10 @@ async function ticket(token: string): Promise<string> {
     return encodeURIComponent(r.body.data.ticket as string);
 }
 
-await test('setup: one owner', async () => {
+await test('setup: two owners (the first on a fresh node is its operator)', async () => {
     const name = `rtso${Date.now().toString(36)}`;
     owner = { name, token: (await registerOwner(BASE, name)).token };
+    other = { name: `${name}b`, token: (await registerOwner(BASE, `${name}b`)).token };
 });
 
 await test('a socket whose session is signed out closes with 4401; the owner\'s other session stays in the room', async () => {
@@ -86,6 +89,12 @@ await test('a socket whose session is signed out closes with 4401; the owner\'s 
     assert(!stays.isClosed, 'the socket of the session that still holds stays open');
     const room = await json(`/v1/realtime/rooms/${roomId}`);
     assert(room.status === 200, `the room stands with its remaining peer: ${room.status}`);
+    // Another owner's session cannot close the room the signed-in session keeps open.
+    const cross = await json(`/v1/realtime/rooms/${roomId}`, { method: 'DELETE', headers: auth(other.token) });
+    expectRefusal(cross, 403, 'FORBIDDEN');
+    assert(!stays.isClosed, 'the refused close left the remaining socket open');
+    const still = await json(`/v1/realtime/rooms/${roomId}`);
+    assert(still.status === 200, `the refusal must not have closed the room: ${still.status}`);
     stays.close();
 });
 
