@@ -82,7 +82,7 @@ function inputFor(tool: string, every: boolean, world: string): Record<string, u
     return out;
 }
 
-interface World { owner: { name: string; token: string }; agent: { name: string; token: string }; session: McpSession }
+interface World { owner: { name: string; token: string }; agent: { name: string; gaii: string; token: string }; session: McpSession }
 async function makeWorld(label: string): Promise<World> {
     const owner = await registerOwner(BASE, `par${label}${STAMP}`);
     const agent = await makeAgent(BASE, { name: owner.name, token: owner.token }, ['*'], `par${label}`);
@@ -160,6 +160,25 @@ await test(`the ${tools.length} CLI tools and their node MCP twins answer alike,
 await test('every listed difference still happens: the list only shrinks', () => {
     const gone = Object.keys(baseline).filter(t => !differ.has(t));
     assert(gone.length === 0, `listed in security/cli-mcp-parity.json and no longer different (remove the entries): ${gone.join(', ')}`);
+});
+
+await test('another owner\'s agent is refused the same private record on both surfaces, and the record stays', async () => {
+    // The worlds are two owners, so the comparison above never asks one of them for the other's data.
+    // This does: owner A keeps a private record, and B's agent asks for it through the CLI handler and
+    // the node MCP tool.
+    const key = `parity.private.${STAMP}`;
+    const value = { note: `kept by A ${STAMP}` };
+    const put = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${A.owner.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value, visibility: 'private' }) });
+    assert(put.status === 200 || put.status === 201, `A writes its record: ${put.status} ${JSON.stringify(put.body?.error ?? {})}`);
+    const ownerA = A.agent.gaii.slice(A.agent.gaii.indexOf('#') + 1);
+    const readPublic = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_memory_read_public')!;
+    const viaCli = await cliOk(B, readPublic, { gaii: ownerA, key });
+    const viaMcp = await mcpRpc(B.session, 'tools/call', { name: 'aimeat_memory_read_public', arguments: { gaii: ownerA, key } });
+    assert(viaCli === false, 'the CLI handler refuses B\'s agent A\'s private record');
+    assert(viaMcp.result?.isError === true || !!viaMcp.error, `the node MCP tool refuses it too: ${JSON.stringify(viaMcp.result ?? viaMcp.error).slice(0, 200)}`);
+    assert(!JSON.stringify(viaMcp).includes(value.note), 'the refusal does not carry the record');
+    const back = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${A.owner.token}` } });
+    assert(back.status === 200 && JSON.stringify(back.body.data).includes(value.note), `A still reads its record unchanged: ${back.status}`);
 });
 
 await test('both worlds are still usable after the run (no tool took the world away)', async () => {
