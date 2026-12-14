@@ -40,6 +40,7 @@ Know which one you are doing, because the knowledge sits in different places and
 
 - **Platform work** reads `docs/pitfalls.md` (traps by symptom), `docs/known_gaps.md` (deferred, developer-approved only) and `docs/coding-guidelines/` (its `README.md` lists every guide), plus the **Platform Development Notes** workspace in the dev organism (`fbb51de5-…` / `ws-mslunjvcgxj`) for how a capability was actually built. Design specs and plans are in the **Development** workspace (`ws-mq664uyfz21`); the notes say what shipped, what broke and what is still open.
 - **Application work** reads the node, which is shared by every session and is the source of truth: `aimeat_appdev_overview` for what already exists, `aimeat_skill_list` + `aimeat_skill_get` for a named app's operating guide, the **App Development Notes** workspace in the dev organism (`fbb51de5-…` / `ws-mslr8u99kzk`, one document per app) for how it was built, and `aimeat_appdev_pitfall_list` for app-building traps. Start there, per the `aimeat-app-building` skill.
+- **A new capability** (a tool, a workflow, an automation) starts on the node over MCP, never with a repo script: skill `aimeat-goal-recipes`.
 
 Nothing in this repo describes an individual application, and nothing should. A durable lesson about one has three possible homes, and they are not interchangeable:
 

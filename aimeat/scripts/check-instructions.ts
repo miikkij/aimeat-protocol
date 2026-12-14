@@ -87,8 +87,11 @@ const SKILLS_DIR = join(REPO, '.claude', 'skills');
  * Lowered to 36,000 on 2026-11-15, when the instruction review moved about 11 kB that held only for
  * some work into the rule files, the guides and the node skill (CLAUDE.md went from 43,927 bytes to
  * about 33,000). The ceiling keeps that room for rules that hold in every session.
+ * Raised to 36,200 on 2026-12-14, at Jouni's request, for one line that holds in every session: a
+ * request for a new capability starts on the node over MCP, never with a script in the repo (a
+ * session began an icon maker from a local image script and had to be stopped).
  */
-const CEILING_BYTES = 36_000;
+const CEILING_BYTES = 36_200;
 
 function trackedFiles(): string[] {
     return execFileSync('git', ['-C', REPO, 'ls-files'], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 })
