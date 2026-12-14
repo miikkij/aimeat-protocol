@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-14 — The node's own cortex libraries (aimeat-viewport, aimeat-input) load without a session
+ *     on the apex and on an app origin; an owner's cortex, private or public, stays closed.
  *   2026-12-14 — GET /v1/federation/person/{id}/log joins the open list: another node reads a person's
  *     signed log, which holds no content of the account, as it reads a node card (federation phase 4).
  *   2026-12-14 — Phase 2 and 3 federation routes join the open list, open in the gate as every federation
@@ -381,6 +383,48 @@ async function main() {
                 const res = await hostRequest(BASE, p, host, { headers: originHeaders });
                 assert((res.status === 404 || res.status === 401) && !res.body.includes(APP_TEXT), `${p} on the app origin: ${res.status}`);
             }
+        });
+
+        await test('the node\'s own cortex libraries load without a session on the apex and the app origin; an owner\'s cortex stays closed', async () => {
+            // An app loads aimeat-viewport and aimeat-input with a <script src> from its own origin. The
+            // gate answered them 401 (404 on the app origin), so a map built on them drew nothing on a
+            // signed-in-only node, while /v1/libs/ loaded.
+            const sub = 'gate-demo';
+            const host = `${sub}.${APP_HOST}:${PORT}`;
+            const originHeaders = { 'x-app-origin': '1', 'x-subdomain': sub, Accept: '*/*' };
+            for (const lib of ['/v1/cortex/aimeat-viewport/libs/aimeat-viewport.js', '/v1/cortex/aimeat-input/libs/aimeat-input.js']) {
+                const apex = await fetch(`${BASE}${lib}`, { headers: { Accept: '*/*' } });
+                assert(apex.status === 200 && /javascript/.test(apex.headers.get('content-type') ?? ''), `${lib} on the apex: ${apex.status} ${apex.headers.get('content-type')}`);
+                const origin = await hostRequest(BASE, lib, host, { headers: originHeaders });
+                assert(origin.status === 200 && /javascript/.test(origin.header('content-type') ?? ''), `${lib} on the app origin: ${origin.status} ${origin.header('content-type')}`);
+            }
+            // A file the shipped cortex does not have is the route's own 404, not the gate's 401.
+            const missing = await json('/v1/cortex/aimeat-viewport/libs/nosuchfile.js');
+            assert(missing.status === 404 && missing.body.error?.code === 'NOT_FOUND', `missing file: ${missing.status} ${JSON.stringify(missing.body?.error)}`);
+            // FAILURE: a cortex an owner installed answers a stranger as before, private or public, though
+            // its file loads for an account.
+            const cortexName = `gatelib${Date.now() % 100000}`;
+            const LIB_TEXT = 'GATE OWNER CORTEX LIB';
+            const manifest = `apiVersion: cortex.aimeat.org/v1\nkind: Extension\nmetadata:\n  name: ${cortexName}\n  namespace: community\n  description: "Gate fixture"\n  author: e2e\nspec:\n  version: "1.0.0"\n  components:\n    - type: lib\n      name: ${cortexName}\n      filename: ${cortexName}.js\n`;
+            const inst = await json('/v1/cortex', { method: 'POST', headers: { Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ manifest, libs: { [`${cortexName}.js`]: `window.GATE_LIB = '${LIB_TEXT}';` } }) });
+            assert(inst.status === 201, `install ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+            const fullName = inst.body.data.name as string;
+            const act = await json(`/v1/cortex/${encodeURIComponent(fullName)}/activate`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{}' });
+            assert(act.status === 200, `activate ${act.status} ${JSON.stringify(act.body?.error)}`);
+            const libPath = new URL(inst.body.data.lib_urls[`${cortexName}.js`]).pathname;
+            const mine = await fetch(`${BASE}${libPath}`, { headers: { Authorization: `Bearer ${token}` } });
+            assert(mine.status === 200 && (await mine.text()).includes(LIB_TEXT), `the owner's own read of ${libPath}: ${mine.status}`);
+            const closed = async (label: string) => {
+                const anon = await json(libPath, { headers: { Accept: '*/*' } });
+                assert(anon.status === 401 && anon.body.error?.code === 'SIGN_IN_REQUIRED', `${label} on the apex: ${anon.status} ${JSON.stringify(anon.body?.error)}`);
+                const origin = await hostRequest(BASE, libPath, host, { headers: originHeaders });
+                assert(origin.status === 404 && !origin.body.includes(LIB_TEXT), `${label} on the app origin: ${origin.status}`);
+            };
+            await closed('a private owner cortex');
+            const pub = await json(`/v1/cortex/${encodeURIComponent(fullName)}/visibility`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ visibility: 'public' }) });
+            assert(pub.status === 200 || pub.status === 202, `visibility ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+            await closed('a public owner cortex');
         });
 
         await test('a browser tab opening the apex app read (the store\'s Open, a feed link) goes to the open page, never a 401', async () => {

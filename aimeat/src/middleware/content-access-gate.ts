@@ -27,6 +27,7 @@
  *     own bearer, payment webhooks (signed), federation (signed by the peer; the federation policy
  *     decides what a peer gets).
  *   - The node's own description for machines: health, build, llms.txt, the API contract, the
+ *     library files of the cortexes the node ships (never an owner's cortex), the
  *     served libraries' code. None of it names a person, an organism or an app.
  *   - The look of the node's pages: a theme's stylesheet and the font files the operator added,
  *     which the shell links with <link> and so loads without a session.
@@ -46,6 +47,10 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   v1.8.0 — 2026-12-14 — A library file of a cortex the node ships (GET /v1/cortex/:name/libs/:file)
+ *     passes on the apex and on every origin (services/cortex/lib-open.ts). It answered 401 (404 on an
+ *     app origin), so an app built on aimeat-viewport or aimeat-input drew nothing on such a node.
+ *     An owner's cortex stays closed.
  *   2026-12-14 — GET /v1/federation/person/{id}/log is open: another node reads a person's signed log (federation phase 4).
  *   v1.7.0 — 2026-12-13 — An app origin passes its manifest, its two icons and its tab icon to their
  *     routes for a request carrying an app access grant cookie, as it passes its legal pages; the
@@ -127,6 +132,7 @@ import type { Storage } from '../storage/interface.js';
 import {
   anyOpenings, isAppOpenToInternet, isOpenedIntakeRoute, isTargetOpenToInternet,
 } from '../services/internet-opening/opening-registry.js';
+import { strangerMayLoadCortexLib } from '../services/cortex/lib-open.js';
 import { error } from './envelope.js';
 
 /** One pattern that matches any of `paths` whole, each taken literally. */
@@ -390,7 +396,7 @@ function openedAppRead(method: string, path: string): boolean {
 export function contentAccessGate(
   config: AimeatConfig,
   /** The storage, read late: the server builds it after it mounts this gate (server.ts). */
-  storageOf?: () => Pick<Storage, 'getSubdomainSite'> | null,
+  storageOf?: () => Storage | null,
 ): RequestHandler {
   return async (req, res, next) => {
     if (!signedInOnly(config) || req.method === 'OPTIONS') return next();
@@ -399,6 +405,11 @@ export function contentAccessGate(
     // An app opened to the internet (services/internet-opening/) submits to the forms it declares,
     // on the apex as the intake library calls them; the routes there apply their own guards.
     if (isOpenedIntakeRoute(req.method, req.path)) return next();
+    // A library file of a cortex the node ships (aimeat-viewport, aimeat-input), on the apex and on
+    // every origin: code the node serves, as /v1/libs/ is. An app loads it with a <script src>, which
+    // carries no session. A cortex an owner installed stays closed (services/cortex/lib-open.ts).
+    const libStorage = storageOf?.();
+    if (libStorage && await strangerMayLoadCortexLib(libStorage, req.method, req.path)) return next();
     if (req.appOrigin || req.portfolioOrigin || req.coOrigin) {
       // The page itself goes to its route, which serves it only on a grant and sends a browser
       // without one to the open page (routes/subdomains.ts, routes/page-open.ts). A welcome page or
