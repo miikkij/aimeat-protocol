@@ -1828,6 +1828,8 @@ const ALL_SUITES = [
     'test/e2e-calendar-write-connection.ts',
     // The refusal of each route the NextGen 2026-12 work added that no suite refused yet.
     'test/e2e-nextgen-route-refusals.ts',
+    'test/e2e-refusals-agents.ts',
+    'test/e2e-refusals-agents-2.ts',
     'test/e2e-company-verification.ts',
     'test/e2e-outbound.ts',
     'test/e2e-signals.ts',
