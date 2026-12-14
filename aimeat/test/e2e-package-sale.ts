@@ -63,6 +63,7 @@ import type { Storage } from '../src/storage/interface.js';
 import type { PeerInfo } from '../src/services/federation.js';
 import { runAutoRenewals } from '../src/services/packages/sale/package-renewals.js';
 import { runAsNode } from '../src/utils/gaii.js';
+import { expectRefusal } from './helpers/harness.js';
 import { cleanupPackagePeers } from '../src/services/packages/peer/package-peer-limits.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
@@ -792,7 +793,7 @@ await test('The author\'s agent removes S as a seller and adds it back over aime
     const listed = await callTool(s, 'aimeat_package_sellers', { action: 'list' });
     assert(!listed.isError && !listed.text.includes(S.nodeId), `the list tool still names S: ${listed.text.slice(0, 300)}`);
     const shut = await offerOnS();
-    assert(shut.status !== 200, `S still reads the author's terms after the removal: ${shut.status}`);
+    expectRefusal(shut, 403);
     const added = await callTool(s, 'aimeat_package_sellers', { action: 'add', node_id: S.nodeId });
     assert(!added.isError, `add: ${added.text.slice(0, 300)}`);
     assert((await sellers()).includes(S.nodeId), 'R does not list S after the add');

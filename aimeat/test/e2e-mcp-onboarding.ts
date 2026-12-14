@@ -23,6 +23,8 @@
  *   - Phase 4: the mode branch — a workstation platform shortens the flow, and it completes
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-onboarding
  * @version-history
+ *   2026-12-14 — Another owner is refused the onboarding record of this owner's agent (403), and the owner
+ *     still reads it.
  *   v1.1.0 — 2026-12-14 — 6: install_skill read back passed on the owner's REST read; 9: the declared service name
  *     is readable by the owner. No refusal added: both tools act on the calling agent's own flow.
  *   v1.0.0 — 2026-09-08 — Initial: the five tools of src/mcp/agent-onboarding.ts, the already-passed
@@ -410,6 +412,16 @@ await test('12. …and the shortened flow can actually finish, which is the poin
     const rest = await json(`/v1/agents/${station.name}/onboarding`, { headers: authed(owner.token) });
     assert(rest.body.data.onboarding.status === 'completed',
         `the REST record must read completed: ${rest.body.data.onboarding.status}`);
+});
+
+await test('another owner is refused the onboarding record of this owner\'s agent', async () => {
+    // The onboarding tools act on the calling agent alone; the record is read by its owner. Another
+    // person who names the agent by its whole identity is refused, and reads none of the record.
+    const other = await makeOwner('obother');
+    const peek = await json(`/v1/agents/${encodeURIComponent(station.gaii)}/onboarding`, { headers: authed(other.token) });
+    assert(peek.status === 403 && !JSON.stringify(peek.body).includes('"steps"'), `another owner read the record: ${peek.status} ${JSON.stringify(peek.body).slice(0, 200)}`);
+    const mine = await json(`/v1/agents/${station.name}/onboarding`, { headers: authed(owner.token) });
+    assert(mine.status === 200 && mine.body.data.onboarding.status === 'completed', `the owner still reads it: ${mine.status}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);

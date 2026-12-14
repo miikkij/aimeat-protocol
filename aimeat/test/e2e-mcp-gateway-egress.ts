@@ -44,7 +44,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const UPSTREAM_PORT = Number(new URL(BASE).port || '40251') + 265;
 const UPSTREAM_URL = `http://127.0.0.1:${UPSTREAM_PORT}/mcp`;
@@ -457,7 +457,9 @@ try {
     assert(forBob.status === 200 && JSON.stringify(forBob.body.data?.content).includes('echo:bob on the house'), `bob is named, so answered: ${forBob.status} ${JSON.stringify(forBob.body?.error)}`);
     const reached = upstreamCalls;
     const forAlice = await call(alice.token, { text: 'alice on the house' }, HOUSE);
-    assert(forAlice.status !== 200 && upstreamCalls === reached, `alice is not named, so not answered: ${forAlice.status}`);
+    // A server the allowlist does not name is hidden from her: the 404 of a missing server.
+    expectHiddenFromOther(forAlice, 'alice calls a registry server that names only bob');
+    assert(upstreamCalls === reached, `alice is not named, so the upstream was not reached: ${forAlice.status}`);
 
     const back = await callTool(s, 'aimeat_mcp_registry_set', { server: HOUSE, availability: 'all-owners' });
     assert(!back.isError && (await houseRow())?.availability === 'all-owners', `open again: ${back.text.slice(0, 200)}`);

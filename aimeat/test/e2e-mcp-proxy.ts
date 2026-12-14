@@ -34,6 +34,8 @@
  *     test/run-e2e-ci.ts --test=mcp-proxy
  *
  * @version-history
+ *   2026-12-14 — The node MCP session is opened with helpers/mcp-session.ts (mcpRpc, openSession) in
+ *     place of this file's own copy of the same two functions.
  *   2026-12-14 — aimeat_mcp_sign_out over MCP read back on the owner's listing (signed out) and a refused call;
  *     aimeat_mcp_detach read back on the REST list, the list tool and the stored row, and refused to another
  *     owner's agent with the server still listed.
@@ -118,6 +120,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { BROWSER_START, roundCookie, readRoundRow, readRawRow } from './helpers/oauth-round.js';
 import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { mcpRpc, openSession, type McpSession } from './helpers/mcp-session.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -286,41 +289,8 @@ async function appGrant(ownerBearer: string, owner: string, scopes: string[]): P
   return { token: tok.body.data.access_token as string, filename };
 }
 
-// ─── The node's own MCP door, for the arms that must hold on both surfaces ───
-interface McpSession { token: string; sessionId?: string }
-let rpcId = 0;
-
-async function mcpRpc(session: McpSession, method: string, params: Record<string, unknown> = {}): Promise<any> {
-  const id = ++rpcId;
-  const res = await fetch(`${BASE}/v1/mcp`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
-      Authorization: `Bearer ${session.token}`,
-      ...(session.sessionId ? { 'mcp-session-id': session.sessionId, 'mcp-protocol-version': '2025-03-26' } : {}),
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-  });
-  const sid = res.headers.get('mcp-session-id');
-  if (sid) session.sessionId = sid;
-  const text = await res.text();
-  if (!(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
-    try { return JSON.parse(text); } catch { return { _raw: text }; }
-  }
-  const msgs = text.split('\n').filter((l) => l.startsWith('data: '))
-    .map((l) => { try { return JSON.parse(l.slice(6)); } catch { return null; } })
-    .filter(Boolean);
-  return msgs.find((m: any) => m.id === id) ?? msgs[0] ?? {};
-}
-
-async function openMcpSession(token: string): Promise<McpSession> {
-  const session: McpSession = { token };
-  await mcpRpc(session, 'initialize', {
-    protocolVersion: '2025-03-26', capabilities: {},
-    clientInfo: { name: 'e2e-mcp-proxy', version: '1.0.0' },
-  });
-  return session;
-}
+// ─── The node's own MCP door, for the arms that must hold on both surfaces (helpers/mcp-session.ts) ───
+const openMcpSession = (token: string): Promise<McpSession> => openSession(BASE, token, 'e2e-mcp-proxy');
 
 /** One tool call: whether the node refused it, and the text it answered with. */
 async function mcpTool(

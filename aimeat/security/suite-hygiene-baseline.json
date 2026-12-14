@@ -1562,9 +1562,8 @@
   },
   "test/e2e-mcp-proxy.ts": {
    "ownHarness": 1,
-   "mcpOauth": 1,
    "looseRefusal": 1,
-   "lines": 2449
+   "lines": 2436
   },
   "test/e2e-mcp-rest-parity.ts": {
    "ownHarness": 1
@@ -1886,7 +1885,6 @@
    "ownHarness": 1
   },
   "test/e2e-package-sale.ts": {
-   "ownHarness": 1,
    "looseRefusal": 1
   },
   "test/e2e-package-sets.ts": {
@@ -2122,8 +2120,7 @@
   },
   "test/e2e-secrets-approvals.ts": {
    "ownHarness": 1,
-   "deviceFlow": 1,
-   "mcpOauth": 1
+   "deviceFlow": 1
   },
   "test/e2e-secrets-authority.ts": {
    "ownHarness": 1,
