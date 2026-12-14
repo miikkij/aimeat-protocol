@@ -45,6 +45,7 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-14 — installCortex's publishGate may be the answer a ZIP upload address carried (DoorGate).
  *   2026-11-21 — canSeeCortex lets a shipped cortex through by the `system@` prefix
  *     (utils/node-seed-lock.ts): one stored under an earlier node id went private to every account.
  *   2026-11-13 — The activation functions come from services/cortex/activation.ts, not from a route file
@@ -115,7 +116,7 @@ import { snapshotCortexVersion, forgetVersions } from '../component/versions.js'
 import { accountPrincipals } from '../db/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
-import type { DoorAsk, PublishGateInput } from '../publish-requests/door.js';
+import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
 import { bundledCortexNames } from './seeder.js';
@@ -291,7 +292,7 @@ export async function installCortex(
     caller: Omit<CortexCaller, 'identity'>,
     /** `publishGate`: the door's caller. A manifest asking for `public` by one the node asks the owner
      *  about installs the cortex private (services/cortex/visibility.ts). */
-    input: { manifest: unknown; libs?: unknown; publishGate?: PublishGateInput },
+    input: { manifest: unknown; libs?: unknown; publishGate?: DoorGate },
 ): Promise<CortexOutcome<CortexInstallResult>> {
     const { storage, config } = deps;
     const { manifest } = input;

@@ -9,6 +9,9 @@
  * @structure SKILL_ZIP_LIMITS · handleSkillUpload(res, config, storage, sub, meta, data)
  * @usage await handleSkillUpload(res, config, storage, verified.sub, verified.meta, data);
  * @version-history
+ *   2026-12-14 — A token minted for an owner name carries the publish gate's answer (`publish_ask`), and
+ *     the upload asks with it: an app grant's address made a skill public that the inline publish
+ *     holds for the owner's approval.
  *   2026-11-21 — A new user skill bound to an app with no visibility named is public (boundSkillLevel),
  *     and the answer says so in visibility_default.
  *   v1.5.0 — 2026-10-26 — Agent Skills standard: the ZIP may hold any file whose path stays inside the
@@ -39,9 +42,11 @@ import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { emitResourceListChanged } from '../services/resource-events.js';
-import { skillPublishAsk, fileSkillAsk, closedSkillLevel, boundSkillLevel } from '../services/skill/publish-gate.js';
+import { skillPublishAsk, fileSkillAsk, closedSkillLevel, boundSkillLevel, type SkillGate } from '../services/skill/publish-gate.js';
+import { publishAskFromMeta } from '../services/app/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
+import { carriedGateOf } from '../services/publish-requests/door.js';
 
 /** Skill-directory ZIP layout: SKILL.md and any other file of the skill folder whose path stays inside it
  *  (isAllowedSkillPath), optionally inside ONE wrapping dir. A file that is not text is kept as its bytes. */
@@ -108,7 +113,10 @@ export async function handleSkillUpload(
 
     // Making a user skill public asks the node's publish gate, as POST /v1/skills does (plan
     // doc-mvcn6c7e4e5q, V4): the uploader's grant as it is now, since the token carries none.
-    const gate = await uploadPublishGate(storage, config.nodeId, sub);
+    // A token minted for an owner name (an app grant's address, POST /v1/skills mode presigned) is
+    // asked with the answer the mint carried, which named the app (services/skill/publish-gate.ts).
+    const carried = publishAskFromMeta(meta.publish_ask);
+    const gate: SkillGate | undefined = await uploadPublishGate(storage, config.nodeId, sub) ?? carriedGateOf(carried, ownerName);
     // Before it, a closed node keeps a user skill asked as public at 'members' (plan V1.6).
     const skillMd = files.get('SKILL.md');
     // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide).

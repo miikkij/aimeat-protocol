@@ -11,6 +11,8 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-14 — POST /v1/cortex mode presigned asks the publish gate and the upload address carries the
+ *     answer, so an app grant's cortex ZIP waits for the owner's approval as its inline install does.
  *   2026-11-13 — upsertCortex (from ./cortex/upsert.ts) and cortexLibUrls move unchanged to
  *     services/cortex/, so mcp/cortex.ts imports no route file (structure programme 2026-11, unit 2).
  *   2026-11-13 — activateExtension is re-exported from services/cortex/activation.ts, where the
@@ -92,6 +94,7 @@ import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
 import { cortexPublishAsk, fileCortexAsk, cortexAskedFields, setCortexVisibility } from '../services/cortex/visibility.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
+import { publishAskOf } from '../services/publish-requests/ask.js';
 
 // Re-exported so existing consumers (e.g. services/generator-registration.ts) keep importing
 // `activateExtension` from '../routes/cortex.js' unchanged after the activation logic moved out.
@@ -153,7 +156,11 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     // PRESIGNED MODE, as POST /v1/extensions has it: the upload URL for a cortex ZIP, which the PUT
     // installs. aimeat_cortex_install without a manifest answers the same offer on every MCP surface.
     if ((req.body as { mode?: string } | undefined)?.mode === 'presigned') {
-      res.json(success(config.nodeId, await cortexUploadOffer(config, resolveIdentity(req.auth!, config.nodeId))));
+      // The gate's answer for this session travels in the token: an app grant's address names the
+      // owner, whom the PUT alone would read as the owner in person (publish-requests/door.ts).
+      const gate = publishGateOf(req);
+      const ask = publishAskOf({ storage, config }, gate.caller, gate.app, { quiet: true });
+      res.json(success(config.nodeId, await cortexUploadOffer(config, resolveIdentity(req.auth!, config.nodeId), ask)));
       return;
     }
     const { manifest, libs } = req.body ?? {};

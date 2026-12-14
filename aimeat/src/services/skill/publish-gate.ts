@@ -22,6 +22,9 @@
  *   const summary = await publishSkill(..., { visibility: ask ? undefined : visibility });
  *   const asked = ask ? await fileSkillAsk(ctx, gate, ask, summary) : {};
  * @version-history
+ *   2026-12-14 — SkillGate (publish-requests/door.ts DoorGate): a skill upload whose token names the
+ *     owner (an app grant's address) asks with the gate's answer the mint carried, so an app cannot
+ *     make a skill public by upload where the inline publish files a request.
  *   v1.2.0 — 2026-11-21 — boundSkillLevel: a new user skill bound to an app and published with no
  *     visibility asks for 'public' (the app's guide is for its users), through the same gate.
  *   v1.1.0 — 2026-10-18 — closedSkillLevel: on a node that shows its content to signed-in accounts
@@ -31,8 +34,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isRaiseToPublic } from '../publish-gate.js';
-import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
-import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
+import type { PublishAsk } from '../publish-requests/ask.js';
+import { fileAskForDoor, doorPublishAsk, type DoorAsk, type DoorGate } from '../publish-requests/door.js';
 import { resolveSkillRef, formatSkillRef, SkillAccessError } from '../skills.js';
 import { SkillValidationError, parseSkillMd } from './md.js';
 import { signedInOnly } from '../../config/visibility.js';
@@ -41,15 +44,18 @@ import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js
 export type SkillGateAsk = Extract<PublishAsk, { kind: 'ask' | 'refused' }>;
 type Ctx = { storage: Storage; config: AimeatConfig };
 
+/** The gate a skill door asks: the session itself, or the answer its upload address carries (door.ts). */
+export type SkillGate = DoorGate;
+
 /**
  * Ask the gate when a user skill is to become public from `current` (unknown on a publish, which
  * reads the level it keeps from the summary afterwards). Null: go ahead as asked.
  */
 export function skillPublishAsk(
-  ctx: Ctx, gate: PublishGateInput | undefined, scope: string, requested: unknown, current?: string,
+  ctx: Ctx, gate: SkillGate | undefined, scope: string, requested: unknown, current?: string,
 ): SkillGateAsk | null {
   if (!gate || scope !== 'user' || !isRaiseToPublic(current, requested)) return null;
-  const ask = publishAskOf(ctx, gate.caller, gate.app);
+  const ask = doorPublishAsk(ctx, gate);
   return ask.kind === 'allowed' ? null : ask;
 }
 
@@ -78,7 +84,7 @@ export const BOUND_SKILL_PUBLIC_NOTE =
  * (nobody to ask) also keeps the default, so the default never refuses a publish that passed before.
  */
 export async function boundSkillLevel<V>(
-  ctx: Ctx, gate: PublishGateInput | undefined, scope: string, requested: V | undefined,
+  ctx: Ctx, gate: SkillGate | undefined, scope: string, requested: V | undefined,
   owner: string | null | undefined, skillMd: unknown,
 ): Promise<{ visibility: V | 'public' | undefined; note?: string }> {
   if (requested !== undefined || scope !== 'user' || !owner || typeof skillMd !== 'string') return { visibility: requested };
@@ -134,7 +140,7 @@ export async function userSkillState(ctx: Ctx, owner: string, name: string): Pro
  * needs none: the publish changed nothing about who reads it.
  */
 export async function fileSkillAsk(
-  ctx: Ctx, gate: PublishGateInput, ask: SkillGateAsk,
+  ctx: Ctx, gate: SkillGate, ask: SkillGateAsk,
   skill: { owner: string | null; name: string; version: string; visibility: string },
 ): Promise<DoorAsk> {
   if (ask.kind !== 'ask' || !skill.owner || skill.visibility === 'public') return {};

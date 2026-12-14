@@ -77,6 +77,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { resolveIdentity, localAccountName, isForeignPrincipal } from '../utils/gaii.js';
 import { mintSkillUpload } from '../services/upload/skill-upload-mint.js';
+import { publishAskOf } from '../services/publish-requests/ask.js';
 import { success, error } from '../middleware/envelope.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -217,11 +218,15 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       }
       // Presigned mode: an upload address for a skill directory ZIP, the one aimeat_skill_publish
       // answers without skill_md (services/upload/skill-upload-mint.ts). The upload applies the
-      // publish gate and the workspace access, as it does for the MCP tool's address.
+      // publish gate and the workspace access, as it does for the MCP tool's address. The gate is
+      // asked here too and its answer travels in the token: an app grant's address names the owner,
+      // whom the PUT alone would read as the owner in person.
       if ((req.body ?? {}).mode === 'presigned') {
         const provenanceId = (req.body ?? {}).ai_provenance_id;
+        const gateIn = publishGateOf(req);
         res.json(success(config.nodeId, await mintSkillUpload(config, {
           sub: resolveIdentity(req.auth!, config.nodeId), scope,
+          publishAsk: publishAskOf({ storage, config }, gateIn.caller, gateIn.app, { quiet: true }),
           ...(level ? { visibility: level } : {}),
           ...(scope === 'workspace' ? { organism: organism as string, ws: ws as string } : {}),
           ...((req.body ?? {}).ai_provenance ? { ai_provenance: (req.body ?? {}).ai_provenance } : {}),

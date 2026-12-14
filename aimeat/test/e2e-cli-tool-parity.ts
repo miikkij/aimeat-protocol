@@ -17,6 +17,8 @@
  *     9. aimeat_app_publish without content gives the upload address; the PUT publishes the app.
  *    10. aimeat_skill_publish without skill_md gives the upload address; the ZIP publishes the skill;
  *        node scope is refused to another owner's agent.
+ *   10b. With the publish gate on for apps, a skill an app grant uploads waits for the owner's
+ *        approval, as its inline publish does; the owner's own upload is public.
  *    11. aimeat_board_read and GET /v1/boards/:id/posts answer NOT_FOUND for a missing board.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-tool-parity
  * @version-history
@@ -29,6 +31,7 @@ import { connectAgentByDevice } from './helpers/agent-device.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { ZipArchive } from 'archiver';
+import { appGrantToken } from './helpers/purpose-kit.js';
 
 const STAMP = Date.now().toString(36).slice(-6);
 const auth = (token: string, opts: RequestInit = {}): RequestInit =>
@@ -211,6 +214,41 @@ await test('10. skill_publish without skill_md: the CLI gets the upload address,
     assert(refused.ok === false && !JSON.stringify(refused).includes('upload_url'), `node scope for another owner's agent: ${JSON.stringify(refused).slice(0, 300)}`);
     const rest = await json('/v1/skills', auth(stranger.token, { method: 'POST', body: JSON.stringify({ mode: 'presigned', scope: 'node' }) }));
     assert(rest.status === 403, `POST /v1/skills presigned, node scope, not the operator: ${rest.status}`);
+});
+
+await test('10b. a skill uploaded through an app grant\'s address waits for the owner\'s approval, as inline; the owner in person publishes it public', async () => {
+    // The change-prover's case of 2026-12-14: the address named the owner, and the PUT read it as the
+    // owner in person, so an app made a skill public that the inline publish holds for approval.
+    const gateOn = await json('/v1/admin/config', auth(op.token, { method: 'PUT', body: JSON.stringify({ changes: [{ path: 'visibility.publish_gate', value: 'agents-and-apps' }] }) }));
+    assert(gateOn.status === 200, `the operator turns the gate on for apps: ${gateOn.status} ${JSON.stringify(gateOn.body.error ?? {})}`);
+    try {
+        const appTok = await appGrantToken({ name: buyer.name, token: buyer.token }, `skillapp${STAMP}.html`, 'skills:write', '<!DOCTYPE html><html><body>skill app</body></html>');
+        const zipOf = (name: string) => new Promise<Buffer>((resolve, reject) => {
+            const a = new ZipArchive({ zlib: { level: 9 } });
+            const chunks: Buffer[] = [];
+            a.on('data', (c: Buffer) => chunks.push(c));
+            a.on('end', () => resolve(Buffer.concat(chunks)));
+            a.on('error', reject);
+            a.append(`---\nname: ${name}\ndescription: A skill an app uploads. Use when testing the publish gate.\n---\n\n# ${name}\n`, { name: `${name}/SKILL.md` });
+            void a.finalize();
+        });
+        const byApp = `app-zip-${STAMP}`;
+        const mint = await json('/v1/skills', auth(appTok, { method: 'POST', body: JSON.stringify({ mode: 'presigned', visibility: 'public' }) }));
+        assert(mint.status === 200 && typeof mint.body.data?.upload_url === 'string', `the app's upload address: ${mint.status} ${JSON.stringify(mint.body.error ?? {})}`);
+        const up = await fetch(mint.body.data.upload_url, { method: 'PUT', body: new Uint8Array(await zipOf(byApp)) });
+        const upBody = await up.json() as any;
+        assert(up.status === 202 && upBody.publish_request && upBody.skill?.visibility !== 'public', `the upload files a request and keeps the skill from public: ${up.status} ${JSON.stringify(upBody).slice(0, 300)}`);
+        const anon = await json(`/v1/skills/${byApp}?scope=user&owner=${encodeURIComponent(buyer.name)}`);
+        assert(anon.status === 403 || anon.status === 404, `nobody else reads it before the owner approves: ${anon.status}`);
+        // The owner in person is not asked, by upload as inline.
+        const mine = `owner-zip-${STAMP}`;
+        const own = await json('/v1/skills', auth(buyer.token, { method: 'POST', body: JSON.stringify({ mode: 'presigned', visibility: 'public' }) }));
+        const ownUp = await fetch(own.body.data.upload_url, { method: 'PUT', body: new Uint8Array(await zipOf(mine)) });
+        const ownBody = await ownUp.json() as any;
+        assert(ownUp.status === 200 && ownBody.skill?.visibility === 'public', `the owner's upload is public: ${ownUp.status} ${JSON.stringify(ownBody).slice(0, 300)}`);
+    } finally {
+        await json('/v1/admin/config', auth(op.token, { method: 'PUT', body: JSON.stringify({ changes: [{ path: 'visibility.publish_gate', value: 'off' }] }) }));
+    }
 });
 
 await test('11. board_read: a board that does not exist is NOT_FOUND on REST and over the CLI; a real board is read', async () => {

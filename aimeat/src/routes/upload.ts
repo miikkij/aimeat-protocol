@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-14 — A cortex ZIP whose token names an owner (an app grant's address) asks the publish gate
+ *     with the answer the mint carried (`publish_ask`); the PUT alone read it as the owner in person.
  *   2026-12-01 — An extension ZIP update answers config_kept and config_dropped
  *     (services/extension/owner-config.ts).
  *   2026-11-21 — An extension ZIP is written by writeExtensionRecord (services/extension/lifecycle.ts),
@@ -204,7 +206,7 @@ import { uploadPrincipalRefusal } from '../services/upload/principal.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
 import { installRoleRefusal } from './extensions/permissions.js';
 import { placeExtensionInstall, isNamespacedName, findCortex, ownComponent } from '../services/component/address.js';
-import type { DoorAsk } from '../services/publish-requests/door.js';
+import { carriedGateOf, type DoorAsk } from '../services/publish-requests/door.js';
 
 export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -283,7 +285,7 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
                     await handleExtensionUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data);
                     return;
                 case 'cortex':
-                    await handleCortexUpload(res, config, storage, verified.sub, data);
+                    await handleCortexUpload(res, config, storage, verified.sub, verified.meta, data);
                     return;
                 case 'skill':
                     await handleSkillUpload(res, config, storage, verified.sub, verified.meta, data);
@@ -598,7 +600,7 @@ async function handleExtensionUpload(
 
 async function handleCortexUpload(
     res: Response, config: AimeatConfig, storage: Storage,
-    sub: string, data: Buffer,
+    sub: string, meta: Record<string, unknown>, data: Buffer,
 ): Promise<void> {
     const ownerName = localAccountName(sub);
 
@@ -627,9 +629,11 @@ async function handleCortexUpload(
     //    branch of aimeat_cortex_install run. It re-reads the manifest and applies the manifest and
     //    lib ceilings, the node's cortex ceiling, the namespace claim and the prior-owner check,
     //    every one of them before the first lib byte is written.
-    // A manifest asking for `public` asks the publish gate with the uploader's grant as it is now,
-    // since the token carries none (plan doc-mvcn6c7e4e5q, V4).
-    const publishGate = await uploadPublishGate(storage, config.nodeId, sub);
+    // A manifest asking for `public` asks the publish gate with the uploader's grant as it is now
+    // (plan doc-mvcn6c7e4e5q, V4). A token minted for an owner name (an app grant's address) asks
+    // with the answer the mint carried, which named the app (services/publish-requests/door.ts).
+    const publishGate = await uploadPublishGate(storage, config.nodeId, sub)
+        ?? carriedGateOf(publishAskFromMeta(meta.publish_ask), ownerName);
     if (!existing) {
         const out = await installCortex({ storage, config }, { ownerName, gaii: sub, isOperator }, {
             manifest: incoming.manifest,

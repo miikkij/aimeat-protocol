@@ -10,6 +10,7 @@
  * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers)
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-14 — upsertCortex's publishGate may be the answer a ZIP upload address carried (DoorGate).
  *   2026-11-13 — Moved unchanged from src/routes/cortex/upsert.ts, so mcp/cortex.ts imports no route
  *     file (structure programme 2026-11, unit 2).
  *   2026-11-13 — The activation functions come from services/cortex/activation.ts, where ./activation.ts
@@ -67,7 +68,7 @@ import { activateExtension, activationRefusal, deactivateExtension } from './act
 import { refreshCortexDependencies } from '../dependency-map.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
-import type { DoorAsk, PublishGateInput } from '../publish-requests/door.js';
+import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import {
   snapshotCortexVersion, keptVersionRefusal, cortexCodeOf, cortexLibsAfterDeploy,
 } from '../component/versions.js';
@@ -115,7 +116,7 @@ export async function upsertCortex(
   deps: CortexDeps,
   caller: CortexCaller,
   /** `publishGate`: the door's caller; a new cortex whose manifest asks for `public` asks the gate. */
-  input: { name?: string; manifest: unknown; libs?: unknown; publishGate?: PublishGateInput },
+  input: { name?: string; manifest: unknown; libs?: unknown; publishGate?: DoorGate },
   mayReplaceOthers: boolean = caller.isOperator,
 ): Promise<CortexOutcome<CortexUpsertResult>> {
   const { storage, config } = deps;

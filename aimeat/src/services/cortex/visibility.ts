@@ -19,30 +19,35 @@
  *   if (ask) ext.visibility = 'private';
  *   const asked = ask ? await fileCortexAsk(deps, input.publishGate, ask, record) : {};
  * @version-history
+ *   2026-12-14 — The gate may be the answer a cortex ZIP's upload address carried (DoorGate): an app
+ *     grant's address names the owner, and the PUT alone read it as the owner in person.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { isRaiseToPublic } from '../publish-gate.js';
-import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
+import type { PublishAsk } from '../publish-requests/ask.js';
 import {
-  fileAskForDoor, type DoorAsk, type PublishGateInput, type PublishNotAsked, type PublishRequestedBody,
+  fileAskForDoor, doorPublishAsk, type DoorAsk, type DoorGate, type PublishNotAsked, type PublishRequestedBody,
 } from '../publish-requests/door.js';
 
 export type CortexGateAsk = Extract<PublishAsk, { kind: 'ask' | 'refused' }>;
 type Ctx = { storage: Storage; config: AimeatConfig };
 
-/** Ask the gate when a cortex is to become public from `from` (nothing, on an install). Null: go ahead. */
-export function cortexPublishAsk(ctx: Ctx, gate: PublishGateInput | undefined, from: string | undefined, to: unknown): CortexGateAsk | null {
+/**
+ * Ask the gate when a cortex is to become public from `from` (nothing, on an install). Null: go ahead.
+ * The gate is the door's caller, or the answer a ZIP upload's address carried (door.ts DoorGate).
+ */
+export function cortexPublishAsk(ctx: Ctx, gate: DoorGate | undefined, from: string | undefined, to: unknown): CortexGateAsk | null {
   if (!gate || !isRaiseToPublic(from, to)) return null;
-  const ask = publishAskOf(ctx, gate.caller, gate.app);
+  const ask = doorPublishAsk(ctx, gate);
   return ask.kind === 'allowed' ? null : ask;
 }
 
 /** File the request once the cortex exists at the level it kept. */
 export async function fileCortexAsk(
-  ctx: Ctx, gate: PublishGateInput | undefined, ask: CortexGateAsk | null,
+  ctx: Ctx, gate: DoorGate | undefined, ask: CortexGateAsk | null,
   record: Pick<CortexExtensionRecord, 'name' | 'version' | 'visibility'>,
 ): Promise<DoorAsk> {
   if (!gate || ask?.kind !== 'ask' || record.visibility === 'public') return {};
