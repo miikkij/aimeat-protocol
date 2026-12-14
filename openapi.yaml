@@ -1467,7 +1467,7 @@ components:
             asked_at: { type: string, format: date-time }
             confirmed_at: { type: string, format: date-time }
             done_at: { type: string, format: date-time }
-            counts: { type: object, properties: { records: { type: integer }, agents: { type: integer }, morsels: { type: integer } } }
+            counts: { type: object, description: "What arrived, and how many records and files this node's own limits refused", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer }, refused: { type: integer } } }
             error: { type: string }
         move_out:
           type: [object, 'null']
@@ -44036,8 +44036,8 @@ paths:
       summary: Tell the old home that everything arrived (on the new home, in person)
       description: |
         The new home tells the old one that the person checked their data here. The old home then
-        removes the memory records that moved, once: the person's own and their agents', as they
-        were at the confirmation. Without it the old home removes them 30 days after the
+        removes the memory records and files that moved, once: the person's own and their agents', as
+        they were at the confirmation. Without it the old home removes them 30 days after the
         confirmation. The same as `aimeat_account_move` with action `arrived`.
       tags: [Federation]
       security:
@@ -44201,6 +44201,43 @@ paths:
       responses:
         '200':
           description: '`records` and `next` (null at the end).'
+        '401':
+          description: UNAUTHORIZED; REPLAYED
+        '403':
+          description: NOT_A_PEER
+        '404':
+          description: NO_MOVE — no confirmed move of that person to that node
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/federation/person/move-files:
+    post:
+      operationId: federationPersonMoveFiles
+      summary: The next page of a moved person's files (node to node)
+      description: |
+        Credential kind `person-move`, from the new home of a confirmed move only. A page holds whole
+        files while it stays under 2 MB and a larger file in slices across pages, each slice in base64
+        with its offset; `next` names where to go on (the source, the last whole file, and the file
+        and offset of a file sent in part). The person's own files first, then each agent's. The new
+        home stores each file once it is whole, under its own limits.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, request_id, person_id, source, after, key, offset]
+              properties:
+                kind: { type: string, enum: [move-files] }
+                request_id: { type: string }
+                person_id: { type: string }
+                source: { type: integer, minimum: 0 }
+                after: { type: [string, 'null'] }
+                key: { type: [string, 'null'] }
+                offset: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: '`files` (slices) and `next` (null at the end).'
         '401':
           description: UNAUTHORIZED; REPLAYED
         '403':

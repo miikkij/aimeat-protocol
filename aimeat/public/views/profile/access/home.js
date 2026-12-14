@@ -93,10 +93,10 @@ export function homeDoors(ctx) {
 
 /** What one arrival says, by its state. */
 function intoLine(into) {
-  const c = into.counts || { records: 0, agents: 0, morsels: 0 };
+  const c = into.counts || { records: 0, files: 0, agents: 0, morsels: 0 };
   return x('home.into.' + into.state, {
     node: into.from.node_id, when: dateWord(into.done_at || into.confirmed_at || into.asked_at),
-    records: c.records, agents: c.agents, morsels: c.morsels, error: into.error || '',
+    records: c.records, files: c.files ?? 0, agents: c.agents, morsels: c.morsels, error: into.error || '',
   });
 }
 
@@ -124,6 +124,7 @@ export function homeBlock(ctx) {
       <${Row}><${Name}>${x('home.addresses')}<//><${Desc}>${(d.addresses || []).join(' → ')}<//><//>
     <//>
     ${into ? html`<${Note}>${intoLine(into)}<//>` : null}
+    ${into?.counts?.refused ? html`<${Note} kind="aside" tone="irreversible">${x('home.notTaken', { refused: into.counts.refused, node: into.from.node_id })}<//>` : null}
     ${into?.state === 'done' && !d.member_account ? html`<${Actions}><${Action} small disabled=${busy} onClick=${() => home.arrived()}>${x('home.arrived')}<//><//>` : null}
     ${d.member_account && (!into || into.state === 'failed') ? html`
       <${Note}>${x('home.startHint', { node: d.home.node_id })}<//>

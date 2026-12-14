@@ -45,7 +45,7 @@ export interface MoveIn {
   confirmed_at?: string;
   done_at?: string;
   /** What arrived: memory records, agents, morsels. */
-  counts?: { records: number; agents: number; morsels: number };
+  counts?: { records: number; files?: number; agents: number; morsels: number; refused?: number };
   error?: string;
 }
 
@@ -68,7 +68,7 @@ export interface MoveOut {
   forward_until?: string;
   /** The agents that moved: old and new identifier. */
   agents?: { from: string; to: string }[];
-  counts?: { records: number; agents: number; morsels: number };
+  counts?: { records: number; files?: number; agents: number; morsels: number; refused?: number };
 }
 
 const parseIn = (v: unknown): MoveIn | null => (v && typeof v === 'object' && (v as MoveIn).request_id ? v as MoveIn : null);

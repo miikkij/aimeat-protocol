@@ -13,6 +13,7 @@
  *     move-request    new home to old home: the person asks to move here.
  *     move-confirmed  old home to new home: the person confirmed; the log, the agents and the morsels.
  *     move-records    new home to old home: the next page of the person's memory records.
+ *     move-files      new home to old home: the next page of the person's files (move-files.ts).
  *     move-done       new home to old home: everything arrived.
  *     person-moved    old home to every peer: the person's new log.
  * @structure MOVE_KINDS · MoveMessage · moveBodyHash() · personMoveRefusal() · sendMove()
@@ -29,7 +30,7 @@ import type { PeerInfo } from '../federation.js';
 import { checkNodeRequest, signNodeRequest } from '../signed-node-request.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 
-export const MOVE_KINDS = ['move-request', 'move-confirmed', 'move-records', 'move-done', 'person-moved'] as const;
+export const MOVE_KINDS = ['move-request', 'move-confirmed', 'move-records', 'move-files', 'move-done', 'person-moved'] as const;
 export type MoveKind = typeof MOVE_KINDS[number];
 
 /** A checked message: the node that signed it, and its body. */
@@ -47,6 +48,7 @@ export const MOVE_PATHS: Record<MoveKind, string> = {
   'move-request': '/v1/federation/person/move-request',
   'move-confirmed': '/v1/federation/person/move-confirmed',
   'move-records': '/v1/federation/person/move-records',
+  'move-files': '/v1/federation/person/move-files',
   'move-done': '/v1/federation/person/move-done',
   'person-moved': '/v1/federation/person/moved',
 };

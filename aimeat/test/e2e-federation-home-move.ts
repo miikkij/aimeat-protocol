@@ -42,6 +42,9 @@ const V_ID = `aimeat-visit-hm-${stamp}`;
 const NET = `move-${stamp}`.slice(0, 40);
 /** A record's text near the default value size (1024 kB): five of them pass the 4 MB peer answer cap. */
 const BIG_CHARS = 900_000;
+const SMALL_FILE = Buffer.from('The good patch is behind the old barn, past the second gate.');
+/** Over two files pages (2 MB each), so it crosses the wire in three slices. */
+const BIG_FILE = Buffer.from(Array.from({ length: 5 * 1024 * 1024 }, (_, i) => (i * 7 + 3) % 251));
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -118,6 +121,13 @@ try {
     for (const n of [1, 2, 3, 4, 5]) {
       const big = await H.json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `archive.part${n}`, value: { n, text: String(n).repeat(BIG_CHARS) } }) });
       assert(big.status === 200 || big.status === 201, `her large record ${n}: ${big.status} ${JSON.stringify(big.body).slice(0, 200)}`);
+    }
+    // A small file and one larger than a files page, so it moves in slices (move-files.ts).
+    for (const [key, data] of [['notes/barn-map.txt', SMALL_FILE], ['photos/patch.bin', BIG_FILE]] as const) {
+      const up = await fetch(`${H.baseUrl}/v1/storage?key=${encodeURIComponent(key)}&visibility=private`, {
+        method: 'POST', headers: { ...auth(alice.token), 'Content-Type': 'application/octet-stream' }, body: data,
+      });
+      assert(up.status === 201, `her file ${key} on H: ${up.status} ${await up.text()}`);
     }
     agent = await makeAgent(H.baseUrl, alice, ['memory:read', 'memory:write', 'organism:read', 'organism:write'], `hmbot${stamp}`.slice(0, 30));
     const own = await H.json('/v1/memory', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ key: 'bot.notes', value: { text: 'The agent keeps its own notes.' } }) });
@@ -203,6 +213,12 @@ try {
     assert(id.addresses[0] === alice.ghii && id.addresses.includes(aliceNAccount), `both addresses: ${JSON.stringify(id.addresses)}`);
     const rec = await N.json('/v1/memory/notes.cloudberries', { headers: auth(aliceOnN) });
     assert(rec.status === 200 && JSON.stringify(rec.body).includes('behind the old barn'), `her record on N: ${rec.status} ${JSON.stringify(rec.body).slice(0, 300)}`);
+    for (const [key, data] of [['notes/barn-map.txt', SMALL_FILE], ['photos/patch.bin', BIG_FILE]] as const) {
+      const got = await fetch(`${N.baseUrl}/v1/storage/${key}`, { headers: auth(aliceOnN) });
+      const bytes = Buffer.from(await got.arrayBuffer());
+      assert(got.status === 200 && bytes.equals(data), `her file ${key} arrived whole on N: ${got.status} ${bytes.length} of ${data.length} bytes`);
+    }
+    assert(id.move.move_in.counts.files >= 2 && id.move.move_in.counts.refused === 0, `the move counts her files and refused nothing: ${JSON.stringify(id.move.move_in.counts)}`);
     for (const n of [1, 2, 3, 4, 5]) {
       const big = await N.json(`/v1/memory/archive.part${n}`, { headers: auth(aliceOnN) });
       assert(big.status === 200 && big.body.data?.value?.text?.length === BIG_CHARS, `her large record ${n} arrived whole: ${big.status} ${String(big.body.data?.value?.text?.length)}`);

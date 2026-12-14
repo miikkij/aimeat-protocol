@@ -39,6 +39,8 @@ import { adoptHomeLog } from './person-store.js';
 import { getMoveIn, putMoveIn, getMoveOut, type MoveIn } from './move-store.js';
 import { sendMove, type MoveMessage } from './move-wire.js';
 import type { MoveDeps } from './move-home.js';
+import { pullFiles } from './move-files.js';
+import { memoryCeilings } from '../memory/ceilings.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -161,6 +163,7 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
   const ownerOf = new Map<string, string>([[move.from.ghii, move.ghii], ...agentMoves.map(a => [a.from, a.to] as [string, string])]);
   let cursor: { source: number; after: string | null } | null = { source: 0, after: null };
   let records = 0;
+  let refused = 0;
   while (cursor) {
     const page = await sendMove(deps, peer, 'move-records', { request_id: move.request_id, person_id: move.person_id, source: cursor.source, after: cursor.after });
     if (!page.ok) throw new Error(`${page.code}: ${page.message}`);
@@ -168,6 +171,10 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
       const owner = ownerOf.get(str(r.owner));
       const key = str(r.key);
       if (!owner || !key) continue;
+      // This node's own limits hold for a moved record as for any write: the value size, the keys
+      // per principal and the owner's byte budget (services/memory/ceilings.ts).
+      const fits = await memoryCeilings({ storage: deps.storage, config: deps.config }, owner, [{ key, value: r.value }]);
+      if (!fits.ok) { refused++; continue; }
       const now = new Date().toISOString();
       const made = await deps.storage.createMemoryIfAbsent({
         ownerGaii: owner, key, value: r.value, visibility: (str(r.visibility) || 'private') as MemoryRecord['visibility'],
@@ -178,12 +185,13 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
     }
     cursor = (page.data.next as { source: number; after: string | null } | null) ?? null;
   }
+  const moved = await pullFiles(deps, peer, move, ownerOf);
   const morsels = (await deps.storage.getGHII(move.ghii))?.morselBalance ?? 0;
-  const counts = { records, agents, morsels };
+  const counts = { records, files: moved.files, agents, morsels, refused: refused + moved.refused };
   const done = await sendMove(deps, peer, 'move-done', { request_id: move.request_id, person_id: move.person_id, counts });
   await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), state: done.ok ? 'done' : 'moving', counts, ...(done.ok ? { done_at: new Date().toISOString() } : { error: done.message }) }));
   emitChange('identity');
-  logger.info('A person moved their home here', { person: move.ghii, from: move.from.node_id, records, agents });
+  logger.info('A person moved their home here', { person: move.ghii, from: move.from.node_id, records, files: moved.files, agents, refused: counts.refused });
 }
 
 /** The person confirms here that everything arrived: the old home removes its copies (W8). */

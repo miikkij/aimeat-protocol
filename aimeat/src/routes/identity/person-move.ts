@@ -20,6 +20,7 @@
  *     POST /v1/federation/person/move-request    the new home asks
  *     POST /v1/federation/person/move-confirmed  the old home sends the confirmed move
  *     POST /v1/federation/person/move-records    the new home takes a page of records
+ *     POST /v1/federation/person/move-files      the new home takes a page of files
  *     POST /v1/federation/person/move-done       the new home says all arrived
  *     POST /v1/federation/person/moved           the old home sends the person's new log
  * @structure personMoveRouter(config, storage, peers)
@@ -39,7 +40,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { validateBody } from '../../models/schemas.js';
-import { cancelMoveOut, confirmMoveOut, moveDone, receiveMoveRequest, recordsPage, type MoveDeps } from '../../services/identity/move-home.js';
+import { cancelMoveOut, confirmMoveOut, filesOfMove, moveDone, receiveMoveRequest, recordsPage, type MoveDeps } from '../../services/identity/move-home.js';
 import { confirmArrived, moveStatus, receiveMoveConfirmed, startMoveIn } from '../../services/identity/move-new.js';
 import { receivePersonMoved } from '../../services/identity/moved-notice.js';
 import { createMoveKey, PersonStoreError } from '../../services/identity/person-store.js';
@@ -71,6 +72,10 @@ const MoveConfirmedBody = z.object({
 }).strict();
 const MoveRecordsBody = z.object({
   kind: z.literal('move-records'), request_id: Id, person_id: Id, source: z.number().int().min(0).max(1000).optional(), after: z.string().max(512).nullable().optional(),
+}).strict();
+const MoveFilesBody = z.object({
+  kind: z.literal('move-files'), request_id: Id, person_id: Id, source: z.number().int().min(0).max(1000), after: z.string().max(512).nullable(),
+  key: z.string().max(512).nullable(), offset: z.number().int().min(0),
 }).strict();
 const MoveDoneBody = z.object({
   kind: z.literal('move-done'), request_id: Id, person_id: Id, counts: Loose.nullable().optional(), purge: z.boolean().optional(),
@@ -138,6 +143,10 @@ export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: 
   router.post('/v1/federation/person/move-confirmed', nodeRate, signed, validateBody(MoveConfirmedBody, config.nodeId), handle('move-confirmed', msg => receiveMoveConfirmed(deps, msg)));
   router.post('/v1/federation/person/move-records', nodeRate, signed, validateBody(MoveRecordsBody, config.nodeId), handle('move-records', async msg => {
     const out = await recordsPage(deps, msg);
+    return out.ok ? { ok: true, ...out.data } : out;
+  }));
+  router.post('/v1/federation/person/move-files', nodeRate, signed, validateBody(MoveFilesBody, config.nodeId), handle('move-files', async msg => {
+    const out = await filesOfMove(deps, msg);
     return out.ok ? { ok: true, ...out.data } : out;
   }));
   router.post('/v1/federation/person/move-done', nodeRate, signed, validateBody(MoveDoneBody, config.nodeId), handle('move-done', msg => moveDone(deps, msg)));

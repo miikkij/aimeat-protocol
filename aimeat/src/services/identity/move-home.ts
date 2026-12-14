@@ -40,10 +40,11 @@ import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEn
 import { appendSignedEntry, homeLogOf, personOfId } from './person-store.js';
 import { daysFrom, dropMoveOut, getMoveOut, listMoveOuts, putMoveOut, MOVE_FORWARD_DAYS, MOVE_PURGE_DAYS, MOVE_REQUEST_DAYS, type MoveOut } from './move-store.js';
 import { sendMove, type MoveMessage } from './move-wire.js';
+import { filesPage, purgeMovedFiles } from './move-files.js';
 
 export interface MoveDeps {
   storage: Storage;
-  config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs'>;
+  config: AimeatConfig;
   peers: Map<string, PeerInfo>;
 }
 
@@ -216,6 +217,13 @@ export async function recordsPage(deps: MoveDeps, msg: MoveMessage): Promise<{ o
   return { ok: true, data: { records, next } };
 }
 
+/** 3b. A page of the moved person's files, and their agents' (move-files.ts). */
+export async function filesOfMove(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; data: Record<string, unknown> } | Refusal> {
+  const move = await moveOfRequest(deps, msg);
+  if (!move.ok) return move;
+  return { ok: true, data: { ...(await filesPage(deps, move.move, msg.body)) } };
+}
+
 async function moveOfRequest(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; move: MoveOut } | Refusal> {
   const personGhii = await personOfId(deps.storage, str(msg.body.person_id));
   const move = personGhii ? await getMoveOut(deps.storage, personGhii) : null;
@@ -260,6 +268,7 @@ async function purgeMoved(deps: MoveDeps, m: MoveOut): Promise<void> {
       after = rows[rows.length - 1]!.key;
     }
   }
+  await purgeMovedFiles(deps, [m.ghii, ...(m.agents ?? []).map(a => a.from)], until);
   await putMoveOut(deps.storage, m.ghii, cur => ({ ...(cur ?? m), purged_at: new Date().toISOString() }));
   logger.info('The moved records of a person were removed from their old home', { person: m.ghii, to: m.to.node_id });
 }

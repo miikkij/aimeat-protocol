@@ -474,8 +474,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   and keep their identifier, so the groups they belong to on other servers still find them. On the
   new server, where they have a member account, they ask to move there; their old server shows the
   request on their Access page and they confirm or refuse it there, signed in themselves. Their
-  records, their agents with the same keys and their morsels move; their apps, files and the groups
-  they made stay on the old server, where the account becomes a member account they reach through
+  records, files, their agents with the same keys and their morsels move, within the new server's
+  limits; their apps and the groups they made stay on the old server, where the account becomes a member account they reach through
   the new one. Every token and session of the account on the old server ends. When they say on the
   new server that everything arrived, the old one removes its copy, and otherwise 30 days after the
   confirmation. A move key (only they hold it) makes a move need the key as well. Their AI reads the
