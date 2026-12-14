@@ -138,25 +138,25 @@ export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: 
     }
   });
 
-  // Each node route: the signed message, of the one kind the route takes.
-  const signed = acceptCredential('person-move', { config, peers });
+  // Each node route: the signed message, of the one kind the route takes. acceptCredential stays on
+  // each route's own chain, where scripts/check-federation-signatures.ts reads it.
   const handle = (kind: MoveKind, run: (msg: ReturnType<typeof credentialOf<'person-move'>>) => Promise<Out>) => async (req: Request, res: Response) => {
     const msg = credentialOf(req, 'person-move');
     if (msg.kind !== kind) { res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', `This route takes a ${kind} message.`)); return; }
     answer(res, await run(msg));
   };
-  router.post('/v1/federation/person/move-request', nodeRate, signed, validateBody(MoveRequestBody, config.nodeId), handle('move-request', msg => receiveMoveRequest(deps, msg)));
-  router.post('/v1/federation/person/move-confirmed', nodeRate, signed, validateBody(MoveConfirmedBody, config.nodeId), handle('move-confirmed', msg => receiveMoveConfirmed(deps, msg)));
-  router.post('/v1/federation/person/move-records', nodeRate, signed, validateBody(MoveRecordsBody, config.nodeId), handle('move-records', async msg => {
+  router.post('/v1/federation/person/move-request', nodeRate, acceptCredential('person-move', { config, peers }), validateBody(MoveRequestBody, config.nodeId), handle('move-request', msg => receiveMoveRequest(deps, msg)));
+  router.post('/v1/federation/person/move-confirmed', nodeRate, acceptCredential('person-move', { config, peers }), validateBody(MoveConfirmedBody, config.nodeId), handle('move-confirmed', msg => receiveMoveConfirmed(deps, msg)));
+  router.post('/v1/federation/person/move-records', nodeRate, acceptCredential('person-move', { config, peers }), validateBody(MoveRecordsBody, config.nodeId), handle('move-records', async msg => {
     const out = await recordsPage(deps, msg);
     return out.ok ? { ok: true, ...out.data } : out;
   }));
-  router.post('/v1/federation/person/move-files', nodeRate, signed, validateBody(MoveFilesBody, config.nodeId), handle('move-files', async msg => {
+  router.post('/v1/federation/person/move-files', nodeRate, acceptCredential('person-move', { config, peers }), validateBody(MoveFilesBody, config.nodeId), handle('move-files', async msg => {
     const out = await filesOfMove(deps, msg);
     return out.ok ? { ok: true, ...out.data } : out;
   }));
-  router.post('/v1/federation/person/move-done', nodeRate, signed, validateBody(MoveDoneBody, config.nodeId), handle('move-done', msg => moveDone(deps, msg)));
-  router.post('/v1/federation/person/moved', nodeRate, signed, validateBody(PersonMovedBody, config.nodeId), handle('person-moved', msg => receivePersonMoved(deps, msg)));
+  router.post('/v1/federation/person/move-done', nodeRate, acceptCredential('person-move', { config, peers }), validateBody(MoveDoneBody, config.nodeId), handle('move-done', msg => moveDone(deps, msg)));
+  router.post('/v1/federation/person/moved', nodeRate, acceptCredential('person-move', { config, peers }), validateBody(PersonMovedBody, config.nodeId), handle('person-moved', msg => receivePersonMoved(deps, msg)));
 
   return router;
 }

@@ -135,17 +135,16 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
   router.post('/v1/federation/agreements/:agreementId/hand-over', requireAuth(), requireScope('organism:write'), validateBody(EmptyBody, config.nodeId), onAgreement('hand-over'));
   router.post('/v1/federation/agreements/:agreementId/retire', requireAuth(), requireScope('organism:write'), validateBody(EmptyBody, config.nodeId), onAgreement('retire'));
 
-  const signedBy = acceptCredential('network-agreement', { config, storage });
-  router.post('/v1/federation/agreements/proposal', nodeRate, signedBy, validateBody(ProposalBody, config.nodeId), async (req, res) => {
+  router.post('/v1/federation/agreements/proposal', nodeRate, acceptCredential('network-agreement', { config, storage }), validateBody(ProposalBody, config.nodeId), async (req, res) => {
     answer(res, await receiveProposal(deps, credentialOf(req, 'network-agreement')));
   });
-  router.post('/v1/federation/agreements/answer', nodeRate, signedBy, validateBody(AnswerBody, config.nodeId), async (req, res) => {
+  router.post('/v1/federation/agreements/answer', nodeRate, acceptCredential('network-agreement', { config, storage }), validateBody(AnswerBody, config.nodeId), async (req, res) => {
     answer(res, await receiveAnswer(deps, credentialOf(req, 'network-agreement')));
   });
-  router.post('/v1/federation/agreements/end', nodeRate, signedBy, validateBody(EndMessageBody, config.nodeId), async (req, res) => {
+  router.post('/v1/federation/agreements/end', nodeRate, acceptCredential('network-agreement', { config, storage }), validateBody(EndMessageBody, config.nodeId), async (req, res) => {
     answer(res, await receiveEnd(deps, credentialOf(req, 'network-agreement')));
   });
-  router.post('/v1/federation/agreements/handover', nodeRate, signedBy, validateBody(HandoverMessageBody, config.nodeId), async (req, res) => {
+  router.post('/v1/federation/agreements/handover', nodeRate, acceptCredential('network-agreement', { config, storage }), validateBody(HandoverMessageBody, config.nodeId), async (req, res) => {
     answer(res, await receiveHandover(deps, credentialOf(req, 'network-agreement')));
   });
   // A member of a handed-over network joins this hub's network; a member of this hub's network says it moved.

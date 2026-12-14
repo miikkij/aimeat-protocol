@@ -33,6 +33,9 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-14 — 'person-move', 'network-agreement' and 'network-handover' are signature strategies (federation
+ *     phase 4: the home move, network agreements and merging); each verifies with checkNodeRequest before
+ *     the handler, with no option to skip it.
  *   2026-12-14 — 'member-act' and 'membership-notice' are signature strategies (checkNodeRequest against
  *     the pinned key of the active peer, before the handler); POST /v1/federation/forward is listed: a
  *     person's own call going out, refused per tool and per node in the handler (federation phase 3).
@@ -102,6 +105,15 @@ const SIGNATURE_STRATEGIES = [
     // with checkNodeRequest against the pinned key of the active peer that sent it, before the handler
     // runs (credential-strategies-node.ts memberAct, membershipNotice; services/federation/member-act/).
     'member-act', 'membership-notice',
+    // A person's home move between two nodes: personMoveRefusal verifies every move message with
+    // checkNodeRequest against the pinned key of the active peer that sent it, before the handler runs
+    // (credential-strategies-node.ts personMove; services/identity/move-wire.ts).
+    'person-move',
+    // Two networks' hubs about an agreement, and a member of a handed-over network joining: agreementMessageRefusal
+    // verifies with checkNodeRequest against the proposing hub's node card or the partner key the agreement
+    // holds, and handoverJoinRefusal against the key the hub-signed credential names, before the handler
+    // runs (credential-strategies-node.ts networkAgreement, networkHandover; services/federation/network/).
+    'network-agreement', 'network-handover',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */
