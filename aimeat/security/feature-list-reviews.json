@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:bb7fef49d6df5eb12b6d4d11"
+      "digest": "sha256:db06107aa3e3566c90121452"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-14",
@@ -1081,7 +1081,7 @@
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/transcription.ts": "994b10f23a26e665",
       "aimeat/src/services/ai/voice.ts": "a205419e75269b84",
-      "aimeat/src/routes/ai.ts": "355408dad5038284",
+      "aimeat/src/routes/ai.ts": "a4dfb3a115dcf93f",
       "aimeat/src/routes/llm-proxy.ts": "920497d2312922fc",
       "aimeat/src/routes/ai-providers.ts": "223c9be9d18fb28c",
       "aimeat/src/routes/ai-decide.ts": "a24ebb94effd126a",
