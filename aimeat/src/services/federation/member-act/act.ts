@@ -56,7 +56,7 @@ import { recordUsageCall } from '../../usage/usage-buffer.js';
 import { logger } from '../../../utils/logger.js';
 import { actSignedFields, inputHash, signReceipt, type ActBody, type ActReceipt } from './wire.js';
 import { ensureRelayAgent } from './relay-agent.js';
-import { memberOrganisms, type MemberOrganism } from './memberships.js';
+import { memberOrganisms, noticeDepsOf, sendMembershipNotice, type MemberOrganism } from './memberships.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string; details?: unknown };
 
@@ -120,7 +120,13 @@ export async function memberActRefusal(
     if (!vouched.ok) return vouched;
     const byPerson = await findMemberAccountByPerson(deps.storage, body.person_id);
     const byPersonOwner = byPerson ? await deps.storage.getOwner(byPerson.ownerName) : null;
-    if (byPerson && byPersonOwner) found = await followMemberAccount(deps.storage, byPerson, byPersonOwner, peer.nodeId, { ghii, since: body.ghii_created_at });
+    if (byPerson && byPersonOwner) {
+      const moved = byPersonOwner.managedBy !== `federation:${peer.nodeId}`;
+      found = await followMemberAccount(deps.storage, byPerson, byPersonOwner, peer.nodeId, { ghii, since: body.ghii_created_at });
+      // A person who moved their home: the new home learns which teams they are in here.
+      const notices = moved ? noticeDepsOf(deps.storage) : undefined;
+      if (notices) void sendMembershipNotice(notices, found.ghii);
+    }
   }
   found = found ?? await findMemberAccount(deps.storage, ghii);
   const heldPerson = found?.externalIdentities?.[PERSON_PROVIDER];

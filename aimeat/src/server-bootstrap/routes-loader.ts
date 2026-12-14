@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-14 — identityRouter (routes/identity/index.ts) mounts personIdentityRouter and personMoveRouter (a home move; federation phase 4).
  *   2026-12-14 — personIdentityRouter (routes/identity/person-identity.ts): a person's persistent identifier and its log (federation phase 4).
  *   2026-12-13 — agentHelloTestRouter (routes/agents/hello-test.ts): the capability test of the introduction and the capability map.
  *   2026-12-13 — agentIdentitiesRouter (routes/agents/identities.ts): an agent's identities in other systems, beside the capabilities routes.
@@ -228,7 +229,7 @@ import { msmRouter } from '../routes/msm.js';
 import { ghiiRouter } from '../routes/ghii.js';
 import { chatInstancesRouter } from '../routes/chat-instances.js';
 import { totpRouter } from '../routes/totp.js';
-import { personIdentityRouter } from '../routes/identity/person-identity.js';
+import { identityRouter } from '../routes/identity/index.js';
 import { passkeysRouter } from '../routes/passkeys.js';
 import { secretsRouter } from '../routes/secrets.js';
 import { secretSharesRouter } from '../routes/vault/secret-shares.js';
@@ -788,7 +789,7 @@ export async function mountRoutes(
   app.use(totpRouter(config, storage));   // Phase 0.5 — MUST be before ghiiRouter (TOTP routes use /v1/ghii/totp/*)
   app.use(passkeysRouter(config, storage));  // same reason: /v1/ghii/passkeys/* and /v1/ghii/login/passkey/*
   app.use(ghiiRouter(config, storage, emailService, notifyDirectoryChange, peers));
-  app.use(personIdentityRouter(config, storage));  // a person's persistent identifier (federation phase 4)
+  app.use(identityRouter(config, storage, peers));  // a person's identifier and a home move (federation phase 4)
   app.use(chatInstancesRouter(config, storage));
   app.use(libsRouter(config, storage));
   app.use(appTemplatesRouter(config, storage));

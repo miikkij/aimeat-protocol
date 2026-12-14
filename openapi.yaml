@@ -1452,6 +1452,31 @@ components:
           maxItems: 50
           items: { type: string, maxLength: 1000 }
           description: Written rules every AI working here gets on its read of the organism or the workspace.
+    HomeMoveStatus:
+      type: object
+      description: A person's home move, on the node that asked it (move_in) and on the home that holds it (move_out).
+      properties:
+        move_in:
+          type: [object, 'null']
+          properties:
+            request_id: { type: string }
+            person_id: { type: string }
+            ghii: { type: string }
+            from: { type: object, properties: { node_id: { type: string }, url: { type: string }, ghii: { type: string } } }
+            state: { type: string, enum: [asked, moving, done, failed] }
+            asked_at: { type: string, format: date-time }
+            confirmed_at: { type: string, format: date-time }
+            done_at: { type: string, format: date-time }
+            counts: { type: object, properties: { records: { type: integer }, agents: { type: integer }, morsels: { type: integer } } }
+            error: { type: string }
+        move_out:
+          type: [object, 'null']
+          properties:
+            request_id: { type: string }
+            state: { type: string, enum: [waiting, confirmed, done, cancelled] }
+            to: { type: object, properties: { node_id: { type: string }, url: { type: string }, address: { type: string } } }
+            asked_at: { type: string, format: date-time }
+            confirmed_at: { type: [string, 'null'], format: date-time }
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -12292,6 +12317,8 @@ paths:
                               enum: [agent, owner, operator]
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: ACCOUNT_DISABLED — the account the agent acts for is deactivated; AGENT_MOVED — the agent moved with its person to another home, and the message names its new identifier there, where it signs in with the same key
         '410':
           description: The owner-key login is switched off on this node, or removed (node 4.0.0 and later) (OWNER_KEY_LOGIN_OFF). `details.successor` names `/v1/ghii/login`.
         '429':
@@ -43815,6 +43842,7 @@ paths:
                           member_account: { type: boolean, description: "The person's home is another node; this is their member account here" }
                           move_key: { type: boolean, description: "The person made a move key" }
                           addresses: { type: array, items: { type: string }, description: "Every address the person had, oldest first" }
+                          move: { $ref: '#/components/schemas/HomeMoveStatus' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -43861,6 +43889,391 @@ paths:
                                     possession: { type: string }
         '404':
           description: NOT_FOUND — this node keeps no log for that identifier
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/identity/move:
+    get:
+      operationId: getOwnHomeMove
+      summary: The home move the caller asked here, and the one that waits for them here
+      description: |
+        `move_in`: the move the person asked on this node, with its state (`asked`, `moving`,
+        `done`, `failed`) and what arrived. `move_out`: a move another node asked for this node's
+        person, which waits for them (`waiting`) or was confirmed. The same as `GET /v1/identity`'s
+        `move` and `aimeat_account_move` with action `status`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The two moves, each null when there is none.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/HomeMoveStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: NOT_YOUR_HOME — a visitor's moves are kept by their home node
+    post:
+      operationId: startHomeMove
+      summary: Ask to move the caller's home to this node (on their member account, in person)
+      description: |
+        On the person's member account here: this node asks their home, signed, to move their home
+        here. The home holds the request for the person, who confirms or refuses it there
+        (`confirm_at` is that page). The person's own session only, never an agent or a token: a
+        move changes where the account is and who may move it. The same as `aimeat_account_move`
+        with action `start`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: '`move`: the move asked; `confirm_at`: the page at the old home where the person confirms it.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          move: { type: object }
+                          confirm_at: { type: string }
+        '403':
+          description: OWNER_IN_PERSON — the person's own session only
+        '409':
+          description: ALREADY_HOME — this account is the person's home; NO_IDENTIFIER — the home sent no identifier yet; HOME_UNREACHABLE — the home is not an active peer
+        '502':
+          description: NODE_UNREACHABLE — the home did not answer; a refusal of the home is passed on with its code
+        '503':
+          description: NODE_KEY_MISSING
+  /v1/identity/move/confirm:
+    post:
+      operationId: confirmHomeMove
+      summary: Confirm the move that waits for the caller (on their home, in person)
+      description: |
+        The home appends the move to the person's log, signed with the move key when the person made
+        one (they give it here) and else with the node key, makes this account a member account of
+        the new home, signs out its sessions, and sends the new home the log, the agents with their
+        public keys, the morsels and the node consents. The new home then takes the memory records
+        page by page. Sign-in here answers SIGN_IN_AT_HOME with the new home from now on. The same
+        as `aimeat_account_move` with action `confirm`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                request_id: { type: string, maxLength: 80, description: The move that waits; optional, there is at most one }
+                move_key: { type: string, maxLength: 200, description: The person's move key, when they made one }
+      responses:
+        '200':
+          description: '`move`: the move, state `confirmed`; `told_new_home`: the new home took it.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          move: { type: object }
+                          told_new_home: { type: boolean }
+        '400':
+          description: MOVE_KEY_REQUIRED — the person made a move key and gave none; WRONG_MOVE_KEY — the key is not a key
+        '403':
+          description: OWNER_IN_PERSON — the person's own session only; WRONG_MOVE_KEY — not the person's move key
+        '404':
+          description: NO_MOVE — no move waits
+        '409':
+          description: NEW_HOME_UNREACHABLE — the new home is no longer an active peer of this node
+        '410':
+          description: MOVE_EXPIRED — the request is older than 7 days
+        '503':
+          description: NODE_KEY_MISSING
+  /v1/identity/move/cancel:
+    post:
+      operationId: cancelHomeMove
+      summary: Refuse the move that waits for the caller (on their home, in person)
+      description: The home forgets the request; the person's home stays here. The same as `aimeat_account_move` with action `cancel`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: The move, state `cancelled`.
+        '403':
+          description: OWNER_IN_PERSON — the person's own session only
+        '404':
+          description: NO_MOVE — no move waits
+  /v1/identity/move/arrived:
+    post:
+      operationId: confirmHomeMoveArrived
+      summary: Tell the old home that everything arrived (on the new home, in person)
+      description: |
+        The new home tells the old one that the person checked their data here. The old home then
+        removes the memory records that moved, once: the person's own and their agents', as they
+        were at the confirmation. Without it the old home removes them 30 days after the
+        confirmation. The same as `aimeat_account_move` with action `arrived`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: '`purged`: the old home took it.'
+        '403':
+          description: OWNER_IN_PERSON — the person's own session only
+        '409':
+          description: MOVE_NOT_DONE — the records are still coming, or no move came here; HOME_UNREACHABLE — the old home is no peer of this node
+        '502':
+          description: NODE_UNREACHABLE — the old home did not answer; ask again later
+  /v1/identity/move-key:
+    post:
+      operationId: createMoveKey
+      summary: Make the caller's move key (on their home, in person)
+      description: |
+        An Ed25519 key pair made for the person; its public key goes into their log, signed by the
+        home. The private key is answered this once and kept nowhere on the node. From then on a
+        move needs the key as well as the sign-in, so nobody who gets into the node can move the
+        person. The same as `aimeat_account_move` with action `move_key`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: The key, shown once.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          move_key: { type: string, description: The private key, base64; shown once }
+                          public_key: { type: string }
+                          person_id: { type: string }
+                          note: { type: string }
+        '403':
+          description: OWNER_IN_PERSON — the person's own session only
+        '409':
+          description: MOVE_KEY_SET — the person made one already; the home cannot replace it
+  /v1/federation/person/move-request:
+    post:
+      operationId: federationPersonMoveRequest
+      summary: A new home asks to move one of this node's people there (node to node)
+      description: |
+        Credential kind `person-move`: a request signed by an active peer with the key this node
+        pinned for it, over the message's kind, request id and the SHA-256 of its body. The sender
+        must name itself and its pinned key as the new home. The request waits for the person, who
+        confirms or refuses it on their own page; it runs out after 7 days.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, request_id, person_id, ghii, to]
+              properties:
+                kind: { type: string, enum: [move-request] }
+                request_id: { type: string, pattern: '^mv-[A-Za-z0-9_-]{8,64}$' }
+                person_id: { type: string }
+                ghii: { type: string, description: The person's address here }
+                to:
+                  type: object
+                  properties:
+                    node_id: { type: string }
+                    key: { type: string, description: The new home's node key }
+                    ghii: { type: string, description: The person's address at the new home }
+      responses:
+        '200':
+          description: '`state`: `waiting`.'
+        '400':
+          description: VALIDATION_ERROR
+        '401':
+          description: UNAUTHORIZED — unsigned or not signed with the pinned key; REPLAYED
+        '403':
+          description: NOT_A_PEER; NOT_THE_NEW_HOME
+        '404':
+          description: NOT_OUR_PERSON
+        '409':
+          description: MOVE_CONFIRMED
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/federation/person/move-confirmed:
+    post:
+      operationId: federationPersonMoveConfirmed
+      summary: The old home sends a confirmed move (node to node)
+      description: |
+        Credential kind `person-move`. The person's new log (it must name this node and its key as
+        the home, and the person's account here), their agents with their public keys and scopes,
+        their morsels and their node consents. This node makes the member account the person's
+        home, makes the agents with the same keys, and takes the memory records from the old home in
+        the background (move-records), then answers it with move-done.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, request_id, person_id, log]
+              properties:
+                kind: { type: string, enum: [move-confirmed] }
+                request_id: { type: string }
+                person_id: { type: string }
+                log: { type: object }
+                agents: { type: array, maxItems: 500, items: { type: object } }
+                morsels: { type: integer, minimum: 0 }
+                consents: { type: array, items: { type: string } }
+      responses:
+        '200':
+          description: '`accepted`.'
+        '409':
+          description: LOG_MISMATCH — the log does not name this node, its key or the account
+        '401':
+          description: UNAUTHORIZED; REPLAYED
+        '403':
+          description: NOT_A_PEER
+        '404':
+          description: NO_MOVE — this node asked for no such move
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/federation/person/move-records:
+    post:
+      operationId: federationPersonMoveRecords
+      summary: The next page of a moved person's memory records (node to node)
+      description: |
+        Credential kind `person-move`, from the new home of a confirmed move only. A page holds at
+        most 200 records and stops at 2 MB (always at least one record); `next` names the source and
+        key to ask from, the person's own records first, then each agent's.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, request_id, person_id]
+              properties:
+                kind: { type: string, enum: [move-records] }
+                request_id: { type: string }
+                person_id: { type: string }
+                source: { type: integer, minimum: 0 }
+                after: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: '`records` and `next` (null at the end).'
+        '401':
+          description: UNAUTHORIZED; REPLAYED
+        '403':
+          description: NOT_A_PEER
+        '404':
+          description: NO_MOVE — no confirmed move of that person to that node
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/federation/person/move-done:
+    post:
+      operationId: federationPersonMoveDone
+      summary: The new home took everything (node to node)
+      description: |
+        Credential kind `person-move`. The old home sets the person's morsels here to zero and
+        removes the agents that moved. With `purge` (the person said everything arrived) it also
+        removes the memory records that moved, once.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, request_id, person_id]
+              properties:
+                kind: { type: string, enum: [move-done] }
+                request_id: { type: string }
+                person_id: { type: string }
+                counts: { type: object }
+                purge: { type: boolean }
+      responses:
+        '200':
+          description: '`purged`.'
+        '401':
+          description: UNAUTHORIZED; REPLAYED
+        '403':
+          description: NOT_A_PEER
+        '404':
+          description: NO_MOVE
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/federation/person/moved:
+    post:
+      operationId: federationPersonMoved
+      summary: A person's home moved (node to node)
+      description: |
+        Credential kind `person-move`, sent by the old home to its peers. The log must extend the
+        copy this node holds and its home before the last entry must be the sender. This node keeps
+        the new log, and its member account of the person follows them to the new home (the same
+        row, so nothing that names it changes), then tells the new home the person's organisms here.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, request_id, log]
+              properties:
+                kind: { type: string, enum: [person-moved] }
+                request_id: { type: string }
+                log: { type: object }
+      responses:
+        '200':
+          description: '`followed`: whether a member account here followed.'
+        '401':
+          description: UNAUTHORIZED; REPLAYED
+        '403':
+          description: NOT_A_PEER; NOT_THEIR_PERSON — the sender was not the person's home
+        '404':
+          description: NO_MEMBER_ACCOUNT — no member account of that person here
+        '409':
+          description: LOG_FORK — the log does not extend the copy here
         '429':
           $ref: '#/components/responses/RateLimited'
   /v1/federation/forward:

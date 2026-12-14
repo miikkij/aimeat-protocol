@@ -29,8 +29,9 @@
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
  *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
- *   membershipNotice · PackageSeller · packageSeller · PackageClaimant · packageClaimant
+ *   membershipNotice · personMove · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
  *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its person,
  *     and a node's list of a member account's organisms for that person's home (federation phase 3).
  *   2026-12-13 — 'account-notice': a peer's notice about one of its own people's accounts (federation
@@ -65,6 +66,7 @@ import type { HubMember, HubNetwork } from '../services/federation/network/store
 import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
 import { memberActRefusal, type CheckedAct } from '../services/federation/member-act/act.js';
 import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
+import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
@@ -260,6 +262,14 @@ export const membershipNotice = ({ config, peers }: { config: AimeatConfig; peer
     const checked = await membershipNoticeRefusal(config, peers, req.headers, bodyOf(req));
     if (!checked.ok) return send(res, config, checked);
     return checked.notice;
+};
+
+/** A peer's message of a home move, signed over its kind, request id and body (services/identity/move-wire.ts). */
+export const personMove = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<MoveMessage>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await personMoveRefusal(config, peers, req.headers, bodyOf(req));
+    if (!checked.ok) return send(res, config, checked);
+    return checked.message;
 };
 
 /** A node that holds the key its claim names. */

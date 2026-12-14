@@ -27,6 +27,8 @@
  *   tokenFold · secAccounts · secMcp · secSecrets · hostAskSwitch · secretFold · secGroups · secAddresses · secRoads
  * @usage import { renderPage } from './access/page.js';
  * @version-history
+ *   v1.42.0 -- 2026-12-14 -- The row "Your home" (access/home.js): the person's persistent identifier,
+ *     their home, the move key and a home move (federation phase 4).
  *   v1.41.0 -- 2026-12-13 -- The row "Your AI on other AIMEAT servers": the servers this one may act on for
  *     the person, each with Remove; shown only when there is one (federation phase 3).
  *   v1.40.0 -- 2026-12-05 -- The token form asks one question first, what the token is for (the node's
@@ -137,6 +139,7 @@ import { SharingGroupsSection } from '../access-tab/sharing-groups.js';
 import { SharesIncomingSection } from '../access-tab/shares-incoming.js';
 import { x, n, dateWord, crumb, pageLinks, FILTERS, filterRows, scopeSentence, familyHeading, levelOf, rightsLine } from './frame.js';
 import { keyRow, secretRow, sessionsBlock, federationBlock, actBlock } from './rows.js';
+import { homeSub, homeDoors, homeBlock } from './home.js';
 
 /** The line a form says after it acted ({ text, error } or nothing). */
 const msg = (m) => (m ? html`<${Note} kind="message" error=${m.error}>${m.text}<//>` : null);
@@ -312,6 +315,7 @@ function secSignIn(ctx) {
           federationBlock(ctx))}
         ${customerNode() || !ctx.fed.act.length ? null : row('act', x('row.act'), x('row.actList', { n: ctx.fed.act.length }),
           html`<${Mark}>${x('act.chip', { n: ctx.fed.act.length })}<//>`, actBlock(ctx))}
+        ${customerNode() || !ctx.home.data ? null : row('home', x('row.home'), homeSub(ctx.home.data), homeDoors(ctx), homeBlock(ctx))}
         ${customerNode() ? null : row('recovery', x('row.recovery'), ctx.ownerKey ? x('row.recoveryHere') : x('row.recoveryNotHere'),
           ctx.ownerKey
             ? html`<${Action} small soft onClick=${() => ctx.setKeyShown(!ctx.keyShown)}>${ctx.keyShown ? x('hide') : x('show')}<//><${Action} small copy=${ctx.ownerKey} onCopied=${() => ctx.showToast(x('keyCopied'))}>${x('copy')}<//>`

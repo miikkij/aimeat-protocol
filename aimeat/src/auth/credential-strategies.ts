@@ -31,6 +31,7 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-14 — 'person-move' (credential-strategies-node.ts, federation phase 4).
  *   2026-12-13 — 'member-act' and 'membership-notice' (credential-strategies-node.ts,
  *     services/federation/member-act/): a home node's forwarded call, and a member account's organisms.
  *   2026-12-13 — 'account-notice' (credential-strategies-node.ts, services/federation/member-account/notice.ts):
@@ -83,11 +84,12 @@ import { getPending, type PendingBooking } from '../services/company-public/book
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
-    memberAct, membershipNotice,
+    memberAct, membershipNotice, personMove,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
 import type { CheckedAct } from '../services/federation/member-act/act.js';
+import type { MoveMessage } from '../services/identity/move-wire.js';
 import type { MembershipNotice } from '../services/federation/member-act/memberships.js';
 import type { ConnectingMember } from '../services/federation/network/member.js';
 
@@ -124,6 +126,8 @@ export interface CredentialPrincipals {
     'member-act': CheckedAct;
     /** A peer's list of one of this node's people's organisms there. */
     'membership-notice': MembershipNotice;
+    /** A peer's message of a home move. */
+    'person-move': MoveMessage;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -171,6 +175,7 @@ export interface StrategyOptions {
     'account-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     'member-act': { config: AimeatConfig; storage: Storage; peers: FederationPeerOptions['peers'] | undefined };
     'membership-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
+    'person-move': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -397,6 +402,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'account-notice': accountNotice,
     'member-act': memberAct,
     'membership-notice': membershipNotice,
+    'person-move': personMove,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

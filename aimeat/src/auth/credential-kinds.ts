@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
  *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its own person,
  *     and a peer's list of one of this node's people's organisms there (federation phase 3).
  *   2026-12-13 — 'account-notice': a peer's signed notice that one of its own people's accounts was erased,
@@ -195,6 +196,14 @@ export const CREDENTIAL_KINDS = {
             + 'request signature once pinned), for a person of the signing node who has a member account here that this peer '
             + 'manages and that is not closed, on a link that holds member accounts and sign-ins, and a tool that is forwarded '
             + '(services/federation/member-act/act.ts memberActRefusal). Nothing is read or run before every check passes.',
+        admitsNoCredential: false,
+    },
+    'person-move': {
+        credential: 'An active peer of this node sending a message of a home move: a request signed with the node key this node pinned '
+            + 'for that peer, over the message kind, its request id and the SHA-256 of its body (services/identity/move-wire.ts '
+            + 'personMoveRefusal). What each message may change is checked by its handler: a move of one of this node\'s people '
+            + 'only when that person confirms it here, a move here only when this node asked for it, a new log only from the '
+            + 'home the person left.',
         admitsNoCredential: false,
     },
     'membership-notice': {

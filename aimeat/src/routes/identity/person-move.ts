@@ -1,0 +1,120 @@
+/**
+ * @file src/routes/identity/person-move.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A home move over REST (federation phase 4, 4.2, plan doc-mxmp8be9l8tj; the rules are in
+ *   services/identity/move-*.ts).
+ *
+ *   THE PERSON:
+ *     GET  /v1/identity/move            the move they asked here, and the one that waits for them here
+ *     POST /v1/identity/move            on their member account: ask to move their home here
+ *     POST /v1/identity/move/confirm    on their home: confirm the move that waits (move_key when they made one)
+ *     POST /v1/identity/move/cancel     on their home: refuse it
+ *     POST /v1/identity/move/arrived    on their new home: everything arrived; the old home removes its copies
+ *     POST /v1/identity/move-key        on their home: make the move key, answered once
+ *   A move and a move key change where the account is and who may move it, so they take the person
+ *   in person, as two-step sign-in does (requireOwnerPrincipal); their AI reads the state and gives
+ *   them the page.
+ *
+ *   NODE TO NODE (credential 'person-move', a request signed by an active peer):
+ *     POST /v1/federation/person/move-request    the new home asks
+ *     POST /v1/federation/person/move-confirmed  the old home sends the confirmed move
+ *     POST /v1/federation/person/move-records    the new home takes a page of records
+ *     POST /v1/federation/person/move-done       the new home says all arrived
+ *     POST /v1/federation/person/moved           the old home sends the person's new log
+ * @structure personMoveRouter(config, storage, peers)
+ * @usage app.use(personMoveRouter(config, storage, peers));
+ * @version-history
+ *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
+ */
+import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { PeerInfo } from '../../services/federation.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { requireOwnerPrincipal } from '../../auth/account-security.js';
+import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
+import { callerOf } from '../../middleware/caller.js';
+import { success, error } from '../../middleware/envelope.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+import { validateBody } from '../../models/schemas.js';
+import { cancelMoveOut, confirmMoveOut, moveDone, receiveMoveRequest, recordsPage, type MoveDeps } from '../../services/identity/move-home.js';
+import { confirmArrived, moveStatus, receiveMoveConfirmed, startMoveIn } from '../../services/identity/move-new.js';
+import { receivePersonMoved } from '../../services/identity/moved-notice.js';
+import { createMoveKey, PersonStoreError } from '../../services/identity/person-store.js';
+import type { MoveKind } from '../../services/identity/move-wire.js';
+
+type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
+
+const ConfirmBody = z.object({ request_id: z.string().max(80).optional(), move_key: z.string().max(200).optional() }).strict();
+const EmptyBody = z.object({}).strict();
+
+export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Router {
+  const router = Router();
+  const deps: MoveDeps = { storage, config, peers };
+  const nodeRate = rateLimit(() => ({ max: 600, windowMs: 60_000 }));
+  const answer = (res: Response, out: Out) => {
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    const data: Record<string, unknown> = { ...out };
+    delete data.ok;
+    res.set('Cache-Control', 'no-store');
+    res.json(success(config.nodeId, data));
+  };
+
+  router.get('/v1/identity/move', requireAuth(), requireScope('memory:read'), async (req, res) => {
+    const caller = callerOf(req, config.nodeId, storage);
+    if (caller.visitor || caller.anonymous) { res.status(403).json(error(config.nodeId, 'NOT_YOUR_HOME', 'Your moves are kept by your home node.')); return; }
+    res.json(success(config.nodeId, await moveStatus(deps, caller.ownerGhii)));
+  });
+
+  router.post('/v1/identity/move', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+    answer(res, await startMoveIn(deps, callerOf(req, config.nodeId, storage).ownerGhii));
+  });
+
+  router.post('/v1/identity/move/confirm', requireAuth(), requireOwnerPrincipal(), validateBody(ConfirmBody, config.nodeId), async (req, res) => {
+    const b = req.body as z.infer<typeof ConfirmBody>;
+    answer(res, await confirmMoveOut(deps, callerOf(req, config.nodeId, storage).ownerGhii, b));
+  });
+
+  router.post('/v1/identity/move/cancel', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+    answer(res, await cancelMoveOut(deps, callerOf(req, config.nodeId, storage).ownerGhii));
+  });
+
+  router.post('/v1/identity/move/arrived', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+    answer(res, await confirmArrived(deps, callerOf(req, config.nodeId, storage).ownerGhii));
+  });
+
+  router.post('/v1/identity/move-key', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+    const caller = callerOf(req, config.nodeId, storage);
+    try {
+      const made = await createMoveKey(storage, config, caller.ownerGhii);
+      res.set('Cache-Control', 'no-store');
+      res.json(success(config.nodeId, {
+        move_key: made.privateKey, public_key: made.publicKey, person_id: made.state.id,
+        note: 'This is your move key. It is shown this once and not kept here. Keep it where you keep a recovery code: from now on a move of your home needs it as well as your sign-in.',
+      }));
+    } catch (err) {
+      if (err instanceof PersonStoreError) { res.status(err.status).json(error(config.nodeId, err.code, err.message)); return; }
+      throw err;
+    }
+  });
+
+  // Each node route: the signed message, of the one kind the route takes.
+  const signed = acceptCredential('person-move', { config, peers });
+  const handle = (kind: MoveKind, run: (msg: ReturnType<typeof credentialOf<'person-move'>>) => Promise<Out>) => async (req: Request, res: Response) => {
+    const msg = credentialOf(req, 'person-move');
+    if (msg.kind !== kind) { res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', `This route takes a ${kind} message.`)); return; }
+    answer(res, await run(msg));
+  };
+  router.post('/v1/federation/person/move-request', nodeRate, signed, handle('move-request', msg => receiveMoveRequest(deps, msg)));
+  router.post('/v1/federation/person/move-confirmed', nodeRate, signed, handle('move-confirmed', msg => receiveMoveConfirmed(deps, msg)));
+  router.post('/v1/federation/person/move-records', nodeRate, signed, handle('move-records', async msg => {
+    const out = await recordsPage(deps, msg);
+    return out.ok ? { ok: true, ...out.data } : out;
+  }));
+  router.post('/v1/federation/person/move-done', nodeRate, signed, handle('move-done', msg => moveDone(deps, msg)));
+  router.post('/v1/federation/person/moved', nodeRate, signed, handle('person-moved', msg => receivePersonMoved(deps, msg)));
+
+  return router;
+}

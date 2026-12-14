@@ -17,6 +17,8 @@
  * @structure completeOwnerLogin(config, storage, req, res, args) -> writes the response itself
  * @usage await completeOwnerLogin(config, storage, req, res, { ghiiRecord, loginName, wantsOwnerKey });
  * @version-history
+ *   2026-12-14 — An account whose home is another node signs in only through it (SIGN_IN_AT_HOME): a member
+ *     account, or the account of a person who moved their home away (federation phase 4).
  *   2026-11-08 — The key_credentials comment says they are not mailed now (secaudit2026nov08 round 14b).
  *   2026-11-08 — A code key's first sign-in is decided in establishOwnerSession by its invitation, not
  *     here by the login count (secaudit2026nov08 round 14).
@@ -67,6 +69,14 @@ export async function completeOwnerLogin(
   const preSessionOwner = await storage.getOwner(loginName);
   if (preSessionOwner?.disabledAt) {
       res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
+      return;
+  }
+  // An account whose home is another node (a member account, or the account of a person who moved
+  // their home away, federation phase 4) signs in only through that home: a password or a passkey
+  // kept here no longer opens it.
+  if (preSessionOwner?.managedBy?.startsWith('federation:') && extra?.member_account !== true) {
+      const home = preSessionOwner.managedBy.slice('federation:'.length);
+      res.status(403).json(error(config.nodeId, 'SIGN_IN_AT_HOME', `This account's home is ${home}. Sign in there, and come here through it.`, 403, { home_node: home }));
       return;
   }
 

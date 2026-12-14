@@ -10,6 +10,8 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-14 — POST /v1/auth/token refuses an agent that moved with its person to another home with 403
+ *     AGENT_MOVED, naming its new identifier (services/identity/move-store.ts movedAgent; federation phase 4).
  *   2026-11-26 — DELETE /v1/auth/sessions/:id refuses the session of a required operator service's agent
  *     with 403 OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts).
  *   2026-11-05 — An agent's token and refresh copy its record and add nothing: a store place's default is given at
@@ -124,6 +126,7 @@ import { randomBytes } from 'node:crypto';
 import { AuthTokenRequestSchema, validateBody } from '../models/schemas.js';
 import { getStats } from '../services/stats.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
+import { movedAgent } from '../services/identity/move-store.js';
 
 export function authRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -292,6 +295,15 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       if (agentOwnerRecord?.disabledAt) {
         res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'The account this agent acts for has been deactivated'));
         return;
+      }
+      // An agent that moved with its person (federation phase 4): its owner's home is another node
+      // now, and the agent signs in there under its new identifier with the same key.
+      if (agentOwnerRecord?.managedBy?.startsWith('federation:')) {
+        const moved = await movedAgent(storage, `${agentOwner}@${config.nodeId}`, gaii);
+        if (moved) {
+          res.status(403).json(error(config.nodeId, 'AGENT_MOVED', `This agent moved with its person. Sign in as ${moved} on its new home, with the same key.`));
+          return;
+        }
       }
 
       // P3-7: Create session record for JWT tracking

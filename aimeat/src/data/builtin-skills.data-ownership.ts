@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.20 — 2026-12-14 — Section 6: moving the home to another server, keeping the account and its
+ *     identifier (federation phase 4, 4.2).
  *   v1.3.19 — 2026-12-14 — Section 1: an export that has run its time limit while another waits goes back
  *     to the queue and continues later from where it stopped (services/owner-export/runner.ts).
  *   v1.3.18 — 2026-12-13 — Section 1: an AI's organism or workspace export leaves out a record or row held
@@ -468,6 +470,17 @@ let knowledge age, and you should offer them, not wait to be asked:
   and from the organism page alike. They stop counting in the named sets of members inside it
   (such as "Finance supervisors", \`aimeat_organism_groups\`), and a step of a workspace workflow given
   to them waits until the workflow gives it to another member.
+- **Their home, keeping the account.** A person may move their account to another AIMEAT server
+  and keep their identifier, so the groups they belong to on other servers still find them. On the
+  new server, where they have a member account, they ask to move there; their old server shows the
+  request on their Access page and they confirm or refuse it there, signed in themselves. Their
+  records, their agents with the same keys and their morsels move; their apps, files and the groups
+  they made stay on the old server, where the account becomes a member account they reach through
+  the new one. Every token and session of the account on the old server ends. When they say on the
+  new server that everything arrived, the old one removes its copy, and otherwise 30 days after the
+  confirmation. A move key (only they hold it) makes a move need the key as well. Their AI reads the
+  state with \`aimeat_account_move\` action \`status\` and gives them the page for the rest; it
+  starts, confirms and refuses nothing itself.
 - **The node.** First the account export (section 1), the apps backup, and an export of each organism
   they want to keep. Then erasure: \`DELETE /v1/owners/{name}\` from their own signed-in session,
   which no MCP tool and no page offers today. Before it, read \`aimeat_owner_erasure_plan\` (GET

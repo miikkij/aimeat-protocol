@@ -14,6 +14,7 @@
  * @structure IdentityStatus · identityStatus()
  * @usage const out = await identityStatus({ storage, config }, caller);
  * @version-history
+ *   v1.1.0 — 2026-12-14 — `move`: the move the person asked here and the one that waits for them (4.2).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.1).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -22,6 +23,7 @@ import type { CallerContext } from '../caller-context.js';
 import { FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { verifyPersonLog } from './person-log.js';
 import { homeLogOf } from './person-store.js';
+import { moveStatus } from './move-new.js';
 
 export interface IdentityStatus {
   person_id: string | null;
@@ -31,6 +33,8 @@ export interface IdentityStatus {
   member_account: boolean;
   move_key: boolean;
   addresses: string[];
+  /** The move the person asked here, and the one that waits for them here (move-new.ts moveStatus). */
+  move: Awaited<ReturnType<typeof moveStatus>>;
 }
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -53,6 +57,7 @@ export async function identityStatus(
       status: {
         person_id: ids[PERSON_PROVIDER] ?? null, address, home: { node_id: owner.managedBy.slice('federation:'.length), url: null },
         member_account: true, move_key: false, addresses: (ids.federation_addresses ?? address).split(',').filter(Boolean),
+        move: await moveStatus(deps, record.ghii),
       },
     };
   }
@@ -65,6 +70,7 @@ export async function identityStatus(
     status: {
       person_id: s.id, address: s.ghii, home: { node_id: s.home.node_id, url: s.home.url },
       member_account: false, move_key: !!s.moveKey, addresses: s.addresses,
+      move: await moveStatus(deps, record.ghii),
     },
   };
 }

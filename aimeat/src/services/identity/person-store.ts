@@ -95,6 +95,16 @@ export async function forgetHomeLog(storage: Storage, ghii: string): Promise<boo
   return true;
 }
 
+/**
+ * Take `log` as the home log of `ghii`, a person whose home moved here (move-new.ts): the log names
+ * this node as the home and `ghii` as the address, and was checked by the caller. A home log this
+ * node already keeps for `ghii` is kept as it is, unless the new one extends it.
+ */
+export async function adoptHomeLog(storage: Storage, ghii: string, log: PersonLog): Promise<void> {
+  await updateRecord(storage, PERSON_GAII, HOME_PREFIX + ghii, parseHome, cur => (cur && !extendsLog(cur.log, log) ? UNCHANGED : { log }), { tag: TAG });
+  await updateRecord(storage, PERSON_GAII, ID_PREFIX + log.id, v => v as { ghii: string } | null, () => ({ ghii }), { tag: TAG });
+}
+
 /** The address of the person with identifier `id` whose log this node keeps as home, or null. */
 export async function personOfId(storage: Storage, id: string): Promise<string | null> {
   const v = (await storage.getMemory(PERSON_GAII, ID_PREFIX + id))?.value as { ghii?: string } | undefined;

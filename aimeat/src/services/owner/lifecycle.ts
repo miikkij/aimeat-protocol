@@ -33,10 +33,14 @@
  * @structure
  *   - OwnerLifecycleResult: what was ended, so the caller can claim it truthfully
  *   - deactivateOwner(storage, name, by): flag + revoke everything, one transaction
+ *   - revokeOwnerCredentials(storage, name): every credential and tunnel, no flag (a home move)
  *   - reactivateOwner(storage, name): clear the flag
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-14 -- revokeOwnerCredentials(storage, name): the credential steps of a deactivation without the flag,
+ *     for a home move, where the account stays open as a member account of the new home (pure extraction
+ *     of steps 2 to 6 into revokeCredentialSteps; federation phase 4).
  *   2026-12-13 -- Deactivating and reactivating a person of this node tells the peers that may hold their
  *     member account (services/federation/member-account/notice.ts; federation phase 2). Closing again an
  *     account its home closed makes the closing this node's, so the home cannot lift it (change-prover).
@@ -92,6 +96,71 @@ async function step(storage: Storage, label: string, fn: () => Promise<void>, in
   }
 }
 
+/** Steps 2 to 6 of a deactivation: every credential family acting in the owner's name. */
+async function revokeCredentialSteps(
+  storage: Storage, name: string, incomplete: string[],
+): Promise<{ sessionsRevoked: number; patsRevoked: number; grantsRevoked: number }> {
+  let sessionsRevoked = 0;
+  let patsRevoked = 0;
+  let grantsRevoked = 0;
+
+  // 2. Session rows: owner logins, agent device-auth JWTs, ecosystem apps, /v1/auth/token.
+  await step(storage, 'sessions', async () => { sessionsRevoked = await storage.revokeAllSessions(name); }, incomplete);
+
+  // 3. PATs — resolved from storage per request, so revoked means now.
+  await step(storage, 'pats', async () => {
+    for (const pat of await storage.listPats(name)) {
+      if (await storage.revokePat(pat.id, name)) patsRevoked++;
+    }
+  }, incomplete);
+
+  // 4. App grants — their access tokens are asked per request via appGrantRevoked().
+  await step(storage, 'app_grants', async () => {
+    for (const grant of await storage.listAppGrantsByOwner(name)) {
+      if (grant.revoked) continue;
+      await storage.updateAppGrant(grant.grantId, { revoked: true });
+      grantsRevoked++;
+    }
+  }, incomplete);
+
+  // 5. In-flight device authorizations: an approval mid-flight must not mint a fresh 90-day JWT
+  //    for a deactivated account.
+  await step(storage, 'device_auth', async () => { await storage.deleteDeviceAuthByOwner(name); }, incomplete);
+
+  //    Same reasoning for an unspent Agent v2 enrolment grant: it is a live permission to hand a
+  //    daemon credentials in this account's name, and deactivation has to end it too.
+  await step(storage, 'agent_enrolment_grants', async () => { await storage.deleteAgentEnrolmentGrantsByOwner(name); }, incomplete);
+
+  // 6. MCP OAuth refresh tokens are keyed by agent GAII and have no by-owner delete.
+  await step(storage, 'mcp_oauth_refresh', async () => {
+    for (const agent of await storage.getAgentsByOwner(name)) {
+      await storage.deleteOAuthRefreshTokensByGaii(agent.gaii);
+    }
+  }, incomplete);
+
+  return { sessionsRevoked, patsRevoked, grantsRevoked };
+}
+
+/**
+ * End every credential that acts in an owner's name without closing the account: what a
+ * deactivation ends, the live connector tunnels included, and no flag. A home move uses it, where
+ * the account stays open as a member account of the new home and is reached only through it
+ * (services/identity/move-home.ts). MCP OAuth access tokens carry no session row and run to their
+ * expiry; their refresh tokens are deleted here.
+ */
+export async function revokeOwnerCredentials(storage: Storage, name: string): Promise<OwnerLifecycleResult> {
+  const incomplete: string[] = [];
+  let counts = { sessionsRevoked: 0, patsRevoked: 0, grantsRevoked: 0 };
+  await storage.transaction(async () => { counts = await revokeCredentialSteps(storage, name, incomplete); });
+  try {
+    nodeContext().tunnel?.closeForOwner(name);
+  } catch (err) {
+    incomplete.push('tunnels');
+    logger.warn('revokeOwnerCredentials: tunnel close failed', { owner: name, error: String(err) });
+  }
+  return { ...counts, incomplete };
+}
+
 /**
  * Deactivate an owner: set the flag, then end every credential family acting in their name.
  * The caller has already decided this is allowed (operator door or SCIM with a managedBy match).
@@ -119,39 +188,8 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
       await storage.updateOwner(name, { disabledBy: by });
     }
 
-    // 2. Session rows: owner logins, agent device-auth JWTs, ecosystem apps, /v1/auth/token.
-    await step(storage, 'sessions', async () => { sessionsRevoked = await storage.revokeAllSessions(name); }, incomplete);
-
-    // 3. PATs — resolved from storage per request, so revoked means now.
-    await step(storage, 'pats', async () => {
-      for (const pat of await storage.listPats(name)) {
-        if (await storage.revokePat(pat.id, name)) patsRevoked++;
-      }
-    }, incomplete);
-
-    // 4. App grants — their access tokens are asked per request via appGrantRevoked().
-    await step(storage, 'app_grants', async () => {
-      for (const grant of await storage.listAppGrantsByOwner(name)) {
-        if (grant.revoked) continue;
-        await storage.updateAppGrant(grant.grantId, { revoked: true });
-        grantsRevoked++;
-      }
-    }, incomplete);
-
-    // 5. In-flight device authorizations: an approval mid-flight must not mint a fresh 90-day JWT
-    //    for a deactivated account.
-    await step(storage, 'device_auth', async () => { await storage.deleteDeviceAuthByOwner(name); }, incomplete);
-
-    //    Same reasoning for an unspent Agent v2 enrolment grant: it is a live permission to hand a
-    //    daemon credentials in this account's name, and deactivation has to end it too.
-    await step(storage, 'agent_enrolment_grants', async () => { await storage.deleteAgentEnrolmentGrantsByOwner(name); }, incomplete);
-
-    // 6. MCP OAuth refresh tokens are keyed by agent GAII and have no by-owner delete.
-    await step(storage, 'mcp_oauth_refresh', async () => {
-      for (const agent of await storage.getAgentsByOwner(name)) {
-        await storage.deleteOAuthRefreshTokensByGaii(agent.gaii);
-      }
-    }, incomplete);
+    // 2. to 6. Every credential family (revokeCredentialSteps).
+    ({ sessionsRevoked, patsRevoked, grantsRevoked } = await revokeCredentialSteps(storage, name, incomplete));
   });
 
   // The flag is what every auth chokepoint asks, so the caller may say "disabled" only when it is

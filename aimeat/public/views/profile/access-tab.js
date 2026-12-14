@@ -23,6 +23,8 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v3.2.0 — 2026-12-14 — `home` (access/home.js useHome): the person's home, identifier, move key and
+ *     home move (federation phase 4).
  *   v3.1.0 — 2026-12-13 — The consents that let this server act for the person on another server
  *     (`_act`) are their own list, not sign-in consents, with removeActNode (federation phase 3).
  *   v3.0.0 — 2026-12-05 — The token form reads its presets and its permissions from the node
@@ -69,6 +71,7 @@ import { getNodeUrl, passkeySupported, addPasskey } from '/js/services/auth.js';
 import { renderPage } from './access/page.js';
 import { x, keyRows, filterRows, dateWord, levelOf } from './access/frame.js';
 import { refusalMessage } from '/js/refusal-words.js';
+import { useHome } from './access/home.js';
 
 const FIRST_KEYS = 12;
 /** What the vault accepts as a name, and how much value it carries. Both are the route's own. */
@@ -136,6 +139,7 @@ export default function AccessTab({ session, showToast }) {
   const [hostDraft, setHostDraft] = useState('');
 
   const toast = (m, isErr) => showToast?.(m, !!isErr);
+  const home = useHome({ toast, confirm });
   const isOperator = (session?.roles || []).includes('operator');
   const nodeUrl = getNodeUrl();
   const ghii = session?.ghii || '';
@@ -542,7 +546,7 @@ export default function AccessTab({ session, showToast }) {
     session, ov, failed, rows, basePackage, baseHolders, fed, filter, openKey, shownKeys, form, created, formMsg, spendDraft, fedInput, keyShown, busy,
     secrets, secretsFailed, secretForm, secretMsg, replaceName, replaceValue, hostDraft, mcpCount, receivers,
     setSecretForm, toggleSecretForm, openReplace, setReplaceValue, setHostDraft, writeSecret, deleteSecret, saveSecretHost, withdrawApproval,
-    hostAsk, setHostAsk, moreOpen, setMoreOpen,
+    hostAsk, setHostAsk, moreOpen, setMoreOpen, home,
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
     isOperator, nodeUrl, nodeId, ghii, ownerKey, passkeysSupported: passkeySupported(), showToast: toast, ConfirmUI,
     load, setFilter, toggleKey, showMoreKeys, setSpendDraft, revokeKey, takeAway, setSpendCap, revokeUnused, signOutOthers, addPasskeyNow,

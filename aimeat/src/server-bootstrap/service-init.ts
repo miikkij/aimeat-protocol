@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-14 — The hourly home-move round (services/identity/move-home.ts moveRound, federation phase 4).
  *   2026-12-13 — registerForwarding and registerMembershipNotices: forwarded tool calls and the membership
  *     map (federation phase 3).
  *   2026-12-13 — registerAccountNoticePeers: account changes reach the peers that hold member accounts.
@@ -220,6 +221,7 @@ import { sealPlaintextTotpSecrets } from '../services/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
+import { moveRound } from '../services/identity/move-home.js';
 import { syncAllNetworkGroups } from '../services/federation/network/distribution.js';
 import { registerAccountNoticePeers } from '../services/federation/member-account/notice.js';
 import { registerForwarding } from '../services/federation/member-act/forward.js';
@@ -646,6 +648,19 @@ export async function initializeServices(
     setTimeout(networkTick, 20_000);
     // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.
     setInterval(networkTick, NETWORK_SYNC_MS);
+  }
+
+  // Home moves this node is the old home of: a request nobody confirmed in seven days goes, a
+  // confirmed move the new home has not taken is sent again, moved records past 30 days are removed
+  // (services/identity/move-home.ts, federation phase 4).
+  {
+    const MOVE_ROUND_MS = 3_600_000;
+    const moveTick = claimedSweep(storage, config, 'identity-move-round', MOVE_ROUND_MS, () => {
+      moveRound({ storage, config, peers }).catch(err => logger.warn('Move round failed', { error: String(err) }));
+    });
+    setTimeout(moveTick, 60_000);
+    // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.
+    setInterval(moveTick, MOVE_ROUND_MS);
   }
 
   // Take the free access back when an app membership term runs out. Access itself already stops on
