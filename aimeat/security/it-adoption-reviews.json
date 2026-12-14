@@ -236,7 +236,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:7593369800d978dcd84e5541"
+      "digest": "sha256:c3859959d81455aa63f86b14"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-10",
@@ -554,8 +554,8 @@
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
-      "aimeat/src/services/classification/mcp-egress.ts": "3e205b916649ce66",
-      "aimeat/src/services/classification/rule-authors.ts": "19e13960ebf13303",
+      "aimeat/src/services/classification/mcp-egress.ts": "4bbfb88f7eff3f1b",
+      "aimeat/src/services/classification/rule-authors.ts": "887ff7b9d8ca6731",
       "aimeat/src/services/mcp-client/call-digest.ts": "a4c87cfa6e15a6a5",
       "aimeat/src/services/mcp-client/registry-only.ts": "8be6e12949be3e43",
       "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",
