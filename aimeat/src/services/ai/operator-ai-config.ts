@@ -10,6 +10,8 @@
  * @structure operatorAiConfig(deps, caller, input) → OperatorAiConfigResult · AI_SETTINGS_KEY
  * @usage const r = await operatorAiConfig({ storage, config }, caller, { model, confirm_token });
  * @version-history
+ *   2026-12-14 — The owner in person (inPerson) writes their own record, as on POST /v1/ai/settings; the
+ *     agent's checks refused them with SCOPE_DENIED on POST /v1/ai/config (change-prover run).
  *   2026-12-14 — Initial. Moved out of mcp/operator-config.ts unchanged, so the CLI tool reaches the
  *     model choices it answered as unsupported (decision of 2026-12-14: the CLI works like MCP).
  */
@@ -33,6 +35,8 @@ export interface OperatorAiConfigCaller {
     ownerName: string;
     scopes: string[];
     principalView: { principal: string; owner: string; roles: string[]; scopes: string[] };
+    /** The account holder in person (POST /v1/ai/config): the record is their own, and the agent's checks do not apply. */
+    inPerson?: boolean;
 }
 
 export interface AiConfigChange {
@@ -63,15 +67,22 @@ export async function operatorAiConfig(
     // services/write-target.ts. `openrouter.settings` is one of the keys the server itself reads and
     // trusts (the URL a decrypted AI key is sent to lives in it), so writing it on the owner's behalf
     // costs the separate memory:write-reserved grant that sits outside every wildcard.
-    const target = resolveMcpWriteTarget({
-        agentGaii, ownerName: caller.ownerName, nodeId: config.nodeId, baseUrl: config.baseUrl,
-        scopes: caller.scopes, key: AI_SETTINGS_KEY, ownerScope: true,
-    });
-    if ('deny' in target) return { ok: false, status: 403, code: target.deny.error, message: `${target.deny.message} ${target.deny.how_to_fix}` };
-    // openrouter.settings is no operator service's prefix: its agent never writes it (operator-services/write-fence.ts).
-    const fenced = await operatorServiceWriteRefusal(storage, config, agentGaii, AI_SETTINGS_KEY);
-    if (fenced) return { ok: false, status: 403, code: fenced.code, message: fenced.message };
-    const ownerGhii = target.gaii;
+    // The owner in person writes their own record, as on POST /v1/ai/settings: the agent's checks
+    // below (memory:write-as-owner, the operator-service fence) are about acting in someone's name.
+    let ownerGhii: string;
+    if (caller.inPerson) {
+        ownerGhii = `${caller.ownerName}@${config.nodeId}`;
+    } else {
+        const target = resolveMcpWriteTarget({
+            agentGaii, ownerName: caller.ownerName, nodeId: config.nodeId, baseUrl: config.baseUrl,
+            scopes: caller.scopes, key: AI_SETTINGS_KEY, ownerScope: true,
+        });
+        if ('deny' in target) return { ok: false, status: 403, code: target.deny.error, message: `${target.deny.message} ${target.deny.how_to_fix}` };
+        // openrouter.settings is no operator service's prefix: its agent never writes it (operator-services/write-fence.ts).
+        const fenced = await operatorServiceWriteRefusal(storage, config, agentGaii, AI_SETTINGS_KEY);
+        if (fenced) return { ok: false, status: 403, code: fenced.code, message: fenced.message };
+        ownerGhii = target.gaii;
+    }
     // One read, made again when the versioned write below finds a write made in between.
     const readSettings = () => storage.getMemory(ownerGhii, AI_SETTINGS_KEY);
     const record = await readSettings();

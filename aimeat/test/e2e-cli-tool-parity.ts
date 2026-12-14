@@ -160,6 +160,11 @@ await test('8. operator_ai_config: a model choice is proposed, confirmed with it
     const rest = await json('/v1/ai/config', auth(worker.token, { method: 'POST', body: JSON.stringify({ model: 'probe/hijack' }) }));
     assert(rest.status === 403, `POST /v1/ai/config without the word: ${rest.status}`);
     assert((await modelOf()) === `probe/model-${STAMP}`, 'a refused call changed the model');
+    // The owner in person proposes and confirms on the route as well (the contract names the owner).
+    const mine = await json('/v1/ai/config', auth(op.token, { method: 'POST', body: JSON.stringify({ model: `probe/owner-${STAMP}` }) }));
+    assert(mine.status === 200 && mine.body.data.mode === 'proposal', `the owner's proposal: ${mine.status} ${JSON.stringify(mine.body.error ?? mine.body.data).slice(0, 300)}`);
+    const done = await json('/v1/ai/config', auth(op.token, { method: 'POST', body: JSON.stringify({ model: `probe/owner-${STAMP}`, confirm_token: mine.body.data.confirm_token }) }));
+    assert(done.status === 200 && done.body.data.mode === 'applied' && (await modelOf()) === `probe/owner-${STAMP}`, `the owner's apply: ${done.status} ${JSON.stringify(done.body.error ?? done.body.data).slice(0, 300)}`);
 });
 
 finish();

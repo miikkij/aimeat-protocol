@@ -677,6 +677,7 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
       const { daily_budget_usd, model, reasoning_model, execution_model, confirm_token } = req.body as z.infer<typeof AiConfigBody>;
       const r = await operatorAiConfig({ storage, config }, {
         agentGaii: who.principal, ownerName: who.owner, scopes: [...who.scopes], principalView: who.principalView,
+        inPerson: who.inPerson,
       }, { daily_budget_usd, model, reasoning_model, execution_model, confirm_token, pipeline: 'rest.ai.config' });
       if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
       return res.json(success(config.nodeId, r.data));
