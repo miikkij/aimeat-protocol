@@ -24,6 +24,8 @@
  *   the gate fails on a NEW one and the list only shrinks.
  * @usage cd aimeat && pnpm check:css-facts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — ak-root-twice skips aimeat-atelier/colour-fallback.css, the generated sheet
+ *     that repeats other modules' rules for Safari 15 (scripts/build-atelier-fallback.ts).
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -105,10 +107,16 @@ export function undefinedVars(sheets: Array<{ file: string; text: string }>, def
     return [...out.values()];
 }
 
+/**
+ * The generated colour fallback (scripts/build-atelier-fallback.ts) repeats other modules' rules
+ * with their own selectors for Safari 15; it is no module of its own, so it owns no root.
+ */
+const REPEATS_OTHERS = `${ATELIER}colour-fallback.css`;
+
 /** Fact two: the bare root of one .ak- family opened in two Atelier module sheets. */
 export function akRootsTwice(sheets: Array<{ file: string; text: string }>): CssFinding[] {
     const owners = new Map<string, Set<string>>();
-    for (const s of sheets.filter(x => x.file.startsWith(ATELIER))) {
+    for (const s of sheets.filter(x => x.file.startsWith(ATELIER) && x.file !== REPEATS_OTHERS)) {
         for (const r of stripComments(s.text).matchAll(/([^{}]+)\{/g)) {
             for (const sel of r[1].split(',')) {
                 const m = /^\.ak-([a-z0-9-]+)$/.exec(sel.trim());
