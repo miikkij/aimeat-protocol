@@ -17,9 +17,11 @@
  *   on 40050 nor the E2E runner on 40251 and its lanes), its own SQLite file, and in it: three
  *   owners with passwords and fresh tokens (the first is the operator, the second is for anything
  *   cross-owner, the third is a third-party member), an agent belonging to the first owner, two
- *   published apps, and one memory record per owner. Each app runs on its own origin,
- *   `<name>.apps.localhost:<port>`, and signs in through the same grant window as on aimeat.io, so
- *   an app is checked signed in here before anyone sees it in production. Everything a fresh node seeds itself — the
+ *   published apps, and one memory record per owner. A browser opens the node at
+ *   `aimeat.localhost:<port>`, and each app runs on its own origin,
+ *   `<name>.apps.aimeat.localhost:<port>`, and signs in as on aimeat.io, silently or through the
+ *   grant window, so an app is checked signed in here before anyone sees it in production. Scripts
+ *   and curl call `localhost:<port>`, the `baseUrl` of `.sandbox.json`; its `webUrl` is the browser's. Everything a fresh node seeds itself — the
  *   Design Book, the bundled cortexes, the example packages, the built-in skills, the system
  *   prompts — is there because the node booted.
  *
@@ -70,6 +72,10 @@
  *   cd aimeat && pnpm sandbox --demo all               # up, then every demo (not the by-name ones)
  *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   v1.16.0 -- 2026-12-14 -- The node is at aimeat.localhost and its apps at apps.aimeat.localhost
+ *     (pages at pages.aimeat.localhost), so an app signs itself in: a browser took localhost and
+ *     apps.localhost for two sites and kept the node's cookie from the app's silent sign-in frame.
+ *     The state gets `webUrl` for the browser; `baseUrl` stays the localhost address scripts call.
  *   v1.15.0 -- 2026-12-09 -- The demos named in SANDBOX_ONLY_DEMOS (game-pipeline) are listed and run by name.
  *   v1.14.0 -- 2026-12-05 -- `--demo <name|all>`: after the node is up, the demos in
  *     scripts/sandbox-demos/ put a worked example on it and print where to look. They were two seed
@@ -199,7 +205,14 @@ interface AgentAccount {
 
 interface SandboxState {
     port: number;
+    /** The address this script and other Node tools call: `localhost`, which Node's resolver finds. */
     baseUrl: string;
+    /**
+     * The address a browser opens, and the node's AIMEAT_BASE_URL: `aimeat.localhost`. Node's
+     * resolver does not find a `*.localhost` name on Windows, so it is for the browser only. Absent in
+     * the state of a node started before v1.16.0, which still runs at `localhost`.
+     */
+    webUrl?: string;
     dbPath: string;
     pid: number;
     seededAt: string;
@@ -214,6 +227,16 @@ interface SandboxState {
     /** The node's public key, as /.well-known/aimeat publishes it: tells this sandbox from another node on the port. */
     nodeKey?: string;
 }
+
+/**
+ * The browser address of the node, and the host its apps and pages are under. The node is at
+ * `aimeat.localhost`, not at bare `localhost`: a browser takes `localhost` and `apps.localhost` for
+ * two sites, so the node's sign-in cookie did not reach an app's silent sign-in frame and an app on
+ * the sandbox could not sign itself in. Under `aimeat.localhost` the node and its apps are one site,
+ * as aimeat.io and `<name>.apps.aimeat.io` are.
+ */
+const WEB_HOST = 'aimeat.localhost';
+const webUrlOf = (port: number): string => `http://${WEB_HOST}:${port}`;
 
 /** The test mailbox runs beside the node on the node's port plus this. */
 const MAIL_PORT_OFFSET = 100;
@@ -232,7 +255,7 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
     return {
         ...process.env as Record<string, string>,
         AIMEAT_PORT: String(port),
-        AIMEAT_BASE_URL: `http://localhost:${port}`,
+        AIMEAT_BASE_URL: webUrlOf(port),
         AIMEAT_NODE_ID: NODE_ID,
         AIMEAT_NODE_TYPE: 'full',
         AIMEAT_STORAGE: PG_URL ? 'postgres-kysely' : 'sqlite',
@@ -315,14 +338,15 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         AIMEAT_OPERATOR_NAME: 'AIMEAT Sandbox Operator',
         AIMEAT_OPERATOR_EMAIL: 'operator@localhost',
         AIMEAT_OPERATOR_ADDRESS: 'Testikatu 1, Localhost',
-        // THE APP ORIGIN IS ON, at apps.localhost: every browser resolves *.localhost to loopback
-        // with no hosts file, so an app runs at <name>.apps.localhost:<port> and signs in the way it
-        // does on aimeat.io. Off, an app ran in an opaque frame (origin null) whose sign-in the
-        // browser refused, and an app could only be checked after it reached production.
-        AIMEAT_APP_ORIGIN_ENABLED: 'true', AIMEAT_APP_HOST: 'apps.localhost',
-        // THE PAGE HOST, at pages.localhost: the HTML pages of workspaces run in their frame there, as
-        // they do on pages.aimeat.io (routes/page-host.ts).
-        AIMEAT_PAGE_HOST: 'pages.localhost',
+        // THE APP ORIGIN IS ON, at apps.aimeat.localhost: every browser resolves *.localhost to
+        // loopback with no hosts file, so an app runs at <name>.apps.aimeat.localhost:<port> and signs
+        // in the way it does on aimeat.io, silently too (WEB_HOST says why not apps.localhost). Off, an
+        // app ran in an opaque frame (origin null) whose sign-in the browser refused, and an app could
+        // only be checked after it reached production.
+        AIMEAT_APP_ORIGIN_ENABLED: 'true', AIMEAT_APP_HOST: `apps.${WEB_HOST}`,
+        // THE PAGE HOST, at pages.aimeat.localhost: the HTML pages of workspaces run in their frame
+        // there, as they do on pages.aimeat.io (routes/page-host.ts).
+        AIMEAT_PAGE_HOST: `pages.${WEB_HOST}`,
         // THE TEST MAILBOX: outbound connections on, and the test providers pointed at the local
         // server this script starts (fake-mail, a Gmail-shaped mailbox of sample messages). Private
         // egress is allowed because that server is on 127.0.0.1; it reaches nothing else.
@@ -550,7 +574,10 @@ async function connectMailbox(token: string): Promise<string> {
     const consent = await fetch(start.body.data.authorize_url, { redirect: 'manual' });
     const callback = consent.headers.get('location');
     if (!callback) throw new Error(`the test mailbox did not send the browser back: ${consent.status} from ${start.body.data.authorize_url}: ${(await consent.text()).slice(0, 300)}`);
-    const done = await fetch(callback, { redirect: 'manual', headers: { Cookie: cookie } });
+    // The callback is on the node's browser address (aimeat.localhost), which Node's resolver does
+    // not find on Windows: the same path is asked on the address this script calls.
+    const back = new URL(callback, BASE);
+    const done = await fetch(new URL(back.pathname + back.search, BASE), { redirect: 'manual', headers: { Cookie: cookie } });
     if (done.status >= 400) throw new Error(`the node refused the test mailbox: ${done.status} ${await done.text()}`);
     const list = await api<{ connections: Array<{ id: string; provider: string }> }>('/v1/connections', { token });
     const found = (list.body.data?.connections ?? []).find(c => c.provider === 'fake-mail');
@@ -664,11 +691,15 @@ async function seed(): Promise<{ owners: Account[]; agent: AgentAccount | null; 
 
 // ── Reporting ──────────────────────────────────────────────────────────────────
 function report(s: SandboxState): void {
+    // A browser opens the web address; curl, MCP and scripts call the base address.
+    const web = s.webUrl ?? s.baseUrl;
     console.log('');
-    console.log(`  Sandbox on ${s.baseUrl}   (pid ${s.pid}, seeded ${s.seededAt.slice(0, 16).replace('T', ' ')})`);
+    console.log(`  Sandbox on ${web}   (pid ${s.pid}, seeded ${s.seededAt.slice(0, 16).replace('T', ' ')})`);
     console.log('  ' + '─'.repeat(72));
-    console.log(`  sign in       ${s.baseUrl}/spa.html   ·  password for every owner: ${PASSWORD}`);
-    console.log(`  admin         ${s.baseUrl}/admin.html  ·  admin password: SandboxAdminPw123!`);
+    console.log(`  sign in       ${web}/spa.html   ·  password for every owner: ${PASSWORD}`);
+    console.log(`  admin         ${web}/admin.html  ·  admin password: SandboxAdminPw123!`);
+    console.log(`  api           ${s.baseUrl}   (for curl, MCP and scripts: Node does not resolve ${WEB_HOST} on Windows)`);
+    if (!s.webUrl) console.log(`  ⚠ this node was started at localhost, where an app does not sign itself in: pnpm sandbox --stop, then pnpm sandbox`);
     console.log('');
     for (const o of s.owners) {
         console.log(`  ${o.name.padEnd(9)} ${o.role}`);
@@ -680,9 +711,10 @@ function report(s: SandboxState): void {
     }
     console.log('');
     // The runnable address: /v1/apps/<owner>/<file> alone is the download (an attachment), and
-    // ?mode=inline answers with the redirect to the app's own origin, <name>.apps.localhost:<port>,
+    // ?mode=inline answers with the redirect to the app's own origin, <name>.apps.aimeat.localhost:<port>,
     // where it signs in as it does on aimeat.io. The label is minted on the first open.
-    if (s.apps.length) console.log(`  apps          ${s.apps.map(a => `${s.baseUrl}/v1/apps/${a}?mode=inline`).join('\n                ')}\n                (each opens on its own origin, <name>.apps.localhost:${s.port}, and signs in there)`);
+    const appHost = s.webUrl ? `apps.${WEB_HOST}` : 'apps.localhost';
+    if (s.apps.length) console.log(`  apps          ${s.apps.map(a => `${web}/v1/apps/${a}?mode=inline`).join('\n                ')}\n                (each opens on its own origin, <name>.${appHost}:${s.port}, and signs in there)`);
     if (s.agent) console.log(`  mcp           ${s.baseUrl}/v1/mcp   with the ${s.agent.name} token above`);
     if (s.mailbox) console.log(`  mailbox       ${s.owners[0]?.name}'s connection ${s.mailbox} to the test mailbox (19 messages, 2 PDFs) on :${s.mailPort}`);
     // A real model needs a provider of another type: every openrouter-type provider goes to the stand-in.
@@ -726,7 +758,7 @@ async function up(reset: boolean): Promise<SandboxState> {
         // this sandbox on its own data at a free port instead.
         const port = await pickPort();
         console.log(`  another node answers on :${s.port} (its key is not this sandbox's); starting this sandbox on :${port} with its own data.`);
-        s = { ...s, port, baseUrl: `http://localhost:${port}`, pid: 0, mailPid: 0, mailPort: undefined, mailbox: undefined };
+        s = { ...s, port, baseUrl: `http://localhost:${port}`, webUrl: webUrlOf(port), pid: 0, mailPid: 0, mailPort: undefined, mailbox: undefined };
     }
     if (s && state === 'ours') {
         BASE = s.baseUrl;
@@ -757,7 +789,7 @@ async function up(reset: boolean): Promise<SandboxState> {
     if (existing) {
         for (const o of existing.owners) o.token = await refreshOwnerToken(o);
         if (existing.agent) existing.agent.token = await agentToken(existing.agent.gaii, existing.agent.privateKey);
-        const next: SandboxState = await ensureMailbox({ ...existing, pid, baseUrl, port, dbPath, nodeKey: (await nodeKeyOf(baseUrl)) ?? undefined });
+        const next: SandboxState = await ensureMailbox({ ...existing, pid, baseUrl, webUrl: webUrlOf(port), port, dbPath, nodeKey: (await nodeKeyOf(baseUrl)) ?? undefined });
         writeState(next);
         console.log('  the node is back up on its own data; tokens refreshed.');
         report(next);
@@ -767,7 +799,7 @@ async function up(reset: boolean): Promise<SandboxState> {
     console.log('  seeding: three owners, an agent, two apps, a record each…');
     const { owners, agent, apps } = await seed();
     const next: SandboxState = await ensureMailbox({
-        port, baseUrl, dbPath, pid, seededAt: new Date().toISOString(), owners, agent, apps,
+        port, baseUrl, webUrl: webUrlOf(port), dbPath, pid, seededAt: new Date().toISOString(), owners, agent, apps,
         nodeKey: (await nodeKeyOf(baseUrl)) ?? undefined,
     });
     writeState(next);
@@ -795,7 +827,8 @@ async function runDemos(s: SandboxState, demos: SandboxDemo[]): Promise<void> {
             const account = s.owners.some(o => o.name === link.signIn)
                 ? `sign in as ${link.signIn} / ${PASSWORD}`
                 : link.signIn === 'admin password' ? 'admin password SandboxAdminPw123!' : `sign in as ${link.signIn}`;
-            console.log(`    ${link.url}`);
+            // A demo builds its links on the address it called; the browser opens the web address.
+            console.log(`    ${s.webUrl && link.url.startsWith(s.baseUrl) ? s.webUrl + link.url.slice(s.baseUrl.length) : link.url}`);
             console.log(`      ${link.what}; ${account}`);
         }
         console.log('');

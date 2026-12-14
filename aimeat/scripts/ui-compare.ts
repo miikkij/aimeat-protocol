@@ -17,11 +17,11 @@
  *       whenever the data differs, so it is evidence, not a verdict.
  *
  *   SIGNED IN ON THE SANDBOX. `--login user:password` grants the app its scopes through the API,
- *   then signs the app in as a person does: Sign in, the node's window, the password. (The silent
- *   sign-in cannot see the node's login on the sandbox, see signInByPopup.)
+ *   then signs the app in as a person does: Sign in, the node's window, the password (see
+ *   signInByPopup).
  * @structure args · signIn · grantApp · signInByPopup · capture · pixelDiff · compareParts · main
  * @usage
- *   pnpm ui:compare --ref http://genre-workbench.apps.localhost:40603/ --app http://mail-intake.apps.localhost:40603/ \
+ *   pnpm ui:compare --ref http://genre-workbench.apps.aimeat.localhost:40603/ --app http://mail-intake.apps.aimeat.localhost:40603/ \
  *     --login sandbox:<password> --node http://localhost:40603 --app-ref sandbox/mail-intake.html
  *   pnpm ui:compare --ref approved.png --app <url>          (a picture: pixels only)
  *   Options: --width 1440 --height 900 --wait 1500 --out <dir> --click "<text>" (open a view on both first)
@@ -95,9 +95,10 @@ async function grantApp(context: BrowserContext, node: string, token: string, ap
 
 /**
  * Sign the app in the way a person does: the pill's Sign in opens the node's window, the person
- * logs in there, and the window closes with the app signed in. On the sandbox the app's silent
- * sign-in cannot see the node's login (a browser treats *.apps.localhost and localhost as two
- * sites, where x.apps.aimeat.io and aimeat.io are one), so the window is the only way in.
+ * logs in there, and the window closes with the app signed in. The window works on any local
+ * node; the app's silent sign-in works only where the node and its apps are one site (the sandbox
+ * since 2026-12-14, at aimeat.localhost; not a node at bare localhost, whose *.apps.localhost a
+ * browser takes for another site).
  */
 async function signInByPopup(page: Page, login: string): Promise<void> {
     const at = login.indexOf(':');

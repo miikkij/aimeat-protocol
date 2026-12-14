@@ -22,6 +22,8 @@
  * @structure APP_BUILDER_COMMON · PUBLISH_CHECKS_SECTION · AFTER_PUBLISH_SECTION · VERIFY_SECTION · DATES_NUMBERS_SECTION
  * @usage import { APP_BUILDER_COMMON } from './builtin-skills.app-builder-common.js';  // inside a skillMd
  * @version-history
+ *   v1.3.1 — 2026-12-14 — VERIFY_SECTION: the sandbox runs at aimeat.localhost, where an app signs
+ *     itself in; only a node at bare localhost keeps its apps on another site.
  *   v1.3.0 — 2026-11-28 — VERIFY_SECTION starts with the builder's own browser on the published
  *     app: the node's playtest is gone (Jouni, 2026-11-28, after secaudit2026nov26).
  *   v1.2.0 — 2026-11-27 — VERIFY_SECTION starts with the node's own browser: scenarios, the audit
@@ -179,8 +181,9 @@ not checked, and ask the owner to open the app and tell you what they see.
    \`[data-ak-field="<name>"]\` with the input inside. On aimeat.io press the cookie banner's
    necessary-only button (\`#cc-main .cm__btn[data-role="necessary"]\`) first on every app address.
    An app's session is kept in the tab, so a reload or a new navigation signs it out (the data
-   stays): sign in again. A second app or a visitor page goes in a second tab. On a sandbox the node
-   and \`<app>.apps.localhost\` are two sites. In the consent window, wait for the Connect button
+   stays): sign in again. A second app or a visitor page goes in a second tab. On a node at bare
+   \`localhost\` the node and \`<app>.apps.localhost\` are two sites, so the app does not sign itself
+   in; a sandbox at \`aimeat.localhost\` signs it in as aimeat.io does. In the consent window, wait for the Connect button
    to render. Match the sign-in button by its text without a start anchor.
 7. **Report it in that shape**: what passed, in which browser, and the list of what you could not
    see running (a microphone, a camera, fullscreen, a real hidden tab), each named once.
