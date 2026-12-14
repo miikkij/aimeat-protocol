@@ -27,6 +27,8 @@
  *   joinByHandover() · tellMoved() · receiveMoved() · retireMoved() · handoversToFollow()
  * @usage await handOver(deps, agreementId, by)   // on hub B
  * @version-history
+ *   v1.0.1 — 2026-12-14 — receiveMoved and retireMoved take only a handover this hub signed: a
+ *     handover the partner sent here no longer marks or withdraws this hub's own members (FED-45).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.5).
  */
 import { createHash } from 'node:crypto';
@@ -232,9 +234,20 @@ export async function tellMoved(deps: MemberDeps, m: Membership, to: string): Pr
   return answer.ok ? answer.status : null;
 }
 
-/** 4, on hub B: a member says it moved; it is marked, only when B handed over to that network. */
+/**
+ * Whether this hub handed its own network over under `rec`: the stored handover names this hub and
+ * the agreement's network of this hub as the side that hands over. A handover the partner sent here
+ * (receiveHandover) is the other direction and counts not. The text was verified when it was stored.
+ */
+function handedOverByUs(rec: AgreementRecord, nodeId: string): boolean {
+  if (!rec.handover) return false;
+  const from = (JSON.parse(rec.handover.text) as Partial<NetworkHandover>).from;
+  return from?.hub === nodeId && from?.network === rec.network;
+}
+
+/** 4, on hub B: a member says it moved; it is marked, only when B handed over to that network (FED-45). */
 export async function receiveMoved(deps: AgreementDeps, network: string, nodeId: string, movedTo: string): Promise<{ ok: true; moved_to: string } | Refusal> {
-  const handedTo = (await listAgreements(deps.storage, network)).find(a => a.handover && a.state === 'active' && a.partner.network === movedTo);
+  const handedTo = (await listAgreements(deps.storage, network)).find(a => a.state === 'active' && a.partner.network === movedTo && handedOverByUs(a, deps.config.nodeId));
   if (!handedTo) return refuse(409, 'NO_HANDOVER', 'This network was not handed over to that network.');
   await markMemberMoved(deps.storage, network, nodeId, `${handedTo.partner.network}@${handedTo.partner.hub}`);
   emitChange('federation');
@@ -249,7 +262,7 @@ export async function retireMoved(
   deps: AgreementDeps, id: string, revoke: (network: string, nodeId: string) => Promise<unknown>,
 ): Promise<{ ok: true; withdrawn: number; remaining: number } | Refusal> {
   const rec = await getAgreement(deps.storage, id);
-  if (!rec?.handover) return refuse(404, 'NO_HANDOVER', 'This agreement has no handover from this hub.');
+  if (!rec || !handedOverByUs(rec, deps.config.nodeId)) return refuse(404, 'NO_HANDOVER', 'This agreement has no handover from this hub.');
   const n = await getHubNetwork(deps.storage, rec.network);
   if (!n) return refuse(404, 'NOT_FOUND', 'This node no longer runs that network.');
   let withdrawn = 0;
