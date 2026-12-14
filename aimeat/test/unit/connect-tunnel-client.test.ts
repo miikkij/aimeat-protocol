@@ -8,6 +8,8 @@
  *   classification, forwarded-401 stop, proactive pre-expiry token reconnect,
  *   and the no-hot-loop guarantee on auth failure.
  * @version-history
+ *   v1.4.1 — 2026-12-14 — No millisecond bounds: each fast path is proved by its answer (503 against 504,
+ *     false) or by a slow path longer than the test's own 20 s limit; the bounds measured machine load.
  *   v1.4.0 — 2026-12-01 — A call with `timeoutMs` sends `timeout_ms` and waits that long; one without sends nothing new.
  *   v1.3.0 — 2026-10-31 — An upgrade answered 429 or 503 is unreachable (a wait), not unsupported.
  *   v1.2.0 — 2026-09-04 — A mint that failed is a wait, not a dead agent: `start()` degrades rather
@@ -224,12 +226,12 @@ describe('ConnectTunnelClient', () => {
     });
     const { client } = makeClient(server);
     await client.start();
-    const t0 = Date.now();
     const r = await client.forward('GET', '/v1/never');
     expect(r.status).toBe(504);
     expect((r.body as { error: { code: string } }).error.code).toBe('TUNNEL_TIMEOUT');
-    // request_timeout_ms(100) + proportional grace(100) ≈ 200ms, not the 30s default
-    expect(Date.now() - t0).toBeLessThan(1_500);
+    // request_timeout_ms(100) + proportional grace(100) ≈ 200ms, not the 30s default: a client on the
+    // default would pass this test's own 20 s limit and fail it, so no millisecond bound is asserted
+    // (one measured the machine's load under the parallel unit run).
   });
 
   it('a call that asks for a longer wait says so on the frame and waits that long; one that does not ask is unchanged', async () => {
@@ -425,10 +427,9 @@ describe('ConnectTunnelClient', () => {
     const server = await startServer({ welcome: { multiplex: true }, refuseAttach: () => 'ATTACH_UNAUTHORIZED' });
     const { client } = makeClient(server);
     await client.start();
-    const began = Date.now();
     const ok = await client.attachIdentity({ gaii: 'ghost#alice@node', getToken: async () => 'dead' });
+    // request_timeout_ms is 30_000: a client that waited it out would pass this test's 20 s limit.
     expect(ok).toBe(false);
-    expect(Date.now() - began).toBeLessThan(1_500);   // request_timeout_ms is 30_000
   });
 
   it('a refused identity is not left riding the socket, so a reconnect does not retry it', async () => {
@@ -761,9 +762,8 @@ describe('an error frame that answers a forward', () => {
     });
     const { client } = makeClient(server, { gaii: 'concierge#alice@node' });
     await client.start();
-    const started = Date.now();
     const r = await client.forward('GET', '/v1/memory', {}, 'crm#alice@node');
-    expect(Date.now() - started).toBeLessThan(1_000);
+    // 503 is the error frame's answer; a forward that sat out request_timeout_ms answers 504 TUNNEL_TIMEOUT.
     expect(r.status).toBe(503);
     expect((r.body as { error: { code: string } }).error.code).toBe('UNKNOWN_IDENTITY');
   });

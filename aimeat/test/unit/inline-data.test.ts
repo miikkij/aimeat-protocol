@@ -6,11 +6,14 @@
  *   are told nothing, and a multi-megabyte page is measured in linear time.
  * @usage cd aimeat && pnpm exec vitest run test/unit/inline-data.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-08 — Initial (wish-pelien-sis-lt-kaikille-assets-luettelo-pelidata-tulostaulu-y).
  */
 import { describe, expect, it } from 'vitest';
 import { inlineDataFindings, measureInlineData } from '../../src/services/app/inline-data.js';
 import { getAppdevPitfalls } from '../../src/data/appdev-pitfalls.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const b64 = (n: number) => 'A'.repeat(n);
 const page = (body: string) => `<!DOCTYPE html><html><head></head><body>${body}<script>var x = 1;</script></body></html>`;
@@ -49,9 +52,9 @@ describe('inlineDataFindings', () => {
 
   it('measures a page of megabytes in linear time', () => {
     const html = page('data:'.repeat(200000) + `data:image/png;base64,${b64(3 * 1024 * 1024)}`);
-    const t = Date.now();
+    const t = threadCpuMs();
     expect(measureInlineData(html).files.bytes).toBe(3 * 1024 * 1024);
-    expect(Date.now() - t).toBeLessThan(2000);
+    expect(threadCpuMs() - t).toBeLessThan(2000);
   });
 
   it('links to a pitfall the registry serves', () => {

@@ -9,12 +9,15 @@
  *   (secaudit2026oct26, readImageFacts:superlinear-svg-and-xmp-patterns-on-arrival).
  * @usage cd aimeat && pnpm exec vitest run test/unit/extract-image-xmp-shape.test.ts
  * @version-history
+ *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall
+ *     clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, expect, it } from 'vitest';
 import { crc32 } from 'node:zlib';
 import { readImageFacts } from '../../src/services/content/extract-image.js';
 import { xmpIsBounded, XMP_MAX_DEPTH } from '../../src/services/content/xmp-shape.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const TRAINED = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
 
@@ -79,9 +82,9 @@ describe('the shape check', () => {
 describe('the arrival reader takes time in proportion to the packet', () => {
   it('a packet of many unclosed tags answers quickly, with an error and no XMP facts', async () => {
     const png = pngWithXmp(packet('<rdf:Description>' + '<a:b>'.repeat(32_000) + '</rdf:Description>'));
-    const started = performance.now();
+    const started = threadCpuMs();
     const out = await readImageFacts(png, 'image/png');
-    expect(performance.now() - started).toBeLessThan(150);
+    expect(threadCpuMs() - started).toBeLessThan(150);
     expect(out.errors.xmp).toMatch(/XMP/);
     expect(out.facts.width).toBe(1);
   });

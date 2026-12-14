@@ -8,6 +8,8 @@
  *   that 4.0.0 does not gate, an app that never signs in).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-scope-needs.test.ts
  * @version-history
+ *   v1.1.2 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.1 — 2026-11-28 — The five bounded rules: the same needs as before up to the bounds, and a page
  *     in each quadratic shape read in under 1.5 s (secaudit2026nov26).
  *   v1.1.0 — 2026-10-23 — Marketplace calls: reads of a person's contracts and work need exchange:read, writes exchange:write, free access exchange:grant; the public market asks nothing.
@@ -18,6 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import { scanScopeNeeds, cortexLibRefs, undeclaredScopeNeeds, undeclaredScopeFindings, SCOPE_NEED_WORDS } from '../../src/services/app/scope-needs.js';
 import { APP_GRANTABLE_SCOPES } from '../../src/services/app/grant-vocabulary.js';
+import { cpuMs, threadCpuMs } from '../helpers/thread-cpu.js';
 
 describe('the words a finding names', () => {
     it('are all words an app grant can hold, so the sign-in can ask for each', () => {
@@ -112,9 +115,9 @@ describe('a call shape the 4.0.0 gates check', () => {
 
     it('stays linear on a page that repeats the cortex prefix without a .js (CodeQL alert 1736)', () => {
         const html = '/v1/cortex/!/libs/' + '/v1/cortex/!/libs/!'.repeat(20_000);
-        const started = performance.now();
+        const started = threadCpuMs();
         expect(cortexLibRefs(html)).toEqual([]);
-        expect(performance.now() - started).toBeLessThan(1000);
+        expect(threadCpuMs() - started).toBeLessThan(1000);
     });
 });
 
@@ -269,9 +272,7 @@ describe('the five bounded rules: the same needs in linear time (secaudit2026nov
     for (const [shape, kb, before] of BOUNDED) {
         it(`a ${kb} kB page in the shape ${shape} is read in under 1.5 s (before: ${before})`, { timeout: 30_000 }, () => {
             const html = SLOW_SHAPES[shape](kb * 1024);
-            const started = performance.now();
-            needsOf(html);
-            expect(performance.now() - started).toBeLessThan(1500);
+            expect(cpuMs(() => needsOf(html))).toBeLessThan(1500);
         });
     }
 });

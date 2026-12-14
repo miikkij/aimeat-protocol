@@ -11,11 +11,14 @@
  *   The usage case: every glob shape saved workflows, recipes and offers use matches as before,
  *   compared one by one with the old RegExp.
  * @version-history
+ *   v1.1.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.0 — 2026-10-29 — The length bounds (code scanning 1768, 1769).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect } from 'vitest';
 import { globToRegExp } from '../../src/services/workflow/signal-eval.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 /** The converter as it was before 2026-10-27, the reference for the answers. */
 function oldGlob(glob: string): RegExp {
@@ -25,11 +28,11 @@ function oldGlob(glob: string): RegExp {
 
 describe('globToRegExp', () => {
   it('answers a many-star glob against a long key in bounded time', () => {
-    const t = Date.now();
+    const t = threadCpuMs();
     expect(globToRegExp(`${'*'.repeat(8)}X`).test('a'.repeat(36))).toBe(false);
     expect(globToRegExp(`${'*'.repeat(60)}X`).test('a'.repeat(400))).toBe(false);
     expect(globToRegExp(`a*${'*a'.repeat(100)}X`).test('a'.repeat(400))).toBe(false);
-    expect(Date.now() - t).toBeLessThan(250);
+    expect(threadCpuMs() - t).toBeLessThan(250);
   });
 
   it('a glob longer than a key, or a string longer than a text, matches nothing; one at the limit still matches', () => {

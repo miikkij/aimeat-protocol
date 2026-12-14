@@ -7,6 +7,7 @@
  *   one wake, the second park blocks; an event landing between listing and parking is not lost; a
  *   parked waiter's resolution counts as the report; quiet timeout stays false.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The early-event case asserts no millisecond bound; a missed event resolves false.
  *   v1.0.0 — 2026-08-17 — Written against the level-triggered hasPendingWake bug (one stuck agent
  *     measured at 28 req/s and 76% node CPU); red on the old code, green with the watermark.
  *   v1.1.0 — 2026-08-17 — Restart case from production: the tunnel's on-connect backlog frame fills
@@ -38,9 +39,9 @@ describe('AgentChannel unified wake watermark', () => {
     // Consumer has listed its work (nothing parked), then the push lands.
     ch.handleRecord({ organism_id: 'org', ws: 'ws', space: 'draft' });
 
-    const started = Date.now();
+    // A park that missed the event waits out its 5 s and resolves false, so `true` is the proof; no
+    // millisecond bound (one measured the machine's load).
     await expect(ch.nextWake(5_000)).resolves.toBe(true);
-    expect(Date.now() - started).toBeLessThan(1_000);
   });
 
   it('resolving a parked waiter is the report: a re-park after the wake blocks', async () => {

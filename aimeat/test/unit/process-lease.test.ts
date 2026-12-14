@@ -11,6 +11,8 @@
  *   decided at the start exactly as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/process-lease.test.ts
  * @version-history
+ *   v1.1.1 -- 2026-12-14 -- The held-lease case asserts no millisecond bound; waiting out the 60 s budget
+ *     would pass the test's own limit.
  *   v1.1.0 -- 2026-11-05 -- The several-process cases run with nodeProcesses 'multiple' (Jouni 2026-11-05,
  *     decision 6a); new cases for the one-process default (codebase analysis 2026-11-03, decision 6a).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, item HA 2.5-2.7).
@@ -258,9 +260,9 @@ describe('one process per node (the default)', () => {
         put(rows, SYSTEM, 'lease.wf-run.r1', { ...OTHER, at: new Date().toISOString() });
         expect(await lease.takeHeldLease(storage, single, 'scheduler.activate')).toBe(true);
         expect((rows.get(`${SYSTEM}::lease.scheduler.activate`)?.value as { name: string }).name).toBe(lease.thisProcess(single).name);
-        const began = Date.now();
+        // A wait for the other name's lease would take the whole 60 s budget, past this test's own 20 s
+        // limit; no millisecond bound (one measured the machine's load).
         await lease.waitForHeldLease(storage, single, 'wf-run.r1', 60_000);
-        expect(Date.now() - began).toBeLessThan(1_000);
         await lease.releaseHeldLease(storage, single, 'wf-run.r1');
         expect(rows.has(`${SYSTEM}::lease.wf-run.r1`)).toBe(false);
     });

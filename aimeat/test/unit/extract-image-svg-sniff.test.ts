@@ -9,10 +9,13 @@
  * @structure svg sniff
  * @usage cd aimeat && pnpm exec vitest run test/unit/extract-image-svg-sniff.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-10-22 — Initial.
  */
 import { describe, expect, it } from 'vitest';
 import { readImageFacts } from '../../src/services/content/extract-image.js';
+import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 const OCTET = 'application/octet-stream';
 
@@ -33,8 +36,6 @@ describe('svg sniff', () => {
   it('answers quickly on many repeated comment boundaries', async () => {
     // The old regex doubled its time with each repetition: about 80 ms at 22 and seconds at 27.
     const head = '<!--' + '--><!--'.repeat(27) + 'x';
-    const started = performance.now();
-    await readImageFacts(Buffer.from(head), OCTET);
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(await cpuMsAsync(() => readImageFacts(Buffer.from(head), OCTET))).toBeLessThan(500);
   });
 });

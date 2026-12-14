@@ -9,10 +9,13 @@
  *   exactly the keys the earlier anchored-RegExp matcher matched: the equivalence block compares
  *   the two on the patterns the node writes and on a seeded random sweep.
  * @version-history
+ *   v1.0.1 -- 2026-12-14 -- The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 -- 2026-10-31 -- Initial (secaudit2026oct31w2 round 10).
  */
 import { describe, it, expect } from 'vitest';
 import { consentMatchPattern } from '../../src/storage/pattern-utils.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 /** The matcher as it was before round 10: one anchored RegExp per call. The reference for equivalence. */
 function regexMatcher(pattern: string, key: string): boolean {
@@ -32,21 +35,21 @@ function regexMatcher(pattern: string, key: string): boolean {
 describe('consentMatchPattern runs in bounded time', () => {
   it('answers at once on a many-globstar pattern against a long dotted key that does not match', () => {
     const key = 'abc' + '.a'.repeat(40) + '.b';
-    const started = Date.now();
+    const started = threadCpuMs();
     for (const k of [2, 3, 4, 5, 6, 7, 8]) {
       expect(consentMatchPattern('abc' + '.**'.repeat(k) + '.z', key)).toBe(false);
     }
-    expect(Date.now() - started).toBeLessThan(200);
+    expect(threadCpuMs() - started).toBeLessThan(200);
   });
 
   it('answers at once on a 400-character share pattern made of globstars', () => {
     const pattern = 'abc' + '.**'.repeat(131) + '.z';
     expect(pattern.length).toBeLessThanOrEqual(400);
     const key = 'abc' + '.a'.repeat(140) + '.b';
-    const started = Date.now();
+    const started = threadCpuMs();
     expect(consentMatchPattern(pattern, key)).toBe(false);
     expect(consentMatchPattern(pattern, key.slice(0, -1) + 'z')).toBe(true);
-    expect(Date.now() - started).toBeLessThan(200);
+    expect(threadCpuMs() - started).toBeLessThan(200);
   });
 });
 

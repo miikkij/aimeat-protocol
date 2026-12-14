@@ -7,6 +7,8 @@
  *   list version, the name matcher's cases (exact, reordered, diacritics, alias, entity legal form,
  *   a near name below the threshold, a differing birth year) and the speed on a 50 000-entry list.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-11-19 — Initial.
  */
 import { readFileSync } from 'node:fs';
@@ -17,6 +19,7 @@ import {
   type SanctionsEntry, type SanctionsList,
 } from '../../src/services/kyc/screening/index.js';
 import { _clearScreeningCache } from '../../src/services/kyc/screening/match.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const fixture = (name: string): string =>
   readFileSync(fileURLToPath(new URL(`../fixtures/kyc/${name}`, import.meta.url)), 'utf8');
@@ -227,12 +230,12 @@ describe('screen', () => {
     });
     const big: SanctionsList = { source: 'eu-fsf', version: 'generated000001', entries };
 
-    const t0 = performance.now();
+    const t0 = threadCpuMs();
     const hits = screen({ kind: 'person', name: 'Ivan Petrovski', aliases: ['I. Petrovski'], birthDate: '1971-04-12' }, [big]);
-    const cold = performance.now() - t0;
-    const t1 = performance.now();
+    const cold = threadCpuMs() - t0;
+    const t1 = threadCpuMs();
     screen({ kind: 'person', name: 'Rumika Tolosa' }, [big]);
-    const warm = performance.now() - t1;
+    const warm = threadCpuMs() - t1;
 
     expect(hits[0]).toMatchObject({ id: 'needle', score: 1 });
     expect(cold).toBeLessThan(2000);

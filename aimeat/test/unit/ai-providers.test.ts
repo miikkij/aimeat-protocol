@@ -10,6 +10,8 @@
  *   own machine.
  * @usage pnpm test -- ai-providers
  * @version-history
+ *   v1.1.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.0 — 2026-10-09 — An operator's provider names only a provider key variable as its key
  *     (secrets audit 2026-10-09, S1); the existing operator record uses AIMEAT_AI_KEY_OP_B.
  *   v1.0.1 — 2026-09-28 — An address ending in a long run of slashes is parsed in one pass (CodeQL
@@ -25,6 +27,7 @@ import {
 import { classifyFailure } from '../../src/services/ai/route-run.js';
 import { text } from '../../src/services/ai/gateway.js';
 import { startFakeAiProvider, type FakeAiProvider } from '../helpers/fake-ai-provider.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const cfg = (over: Record<string, unknown> = {}): AimeatConfig => ({
   securityProfile: 'local', openrouterInstanceKey: '', aiProviders: '', aiBuiltinProviders: '', aiProviderEgress: '',
@@ -68,9 +71,9 @@ describe('an owner\'s provider record', () => {
   it('an address loses its trailing slashes, and a long run of slashes costs one pass (alert 1673)', () => {
     expect(owner({ type: 'anthropic', baseUrl: 'https://api.anthropic.com/v1///', auth: { type: 'key' } }).problems.join(' ')).not.toMatch(/baseUrl/);
     expect(owner({ type: 'openai-compatible', baseUrl: 'https://x.example/v1///' }).provider?.baseUrl).toBe('https://x.example/v1');
-    const started = Date.now();
+    const started = threadCpuMs();
     const r = owner({ type: 'anthropic', baseUrl: `https://api.anthropic.com/v1${'/'.repeat(100_000)}x` });
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(threadCpuMs() - started).toBeLessThan(1000);
     expect(r.problems.join(' ')).toMatch(/baseUrl/);
   });
 

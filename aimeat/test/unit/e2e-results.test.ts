@@ -10,6 +10,7 @@
  *     - a lane whose node cannot be restarted reports its suites NOT RUN instead of ending the run
  *       (P1-09).
  * @version-history
+ *   v1.0.1 -- 2026-12-14 -- The hanging-suite case asserts no millisecond bound; the result proves the limit ended it.
  *   v1.0.0 -- 2026-10-16 -- Initial (QA audit W12).
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -76,12 +77,12 @@ describe('a suite has a time limit', { timeout: 60_000 }, () => {
         writeFileSync(suite, `import { spawn } from 'node:child_process';\nspawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });\nconsole.log('  ✅ first test');\nsetInterval(() => {}, 1000);\n`);
         process.env.AIMEAT_E2E_SUITE_TIMEOUT_MS = '2000';
         try {
-            const t0 = Date.now();
+            // A suite the limit did not end would run past this describe's 60 s limit; timedOut, 124
+            // and the message prove the limit ended it, with no millisecond bound of our own.
             const r = await runTest(suite, 'e2e-hangs', target(), false);
             expect(r.timedOut).toBe(true);
             expect(r.exitCode).toBe(124);
             expect(r.output).toContain('reached its time limit');
-            expect(Date.now() - t0).toBeLessThan(30_000);
         } finally {
             delete process.env.AIMEAT_E2E_SUITE_TIMEOUT_MS;
         }

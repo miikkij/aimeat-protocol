@@ -2,6 +2,8 @@
  * @file extension-runtime.test.ts
  * @description The QuickJS sandbox runtime: results, limits, isolation and teardown.
  * @version-history
+ *   2026-12-14 — The never-settling run no longer races a real 5 s timer or bounds the elapsed time: it
+ *     must reject with "timed out", and a run that never ends fails the test's own limit.
  *   2026-10-16 — A run that awaits a promise that never settles, and one kept waiting by slow host
  *     calls, end at the wall-clock deadline (QA audit S7-02).
  */
@@ -103,14 +105,11 @@ describe('executeExtensionAction', () => {
             await new Promise(() => {});
             return {};
         }`;
-        const started = Date.now();
-        const outcome = await Promise.race([
-            executeExtensionAction(script, makeCtx(), {}, defaultLimits({ timeoutMs: 200, wallClockMs: 400 }))
-                .then(() => 'returned', (e: Error) => e.message),
-            new Promise<string>(resolve => setTimeout(() => resolve('still running after 5 s'), 5_000)),
-        ]);
-        expect(outcome).toMatch(/timed out/i);
-        expect(Date.now() - started).toBeLessThan(5_000);
+        // A run without the deadline never settles, and the test's own 20 s limit says so. It used to race
+        // a real 5 s timer and bound the elapsed time, which measured the machine's load as well.
+        await expect(
+            executeExtensionAction(script, makeCtx(), {}, defaultLimits({ timeoutMs: 200, wallClockMs: 400 })),
+        ).rejects.toThrow(/timed out/i);
     });
 
     it('ends a run whose host calls keep it waiting past the wall-clock deadline', async () => {

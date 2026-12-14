@@ -9,10 +9,13 @@
  *   once. The plain patterns the node writes (`packages/<id>/*`, `profile.*`, `*`, an exact key) keep
  *   matching the keys they matched.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect } from 'vitest';
 import { federationConsentCovers } from '../../src/services/memory/replication.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const covers = (pattern: string, key: string) =>
   federationConsentCovers([{ status: 'active', scope: 'federation', dataPattern: pattern }], key);
@@ -28,10 +31,10 @@ describe('the federation consent pattern', () => {
 
   it('ends at once on a pattern built to backtrack', () => {
     const key = 'a'.repeat(40) + '!';
-    const started = Date.now();
+    const started = threadCpuMs();
     expect(covers('(a+)+$', key)).toBe(false);
     expect(covers('*a*a*a*a*a*a*a*a*a*a*a*a*b', key)).toBe(false);
-    expect(Date.now() - started).toBeLessThan(500);
+    expect(threadCpuMs() - started).toBeLessThan(500);
   });
 
   it('keeps the meaning of the plain patterns the node writes', () => {

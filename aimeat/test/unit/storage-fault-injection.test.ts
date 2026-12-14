@@ -14,6 +14,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-fault-injection.test.ts
  *        DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-fault-injection.test.ts
  * @version-history
+ *   2026-12-14 — E6-07 asserts no millisecond bound; the statement-timeout error proves the limit ended it.
  *   2026-11-19 — eraseOwner takes the node's config (the app sweep and the log pseudonym read it).
  *   2026-10-16 — A run that asks for PostgreSQL without DATABASE_URL fails here (postgres-arm.ts, QA audit P4-02).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W26).
@@ -262,9 +263,9 @@ describe('E6-07: the PostgreSQL pool has time limits', () => {
     const store = new PostgresKyselyStorage(PG_URL, { connectionWaitMs: 300, statementMs: 800, lockMs: 800, idleInTransactionMs: 5_000, maxConnections: 1 });
     try {
       await store.ready;
-      const t0 = Date.now();
+      // The error text says the statement limit ended it (pg_sleep(3) would otherwise return); no
+      // millisecond bound (one measured the machine's load).
       await expect(sql`select pg_sleep(3)`.execute(store.rootDb)).rejects.toThrow(/statement timeout|canceling statement/i);
-      expect(Date.now() - t0).toBeLessThan(2_500);
 
       // The one connection is busy for ~0.6 s; a second query waits 0.3 s and must reject.
       const busy = sql`select pg_sleep(0.6)`.execute(store.rootDb);

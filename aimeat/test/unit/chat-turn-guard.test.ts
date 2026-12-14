@@ -6,6 +6,7 @@
  *   counting the ceiling depends on; e2e-chat-agent holds the turn around it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/chat-turn-guard.test.ts
  * @version-history
+ *   v1.4.1 — 2026-12-14 — withTicks runs on fake timers: real ones raced a 30 ms tick against a 120 ms update.
  *   v1.4.0 — 2026-12-02 — An app turn's extra rounds; the shared-data and owner sentences (Solo walk).
  *   v1.3.1 — 2026-10-31 — The sentences between steps are in the person's language (crew36).
  *   v1.3.0 — 2026-10-31 — The publish ends the turn, and the node knows the published app's address
@@ -16,7 +17,7 @@
  *     and the grace after a published app (v31 K35, K38).
  *   v1.0.0 — 2026-10-02 — Initial.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { TurnWatch, stepForTool, turnNote, wrapUpPrompt, withTicks, progressText, stoppedText, appReadyText, publishedAppUrl, TURN_LIMITS } from '../../src/services/chat/turn-guard.js';
 import { nodeTemplateAnswer } from '../../src/services/node/templates.js';
 
@@ -194,10 +195,20 @@ describe('the lines the person reads', () => {
 
 describe('withTicks', () => {
     it('ticks while the stream is silent, and passes every update through in order', async () => {
-        async function* slow() { await new Promise((r) => { setTimeout(r, 120); }); yield 1; yield 2; }
-        const seen: unknown[] = [];
-        for await (const u of withTicks(slow(), 30)) seen.push(typeof u === 'object' ? 'tick' : u);
-        expect(seen.filter((s) => s === 'tick').length).toBeGreaterThanOrEqual(2);
-        expect(seen.filter((s) => s !== 'tick')).toEqual([1, 2]);
+        // Fake timers: with real ones, a process paused for more than 120 ms under the parallel unit run
+        // found the 30 ms tick and the 120 ms update due in the same turn and saw fewer than two ticks.
+        vi.useFakeTimers();
+        try {
+            async function* slow() { await new Promise((r) => { setTimeout(r, 120); }); yield 1; yield 2; }
+            const seen: unknown[] = [];
+            const read = (async () => { for await (const u of withTicks(slow(), 30)) seen.push(typeof u === 'object' ? 'tick' : u); })();
+            await vi.advanceTimersByTimeAsync(130);
+            await read;
+            // Silent for 120 ms with a tick every 30 ms: ticks at 30, 60 and 90 ms, then the updates.
+            expect(seen.filter((s) => s === 'tick').length).toBeGreaterThanOrEqual(2);
+            expect(seen.filter((s) => s !== 'tick')).toEqual([1, 2]);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

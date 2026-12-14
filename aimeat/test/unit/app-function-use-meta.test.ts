@@ -7,10 +7,13 @@
  *   named two inputs that ran the old pattern in quadratic time, a `<meta ` followed by many spaces and many
  *   repetitions of `name="aimeat-functions"` with no closing `>`.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-13 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { appFunctionIds } from '../../src/services/app/function-use.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 describe('appFunctionIds', () => {
     it('reads the ids of the aimeat-functions meta, whatever the attribute order and case', () => {
@@ -31,9 +34,7 @@ describe('appFunctionIds', () => {
             '<meta '.repeat(20_000) + '>',
         ];
         for (const input of inputs) {
-            const t = performance.now();
-            appFunctionIds(input);
-            expect(performance.now() - t).toBeLessThan(250);
+            expect(cpuMs(() => appFunctionIds(input))).toBeLessThan(250);
         }
     });
 });

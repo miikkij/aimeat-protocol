@@ -7,18 +7,22 @@
  *   round 10, f-2026aug-dos-ratelimit-1). The usage half: real pages give the same preview as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/link-preview-meta-scan.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10).
  */
 import { describe, it, expect } from 'vitest';
 import { parseMeta } from '../../src/routes/unfurl.js';
 import { readWelcomeMatMeta } from '../../src/services/welcome/mat-parse.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const URL_A = 'https://example.com/a';
 
+/** The value `fn` returns and the thread CPU milliseconds it took; waiting for a core is not counted. */
 function timed<T>(fn: () => T): { ms: number; value: T } {
-  const t = Date.now();
+  const t = threadCpuMs();
   const value = fn();
-  return { ms: Date.now() - t, value };
+  return { ms: threadCpuMs() - t, value };
 }
 
 describe('link preview: bounded time on a hostile page', () => {

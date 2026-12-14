@@ -8,6 +8,8 @@
  *   sums of onboarding answers and the year after which a row is removed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-tools-inventory.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -21,6 +23,7 @@ import { INVENTORY_KEY, MAX_PROGRAMS, inventoryOwner, readInventoryRecord, updat
 import { agentPrograms, foldAgents, readInventoryView, MIN_ANSWERS, type InventoryView } from '../../src/services/ai-tools-inventory/view.js';
 import { answeredTools, countToolAnswers } from '../../src/services/ai-tools-inventory/survey.js';
 import { runAiToolsInventorySweep } from '../../src/services/ai-tools-inventory/sweep.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const NODE = 'aimeat-test-001-inventory';
 const config = { nodeId: NODE, approvedClients: false, approvedClientList: [] as string[] };
@@ -99,12 +102,12 @@ describe('the CSV reader', () => {
         const names = ['ChatGPT', 'Claude', 'Cursor', 'Gemini', 'GitHub Copilot', 'Perplexity', 'Mistral Le Chat', 'DeepL Write'];
         const lines = ['timestamp,user,application,bytes'];
         for (let i = 0; i < 4000; i++) lines.push(`2026-11-${String(1 + (i % 28)).padStart(2, '0')}T09:00:00Z,user${i % 300},${names[i % names.length]},${i * 13}`);
-        const started = Date.now();
+        const started = threadCpuMs();
         const out = parseToolList(lines.join('\n'));
         expect(out.ok && out.rows).toBe(4000);
         expect(out.ok && out.programs.size).toBe(names.length);
         expect(out.ok && out.programs.get('github-copilot')?.rows).toBe(500);
-        expect(Date.now() - started).toBeLessThan(2000);
+        expect(threadCpuMs() - started).toBeLessThan(2000);
     });
 });
 

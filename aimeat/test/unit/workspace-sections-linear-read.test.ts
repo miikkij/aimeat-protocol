@@ -11,10 +11,13 @@
  *   four times. The use kept: a cycle is still broken and every other parent link is kept.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-sections-linear-read.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — Both reads are timed in the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-13 — Initial (security audit 2026-12-13, F-8f628ee7ce).
  */
 import { describe, it, expect } from 'vitest';
 import { readStoredSections, storedSectionsBoundError, MAX_SECTIONS } from '../../src/services/workspace/sections.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 /** The shape from the finding: a parent chain of n/3 sections listed first, then n/3 two-section cycles. */
 function hostileIndex(n: number): { sections: Array<{ id: string; name: string; parentId: string | null; documents: string[] }> } {
@@ -28,10 +31,9 @@ function hostileIndex(n: number): { sections: Array<{ id: string; name: string; 
     return { sections };
 }
 
+/** Thread CPU milliseconds one read takes; waiting for a core under parallel load is not counted. */
 function timeRead(value: unknown): number {
-    const t0 = performance.now();
-    readStoredSections(value);
-    return performance.now() - t0;
+    return cpuMs(() => readStoredSections(value));
 }
 
 describe('reading a stored section index', () => {

@@ -10,10 +10,13 @@
  *   is quadratic on bytes a stranger uploaded (CodeQL js/polynomial-redos, alerts 1641 and 1642).
  * @usage cd aimeat && pnpm test -- html-blocks
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-09-20 — Initial, with the helper.
  */
 import { describe, it, expect } from 'vitest';
 import { elementBodies, withoutBlockComments } from '../../src/utils/html-blocks.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 describe('elementBodies', () => {
     it('returns each body in document order, attributes and all', () => {
@@ -45,9 +48,9 @@ describe('elementBodies', () => {
         // The shape that made the regular expression quadratic: 60k restarts, none of which can
         // match. A publish waits on this check.
         const hostile = `<html>${'<style>a'.repeat(60_000)}</html>`;
-        const started = Date.now();
+        const started = threadCpuMs();
         expect(elementBodies(hostile, 'style')).toEqual([]);
-        expect(Date.now() - started).toBeLessThan(1000);
+        expect(threadCpuMs() - started).toBeLessThan(1000);
     });
 });
 
@@ -69,8 +72,8 @@ describe('withoutBlockComments', () => {
 
     it('returns on a file that is nothing but comment openings', () => {
         const hostile = `x${'a/*'.repeat(60_000)}`;
-        const started = Date.now();
+        const started = threadCpuMs();
         expect(withoutBlockComments(hostile).length).toBeLessThan(hostile.length);
-        expect(Date.now() - started).toBeLessThan(1000);
+        expect(threadCpuMs() - started).toBeLessThan(1000);
     });
 });

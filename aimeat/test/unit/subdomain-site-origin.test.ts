@@ -9,6 +9,7 @@
  *   once, leaving them as they were.
  * @usage pnpm exec vitest run test/unit/subdomain-site-origin.test.ts
  * @version-history
+ *   v1.3.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.3.0 — 2026-10-28 — A redirect and an operator's own app are kept as they are without a question, and an incident with nothing left to decide resolves (Jouni, 2026-10-28). The assertions above are unchanged.
  *   v1.2.0 — 2026-10-27 — Each undecided address is an entry of the incident, decided with "app_only" or "keep", and an incident recorded before entries gets them once (Jouni, 2026-10-27).
  *   v1.1.0 — 2026-10-27 — The incident also carries `params` for the page's plain sentence; the detail assertions are unchanged.
@@ -22,6 +23,7 @@ import { apexServesSite, autoLabelCandidates, classifySiteOrigin } from '../../s
 import { classifySubdomainSiteOriginsOnce, addSubdomainIncidentEntriesOnce, keepOperatorOwnAddressesOnce } from '../../src/services/subdomain/site-origin-keep.js';
 import { listSecurityIncidents, recordSecurityIncident } from '../../src/services/security-incident.js';
 import { decideIncidentCase } from '../../src/services/incident-decisions.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const NODE = 'test-node';
 const config = { nodeId: NODE } as AimeatConfig;
@@ -59,9 +61,9 @@ describe('autoLabelCandidates', () => {
     });
     it('a filename made of a long run of dashes is answered in linear time (CodeQL js/polynomial-redos)', () => {
         const filename = `a${'-'.repeat(40_000)}a.html`;
-        const started = performance.now();
+        const started = threadCpuMs();
         const c = autoLabelCandidates('alice', filename);
-        expect(performance.now() - started).toBeLessThan(200);
+        expect(threadCpuMs() - started).toBeLessThan(200);
         expect(c[0]).toBe(`a${'-'.repeat(49)}`);
     });
 });

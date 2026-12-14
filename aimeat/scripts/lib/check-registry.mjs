@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-14: check:unit-clock-bounds, no unit test asserts an upper bound on real elapsed time (a work counter, thread CPU time or fake timers instead).
  *  - 2026-12-14: check:atomic-writes-lists (slow), a record taken from a list read and written back without its version (security/atomic-write-list-baseline.json).
  *  - 2026-11-27: check:ui-library is no longer `slow`, so the plain check:fast runs it (about 30 s). A view that starts to use a catalogued class makes facts.generated.ts stale; the plain run stayed green and `pnpm ready` refused the work 12 minutes later (Jouni, 2026-11-27).
  *  - 2026-11-22: check:quotes, no tracked file quotes the developer's own words; check:picture-words reads the Markdown a person or an AI reads too.
@@ -128,6 +129,9 @@ export const FAST_CHECKS = [
     { script: 'check:mcp-test-calls', label: 'Every MCP tool is called by an E2E suite, or listed with a reason; the list only shrinks' },
     { script: 'check:suite-ports', label: 'No two E2E suites write down the same port' },
     { script: 'check:unit-ports', label: 'No unit test listens on, connects to or names as dead a fixed port' },
+    // Wish wish-ep-vakaiden-testien-juurisyy-kelloon-sidotut-aikarajat-pois- (2026-12-14): millisecond
+    // bounds on the wall clock went red only in the parallel unit run, and were the largest flaky class.
+    { script: 'check:unit-clock-bounds', label: 'No unit test asserts an upper bound on real elapsed time' },
     // Wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli (2026-10-27): about 370
     // Zod strings had no length limit, and 46 of about 790 writing routes checked their body by schema.
     { script: 'check:string-bounds', label: 'Every Zod string under src/ has a length limit from models/input-limits.ts' },

@@ -14,11 +14,14 @@
  *     the same scores, and an ordinary name finds the same hits as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/kyc-screening-load.test.ts
  * @version-history
+ *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall
+ *     clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-12-11 — Initial (secaudit2026nov23 round 1, node load).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { jaroWinkler, normaliseName, screen, type SanctionsEntry, type SanctionsList } from '../../src/services/kyc/screening/index.js';
 import { _clearScreeningCache } from '../../src/services/kyc/screening/match.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 beforeEach(() => _clearScreeningCache());
 
@@ -56,10 +59,10 @@ function everyInitial(salt: number): string {
 describe('sanctions screening on a hostile card (secaudit2026nov23 round 1)', () => {
   it('a card of 21 names and 50 owners with every initial screens a 20 000-entry list in under 1.5 s', () => {
     const lists = [bigList()];
-    const start = performance.now();
+    const start = threadCpuMs();
     screen({ kind: 'person', name: everyInitial(0), aliases: Array.from({ length: 20 }, (_, i) => everyInitial(i + 1)) }, lists);
     for (let o = 0; o < 50; o++) screen({ kind: 'person', name: everyInitial(o + 30).slice(0, 200) }, lists);
-    const ms = performance.now() - start;
+    const ms = threadCpuMs() - start;
     expect(ms).toBeLessThan(1500);
   }, 120_000);
 

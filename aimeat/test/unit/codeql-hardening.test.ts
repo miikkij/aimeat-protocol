@@ -8,11 +8,14 @@
  *   boundary the finding was about — an over-length value and an over-deep value.
  * @usage cd aimeat && pnpm exec vitest run test/unit/codeql-hardening.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-08-23 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { isValidEmail, EMAIL_MAX_LENGTH } from '../../src/utils/email-validator.js';
 import { exceedsMaxDepth } from '../../src/services/schema-validator.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 describe('isValidEmail', () => {
   it('accepts an ordinary address', () => {
@@ -34,9 +37,9 @@ describe('isValidEmail', () => {
     // The ReDoS payload shape: a long local part with no valid domain. The length cap short-circuits
     // it; this must return fast and false rather than chew through the regex.
     const huge = 'a'.repeat(EMAIL_MAX_LENGTH + 100) + '@';
-    const started = Date.now();
+    const started = threadCpuMs();
     expect(isValidEmail(huge)).toBe(false);
-    expect(Date.now() - started).toBeLessThan(50);
+    expect(threadCpuMs() - started).toBeLessThan(50);
   });
 });
 

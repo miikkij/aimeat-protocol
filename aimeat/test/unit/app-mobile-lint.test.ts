@@ -4,12 +4,15 @@
  *   it must flag the recurring phone-overflow bugs (missing/incomplete viewport meta, CSS-grid 1fr
  *   blowout) and stay silent on clean, mobile-safe HTML.
  * @version-history
+ *   v1.1.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.0 — 2026-09-06 — The hostile-input case: a page of unclosed `<meta` starts, which the
  *     old single-regex viewport match scanned quadratically (CodeQL js/polynomial-redos).
  *   v1.0.0 — 2026-07-19 — initial.
  */
 import { describe, it, expect } from 'vitest';
 import { lintAppHtmlForMobile } from '../../src/utils/app-mobile-lint.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const SAFE = `<!DOCTYPE html><html><head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
@@ -54,9 +57,9 @@ describe('lintAppHtmlForMobile', () => {
     // The shape that made the old one-regex viewport match quadratic: every `<meta` is a place the
     // engine restarts an unbounded run from, and none of them can match. A publish waits on this.
     const hostile = `<html><head>${'<meta '.repeat(60_000)}</head><body></body></html>`;
-    const started = Date.now();
+    const started = threadCpuMs();
     expect(lintAppHtmlForMobile(hostile).some(h => /viewport meta/i.test(h))).toBe(true);
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(threadCpuMs() - started).toBeLessThan(1000);
   });
 
   it('returns [] for empty/non-string input', () => {

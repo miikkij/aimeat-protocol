@@ -11,6 +11,7 @@ import {
     RESERVED_NAMES,
     appSlug,
 } from '../../src/utils/gaii.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 describe('appSlug (CodeQL 1752: the hyphen trim is one pass)', () => {
     it('gives the slugs the regex trim gave', () => {
@@ -32,10 +33,11 @@ describe('appSlug (CodeQL 1752: the hyphen trim is one pass)', () => {
     });
 
     it('finishes fast on a long run of separators', () => {
-        const started = performance.now();
+        // Thread CPU time, not wall-clock: waiting for a core under parallel load is not the code's work.
+        const started = threadCpuMs();
         expect(appSlug(`x${'-'.repeat(100_000)}x`)).toBe('x-x');
         expect(appSlug(`${'.'.repeat(100_000)}x${'-'.repeat(100_000)}`)).toBe('app-x');
-        expect(performance.now() - started).toBeLessThan(500);
+        expect(threadCpuMs() - started).toBeLessThan(500);
     });
 });
 

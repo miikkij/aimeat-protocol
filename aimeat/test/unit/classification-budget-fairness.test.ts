@@ -8,6 +8,8 @@
  *   skipped is reported as deferred, so the item is matched again later instead of staying unlabelled.
  * @usage pnpm exec vitest run test/unit/classification-budget-fairness.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not the
+ *     wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-10-25 — secaudit2026oct22: a 500-rule keyword layer on 200,000 characters, five
  *     organisms of one account against another owner's IBAN rule, and the deferred report.
  */
@@ -15,6 +17,7 @@ import { describe, it, expect } from 'vitest';
 import { matchRules, runRules, REGEX_TEXT, resetRegexBudgets } from '../../src/services/classification/detect.js';
 import { defaultPolicy, type ClassificationRule } from '../../src/services/classification/defaults.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const IBAN_TEXT = 'pay to FI2112345600000785';
 const ibanPolicy = () => {
@@ -42,14 +45,16 @@ describe('keyword rules count against the time budgets', () => {
     p.rules = Array.from({ length: 500 }, (_, r) => keywordRule(r));
     const near = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaz ';
     const text = near.repeat(Math.ceil(200_000 / near.length)).slice(0, 200_000);
-    const t0 = performance.now();
+    // Thread CPU time: the work the node's thread did, without the time it waited for a core while
+    // other unit files ran beside it.
+    const t0 = threadCpuMs();
     // Each pass of this layer costs about 300 to 750 ms of event loop; twenty were 6 to 15 seconds.
     for (let i = 0; i < 20; i++) matchRules(p, memoryTarget('mallory@n', `notes.${i}`), text);
-    expect(performance.now() - t0).toBeLessThan(6000);
+    expect(threadCpuMs() - t0).toBeLessThan(6000);
     // Past the budget the scope's items are deferred, at almost no cost.
-    const t1 = performance.now();
+    const t1 = threadCpuMs();
     expect(runRules(p, memoryTarget('mallory@n', 'notes.late'), text).deferred).toBe(true);
-    expect(performance.now() - t1).toBeLessThan(50);
+    expect(threadCpuMs() - t1).toBeLessThan(50);
     // POSITIVE CONTROL: another owner's rules still run and match.
     expect(matchRules(ibanPolicy(), memoryTarget('alice@n', 'notes.bank'), IBAN_TEXT)?.label).toBe('luottamuksellinen');
     resetRegexBudgets();

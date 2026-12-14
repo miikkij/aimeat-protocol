@@ -5,6 +5,8 @@
  * @description The component bench: what a component may carry and what it may not. The good case
  *   is the part three measured builds each made by hand on 2026-09-20, a week grid a person ticks.
  * @version-history
+ *   v1.21.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.21.0 — 2026-09-26 — Where the markup carries a list, a counter-reset that does not name list-item and
  *     `all: initial` or `all: unset` are refused, each saying why, and list-item, list-item 3,
  *     reversed(list-item), revert and revert-layer pass; without a list, list-item in a counter-reset stays
@@ -84,6 +86,7 @@ import { describe, it, expect } from 'vitest';
 import { validateComponentBody, componentPreviewHtml, componentSnippet, type ComponentBody } from '../../src/services/design-book/component.js';
 import { validatePartInput, PART_KINDS } from '../../src/services/design-book/validate.js';
 import { MAX_NESTING, readMarkup, readStylesheet } from '../../src/services/design-book/component-scan.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 const WEEK_GRID = {
   prefix: 'wkgrid',
@@ -358,9 +361,7 @@ describe('the component bench', () => {
     // 6.3 s. The parsers read the text once, and each costs more the deeper the text nests, so each
     // is handed no more than the bench's 12 000-character ceiling and timed here at it.
     const timed = (name: string, run: () => unknown) => {
-      const started = performance.now();
-      run();
-      expect(performance.now() - started, name).toBeLessThan(400);
+      expect(cpuMs(run), name).toBeLessThan(400);
     };
     // The HTML parser's cost grows with how deep the markup nests (every new element looks down the
     // stack of open ones), so it is handed no more than the bench's ceiling. Measured 2026-09-26 at

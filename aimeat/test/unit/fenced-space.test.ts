@@ -17,6 +17,8 @@
  *   over and read as a removal where it does not.
  * @usage cd aimeat && pnpm exec vitest run test/unit/fenced-space.test.ts
  * @version-history
+ *   v1.1.3 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.2 — 2026-11-23 — The test extension is alice/minutes, an invented name.
  *   v1.1.1 — 2026-10-15 — fencesMet: trailing dots, and linear time on a run of dots.
  *   v1.1.0 — 2026-10-13 — organism:direct, mayChangeFence, protectedFenceChanges and
@@ -31,6 +33,7 @@ import {
     DIRECT_WRITE_SCOPE, mayChangeFence, protectedFenceChanges, fenceChangeRefusal, fenceChangeMessage,
 } from '../../src/services/fenced-space.js';
 import { isOutsideWildcard } from '../../src/utils/scope-coverage.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const NODE = 'test-node';
 const ORG = 'org1';
@@ -161,9 +164,9 @@ describe('fencesMet: the match by namespace prefix', () => {
     it('trims any number of trailing dots, and a run of dots inside the subtree costs linear time (CodeQL alert 1735)', () => {
         expect(fencesMet(fences, ROOT, { subtree: `${ROOT}.app.decisions...` }).length).toBe(1);
         const subtree = `${ROOT}.app.` + '.'.repeat(150_000) + 'x';
-        const started = performance.now();
+        const started = threadCpuMs();
         expect(fencesMet(fences, ROOT, { subtree }).length).toBe(0);
-        expect(performance.now() - started).toBeLessThan(1000);
+        expect(threadCpuMs() - started).toBeLessThan(1000);
     });
 
     it('names what an archive touches: a record or a space, never a whole workspace or organism', () => {

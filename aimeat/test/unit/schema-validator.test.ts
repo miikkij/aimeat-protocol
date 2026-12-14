@@ -3,6 +3,8 @@
  * @description The schema-lock validator: schemas themselves, the compiled-validator cache, and the
  *   messages a failed validation hands back to whoever has to fix the record.
  * @version-history
+ *   v1.1.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.0 — 2026-09-13 — A failed validation names the property it is about. The batch publish door
  *     answered "/ must NOT have additional properties" once per record with nothing saying which
  *     property, so a 150-record publish refused by one new field gave no way to find the field
@@ -13,6 +15,7 @@ import {
   validateSchemaItself, clearValidatorCache, validateValueAgainstSchema, validateMemoryWrite,
 } from '../../src/services/schema-validator.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 describe('validateSchemaItself', () => {
   beforeEach(() => {
@@ -179,13 +182,13 @@ describe('validateValueAgainstSchema — what a wide value costs', () => {
     const wide: Record<string, unknown> = { a: 1 };
     for (let i = 0; i < 40_000; i++) wide[`k${i}`] = 'xxxxxxxxxx';
 
-    const started = Date.now();
+    const started = threadCpuMs();
     const r = validateValueAgainstSchema(wide, schema);
 
     expect(r.ok).toBe(false);
     expect(r.violations?.length).toBe(1);
     expect(r.errors?.at(-1)).toMatch(/only the first violation is listed/);
-    expect(Date.now() - started).toBeLessThan(2000);
+    expect(threadCpuMs() - started).toBeLessThan(2000);
   });
 
   it('answers a valid wide value the same as any other', () => {

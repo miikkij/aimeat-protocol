@@ -8,10 +8,13 @@
  *   many unclosed `<script` tags must not stall the node (unit review of 2026-12-10, F-e0259d0b43).
  * @usage cd aimeat && pnpm exec vitest run test/unit/help-card-topics.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-10 — Initial
  */
 import { describe, it, expect } from 'vitest';
 import { topicsFromCardHtml } from '../../src/services/help/participants.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const ld = (value: unknown, attrs = 'type="application/ld+json"'): string =>
   `<script ${attrs}>${JSON.stringify(value)}</script>`;
@@ -55,9 +58,9 @@ describe('topicsFromCardHtml: the topics of a business card', () => {
     const openBlocks = '<script type="application/ld+json">{"knowsAbout":["x"]}'.repeat(1500);
     const big = '<script '.repeat(64_000);
     for (const html of [openTags, openBlocks, big]) {
-      const start = performance.now();
+      const start = threadCpuMs();
       expect(topicsFromCardHtml(html)).toEqual([]);
-      expect(performance.now() - start).toBeLessThan(500);
+      expect(threadCpuMs() - start).toBeLessThan(500);
     }
   });
 });

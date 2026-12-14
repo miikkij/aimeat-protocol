@@ -20,6 +20,8 @@
  *   v1.x, findings()).
  * @usage cd aimeat && pnpm exec vitest run test/unit/security-gates-fail.test.ts
  * @version-history
+ *   2026-12-14 — The outbound-fetch, peer-paths and denial-coverage tests, which spawn the real script,
+ *     get a limit that holds their spawns' own (GATE_TEST_MS) instead of the 20 s default.
  *   2026-12-14 — check:atomic-writes --lists reports a record taken from a list read (a for-of, a find,
  *     an index, a reader that lists the copies) and written back by spread, by its key or through a
  *     wrapper, passes the same written on its version, and passes a bookkeeping-only read.
@@ -88,6 +90,12 @@ function tree(files: Record<string, string>): string {
  *  (pnpm ready beside other sessions) 60 s was too little, and the killed run answered -1. */
 const GATE_RUN_MS = 170_000;
 
+/** The limit of a test that runs the real script, at most twice: the runs' own limits and a margin.
+ *  Those tests kept the unit run's 20 s default, so a script that takes 12 s alone went past it under
+ *  load (21 to 28 s measured) and the TEST limit failed while the gate's verdict was right
+ *  ([unit-flaky] incidents of 2026-12-08, 12-11 and 12-14). The limit catches a hung run, not a slow one. */
+const GATE_TEST_MS = 2 * GATE_RUN_MS + 30_000;
+
 /** The real gate script, strict, with the fixture tree as its working directory. A run killed at
  *  GATE_RUN_MS answers code -1 and says so in `out`, so a time limit never reads as a verdict. */
 function runGate(script: string, root: string, env: Record<string, string> = {}): { code: number; out: string } {
@@ -124,7 +132,7 @@ declare function error(node: string, code: string, msg: string): unknown;
 `;
 
 // ── Invariant 3: check:outbound-fetch ──
-describe('check:outbound-fetch refuses a bare fetch of a caller-chosen URL', () => {
+describe('check:outbound-fetch refuses a bare fetch of a caller-chosen URL', { timeout: GATE_TEST_MS }, () => {
     const exemptions = JSON.stringify({ note: 'fixture', exempt: {} });
     it('refuses fetch(url)', () => {
         const root = tree({ 'src/services/x.ts': 'export async function f(url: string) { return fetch(url); }\n', 'security/outbound-fetch-exemptions.json': exemptions });
@@ -153,7 +161,7 @@ describe('check:outbound-fetch refuses a bare fetch of a caller-chosen URL', () 
 });
 
 // ── check:peer-paths ──
-describe('check:peer-paths refuses an unlisted peer writer or reader', () => {
+describe('check:peer-paths refuses an unlisted peer writer or reader', { timeout: GATE_TEST_MS }, () => {
     const ledger = (writers: Record<string, unknown>, readers: Record<string, unknown> = {}) => JSON.stringify({ about: 'fixture', writers, readers });
     it('refuses a new writer of a federation peer', () => {
         const root = tree({ 'src/routes/p.ts': 'export async function f(s: any, p: any) { await s.saveFederationPeer(p); }\n', 'security/peer-paths.json': ledger({}) });
@@ -177,7 +185,7 @@ describe('check:peer-paths refuses an unlisted peer writer or reader', () => {
 });
 
 // ── Invariant 9: check:denial-coverage ──
-describe('check:denial-coverage refuses a registered suite that never asserts a refusal', () => {
+describe('check:denial-coverage refuses a registered suite that never asserts a refusal', { timeout: GATE_TEST_MS }, () => {
     const runner = "const ALL_SUITES = [\n    'test/e2e-fixture.ts',\n];\n";
     const exemptions = JSON.stringify({ note: 'fixture', exempt: {} });
     // The suite question alone: the fixture tree has no openapi.yaml for the route question.

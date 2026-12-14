@@ -13,6 +13,8 @@
  *     for a burst, and a registry that does not answer holds the event at most reloadWaitMs;
  *   - reloadPeers, the stored-config reload and the maintenance refresh, which those registries are.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The stuck-registry case asserts no millisecond bound: a relay without the cap
+ *     never goes idle, which the test's own time limit catches; the bound measured machine load.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  */
 import { describe, it, expect, afterEach } from 'vitest';
@@ -172,11 +174,11 @@ describe('bus relay: registries before the streams', () => {
     const stuck: RemoteReload = { name: 'stuck', domains: ['federation'], run: () => new Promise<void>(() => undefined) };
     const { a, b } = twoProcesses([stuck], 50);
     const seen = listen<ChangeEvent>(onChangeEvent, offChangeEvent);
-    const started = Date.now();
     emitChange('federation');
+    // The reload never settles, so without the reloadWaitMs cap b.idle() would never resolve and the test
+    // would pass its own 20 s limit; that is the proof, not a millisecond bound (which measured load).
     await a.idle(); await settle(); await b.idle();
     expect(seen.filter(s => s.remote).length).toBe(1);
-    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it('a domain no registry reads is told without reading anything', async () => {

@@ -10,6 +10,8 @@
  *   of spaces; both now trim in one pass. Each fix has a test that an ordinary file reads the same.
  *   The parts are built in the test; extractXlsxText and extractDocxText take the unzipped parts.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-13 — Initial: a long column name in a cell reference, and the end-anchored and
  *     line-end whitespace regexes.
  */
@@ -17,6 +19,7 @@ import { describe, it, expect } from 'vitest';
 import { extractXlsxText } from '../../src/services/file-text/xlsx.js';
 import { extractDocxText } from '../../src/services/file-text/docx.js';
 import { normalisePdfText } from '../../src/services/file-text/index.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 const MB = 1024 * 1024;
 
@@ -24,11 +27,9 @@ const sheet = (rows: string) => new Map([['xl/worksheets/sheet1.xml', Buffer.fro
 const inline = (ref: string, text: string) => `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
 const docx = (body: string) => new Map([['word/document.xml', Buffer.from(`<w:document><w:body>${body}</w:body></w:document>`)]]);
 
-/** Milliseconds `fn` takes. */
+/** Thread CPU milliseconds `fn` takes; waiting for a core under parallel load is not counted. */
 function timed(fn: () => unknown): number {
-  const t = performance.now();
-  fn();
-  return performance.now() - t;
+  return cpuMs(fn);
 }
 
 describe('a spreadsheet with hostile cell references', () => {

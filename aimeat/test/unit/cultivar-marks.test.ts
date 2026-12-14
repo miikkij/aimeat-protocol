@@ -8,6 +8,8 @@
  *   holds a copy would read as changed, so the algorithm is not free to drift.
  * @usage cd aimeat && pnpm vitest run test/unit/cultivar-marks.test.ts
  * @version-history
+ *   v1.2.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.2.0 — 2026-12-04 — The `cultivar:wrote` tests are gone with the mark.
  *   v1.1.0 — 2026-12-04 — The `cultivar:wrote` mark (jobsIn).
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -18,6 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blocksIn, hashOf, normalise, wrapInMarks, MAX_BLOCKS_PER_SOURCE } from '../../src/services/cultivar/marks.js';
 import { extractPartCopies } from '../../src/services/dependency-map.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const fx = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'cultivar');
 const v1 = fs.readFileSync(path.join(fx, 'zip-read.v1.part.txt'), 'utf8');
@@ -89,10 +92,10 @@ describe('a copy stands between two marks', () => {
     // the first is searched for once, the second stops at the count of opening marks.
     const many = '/* cultivar:begin lost-part 000000000000 */\n'.repeat(20_000);
     const names = Array.from({ length: 20_000 }, (_, i) => `/* cultivar:begin lost-${i} 000000000000 */`).join('\n');
-    const started = Date.now();
+    const started = threadCpuMs();
     expect(blocksIn(many)).toEqual([]);
     expect(blocksIn(names)).toEqual([]);
-    expect(Date.now() - started).toBeLessThan(2000);
+    expect(threadCpuMs() - started).toBeLessThan(2000);
     const closed = '/* cultivar:begin p-1 000000000000 */x/* cultivar:end p-1 */'.repeat(MAX_BLOCKS_PER_SOURCE + 50);
     expect(blocksIn(closed).length).toBe(MAX_BLOCKS_PER_SOURCE);
   });

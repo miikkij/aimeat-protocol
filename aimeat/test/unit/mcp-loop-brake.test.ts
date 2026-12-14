@@ -11,6 +11,7 @@
  *   check is for the person at the form: their own node's address is refused before anything is
  *   stored, and any other spelling of it is caught by the first look and leaves no row behind.
  * @version-history
+ *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.0.0 — 2026-09-17 — Initial.
  *   v1.1.0 — 2026-09-24 — Alice's calls say she is the owner in person (`ownerInPerson`), as the door
@@ -35,6 +36,7 @@ import {
 import { callRemoteTool, statusForRemoteRefusal } from '../../src/services/mcp-client/invoke.js';
 import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
 import { mcpServersRouter } from '../../src/routes/mcp-servers.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
 
@@ -119,9 +121,9 @@ describe('the address check at attach time', () => {
   // slashes come off in one pass: a path of a long slash run and one letter answers at once.
   it('answers a path of a long slash run in linear time', () => {
     const url = `https://aimeat.example/${'/'.repeat(60_000)}x`;
-    const started = performance.now();
+    const started = threadCpuMs();
     expect(selfAddressRefusal(own, { kind: 'http', url })).toBeNull();
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(threadCpuMs() - started).toBeLessThan(500);
     expect(selfAddressRefusal(own, { kind: 'http', url: `https://aimeat.example/v1/mcp${'/'.repeat(60_000)}` })?.code).toBe('SELF_ADDRESS');
   });
 });

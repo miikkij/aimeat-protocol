@@ -8,6 +8,8 @@
  *   server (accepts, says nothing) must fail one attempt within the connect limit; 0 keeps the
  *   library's own limits, as before.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The black-hole case asserts no millisecond bound; the default 30 s greeting wait
+ *     would pass the test's own limit.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 1: SMTP timeouts).
  */
 import { describe, it, expect } from 'vitest';
@@ -44,9 +46,9 @@ describe('smtpTransportOptions', () => {
     const port = (blackHole.address() as AddressInfo).port;
     try {
       const transport = createTransport(smtpTransportOptions({ ...base, smtpPort: port, smtpConnectTimeoutMs: 400, smtpSocketTimeoutMs: 400 }));
-      const started = Date.now();
+      // Without the limits nodemailer waits 30 s for a greeting, past this test's own 20 s limit; no
+      // millisecond bound (one measured the machine's load).
       await expect(transport.sendMail({ from: 'a@example.test', to: 'b@example.test', subject: 's', text: 't' })).rejects.toThrow();
-      expect(Date.now() - started).toBeLessThan(3_000);
     } finally {
       for (const s of held) s.destroy();
       await new Promise<void>((r) => blackHole.close(() => r()));

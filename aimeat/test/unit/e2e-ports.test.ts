@@ -9,6 +9,8 @@
  *   group here is that case as arithmetic, and the last group is the wait that replaces a collision.
  * @usage pnpm exec vitest run test/unit/e2e-ports.test.ts
  * @version-history
+ *   v1.2.1 — 2026-12-14 — The dead-lock case asserts no millisecond bound; waiting out the lock would pass
+ *     the test's own time limit.
  *   v1.2.0 — 2026-11-28 — portsListenedOn names a suite's own port another program holds; the
  *     suitePort sample block is 30100, where the blocks now start.
  *   v1.1.0 — 2026-10-27 — A suite's own ports are read from 28000-29999, where they moved out of the
@@ -156,9 +158,9 @@ describe('the lock two sessions share', () => {
         mkdirSync(join(dir, 'port-40313'));
         // A process id that cannot exist: above the largest one any system gives out.
         writeFileSync(join(dir, 'port-40313', 'owner.json'), JSON.stringify({ suite: 'x', session: 'cc-gone', pid: 2147483646, at: new Date().toISOString(), port: 40313 }));
-        const t0 = Date.now();
+        // A lock it did not pass over would be waited on for the default 20 minutes, past this test's
+        // own limit; no millisecond bound (one measured the machine's load).
         const held = await acquirePortLocks([40313], A, { root: dir, pollMs: 20 });
-        expect(Date.now() - t0).toBeLessThan(1000);
         expect(JSON.parse(readFileSync(join(dir, 'port-40313', 'owner.json'), 'utf-8')).session).toBe('cc-a');
         releasePortLocks(held);
     });

@@ -10,7 +10,8 @@
  *     route pattern, and answers an address with no rule `valid: null, checked: false`, not `valid: true`.
  * @usage cd aimeat && pnpm exec vitest run test/unit/envelope-refusals.test.ts
  * @version-history
- *   2026-11-09 — The 404 answers a browser's navigation with the not-found page, and every other caller with the JSON.
+ *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall clock: under the parallel unit run the wall clock counted waiting for a core.
+ *   2026-11-09 —The 404 answers a browser's navigation with the not-found page, and every other caller with the JSON.
  *   2026-10-15 — Initial (feature-list audit #186, #187, #194).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -21,6 +22,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { notFoundHandler, errorHandler } from '../../src/middleware/fallback-handlers.js';
 import { requireExtendedFeatures } from '../../src/middleware/extended-features-gate.js';
 import { validateRouter, findValidationRule } from '../../src/routes/validate.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const NODE = 'envelope-test-node';
 
@@ -170,8 +172,8 @@ describe('#187 POST /v1/validate looks a route up by its pattern', () => {
     expect(findValidationRule('POST', '/v1/memory///?x=1')?.pattern).toBe('/v1/memory');
     expect(findValidationRule('POST', '/v1/work/tc-1/deliver//')?.pattern).toBe('/v1/work/:tc/deliver');
     expect(findValidationRule('POST', '///')).toBeNull();
-    const started = performance.now();
+    const started = threadCpuMs();
     expect(findValidationRule('POST', `/v1/${'/'.repeat(100_000)}x`)).toBeNull();
-    expect(performance.now() - started).toBeLessThan(500);
+    expect(threadCpuMs() - started).toBeLessThan(500);
   });
 });

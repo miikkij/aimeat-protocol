@@ -9,6 +9,8 @@
  *   policy on a long base64-like value in well under a second, and skips a rule whose label was
  *   retired.
  * @version-history
+ *   v1.1.2 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not the
+ *     wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.1 — 2026-10-21 — The two control patterns get a 1000 ms budget; at 20 ms they timed out under
  *     the gate's parallel unit run and failed it twice. The catastrophic case keeps 20 ms.
  *   v1.1.0 — 2026-09-30 — One scope's slow rules stop costing the node once the scope has used its
@@ -20,8 +22,9 @@ import { unsafeRegexReason, testWithin } from '../../src/services/classification
 import { matchRules, REGEX_TEXT, resetRegexBudgets } from '../../src/services/classification/detect.js';
 import { defaultPolicy } from '../../src/services/classification/defaults.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
-const t = (key: string) => memoryTarget('alice@n', key);
+const t =(key: string) => memoryTarget('alice@n', key);
 
 describe('the regex safety check', () => {
   it.each([
@@ -45,9 +48,10 @@ describe('the regex safety check', () => {
   });
 
   it('stops a catastrophic match at its time limit', () => {
-    const t0 = performance.now();
+    // Thread CPU time, not the wall clock: waiting for a core under the parallel run is not the match's work.
+    const t0 = threadCpuMs();
     expect(testWithin(/(a+)+$/, `${'a'.repeat(40)}b`, 20)).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(threadCpuMs() - t0).toBeLessThan(1000);
     // The two controls get a budget a loaded machine can meet: under `pnpm gate`'s parallel unit run
     // a 20 ms budget timed out even for /b$/ and the control read null. The catastrophic case above
     // keeps its 20 ms; the controls only prove an ordinary pattern answers true and false.
@@ -67,9 +71,9 @@ describe('matchRules with regex rules', () => {
   it('finishes the default rules on a long base64-like value quickly', () => {
     // A 60 000-letter run with no @ takes the default e-mail rule seconds when the whole of it is read.
     const blob = 'A'.repeat(60_000);
-    const t0 = performance.now();
+    const t0 = threadCpuMs();
     expect(matchRules(defaultPolicy(), t('img'), blob)).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(1000);
+    expect(threadCpuMs() - t0).toBeLessThan(1000);
     expect(REGEX_TEXT).toBe(20_000);
   });
 
@@ -80,15 +84,17 @@ describe('matchRules with regex rules', () => {
     slow.rules = [{ id: 'slow', name: 'Slow', kind: 'regex', pattern: '[a-z]*x', flags: '', minLabel: 'luottamuksellinen', enabled: true }];
     const text = 'a'.repeat(REGEX_TEXT);
     const attacker = memoryTarget('mallory@n', 'notes.loop');
-    const t0 = performance.now();
+    // Thread CPU time: the work the node's thread did for these writes, without the time it waited
+    // for a core while other unit files ran beside it.
+    const t0 = threadCpuMs();
     // Each write costs this pattern 150 to 500 ms, so thirty would block the node 5 to 15 seconds;
     // the scope's budget is three seconds a minute.
     for (let i = 0; i < 30; i++) matchRules(slow, attacker, text);
-    expect(performance.now() - t0).toBeLessThan(4500);
+    expect(threadCpuMs() - t0).toBeLessThan(4500);
     // Past its budget the scope's writes cost nothing.
-    const t1 = performance.now();
+    const t1 = threadCpuMs();
     matchRules(slow, attacker, text);
-    expect(performance.now() - t1).toBeLessThan(50);
+    expect(threadCpuMs() - t1).toBeLessThan(50);
     // POSITIVE CONTROL: another owner's regex rule still runs and matches.
     const iban = defaultPolicy();
     iban.rules = [{ id: 'fi', name: 'FI', kind: 'regex', pattern: '\\bFI\\d{16}\\b', flags: '', minLabel: 'luottamuksellinen', enabled: true }];

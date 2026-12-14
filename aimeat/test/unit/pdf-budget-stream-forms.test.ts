@@ -18,6 +18,8 @@
  *   Each fixture is checked against pdf.js (unpdf) small, so the test shows that pdf.js reads that
  *   stream, and against a 1 MB budget big. Ordinary files are measured as before.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-13 — Initial: the decode budget's stream detection, the /Subtype and /Type skip,
  *     and the rescans per filter reference.
  */
@@ -25,6 +27,7 @@ import { describe, it, expect } from 'vitest';
 import { deflateSync, deflateRawSync } from 'node:zlib';
 import { extractText } from 'unpdf';
 import { pdfDecodeMeasure } from '../../src/services/file-text/pdf-budget.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const MB = 1024 * 1024;
 const BIG = 8 * MB;
@@ -165,9 +168,9 @@ describe('the scan takes time linear in the file', () => {
   // Before the fix this took about 12 s (5000 streams 1.7 s, 40000 streams 36 s).
   it('20000 streams with as many missing filter objects are measured in under 1.5 s', async () => {
     const pdf = manyStreams(20_000);
-    const t = performance.now();
+    const t = threadCpuMs();
     const m = await pdfDecodeMeasure(pdf, MB);
-    expect(performance.now() - t).toBeLessThan(1500);
+    expect(threadCpuMs() - t).toBeLessThan(1500);
     expect(m.verdict).toBe('unmeasured');
   }, 300_000);
 

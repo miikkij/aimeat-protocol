@@ -7,17 +7,21 @@
  *   taskTokenOk). A long hostile input is answered in time linear in its length, and the designed
  *   inputs keep their answers. CodeQL alerts 1847 and 1848 (polynomial regular expression).
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-12-03 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { normalizeDomain } from '../../src/services/app-domains/names.js';
 import { taskTokenOk } from '../../src/services/app-domains/cert-task.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 const hosts = { baseUrl: 'https://node.example.org', appHost: 'apps.node.example.org', portfolioHost: '', coHost: '', pageHost: '', appDomainsCnameTarget: '' } as unknown as AimeatConfig;
 const taskConfig = { appDomainsTaskToken: 'tok-123' } as unknown as AimeatConfig;
 
-const timed = (fn: () => unknown) => { const t = performance.now(); fn(); return performance.now() - t; };
+// Thread CPU time, not wall-clock: waiting for a core under parallel load is not the code's work.
+const timed = (fn: () => unknown) => cpuMs(fn);
 
 describe('app-domains input patterns', () => {
     it('a domain of many separators and colons is refused in time', () => {

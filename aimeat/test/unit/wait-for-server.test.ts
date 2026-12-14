@@ -10,6 +10,7 @@
  *   are about the message and about how long the failure takes to arrive.
  * @usage cd aimeat && pnpm test -- wait-for-server
  * @version-history
+ *   v1.1.1 — 2026-12-14 — The early-exit case asserts no millisecond bound; the message names the exit.
  *   v1.1.0 — 2026-09-13 — The thread reading: the wording everywhere, the real /proc walk on Linux.
  *   v1.0.0 — 2026-09-09 — Initial, with the helper.
  */
@@ -38,12 +39,11 @@ describe('waitForServer', () => {
     });
 
     it('reports a node that dies at once, without waiting out the budget', async () => {
-        const started = Date.now();
         // Nothing is listening on this port, so a helper that only polled would sit here for the
-        // whole budget. The point is that it notices the process is gone instead.
+        // whole budget. The point is that it notices the process is gone instead: the message says so,
+        // and a 60 s wait would pass this test's own limit, so no millisecond bound is asserted.
         await expect(waitForServer(child('process.exit(3)'), 'http://127.0.0.1:1', { budgetMs: 60_000 }))
             .rejects.toThrow(/exited during startup.*code 3/s);
-        expect(Date.now() - started).toBeLessThan(10_000);
     });
 
     it('quotes what the node said on its way out', async () => {

@@ -12,6 +12,8 @@
  *   `<base>/v1/federation/packages/<group>/attestation`, with no doubled slash.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-upstream-check-slashes.test.ts
  * @version-history
+ *   v1.0.1 -- 2026-12-14 -- The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 -- 2026-10-27 -- Initial (secaudit2026oct26).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -36,6 +38,7 @@ vi.mock('../../src/services/packages/peer/package-node-auth.js', () => ({
 import { checkUpstream } from '../../src/services/packages/peer/package-pull.js';
 import type { PackageRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 function pkgWithUrl(url: string): PackageRecord {
     return {
@@ -58,9 +61,9 @@ describe('checkUpstream trailing-slash strip', () => {
 
     it('an address of many slashes and one other character is handled in linear time', async () => {
         const url = '/'.repeat(120_000) + 'x';
-        const started = Date.now();
+        const started = threadCpuMs();
         const out = await checkUpstream(deps, pkgWithUrl(url));
-        const took = Date.now() - started;
+        const took = threadCpuMs() - started;
         expect(out.ok).toBe(false);
         expect(took).toBeLessThan(1000);
     });

@@ -16,6 +16,8 @@
  *   its own beside it (`<database>_bootlock`), created at the start and dropped at the end.
  * @usage DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/boot-lock-pg.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The after-release taker waits up to 60 s and no millisecond bound is asserted;
+ *     not getting the lock at once passes the test's own limit.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item HA stage 3).
  */
 import { readdirSync } from 'node:fs';
@@ -105,9 +107,9 @@ describe.skipIf(!PG_URL)('the boot lock is transaction-scoped (PostgreSQL)', () 
     await releaseB();                                   // B took nothing: A still holds it
     expect((await holders()).length).toBe(1);
     await releaseA();
-    const t1 = Date.now();
-    const releaseC = await takeBootLock(pool(), 5_000);
-    expect(Date.now() - t1).toBeLessThan(2_000);
+    // A taker that did not get the lock at once would wait its 60 s, past this test's own limit; no
+    // millisecond bound (one measured the machine's load).
+    const releaseC = await takeBootLock(pool(), 60_000);
     expect((await holders()).length).toBe(1);
     await releaseC();
     expect(await holders()).toEqual([]);

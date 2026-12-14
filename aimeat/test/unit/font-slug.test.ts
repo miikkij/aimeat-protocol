@@ -7,10 +7,13 @@
  *   hyphens are trimmed by a scan instead of /^-+|-+$/ (CodeQL js/polynomial-redos, alert 1780), and
  *   the answers stay the ones the regex gave; a long run of hyphens answers at once.
  * @version-history
+ *   v1.0.1 -- 2026-12-14 -- The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 -- 2026-11-03 -- Initial (CodeQL alert 1780).
  */
 import { describe, it, expect } from 'vitest';
 import { fontSlug } from '../../src/services/themes/fonts.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 describe('fontSlug', () => {
   it('use kept: the address a name has always had', () => {
@@ -22,8 +25,8 @@ describe('fontSlug', () => {
   });
 
   it('answers at once on a name made of hyphens and spaces', () => {
-    const started = Date.now();
+    const started = threadCpuMs();
     expect(fontSlug('-'.repeat(50_000) + 'x' + ' -'.repeat(50_000))).toBe('x');
-    expect(Date.now() - started).toBeLessThan(200);
+    expect(threadCpuMs() - started).toBeLessThan(200);
   });
 });

@@ -15,6 +15,7 @@
  *   safeFetch is replaced by a recorder, the way outbound-read-cap.test.ts does it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-ai-provider-ctx.test.ts
  * @version-history
+ *   v1.1.2 — 2026-12-14 — The abort case asserts no millisecond bound; a run that ignored the abort never rejects.
  *   v1.1.1 — 2026-10-25 — The storage stub answers getOwner: the run checks the account is not deactivated (secaudit2026oct22).
  *   v1.1.0 — 2026-10-10 — A provider call refused for plain http binds no secret to its host:port
  *     (secaudit 2026-10-10 I16).
@@ -190,12 +191,12 @@ describe('executeExtensionAction with a signal', () => {
         farSide = hangUntilAborted;
         const controller = new AbortController();
         const script = `export default async function (ctx) { await ctx.fetch('https://api.example-ai.com/slow'); return { done: true }; }`;
-        const started = Date.now();
         setTimeout(() => controller.abort(), 150);
+        // The far side hangs until aborted, so a run that ignored the abort would never reject and the
+        // test would pass its own 20 s limit; no millisecond bound (one measured the machine's load).
         await expect(executeExtensionAction(script, ctxWith(), {}, limits, { signal: controller.signal }))
             .rejects.toThrow(EXTENSION_RUN_ABORTED);
         expect(EXTENSION_RUN_ABORTED).toBe('Extension run aborted');
-        expect(Date.now() - started).toBeLessThan(2000);
         expect((calls[0].init.signal as AbortSignal).aborted).toBe(true);
     });
 

@@ -7,6 +7,8 @@
  *   leaves out third-party folders and paths with no file, and the importmap gains an identity entry
  *   for each path it does not name, keeping every entry it had.
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-11-10 — Initial (performance work, architecture item 5).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -14,6 +16,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { relativeModulePaths, addModulesToImportmap } from '../../src/utils/relative-modules.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 let dir = '';
 beforeAll(() => {
@@ -69,9 +72,9 @@ describe('addModulesToImportmap', () => {
     // CodeQL js/polynomial-redos: the lazy `[\s\S]*?(\n\s*\})` tried every newline and scanned the
     // whitespace after each one, quadratic in the length of the run.
     const shell = '"imports": {' + '\n'.repeat(40_000) + 'x';
-    const started = performance.now();
+    const started = threadCpuMs();
     expect(addModulesToImportmap(shell, ['/a.js'])).toBe(shell);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(threadCpuMs() - started).toBeLessThan(100);
   });
 
   it('closes the map at the first newline that only whitespace separates from a closing brace', () => {

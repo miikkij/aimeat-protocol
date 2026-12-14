@@ -9,17 +9,19 @@
  *   (secaudit2026oct26, readImageFacts:superlinear-svg-and-xmp-patterns-on-arrival).
  * @usage cd aimeat && pnpm exec vitest run test/unit/extract-image-svg-linear.test.ts
  * @version-history
+ *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall
+ *     clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, expect, it } from 'vitest';
 import { readSvgFacts } from '../../src/services/content/extract-image.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 const TRAINED = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
 
+/** Thread CPU milliseconds one read takes; waiting for a core under parallel load is not counted. */
 function timed(svg: string): number {
-  const started = performance.now();
-  readSvgFacts(svg);
-  return performance.now() - started;
+  return cpuMs(() => readSvgFacts(svg));
 }
 
 describe('the facts a real SVG gives are read as before', () => {

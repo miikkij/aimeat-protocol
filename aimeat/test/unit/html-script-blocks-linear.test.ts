@@ -16,6 +16,8 @@
  *     a script that is never closed (the browser runs it to the end of the page).
  * @usage cd aimeat && pnpm exec vitest run test/unit/html-script-blocks-linear.test.ts
  * @version-history
+ *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall
+ *     clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-12-11 — A script full of `{{memory:` with no closing brace (CodeQL js/polynomial-redos,
  *     alerts 1873 and 1874), and the site template's memory tag read as before.
  *   2026-12-11 — The obfuscator's ceiling is 1500 ms: its own capped obfuscations crossed 500 ms on a
@@ -33,6 +35,7 @@ import { addedScriptHashes } from '../../src/utils/csp-nonce.js';
 import { obfuscateInlineScripts, MAX_OBFUSCATED_BLOCKS } from '../../src/utils/app-obfuscate.js';
 import { SiteService } from '../../src/services/site.js';
 import { loadConfig } from '../../src/config.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const HOSTILE: Record<string, string> = {
   'open tags with no >': '<script x'.repeat(40_000),
@@ -72,9 +75,9 @@ describe('script block readers run in linear time on a hostile page (secaudit202
     const ceiling = CEILING_MS[name] ?? 500;
     it(`${name} answers every hostile page in under ${ceiling} ms`, () => {
       for (const [shape, html] of Object.entries(HOSTILE)) {
-        const start = performance.now();
+        const start = threadCpuMs();
         try { read(html); } catch { /* the time is what this measures */ }
-        const ms = performance.now() - start;
+        const ms = threadCpuMs() - start;
         expect(ms, `${name} on ${shape}`).toBeLessThan(ceiling);
       }
     });

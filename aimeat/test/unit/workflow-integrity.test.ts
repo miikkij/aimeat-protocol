@@ -8,6 +8,8 @@
  *   sub-workflow's own graph and its Mermaid text, and the metrics from run log events (first-pass rate with a loop that
  *   repeats, p90, failures by code, cost).
  * @version-history
+ *   v1.3.0 -- 2026-12-14 -- No wall-clock bound: the too-many-keys case counts the matcher's pairs and states
+ *     against its budget, and the 10 000-round metrics case bounds thread CPU time (test/helpers/thread-cpu.ts).
  *   v1.2.1 -- 2026-12-13 -- The too-many-keys case's time bound is five seconds: one second measured the machine's load
  *     (incident-unit-flaky-workflow-integrity-test-ts-red-under-parallel-loa-mxl445c6 and seven before it).
  *   v1.2.0 -- 2026-12-09 -- A doer's first-pass rate is over the steps it did, never past 100 % (a doer of two steps read 200 %).
@@ -15,7 +17,9 @@
  *     shape (finding 2), the metrics of a run of 10 000 rounds in linear time, and checkWorkflow's required mayRead.
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L6).
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { cpuMs } from '../helpers/thread-cpu.js';
+import { MATCH_MAX_PAIRS, MATCH_MAX_STATES } from '../../src/services/workflow/integrity-keys.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
@@ -277,9 +281,10 @@ describe('the metrics from the run log', () => {
     const run = (r: number): RunEvents => ({ runId: `r${r}`, events: Array.from({ length: 10_000 }, (_, round) => [
       ev('step-dispatched', 0, 's', { round }), ev('step-produced', 1, 's', { round }),
     ]).flat() });
-    const t = Date.now();
-    const m = metricsFromEvents(oneStep as never, [run(1), run(2)]);
-    expect(Date.now() - t).toBeLessThan(1000);
+    const events = [run(1), run(2)];
+    let m!: ReturnType<typeof metricsFromEvents>;
+    // Thread CPU time, not the wall clock: waiting for a core under the parallel run is not this code's work.
+    expect(cpuMs(() => { m = metricsFromEvents(oneStep as never, events); })).toBeLessThan(1000);
     expect(m.steps[0]).toMatchObject({ runs: 2, executions: 20_000 });
   });
 });
@@ -311,23 +316,42 @@ describe('a definition with too many long keys to compare (security review of L6
     expect(m.meet('a.{x}.c', 'a.b.d')).toBe(false);
   });
 
-  // The bound is for a comparison that runs away (the probe's shape compared pair by pair takes minutes),
-  // not for this machine's load: one second failed whenever other runs shared the machine (eight
-  // [unit-flaky] incidents from 2026-12-10, measured 1069 to 2423 ms), so five seconds is the line.
-  const BOUND_MS = 5000;
+  // What runs away on the probe's shape is the key comparison (pair by pair it takes minutes), so the
+  // bound is on the comparison's own work, counted by the matcher: every matcher the save and the check
+  // make stays within MATCH_MAX_PAIRS pairs and MATCH_MAX_STATES states, and the budget is what stopped
+  // them. Until 2026-12-14 this was a wall-clock bound (one second, then five), which measured the
+  // machine's load: eight [unit-flaky] incidents from 2026-12-09, 1069 to 2423 ms, green alone each time.
+  const matchersOf = (spy: { mock: { contexts: unknown[] } }): KeyMatcher[] => [...new Set(spy.mock.contexts as KeyMatcher[])];
+  const withinBudget = (ms: KeyMatcher[]): void => {
+    for (const m of ms) {
+      expect(m.pairs).toBeLessThanOrEqual(MATCH_MAX_PAIRS);
+      expect(m.states).toBeLessThanOrEqual(MATCH_MAX_STATES);
+    }
+    expect(ms.some(m => m.exhausted)).toBe(true);
+  };
 
-  it('saves and checks within the bound, with CHECK_TOO_LARGE and no finding made by comparing keys', async () => {
-    let t = Date.now();
-    const saved = await save('heavy', heavy());
-    const saveMs = Date.now() - t;
-    expect(saved.errors ?? []).toEqual([]);
-    expect(saveMs).toBeLessThan(BOUND_MS);
-    expect(saved.integrity?.some(f => f.code === 'CHECK_TOO_LARGE' && f.severity === 'warning')).toBe(true);
-    expect(saved.integrity?.some(f => f.code === 'DANGLING_INPUT' || f.code === 'UNUSED_OUTPUT')).toBe(false);
-    t = Date.now();
-    const report = await checkWorkflow({ storage, config }, OWNER, 'alice', 'heavy', { mayRead: readsNone });
-    expect(Date.now() - t).toBeLessThan(BOUND_MS);
-    expect(report?.findings.filter(f => f.code === 'CHECK_TOO_LARGE')).toHaveLength(1);
-    expect(report?.graph.findings?.some(f => f.code === 'CHECK_TOO_LARGE')).toBe(true);
+  it('saves and checks within the comparison budget, with CHECK_TOO_LARGE and no finding made by comparing keys', async () => {
+    const meet = vi.spyOn(KeyMatcher.prototype, 'meet');
+    try {
+      const saved = await save('heavy', heavy());
+      expect(saved.errors ?? []).toEqual([]);
+      const onSave = matchersOf(meet);
+      // One check, one matcher, one budget: the save does not multiply the work by making many.
+      expect(onSave.length).toBeGreaterThan(0);
+      expect(onSave.length).toBeLessThanOrEqual(2);
+      withinBudget(onSave);
+      expect(saved.integrity?.some(f => f.code === 'CHECK_TOO_LARGE' && f.severity === 'warning')).toBe(true);
+      expect(saved.integrity?.some(f => f.code === 'DANGLING_INPUT' || f.code === 'UNUSED_OUTPUT')).toBe(false);
+      meet.mockClear();
+      const report = await checkWorkflow({ storage, config }, OWNER, 'alice', 'heavy', { mayRead: readsNone });
+      const onCheck = matchersOf(meet);
+      expect(onCheck.length).toBeGreaterThan(0);
+      expect(onCheck.length).toBeLessThanOrEqual(2);
+      withinBudget(onCheck);
+      expect(report?.findings.filter(f => f.code === 'CHECK_TOO_LARGE')).toHaveLength(1);
+      expect(report?.graph.findings?.some(f => f.code === 'CHECK_TOO_LARGE')).toBe(true);
+    } finally {
+      meet.mockRestore();
+    }
   });
 });

@@ -13,6 +13,8 @@
  *   the running version switched per test: a 4.0.0 run and a 3.x run of the same code.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-oauth-binding.test.ts
  * @version-history
+ *   v1.2.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.2.0 — 2026-12-08 — A 4.0.0 flow without `resource` (a plain OAuth 2.0 client) gets a code and a
  *     token bound to the MCP endpoint, on both grants, and nothing is counted; a foreign resource on
  *     the token step is still refused. The 3.x run no longer counts a missing resource.
@@ -43,6 +45,7 @@ import { getStats, initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { mcpRouter } from '../../src/mcp/index.js';
 import { namesMcpResource } from '../../src/mcp/oauth-binding.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const NODE_ID = 'aimeat-mcp-oauth-test';
 const BASE_URL = 'https://node.test';
@@ -300,8 +303,8 @@ describe('namesMcpResource', () => {
         // The input that makes `replace(/\/+$/, '')` retry from every slash before it fails: about
         // three seconds at 100k slashes, and the value arrives from the client as `resource`.
         const hostile = `${MCP_RESOURCE}${'/'.repeat(100_000)}x`;
-        const started = Date.now();
+        const started = threadCpuMs();
         expect(namesMcpResource(cfg, hostile)).toBe(false);
-        expect(Date.now() - started).toBeLessThan(250);
+        expect(threadCpuMs() - started).toBeLessThan(250);
     });
 });

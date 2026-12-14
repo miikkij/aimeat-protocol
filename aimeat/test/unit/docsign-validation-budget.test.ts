@@ -12,6 +12,8 @@
  *   extractPdfSignatures:unbounded-field-count and validatePdf:no-outbound-budget).
  * @usage cd aimeat && pnpm exec vitest run test/unit/docsign-validation-budget.test.ts
  * @version-history
+ *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall
+ *     clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, expect, it } from 'vitest';
@@ -19,6 +21,7 @@ import { extractPdfSignatures } from '../../src/services/docsign/pdf-extract.js'
 import { validatePdf, ValidationInputError } from '../../src/services/docsign/validate.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { onlineConfig, useTrustWorld } from '../fixtures/docsign/trust-world-seams.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const state = useTrustWorld();
 
@@ -52,9 +55,9 @@ describe('a real signed PDF validates as before', () => {
 describe('the number of signature fields', () => {
   it('a file naming more fields than docsign.max_signatures is refused, and the refusal names the setting', async () => {
     const pdf = multiField(state.world.pdf.qualified, 150);
-    const started = performance.now();
+    const started = threadCpuMs();
     const err = await validatePdf(onlineConfig(), pdf, { online: false }).catch((e: unknown) => e);
-    expect(performance.now() - started).toBeLessThan(1000);
+    expect(threadCpuMs() - started).toBeLessThan(1000);
     expect(err).toBeInstanceOf(ValidationInputError);
     expect((err as ValidationInputError).code).toBe('TOO_MANY_SIGNATURES');
     expect((err as Error).message).toMatch(/docsign\.max_signatures/);

@@ -5,6 +5,8 @@
  *   redirect re-validation (an allowed host must not be able to 3xx-bounce to an
  *   internal target).
  * @version-history
+ *   v1.2.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.2.0 — 2026-09-23 — allowOrigins: exactly the listed origins pass, nothing near them, never
  *     link-local, and a redirect out of the list is refused.
  *   v1.1.0 — 2026-09-06 — stripTrailingSlashes, including the input that made the regex it replaces
@@ -13,6 +15,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { validateOutboundUrl, safeFetch, stripTrailingSlashes } from '../../src/utils/url-validator.js';
+import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -217,8 +220,8 @@ describe('stripTrailingSlashes', () => {
         // to give up from every position. `replace(/\/+$/, '')` is where a caller-supplied address
         // stalled the process; this must return, and quickly.
         const hostile = `https://node.example${'/'.repeat(200_000)}x`;
-        const started = Date.now();
+        const started = threadCpuMs();
         expect(stripTrailingSlashes(hostile)).toBe(hostile);
-        expect(Date.now() - started).toBeLessThan(1000);
+        expect(threadCpuMs() - started).toBeLessThan(1000);
     });
 });

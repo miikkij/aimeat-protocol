@@ -7,6 +7,8 @@
  *   HTML with nothing escaped warns when the page reads outside data. Each is shown firing on the
  *   shape it is for and silent on the pages that are right.
  * @version-history
+ *   v1.0.2 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.1 — 2026-11-28 — The same findings as before on real-looking pages and small pages in the slow
  *     shapes, and a 4 MB page in each slow shape read in under 1.5 s (secaudit2026nov26).
  *   v1.0.0 — 2026-11-26 — Initial (wish-publish-lint-checks-for-the-faults-of-generated-code).
@@ -15,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { htmlSinkFindings, secretFindings } from '../../src/services/app/generated-code-lint.js';
 import { lintAppArtifact } from '../../src/services/app/artifact-lint.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 const page = (script: string, body = '') => `<!DOCTYPE html><html><head><meta name="aimeat-app" content="x.html"></head><body>${body}<script>${script}</script></body></html>`;
 
@@ -182,9 +185,7 @@ describe('values written into HTML: the same findings in linear time (secaudit20
   for (const [name, build, before] of BOUNDED) {
     it(`a 4 MB page in the shape ${name} is read in under 1.5 s (before: ${before})`, { timeout: 30_000 }, () => {
       const html = build(4 * 1024 * 1024);
-      const started = performance.now();
-      htmlSinkFindings(html);
-      expect(performance.now() - started).toBeLessThan(1500);
+      expect(cpuMs(() => htmlSinkFindings(html))).toBeLessThan(1500);
     });
   }
 });

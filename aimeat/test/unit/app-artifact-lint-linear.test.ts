@@ -10,21 +10,25 @@
  *   relative path apart as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-artifact-lint-linear.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
+ *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { lintAppArtifact } from '../../src/services/app/artifact-lint.js';
+import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 const config = { baseUrl: 'https://aimeat.io', port: 40050, appAssetProbe: false } as unknown as AimeatConfig;
 
 const HEAD = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>x</title></head><body>';
 
-/** Milliseconds one lint of `html` takes. */
+/**
+ * Thread CPU milliseconds one lint of `html` takes. CPU time, not wall-clock: waiting for a core under
+ * parallel load is not the code's work.
+ */
 async function timed(html: string): Promise<number> {
-  const t0 = performance.now();
-  await lintAppArtifact(html, config);
-  return performance.now() - t0;
+  return cpuMsAsync(() => lintAppArtifact(html, config));
 }
 
 describe('collectAssetRefs reads the HTML in linear time', () => {
