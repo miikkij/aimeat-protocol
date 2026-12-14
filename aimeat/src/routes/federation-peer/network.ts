@@ -14,9 +14,15 @@
  *     GET  /v1/federation/networks/:id/documents      'network-member': the rules and revocations that moved
  *     POST /v1/federation/networks/:id/renew          'network-member': a new credential for a live member
  *     POST /v1/federation/networks/:id/leave          'network-member': the member leaves
+ *     GET  /v1/federation/networks/:id/members/:nodeId 'network-member': where another member is (phase 5.1)
+ *     POST /v1/federation/networks/:id/relay          'network-member': an envelope for another member (phase 5.1)
+ *     POST /v1/federation/relayed                     'network-relay': the hub hands this member an envelope (phase 5.1)
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   v1.4.0 — 2026-12-15 — GET /v1/federation/networks/:id/members/:nodeId, POST /v1/federation/networks/:id/relay
+ *     and POST /v1/federation/relayed: a message between two members with no direct link, through the hub
+ *     (federation phase 5.1, decisions V1 to V3).
  *   v1.3.0 — 2026-12-14 — connect-to, leave and a member's connect take `hub`, the hub whose network
  *     is meant when this node belongs to two networks of one id; a member's documents request is
  *     answered with the hub's signed status (findings L1 and L3 of federation phase 4).
@@ -46,6 +52,8 @@ import { getHubNetwork, renewCredential, NetworkStoreError } from '../../service
 import { agreementsForMembers } from '../../services/federation/network/agreement-hub.js';
 import { registerAgreementRoutes } from './agreements.js';
 import { signDocument, STATUS_KIND, type NetworkRole } from '../../services/federation/network/documents.js';
+import { lookupMember, relayEnvelope } from '../../services/federation/network/relay-hub.js';
+import { receiveRelayed } from '../../services/federation/network/relay-receive.js';
 
 const RoleSchema = z.object({
   id: z.string().min(2).max(48),
@@ -71,6 +79,24 @@ const SignedDocumentSchema = z.object({ text: z.string().min(1).max(65536), sign
 const ConnectBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), credential: SignedDocumentSchema, agreement: AgreementId.optional() }).strict();
 const RenewBody = z.object({ network: z.string().min(2).max(48) }).strict();
 const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
+/** An envelope one member sends another through the hub (services/federation/network/relay-envelope.ts). */
+const EnvelopeSchema = z.object({
+  kind: z.literal('aimeat.relayed/v1'),
+  type: z.enum(['message', 'receipt', 'reaction']),
+  id: z.string().uuid(),
+  network: z.string().min(2).max(48),
+  hub: HubId,
+  from_node: HubId,
+  to_node: HubId,
+  sent_at: z.string().min(10).max(40),
+  sender_credential: SignedDocumentSchema,
+  box: z.object({
+    v: z.literal(1), epk: z.string().max(100), kct: z.string().max(2000), iv: z.string().max(40),
+    ct: z.string().max(3_000_000), tag: z.string().max(40),
+  }).strict(),
+  signature: z.string().min(1).max(512),
+}).strict();
+const RelayBody = z.object({ envelope: EnvelopeSchema }).strict();
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
 
@@ -205,6 +231,43 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
         if (err instanceof NetworkStoreError) { res.status(err.status).json(error(config.nodeId, err.code, err.message)); return; }
         throw err;
       }
+    });
+
+  // A message between two members with no direct link, through the hub (federation phase 5.1).
+  // Counted per sending member inside the relay as a direct peer's messages are; the address limit
+  // here only keeps one address from flooding the doors.
+  const relayRate = rateLimit(() => ({ max: 6000, windowMs: 60_000 }));
+
+  // Node to node: a member asks where another member is, by node id. A member the rules keep from the
+  // asker is answered as not found (relay-hub.ts lookupMember).
+  router.get('/v1/federation/networks/:id/members/:nodeId', relayRate,
+    acceptCredential('network-member', { storage, config, peers }),
+    async (req, res) => {
+      const { network, member } = credentialOf(req, 'network-member');
+      const out = await lookupMember(storage, config, network, member, String(req.params.nodeId ?? ''));
+      if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+      res.json(success(config.nodeId, { network: network.id, node_id: out.node_id, credential: out.credential }));
+    });
+
+  // Node to node: a member hands the hub an envelope for another member; the target's answer comes
+  // back as it came (relay-hub.ts relayEnvelope). The hub keeps nothing of it.
+  router.post('/v1/federation/networks/:id/relay', relayRate, validateBody(RelayBody, config.nodeId),
+    acceptCredential('network-member', { storage, config, peers }),
+    async (req, res) => {
+      const { network, member } = credentialOf(req, 'network-member');
+      const out = await relayEnvelope({ storage, config }, network, member, (req.body as z.infer<typeof RelayBody>).envelope);
+      if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+      res.status(out.status).json(out.json);
+    });
+
+  // Node to node: a hub of a network this node is in hands it an envelope from another member
+  // (relay-receive.ts): the envelope is checked by itself, then its inside runs the same code a
+  // direct peer's message, receipt or reaction does.
+  router.post('/v1/federation/relayed', relayRate, validateBody(RelayBody, config.nodeId),
+    acceptCredential('network-relay', { config, storage }),
+    async (req, res) => {
+      const out = await receiveRelayed({ config, storage, peers }, (req.body as z.infer<typeof RelayBody>).envelope);
+      res.status(out.status).json(out.body);
     });
 
   // Network agreements (federation phase 4, 4.4).

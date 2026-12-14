@@ -14,6 +14,8 @@
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   v1.4.0 — 2026-12-15 — A network the node runs shows `relayed_today`: what its hub passed on between
+ *     members and what came back refused (federation phase 5.1).
  *   v1.3.0 — 2026-12-14 — A one-time code carries the hub's key fingerprint; connect and leave take
  *     `hub`; a member shows `hub_seen_at`; a withdrawal and a new rules version give the hub's links
  *     what every network still gives them (findings L1 to L4 of federation phase 4).
@@ -46,6 +48,7 @@ import { hubKeyFingerprint } from './documents.js';
 import { memberStatusRows } from './member-status.js';
 import { linkDistribution, syncNetworkGroup } from './distribution.js';
 import { getSoftwareVersion } from '../../../utils/version.js';
+import { relayCounts } from './relay-hub.js';
 
 /**
  * A published rules version reaches the hub's own links to its members: each gets the relation its
@@ -124,6 +127,8 @@ async function hubView(deps: NetworkDeps, n: HubNetwork) {
     ...hubSummary(n),
     distribution_group: n.distributionGroupId ?? null,
     member_status: status,
+    // What the hub passed on between members today, and what came back refused (relay-hub.ts, phase 5.1).
+    relayed_today: await relayCounts(deps.storage, n.id),
     behind: status.filter(s => s.rules_behind || (s.versions_behind ?? 0) > 0 || (s.health !== null && s.health !== 'active')).map(s => s.node_id),
   };
 }

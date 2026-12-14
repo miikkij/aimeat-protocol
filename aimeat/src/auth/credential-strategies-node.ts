@@ -29,8 +29,9 @@
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
  *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
- *   membershipNotice · personMove · networkAgreement · networkHandover · PackageSeller · packageSeller · PackageClaimant · packageClaimant
+ *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-15 — 'network-relay': a network's hub handing this member an envelope (federation phase 5.1).
  *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
  *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
  *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its person,
@@ -71,6 +72,7 @@ import { membershipNoticeRefusal, type MembershipNotice } from '../services/fede
 import { personMoveRefusal, type MoveMessage } from '../services/identity/move-wire.js';
 import { agreementMessageRefusal, type AgreementMessage } from '../services/federation/network/agreement-hub.js';
 import { handoverJoinRefusal, type HandoverJoin } from '../services/federation/network/agreement-handover.js';
+import { relayRequestRefusal, type RelayedFrom } from '../services/federation/network/relay-receive.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
@@ -294,6 +296,14 @@ export const networkHandover = ({ config, storage }: { config: AimeatConfig; sto
     const checked = await handoverJoinRefusal({ storage, config }, req.headers, bodyOf(req));
     if (!checked.ok) return send(res, config, checked);
     return checked.join;
+};
+
+/** The hub of a network this node is in, handing it a relayed envelope (relay-receive.ts relayRequestRefusal, the one verifier). */
+export const networkRelay = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<RelayedFrom>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await relayRequestRefusal(storage, config, req.headers, req.body);
+    if (!checked.ok) return send(res, config, checked);
+    return { membership: checked.membership };
 };
 
 /** A node that holds the key its claim names. */

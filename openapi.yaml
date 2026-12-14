@@ -4957,6 +4957,45 @@ components:
           format: date-time
 
     # === Networks of nodes (federation phase 1) ===
+    FederationRelayBody:
+      type: object
+      description: >-
+        An envelope one member of a network sends another through the hub (federation phase 5.1,
+        services/federation/network/relay-envelope.ts). The outside is readable to the hub; `box` is
+        sealed for the receiving node (X25519 and ML-KEM-768, AES-256-GCM, its associated data naming
+        the envelope's id, type, sender, receiver and network). `signature` is the sender node's Ed25519
+        signature over the envelope's fields in a fixed order.
+      required: [envelope]
+      additionalProperties: false
+      properties:
+        envelope:
+          type: object
+          additionalProperties: false
+          required: [kind, type, id, network, hub, from_node, to_node, sent_at, sender_credential, box, signature]
+          properties:
+            kind: { type: string, enum: ['aimeat.relayed/v1'] }
+            type: { type: string, enum: [message, receipt, reaction] }
+            id: { type: string, format: uuid }
+            network: { type: string, minLength: 2, maxLength: 48 }
+            hub: { type: string }
+            from_node: { type: string }
+            to_node: { type: string }
+            sent_at: { type: string, format: date-time }
+            sender_credential:
+              $ref: '#/components/schemas/FederationSignedDocument'
+            box:
+              type: object
+              additionalProperties: false
+              required: [v, epk, kct, iv, ct, tag]
+              properties:
+                v: { type: integer, enum: [1] }
+                epk: { type: string, description: The sender's one-time X25519 public key, base64. }
+                kct: { type: string, description: The ML-KEM-768 ciphertext, base64. }
+                iv: { type: string }
+                ct: { type: string, maxLength: 3000000 }
+                tag: { type: string }
+            signature: { type: string }
+
     FederationSignedDocument:
       type: object
       description: >-
@@ -39482,8 +39521,11 @@ paths:
         path version, `v1`), `software_version`, `public_key` (the node's Ed25519 key, base64),
         `public_keys` (every signing key of the node, each `{ alg, public_key, kid? }`: `Ed25519`, and
         from 2026-12-03 `ML-DSA-65`, base64 of its 1952 raw bytes with its RFC 7638 thumbprint as `kid`;
-        a hybrid signature carries one signature by each), the capability set, the federation
-        settings and `endpoints`. From node 4.0.0 it also includes `protocol_version` (`2026-12` since
+        a hybrid signature carries one signature by each), `encryption` (from 2026-12-15: the node's
+        encryption keys `{ node_id, x25519, ml_kem_768, signature }`, base64, signed with its Ed25519 key
+        over `aimeat-encryption-bundle/v1`, node id, x25519 and ml_kem_768 joined by newlines; another
+        network member seals a message relayed through the hub for this node with them), the capability
+        set, the federation settings and `endpoints`. From node 4.0.0 it also includes `protocol_version` (`2026-12` since
         2026-12-03, `2026-11` before), `protocol_versions_accepted` (the earlier editions whose peers
         the node hears: `["2026-11"]`), `profiles` (the Core profiles the node claims, Post-quantum
         among them) and `profile_gaps` (for each claimed profile
@@ -73769,6 +73811,47 @@ paths:
           description: NETWORK_NOT_FOUND, or NOT_FOUND — no such AIMEAT group here
 
   /v1/federation/networks/{id}/members/{nodeId}:
+    get:
+      operationId: lookupFederationNetworkMember
+      summary: Where another member of the network is (node to node)
+      description: |
+        Called by a member of a network this node runs as hub, in a request signed with the key the
+        member was admitted with, before it sends another member a message through the hub (federation
+        phase 5.1). Answers that member's membership credential, signed by the hub now, when it is a
+        live member and the network's rules give messages between the two roles. A member the rules
+        keep from the asker is answered as not found, so a lookup lists nobody.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: nodeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The member's credential.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network: { type: string }
+                          node_id: { type: string }
+                          credential:
+                            $ref: '#/components/schemas/FederationSignedDocument'
+        '401':
+          description: UNAUTHORIZED — a missing or bad request signature; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
+        '403':
+          description: NOT_A_MEMBER — the signing node holds no live membership of the network
+        '404':
+          description: NETWORK_NOT_FOUND — this node runs no network with that id; MEMBER_NOT_FOUND — no member with that id the asker may message
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: NODE_KEY_MISSING — this node has no node key yet to sign with
+
     delete:
       operationId: revokeFederationNetworkMember
       summary: Withdraw a member from a network (operator)
@@ -74648,6 +74731,79 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           description: NODE_KEY_MISSING — this node has no node key yet to sign with
+
+  /v1/federation/networks/{id}/relay:
+    post:
+      operationId: relayFederationNetworkEnvelope
+      summary: Pass an envelope to another member (node to node)
+      description: |
+        Called by a member of a network this node runs as hub, in a request signed with the key the
+        member was admitted with, with an envelope for another member it has no direct link with
+        (federation phase 5.1). The hub checks the envelope's outside (the sender is the member that
+        signed, the network and hub are this one, the target is a live member, the roles allow
+        messages), counts it per sending member (600 a minute), and posts it to the target's
+        POST /v1/federation/relayed with its own signed request. The target's status and answer come
+        back as they came. The hub keeps nothing of the envelope and cannot read its sealed inside.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FederationRelayBody'
+      responses:
+        '200':
+          description: The target's answer, as it came.
+        '400':
+          description: VALIDATION_ERROR — a bad body; WRONG_NETWORK — the envelope is for another network or hub
+        '401':
+          description: UNAUTHORIZED — a missing or bad request signature; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
+        '403':
+          description: NOT_A_MEMBER — the signing node holds no live membership; SENDER_NOT_OF_PEER — the envelope names another sender; or the target's own refusal
+        '404':
+          description: NETWORK_NOT_FOUND; MEMBER_NOT_FOUND — no target the sender may message
+        '429':
+          description: RATE_LIMITED — the sending member passed 600 envelopes in a minute
+        '502':
+          description: MEMBER_UNREACHABLE — the target did not answer; the hub keeps nothing, send it again later
+
+  /v1/federation/relayed:
+    post:
+      operationId: receiveFederationRelayedEnvelope
+      summary: Take an envelope a hub passes on from another member (node to node)
+      description: |
+        Called by the hub of a network this node is a member of, in a request signed with the hub's node
+        key over the network and the envelope id (credential `network-relay`). The envelope is then
+        checked by itself: the sender's membership credential signed by the hub and live, the envelope
+        signed by the key the credential names, the roles allowing messages, sent inside five minutes,
+        and once. Its sealed inside opens only with this node's encryption key (X25519 and ML-KEM-768,
+        the `encryption` of its node card). A message then runs the same checks a direct peer's message
+        does (the sender of the node that signed, the recipient, the block, the first-contact gate); a
+        receipt marks a message read; a reaction gives or takes back a mark.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FederationRelayBody'
+      responses:
+        '200':
+          description: Delivered, as POST /v1/federation/message answers.
+        '400':
+          description: VALIDATION_ERROR; WRONG_AUDIENCE — the envelope is for another node; STALE_TIMESTAMP; SEALED_BOX_REFUSED — the inside does not open with this node's key in this envelope
+        '401':
+          description: UNAUTHORIZED — no hub signature or a bad one; INVALID_SIGNATURE — the envelope is not signed by the key its credential names; REPLAYED
+        '403':
+          description: NOT_THE_HUB; NOT_A_MEMBER, MEMBERSHIP_EXPIRED, MEMBERSHIP_REVOKED — the sender's credential; SENDER_NOT_OF_CREDENTIAL; POLICY_DENIED — the roles allow no messages; BLOCKED; SENDER_NOT_OF_PEER
+        '404':
+          description: NOT_A_MEMBER — this node is not in that network; RECIPIENT_NOT_FOUND
+        '410':
+          description: RECIPIENT_MOVED
+        '429':
+          description: RATE_LIMITED — the sending node delivered more than 600 messages in a minute
 
   /v1/federation/peer/introduce/{id}/status:
     get:

@@ -12,6 +12,7 @@
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   v1.11.0 -- 2026-12-15 -- A message or read receipt for a node with no direct link goes through the hub of a network both are in (federation phase 5.1, deliverByRelay); a parked link is not gone round.
  *   v1.10.0 -- 2026-12-14 -- A sender that passes no peers (the welcome message, a help question, a fault report) is delivered through this node's live peer map (services/peer/registry.ts livePeersOf; phase 5, M4).
  *   v1.9.0 -- 2026-12-14 -- A 400 from the receiving node (a message over its limits, services/message/inbound-limits.ts) is undeliverable at once, not retried for a week (federation phase 5, M1).
  *   v1.8.0 -- 2026-12-14 -- A 410 RECIPIENT_MOVED from a moved person's old home: while it forwards, the message is delivered once to the new address it names; after that it is undeliverable with that address (federation phase 4).
@@ -48,6 +49,7 @@ import { peerTakesMessages } from '../federation/peer-gate.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { claimedSweep } from '../process-lease.js';
 import { livePeersOf } from '../peer/registry.js';
+import { relaySend } from '../federation/network/relay-send.js';
 
 export interface DeliveryCtx {
   config: AimeatConfig;
@@ -115,11 +117,17 @@ export async function deliverDirectMessage(
     logDelivery(ctx, { messageId: record.id, origin: 'federation', targetNodeId: targetNode, status, latencyMs: Date.now() - started, ...extra });
 
   const peer = peerForNode(peers, targetNode, config.nodeId);
-  if (!peer || (peer.status !== 'active' && peer.status !== 'degraded')) {
+  if (!peer) {
+    // No direct link: through the hub of a network both nodes are in (federation phase 5.1, V1).
+    // No network knows the target either: queued for the retry job, as a missing peer always was.
+    return deliverByRelay(ctx, record, deliveryGhii, targetNode, log);
+  }
+  if (peer.status !== 'active' && peer.status !== 'degraded') {
     // Not a link that is up (unknown, pending, approved, leaving, parked, down): leave it queued; the
     // retry job tries again (no failure counted). Until 2026-10-01 only offline and unreachable were
-    // held back, so a peer the operator had parked or was letting go still received messages.
-    await log('queued', { errorMessage: peer ? `peer_${peer.status}` : 'no_peer' });
+    // held back, so a peer the operator had parked or was letting go still received messages. A link
+    // the operator parked is this node's word, so it does not go round it through a hub either.
+    await log('queued', { errorMessage: `peer_${peer.status}` });
     return 'queued';
   }
 
@@ -189,6 +197,40 @@ export async function deliverDirectMessage(
   }
 }
 
+/**
+ * The message through a network's hub (services/federation/network/relay-send.ts), filed as a direct
+ * delivery is: delivered on 2xx; undeliverable on a refusal the same bytes would get again (400, 403)
+ * and on 410, whose new address a relayed send does not follow; queued for the retry job otherwise.
+ */
+async function deliverByRelay(
+  ctx: DeliveryCtx, record: DirectMessageRecord, deliveryGhii: string, targetNode: string,
+  log: (status: MessageDeliveryLog['status'], extra?: { httpStatus?: number; errorMessage?: string }) => Promise<void>,
+): Promise<'delivered' | 'queued' | 'undeliverable'> {
+  const { storage } = ctx;
+  const { message } = buildMessagePayload(ctx.config, record, deliveryGhii);
+  const out = await relaySend(ctx, 'message', targetNode, { message });
+  if (!out.route) { await log('queued', { errorMessage: 'no_peer' }); return 'queued'; }
+  if (!out.ok) {
+    await storage.updateMessageDeliveryStatus(record.id, 'queued', { error: `relay:${out.message}` });
+    await log('queued', { errorMessage: `relay:${out.message}` });
+    return 'queued';
+  }
+  if (out.status >= 200 && out.status < 300) {
+    await storage.updateMessageDeliveryStatus(record.id, 'delivered', { deliveredAt: new Date().toISOString() });
+    await log('delivered', { httpStatus: out.status, errorMessage: `relayed:${out.network}` });
+    return 'delivered';
+  }
+  if (out.status === 400 || out.status === 403 || out.status === 410) {
+    const reason = (out.json as { error?: { code?: string } } | undefined)?.error?.code ?? 'rejected';
+    await storage.updateMessageDeliveryStatus(record.id, 'undeliverable', { error: reason });
+    await log('undeliverable', { httpStatus: out.status, errorMessage: reason });
+    return 'undeliverable';
+  }
+  await storage.updateMessageDeliveryStatus(record.id, 'queued', { error: `http_${out.status}` });
+  await log('queued', { httpStatus: out.status, errorMessage: `http_${out.status}` });
+  return 'queued';
+}
+
 /** Append a delivery-log row (best-effort; telemetry must never break delivery). */
 export async function logDelivery(ctx: DeliveryCtx, entry: Omit<MessageDeliveryLog, 'id' | 'createdAt'>): Promise<void> {
   try {
@@ -208,7 +250,13 @@ export async function propagateReadReceipt(ctx: DeliveryCtx, message: DirectMess
     return;
   }
   const peer = peerForNode(peers, senderNode, config.nodeId);
-  if (!peer || !peer.url || !peerTakesMessages(peer)) return;
+  if (!peer) {
+    // No direct link: the receipt goes the way the message came, through a network's hub (phase 5.1).
+    const out = await relaySend(ctx, 'receipt', senderNode, { message_id: message.id, kind: 'read', read_at: readAt });
+    if (out.route && (!out.ok || out.status >= 300)) logger.warn('propagateReadReceipt: the relayed receipt did not arrive', { node: senderNode });
+    return;
+  }
+  if (!peer.url || !peerTakesMessages(peer)) return;
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return;
   const payload = { source_node: config.nodeId, message_id: message.id, kind: 'read' as const, timestamp: readAt };

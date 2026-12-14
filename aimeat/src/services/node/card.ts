@@ -18,6 +18,8 @@
  *   const card = await readNodeCard(url, config.federationTimeoutMs);
  *   if (card.ok && card.nodeId === nodeId && card.publicKey === key) ...
  * @version-history
+ *   v1.2.0 — 2026-12-15 — Also answers the card's encryption bundle, unchecked, for a sender of a relayed
+ *     message (federation phase 5.1).
  *   v1.1.0 — 2026-12-13 — Also answers the node's ML-DSA-65 key when the card lists one, so a network
  *     member checks the hub's post-quantum signature (services/federation/network/member.ts).
  *   v1.0.0 — 2026-10-01 — Initial, for proving a packages-only peer before it is registered (the
@@ -30,7 +32,7 @@ import { readBodyCapped } from '../../utils/read-capped.js';
 const MAX_NODE_CARD_BYTES = 64 * 1024;
 
 export type NodeCardRead =
-    | { ok: true; nodeId: string; publicKey: string; pqPublicKey?: string | null }
+    | { ok: true; nodeId: string; publicKey: string; pqPublicKey?: string | null; encryption?: unknown }
     /** The url is not one this node may reach (a private address on a public node, a bad scheme). */
     | { ok: false; reason: 'blocked'; detail: string }
     /** Nothing usable answered: down, a timeout, an error status, or a body that is not a card. */
@@ -53,7 +55,7 @@ export async function readNodeCard(url: string, timeoutMs: number): Promise<Node
     }
     const raw = await readBodyCapped(res, MAX_NODE_CARD_BYTES);
     if (!raw) return { ok: false, reason: 'unreachable', detail: 'The card is larger than a card can be.' };
-    let body: { data?: { node_id?: unknown; public_key?: unknown; public_keys?: unknown } } | null;
+    let body: { data?: { node_id?: unknown; public_key?: unknown; public_keys?: unknown; encryption?: unknown } } | null;
     try { body = JSON.parse(raw.toString('utf8')); } catch (err) {
         return { ok: false, reason: 'unreachable', detail: `The card is not JSON: ${String(err).slice(0, 120)}` };
     }
@@ -65,5 +67,7 @@ export async function readNodeCard(url: string, timeoutMs: number): Promise<Node
     // The node's ML-DSA-65 key, when its card lists one (routes/wellknown.ts public_keys).
     const keys = Array.isArray(body?.data?.public_keys) ? body!.data!.public_keys as Array<{ alg?: unknown; public_key?: unknown }> : [];
     const pq = keys.find(k => k?.alg === 'ML-DSA-65' && typeof k.public_key === 'string' && k.public_key);
-    return { ok: true, nodeId, publicKey, pqPublicKey: (pq?.public_key as string | undefined) ?? null };
+    // The node's encryption bundle as the card carries it, unchecked: the reader verifies it against
+    // the node key it trusts for that node (auth/node-enc-key.ts verifyEncryptionBundle).
+    return { ok: true, nodeId, publicKey, pqPublicKey: (pq?.public_key as string | undefined) ?? null, encryption: body?.data?.encryption ?? null };
 }

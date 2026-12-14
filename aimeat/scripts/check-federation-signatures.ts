@@ -33,6 +33,7 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-15 — 'network-relay' is a signature strategy (federation phase 5.1: the hub hands a member an envelope).
  *   2026-12-14 — 'person-move', 'network-agreement' and 'network-handover' are signature strategies (federation
  *     phase 4: the home move, network agreements and merging); each verifies with checkNodeRequest before
  *     the handler, with no option to skip it.
@@ -114,6 +115,10 @@ const SIGNATURE_STRATEGIES = [
     // holds, and handoverJoinRefusal against the key the hub-signed credential names, before the handler
     // runs (credential-strategies-node.ts networkAgreement, networkHandover; services/federation/network/).
     'network-agreement', 'network-handover',
+    // A hub handing a member an envelope from another member: relayRequestRefusal verifies with checkNodeRequest
+    // against the hub key the member pinned when it joined, before the handler; the envelope is then signed
+    // by its sender and checked by itself (credential-strategies-node.ts networkRelay; services/federation/network/relay-receive.ts).
+    'network-relay',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */

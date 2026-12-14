@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-15 — 'network-relay': a network's hub handing this member an envelope from another member (federation phase 5.1).
  *   2026-12-14 — 'network-handover': a member of a handed-over network joining (federation phase 4, 4.5).
  *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
  *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
@@ -212,6 +213,14 @@ export const CREDENTIAL_KINDS = {
         credential: 'A member of a network another hub handed over to one of this hub\'s networks, joining it: its membership of the '
             + 'handed-over network, signed by that network\'s hub with the key the agreement names, live and not withdrawn by that hub, '
             + 'in a request signed with the key the membership names (services/federation/network/agreement-handover.ts handoverJoinRefusal).',
+        admitsNoCredential: false,
+    },
+    'network-relay': {
+        credential: 'The hub of a network this node is a member of, handing it an envelope another member sent: a request signed '
+            + 'with the hub\'s node key over the network and the envelope id, checked against the hub key this node pinned when it '
+            + 'joined (services/federation/network/relay-receive.ts relayRequestRefusal). The envelope is then checked by itself: '
+            + 'the sender\'s membership credential signed by the hub and live, the envelope signed by the key it names, the roles '
+            + 'allowing messages, inside five minutes and once (relay-envelope.ts openEnvelope). Nothing is written before both.',
         admitsNoCredential: false,
     },
     'network-agreement': {

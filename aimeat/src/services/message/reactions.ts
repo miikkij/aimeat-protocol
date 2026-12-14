@@ -39,6 +39,8 @@
  * @usage const actor = reactionActor(caller, asOwner); if ('refused' in actor) → 403
  *   const out = await reactToMessage(ctx, actor, { messageId, reaction, remove });
  * @version-history
+ *   v1.2.0 — 2026-12-15 — A mark for a node with no direct link goes through the hub of a network both
+ *     are in (services/federation/network/relay-send.ts; federation phase 5.1).
  *   v1.1.0 — 2026-12-12 — A person's different marks on one message and an account's new marks a
  *     minute are limited, asked before the write (unit review 2026-12-10, F-598a9c11db). A mark past the
  *     cap after its own write is taken back, so requests at one moment stay under it too.
@@ -55,6 +57,7 @@ import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
 import { peerTakesMessages } from '../federation/peer-gate.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
+import { relaySend } from '../federation/network/relay-send.js';
 import { logger } from '../../utils/logger.js';
 import { accountLimiter } from '../account/limits.js';
 
@@ -275,7 +278,14 @@ export function reactionPayload(sourceNode: string, messageId: string, mark: { r
 async function sendToNode(ctx: DeliveryCtx, node: string, messageId: string, mark: { reaction: string; reactorGhii: string; byAgent?: string; removed: boolean }): Promise<void> {
   const { config, storage, peers } = ctx;
   const peer = [...peers.values()].find(p => p.nodeId === node);
-  if (!peer || !peer.url || !peerTakesMessages(peer)) return;
+  if (!peer) {
+    // No direct link: the mark goes through the hub of a network both nodes are in (federation phase 5.1).
+    const p = reactionPayload(config.nodeId, messageId, mark, new Date().toISOString());
+    const out = await relaySend(ctx, 'reaction', node, { message_id: p.message_id, reaction: p.reaction, reactor: p.reactor, by_agent: p.by_agent, op: p.op });
+    if (out.route && (!out.ok || out.status >= 300)) logger.warn('message reaction: the relayed mark did not arrive', { node, messageId });
+    return;
+  }
+  if (!peer.url || !peerTakesMessages(peer)) return;
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return;
   const payload = reactionPayload(config.nodeId, messageId, mark, new Date().toISOString());

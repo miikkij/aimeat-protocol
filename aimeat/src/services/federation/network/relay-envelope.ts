@@ -1,0 +1,130 @@
+/**
+ * @file src/services/federation/network/relay-envelope.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The envelope a member sends through its network's hub to another member it has no
+ *   direct link with (federation phase 5.1, decisions V1 and V3). The hub reads the envelope's outside
+ *   (from, to, network, type, size) and passes it on; it cannot read the inside, and it cannot change
+ *   either without the receiver noticing.
+ *
+ *   WHAT THE RECEIVER CHECKS, ITSELF. The sender's membership credential travels in the envelope,
+ *   signed by the hub; the receiver verifies it with the hub key it pinned when it joined, checks it is
+ *   live (not expired, not withdrawn, a role the rules still have), and verifies the envelope's
+ *   signature with the node key the credential names. So the hub is believed about who is a member, as
+ *   it is everywhere in a network, and about nothing else: it cannot make a message from a member it
+ *   did not admit, and it cannot read or alter one. The roles of the two must allow messages
+ *   (relationBetween, allowMessaging). The send time is within five minutes and the envelope passes once.
+ *
+ *   THE INSIDE. Sealed for the receiver node (auth/node-enc-key.ts seal) with associated data naming
+ *   the envelope's id, type, sender and receiver, so a sealed inside cannot be moved to another envelope.
+ * @structure RELAY_KIND · RelayEnvelope · RelayType · buildEnvelope() · openEnvelope() · envelopeText()
+ * @version-history
+ *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
+ */
+import { randomUUID } from 'node:crypto';
+import type { Storage } from '../../../storage/interface.js';
+import { sign, verify } from '../../../auth/keypair.js';
+import { deriveNodeEncKeys, open, seal, type EncryptionBundle, type SealedBox } from '../../../auth/node-enc-key.js';
+import { signedMessageRefusalOnNode } from '../../signed-node-request.js';
+import { NONCE_WINDOW_MS } from '../../request/nonce.js';
+import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, type MembershipCredential, type SignedDocument } from './documents.js';
+import { getMembership, type Membership } from './store.js';
+import { hubKeysOf, memberDocuments } from './relations.js';
+
+export const RELAY_KIND = 'aimeat.relayed/v1';
+
+/** What an envelope carries: a direct message, a read receipt, or a reaction to a message. */
+export type RelayType = 'message' | 'receipt' | 'reaction';
+const TYPES: RelayType[] = ['message', 'receipt', 'reaction'];
+
+export interface RelayEnvelope {
+  kind: typeof RELAY_KIND;
+  type: RelayType;
+  id: string;
+  network: string;
+  hub: string;
+  from_node: string;
+  to_node: string;
+  sent_at: string;
+  /** The sender's membership credential, as the hub signed it. */
+  sender_credential: SignedDocument;
+  box: SealedBox;
+  /** The sender node's Ed25519 signature over envelopeText(). */
+  signature: string;
+}
+
+type Refusal = { ok: false; status: number; code: string; message: string };
+const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
+
+/** The exact text the sender signs: every field but the signature, in a fixed order. */
+export function envelopeText(e: Omit<RelayEnvelope, 'signature'>): string {
+  return JSON.stringify([e.kind, e.type, e.id, e.network, e.hub, e.from_node, e.to_node, e.sent_at, e.sender_credential.text, e.box]);
+}
+
+const aadOf = (e: Pick<RelayEnvelope, 'id' | 'type' | 'from_node' | 'to_node' | 'network'>) =>
+  `aimeat-relay:${e.id}:${e.type}:${e.from_node}:${e.to_node}:${e.network}`;
+
+/** Seal `payload` for `to`, sign the envelope with this node's key, and carry this node's credential. */
+export async function buildEnvelope(
+  storage: Pick<Storage, 'getNodeKey'>, nodeId: string,
+  input: { membership: Membership; type: RelayType; toNode: string; toBundle: Pick<EncryptionBundle, 'x25519' | 'ml_kem_768'>; payload: unknown },
+): Promise<RelayEnvelope | null> {
+  const key = await storage.getNodeKey();
+  if (!key?.privateKey) return null;
+  const head = { id: randomUUID(), type: input.type, from_node: nodeId, to_node: input.toNode, network: input.membership.network };
+  const unsigned: Omit<RelayEnvelope, 'signature'> = {
+    kind: RELAY_KIND, ...head, hub: input.membership.hub, sent_at: new Date().toISOString(),
+    sender_credential: input.membership.credential,
+    box: seal(input.toBundle, JSON.stringify(input.payload), aadOf(head)),
+  };
+  return { ...unsigned, signature: await sign(key.privateKey, envelopeText(unsigned)) };
+}
+
+const isEnvelope = (e: unknown): e is RelayEnvelope => {
+  const v = e as Partial<RelayEnvelope> | null;
+  return !!v && v.kind === RELAY_KIND && TYPES.includes(v.type as RelayType)
+    && [v.id, v.network, v.hub, v.from_node, v.to_node, v.sent_at, v.signature].every(x => typeof x === 'string' && x.length > 0 && x.length <= 512)
+    && !!v.sender_credential && typeof v.sender_credential.text === 'string' && !!v.box && typeof v.box === 'object';
+};
+
+/**
+ * Open an envelope addressed to this node: the checks of the file header, in that order, before the
+ * inside is read. Answers the inside, the sender's credential and this node's membership.
+ */
+export async function openEnvelope(
+  deps: { storage: Storage; nodeId: string; now?: number }, envelope: unknown,
+): Promise<{ ok: true; envelope: RelayEnvelope; payload: unknown; sender: MembershipCredential; membership: Membership } | Refusal> {
+  if (!isEnvelope(envelope)) return refuse(400, 'VALIDATION_ERROR', `A relayed envelope is an ${RELAY_KIND} document with its credential, sealed box and signature.`);
+  const e = envelope;
+  if (e.to_node !== deps.nodeId) return refuse(400, 'WRONG_AUDIENCE', `The envelope is for ${e.to_node}, not this node.`);
+  const now = deps.now ?? Date.now();
+  const at = Date.parse(e.sent_at);
+  if (!Number.isFinite(at) || Math.abs(now - at) > NONCE_WINDOW_MS) return refuse(400, 'STALE_TIMESTAMP', 'The envelope was sent more than five minutes from this node\'s clock.');
+  const membership = await getMembership(deps.storage, e.network, e.hub);
+  if (!membership) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${e.network}" of ${e.hub}.`);
+  const docs = await memberDocuments(membership);
+  if ('ok' in docs) return docs;
+  const cred = await readSignedDocument<MembershipCredential>(e.sender_credential, MEMBERSHIP_KIND, hubKeysOf(membership));
+  if (!cred.ok) return cred;
+  const live = checkMembership(cred.document, { network: e.network, hub: e.hub, rules: docs.rules, revocations: docs.revocations, now });
+  if (!live.ok) return live;
+  if (live.credential.node_id !== e.from_node) return refuse(403, 'SENDER_NOT_OF_CREDENTIAL', 'The credential in the envelope is of another node than the one that sent it.');
+  if (!await verify(live.credential.public_key, envelopeText(e), e.signature)) {
+    return refuse(401, 'INVALID_SIGNATURE', 'The envelope is not signed with the key the sender\'s credential names.');
+  }
+  const relation = relationBetween(docs.rules, membership.role, live.credential.role);
+  if (!relation?.flags.allowMessaging) return refuse(403, 'POLICY_DENIED', `The network's rules give no messages between the roles ${membership.role} and ${live.credential.role}.`);
+  const replay = await signedMessageRefusalOnNode(e.from_node, e.sent_at, e.signature, now);
+  if (replay) return replay;
+  const key = await deps.storage.getNodeKey();
+  if (!key?.privateKey) return refuse(503, 'NODE_KEY_MISSING', 'This node has no key to open the envelope with.');
+  const inside = open(deriveNodeEncKeys(key.privateKey), e.box, aadOf(e));
+  if (inside === null) return refuse(400, 'SEALED_BOX_REFUSED', 'The envelope\'s inside does not open with this node\'s key in this envelope.');
+  let payload: unknown;
+  try {
+    payload = JSON.parse(inside);
+  } catch (err) {
+    return refuse(400, 'VALIDATION_ERROR', `The envelope's inside is not JSON (${(err as Error).message}).`);
+  }
+  return { ok: true, envelope: e, payload, sender: live.credential, membership };
+}

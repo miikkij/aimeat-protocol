@@ -16,6 +16,7 @@
  *     aimeat_skill_unlink and aimeat_agent_mode_set run to their result and read back (stub scan batch B).
  *   2026-12-14 -- e2e-tool-coverage-admin.ts joins the list (not the guard tier): operator tools run to their
  *     result and read back (stub scan batch A).
+ *   2026-12-15 -- e2e-federation-hub-message.ts joins the list (not the guard tier): a message through the hub between members with no direct link (federation phase 5.1).
  *   2026-12-14 -- e2e-federation-network-handover.ts joins the list (not the guard tier): one network handed over to its partner (federation phase 4, 4.5).
  *   2026-12-14 -- e2e-federation-network-agreement.ts joins the list (not the guard tier): two networks under one agreement (federation phase 4, 4.4).
  *   2026-12-14 -- e2e-webmcp-probe-browser.ts joins the list (not the guard tier): the WebMCP bridge on an
@@ -1341,6 +1342,7 @@ const ALL_SUITES = [
     'test/e2e-federation-network-agreement.ts',
     // One network handed over to its partner, four real nodes (federation phase 4, 4.5).
     'test/e2e-federation-network-handover.ts',
+    'test/e2e-federation-hub-message.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',
