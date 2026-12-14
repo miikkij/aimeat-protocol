@@ -34,7 +34,7 @@
  *   2026-12-14 — A UCP platform's signed request must name this node as its host (./own-host.ts), be
  *     signed within five minutes, and a request that changes state is taken once unless it carries an
  *     Idempotency-Key; a signed read may be repeated inside the window (F-0fbbd776e5).
- *   2026-12-15 — 'network-relay' (credential-strategies-node.ts, federation phase 5.1).
+ *   2026-12-15 — 'network-relay' and 'network-member-grant' (credential-strategies-node.ts, federation phase 5.1).
  *   2026-12-14 — 'network-agreement' (credential-strategies-node.ts, federation phase 4, 4.4).
  *   2026-12-14 — 'person-move' (credential-strategies-node.ts, federation phase 4).
  *   2026-12-13 — 'member-act' and 'membership-notice' (credential-strategies-node.ts,
@@ -90,7 +90,7 @@ import { getPending, type PendingBooking } from '../services/company-public/book
 import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
-    memberAct, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay,
+    memberAct, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
@@ -99,6 +99,7 @@ import type { MoveMessage } from '../services/identity/move-wire.js';
 import type { AgreementMessage } from '../services/federation/network/agreement-hub.js';
 import type { HandoverJoin } from '../services/federation/network/agreement-handover.js';
 import type { RelayedFrom } from '../services/federation/network/relay-receive.js';
+import type { MemberGrantAsker } from '../services/federation/network/relay-attachments.js';
 import type { MembershipNotice } from '../services/federation/member-act/memberships.js';
 import type { ConnectingMember } from '../services/federation/network/member.js';
 
@@ -143,6 +144,8 @@ export interface CredentialPrincipals {
     'network-handover': HandoverJoin;
     /** The hub that handed an envelope to this member, and this node's membership of its network. */
     'network-relay': RelayedFrom;
+    /** The member node that asks for an attachment's download, and the network it showed. */
+    'network-member-grant': MemberGrantAsker;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -194,6 +197,7 @@ export interface StrategyOptions {
     'network-agreement': { config: AimeatConfig; storage: Storage };
     'network-handover': { config: AimeatConfig; storage: Storage };
     'network-relay': { config: AimeatConfig; storage: Storage };
+    'network-member-grant': { config: AimeatConfig; storage: Storage };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -438,6 +442,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'network-agreement': networkAgreement,
     'network-handover': networkHandover,
     'network-relay': networkRelay,
+    'network-member-grant': networkMemberGrant,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

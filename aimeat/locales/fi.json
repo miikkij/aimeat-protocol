@@ -4646,6 +4646,7 @@
         "health_pending": "Odottaa",
         "behindCount": "Jäljessä olevat tai vialliset jäsenet: {n}",
         "allCurrent": "Jokaisella jäsenellä on uusimmat säännöt",
+        "relayedToday": "Viestejä, jotka tämä keskus välitti jäseneltä toiselle tänään: {n}, palautui: {refused}. Keskus ei voi lukea niitä.",
         "groupFacts": "Paketit menevät jäsenille AIMEAT-ryhmän {group} kautta",
         "noGroup": "Verkostoon ei ole liitetty AIMEAT-ryhmää. Pyydä tekoälyäsi liittämään ryhmä, niin paketit menevät jokaiselle jäsenelle.",
         "dropped_revoked": "peruttu",

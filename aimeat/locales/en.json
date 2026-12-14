@@ -4601,6 +4601,7 @@
         "health_pending": "Waiting",
         "behindCount": "Members behind or not healthy: {n}",
         "allCurrent": "Every member holds the newest rules",
+        "relayedToday": "Messages this hub passed on between members today: {n}, refused: {refused}. The hub cannot read them.",
         "groupFacts": "Packages reach the members through the AIMEAT group {group}",
         "noGroup": "No AIMEAT group is tied to this network. Ask your AI to tie one, and packages then reach every member.",
         "dropped_revoked": "withdrawn",

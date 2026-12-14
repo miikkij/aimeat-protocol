@@ -12,6 +12,7 @@
  * @structure Networks() · HubNetwork() · memberLine() · MemberNetwork() · CodeShown()
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   2026-12-15 — A network this node runs says how many messages its hub passed on between members today, and how many came back refused (federation phase 5.1).
  *   2026-12-14 — A member that moved to the network this one was handed over to has a mark (4.5).
  *   2026-12-14 — A network's agreements under the network this node runs (federation-tab.agreements.js), and a
  *     member's links across an agreement say the other network's role (federation phase 4, 4.4).
@@ -81,6 +82,7 @@ function HubNetwork({ net, busy, onInvite, onWithdraw, onPublish, shown, onClose
       <${Note} kind="meta">${S('hubFacts', { id: net.id, version: net.rules_version, members: net.members.length, withdrawn: net.withdrawn })}<//>
       <${Note} kind="meta">${behind.length ? S('behindCount', { n: behind.length }) : S('allCurrent')}
         ${' · '}${net.distribution_group ? S('groupFacts', { group: net.distribution_group }) : S('noGroup')}<//>
+      <${Note} kind="meta">${S('relayedToday', { n: net.relayed_today?.relayed ?? 0, refused: net.relayed_today?.refused ?? 0 })}<//>
       <${List} cols="name-code-desc-doors" labels empty=${S('noMembers')}
         head=${[S('colNode'), S('colRole'), S('colUntil'), '']}>
         ${net.members.map(m => { const line = memberLine(net, m); return html`

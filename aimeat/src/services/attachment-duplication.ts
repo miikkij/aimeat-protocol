@@ -12,6 +12,7 @@
  *   - requestStorageGrant(ctx, message, attachment) — recipient→origin signed grant + download
  * @usage import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
  * @version-history
+ *   v1.9.0 -- 2026-12-15 -- An attachment of a message that came through a network's hub is granted by the sender's node to a member of that network (federation/network/relay-attachments.ts; phase 5.1, V6); the download is one function for both ways.
  *   v1.8.0 -- 2026-12-03 -- The grant request carries the ML-DSA-65 request signature (auth/pq-request.ts).
  *   v1.7.0 -- 2026-11-15 -- The storage-full notice opens the conversation the file came in (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.6.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
@@ -63,6 +64,7 @@ import { parseGaiiLoose, localAccountName } from '../utils/gaii.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { pqRequestHeaders } from '../auth/pq-request.js';
 import { peerTakesMessages } from './federation/peer-gate.js';
+import { memberGrantUrl } from './federation/network/relay-attachments.js';
 import { readBodyCapped } from '../utils/read-capped.js';
 import { systemReader } from './classification/reader.js';
 import { fileTarget } from './classification/labels.js';
@@ -212,7 +214,15 @@ export async function requestStorageGrant(ctx: AttachmentCtx, message: DirectMes
  */
 async function pullFromOrigin(ctx: AttachmentCtx, message: DirectMessageRecord, att: DirectMessageAttachment): Promise<Buffer | Changed | null> {
   const peer = peerForNode(ctx.peers, att.originNodeId);
-  if (!peer || !peer.url || !peerTakesMessages(peer)) return null;
+  if (!peer) {
+    // No direct link: the message came through a network's hub, and the sender's node grants the
+    // download to a member of that network (services/federation/network/relay-attachments.ts; phase 5.1, V6).
+    const granted = await memberGrantUrl(ctx, message, att);
+    if (!granted) return null;
+    if ('changed' in granted) return { changed: FILE_CHANGED_REASON };
+    return downloadGranted(ctx, att, granted.url);
+  }
+  if (!peer.url || !peerTakesMessages(peer)) return null;
   const nodeKey = await ctx.storage.getNodeKey();
   if (!nodeKey) return null;
 
@@ -265,6 +275,17 @@ async function pullFromOrigin(ctx: AttachmentCtx, message: DirectMessageRecord, 
     const data = JSON.parse(grant.toString('utf8')) as { data?: { download_url?: string } };
     const url = data?.data?.download_url;
     if (!url) return null;
+    return await downloadGranted(ctx, att, url);
+  } catch (err) {
+    logger.warn('storage grant/download failed', { error: err instanceof Error ? err.message : String(err), node: att.originNodeId });
+    return null;
+  }
+}
+
+/** The bytes at a download address the origin granted, read up to the attachment's declared size. */
+async function downloadGranted(ctx: AttachmentCtx, att: DirectMessageAttachment, url: string): Promise<Buffer | null> {
+  try {
+    // safeFetch: the address is the origin's word, so every hop is checked against private addresses.
     const dl = await safeFetch(url, { signal: AbortSignal.timeout(ctx.config.federationTimeoutMs) });
     if (!dl.ok) return null;
     // The bytes are read up to the size the attachment declares, which is the size the recipient's
@@ -280,7 +301,7 @@ async function pullFromOrigin(ctx: AttachmentCtx, message: DirectMessageRecord, 
     }
     return bytes;
   } catch (err) {
-    logger.warn('storage grant/download failed', { error: err instanceof Error ? err.message : String(err), node: att.originNodeId });
+    logger.warn('attachment duplication: the download failed', { error: err instanceof Error ? err.message : String(err), node: att.originNodeId });
     return null;
   }
 }

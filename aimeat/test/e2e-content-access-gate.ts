@@ -189,7 +189,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/federation/networks/{}/handover-join', 'POST /v1/federation/networks/{}/moved',
     // A message between two members through the hub (federation phase 5.1): member to hub (credential
     // 'network-member') and hub to member ('network-relay'), each a request the sending node signed.
-    'POST /v1/federation/networks/{}/relay', 'POST /v1/federation/relayed',
+    'POST /v1/federation/networks/{}/relay', 'POST /v1/federation/relayed', 'POST /v1/federation/network-storage/grant',
     'POST /v1/federation/package-place/auto-renew', 'POST /v1/federation/package-place/offers', 'POST /v1/federation/package-place/purchases', 'POST /v1/federation/package-place/purchases/{}/complete',
     'POST /v1/federation/peer/activate', 'POST /v1/federation/peer/introduce', 'POST /v1/federation/peer/request', 'POST /v1/federation/peers', 'POST /v1/federation/peers/{}/promote',
     'POST /v1/federation/ping', 'POST /v1/federation/presence', 'POST /v1/federation/replicate', 'POST /v1/federation/retract', 'POST /v1/federation/route', 'POST /v1/federation/settle',

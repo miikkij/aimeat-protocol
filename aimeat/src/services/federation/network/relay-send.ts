@@ -16,7 +16,7 @@
  *
  *   No route at all (no network knows the target) answers `no_route`, which the caller treats as it
  *   treated a missing peer before: the message stays queued for the retry job.
- * @structure relaySend() · RelayOutcome
+ * @structure relaySend() · findMember() · RelayOutcome
  * @version-history
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
@@ -51,6 +51,29 @@ async function lookup(deps: Deps, m: Membership, targetNode: string): Promise<Me
   const cred = await readSignedDocument<MembershipCredential>(data?.credential, MEMBERSHIP_KIND, hubKeysOf(m));
   if (!cred.ok || cred.document.node_id !== targetNode || cred.document.network !== m.network || cred.document.hub !== m.hub) return null;
   return cred.document;
+}
+
+/**
+ * The first network of this node whose hub knows `targetNode` as a member this node may message: the
+ * membership and the target's credential, checked. Null when none does. Never throws.
+ */
+export async function findMember(deps: Deps, targetNode: string): Promise<{ membership: Membership; credential: MembershipCredential } | null> {
+  let memberships: Membership[];
+  try {
+    memberships = (await listMemberships(deps.storage)).filter(m => Date.parse(m.expiresAt) > Date.now());
+  } catch (err) {
+    logger.warn('relay-send: the memberships could not be read', { error: (err as Error).message });
+    return null;
+  }
+  for (const m of memberships) {
+    try {
+      const credential = await lookup(deps, m, targetNode);
+      if (credential) return { membership: m, credential };
+    } catch (err) {
+      logger.warn('relay-send: a hub lookup failed', { network: m.network, hub: m.hub, error: (err as Error).message });
+    }
+  }
+  return null;
 }
 
 /**

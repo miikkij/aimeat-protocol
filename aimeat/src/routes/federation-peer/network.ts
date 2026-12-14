@@ -17,6 +17,7 @@
  *     GET  /v1/federation/networks/:id/members/:nodeId 'network-member': where another member is (phase 5.1)
  *     POST /v1/federation/networks/:id/relay          'network-member': an envelope for another member (phase 5.1)
  *     POST /v1/federation/relayed                     'network-relay': the hub hands this member an envelope (phase 5.1)
+ *     POST /v1/federation/network-storage/grant       'network-member-grant': an attachment's download for a member (phase 5.1)
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
@@ -54,6 +55,7 @@ import { registerAgreementRoutes } from './agreements.js';
 import { signDocument, STATUS_KIND, type NetworkRole } from '../../services/federation/network/documents.js';
 import { lookupMember, relayEnvelope } from '../../services/federation/network/relay-hub.js';
 import { receiveRelayed } from '../../services/federation/network/relay-receive.js';
+import { grantAttachment } from '../../services/message/attachment-grant.js';
 
 const RoleSchema = z.object({
   id: z.string().min(2).max(48),
@@ -97,6 +99,10 @@ const EnvelopeSchema = z.object({
   signature: z.string().min(1).max(512),
 }).strict();
 const RelayBody = z.object({ envelope: EnvelopeSchema }).strict();
+const MemberGrantBody = z.object({
+  network: z.string().min(2).max(48), hub: HubId, credential: SignedDocumentSchema,
+  message_id: z.string().uuid(), storage_key: z.string().min(1).max(1024), owner_ghii: z.string().min(3).max(320), recipient_ghii: z.string().min(3).max(320),
+}).strict();
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
 
@@ -268,6 +274,19 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
     async (req, res) => {
       const out = await receiveRelayed({ config, storage, peers }, (req.body as z.infer<typeof RelayBody>).envelope);
       res.status(out.status).json(out.body);
+    });
+
+  // Node to node: a member of a shared network asks for the download of a file attached to a message
+  // that came through the hub (relay-attachments.ts); the grant is the one a direct peer gets.
+  router.post('/v1/federation/network-storage/grant', relayRate, validateBody(MemberGrantBody, config.nodeId),
+    acceptCredential('network-member-grant', { config, storage }),
+    async (req, res) => {
+      const { sourceNode } = credentialOf(req, 'network-member-grant');
+      const b = req.body as z.infer<typeof MemberGrantBody>;
+      const granted = await grantAttachment({ config, storage }, {
+        sourceNode, messageId: b.message_id, storageKey: b.storage_key, ownerGhii: b.owner_ghii, recipientGhii: b.recipient_ghii,
+      });
+      res.status(granted.status).json(granted.body);
     });
 
   // Network agreements (federation phase 4, 4.4).

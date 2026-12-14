@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-15 — 'network-member-grant': a member of a shared network asking for a message attachment's download (phase 5.1).
  *   2026-12-15 — 'network-relay': a network's hub handing this member an envelope from another member (federation phase 5.1).
  *   2026-12-14 — 'network-handover': a member of a handed-over network joining (federation phase 4, 4.5).
  *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
@@ -221,6 +222,14 @@ export const CREDENTIAL_KINDS = {
             + 'joined (services/federation/network/relay-receive.ts relayRequestRefusal). The envelope is then checked by itself: '
             + 'the sender\'s membership credential signed by the hub and live, the envelope signed by the key it names, the roles '
             + 'allowing messages, inside five minutes and once (relay-envelope.ts openEnvelope). Nothing is written before both.',
+        admitsNoCredential: false,
+    },
+    'network-member-grant': {
+        credential: 'A member of a network this node is in, asking for the download of a file attached to a message that came '
+            + 'through the hub: its membership credential in the body, signed by the hub with the key this node pinned, live, '
+            + 'of a role the rules give messages with this node\'s, and a request signed with the node key it names over the '
+            + 'network, the message, the file, its holder and the recipient (services/federation/network/relay-attachments.ts '
+            + 'memberGrantRefusal). The grant itself is then the one a direct peer gets (services/message/attachment-grant.ts).',
         admitsNoCredential: false,
     },
     'network-agreement': {

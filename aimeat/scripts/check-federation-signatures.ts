@@ -119,6 +119,10 @@ const SIGNATURE_STRATEGIES = [
     // against the hub key the member pinned when it joined, before the handler; the envelope is then signed
     // by its sender and checked by itself (credential-strategies-node.ts networkRelay; services/federation/network/relay-receive.ts).
     'network-relay',
+    // A member of a shared network asking for an attachment's download: memberGrantRefusal verifies the hub-signed
+    // credential with the pinned hub key and the request with checkNodeRequest against the key it names, before
+    // the handler (credential-strategies-node.ts networkMemberGrant; services/federation/network/relay-attachments.ts).
+    'network-member-grant',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */

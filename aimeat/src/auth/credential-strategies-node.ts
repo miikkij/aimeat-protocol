@@ -29,8 +29,9 @@
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
  *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
- *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · PackageSeller · packageSeller · PackageClaimant · packageClaimant
+ *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-15 — 'network-member-grant': a member of a shared network asking for an attachment's download (phase 5.1).
  *   2026-12-15 — 'network-relay': a network's hub handing this member an envelope (federation phase 5.1).
  *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
  *   2026-12-14 — 'person-move': a peer's signed message of a home move (federation phase 4, 4.2).
@@ -73,6 +74,7 @@ import { personMoveRefusal, type MoveMessage } from '../services/identity/move-w
 import { agreementMessageRefusal, type AgreementMessage } from '../services/federation/network/agreement-hub.js';
 import { handoverJoinRefusal, type HandoverJoin } from '../services/federation/network/agreement-handover.js';
 import { relayRequestRefusal, type RelayedFrom } from '../services/federation/network/relay-receive.js';
+import { memberGrantRefusal, type MemberGrantAsker } from '../services/federation/network/relay-attachments.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
@@ -304,6 +306,14 @@ export const networkRelay = ({ config, storage }: { config: AimeatConfig; storag
     const checked = await relayRequestRefusal(storage, config, req.headers, req.body);
     if (!checked.ok) return send(res, config, checked);
     return { membership: checked.membership };
+};
+
+/** A member of a shared network asking for an attachment's download (relay-attachments.ts memberGrantRefusal, the one verifier). */
+export const networkMemberGrant = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<MemberGrantAsker>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await memberGrantRefusal(storage, config, req.headers, req.body);
+    if (!checked.ok) return send(res, config, checked);
+    return { sourceNode: checked.sourceNode, network: checked.network };
 };
 
 /** A node that holds the key its claim names. */

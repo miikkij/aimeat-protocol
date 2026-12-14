@@ -74769,6 +74769,52 @@ paths:
         '502':
           description: MEMBER_UNREACHABLE — the target did not answer; the hub keeps nothing, send it again later
 
+  /v1/federation/network-storage/grant:
+    post:
+      operationId: grantFederationNetworkAttachment
+      summary: A download of a message attachment for a member of a shared network (node to node)
+      description: |
+        Called by a member of a network this node is in, for a file attached to a message this node's
+        person sent it through the hub (federation phase 5.1). The body carries the asker's membership
+        credential, which must be signed by the network's hub with the key this node pinned, live, and
+        of a role the rules give messages with this node's role; the request is signed with the node key
+        the credential names over the network, the message, the file, its holder and the recipient
+        (credential `network-member-grant`). The grant itself is the one a direct peer gets from
+        POST /v1/federation/storage/grant: the sender's own copy of that message, to a recipient on the
+        asking node, attaches this file in the version that was sent, and its classification lets it
+        leave; the answer is a download address for five minutes.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [network, hub, credential, message_id, storage_key, owner_ghii, recipient_ghii]
+              properties:
+                network: { type: string, minLength: 2, maxLength: 48 }
+                hub: { type: string }
+                credential:
+                  $ref: '#/components/schemas/FederationSignedDocument'
+                message_id: { type: string, format: uuid }
+                storage_key: { type: string, maxLength: 1024 }
+                owner_ghii: { type: string, description: The holder of the file on this node, as the message names it. }
+                recipient_ghii: { type: string }
+      responses:
+        '200':
+          description: '{ download_url, expires_in_seconds: 300 }'
+        '400':
+          description: VALIDATION_ERROR
+        '401':
+          description: UNAUTHORIZED — a missing or bad request signature; INVALID_SIGNATURE — the credential is not signed by the network's hub
+        '403':
+          description: MEMBERSHIP_EXPIRED, MEMBERSHIP_REVOKED; POLICY_DENIED — the roles allow no messages; FORBIDDEN — no matching message or attachment; CLASSIFIED
+        '404':
+          description: NOT_A_MEMBER — this node is not in that network; NOT_FOUND — the file is gone
+        '409':
+          description: FILE_CHANGED — the file under the key is no longer the version that was sent
+
   /v1/federation/relayed:
     post:
       operationId: receiveFederationRelayedEnvelope

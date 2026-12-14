@@ -4644,6 +4644,7 @@
         "health_pending": "En espera",
         "behindCount": "Miembros atrasados o con problemas: {n}",
         "allCurrent": "Todos los miembros tienen las reglas más recientes",
+        "relayedToday": "Mensajes que esta central reenvió hoy de un miembro a otro: {n}, rechazados: {refused}. La central no puede leerlos.",
         "groupFacts": "Los paquetes llegan a los miembros a través del grupo de AIMEAT {group}",
         "noGroup": "Esta red no tiene ningún grupo de AIMEAT. Pide a tu IA que vincule uno, y los paquetes llegarán a todos los miembros.",
         "dropped_revoked": "retirado",

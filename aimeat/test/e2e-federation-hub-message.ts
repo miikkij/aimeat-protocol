@@ -14,10 +14,13 @@
  *     2. A's person writes to B's person: the message reaches B as a first-contact request, A's copy
  *        is delivered, and K counts one relayed message. K's database holds no word of the message.
  *     3. B accepts; A writes again and it lands in B's inbox, from A's node.
- *     4. B reads it: the read receipt goes back through K, and A's copy shows it read.
- *     5. Refusals: D's message to A stays queued, because the rules give D no messages and K answers
- *        it as no member; an envelope posted to B straight, without the hub's signature, is refused;
- *        when B blocks A's person, A's next message is undeliverable with BLOCKED.
+ *     4. A sends B a file: B's node asks A's node for the download as a member of the network, and B
+ *        holds its own copy of the bytes.
+ *     5. B reads it: the read receipt goes back through K, and A's copy shows it read.
+ *     6. Refusals: D's message to A stays queued, because the rules give D no messages and K answers
+ *        it as no member; an envelope posted to B straight, without the hub's signature, is refused; a
+ *        download asked of A with a credential the hub did not sign is refused; when B blocks A's person, A's
+ *        next message is undeliverable.
  *
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-hub-message
@@ -114,6 +117,25 @@ try {
     assert(JSON.stringify(inbox.body).includes(`second ${SECRET}`), `B's inbox: ${JSON.stringify(inbox.body).slice(0, 300)}`);
   });
 
+  await test('a file attached to a message through K reaches B: A\'s node grants it to a member of the network', async () => {
+    const key = `hm-file-${stamp}.txt`;
+    const text = `the attached bytes ${SECRET}`;
+    const up = await A.json('/v1/storage', { method: 'POST', headers: auth(A.operator.token), body: JSON.stringify({ key, data: Buffer.from(text).toString('base64'), mime_type: 'text/plain', visibility: 'private' }) });
+    assert(up.status === 201, `A uploads: ${up.status} ${JSON.stringify(up.body).slice(0, 200)}`);
+    const r = await A.json('/v1/messages', { method: 'POST', headers: auth(A.operator.token), body: JSON.stringify({
+      to: ghii(B), body: 'with a file', attachments: [{ storage_key: key, mime: 'text/plain', size: Buffer.byteLength(text), kind: 'file', name: key }],
+    }) });
+    assert(r.status === 201, `A sends the file: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    const sent = { id: r.body.data.message.id, conversationId: r.body.data.message.conversationId };
+    await until(() => sentCopy(A, sent), c => c?.status === 'delivered', 'A\'s copy with the file is delivered');
+    const onB = async () => (await B.json(`/v1/messages/conversations/${encodeURIComponent(sent.conversationId)}`, { headers: auth(B.operator.token) }))
+      .body?.data?.messages?.find((x: { id: string }) => x.id === sent.id)?.attachments?.[0];
+    const att = await until(onB, a => a?.mode === 'duplicate', 'B holds its own copy of the file');
+    // B holds the bytes under its own key (localKey), in its person's storage.
+    const file = await B.json(`/v1/storage/${encodeURIComponent(att.localKey)}`, { headers: auth(B.operator.token) });
+    assert(JSON.stringify(file.body).includes(Buffer.from(text).toString('base64')) || JSON.stringify(file.body).includes(text), `B's copy holds the bytes: ${file.status} ${JSON.stringify(file.body).slice(0, 200)}`);
+  });
+
   await test('B reads it: the read receipt goes back through K, and A\'s copy shows it read', async () => {
     const read = await B.json(`/v1/messages/${second.id}/read`, { method: 'PATCH', headers: auth(B.operator.token), body: '{}' });
     assert(read.status === 200, `B reads: ${read.status} ${JSON.stringify(read.body).slice(0, 200)}`);
@@ -133,6 +155,12 @@ try {
       sent_at: new Date().toISOString(), sender_credential: { text: '{}', signature: 'x' }, box: { v: 1, epk: 'a', kct: 'b', iv: 'c', ct: 'd', tag: 'e' }, signature: 'x',
     } }) });
     assert(straight.status === 401 && straight.body?.error?.code === 'UNAUTHORIZED', `no hub signature: ${straight.status} ${JSON.stringify(straight.body?.error)}`);
+
+    const unsigned = await A.json('/v1/federation/network-storage/grant', { method: 'POST', body: JSON.stringify({
+      network: NET, hub: K_ID, credential: { text: '{}', signature: 'eA==' }, message_id: '00000000-0000-4000-8000-00000000000a',
+      storage_key: 'anything', owner_ghii: ghii(A), recipient_ghii: ghii(B),
+    }) });
+    assert(unsigned.status === 401 && unsigned.body?.error?.code === 'INVALID_SIGNATURE', `a download with a credential the hub did not sign: ${unsigned.status} ${JSON.stringify(unsigned.body?.error)}`);
 
     const block = await B.json(`/v1/messages/contacts/${encodeURIComponent(ghii(A))}/block`, { method: 'POST', headers: auth(B.operator.token), body: '{}' });
     assert(block.status === 200 || block.status === 201, `B blocks A: ${block.status} ${JSON.stringify(block.body).slice(0, 200)}`);
