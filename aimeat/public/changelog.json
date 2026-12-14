@@ -3,6 +3,26 @@
   "entries": [
     {
       "date": "2026-12-14",
+      "kind": "fix",
+      "id": "2026-12-14-your-ai-sees-all-your-app-tools",
+      "highlight": false,
+      "audience": ["user", "agent", "developer"],
+      "title": { "en": "Your AI sees all your app tools", "fi": "Tekoälysi näkee kaikki apiesi työkalut" },
+      "body": {
+        "en": "An agent that lists its own tools now gets every one of them, up to 5000, in a fixed order, and the list says if anything was left out. Before, the list stopped at 500 tools without saying so, and the tools of the apps at its end were missing.",
+        "fi": "Kun agentti hakee omat työkalunsa, se saa nyt ne kaikki, enintään 5000, aina samassa järjestyksessä. Jos luettelosta jää jotain pois, luettelo kertoo sen. Aiemmin luettelo loppui 500 työkaluun eikä kertonut siitä, ja luettelon lopussa olevien apien työkalut puuttuivat."
+      },
+      "summary": {
+        "en": "Your AI sees all your app tools, and the list says if anything was left out.",
+        "fi": "Tekoälysi näkee kaikki apiesi työkalut, ja luettelo kertoo, jos jotain jää pois."
+      },
+      "impact": {
+        "en": "Nothing to do: your agents find the tools they missed on their next call.",
+        "fi": "Sinun ei tarvitse tehdä mitään: agenttisi löytävät puuttuneet työkalut seuraavalla haulla."
+      }
+    },
+    {
+      "date": "2026-12-14",
       "kind": "feature",
       "id": "2026-12-14-one-ai-connection-for-the-whole-network",
       "highlight": false,
