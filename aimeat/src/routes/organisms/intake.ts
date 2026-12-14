@@ -19,6 +19,9 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-14 — An ordinary form whose definer named no `max_per_day` takes at most
+ *     INTAKE_DEFAULTS.maxPerDay submissions a day (services/intake/daily-count.ts), as a conversation
+ *     form has a default; a definer's own `max_per_day` still decides, with no ceiling (F-67d00c2f88).
  *   2026-12-11 — A submission is stored under the form's owner only while the owner may still write
  *     the space, else under the organism itself, and an archived workspace's form takes nothing
  *     (services/intake/form-writer.ts; F-97f573096d). The submission no longer opens the files its text
@@ -86,7 +89,7 @@ import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/workspa
 import { readWorkspaceMetaRecord, workspaceMetaReader } from '../../services/workspace/meta.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/fenced-space.js';
 import { callerOf } from '../../middleware/caller.js';
-import { takeDailySlot, releaseDailySlot, forgetDailyCount } from '../../services/intake/daily-count.js';
+import { takeDailySlot, releaseDailySlot, forgetDailyCount, INTAKE_DEFAULTS } from '../../services/intake/daily-count.js';
 import { parseThreadConfig, THREAD_RECORD_FIELDS, SIGNAL_RECORD_FIELDS, type IntakeThreadConfig } from '../../services/intake/thread.js';
 import { entryOfFormConfig, registerThreadForm } from '../../services/intake/thread-retention.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -447,14 +450,14 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
 
       // The form's own cap for a day, after every refusal that writes nothing and before the write:
       // a submission the form would not have stored uses none of the count. The per-IP limit above
-      // bounds one sender; this bounds the form, whoever sends.
-      if (cfg.maxPerDay && !(await takeDailySlot(storage, config.nodeId, { org, ws, formId }, cfg.maxPerDay))) {
+      // bounds one sender; this bounds the form, whoever sends. A form whose definer named no cap has
+      // the node's default, as a conversation form has (F-67d00c2f88).
+      if (!(await takeDailySlot(storage, config.nodeId, { org, ws, formId }, cfg.maxPerDay ?? INTAKE_DEFAULTS.maxPerDay))) {
         res.status(429).json(error(config.nodeId, 'INTAKE_DAILY_LIMIT', 'This form has taken all the submissions it takes in one day. Try again tomorrow.')); return;
       }
       // A submission that is then not stored gives its slot back, so a failed write spends none of
       // the form's day (feature-list audit #63).
       const giveSlotBack = async (): Promise<void> => {
-        if (!cfg.maxPerDay) return;
         await releaseDailySlot(storage, config.nodeId, { org, ws, formId })
           .catch((err) => logger.warn('intake submit: the daily slot was not given back', { org, ws, form: formId, error: String(err) }));
       };

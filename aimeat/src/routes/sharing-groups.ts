@@ -18,6 +18,13 @@
  *   - GET    /v1/shares/incoming     -- What has been shared WITH me
  *   - DELETE /v1/shares/:shareId     -- Stop sharing
  * @version-history
+ *   2026-12-14 -- GET /v1/groups/:id/shares asks services/group-shares.ts groupSharesFor: the owner's
+ *     view for the owner in person and an agent with consent:groups, a member's view (live shares, no
+ *     note, no creating principal) for a member whose read permission is on; an owner's agent without
+ *     consent:groups and a member whose read permission is off are refused (F-bf2f13f229). A reader's
+ *     share carries no note and no created_by on any list (F-598250ef6e). PATCH of a member's
+ *     permissions calls the service, and PATCH /v1/groups/:id runs in the group's lock, so two
+ *     changes of one group at once both stay (coherence review m10, C8).
  *   2026-11-13 -- GET /v1/groups and GET /v1/groups/:id ask services/sharing-groups/reach.ts, as
  *     aimeat_group_list and aimeat_group_get do: an agent holding consent:groups sees its owner's
  *     groups, without it only its own (developer ruling 2026-11-13; structure programme 2026-11, unit 7).
@@ -48,12 +55,16 @@ import {
   createSharingGroup,
   addSharingGroupMember,
   removeSharingGroupMember,
+  setSharingGroupMemberPermissions,
+  inGroupOrder,
 } from '../services/sharing-group-members.js';
 import {
   createShare,
   revokeShare,
   listOutgoingShares,
   listIncomingShares,
+  groupSharesFor,
+  type ReaderShare,
 } from '../services/group-shares.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -63,10 +74,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
 import { callerOf } from '../middleware/caller.js';
 import { sharingGroupsFor, sharingGroupFor } from '../services/sharing-groups/reach.js';
-import {
-  SharingGroupUpdateSchema,
-  SharingGroupUpdateMemberSchema,
-} from '../models/sharing-group-schemas.js';
+import { SharingGroupUpdateSchema } from '../models/sharing-group-schemas.js';
 
 export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -123,36 +131,40 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     const id = req.params.id as string;
     const ownerGaii = resolve(req);
 
-    const group = await storage.getSharingGroup(id);
-    if (!group) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Sharing group not found'));
-      return;
-    }
+    // The storage update writes the whole row from its own read, member list included, so it runs in
+    // the group's lock, as a member change does (services/sharing-group-members.ts inGroupOrder).
+    await inGroupOrder({ storage, config }, id, async () => {
+      const group = await storage.getSharingGroup(id);
+      if (!group) {
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Sharing group not found'));
+        return;
+      }
 
-    if (group.ownerGaii !== ownerGaii) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the group owner can update'));
-      return;
-    }
+      if (group.ownerGaii !== ownerGaii) {
+        res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the group owner can update'));
+        return;
+      }
 
-    const parsed = SharingGroupUpdateSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => i.message).join(', ')));
-      return;
-    }
+      const parsed = SharingGroupUpdateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => i.message).join(', ')));
+        return;
+      }
 
-    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
-    if (parsed.data.name !== undefined) updates.name = parsed.data.name.trim();
-    if (parsed.data.description !== undefined) updates.description = parsed.data.description.trim();
-    if (parsed.data.default_permissions !== undefined) updates.defaultPermissions = parsed.data.default_permissions;
+      const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+      if (parsed.data.name !== undefined) updates.name = parsed.data.name.trim();
+      if (parsed.data.description !== undefined) updates.description = parsed.data.description.trim();
+      if (parsed.data.default_permissions !== undefined) updates.defaultPermissions = parsed.data.default_permissions;
 
-    const updated = await storage.updateSharingGroup(id, updates);
-    if (!updated) {
-      res.status(500).json(error(config.nodeId, 'INTERNAL', 'Failed to update group'));
-      return;
-    }
+      const updated = await storage.updateSharingGroup(id, updates);
+      if (!updated) {
+        res.status(500).json(error(config.nodeId, 'INTERNAL', 'Failed to update group'));
+        return;
+      }
 
-    res.json(success(config.nodeId, { group: updated }));
-    emitChange('groups');
+      res.json(success(config.nodeId, { group: updated }));
+      emitChange('groups');
+    });
   });
 
   /* ── DELETE /v1/groups/:id -- Delete group ── */
@@ -210,52 +222,15 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   // WHO. As DELETE below: the owner, or their agent holding consent:groups, on the owner's groups
   // (codebase analysis 2026-11-03, decision 13a of 2026-11-05: the looser of a path's verbs decides).
   router.patch('/v1/groups/:id/members/:identifier', requireAuth(), requireRole('agent'), requireScope('consent:groups'), async (req, res) => {
-    const id = req.params.id as string;
-    const identifier = req.params.identifier as string;
-    const ownerGaii = groupOwner(req);
-
-    const group = await storage.getSharingGroup(id);
-    if (!group) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Sharing group not found'));
+    // Ownership, the input, the member and the write are services/sharing-group-members.ts, inside
+    // the group's lock, so this change and an add or a remove at the same moment both stay.
+    const updated = await setSharingGroupMemberPermissions({ storage, config }, groupOwner(req),
+      req.params.id as string, req.params.identifier as string, req.body);
+    if (!updated.ok) {
+      res.status(updated.status).json(error(config.nodeId, updated.code, updated.message));
       return;
     }
-
-    if (group.ownerGaii !== ownerGaii) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the group owner can update members'));
-      return;
-    }
-
-    const parsed = SharingGroupUpdateMemberSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => i.message).join(', ')));
-      return;
-    }
-
-    const memberIdx = group.members.findIndex(m => m.identifier === identifier);
-    if (memberIdx === -1) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Member not found in this group'));
-      return;
-    }
-
-    const updatedMembers = [...group.members];
-    updatedMembers[memberIdx] = {
-      ...updatedMembers[memberIdx],
-      permissions: parsed.data.permissions,
-    };
-
-    const now = new Date().toISOString();
-    const updated = await storage.updateSharingGroup(id, {
-      members: updatedMembers,
-      updatedAt: now,
-    });
-
-    if (!updated) {
-      res.status(500).json(error(config.nodeId, 'INTERNAL', 'Failed to update member'));
-      return;
-    }
-
-    res.json(success(config.nodeId, { group: updated }));
-    emitChange('groups');
+    res.json(success(config.nodeId, { group: updated.group }));
   });
 
   /* ── DELETE /v1/groups/:id/members/:identifier -- Remove member ── */
@@ -280,7 +255,9 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   // different people's questions, and the reader's half is the one whose absence made groups
   // unusable: without it you have to be handed the owner identity and the exact key out of band.
 
-  const shareApi = (share: import('../storage/interface.js').GroupShareRecord) => ({
+  // A share as one caller may see it: a reader's view (services/group-shares.ts shareForReader) has
+  // no note and no creating principal, and answers both as null.
+  const shareApi = (share: ReaderShare) => ({
     id: share.id,
     group_id: share.groupId,
     owner_gaii: share.ownerGaii,
@@ -288,7 +265,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     note: share.note ?? null,
     expires_at: share.expiresAt ?? null,
     created_at: share.createdAt,
-    created_by: share.createdBy,
+    created_by: share.createdBy ?? null,
   });
 
   /** The caller as the share layer sees them: which owner it lands under, and who is acting. */
@@ -324,25 +301,17 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   });
 
   /* ── GET /v1/groups/:id/shares -- what this group can reach ── */
+  // The owner's view or a member's view, decided in services/group-shares.ts groupSharesFor by the
+  // rules the other read paths ask: the group reach rule for the owner's side (an agent with
+  // consent:groups), the member's read permission for the member's side. Anyone else learns nothing,
+  // not even that the group exists.
   router.get('/v1/groups/:id/shares', requireAuth(), requireScope('memory:read'), async (req, res) => {
-    const id = req.params.id as string;
-    const group = await storage.getSharingGroup(id);
-    if (!group) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Sharing group not found'));
+    const found = await groupSharesFor(storage, callerOf(req, config.nodeId, storage), req.params.id as string);
+    if (!found.ok) {
+      res.status(found.status).json(error(config.nodeId, found.code, found.message));
       return;
     }
-    // Owner or member. A member seeing which key spaces they were given is the point; anyone else
-    // learns nothing, not even that the group exists.
-    const identity = resolve(req);
-    const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
-    const isOwner = group.ownerGaii === identity || group.ownerGaii === ownerGhii;
-    const isMember = group.members.some(m => m.identifier === identity || m.identifier === ownerGhii);
-    if (!isOwner && !isMember) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Sharing group not found'));
-      return;
-    }
-    const all = await storage.listGroupSharesByGroups([id]);
-    res.json(success(config.nodeId, { shares: all.map(shareApi), total: all.length }));
+    res.json(success(config.nodeId, { shares: found.value.map(shareApi), total: found.value.length }));
   });
 
   /* ── GET /v1/shares -- what I have shared, and to whom ── */

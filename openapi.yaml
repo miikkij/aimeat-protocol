@@ -62214,7 +62214,7 @@ paths:
                 mode: { type: string, enum: [publish, draft] }
                 honeypot_field: { type: string }
                 enabled: { type: boolean }
-                max_per_day: { type: integer, description: 'How many submissions the form takes in one UTC day, from all senders together. Past it the public submit answers 429 INTAKE_DAILY_LIMIT. Absent or 0: no daily cap (the per-IP limit still applies).' }
+                max_per_day: { type: integer, description: 'How many submissions the form takes in one UTC day, from all senders together. Past it the public submit answers 429 INTAKE_DAILY_LIMIT. Absent or 0: the node default, 1000 for an ordinary form and 50 conversations for a conversation form. There is no ceiling: set a higher number for a form that takes more.' }
                 title: { type: string }
                 fields: { type: array, items: { type: object } }
                 success_message: { type: string }
@@ -62284,9 +62284,9 @@ paths:
         Anonymous submission. The node honeypot-screens, per-IP rate-limits, builds the record from the
         allow-list only, sets the owner server-side (from the form config — never the caller), validates
         against the destination's locked schema, and writes ONE record (published or draft). Returns only
-        { ok, id, mode } — never any other record. A form defined with `max_per_day` takes that many
-        submissions in one UTC day, from all senders together, and answers 429 INTAKE_DAILY_LIMIT to
-        the next; a submission that writes nothing (the honeypot, a refusal, a write that failed) uses
+        { ok, id, mode } — never any other record. A form takes `max_per_day` submissions in one UTC
+        day (1000 when the form sets none), from all senders together, and answers 429
+        INTAKE_DAILY_LIMIT to the next; a submission that writes nothing (the honeypot, a refusal, a write that failed) uses
         none of the count. `ok: true` is answered only after the record's own write result says it
         was stored.
       tags: [Public Intake]
@@ -106782,8 +106782,12 @@ paths:
       operationId: listGroupShares
       summary: What one sharing group can reach
       description: >-
-        The key spaces shared with this group. The group's owner and its members may read it; anyone
-        else gets 404 and learns nothing, not even that the group exists.
+        The key spaces shared with this group. The owner in person, and the owner's agent holding
+        `consent:groups`, read every share with its note, expired ones too. A member whose read
+        permission is on (by its own identity, or through the person its agent acts for) reads the
+        live shares, with `note` and `created_by` null: both are the owner's own. An owner's agent
+        without `consent:groups` gets 403 SCOPE_DENIED, a member whose read permission is off 403
+        ACCESS_DENIED; anyone else gets 404 and learns nothing, not even that the group exists.
       tags: [Sharing Groups]
       security:
         - BearerAuth: []
@@ -106817,10 +106821,12 @@ paths:
                                 note: { type: string, nullable: true }
                                 expires_at: { type: string, format: date-time, nullable: true }
                                 created_at: { type: string, format: date-time }
-                                created_by: { type: string }
+                                created_by: { type: string, nullable: true }
                           total: { type: integer }
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: SCOPE_DENIED for an owner's agent without consent:groups; ACCESS_DENIED for a member whose read permission is off.
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -106870,7 +106876,9 @@ paths:
         The live shares reaching the calling identity through the groups it belongs to. Without this
         a reader had to be given the owner's identity and the exact key out of band. Expired shares
         are left out. The caller's resolved identity decides, not the raw token subject: an owner
-        session has a bare account name while every membership is keyed under the GHII.
+        session has a bare account name while every membership is keyed under the GHII. `note` and
+        `created_by` are the owner's own and are null unless the caller is the share's owner or one
+        of the owner's agents.
       tags: [Sharing Groups]
       security:
         - BearerAuth: []
@@ -106899,7 +106907,7 @@ paths:
                                 note: { type: string, nullable: true }
                                 expires_at: { type: string, format: date-time, nullable: true }
                                 created_at: { type: string, format: date-time }
-                                created_by: { type: string }
+                                created_by: { type: string, nullable: true }
                           total: { type: integer }
         '401':
           $ref: '#/components/responses/Unauthorized'

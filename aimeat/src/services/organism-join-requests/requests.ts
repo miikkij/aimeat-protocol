@@ -32,6 +32,10 @@
  *   const r = await requestAccess({ storage, config }, req.auth, { access, ownerName, via }, message);
  *   const d = await reviewJoinRequest({ storage, config }, organism, requestId, 'approved', { owner, principal });
  * @version-history
+ *   2026-12-14 — reviewJoinRequest decides and writes inside one review lock per organism, and reads the
+ *     request, the membership, the member count and the member list inside it: a second decision of the
+ *     same request is 409 ALREADY_REVIEWED, two approvals cannot pass the member limit together, and a
+ *     member removed meanwhile is not written back into the member list (F-8af25e9954).
  *   v1.2.1 — 2026-11-27 — A join request's notice carries i18n (join_request, join_request_message)
  *     like the access request's, so the bell says it in the reader's language; the English title and
  *     body are unchanged.
@@ -52,6 +56,7 @@ import type {
 } from '../../storage/interface.js';
 import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
 import { emitChange } from '../event-bus.js';
+import { RunLock } from '../workflow/engine-lock.js';
 import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { answerNotifications } from '../notifications/answers.js';
@@ -247,6 +252,18 @@ async function closeNotices(
   }
 }
 
+/** One review lock per storage: the decisions of one organism wait for each other, in this process
+ *  and across processes (services/workflow/engine-lock.ts; its lease is `lease.wf-run.join-review.<id>`). */
+const reviewLocks = new WeakMap<Storage, RunLock>();
+function reviewLock(deps: JoinRequestDeps): RunLock {
+  let lock = reviewLocks.get(deps.storage);
+  if (!lock) {
+    lock = new RunLock(deps.storage, deps.config);
+    reviewLocks.set(deps.storage, lock);
+  }
+  return lock;
+}
+
 export interface JoinRequestReviewer {
   /** The bare owner name a membership row keys (req.auth.owner). */
   owner: string;
@@ -269,38 +286,48 @@ export async function reviewJoinRequest(
   if (!mayReviewJoinRequests(organism, reviewer.owner)) {
     return refuse(403, 'ACCESS_DENIED', 'Only admins can review join requests');
   }
-  const request = await storage.getJoinRequest(requestId);
-  if (!request || request.organismId !== organism.id) return refuse(404, 'NOT_FOUND', 'Join request not found');
-  if (request.status !== 'pending') return refuse(409, 'ALREADY_REVIEWED', 'This request has already been reviewed');
+  // The checks and the write of one decision run in the organism's review lock, and read the request,
+  // the membership, the member count and the organism's member list afresh inside it. Read before the
+  // lock, two decisions of one request both applied, two approvals passed the member limit together,
+  // and the member list was written from the copy read before a member was removed (F-8af25e9954).
+  const decided = await reviewLock(deps).run(`join-review.${organism.id}`, async (): Promise<JoinRequestRefusal | { ok: true; request: JoinRequestRecord; now: string }> => {
+    const request = await storage.getJoinRequest(requestId);
+    if (!request || request.organismId !== organism.id) return refuse(404, 'NOT_FOUND', 'Join request not found');
+    if (request.status !== 'pending') return refuse(409, 'ALREADY_REVIEWED', 'This request has already been reviewed');
 
-  const existing: OrganismMembershipRecord | null = await storage.getMembership(organism.id, request.ghii);
-  if (decision === 'approved' && existing?.status === 'banned') {
-    return refuse(409, 'BANNED', 'This person is blocked from the organism. Lift the block first, then approve.');
-  }
-  if (decision === 'approved' && existing?.status !== 'active') {
-    const members = await storage.listMembers(organism.id, { status: 'active' });
-    if (members.length >= organism.maxMembers) return refuse(409, 'CAPACITY_FULL', 'Organism has reached maximum members');
-  }
+    const existing: OrganismMembershipRecord | null = await storage.getMembership(organism.id, request.ghii);
+    if (decision === 'approved' && existing?.status === 'banned') {
+      return refuse(409, 'BANNED', 'This person is blocked from the organism. Lift the block first, then approve.');
+    }
+    const current = (await storage.getOrganism(organism.id)) ?? organism;
+    if (decision === 'approved' && existing?.status !== 'active') {
+      const members = await storage.listMembers(organism.id, { status: 'active' });
+      if (members.length >= current.maxMembers) return refuse(409, 'CAPACITY_FULL', 'Organism has reached maximum members');
+    }
 
-  const now = new Date().toISOString();
-  // One decision, three rows: the request's verdict, the membership it creates and the organism's
-  // member list. A failure between them left a request marked approved with no membership, or a
-  // membership the organism did not list.
-  await storage.transaction(async () => {
-    await storage.updateJoinRequest(requestId, { status: decision, reviewedBy: reviewer.owner, reviewedAt: now });
-    if (decision !== 'approved' || existing?.status === 'active') return;
-    if (existing) {
-      // An invitation was waiting: the approval activates that row; a second one would be a duplicate.
-      await storage.updateMembership(existing.id, { status: 'active', joinedAt: now, invitedWorkspaces: [] });
-    } else {
-      await storage.createMembership({
-        id: uuidv4(), organismId: organism.id, ghii: request.ghii, role: 'member', status: 'active', joinedAt: now,
-      });
-    }
-    if (!organism.members.includes(request.ghii)) {
-      await storage.updateOrganism(organism.id, { members: [...organism.members, request.ghii], updatedAt: now });
-    }
+    const now = new Date().toISOString();
+    // One decision, three rows: the request's verdict, the membership it creates and the organism's
+    // member list. A failure between them left a request marked approved with no membership, or a
+    // membership the organism did not list.
+    await storage.transaction(async () => {
+      await storage.updateJoinRequest(requestId, { status: decision, reviewedBy: reviewer.owner, reviewedAt: now });
+      if (decision !== 'approved' || existing?.status === 'active') return;
+      if (existing) {
+        // An invitation was waiting: the approval activates that row; a second one would be a duplicate.
+        await storage.updateMembership(existing.id, { status: 'active', joinedAt: now, invitedWorkspaces: [] });
+      } else {
+        await storage.createMembership({
+          id: uuidv4(), organismId: organism.id, ghii: request.ghii, role: 'member', status: 'active', joinedAt: now,
+        });
+      }
+      if (!current.members.includes(request.ghii)) {
+        await storage.updateOrganism(organism.id, { members: [...current.members, request.ghii], updatedAt: now });
+      }
+    });
+    return { ok: true, request, now };
   });
+  if (!decided.ok) return decided;
+  const { request, now } = decided;
 
   // Tell the requester. An access request names what was asked for, never the organism on a decline:
   // the requester was not told which organism it is, and a declined person is still outside it.

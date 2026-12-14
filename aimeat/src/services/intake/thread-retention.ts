@@ -26,13 +26,24 @@
  *   await registerThreadForm(storage, nodeId, { org, ws, formId, namespace, replyNamespace, signalNamespace, ttlDays });
  *   const removed = await runIntakeThreadRetention(storage, nodeId);
  * @version-history
+ *   2026-12-14 — The job reads a form's thread space to its end, a page at a time, and counts what
+ *     remains from the whole space (F-3b0f8cf264). Expiry reads the stored row's own time beside the
+ *     value's (thread.ts threadIsExpired; F-538779d18d). A conversation's delete also removes the shared
+ *     fingerprint and the content risk entry of its records, and with the form owner given, its id in a
+ *     document space's section index (records-delete-op.ts afterRecordsGone; coherence review m10, C2).
+ *     The scheduled job, given the node config, names the form's owner as that holder too.
  *   2026-10-15 — Initial: deletion by date on a scheduled job, and the registry that outlives the
  *     form (feature-list audit #64).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
 import { readWorkspaceMetaRecord, workspaceRegistrations } from '../workspace/meta-read.js';
+import { afterRecordsGone } from '../workspace/records-delete-op.js';
+import { dropDeletedDocumentMarks } from '../workspace/write.js';
 import { threadIsExpired, type IntakeThreadConfig } from './thread.js';
 import { logger } from '../../utils/logger.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { formConfigOfRecord } from './form-owner.js';
 
 /** Where one conversation form keeps its records, and for how long. */
 export interface ThreadFormEntry {
@@ -97,10 +108,27 @@ export function registerThreadForm(storage: Storage, nodeId: string, entry: Thre
 
 const baseKey = (org: string, ws: string, namespace: string, id: string): string => `organism.${org}.w.${ws}.${namespace}.${id}`;
 
-/** Delete one conversation: the thread, the reply and the signal, with every version and copy of each. */
-export async function forgetThreadRecords(storage: Storage, entry: Omit<ThreadFormEntry, 'formId' | 'ttlDays'>, id: string): Promise<number> {
+/**
+ * Who a conversation's delete is done for, when the section index of a document space is to lose its
+ * id too: the node's settings and the form owner's identity (the housekeeping asks that the identity
+ * be an active member, services/workspace/member-changes.ts unfileDeletedDocument).
+ */
+export interface ThreadForgetHolder { config: AimeatConfig; holderGhii: string }
+
+/**
+ * Delete one conversation: the thread, the reply and the signal, with every version and copy of each,
+ * and then what a workspace record's delete takes with it (services/workspace/records-delete-op.ts
+ * afterRecordsGone): the shared fingerprint a member made of one of the three records, its content
+ * risk entry, and, given `holder`, its id in a document space's section index. Until 2026-12-14 the
+ * fingerprint and the risk entry stayed after the visitor's forget and after the keeping time
+ * (coherence review m10, C2).
+ */
+export async function forgetThreadRecords(
+  storage: Storage, nodeId: string, entry: Omit<ThreadFormEntry, 'formId' | 'ttlDays'>, id: string, holder?: ThreadForgetHolder,
+): Promise<number> {
   let deleted = 0;
-  for (const namespace of [entry.namespace, entry.replyNamespace, entry.signalNamespace]) {
+  const spaces = [entry.namespace, entry.replyNamespace, entry.signalNamespace];
+  for (const namespace of spaces) {
     const base = baseKey(entry.org, entry.ws, namespace, id);
     const { items } = await storage.listAllMemory({ prefix: `${base}.`, limit: 2000 });
     for (const row of items.filter((r) => r.key.startsWith(`${base}.`))) {
@@ -108,25 +136,52 @@ export async function forgetThreadRecords(storage: Storage, entry: Omit<ThreadFo
       deleted++;
     }
   }
+  try {
+    if (holder) {
+      const by = { principal: holder.holderGhii, owner: localAccountName(holder.holderGhii), roles: ['owner'] };
+      for (const namespace of spaces) await afterRecordsGone({ storage, config: holder.config }, by, { orgId: entry.org, ws: entry.ws, namespace, ids: [id] });
+    } else {
+      await dropDeletedDocumentMarks(storage, nodeId, spaces.map((namespace) => baseKey(entry.org, entry.ws, namespace, id)));
+    }
+  } catch (err) {
+    logger.warn('Intake thread: the conversation is deleted; a fingerprint or a risk mark of it may stay', { org: entry.org, ws: entry.ws, error: String(err) });
+  }
   return deleted;
 }
+
+/** How many rows of a thread space one read of the retention job takes. */
+const SCAN_PAGE = 1000;
 
 /**
  * Delete the entry's conversations past its keeping time. Answers how many were deleted and how
  * many of the form's conversations remain, so the caller knows whether an entry of a gone form
  * may be dropped.
+ *
+ * The space is read to its end, a page at a time, before anything is deleted. Until 2026-12-14 one
+ * read of 20 000 rows ordered by key was all the job saw: a conversation past that window was never
+ * deleted, and the count of what remains came from the window, so a gone form's entry could be
+ * dropped while its conversations were still stored (F-3b0f8cf264).
  */
-export async function deleteExpiredThreads(storage: Storage, entry: ThreadFormEntry, nowMs: number): Promise<{ deleted: number; remaining: number }> {
+export async function deleteExpiredThreads(
+  storage: Storage, entry: ThreadFormEntry, nowMs: number, nodeId: string, holder?: ThreadForgetHolder,
+): Promise<{ deleted: number; remaining: number }> {
   const prefix = `organism.${entry.org}.w.${entry.ws}.${entry.namespace}.`;
-  const { items } = await storage.listAllMemory({ prefix, limit: 20000, excludeVersionRows: true });
-  const ofForm = items.filter((r) => r.key.endsWith('.latest') && (r.value as { form_id?: unknown } | null)?.form_id === entry.formId);
-  const expired = ofForm.filter((r) => threadIsExpired(r.value, nowMs, entry.ttlDays)).slice(0, DELETE_MAX_PER_ENTRY);
+  const ofForm = new Set<string>();
   // One conversation can have a .latest copy under more than one owner: one id, one deletion.
-  const ids = [...new Set(expired.map((r) => r.key.slice(prefix.length, -'.latest'.length)))];
-  for (const id of ids) await forgetThreadRecords(storage, entry, id);
-  const remainingIds = new Set(ofForm.map((r) => r.key.slice(prefix.length, -'.latest'.length)));
-  for (const id of ids) remainingIds.delete(id);
-  return { deleted: ids.length, remaining: remainingIds.size };
+  const expired = new Set<string>();
+  for (let offset = 0; ; offset += SCAN_PAGE) {
+    const { items } = await storage.listAllMemory({ prefix, limit: SCAN_PAGE, offset, excludeVersionRows: true });
+    for (const r of items) {
+      if (!r.key.endsWith('.latest') || (r.value as { form_id?: unknown } | null)?.form_id !== entry.formId) continue;
+      const id = r.key.slice(prefix.length, -'.latest'.length);
+      ofForm.add(id);
+      if (expired.size < DELETE_MAX_PER_ENTRY && threadIsExpired(r.value, nowMs, entry.ttlDays, r.updatedAt)) expired.add(id);
+    }
+    if (items.length < SCAN_PAGE) break;
+  }
+  for (const id of expired) await forgetThreadRecords(storage, nodeId, entry, id, holder);
+  for (const id of expired) ofForm.delete(id);
+  return { deleted: expired.size, remaining: ofForm.size };
 }
 
 /** Every conversation form on the node, found by reading each organism's workspaces once. */
@@ -153,7 +208,7 @@ async function discoverThreadForms(storage: Storage): Promise<ThreadFormEntry[]>
  * drop the entry once the form is gone and nothing of it remains. Answers how many conversations
  * were deleted.
  */
-export async function runIntakeThreadRetention(storage: Storage, nodeId: string, nowMs = Date.now()): Promise<number> {
+export async function runIntakeThreadRetention(storage: Storage, nodeId: string, nowMs = Date.now(), config?: AimeatConfig): Promise<number> {
   // The first run finds the forms defined before the registry existed.
   const first = await readRegistry(storage, nodeId);
   if (!first.registry.backfilledAt) {
@@ -179,7 +234,11 @@ export async function runIntakeThreadRetention(storage: Storage, nodeId: string,
       const live = current && current.namespace === held.namespace ? current : null;
       const entry = live ?? held;
       if (live && JSON.stringify(live) !== JSON.stringify(held)) refreshed[key] = live;
-      const { deleted, remaining } = await deleteExpiredThreads(storage, entry, nowMs);
+      // The form's owner holds the conversations, as on the visitor's forget, so their section index
+      // entry goes too; a form that is gone has no owner to name, and its marks go without it.
+      const ownerGhii = live ? formConfigOfRecord(cfgRec)?.ownerGhii : undefined;
+      const holder = config && ownerGhii ? { config, holderGhii: ownerGhii } : undefined;
+      const { deleted, remaining } = await deleteExpiredThreads(storage, entry, nowMs, nodeId, holder);
       deletedTotal += deleted;
       if (deleted) logger.info('Intake thread retention: expired conversations deleted', { event: 'intake.thread_expired', org: entry.org, ws: entry.ws, form: entry.formId, count: deleted });
       if (!live && remaining === 0) dropped.push(key);

@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-14 — intake-thread-retention passes the node config, so a conversation past its keeping
+ *     time also leaves the section index of a document space (secaudit 2026-12, portion 9, C2).
  *   2026-12-13 — gate-expiry also settles the expired grouped requests for changes to public items and
  *     removes held files no request waits for (services/publish-requests/public-update.ts).
  *   2026-12-11 — publish-history-prune: finished publish attempts past their retention (services/connections/publish-prune.ts).
@@ -157,7 +159,7 @@ export function registerCoreHandlers(
   // thread and its messages are deleted, whatever state the form is in (feature-list audit #64).
   scheduler.registerCoreHandler('intake-thread-retention', async () => {
     const { runIntakeThreadRetention } = await import('./intake/thread-retention.js');
-    const removed = await runIntakeThreadRetention(storage, config.nodeId);
+    const removed = await runIntakeThreadRetention(storage, config.nodeId, Date.now(), config);
     if (removed > 0) logger.info(`Intake thread retention: ${removed} visitor conversation(s) deleted`);
   });
   // A company's bookings past their retention time: the booker's name and email are removed and the

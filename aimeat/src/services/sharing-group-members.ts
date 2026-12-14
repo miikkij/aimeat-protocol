@@ -29,12 +29,20 @@
  *   - MAX_GROUP_MEMBERS, MAX_GROUPS_PER_OWNER: the two ceilings both doors apply
  *   - resolveMemberIdentifier(): a bare name becomes a GHII on this node
  *   - addGroupMember() / removeGroupMember(): pure, a refusal or the new member list
- *   - createSharingGroup() / addSharingGroupMember() / removeSharingGroupMember(): the whole write,
- *     load and ownership included, ending in a refusal or the stored group
+ *   - createSharingGroup() / addSharingGroupMember() / removeSharingGroupMember() /
+ *     setSharingGroupMemberPermissions(): the whole write, load and ownership included, ending in a
+ *     refusal or the stored group
+ *   - inGroupOrder(): one change of a group at a time, in this process and across processes
  * @usage
  *   const out = await createSharingGroup({ storage, config }, ownerGaii, req.body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-14 — Every change of a group's stored row (add or remove a member, a member's
+ *     permissions, and PATCH /v1/groups/:id through inGroupOrder) reads the group and writes it inside
+ *     one lock per group (services/workflow/engine-lock.ts RunLock: a chain in this process, a lease
+ *     across processes). Two changes at once each wrote the whole member list from their own read,
+ *     so one of them was lost: a member removed at the same moment as another was added came back
+ *     (coherence review m10, C8). The member permission change moved here from the route.
  *   v2.0.0 - 2026-08-11 - Create, add-member and remove-member move here whole (audit step 8):
  *     validation, identifier resolution, the record build, the storage write and the `groups`
  *     change event. Both doors kept only their own rendering.
@@ -44,10 +52,31 @@ import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, SharingGroupMember, SharingGroupRecord } from '../storage/interface.js';
 import { emitChange } from './event-bus.js';
+import { RunLock } from './workflow/engine-lock.js';
 import {
     SharingGroupCreateSchema,
     SharingGroupAddMemberSchema,
+    SharingGroupUpdateMemberSchema,
 } from '../models/sharing-group-schemas.js';
+
+/** One lock per storage, so every caller of one node shares the chain of each group. */
+const groupLocks = new WeakMap<Storage, RunLock>();
+
+/**
+ * Run one change of a group's stored row: read it, decide, write it. The group row holds the whole
+ * member list and has no version column, so the read and the write of one change must not interleave
+ * with another change of the same group. In this process the changes of one group wait in order; across
+ * processes the holder also holds the lease `lease.wf-run.sharing-group.<id>` (RunLock names every
+ * lease it takes `wf-run.<key>`).
+ */
+export function inGroupOrder<T>(deps: SharingGroupDeps, groupId: string, fn: () => Promise<T>): Promise<T> {
+    let lock = groupLocks.get(deps.storage);
+    if (!lock) {
+        lock = new RunLock(deps.storage, deps.config);
+        groupLocks.set(deps.storage, lock);
+    }
+    return lock.run(`sharing-group.${groupId}`, fn);
+}
 
 /** How many people one group may hold. Both doors have always applied it; now from one place. */
 export const MAX_GROUP_MEMBERS = 100;
@@ -204,24 +233,54 @@ export async function addSharingGroupMember(
     groupId: string,
     input: unknown,
 ): Promise<{ ok: true; group: SharingGroupRecord; member: SharingGroupMember } | SharingGroupRefusal> {
-    const owned = await ownedGroup(deps, ownerGaii, groupId, 'add members');
-    if (!owned.ok) return owned;
+    return inGroupOrder(deps, groupId, async () => {
+        const owned = await ownedGroup(deps, ownerGaii, groupId, 'add members');
+        if (!owned.ok) return owned;
 
-    const parsed = SharingGroupAddMemberSchema.safeParse(input);
-    if (!parsed.success) return invalidInput(parsed.error.issues);
+        const parsed = SharingGroupAddMemberSchema.safeParse(input);
+        if (!parsed.success) return invalidInput(parsed.error.issues);
 
-    const added = addGroupMember(owned.group, {
-        identifier: resolveMemberIdentifier(parsed.data.identifier, deps.config.nodeId),
-        identifierType: parsed.data.identifier_type,
-        permissions: parsed.data.permissions,
-    }, ownerGaii);
-    if (!added.ok) return added;
+        const added = addGroupMember(owned.group, {
+            identifier: resolveMemberIdentifier(parsed.data.identifier, deps.config.nodeId),
+            identifierType: parsed.data.identifier_type,
+            permissions: parsed.data.permissions,
+        }, ownerGaii);
+        if (!added.ok) return added;
 
-    const group = await deps.storage.updateSharingGroup(groupId, { members: added.members, updatedAt: added.now });
-    if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to add member' };
+        const group = await deps.storage.updateSharingGroup(groupId, { members: added.members, updatedAt: added.now });
+        if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to add member' };
 
-    emitChange('groups');
-    return { ok: true, group, member: added.members[added.members.length - 1] };
+        emitChange('groups');
+        return { ok: true, group, member: added.members[added.members.length - 1] };
+    });
+}
+
+/** Set one member's permissions in a group the caller owns (PATCH /v1/groups/:id/members/:identifier). */
+export async function setSharingGroupMemberPermissions(
+    deps: SharingGroupDeps,
+    ownerGaii: string,
+    groupId: string,
+    identifier: string,
+    input: unknown,
+): Promise<{ ok: true; group: SharingGroupRecord } | SharingGroupRefusal> {
+    return inGroupOrder(deps, groupId, async () => {
+        const owned = await ownedGroup(deps, ownerGaii, groupId, 'update members');
+        if (!owned.ok) return owned;
+
+        const parsed = SharingGroupUpdateMemberSchema.safeParse(input);
+        if (!parsed.success) return invalidInput(parsed.error.issues);
+
+        const memberIdx = owned.group.members.findIndex(m => m.identifier === identifier);
+        if (memberIdx === -1) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Member not found in this group' };
+
+        const members = [...owned.group.members];
+        members[memberIdx] = { ...members[memberIdx], permissions: parsed.data.permissions };
+        const group = await deps.storage.updateSharingGroup(groupId, { members, updatedAt: new Date().toISOString() });
+        if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to update member' };
+
+        emitChange('groups');
+        return { ok: true, group };
+    });
 }
 
 /** Remove one member from a group the caller owns, and store the result. */
@@ -231,15 +290,17 @@ export async function removeSharingGroupMember(
     groupId: string,
     identifier: string,
 ): Promise<{ ok: true; group: SharingGroupRecord; identifier: string } | SharingGroupRefusal> {
-    const owned = await ownedGroup(deps, ownerGaii, groupId, 'remove members');
-    if (!owned.ok) return owned;
+    return inGroupOrder(deps, groupId, async () => {
+        const owned = await ownedGroup(deps, ownerGaii, groupId, 'remove members');
+        if (!owned.ok) return owned;
 
-    const removed = removeGroupMember(owned.group, identifier);
-    if (!removed.ok) return removed;
+        const removed = removeGroupMember(owned.group, identifier);
+        if (!removed.ok) return removed;
 
-    const group = await deps.storage.updateSharingGroup(groupId, { members: removed.members, updatedAt: removed.now });
-    if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to remove member' };
+        const group = await deps.storage.updateSharingGroup(groupId, { members: removed.members, updatedAt: removed.now });
+        if (!group) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to remove member' };
 
-    emitChange('groups');
-    return { ok: true, group, identifier };
+        emitChange('groups');
+        return { ok: true, group, identifier };
+    });
 }

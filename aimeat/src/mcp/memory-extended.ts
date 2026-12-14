@@ -11,6 +11,11 @@
  *   import { registerMemoryExtendedTools } from './memory-extended.js';
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-14 — aimeat_memory_read_public makes the read GET /v1/memory/:gaii/:key makes
+ *     (services/memory/record-read.ts readStoredRecord) and answers from its decision: the classification
+ *     reader runs only for a reader admitted, so a probe of a private key no longer leaves a refusal row
+ *     in the owner's classification audit log (coherence review m10, C6). The classification reader is the
+ *     session's own (its scopes), as on the REST read; the tool's wording is unchanged.
  *   2026-12-11 — aimeat_memory_read_public answers a record that is not public "Memory entry not found",
  *     as for a missing key, unless GET /v1/memory/:gaii/:key would admit this agent to it
  *     (services/memory/record-read.ts readStoredRecord); "not public" told a stranger that the record
@@ -59,9 +64,8 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { isVersionKey, searchHitShape, matchesType } from '../services/memory/search-shape.js';
 import { ownDoorRefusal } from '../utils/own-door-keys.js';
-import { presentMemories, presentMemory } from '../services/classification/present-memory.js';
+import { presentMemories } from '../services/classification/present-memory.js';
 import { readerForAgent } from '../services/classification/reader.js';
-import { shareCarriesKey } from '../services/group-shares-classification.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readProvenance } from '../services/ai/provenance-result.js';
 import { searchMemoryRecords } from '../services/memory/query.js';
@@ -175,33 +179,31 @@ export function registerMemoryExtendedTools(
             const ownDoor = ownDoorRefusal(gaii, key, config.nodeId);
             if (ownDoor) return toolError(ownDoor.code, ownDoor.message);
 
-            // The one presentation of a memory value (classification reader + credential mask,
-            // TARGET-082). A record this agent may not see answers as an absent one.
             const stored = await storage.getMemory(gaii, key);
             // The tool manifest of an app the operator hid answers as absent, as on GET /v1/memory/:gaii/:key
             // (services/app/tools-manifest-reach.ts).
             const session = sessionCaller ? sessionCaller() : agentSessionCaller(agentGaii, '', [], config.nodeId, storage);
             const hiddenManifest = stored ? await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
                 { owner: session.owner, auth: session.auth }) : false;
-            const record = stored && !hiddenManifest ? await presentMemory(readerForAgent({ storage, config }, agentGaii), stored) : null;
+            const notFound = { content: [{ type: 'text' as const, text: 'Memory entry not found' }], isError: true };
+            if (!stored || hiddenManifest) return notFound;
 
-            if (!record) {
-                return {
-                    content: [{ type: 'text' as const, text: 'Memory entry not found' }],
-                    isError: true,
-                };
-            }
+            // The read GET /v1/memory/:gaii/:key makes (services/memory/record-read.ts), asked with this
+            // session's caller: who may read it first, then whether an organism's record may leave the
+            // organism, and the classification reader with the credential mask last, only for a reader
+            // admitted. Until 2026-12-14 this tool ran the classification reader on every stored record
+            // before deciding, so a stranger's probe of a private key left a refusal row in the owner's
+            // classification audit log, which the REST read never writes (coherence review m10, C6).
+            const decision = await readStoredRecord({ storage, config }, {
+                auth: session.auth, accessorGaii: session.principal, hasReadWord: () => session.has('memory:read'),
+            }, stored);
 
-            if (record.visibility !== 'public') {
+            if (stored.visibility !== 'public') {
                 // A record this agent could not read on GET /v1/memory/:gaii/:key either answers as a
                 // missing one: "not public" for a record that exists and "not found" for one that does
                 // not told a stranger which keys an account holds
-                // (f-2026-11-26-public-memory-read-private-record-existence). The decision is the
-                // route's own (services/memory/record-read.ts), asked with this session's caller.
-                const routeRead = await readStoredRecord({ storage, config }, {
-                    auth: session.auth, accessorGaii: session.principal, hasReadWord: () => session.has('memory:read'),
-                }, stored!);
-                const knownToReader = routeRead.ok || routeRead.refusal !== 'miss';
+                // (f-2026-11-26-public-memory-read-private-record-existence).
+                const knownToReader = decision.ok || decision.refusal !== 'miss';
                 return {
                     content: [{ type: 'text' as const, text: knownToReader ? 'Access denied: entry is not public' : 'Memory entry not found' }],
                     isError: true,
@@ -211,10 +213,12 @@ export function registerMemoryExtendedTools(
             // An organism's record reaches an agent whose owner is not a member of that organism only
             // when its classification lets it leave (TARGET-082 review, item 1), as on
             // GET /v1/memory/:gaii/:key.
-            const carried = await shareCarriesKey({ storage, config }, record.ownerGaii, record.key, agentGaii);
-            if (!carried.carries) {
-                return toolError('CLASSIFIED', `This record belongs to an organism your owner is not a member of, and it is ${carried.reason}, so it is not given out as a public record (label ${carried.label}).`);
+            if (!decision.ok && decision.refusal === 'kept_inside') {
+                return toolError('CLASSIFIED', `This record belongs to an organism your owner is not a member of, and it is ${decision.reason}, so it is not given out as a public record (label ${decision.label}).`);
             }
+            // A record the classification reader hides answers as an absent one.
+            if (!decision.ok) return notFound;
+            const record = decision.record;
 
             return {
                 content: [{

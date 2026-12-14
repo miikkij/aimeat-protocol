@@ -16,10 +16,12 @@
  *   the UTC date. The read, the compare and the write run one after another per node, and the write
  *   is made on the version that was read (record-cas.ts updateRecord), so two submissions that
  *   arrive together cannot both take the last slot, in one process or in two.
- * @structure takeDailySlot(storage, nodeId, form, max) · releaseDailySlot(storage, nodeId, form) ·
+ * @structure INTAKE_DEFAULTS · takeDailySlot(storage, nodeId, form, max) · releaseDailySlot(storage, nodeId, form) ·
  *   forgetDailyCount(storage, nodeId, form)
- * @usage if (cfg.maxPerDay && !(await takeDailySlot(storage, nodeId, { org, ws, formId }, cfg.maxPerDay))) refuse 429
+ * @usage if (!(await takeDailySlot(storage, nodeId, { org, ws, formId }, cfg.maxPerDay ?? INTAKE_DEFAULTS.maxPerDay))) refuse 429
  * @version-history
+ *   2026-12-14 — INTAKE_DEFAULTS.maxPerDay: the cap of an ordinary form whose definer named none
+ *     (F-67d00c2f88).
  *   2026-10-18 — takeDailySlot and releaseDailySlot write the count with updateRecord (on the
  *     version read); the per-process chain stays and orders this process's own calls.
  *   2026-10-15 — releaseDailySlot(): a submission whose write failed gives its slot back
@@ -33,6 +35,14 @@ export interface IntakeFormRef { org: string; ws: string; formId: string }
 
 type DailyCount = { day?: string; n?: number } | undefined;
 const asCount = (v: unknown): DailyCount => (v && typeof v === 'object' ? v as DailyCount : undefined);
+
+/**
+ * What an ordinary form's daily cap is when its definer names none (`max_per_day` absent or 0), as
+ * THREAD_DEFAULTS.maxThreadsPerDay (thread.ts) is for a conversation form. The per-IP limit bounds
+ * one sender; without this a form defined with no cap took a record per request from any number of
+ * addresses (F-67d00c2f88). A definer who needs more sets `max_per_day`, which has no ceiling.
+ */
+export const INTAKE_DEFAULTS = { maxPerDay: 1000 } as const;
 
 const systemGhiiFor = (nodeId: string): string => `system@${nodeId}`;
 const countKey = (f: IntakeFormRef): string => `intake.count.${f.org}.${f.ws}.${f.formId}`;

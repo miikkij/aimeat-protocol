@@ -236,7 +236,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:c3859959d81455aa63f86b14"
+      "digest": "sha256:bad727c920b9acb965143dba"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-10",
@@ -561,7 +561,7 @@
       "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",
       "aimeat/src/services/receivers/receive.ts": "c01f1b3dcc47dae8",
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
-      "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
+      "aimeat/src/services/organism-join-requests/requests.ts": "f852b9cee1122332",
       "aimeat/src/static/app-sw-offline.js": "a2d64d1dd7bfa006",
       "aimeat/src/static/sdk-libs/auth/last-identity.js": "3e4540b4bd217809",
       "aimeat/src/static/sdk-libs/offline/store.js": "ba14118fe69ad407",

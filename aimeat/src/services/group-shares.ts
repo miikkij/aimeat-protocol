@@ -10,10 +10,19 @@
  *   - isKeyShared() — the read decision, called from the shared access guard
  *   - accessorGroupIds() — the groups a principal reads through (its own GAII and its owner GHII)
  *   - listOutgoingShares() / listIncomingShares() — the owner's view and the reader's view
+ *   - shareForReader() — a share without the owner's note and the principal that made it, for a reader
+ *   - groupSharesFor() — GET /v1/groups/:id/shares: the owner's view or a member's view of one group
  * @usage
  *   import { isKeyShared } from '../services/group-shares.js';
  *   const hit = await isKeyShared(storage, record.ownerGaii, key, accessorGaii);
  * @version-history
+ *   2026-12-14 — A reader who is not the share's owner (or one of the owner's agents) gets a share
+ *     without its note and without the principal that made it, from one place: shareForReader, which
+ *     listIncomingShares and groupSharesFor apply, so GET /v1/shares/incoming, GET
+ *     /v1/groups/:id/shares and aimeat_share_list all answer the same (F-598250ef6e). GET
+ *     /v1/groups/:id/shares asks groupSharesFor: the owner's view for the owner in person and for an
+ *     agent that sees its owner's groups (consent:groups, services/sharing-groups/reach.ts), and a
+ *     member's view (live shares only) for a member whose read permission is on (F-bf2f13f229).
  *   v1.0.0 -- 2026-08-11 -- Initial. Replaces the record-field share (`visibility:'group'` +
  *     one `groupId`), which could name only one group, had to be repeated on every write, and
  *     could not cover a key space that does not exist yet.
@@ -23,6 +32,8 @@ import { consentMatchPattern } from '../storage/pattern-utils.js';
 import { parseGaiiLoose, ownerGhiiOf } from '../utils/gaii.js';
 import { RESERVED_OWNER_KEY_PREFIXES } from '../utils/reserved-keys.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
+import type { CallerContext } from './caller-context.js';
+import { seesOwnersGroups } from './sharing-groups/reach.js';
 
 /** How many shares one owner may hold. Not a policy so much as a backstop against a runaway loop. */
 export const MAX_SHARES_PER_OWNER = 500;
@@ -273,9 +284,71 @@ export async function listOutgoingShares(storage: Storage, ownerGaii: string): P
  * a reader had to be handed the owner's identity and the exact key out of band, because nothing on
  * the node would tell them what they had been given.
  */
-export async function listIncomingShares(storage: Storage, accessorGaii: string): Promise<GroupShareRecord[]> {
+export async function listIncomingShares(storage: Storage, accessorGaii: string): Promise<ReaderShare[]> {
   const groups = (await accessorGroups(storage, accessorGaii)).filter(g => mayRead(g, accessorGaii));
   if (groups.length === 0) return [];
   const now = Date.now();
-  return (await storage.listGroupSharesByGroups(groups.map(g => g.id))).filter(s => isLive(s, now));
+  return (await storage.listGroupSharesByGroups(groups.map(g => g.id)))
+    .filter(s => isLive(s, now))
+    .map(s => shareForReader(s, accessorGaii));
+}
+
+/** A share as a reader sees it: no `note` and no `createdBy` unless the reader is the share's owner. */
+export type ReaderShare = Omit<GroupShareRecord, 'note' | 'createdBy'> & { note?: string; createdBy?: string };
+
+/**
+ * A share as this reader may see it. The note is the owner's own reminder ("not shown to the
+ * reader", storage/types GroupShareRecord) and `createdBy` names which of the owner's sessions or
+ * agents made the share; both stay with the owner. The owner in person and the owner's own agents
+ * read the share whole, because they act in the owner's account.
+ */
+export function shareForReader(share: GroupShareRecord, readerPrincipal: string): ReaderShare {
+  if (readerPrincipal && ownerGhiiOf(readerPrincipal) === ownerGhiiOf(share.ownerGaii)) return share;
+  const shown: ReaderShare = { ...share };
+  delete shown.note;
+  delete shown.createdBy;
+  return shown;
+}
+
+/** The caller of groupSharesFor: the session's CallerContext fields the group reach rule reads. */
+export type GroupSharesCaller = Pick<CallerContext, 'principal' | 'ownerGhii' | 'inPerson' | 'has'>;
+
+/**
+ * What one group reaches, for GET /v1/groups/:id/shares. Two views, decided by the rules the other
+ * read paths already ask:
+ *   - The owner's view (every share, expired ones too, with the note): the owner in person, and an
+ *     agent that sees its owner's groups (consent:groups; services/sharing-groups/reach.ts, ruling
+ *     2026-11-13). An agent of the owner without that word is told which word it needs.
+ *   - A member's view (the live shares, without the owner's fields): a member whose read permission
+ *     is on, by its own identity or through the person it acts for, as listIncomingShares decides.
+ *     A member whose read permission the owner turned off is told so.
+ * Anyone else gets the answer of a group that does not exist.
+ */
+export async function groupSharesFor(
+  storage: Storage, caller: GroupSharesCaller, groupId: string,
+): Promise<ShareResult<ReaderShare[]>> {
+  const group = await storage.getSharingGroup(groupId);
+  if (!group) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Sharing group not found' };
+  const ownersAccount = group.ownerGaii === caller.principal || ownerGhiiOf(group.ownerGaii) === ownerGhiiOf(caller.ownerGhii);
+  if (ownersAccount && (group.ownerGaii === caller.principal || seesOwnersGroups(caller))) {
+    return { ok: true, value: await storage.listGroupSharesByGroups([groupId]) };
+  }
+  if (mayRead(group, caller.principal)) {
+    const now = Date.now();
+    return {
+      ok: true,
+      value: (await storage.listGroupSharesByGroups([groupId])).filter(s => isLive(s, now)).map(s => shareForReader(s, caller.principal)),
+    };
+  }
+  if (ownersAccount) {
+    return {
+      ok: false, status: 403, code: 'SCOPE_DENIED',
+      message: 'An agent reads its owner\'s sharing groups with the "consent:groups" permission, which this session does not have. The owner can grant it to this agent.',
+    };
+  }
+  const identities = new Set(accessorIdentities(caller.principal));
+  if (group.members.some(m => identities.has(m.identifier))) {
+    return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'The owner of this group has turned off your read permission in it, so it shows you no shares.' };
+  }
+  return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Sharing group not found' };
 }

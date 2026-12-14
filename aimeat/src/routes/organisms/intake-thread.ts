@@ -26,6 +26,9 @@
  *   POST /v1/intake/:org/:ws/:formId/thread/read    (PUBLIC) the conversation the token opens
  *   POST /v1/intake/:org/:ws/:formId/thread/forget  (PUBLIC) delete it: all three records, every version
  * @version-history
+ *   2026-12-14 — A stored turn gets its content risk marks at the intake point, as a plain submission
+ *     does (coherence review m10, C1). The forget also removes the records' shared fingerprint, risk
+ *     entry and section index entry (services/intake/thread-retention.ts; C2).
  *   2026-12-11 — A turn no longer opens the files its text links to the workspace (publishDraftsBatch
  *     bindLinkedFiles: false; X-7e6a6818e3), and it is stored under the form's owner only while the
  *     owner may still write the space, else under the organism itself, with nothing taken into an
@@ -60,6 +63,7 @@ import {
   THREAD_DEFAULTS, MIN_TURN_INTERVAL_MS, newThreadToken, threadIdOf, cleanTurnText, turnsOfThread, replyState, composeTurns,
 } from '../../services/intake/thread.js';
 import { forgetThreadRecords } from '../../services/intake/thread-retention.js';
+import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import type { OrganismHelpers } from './shared.js';
 
 export function registerOrganismIntakeThreadRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
@@ -69,10 +73,13 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
   const readThreadForm = (org: string, ws: string, formId: string): Promise<ThreadForm | null> => readThreadFormOf(storage, config.nodeId, org, ws, formId);
   const latestOf = (org: string, ws: string, namespace: string, id: string): Promise<MemoryRecord | null> => latestThreadRecord(storage, org, ws, namespace, id);
 
-  /** Delete a conversation: the thread, the reply and the signal, with every version of each
-   *  (services/intake/thread-retention.ts, which the scheduled retention job uses too). */
+  /** Delete a conversation: the thread, the reply and the signal, with every version of each, and
+   *  their fingerprint, risk marks and section index entry (services/intake/thread-retention.ts,
+   *  which the scheduled retention job uses too). */
   function forgetThread(org: string, ws: string, cfg: ThreadForm, id: string): Promise<number> {
-    return forgetThreadRecords(storage, { org, ws, namespace: cfg.namespace, replyNamespace: cfg.thread.replyNamespace, signalNamespace: cfg.thread.signalNamespace }, id);
+    return forgetThreadRecords(storage, config.nodeId,
+      { org, ws, namespace: cfg.namespace, replyNamespace: cfg.thread.replyNamespace, signalNamespace: cfg.thread.signalNamespace }, id,
+      { config, holderGhii: cfg.ownerGhii });
   }
 
   // One chain per form: a conversation's read, its checks and its write run before the next
@@ -189,6 +196,12 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
             conflict ? 'The conversation changed while this message arrived. Send it again.' : 'This form cannot store the message. Its owner has to correct the form.');
           return;
         }
+        // A visitor's turn is content from outside, as a plain submission is (routes/organisms/intake.ts):
+        // its risk marks are written beside the thread record at the intake point, so a workspace that
+        // holds marked intake holds a marked turn from the agent the signal below wakes.
+        contentRiskAfterWrite({ storage, config },
+          { kind: 'memory', owner: publisher, key: `organism.${org}.w.${ws}.${cfg.namespace}.${threadId}.latest` },
+          { point: 'intake' });
         if (wakes) {
           const signal = await publishDraftsBatch(org, ws, cfg.thread.signalNamespace, [threadId], publisher, undefined,
             { [threadId]: { value: { id: threadId, thread: threadId, turn, at }, visibility: 'owner' } }, { bindLinkedFiles: false });

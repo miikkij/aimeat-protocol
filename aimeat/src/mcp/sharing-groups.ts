@@ -10,6 +10,9 @@
  *   import { registerSharingGroupTools } from './sharing-groups.js';
  *   registerSharingGroupTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-14 — aimeat_share_list direction incoming answers each share without the owner's note, as
+ *     GET /v1/shares/incoming does: the list comes from listIncomingShares, which leaves the note out
+ *     for a reader who is not the share's owner (services/group-shares.ts shareForReader; F-598250ef6e).
  *   2026-11-13 — SECURITY: aimeat_group_list and aimeat_group_get ask services/sharing-groups/reach.ts, as
  *     GET /v1/groups and GET /v1/groups/:id do: the owner's groups only to an agent holding consent:groups,
  *     else its own (developer ruling 2026-11-13; structure programme 2026-11, unit 7).
@@ -38,7 +41,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
-import type { GroupShareRecord, Storage } from '../storage/interface.js';
+import type { Storage } from '../storage/interface.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -53,6 +56,7 @@ import {
     revokeShare,
     listOutgoingShares,
     listIncomingShares,
+    type ReaderShare,
 } from '../services/group-shares.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
@@ -270,7 +274,8 @@ export function registerSharingGroupTools(
     // The group says WHO; a share says WHAT. Without these an agent could assemble an audience over
     // MCP and then have nothing to give it, which is the shape the whole feature was stuck in.
 
-    const shareJson = (s: GroupShareRecord) => ({
+    // A reader's share (direction incoming) carries no note: services/group-shares.ts shareForReader.
+    const shareJson = (s: ReaderShare) => ({
         id: s.id,
         group_id: s.groupId,
         owner_gaii: s.ownerGaii,

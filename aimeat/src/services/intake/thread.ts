@@ -37,6 +37,9 @@
  *   const id = threadIdOf(token);                       // null for anything that is not a token
  *   const turns = composeTurns(turnsOfThread(thread), replyState(reply).replies);
  * @version-history
+ *   2026-12-14 — threadIsExpired takes the stored row's time: a value time later than the row's own
+ *     write counts as the row's time, so a far future `updated_at` written into the thread record no
+ *     longer keeps a conversation past its date (F-538779d18d, the late half).
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, P4:
  *     wish-el-v-keskustelu-kirjautumattoman-vierailijan-kanssa-p4-p-t-k).
  */
@@ -201,9 +204,19 @@ export function lastVisitorTurnAt(threadValue: unknown): number {
   return turns.length ? Date.parse(turns[turns.length - 1].at) : 0;
 }
 
-/** Whether a thread record is past the form's keeping time, counted from its last visitor turn. */
-export function threadIsExpired(threadValue: unknown, nowMs: number, ttlDays: number): boolean {
+/**
+ * Whether a thread record is past the form's keeping time, counted from its last visitor turn.
+ *
+ * `storedAt` is the stored row's own time (MemoryRecord.updatedAt), which the store sets at every
+ * write. The node writes the value's `updated_at` and the row in the same write, so the two agree; a
+ * value time later than the row's is a time no write of the node made, and the row's time counts. A
+ * writer of the thread space could otherwise keep a conversation past the date the form promised the
+ * visitor by writing a far future `updated_at` (F-538779d18d).
+ */
+export function threadIsExpired(threadValue: unknown, nowMs: number, ttlDays: number, storedAt?: string): boolean {
   const updated = (threadValue as { updated_at?: unknown } | null)?.updated_at;
-  const at = isIso(updated) ? Date.parse(updated) : lastVisitorTurnAt(threadValue);
+  const told = isIso(updated) ? Date.parse(updated) : lastVisitorTurnAt(threadValue);
+  const stored = storedAt ? Date.parse(storedAt) : Number.NaN;
+  const at = Number.isFinite(stored) && stored > 0 && told > stored ? stored : told;
   return at > 0 && nowMs - at > ttlDays * 24 * 60 * 60 * 1000;
 }
