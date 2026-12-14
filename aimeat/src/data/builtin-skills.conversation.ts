@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-14 -- aimeat-welcome-pages: the answer's stored, served and published, and never "public" while published is false.
  *   2026-12-08 -- aimeat-paying-for-the-ai: an app in operator custody makes no AI call (APP_IN_CUSTODY).
  *   2026-12-06 -- aimeat-mail-to-data: the booking's event is written with aimeat_calendar_event_add.
  *   2026-12-06 -- aimeat-paying-for-the-ai: each call is recorded with its region, and aimeat_privacy_proof gives the totals; aimeat-mail-to-data: a booking goes to the calendar on google-calendar-write or microsoft-calendar-write.
@@ -275,9 +276,12 @@ aimeat_portfolio_publish({ html: "<!DOCTYPE html>…", enable: true })
   person's own address when the node serves one. Give them whichever the answer actually returned,
   and never an address you worked out yourself.
 - \`enable: true\` makes the page public: send it when the person approved the page and wants it
-  out. Without it the page is stored and stays as public or private as it was. When the answer says
-  \`served: false\` after \`enable: true\`, the person switched their page off earlier, and they
-  switch it on themselves on the Portfolio page, /v1/profile?tab=portfolio .
+  out. Without it the page is stored and stays as public or private as it was. The answer says
+  \`stored\` (the page was saved), \`served\` (the address shows a page now) and \`published\` (both),
+  and its \`note\` says why a stored page is not served yet. Never tell the person the page is
+  public while \`published\` is false. When the answer says \`served: false\` after \`enable: true\`,
+  the person switched their page off earlier, and they switch it on themselves on the Portfolio
+  page, /v1/profile?tab=portfolio .
 - When the answer contains \`publish_request\`, this node asks the person before anything goes public:
   the page is stored and stays off until they approve. Tell them in one sentence and give them the
   \`approve_url\` from the answer. A company page answers the same way when its address served

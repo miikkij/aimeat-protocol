@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:247d38dc5f896ffbfbec84ff"
+      "digest": "sha256:70a924cc9e7dbf16dae7659e"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-13",
@@ -151,7 +151,7 @@
       "digest": "sha256:6ed7cafbb44388ad25d3fb60"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:d2c5b28fd3e75e76fd552e57"
+      "digest": "sha256:04bfec29b3a0a695e49d774c"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-12",
@@ -296,7 +296,7 @@
       "digest": "sha256:cd11d4ae1b2feae52d0619e2"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:f89d3b640d1a98c8bf1e3456"
+      "digest": "sha256:af50dd5753ec13b5dd8e2924"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-13",
@@ -964,7 +964,7 @@
       "aimeat/src/services/open-items.ts": "7f41fc9dab8fd03a"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "8dbe0a01b52f4252",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "0886771b1f04f933",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
@@ -1058,7 +1058,7 @@
       "aimeat/src/routes/workflows.ts": "5d560995d34d2817",
       "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "8b4e31dbda552c32",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "c1e95877ce054649",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",
       "aimeat/src/routes/signals.ts": "8d30230fbe030bb6",
       "aimeat/src/routes/commerce-ucp.ts": "61be124c31e96974",
@@ -1214,7 +1214,7 @@
     },
     "15. Bookkeeping and business": {
       "aimeat/src/routes/finance-ledger.ts": "6154a1852b8ee9c9",
-      "aimeat/src/tool-catalog/definitions/companies.ts": "2a988afe020d77fb",
+      "aimeat/src/tool-catalog/definitions/companies.ts": "9dc54471f3c938fe",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
       "aimeat/src/routes/companies.ts": "8b8708865b665129",

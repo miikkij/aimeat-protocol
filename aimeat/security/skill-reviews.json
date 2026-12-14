@@ -13,7 +13,7 @@
       "digest": "sha256:51a49ee3d34761a6c4ffc9f2"
     },
     "node:aimeat-package-fill": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/install/set-view.ts",
         "aimeat/src/services/install/set-examples.ts",
@@ -21,7 +21,7 @@
         "aimeat/src/tool-catalog/definitions/packages.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts"
       ],
-      "digest": "sha256:972f009f1f3566201648d1f4"
+      "digest": "sha256:8ce548bfd36a3d832ee1ad11"
     },
     "node:aimeat-ai-onboarding": {
       "reviewedOn": "2026-12-11",
@@ -192,21 +192,21 @@
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files."
     },
     "node:aimeat-organisms": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/data/organism-shapes.ts",
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:dcbc2c918655af2bd853ff86",
+      "digest": "sha256:12ba1a9b40d2986f0776c8f2",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
-      "reviewedOn": "2026-11-24",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/mcp/portfolio.ts"
       ],
-      "digest": "sha256:c44c255ae8e2f263799d3c22"
+      "digest": "sha256:0ff5d3cb955eaa0ab5c4af3a"
     },
     "node:aimeat-activating-a-person": {
       "reviewedOn": "2026-09-19",
@@ -828,7 +828,7 @@
       "aimeat/src/services/model-recommendation.ts": "6fcabd4bfc91255b"
     },
     "node:aimeat-welcome-pages": {
-      "aimeat/src/mcp/portfolio.ts": "5e171cc7eabb2799"
+      "aimeat/src/mcp/portfolio.ts": "3403294822bea465"
     },
     "node:aimeat-activating-a-person": {},
     "node:aimeat-offering-choices": {
@@ -1057,7 +1057,7 @@
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "d78ae356b66efad4",
       "aimeat/src/services/organism/lifecycle.ts": "2b6e771280a06dc4",
-      "aimeat/src/services/organism/shape-apply.ts": "dab2cf9d3dcbd17a"
+      "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
@@ -1254,7 +1254,7 @@
       "aimeat/src/services/install/set-view.ts": "acb84d42db3e482a",
       "aimeat/src/services/install/set-examples.ts": "172b48d4d8a69b5b",
       "aimeat/src/services/install/set-remove.ts": "b2167436c65894f8",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "8b4e31dbda552c32",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "c1e95877ce054649",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d"
     },
     "node:aimeat-ai-onboarding": {

@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-14 — A shaped create's workspaces carry ws, kind, name and spaces; an organism for a package
+ *     or an app that makes its own workspace takes no shape (third walk, 14.12).
  *   2026-12-12 — "Public": a member list shown to anyone is limited and asked about like the organism.
  *   2026-12-08 — "The organism's apps": a bound app stays the organism's when its responsible person
  *     leaves, and a delete or archive unbinds it (services/app/organism-binding/hooks.ts).
@@ -88,9 +90,13 @@ the home page it is called "a shared place".
 4. Wait for their yes. Then create it in one call:
 
 \`aimeat_organism_create { name, description, shape, lang }\`, with \`lang\` the person's language
-(en, fi or es). The answer names the organism and the workspaces made. A workspace the node could
-not make is listed under \`workspaces_not_created\` with its reason; tell the person, and create it
-with \`aimeat_workspace_create\`.
+(en, fi or es). The answer names the organism and the workspaces made, each with its \`ws\` id,
+\`kind\`, \`name\` and \`spaces\`: work in that workspace, and do not make another for the same
+purpose. A workspace the node could not make is listed under \`workspaces_not_created\` with its
+reason; tell the person, and create it with \`aimeat_workspace_create\`.
+
+**A package or an app that makes its own workspace** (it says so in its skill): create the organism
+without a shape. A shape's workspace would stay beside the package's own, unused.
 
 | shape | for | makes |
 |---|---|---|
