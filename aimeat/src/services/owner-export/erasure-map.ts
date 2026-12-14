@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-14 — person_log, the person's persistent identifier and its log (federation phase 4).
  *   v1.1.0 — 2026-12-13 — CASCADE_TABLES_IN_EXPORT: the storage cascade's tables (second round of
  *     decision 4 of the M4 security review).
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review; coherence finding C11).
@@ -37,6 +38,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   publish_pending_updates: { sections: ['publish_pending_content'] },
   ghii_memory: { sections: ['memories'] },
   service_records: { sections: ['memories'] },
+  person_log: { sections: ['person_log'] },
   classification_exceptions: { sections: ['classification_exceptions'] },
   content_risk: { out: 'The marks are the risk register of the place the person wrote into, kept by that place; the person\'s own writing is in their memory records.' },
   operator_service_lines: { sections: ['operator_service_lines'] },

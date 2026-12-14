@@ -49,7 +49,7 @@ export const actBodySchema = z.object({
    */
   ghii_created_at: z.string().max(INPUT_LIMITS.name).optional(),
   /** The person's persistent identifier (federation phase 4): the member account is found by it. */
-  person_id: z.string().regex(/^ap1-[A-Za-z0-9_-]{22}$/).optional(),
+  person_id: z.string().max(32).regex(/^ap1-[A-Za-z0-9_-]{22}$/).optional(),
 }).strict();
 
 export type ActBody = z.infer<typeof actBodySchema>;

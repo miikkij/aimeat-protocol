@@ -545,7 +545,7 @@
       "digest": "sha256:5590aba87034f65c5d34ce1c"
     },
     "node:aimeat-data-ownership": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/routes/memory/bulk.ts",
         "aimeat/src/routes/memory/key.ts",
@@ -556,7 +556,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:81902d62241838cc8ec92f09",
+      "digest": "sha256:2e112387d661f6663a77e97e",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1084,7 +1084,7 @@
       "aimeat/src/services/memory/bin.ts": "7c9b93b188e714c0",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "bb6ac9491588ce5f",
+      "aimeat/src/services/owner/erasure.ts": "504f1471a0c0dde7",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
       "aimeat/src/mcp/organisms.ts": "cd09b99325c755df"
     },

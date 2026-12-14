@@ -9,7 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
- *   2026-12-14 — personIdentityRouter (routes/person-identity.ts): a person's persistent identifier and its log (federation phase 4).
+ *   2026-12-14 — personIdentityRouter (routes/identity/person-identity.ts): a person's persistent identifier and its log (federation phase 4).
  *   2026-12-13 — agentHelloTestRouter (routes/agents/hello-test.ts): the capability test of the introduction and the capability map.
  *   2026-12-13 — agentIdentitiesRouter (routes/agents/identities.ts): an agent's identities in other systems, beside the capabilities routes.
  *   2026-12-12 — commerceWebhooksRouter takes the peers: a refunded place purchase is revoked at the repository.
@@ -228,7 +228,7 @@ import { msmRouter } from '../routes/msm.js';
 import { ghiiRouter } from '../routes/ghii.js';
 import { chatInstancesRouter } from '../routes/chat-instances.js';
 import { totpRouter } from '../routes/totp.js';
-import { personIdentityRouter } from '../routes/person-identity.js';
+import { personIdentityRouter } from '../routes/identity/person-identity.js';
 import { passkeysRouter } from '../routes/passkeys.js';
 import { secretsRouter } from '../routes/secrets.js';
 import { secretSharesRouter } from '../routes/vault/secret-shares.js';

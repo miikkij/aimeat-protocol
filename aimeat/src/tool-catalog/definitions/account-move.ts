@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The catalog entry of a person's persistent identifier and home move:
- *   aimeat_account_move (federation phase 4, plan doc-mxmp8be9l8tj). REST: routes/person-identity.ts;
+ *   aimeat_account_move (federation phase 4, plan doc-mxmp8be9l8tj). REST: routes/identity/person-identity.ts;
  *   the rules: services/identity/.
  * @structure accountMoveTools — the one definition
  * @version-history

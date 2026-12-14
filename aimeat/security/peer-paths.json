@@ -6,12 +6,8 @@
       "why": "applyRelation writes a peer row only for a link the network made (callers pass it only for a connection recorded madeByNetwork, or the hub's own link to a member it admitted), only while the row is active, and only the tier and flags a hub-signed rules document gives, held by clampFlagsToTier, or status suspended; it never writes a url or a key (federation phase 1, 2026-12-13)."
     },
     "src/services/federation/network/member.ts": {
-      "count": 2,
-      "why": "linkPeer writes a member's peer row only after the member's hub-signed credential verified against the hub key this node pinned at join (readSignedDocument), the credential is live (checkMembership) and the request was signed with the node key the credential names (checkNodeRequest); the key written is the one the credential names, a node id held under another key is refused (409 PEER_KEY_MISMATCH), and an operator's parked link is not brought back (409 PEER_PARKED). joinNetwork writes the hub's row with the key the hub's card named, after every document the hub answered verified against that key; behind requireOperator on REST and the MCP tool's operator check (federation phase 1, 2026-12-13)."
-    },
-    "src/services/federation/network/operations.ts": {
       "count": 1,
-      "why": "revokeOp parks (status suspended) the hub's own link to the member its operator withdrew, or that left with a request signed by its admitted key ('network-member'); behind requireOperator on REST and the MCP tool's operator check. It writes no url or key (federation phase 1, 2026-12-13)."
+      "why": "linkPeer writes a member's peer row only after the member's hub-signed credential verified against the hub key this node pinned at join (readSignedDocument), the credential is live (checkMembership) and the request was signed with the node key the credential names (checkNodeRequest); the key written is the one the credential names, a node id held under another key is refused (409 PEER_KEY_MISMATCH), and an operator's parked link is not brought back (409 PEER_PARKED). joinNetwork writes the hub's row with the key the hub's card named, after every document the hub answered verified against that key; behind requireOperator on REST and the MCP tool's operator check (federation phase 1, 2026-12-13). 2026-12-14 (federation phase 4, L4): the active-row branch now gives the row the networks' sum through relations.ts applyNetworkRelations, which writes through links.ts applyRelation; one direct write is left, the new row."
     },
     "src/routes/admin/monitoring.ts": {
       "count": 1,
@@ -266,6 +262,14 @@
     "src/services/relay-claim.ts": {
       "count": 1,
       "why": "A relay claim verified with the pinned key of the peer that signed it."
+    },
+    "src/services/federation/member-act/act.ts": {
+      "count": 2,
+      "why": "Reads the url and the pinned key of the active peer whose signature on the forwarded call verified (checkNodeRequest), to ask that peer for the person's log at the address of its own peer record and to check that the log names that key as the person's home key (services/identity/person-vouch.ts); nothing from the request picks the address (federation phase 4, 4.1, 2026-12-14)."
+    },
+    "src/services/identity/person-vouch.ts": {
+      "count": 3,
+      "why": "vouchedPerson takes the peer whose attestation or forwarded call already verified against its pinned key: it fetches the person's log only from that peer record's url (peerFetch), and accepts the log only when it names the peer's node id and pinned key as the person's home (federation phase 4, 4.1, 2026-12-14)."
     }
   }
 }

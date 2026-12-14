@@ -213,7 +213,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   { method: 'POST', path: /^\/v1\/federation\/.+$/, why: 'federation protocol messages (signed by the peer; the federation policy decides)' },
   { method: 'GET', path: /^\/v1\/federation\/(node-card|peer\/(introduce|request)\/[^/]+\/status)$/, why: 'federation handshake' },
   // Another node reads a person's signed log at a sign-in through the home or on a forwarded call; it
-  // holds no content of the account (federation phase 4, routes/person-identity.ts).
+  // holds no content of the account (federation phase 4, routes/identity/person-identity.ts).
   { method: 'GET', path: /^\/v1\/federation\/person\/[^/]+\/log$/, why: 'a person\'s persistent identifier log' },
   // ── The node describing itself to machines (no person, organism or app named) ──
   { method: 'GET', path: /^\/v1\/(health|health\/live|health\/ready|build)$/, why: 'health, the liveness and readiness probes, and build' },

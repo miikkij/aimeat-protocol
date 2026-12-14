@@ -1,5 +1,5 @@
 /**
- * @file src/routes/person-identity.ts
+ * @file src/routes/identity/person-identity.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A person's persistent identifier over REST (federation phase 4, 4.1, plan
@@ -18,20 +18,20 @@
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.1).
  */
 import { Router } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { requireAuth } from '../auth/middleware.js';
-import { callerOf } from '../middleware/caller.js';
-import { success, error } from '../middleware/envelope.js';
-import { rateLimit } from '../middleware/rate-limit.js';
-import { identityStatus } from '../services/identity/person-status.js';
-import { personOfId, storedHomeLog } from '../services/identity/person-store.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { callerOf } from '../../middleware/caller.js';
+import { success, error } from '../../middleware/envelope.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+import { identityStatus } from '../../services/identity/person-status.js';
+import { personOfId, storedHomeLog } from '../../services/identity/person-store.js';
 
 export function personIdentityRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const nodeRate = rateLimit(() => ({ max: 600, windowMs: 60_000 }));
 
-  router.get('/v1/identity', requireAuth(), async (req, res) => {
+  router.get('/v1/identity', requireAuth(), requireScope('memory:read'), async (req, res) => {
     const caller = callerOf(req, config.nodeId, storage);
     const out = await identityStatus({ storage, config }, caller);
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }

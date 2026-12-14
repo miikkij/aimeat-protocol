@@ -43743,15 +43743,15 @@ paths:
                         type: object
                         properties:
                           person_id: { type: [string, 'null'], description: 'ap1- and 22 characters; null for a member account whose home sent none yet' }
-                          address: { type: string, description: The person's address at their home now }
+                          address: { type: string, description: "The person's address at their home now" }
                           home:
                             type: object
                             properties:
                               node_id: { type: string }
                               url: { type: [string, 'null'] }
-                          member_account: { type: boolean, description: The person's home is another node; this is their member account here }
-                          move_key: { type: boolean, description: The person made a move key }
-                          addresses: { type: array, items: { type: string }, description: Every address the person had, oldest first }
+                          member_account: { type: boolean, description: "The person's home is another node; this is their member account here" }
+                          move_key: { type: boolean, description: "The person made a move key" }
+                          addresses: { type: array, items: { type: string }, description: "Every address the person had, oldest first" }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

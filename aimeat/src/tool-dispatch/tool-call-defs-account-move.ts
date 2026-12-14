@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The CLI dispatch of aimeat_account_move (federation phase 4): a thin proxy over the
- *   REST routes in routes/person-identity.ts.
+ *   REST routes in routes/identity/person-identity.ts.
  * @structure accountMoveCliTools[]
  * @usage import { accountMoveCliTools } from './tool-call-defs-account-move.js';
  * @version-history

@@ -103,7 +103,7 @@
         "aimeat/src/services/sso/scim-agents.ts",
         "aimeat/src/services/agent/stop-all.ts"
       ],
-      "digest": "sha256:eda20db356818ca019edd8fb"
+      "digest": "sha256:0a15d78cabdc8fed9c3ca49f"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-14",
@@ -420,7 +420,7 @@
       "aimeat/src/routes/federation-peer/network.ts": "c4c13ad8e602bc4a",
       "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",
       "aimeat/src/services/federation/network/store.ts": "7f8de4db5daff6df",
-      "aimeat/src/services/federation/home-attestation.ts": "19c1709dad84a742",
+      "aimeat/src/services/federation/home-attestation.ts": "5406471a5481d361",
       "aimeat/src/services/external-login.ts": "1e3ea156832cdff3",
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",

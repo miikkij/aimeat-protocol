@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:087d1accb467d4f3ce11b299"
+      "digest": "sha256:c8a7e292e3313ea13ce3563d"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1304,7 +1304,7 @@
       "aimeat/src/routes/federation-peer/peers.ts": "79c8419781d785ba",
       "aimeat/src/routes/federation-peer/policy-book.ts": "1c97de6cc38d4d22",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
-      "aimeat/src/routes/federation-auth.ts": "c1a792ce39b3098f",
+      "aimeat/src/routes/federation-auth.ts": "87e92600a3e09250",
       "aimeat/src/routes/federation-settlements.ts": "e291a1277acc1ec0",
       "aimeat/src/routes/federation-genesis.ts": "88f1fb83d7e3bc7f",
       "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645",

@@ -163,6 +163,13 @@ try {
     assert(!mcp.isError && mcp.data.person_id === personId, `MCP status: ${mcp.text.slice(0, 300)}`);
     const cli = await dispatch(agent, 'aimeat_account_move', { action: 'status' });
     assert(cli.resp.ok && (cli.resp.data as any)?.person_id === personId, `CLI status: ${cli.status} ${JSON.stringify(cli.resp).slice(0, 300)}`);
+    // Refusals: no session, and an agent of hers without the read permission; her identifier is unchanged after.
+    const none = await H.json('/v1/identity');
+    assert(none.status === 401, `no session: ${none.status}`);
+    const noRead = await makeAgent(H.baseUrl, alice, ['organism:read'], `fjnoid${stamp}`.slice(0, 30));
+    const refused = await H.json('/v1/identity', { headers: auth(noRead.token) });
+    assert(refused.status === 403, `an agent without memory:read: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    assert((await H.json('/v1/identity', { headers: auth(alice.token) })).body.data.person_id === personId, 'her identifier is unchanged');
   });
 
   await test('phase 2: V\'s admin adds her to a team by her home address and gives her the team\'s workspace', async () => {

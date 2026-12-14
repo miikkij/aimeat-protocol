@@ -34,6 +34,8 @@
  *     transfer-rows.ts leaveHeld); one workspace's export reads up to 200 000 records, not 10 000.
  *     Section 4: removing rows needs organism:write beside memory:purge on MCP as on REST
  *     (mcp/workspace-rows.ts).
+ *   v1.3.18 — 2026-12-14 — Section 6: erasure forgets the person's persistent identifier and its log (federation
+ *     phase 4, step person_log).
  *   v1.3.17 — 2026-12-13 — Section 1: the account export carries every record the erasure removes as the
  *     person's own, names no reporter of a flag, and the queue takes exports in turns by account
  *     (services/owner-export/erasure-map.ts, runner.ts; decisions 4 to 6 of the M4 security review).
@@ -512,7 +514,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   account name and when the erasure was done, as the proof that it was. When they signed in on
   other AIMEAT servers through this one and got an account of their own there (a member account),
   this server tells those servers once, and each erases that account as it erases its own; a server
-  that was down at that moment keeps it until its operator removes it. Their name becomes free for
+  that was down at that moment keeps it until its operator removes it. Their persistent identifier
+  and its log go too, so whoever takes the name next gets a new identifier and never opens those
+  member accounts. Their name becomes free for
   someone else. If that person later publishes an app at one of their old app addresses, or a
   portfolio at their old portfolio address, a visitor's browser clears what the old page stored there
   on its first visit, so the new page never sees it.

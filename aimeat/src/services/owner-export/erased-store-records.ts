@@ -28,10 +28,12 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-14 — person_log: the person's persistent identifier and its signed log (federation phase 4).
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the export carries every store
  *     the erasure deletes as the person's own).
  */
 import type { AimeatConfig } from '../../config.js';
+import { storedHomeLog } from '../identity/person-store.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { appDesignSpecRecordsOf } from '../app/design-spec.js';
 import { appRoadmapRecordsOf } from '../app/roadmap.js';
@@ -149,6 +151,8 @@ export async function* recordSections(
   yield ['operator_service_lines', await operatorServiceLines(storage, config.nodeId, who.name)];
   yield ['classification_exceptions', await exceptionsOfOwner(storage, config.nodeId, who.ghii)];
   yield ['publish_pending_content', await heldContentOfOwner(deps, who.ghii, PUBLISH_REQUEST_PREFIX)];
+  // The person's persistent identifier and its signed log (federation phase 4): the erasure forgets it.
+  yield ['person_log', await storedHomeLog(storage, who.ghii)];
 }
 
 /**
