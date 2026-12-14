@@ -24,16 +24,26 @@
  *   and scope), then every distinct container of the whole list in one query per container kind and
  *   scope. A page of a thousand records in one workspace reads two container rows' worth of queries,
  *   not a thousand.
- * @structure EffectiveFrom · EffectiveLabel · effectiveLabels() · effectiveLabel()
+ *
+ *   WHO MAY LEARN ABOUT A LABEL. decidingLabels() names the labels whose AI rule and reader audience
+ *   decide who may read or move a label and who sees it in the explorer: the content's own label (or
+ *   the default) and its effective label. The label read, set, review and exception (labels.ts) and
+ *   the explorer (explorer.ts) ask it, so a container's label keeps out of an item's label whoever
+ *   the reader keeps out of the item (secaudit 2026-12, F-b4b65367ba, F-45808bbcd1).
+ * @structure EffectiveFrom · EffectiveLabel · effectiveLabels() · effectiveLabel() · decidingLabels()
  * @usage
  *   const eff = await effectiveLabels(storage, policy, targets);   // Map by targetId()
  *   const { label, from } = await effectiveLabel(deps, target);
+ *   for (const l of decidingLabels(policy, row.label, eff.get(targetId(row))?.label)) ...
  * @version-history
+ *   v1.1.0 — 2026-12-14 — decidingLabels(): the own label and the effective label, which the label
+ *     access checks and the explorer ask, so a workspace's, organism's or app's label also decides
+ *     who reads or moves the label of the content in it (secaudit 2026-12, F-b4b65367ba, F-45808bbcd1).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L1.3).
  */
 import type { Storage, ContentLabelRow, ContentLabelTarget, ContentLabelKind } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { labelById, type ClassificationPolicy } from './defaults.js';
+import { labelById, type ClassificationLabel, type ClassificationPolicy } from './defaults.js';
 import { labelsFor, targetId } from './label-rows.js';
 import { containersOf, type ContainerFrom } from './containers.js';
 import { policyFor } from './policy.js';
@@ -105,6 +115,17 @@ export async function effectiveLabels(
     out.set(targetId(t), { ...best, row: mine?.row ?? null });
   });
   return out;
+}
+
+/**
+ * The labels that decide who may learn about content's label (the file header): its own label, or the
+ * policy's default when it has none, and its effective label when that is another one. A label the
+ * policy does not have is left out. Each is asked for its AI rule and its reader audience.
+ */
+export function decidingLabels(policy: ClassificationPolicy, ownId: string | null | undefined, effectiveId: string | null | undefined): ClassificationLabel[] {
+  const own = labelById(policy, ownId ?? policy.defaultLabel);
+  const eff = effectiveId ? labelById(policy, effectiveId) : undefined;
+  return [own, eff].filter((l, i, all): l is ClassificationLabel => !!l && all.indexOf(l) === i);
 }
 
 /** The effective label of one target, under the policy of its scope. */

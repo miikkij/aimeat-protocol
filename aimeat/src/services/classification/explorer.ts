@@ -38,6 +38,9 @@
  *   const q = explorerQueryOf({ level: 'owner', pending: true });
  *   const page = await listLabels({ storage, config }, actor, q);
  * @version-history
+ *   v1.4.0 — 2026-12-14 — Whether an AI or a reader outside an audience is told about a row is decided
+ *     on the row's own label and its effective label (a workspace's, organism's or app's label raises
+ *     it), as the memory list decides, one batch per page (secaudit 2026-12, F-45808bbcd1).
  *   v1.3.0 — 2026-10-22 — memory:read-as-owner at level owner: a row on a record of the owner or a
  *     sibling that the caller may not read with owner_scope is left out, with `note` (secaudit 2026-10, v77).
  *   v1.2.0 — 2026-10-18 — The containers are listed first: the organism and its workspaces at level
@@ -52,7 +55,8 @@ import { agentBarred } from '../organism/agent-access.js';
 import { isOrgManager } from '../workspace/access.js';
 import { audienceCheck } from './audience.js';
 import { labelById, type ClassificationLabel, type ClassificationPolicy } from './defaults.js';
-import { ClassificationError, type ClassificationDeps, type LabelActor } from './labels.js';
+import { ClassificationError, targetId, type ClassificationDeps, type LabelActor } from './labels.js';
+import { decidingLabels, effectiveLabels } from './effective.js';
 import { classificationActiveFor, policyFor, scopeOrganism } from './policy.js';
 import { ownerScopeLabelView, READ_AS_OWNER_NOTE } from './owner-scope-labels.js';
 
@@ -244,12 +248,15 @@ export async function listLabels(deps: ClassificationDeps, actor: LabelActor, q:
     return p;
   };
   const inside = audienceCheck(deps.storage, { owner: actor.ownerGhii, ownerName: actor.ownerName });
-  const visible = async (row: ContentLabelRow, policy: ClassificationPolicy, active: boolean): Promise<boolean> => {
+  // Decided on the row's own label and its effective label, which a workspace, organism or app raises
+  // and the reader decides on (effective.ts decidingLabels; secaudit 2026-12, F-45808bbcd1).
+  const visible = async (row: ContentLabelRow, policy: ClassificationPolicy, active: boolean, effectiveId: string | undefined): Promise<boolean> => {
     if (!active) return true;
-    const label = labelById(policy, row.label) ?? labelById(policy, policy.defaultLabel);
-    if (!label) return true;
-    if (actor.kind === 'ai' && label.aiVisibility === 'hidden') return false;
-    return inside(label.audience, row.scope);
+    for (const label of decidingLabels(policy, row.label, effectiveId)) {
+      if (actor.kind === 'ai' && label.aiVisibility === 'hidden') return false;
+      if (!(await inside(label.audience, row.scope))) return false;
+    }
+    return true;
   };
 
   // memory:read-as-owner (owner-scope-labels.ts): a caller that does not read every record of its
@@ -272,11 +279,13 @@ export async function listLabels(deps: ClassificationDeps, actor: LabelActor, q:
       const rows = await deps.storage.listContentLabels({ scope, kind, ...(cursorKey !== undefined ? { after: cursorKey } : {}), limit: SCAN_PAGE });
       calls++;
       scanned += rows.length;
+      // The effective labels of the page in one batch (one query per container kind and scope).
+      const eff = active && rows.length ? await effectiveLabels(deps.storage, policy, rows) : null;
       for (const row of rows) {
         cursorKey = row.key;
         if (q.label && row.label !== q.label) continue;
         if (q.pending && !row.suggestion) continue;
-        if (!(await visible(row, policy, active))) continue;
+        if (!(await visible(row, policy, active, eff?.get(targetId(row))?.label))) continue;
         if (ownerView && await ownerView.hidden(row)) { leftOut = true; continue; }
         // A suggestion on personal content that was deleted since waits for nobody: leave it out.
         // An organism document is stored under its copies' keys by any member, so it is not looked up.

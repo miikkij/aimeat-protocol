@@ -9,6 +9,8 @@
  *   putContentLabel · deleteContentLabel · listContentLabels · deleteContentLabelsByScope
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-14 — putContentLabel takes `unchangedSince`: the write only while the stored row's
+ *     time and history are the ones read, answering whether it wrote (secaudit 2026-12, F-4c6e9c46a1).
  *   v1.1.0 — 2026-09-30 — getContentLabelsUnder: the labels under key prefixes, one key range each.
  *   v1.0.0 — 2026-09-29 — TARGET-082 V1. Initial.
  */
@@ -81,19 +83,10 @@ export const contentLabelMethods = {
     return out;
   },
 
-  async putContentLabel(this: SqliteStorage, row: ContentLabelRow): Promise<void> {
-    // The id of an existing row is kept: the conflict updates every column but it.
-    this.db.prepare(`
-      INSERT INTO content_labels (id, kind, scope, key, ownerGaii, label, source, locked, suggestion,
-        justification, humanSaid, history, setBy, updatedAt)
-      VALUES (@id, @kind, @scope, @key, @ownerGaii, @label, @source, @locked, @suggestion,
-        @justification, @humanSaid, @history, @setBy, @updatedAt)
-      ON CONFLICT(kind, scope, key) DO UPDATE SET
-        ownerGaii = excluded.ownerGaii, label = excluded.label, source = excluded.source,
-        locked = excluded.locked, suggestion = excluded.suggestion,
-        justification = excluded.justification, humanSaid = excluded.humanSaid,
-        history = excluded.history, setBy = excluded.setBy, updatedAt = excluded.updatedAt
-    `).run({
+  async putContentLabel(
+    this: SqliteStorage, row: ContentLabelRow, opts?: { unchangedSince: Pick<ContentLabelRow, 'updatedAt' | 'history'> | null },
+  ): Promise<boolean> {
+    const values = {
       id: row.id,
       kind: row.kind,
       scope: row.scope,
@@ -108,7 +101,40 @@ export const contentLabelMethods = {
       history: JSON.stringify(row.history.slice(-50)),
       setBy: row.setBy,
       updatedAt: row.updatedAt,
-    });
+    };
+    if (!opts) {
+      // The id of an existing row is kept: the conflict updates every column but it.
+      this.db.prepare(`
+        INSERT INTO content_labels (id, kind, scope, key, ownerGaii, label, source, locked, suggestion,
+          justification, humanSaid, history, setBy, updatedAt)
+        VALUES (@id, @kind, @scope, @key, @ownerGaii, @label, @source, @locked, @suggestion,
+          @justification, @humanSaid, @history, @setBy, @updatedAt)
+        ON CONFLICT(kind, scope, key) DO UPDATE SET
+          ownerGaii = excluded.ownerGaii, label = excluded.label, source = excluded.source,
+          locked = excluded.locked, suggestion = excluded.suggestion,
+          justification = excluded.justification, humanSaid = excluded.humanSaid,
+          history = excluded.history, setBy = excluded.setBy, updatedAt = excluded.updatedAt
+      `).run(values);
+      return true;
+    }
+    const read = opts.unchangedSince;
+    if (!read) {
+      // No row was read: insert only if none was written meanwhile.
+      return this.db.prepare(`
+        INSERT INTO content_labels (id, kind, scope, key, ownerGaii, label, source, locked, suggestion,
+          justification, humanSaid, history, setBy, updatedAt)
+        VALUES (@id, @kind, @scope, @key, @ownerGaii, @label, @source, @locked, @suggestion,
+          @justification, @humanSaid, @history, @setBy, @updatedAt)
+        ON CONFLICT(kind, scope, key) DO NOTHING
+      `).run(values).changes > 0;
+    }
+    // The row stamp the writer read: its time and its history, stored as putContentLabel writes it.
+    return this.db.prepare(`
+      UPDATE content_labels SET ownerGaii = @ownerGaii, label = @label, source = @source, locked = @locked,
+        suggestion = @suggestion, justification = @justification, humanSaid = @humanSaid, history = @history,
+        setBy = @setBy, updatedAt = @updatedAt
+      WHERE kind = @kind AND scope = @scope AND key = @key AND updatedAt = @readAt AND history = @readHistory
+    `).run({ ...values, readAt: read.updatedAt, readHistory: JSON.stringify(read.history.slice(-50)) }).changes > 0;
   },
 
   async deleteContentLabel(this: SqliteStorage, target: ContentLabelTarget): Promise<boolean> {

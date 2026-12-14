@@ -23816,7 +23816,9 @@ paths:
         the node: it adds labels and rules and makes node labels stricter, and a refusal
         (POLICY_DILUTES) names each node rule it would have loosened. A person's change applies at
         once. An AI's change applies at once when it only tightens; one that gives anything away is
-        kept as a proposal (`pending: PERSON_APPROVES`) for a person to review.
+        kept as a proposal (`pending: PERSON_APPROVES`) for a person to review. Giving a rule that
+        applied everywhere a scope (`appliesTo`) narrows it, so a lower level may not do it to a node
+        rule and an AI's change that does it waits as a proposal; dropping a rule's scope widens it.
 
         A label may have `maxAudience` (plan doc-mvdipuyqraas, L3.1): public, link, signed-in,
         organism or private, the widest audience its content may be given; absent or null is no cap.
@@ -23846,6 +23848,7 @@ paths:
         '400': { description: "INVALID_POLICY or POLICY_DILUTES, listing every problem." }
         '403': { description: Not an operator (node level). }
         '404': { description: "No such organism, or the caller is not its creator or an admin." }
+        '409': { description: "POLICY_CHANGED: another change to the level was saved each time this one was tried. Read the level again and send the change once more." }
 
   /v1/classification/policy/review:
     post:
@@ -23997,7 +24000,7 @@ paths:
         '400': { description: 'INVALID_INPUT: no reason, an unknown action, or until not in the future. JUSTIFICATION_REQUIRED: an audience exception without a reason.' }
         '403': { description: "PERSON_REQUIRED for an AI credential, and for an app making an audience exception." }
         '404': { description: "No such content, or not the caller's to change." }
-        '409': { description: "EXCEPTION_LIMIT, the month's list is full." }
+        '409': { description: "EXCEPTION_LIMIT: the month's list is full (a withdrawn exception makes room), or, in an organism's or the node's list, the caller already holds 400 exceptions in force this month, so the rest stays for the others." }
 
   /v1/classification/exceptions/{id}:
     delete:
@@ -24144,6 +24147,7 @@ paths:
         '400': { description: "LABEL_UNKNOWN, JUSTIFICATION_REQUIRED or INVALID_INPUT." }
         '403': { description: "AI_LABELLING_OFF, or NOT_ALLOWED for a container the caller may see but not classify." }
         '404': { description: "No such content, or not the caller's to label." }
+        '409': { description: "LABEL_CHANGED: another change to this content's classification was saved each time this one was tried. Read it again and send the change once more." }
 
   /v1/classification/label/review:
     post:
@@ -24179,6 +24183,7 @@ paths:
         '200': { description: Accepted or rejected. }
         '403': { description: PERSON_REQUIRED. }
         '404': { description: "NO_SUGGESTION, or no such content." }
+        '409': { description: "LABEL_CHANGED: another change to this content's classification was saved each time this one was tried. Read it again and decide once more." }
 
   /v1/classification/packs:
     get:
@@ -69893,7 +69898,9 @@ paths:
         wider than members; while the operator has restricted it, it stays with its owner; a later
         approve lifts both. A wider audience is 403 OPERATOR_REVIEW_LIMIT, with the review's reason and
         how to ask for a new review, and nothing is written. Every other write of the package's manifest
-        is refused the same way.
+        is refused the same way. An audience wider than the label of the manifest record allows (its
+        maxAudience) is 409 LABEL_CAPS_AUDIENCE, as PUT /v1/memory answers for the same record, and
+        nothing is written.
       tags: [Knowledge]
       security:
         - BearerAuth: []
@@ -69924,6 +69931,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/knowledge/{id}/entries/{entryKey}/visibility:
     patch:
@@ -69935,7 +69944,9 @@ paths:
         between owner and public; the export gives such an entry to whom it admits. An organism the
         writer is not an active member of is 400 NOT_ORGANISM_MEMBER, and nothing is written.
         `group` needs `group_id` unless the entry's record already has a group: without one, or with an
-        id that names no group, 400 INVALID_INPUT, and nothing is written.
+        id that names no group, 400 INVALID_INPUT, and nothing is written. A level wider than the label
+        of the entry's record allows (its maxAudience) is 409 LABEL_CAPS_AUDIENCE, as PUT /v1/memory
+        answers for the same record, and nothing is written.
       tags: [Knowledge]
       security:
         - BearerAuth: []
@@ -69969,6 +69980,8 @@ paths:
           $ref: '#/components/responses/PublishRequested'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   /v1/knowledge/{id}/clone:
     post:
@@ -103690,7 +103703,11 @@ paths:
         A grouped request of kind `public-update` is approved or declined whole. Approval applies each
         item whose public version is still the one its change was made against, and names the others
         in `outcome.skipped`; only when no item can be applied is it 409 OUTDATED. Decline, and an
-        expiry, drop every held change, and the public items stay as they were.
+        expiry, drop every held change, and the public items stay as they were. Its summary carries
+        `revision`, the revision of its item list, and the notice's Approve sends it: an approval
+        naming a `revision` that is no longer the list's (an item joined or got new content after it
+        was shown) applies nothing and answers 409 REQUEST_CHANGED, the request keeps waiting and its
+        notice shows the list as it is now. An approval without `revision` is taken as before.
         A request that makes nothing public (`waiting_for`, `asks`, `why`) runs its change on approval
         and nothing on decline. When it waits for the owner, the owner in person answers it, and an
         agent of the owner that did not ask approves it only while holding the scope the request names
@@ -103716,6 +103733,7 @@ paths:
               properties:
                 decision: { type: string, enum: [approve, decline] }
                 account: { type: string, description: "The account (name or GHII) whose question an operator answers. Omit for your own." }
+                revision: { type: string, description: "For a grouped request of kind public-update: the `revision` of the item list that was shown. An approval is applied only while the list still has it (409 REQUEST_CHANGED otherwise)." }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }

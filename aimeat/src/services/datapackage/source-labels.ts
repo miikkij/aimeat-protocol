@@ -39,13 +39,20 @@
  *   datapackage/source-labels:single-rank-picked-source-stands-for-all-labels).
  * @structure SOURCE_LABELS_PREFIX · SOURCE_TARGETS_KEPT · versionSourceTargets · onePerLabel · recordVersionLabelSource ·
  *   versionLabelSources · packageCopyTargets · fileCopyTargets · hiddenByLabelSources · hiddenBySourceLabel ·
- *   packageVersionOfFile · packageFileHiddenBySourceLabel · storedFileShownTo · readStoredFileShownTo ·
+ *   protectedRows · packageVersionOfFile · packageFileHiddenBySourceLabel · storedFileShownTo · readStoredFileShownTo ·
  *   storedFilesShownTo
  * @usage
  *   const targets = await versionSourceTargets(deps, sources.flatMap(s => s.labelSources ?? []));
  *   if (await hiddenBySourceLabel(deps, reader, ownerGhii, name, hash)) return null;
  *   const file = meta ? await storedFileShownTo({ storage, config }, reader, gaii, key, meta) : undefined;
  * @version-history
+ *   v2.5.0 — 2026-12-14 — A stored file's bytes are asked with `whole`: content of a regulated domain
+ *     whose details an outside AI reader gets only replaced or removed is held back from that reader
+ *     instead of served whole with a mark saying "protected". A version's rows are structured, so
+ *     protectedRows() replaces or removes the details in them by the path a record read takes, and only
+ *     local and block hold them back. An AI reader asks every item of a version, also with
+ *     classification off, since the domain is the operator's setting and is decided per container
+ *     (coherence review 2026-12, C4).
  *   v2.4.0 — 2026-11-13 — readStoredFileShownTo: the file read with that ask, for GET /v1/memory/files/:key
  *     and the MCP storage resource (structure programme 2026-11, unit 2b).
  *   v2.3.0 — 2026-11-13 — storedFilesShownTo: the same ask for a list of stored files (structure
@@ -67,6 +74,7 @@ import { activePolicies, type ContentReader } from '../classification/reader.js'
 import { effectiveLabels } from '../classification/effective.js';
 import { labelById, type ClassificationLabel } from '../classification/defaults.js';
 import { fileTarget, targetId } from '../classification/labels.js';
+import { containersOf } from '../classification/containers.js';
 import { bare, resourceKey } from './contract.js';
 import { isValidGHII } from '../../utils/gaii.js';
 
@@ -167,25 +175,71 @@ export async function fileCopyTargets(storage: Storage, ownerGaii: string, key: 
     return [fileTarget(ownerGaii, key, workspaceRef), ...(v ? await versionLabelSources(storage, ownerGaii, v.name, v.hash) : [])];
 }
 
-/** True when one of the items' labels keeps this reader out. One item per label is asked (file header). */
+/** What a gate here tells show(): the original bytes are served after it (reader.ts ShowPath). */
+const WHOLE = { whole: true } as const;
+
+/**
+ * True when one of the items' labels keeps this reader out. One item per label is asked (file header).
+ * `opts.whole` (the default): the caller serves the original bytes, so a regulated domain whose details
+ * an outside AI reader gets only protected or removed holds it back (regulated-gate.ts ShowPath;
+ * coherence review 2026-12, C4). The rows of a version are structured and pass protectedRows() instead,
+ * so their read says `whole: false` and only local and block hold them back here. The domain's mode
+ * holds with classification off too and is decided per container, not per label, so an AI reader
+ * asks every item.
+ */
 export async function hiddenByLabelSources(
-    deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, targets: readonly ContentLabelTarget[],
+    deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, targets: readonly ContentLabelTarget[], opts: { whole?: boolean } = {},
 ): Promise<boolean> {
-    if (!targets.length || deps.config.classificationMode === 'off') return false;
+    if (!targets.length) return false;
+    const path = { whole: opts.whole ?? true };
+    const aiReader = reader.kind === 'ai' || reader.kind === 'anonymous';
+    if (deps.config.classificationMode === 'off') {
+        return aiReader && (await reader.show(targets, t => t, path)).length < targets.length;
+    }
     const groups = await labelGroups(deps, targets);
     const firsts = groups.map(g => g.items[0]!);
-    if (firsts.length && (await reader.show(firsts, t => t)).length < firsts.length) return true;
-    // An exception a person made for one item does not open the other items of a label hidden from AI.
-    if (reader.kind !== 'ai' && reader.kind !== 'anonymous') return false;
-    const rest = groups.filter(g => g.label?.aiVisibility === 'hidden').flatMap(g => g.items.slice(1));
-    return rest.length > 0 && (await reader.show(rest, t => t)).length < rest.length;
+    if (firsts.length && (await reader.show(firsts, t => t, path)).length < firsts.length) return true;
+    // An exception a person made for one item does not open the other items of a label hidden from AI,
+    // and a regulated domain is decided per item.
+    if (!aiReader) return false;
+    const rest = groups.flatMap(g => g.items.slice(1));
+    return rest.length > 0 && (await reader.show(rest, t => t, path)).length < rest.length;
 }
 
 /** True when the version's label source keeps this reader out (and with it every row of the version). */
 export async function hiddenBySourceLabel(
     deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, ownerGhii: string, name: string, contentHash: string,
+    opts: { whole?: boolean } = {},
 ): Promise<boolean> {
-    return hiddenByLabelSources(deps, reader, await versionLabelSources(deps.storage, ownerGhii, name, contentHash));
+    return hiddenByLabelSources(deps, reader, await versionLabelSources(deps.storage, ownerGhii, name, contentHash), opts);
+}
+
+/**
+ * The rows of a version as this reader may get them: for an AI reader outside this server, a regulated
+ * domain's protect mode replaces the identifying details and drop removes them, by the same path a
+ * record read takes (reader.show() and regulated-gate.ts, which protect the item they are given; here
+ * the item is the whole table). Local and block answer null, the version held back, as show() holds a
+ * record. A person, a local model and content in no regulated domain get the rows unchanged. One ask per
+ * container the items sit in (`targets`: the resource file and the version's label source), since a
+ * register names a container (coherence review 2026-12, C4).
+ */
+export async function protectedRows<R>(
+    reader: Pick<ContentReader, 'show' | 'kind'>, targets: readonly ContentLabelTarget[], rows: R[],
+): Promise<R[] | null> {
+    if (reader.kind !== 'ai' && reader.kind !== 'anonymous') return rows;
+    const byContainer = new Map<string, ContentLabelTarget>();
+    for (const t of targets) {
+        const near = containersOf(t)[0]?.target;
+        const id = near ? targetId(near) : `${t.scope}\u0000own`;
+        if (!byContainer.has(id)) byContainer.set(id, t);
+    }
+    let out = rows;
+    for (const t of byContainer.values()) {
+        const [table] = await reader.show([{ rows: out }], () => t);
+        if (!table) return null;
+        out = table.rows;
+    }
+    return out;
 }
 
 /** `datapkg/{name}/{hash}/{rest}`: the package and version a stored file belongs to, else null. */
@@ -218,7 +272,8 @@ export async function packageFileHiddenBySourceLabel(
 export async function storedFileShownTo<F extends { workspaceRef?: string | null }>(
     deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, ownerGaii: string, key: string, file: F,
 ): Promise<F | undefined> {
-    const [shown] = await reader.show([file], () => fileTarget(ownerGaii, key, file.workspaceRef));
+    // The bytes are served as stored, so the ask is `whole` (C4): show() answers the item it was given or nothing.
+    const [shown] = await reader.show([file], () => fileTarget(ownerGaii, key, file.workspaceRef), WHOLE);
     if (!shown || deps.config.classificationMode === 'off') return shown;
     return await packageFileHiddenBySourceLabel(deps, reader, ownerGaii, key) ? undefined : shown;
 }
@@ -244,7 +299,8 @@ export async function readStoredFileShownTo(
 export async function storedFilesShownTo<F extends { key: string; ownerGaii: string; workspaceRef?: string | null }>(
     deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, files: F[],
 ): Promise<F[]> {
-    const shown = await reader.show(files, f => fileTarget(f.ownerGaii, f.key, f.workspaceRef));
+    // A file the read holds back (`whole`, C4) is not named by the list either.
+    const shown = await reader.show(files, f => fileTarget(f.ownerGaii, f.key, f.workspaceRef), WHOLE);
     if (deps.config.classificationMode === 'off') return shown;
     const hidden = await Promise.all(shown.map(f => packageFileHiddenBySourceLabel(deps, reader, f.ownerGaii, f.key)));
     return shown.filter((_, i) => !hidden[i]);

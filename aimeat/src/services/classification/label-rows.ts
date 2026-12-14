@@ -17,6 +17,8 @@
  *   labelsFor() · targetId()
  * @usage const rows = await labelsFor(storage, policy, targets); rows.get(targetId(t))?.label
  * @version-history
+ *   v1.1.0 — 2026-12-14 — currentRow also answers `read`, the target's own stored row, which a label
+ *     write is conditioned on (secaudit 2026-12, F-4c6e9c46a1).
  *   v1.0.0 — 2026-10-18 — Extracted unchanged from labels.ts (plan doc-mvdipuyqraas, L1).
  */
 import { randomUUID } from 'node:crypto';
@@ -101,16 +103,21 @@ function strictestRow(policy: ClassificationPolicy, rows: ContentLabelRow[]): Co
  * (so nothing already labelled reads weaker), moved to the document address; `stale` names the copy
  * rows, which the next write folds away so the document keeps one row.
  */
-export async function currentRow(storage: Storage, policy: ClassificationPolicy, target: ContentLabelTarget): Promise<{ row: ContentLabelRow | undefined; stale: ContentLabelTarget[] }> {
+export async function currentRow(storage: Storage, policy: ClassificationPolicy, target: ContentLabelTarget): Promise<{
+  row: ContentLabelRow | undefined; stale: ContentLabelTarget[];
+  /** The target's own stored row as read, or null: what a write on it is conditioned on (putContentLabel `unchangedSince`). */
+  read: ContentLabelRow | null;
+}> {
   const own = await storage.getContentLabel(target);
+  const read = own ?? null;
   const prefix = copyPrefixOf(target);
-  if (!prefix) return { row: own, stale: [] };
+  if (!prefix) return { row: own, stale: [], read };
   const copies = (await storage.getContentLabelsUnder(target.kind, target.scope, [prefix])).filter(r => isCopyRow(r, prefix));
-  if (!copies.length) return { row: own, stale: [] };
+  if (!copies.length) return { row: own, stale: [], read };
   const best = strictestRow(policy, own ? [own, ...copies] : copies)!;
   const suggestion = best.suggestion ?? [own, ...copies].find(r => r?.suggestion)?.suggestion ?? null;
   const row: ContentLabelRow = { ...best, id: own?.id ?? randomUUID(), key: target.key, suggestion, history: [...best.history] };
-  return { row, stale: copies.map(r => ({ kind: r.kind, scope: r.scope, key: r.key })) };
+  return { row, stale: copies.map(r => ({ kind: r.kind, scope: r.scope, key: r.key })), read };
 }
 
 /**

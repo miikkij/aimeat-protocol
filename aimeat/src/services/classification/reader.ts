@@ -62,6 +62,9 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.12.0 — 2026-12-14 — show() takes `opts.whole` from a caller that serves the content as it is
+ *     after asking, and the regulated domain's check then holds protect and drop content back rather
+ *     than protect a copy the caller does not serve (coherence review 2026-12, C4).
  *   v2.11.0 — 2026-12-13 — show() to a member account's forwarded call (ReaderAuth.relay) keeps an item
  *     that may not leave its organism here, as leave() would for the home node it goes to; a person's
  *     'leave' exception opens it (federation phase 3).
@@ -121,7 +124,7 @@ import { clearanceFor } from './clearance.js';
 import { externalAiFor, modelRefuses } from './external-ai.js';
 import { recordClassificationAudit, type ClassificationAuditEvent } from './audit.js';
 import { activeExceptionsFor, recordAutoException, recordExceptionUse, type ClassificationException } from './exceptions.js';
-import { HELD, regulatedGate, regulatedRefusalMessage, type Covers } from './regulated-gate.js';
+import { HELD, regulatedGate, regulatedRefusalMessage, type Covers, type ShowPath } from './regulated-gate.js';
 import { noteAiContentRank } from './ai-use-rank.js';
 
 /** The credential fields a reader is made from. `req.auth` fits. */
@@ -159,7 +162,12 @@ export interface ContentReader {
   readonly auth: ReaderAuth | null;
   /** Items shown with a warning classification, collected for an answer that wants to say so. */
   readonly warnings: Array<{ key: string; label: string; name: string }>;
-  show<T>(items: readonly T[], targetOf: (item: T) => ContentLabelTarget | null): Promise<T[]>;
+  /**
+   * `opts.whole`: the caller serves the content as it is after asking (a yes/no gate before the
+   * original rows or bytes), so content of a regulated domain that show() would protect is held back
+   * instead (regulated-gate.ts ShowPath).
+   */
+  show<T>(items: readonly T[], targetOf: (item: T) => ContentLabelTarget | null, opts?: ShowPath): Promise<T[]>;
   /**
    * Refuses (ClassificationError) what may not go to the model. A caller that sends the content
    * through the answer's protect() says so with `redacts: true`; content of a regulated data domain
@@ -364,7 +372,7 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
     ...who,
     warnings,
 
-    async show(items, targetOf) {
+    async show(items, targetOf, opts) {
       // The node's own work (a background run with no caller) is not a reader of content here, so
       // it reads nothing; what it sends to a model still passes useForAi.
       if (who.kind === 'system') return [...items];
@@ -421,7 +429,7 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         pass(items[i]);
       }
       if (shown.length) auditShown(shown);
-      const gated = await regulated.show(passed.map(p => p.item), passed.map(p => targets[p.i]), covers(decided, passed.map(p => p.i)));
+      const gated = await regulated.show(passed.map(p => p.item), passed.map(p => targets[p.i]), covers(decided, passed.map(p => p.i)), opts);
       return gated.filter((x): x is typeof items[number] => x !== HELD);
     },
 

@@ -24,6 +24,10 @@
  * @usage
  *   const out = await writePolicy(deps, actor, 'owner', null, { enabled: true });
  * @version-history
+ *   v1.8.0 — 2026-12-14 — A level is written on the version it was read at (setMemoryIfVersion, or
+ *     createMemoryIfAbsent for the first write); when another write landed in between, the change is
+ *     decided again on what is stored now. An AI's proposal written from an older read no longer
+ *     puts back the policy a person had just changed (secaudit 2026-12, F-1bcbdaf136).
  *   v1.7.0 — 2026-11-10 — The owner's audit log reads every holder (the owner, their agents and apps)
  *     in one query (filter.ownerGaiis), not one per holder; the same rows.
  *   v1.6.0 — 2026-10-22 — The owner's audit log follows memory:read-as-owner: for a caller that does
@@ -46,7 +50,8 @@
  *   v1.1.0 — 2026-09-29 — V4: readAuditLog, the audit log per level.
  *   v1.0.0 — 2026-09-29 — TARGET-082 V2. Initial.
  */
-import type { Storage, ClassificationAuditRow } from '../../storage/interface.js';
+import type { Storage, ClassificationAuditRow, MemoryRecord } from '../../storage/interface.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { listClassificationAuditMerged } from './audit.js';
 import { agentBarred } from '../organism/agent-access.js';
@@ -119,17 +124,34 @@ async function mayWrite(deps: ClassificationDeps, actor: LabelActor, level: Poli
 }
 
 /**
- * Store a level and say so on the change bus, `classification`: an owner's policy tells only that
- * owner's streams, the node's and an organism's tell every stream (the admin view and the Data
- * Wallet listen on it).
+ * Store a level ON THE VERSION IT WAS READ AT (`base`, the stored record read before the decision, or
+ * null when there was none) and say so on the change bus, `classification`: an owner's policy tells
+ * only that owner's streams, the node's and an organism's tell every stream (the admin view and the
+ * Data Wallet listen on it). Answers false, writing nothing, when another write landed since `base`
+ * was read: the caller decides again on a fresh read (secaudit 2026-12, F-1bcbdaf136).
  */
-async function store(storage: Storage, level: PolicyLevel, owner: string, key: string, value: StoredLevel<unknown>, at: string): Promise<void> {
-  const existing = await storage.getMemory(owner, key);
-  await storage.setMemory({
+async function store(
+  storage: Storage, level: PolicyLevel, owner: string, key: string, value: StoredLevel<unknown>, at: string, base: MemoryRecord | null,
+): Promise<boolean> {
+  const record: MemoryRecord = {
     key, ownerGaii: owner, value, visibility: 'private', tags: ['classification-policy'], ttlHours: null,
-    version: existing ? existing.version + 1 : 1, createdAt: existing?.createdAt ?? at, updatedAt: at,
-  });
-  emitChange('classification', level === 'owner' ? owner : undefined);
+    version: base ? base.version + 1 : 1, createdAt: base?.createdAt ?? at, updatedAt: at,
+  };
+  const written = base ? await storage.setMemoryIfVersion(record, base.version) : await storage.createMemoryIfAbsent(record);
+  if (written) emitChange('classification', level === 'owner' ? owner : undefined);
+  return !!written;
+}
+
+/**
+ * Run one read-decide-write of a level until it is written on the version it read: `attempt` gets the
+ * stored record as read now and answers its result, or null when store() found a newer write.
+ */
+async function onVersion<R>(storage: Storage, owner: string, key: string, attempt: (base: MemoryRecord | null) => Promise<R | null>): Promise<R> {
+  for (let i = 0; i < CAS_ATTEMPTS; i++) {
+    const out = await attempt((await storage.getMemory(owner, key)) ?? null);
+    if (out !== null) return out;
+  }
+  throw new ClassificationError('POLICY_CHANGED', 409, 'The policy changed while this change was being saved, every time it was tried. Read it again and send the change once more.');
 }
 
 async function view(deps: ClassificationDeps, level: PolicyLevel, subject: string): Promise<PolicyView> {
@@ -200,23 +222,29 @@ export async function writePolicy(
   const subject = subjectOf(level, actor, organismId, deps.config.nodeId);
   await mayWrite(deps, actor, level, subject);
   const humanSaid = trimmedSaid(opts.humanSaid);
-  const { rec, next, loosens } = await prepare(deps, level, subject, input);
-  const at = (deps.now ?? (() => new Date().toISOString()))();
   const home = policyHome(deps.config.nodeId, level, subject);
   const source: PolicyChange['source'] = actor.kind === 'human' ? 'human' : humanSaid ? 'human-via-ai' : 'ai';
-
-  if (actor.kind === 'ai' && loosens.length) {
-    const history = [...rec.history, { at, by: actor.principal, source, action: 'propose' as const, humanSaid, loosens }].slice(-HISTORY);
-    await store(deps.storage, level, home.owner, home.key, { policy: rec.policy, history, proposal: { policy: next, by: actor.principal, at, humanSaid, loosens } }, at);
-    return { applied: false, pending: 'PERSON_APPROVES', loosens, view: await view(deps, level, subject) };
-  }
-  // A person changing the level supersedes an AI's waiting proposal: it was a whole level written
-  // against what stood before, and accepting it later would overwrite the person's newer change
-  // (TARGET-082 review finding 5). The history says it went, and why.
-  const superseded = actor.kind === 'human' && rec.proposal
-    ? [{ at, by: actor.principal, source: 'human' as const, action: 'supersede' as const, loosens: rec.proposal.loosens }] : [];
-  const history = [...rec.history, ...superseded, { at, by: actor.principal, source, action: 'set' as const, humanSaid, loosens: loosens.length ? loosens : undefined }].slice(-HISTORY);
-  await store(deps.storage, level, home.owner, home.key, { policy: next, history, proposal: superseded.length ? null : rec.proposal }, at);
+  // Decided and written on one version of the level: a write landing in between makes it decide
+  // again on what is stored now, so neither a person's change nor an AI's proposal is lost.
+  const done = await onVersion(deps.storage, home.owner, home.key, async (base): Promise<{ proposed: boolean; loosens: string[] } | null> => {
+    const { rec, next, loosens } = await prepare(deps, level, subject, input);
+    const at = (deps.now ?? (() => new Date().toISOString()))();
+    if (actor.kind === 'ai' && loosens.length) {
+      const history = [...rec.history, { at, by: actor.principal, source, action: 'propose' as const, humanSaid, loosens }].slice(-HISTORY);
+      const ok = await store(deps.storage, level, home.owner, home.key, { policy: rec.policy, history, proposal: { policy: next, by: actor.principal, at, humanSaid, loosens } }, at, base);
+      return ok ? { proposed: true, loosens } : null;
+    }
+    // A person changing the level supersedes an AI's waiting proposal: it was a whole level written
+    // against what stood before, and accepting it later would overwrite the person's newer change
+    // (TARGET-082 review finding 5). The history says it went, and why.
+    const superseded = actor.kind === 'human' && rec.proposal
+      ? [{ at, by: actor.principal, source: 'human' as const, action: 'supersede' as const, loosens: rec.proposal.loosens }] : [];
+    const history = [...rec.history, ...superseded, { at, by: actor.principal, source, action: 'set' as const, humanSaid, loosens: loosens.length ? loosens : undefined }].slice(-HISTORY);
+    const ok = await store(deps.storage, level, home.owner, home.key, { policy: next, history, proposal: superseded.length ? null : rec.proposal }, at, base);
+    return ok ? { proposed: false, loosens } : null;
+  });
+  const { loosens } = done;
+  if (done.proposed) return { applied: false, pending: 'PERSON_APPROVES', loosens, view: await view(deps, level, subject) };
   // An app's change that gives something away applies (an app does what it is built for) and is
   // recorded as an exception (decided 2026-09-30).
   if (isAppActor(actor) && loosens.length) {
@@ -299,24 +327,30 @@ export async function reviewPolicy(
   const subject = subjectOf(level, actor, organismId, deps.config.nodeId);
   await mayWrite(deps, actor, level, subject);
   const home = policyHome(deps.config.nodeId, level, subject);
-  const rec = await readLevel<PolicyLayer | ClassificationPolicy>(deps.storage, deps.config.nodeId, level, subject);
-  if (!rec.proposal) throw new ClassificationError('NO_PROPOSAL', 404, 'Nothing is waiting for a review on this policy.');
-  const at = (deps.now ?? (() => new Date().toISOString()))();
-  if (decision === 'reject') {
-    const history = [...rec.history, { at, by: actor.principal, source: 'human' as const, action: 'reject' as const, loosens: rec.proposal.loosens }].slice(-HISTORY);
-    await store(deps.storage, level, home.owner, home.key, { policy: rec.policy, history, proposal: null }, at);
-    return { applied: false, loosens: [], view: await view(deps, level, subject) };
-  }
-  // Validated again, and what it gives away measured against the level as it stands now: the
-  // node's policy may have changed since the AI proposed this. A person's own change in between
-  // has already removed the proposal (writePolicy).
-  const { next, loosens } = await prepare(deps, level, subject, rec.proposal.policy);
-  const history = [...rec.history, { at, by: actor.principal, source: 'human' as const, action: 'accept' as const, humanSaid: rec.proposal.humanSaid, loosens }].slice(-HISTORY);
-  await store(deps.storage, level, home.owner, home.key, { policy: next, history, proposal: null }, at);
+  // Decided and written on one version of the level (store(), F-1bcbdaf136).
+  const done = await onVersion(deps.storage, home.owner, home.key, async (base): Promise<{ loosens: string[]; by: string } | null> => {
+    const rec = await readLevel<PolicyLayer | ClassificationPolicy>(deps.storage, deps.config.nodeId, level, subject);
+    if (!rec.proposal) throw new ClassificationError('NO_PROPOSAL', 404, 'Nothing is waiting for a review on this policy.');
+    const at = (deps.now ?? (() => new Date().toISOString()))();
+    if (decision === 'reject') {
+      const history = [...rec.history, { at, by: actor.principal, source: 'human' as const, action: 'reject' as const, loosens: rec.proposal.loosens }].slice(-HISTORY);
+      return await store(deps.storage, level, home.owner, home.key, { policy: rec.policy, history, proposal: null }, at, base)
+        ? { loosens: [], by: rec.proposal.by } : null;
+    }
+    // Validated again, and what it gives away measured against the level as it stands now: the
+    // node's policy may have changed since the AI proposed this. A person's own change in between
+    // has already removed the proposal (writePolicy).
+    const { next, loosens } = await prepare(deps, level, subject, rec.proposal.policy);
+    const history = [...rec.history, { at, by: actor.principal, source: 'human' as const, action: 'accept' as const, humanSaid: rec.proposal.humanSaid, loosens }].slice(-HISTORY);
+    return await store(deps.storage, level, home.owner, home.key, { policy: next, history, proposal: null }, at, base)
+      ? { loosens, by: rec.proposal.by } : null;
+  });
+  if (decision === 'reject') return { applied: false, loosens: [], view: await view(deps, level, subject) };
+  const { loosens } = done;
   // An app credential reads as the person's screen (reader-kind.ts), so it passes the check above;
   // accepting a loosening from it is recorded as an exception (decided 2026-09-30).
   if (isAppActor(actor) && loosens.length) {
-    await recordPolicyException(deps, actor, level, subject, 'review', `app ${appNameOf(actor)} accepted ${rec.proposal.by}'s proposal for the ${level} policy, which gives away: ${loosens.join(' ')}`);
+    await recordPolicyException(deps, actor, level, subject, 'review', `app ${appNameOf(actor)} accepted ${done.by}'s proposal for the ${level} policy, which gives away: ${loosens.join(' ')}`);
   }
   return { applied: true, loosens, view: await view(deps, level, subject) };
 }

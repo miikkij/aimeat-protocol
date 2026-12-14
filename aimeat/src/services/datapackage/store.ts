@@ -28,6 +28,10 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-14 — loadResourceRows: for an AI reader outside this server, the rows of a version whose
+ *     resource file or label source sits in a regulated domain in protect or drop mode go with their
+ *     identifying details replaced or removed (source-labels.ts protectedRows), as a record read does;
+ *     local and block hold the version back as before (coherence review 2026-12, C4).
  *   2026-11-08 — `opts.labelSource` is the list of source items, and loadResourceRows asks about each of
  *     their labels (./source-labels.ts; secaudit2026nov08b round 15).
  *   2026-11-08 — publishPackage records the version's label source (`opts.labelSource`) before any write,
@@ -100,7 +104,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, ContentLabelTarget } from '../../storage/interface.js';
-import { recordVersionLabelSource, hiddenBySourceLabel } from './source-labels.js';
+import { recordVersionLabelSource, hiddenBySourceLabel, protectedRows, versionLabelSources } from './source-labels.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import {
@@ -661,10 +665,14 @@ async function loadResourceRows(
     // the owner's account or an organism hides it from the party too.
     const asReader = reader?.party ? { sub: reader.sub ?? '', owner: '', roles: ['party'] } : reader?.sub ? reader as ReaderAuth : null;
     const content = readerFor(deps, asReader);
-    const [shown] = await content.show([file], () => fileTarget(parsed.ownerGhii, key, file.workspaceRef));
+    const target = fileTarget(parsed.ownerGhii, key, file.workspaceRef);
+    const [shown] = await content.show([file], () => target);
     // A version built from labelled content keeps the labels of its source items (./source-labels.ts).
-    if (!shown || await hiddenBySourceLabel(deps, content, parsed.ownerGhii, parsed.name, hash)) return null;
-    return { all: fromCsv(shown.data, res.schema), res };
+    // The rows are structured, so a regulated domain's protect or drop mode protects them for an AI
+    // reader outside this server (protectedRows) rather than holding them back (coherence review C4).
+    if (!shown || await hiddenBySourceLabel(deps, content, parsed.ownerGhii, parsed.name, hash, { whole: false })) return null;
+    const rows = await protectedRows(content, [target, ...await versionLabelSources(deps.storage, parsed.ownerGhii, parsed.name, hash)], fromCsv(shown.data, res.schema));
+    return rows ? { all: rows, res } : null;
 }
 
 /** Every package one owner has, newest version each, with any recorded failure. */

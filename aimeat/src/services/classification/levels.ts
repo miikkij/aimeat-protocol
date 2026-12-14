@@ -28,6 +28,10 @@
  *   const effective = mergePolicy(node, layer);
  *   const given = loosenings(before, after);         // [] when the change only tightens
  * @version-history
+ *   v1.5.1 — 2026-12-14 — A rule that applied everywhere and is given a scope counts as narrowed (a
+ *     loosening, and for a node rule a dilution); dropping a rule's scope no longer does. The test was
+ *     the wrong way round, so an AI narrowed a rule to nothing without a person's approval (secaudit
+ *     2026-12, F-3f94b0fa0c).
  *   v1.5.0 — 2026-10-23 — A label's externalAi (plan doc-mvlftkh9zmc9, C3.4): read, inherited, kept
  *     refused by a lower level, merged as refused when either says so, and a change to allowed counts
  *     as a loosening and a weaker field.
@@ -355,7 +359,11 @@ function ruleLoosenings(next: ClassificationRule | undefined, base: Classificati
   const out: string[] = [];
   if (next.kind !== base.kind || next.pattern !== base.pattern || next.flags !== base.flags) out.push(`${who} rule ${base.id} cannot be changed, only added to.`);
   if (rankOf && rankOf(next.minLabel) < rankOf(base.minLabel)) out.push(`${who} rule ${base.id} gives at least ${base.minLabel}, and ${next.minLabel} is lower.`);
-  if (JSON.stringify(next.appliesTo ?? null) !== JSON.stringify(base.appliesTo ?? null) && base.appliesTo) {
+  // A scope on `next` that `base` does not have is a narrowing: a rule that applied everywhere and now
+  // names kinds, a key prefix or an organism finds less. Dropping the scope (applies everywhere again)
+  // only widens it. A different scope on both is counted too, as it may leave places out (secaudit
+  // 2026-12, F-3f94b0fa0c: the test read `base.appliesTo`, so everywhere -> scoped passed unnoticed).
+  if (next.appliesTo && JSON.stringify(next.appliesTo) !== JSON.stringify(base.appliesTo ?? null)) {
     out.push(`${who} rule ${base.id} cannot be narrowed to fewer places.`);
   }
   return out;

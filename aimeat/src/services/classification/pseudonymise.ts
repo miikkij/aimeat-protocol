@@ -10,7 +10,8 @@
  *   identity codes, phone numbers (international with +, and Finnish numbers that start with 0),
  *   IBAN account numbers and street addresses (a Finnish or Swedish street name with a number, or a
  *   number with an English street word). In a record, the whole value of a field whose NAME says it
- *   holds a person's name (name, firstName, lastName, nimi, etunimi, sukunimi and the like).
+ *   holds a person's name (name, firstName, lastName, nimi, etunimi, sukunimi and the like), and a
+ *   detail inside a field's name (a map keyed by e-mail address), whose value stays under the new name.
  *
  *   WHAT IS NOT. A name inside free text: rules do not find names reliably, and a guess that misses
  *   one would read as protection. The structural fields of a record (its key, id, owner, scope, times,
@@ -32,6 +33,8 @@
  *   const key = await pseudonymKey(storage, nodeId);
  *   const { value, counts } = protectValue(record.value, key, 'workspace\u0000organism:o1\u0000ws-1');
  * @version-history
+ *   v1.2.0 — 2026-12-14 — A detail in a property name is replaced (protect) or removed (drop) as in a
+ *     text, and the value keeps its place under the new name (secaudit 2026-12, F-f8f6bcb3ef).
  *   v1.1.0 — 2026-11-21 — The drop mode (`opts.drop`): the same details removed instead of replaced, and
  *     a name field left out of its record (Jouni, 2026-11-21).
  *   v1.0.0 — 2026-11-21 — Initial (plan doc-mwnnp9xz9814, feature audit item 1.3). In the classification
@@ -143,7 +146,12 @@ export function protectValue<T>(value: T, key: Buffer, container: string, opts: 
         if (STRUCTURAL_FIELDS.has(fold(k))) { o[k] = x; continue; }
         // Drop leaves a person's name field out of the record altogether.
         if (opts.drop && typeof x === 'string' && isName(k, x)) { counts.name = (counts.name ?? 0) + 1; continue; }
-        o[k] = walk(x, k);
+        // A detail in a property NAME (a map keyed by e-mail address or identity code) is replaced or
+        // removed as in a text; the value stays under the new name, and a name two fields would share
+        // after a removal gets a number, so no value is lost (secaudit 2026-12, F-f8f6bcb3ef).
+        let name = STAND_IN.test(k) ? k : protectText(k, replace, counts);
+        for (let n = 2; name !== k && Object.prototype.hasOwnProperty.call(o, name); n++) name = `${protectText(k, replace, {})} ${n}`;
+        o[name] = walk(x, k);
       }
       return o;
     }

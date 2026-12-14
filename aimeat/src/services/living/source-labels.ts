@@ -21,6 +21,9 @@
  * @structure SourceCopy · inheritSourceLabels()
  * @usage await inheritSourceLabels({ storage, config }, ownerGaii, [{ key, sources: [memoryTarget(o, k)] }]);
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The sources' effective label is read (effective.ts), as this header said and
+ *     as a memory copy does: a note in a confidential workspace gives its copy the workspace's label,
+ *     not the default (coherence review 2026-12, C2).
  *   v1.0.0 — 2026-09-29 — TARGET-082 V4. Initial.
  */
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
@@ -29,6 +32,7 @@ import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { labelsFor, memoryTarget, setLabel, targetId, type LabelActor } from '../classification/labels.js';
 import { classificationActiveFor, policyFor } from '../classification/policy.js';
+import { effectiveLabels } from '../classification/effective.js';
 import { labelById, type ClassificationLabel, type ClassificationPolicy } from '../classification/defaults.js';
 
 /** One written source copy (a memory key of the copy's owner) and the stored items its text came from. */
@@ -80,7 +84,10 @@ export async function inheritSourceLabels(deps: Deps, ownerGaii: string, copies:
       let strictest = -1;
       for (const [scope, targets] of byScope) {
         const policy = await policyOf(scope);
-        const labels = await labelsFor(deps.storage, policy, targets);
+        // The EFFECTIVE label: a note with no label of its own in a confidential workspace is
+        // confidential to its readers, and a memory copy of it carries that (classification-exits.ts
+        // carryLabelToCopy). The copy's own current label below stays its own row.
+        const labels = await effectiveLabels(deps.storage, policy, targets);
         for (const t of targets) {
           const id = labels.get(targetId(t))?.label ?? policy.defaultLabel;
           strictest = Math.max(strictest, labelById(policy, id)?.rank ?? -1);

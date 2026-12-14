@@ -44,6 +44,9 @@
  * @structure LoweredItem · settleAudienceAfterRise() · registerAudienceSettle()
  * @usage registerAudienceSettle(storage, config);   // once, at boot (server-bootstrap/routes-loader.ts)
  * @version-history
+ *   v1.2.4 — 2026-12-14 — Whether an owner's audience exception still covers an item is asked of the
+ *     cap's own test (audience-cap.ts audienceExceptionCovers) instead of a copy written here; the
+ *     answer is the same (coherence review 2026-12, C3).
  *   v1.2.3 — 2026-11-04 — No fallback for a storage without setMemoryIfVersion or getMemoryByKeysAnyOwner:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.2.2 — 2026-11-04 — Moved unchanged from services/classification/, which it imports through
@@ -72,7 +75,7 @@ import { appAudienceOf } from '../app/publish-gate.js';
 import { readShareMetaOf, setWorkspaceShareOp, type SetShareBody } from '../workspace/share.js';
 import { findWorkspaceRegistration, workspaceRegistrations } from '../workspace/meta-read.js';
 import {
-  activeExceptionsFor, appTarget, AUDIENCE_LEVEL_WORDS, audienceOfOrganism, audienceOfShareAccess, audienceOfVisibility,
+  activeExceptionsFor, appTarget, AUDIENCE_LEVEL_WORDS, audienceExceptionCovers, audienceOfOrganism, audienceOfShareAccess, audienceOfVisibility,
   boardTarget, capAllows, classificationActiveFor, documentContentKeys, effectiveLabels, fileTarget, labelById,
   memoryTarget, onLabelRaised, organismTarget, policyFor, recordClassificationAudit, scopeOrganism, storedLevel,
   targetId, workspaceTarget,
@@ -335,8 +338,9 @@ export async function settleAudienceAfterRise(ctx: Ctx, raise: LabelRaise): Prom
       const label = labelById(policy, eff.get(targetId(c.target))?.label ?? policy.defaultLabel);
       const cap = label?.maxAudience;
       if (!label || !cap || capAllows(cap, storedLevel(config, c.level))) continue;
+      // The cap's own test (audience-cap.ts), so the cap and this step decide an exception alike.
       const covered = (excepted.get(`${c.target.kind}\u0000${c.target.key}`) ?? [])
-        .some(e => e.action === 'audience' && (!e.label || rankOf(e.label) >= label.rank));
+        .some(e => audienceExceptionCovers(e, label, rankOf));
       if (covered) continue;
       try {
         const to = await c.lower(cap);

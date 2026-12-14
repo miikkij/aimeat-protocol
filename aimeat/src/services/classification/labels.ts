@@ -52,6 +52,15 @@
  *   const actor = labelActorOf(req.auth!, config.nodeId);
  *   await setLabel({ storage, config }, actor, memoryTarget(owner, key), { label: 'luottamuksellinen' });
  * @version-history
+ *   v1.14.0 — 2026-12-14 — A label row is written on the row the decision read
+ *     (storage putContentLabel with `unchangedSince`); when another write landed in between, set and review decide
+ *     again on the fresh row, so a rule's or an AI's write decided on the older row no longer
+ *     overwrites a person's newer locked label. After ten such conflicts in a row the write answers 409
+ *     LABEL_CHANGED (secaudit 2026-12, F-4c6e9c46a1).
+ *   v1.13.0 — 2026-12-14 — The label read, set, review and an exception ask the reader audience of the
+ *     content's effective label too, not only of its own: a member whom a workspace's, organism's or
+ *     app's label keeps away from the content no longer reads or moves its label (secaudit 2026-12,
+ *     F-b4b65367ba).
  *   v1.12.1 — 2026-11-28 — labelActorOf refuses the minted anonymous token too (isAnonymousPrincipal), which the reader kind reads as an AI (secaudit2026nov26).
  *   v1.12.0 — 2026-11-20 — namedTargetOf: a hosted app named without `.html` is resolved before the
  *     target is made, unless an ecosystem app has that exact name (services/app/app-ref.ts).
@@ -128,7 +137,7 @@ import { currentRow, labelAddressOf, memoryTarget, targetId } from './label-rows
 import {
   assertMayLabelContainer, containerTargetOf, isContainerKind, resolveContainer, CONTAINER_KINDS,
 } from './containers.js';
-import { effectiveLabels, type EffectiveLabel } from './effective.js';
+import { decidingLabels, effectiveLabels, type EffectiveLabel } from './effective.js';
 import { ownerScopeLabelView, READ_AS_OWNER_NOTE } from './owner-scope-labels.js';
 import { resolveAppFilename } from '../app/app-ref.js';
 
@@ -269,13 +278,23 @@ async function assertMayLabel(deps: ClassificationDeps, actor: LabelActor, targe
 /**
  * The actor must be inside the reader audience of the label content carries NOW to read or change
  * that label (finding 8): someone the label hides the content from does not learn or move its label.
+ * That is its own label (`ownId`, or the default) and its EFFECTIVE label, which a workspace, an
+ * organism or an app raises and which the reader hides the content by (effective.ts decidingLabels;
+ * secaudit 2026-12, F-b4b65367ba). `effectiveId` saves the read when the caller already holds it.
  * The owner of personal content is always inside (audience.ts). A rule and the node's own classifier
  * have no reader to check.
  */
-async function assertInsideCurrent(deps: ClassificationDeps, actor: LabelActor, target: ContentLabelTarget, current: ClassificationLabel | undefined): Promise<void> {
-  if (actor.kind === 'rule' || actor.nodeOwn || !current?.audience) return;
-  if (await audienceCheck(deps.storage, { owner: actor.ownerGhii, ownerName: actor.ownerName })(current.audience, target.scope)) return;
-  throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);
+async function assertInsideCurrent(
+  deps: ClassificationDeps, actor: LabelActor, target: ContentLabelTarget, policy: ClassificationPolicy,
+  ownId: string | null | undefined, effectiveId?: string | null,
+): Promise<void> {
+  if (actor.kind === 'rule' || actor.nodeOwn) return;
+  const eff = effectiveId !== undefined ? effectiveId
+    : (await effectiveLabels(deps.storage, policy, [target])).get(targetId(target))?.label;
+  const inside = audienceCheck(deps.storage, { owner: actor.ownerGhii, ownerName: actor.ownerName });
+  for (const l of decidingLabels(policy, ownId, eff)) {
+    if (l.audience && !(await inside(l.audience, target.scope))) throw new ClassificationError('NOT_FOUND', 404, NOT_A_READER);
+  }
 }
 
 /** Add one change to a row's history, keeping the last HISTORY_MAX. */
@@ -339,12 +358,37 @@ function blankRow(target: ContentLabelTarget, policy: ClassificationPolicy, at: 
  * `classification`. Personal content tells only its owner's streams; an organism's tells every
  * stream, as the organism views are told.
  */
-async function putLabel(storage: Storage, row: ContentLabelRow, stale: readonly ContentLabelTarget[] = []): Promise<void> {
-  await storage.putContentLabel(row);
+async function putLabel(storage: Storage, row: ContentLabelRow, stale: readonly ContentLabelTarget[], read: ContentLabelRow | null): Promise<void> {
+  // Written on the row the decision read (secaudit 2026-12, F-4c6e9c46a1): a write that landed in
+  // between makes the caller decide again (onFreshRow), so a person's newer locked label is never
+  // overwritten by a rule's or an AI's write decided on the older row.
+  if (!(await storage.putContentLabel(row, { unchangedSince: read }))) throw new LabelRowChanged();
   // The rows a document's copies carried under their own keys are folded into the document's row
   // (currentRow), so they go once it is stored: the document keeps one row, and its label.
   for (const t of stale) await storage.deleteContentLabel(t);
   emitChange('classification', ownerOfScope(row.scope) ?? undefined);
+}
+
+/** putLabel found the row changed since it was read. */
+class LabelRowChanged extends Error {}
+
+/** How many times a label decision is made again on a fresh row before the write gives up. */
+const LABEL_ATTEMPTS = 10;
+
+/** Run one label decision and its write until the write lands on the row the decision read. */
+async function onFreshRow<R>(decide: () => Promise<R>): Promise<R> {
+  for (let i = 0; ; i++) {
+    try {
+      return await decide();
+    } catch (err) {
+      if (!(err instanceof LabelRowChanged) || i + 1 >= LABEL_ATTEMPTS) {
+        if (err instanceof LabelRowChanged) {
+          throw new ClassificationError('LABEL_CHANGED', 409, 'The classification changed while this change was being saved, every time it was tried. Read it again and send the change once more.');
+        }
+        throw err;
+      }
+    }
+  }
 }
 
 /** Why a suggestion waits when its writer may not read the record (suggestForHiddenRecord). */
@@ -367,7 +411,7 @@ async function suggestForHiddenRecord(
 ): Promise<SetLabelResult> {
   const policy = await policyFor(deps.storage, deps.config, target.scope);
   const next = activeLabel(policy, label);
-  const { row: prev, stale } = await currentRow(deps.storage, policy, target);
+  const { row: prev, stale, read } = await currentRow(deps.storage, policy, target);
   const answer: SetLabelResult = {
     applied: false, label: policy.defaultLabel, from: policy.defaultLabel, source: 'default', locked: false,
     pending: PERSON_REVIEWS, note: READ_AS_OWNER_NOTE,
@@ -390,15 +434,24 @@ async function suggestForHiddenRecord(
     at, by: actor.principal, source: input.humanSaid ? 'human-via-ai' : source, action: 'suggest', from: row.label, to: next.id,
     justification: input.justification, humanSaid: input.humanSaid, confidence: input.confidence, reason: input.reason ?? undefined,
   });
-  await putLabel(deps.storage, row, stale);
+  await putLabel(deps.storage, row, stale, read);
   return answer;
 }
 
 /**
  * Set a label, or leave a suggestion when the rules say an AI or a rule may not set it. `opts.via`
  * says the call is reviewLabel accepting a suggestion, which an app's exception names as a review.
+ * Decided again on a fresh row when another write landed in between (onFreshRow).
  */
 export async function setLabel(
+  deps: ClassificationDeps, actor: LabelActor, named: ContentLabelTarget, input: SetLabelInput,
+  opts: { via?: 'review' } = {},
+): Promise<SetLabelResult> {
+  return onFreshRow(() => setLabelOnce(deps, actor, named, input, opts));
+}
+
+/** One decision and write of setLabel; reviewLabel's accept calls this inside its own onFreshRow. */
+async function setLabelOnce(
   deps: ClassificationDeps, actor: LabelActor, named: ContentLabelTarget, input: SetLabelInput,
   opts: { via?: 'review' } = {},
 ): Promise<SetLabelResult> {
@@ -417,10 +470,10 @@ export async function setLabel(
   }
   const policy = await policyFor(deps.storage, deps.config, target.scope);
   const next = activeLabel(policy, input.label);
-  const { row: prev, stale } = await currentRow(deps.storage, policy, target);
+  const { row: prev, stale, read } = await currentRow(deps.storage, policy, target);
   const fromId = prev?.label ?? policy.defaultLabel;
   const from = labelById(policy, fromId);
-  await assertInsideCurrent(deps, actor, target, from);
+  await assertInsideCurrent(deps, actor, target, policy, fromId);
   // Lower is what content GETS, not the rank alone (TARGET-082 review finding 3): a label of a
   // higher rank that protects the content less on any field is a lowering too, so an AI or a rule
   // only suggests it, and a person moving from a label that asks for a reason gives one.
@@ -458,7 +511,7 @@ export async function setLabel(
     };
     row.updatedAt = at;
     pushHistory(row, { at, by: actor.principal, source: 'human-via-ai', action: 'suggest', from: fromId, to: next.id, justification, humanSaid });
-    await putLabel(deps.storage, row, stale);
+    await putLabel(deps.storage, row, stale, read);
     return { applied: false, label: fromId, from: fromId, source: row.source, locked: row.locked, pending };
   }
 
@@ -475,7 +528,7 @@ export async function setLabel(
     row.label = next.id; row.source = source; row.locked = true; row.suggestion = null;
     row.justification = justification; row.humanSaid = humanSaid; row.setBy = actor.principal; row.updatedAt = at;
     pushHistory(row, { at, by: actor.principal, source, action: 'set', from: fromId, to: next.id, justification, humanSaid });
-    await putLabel(deps.storage, row, stale);
+    await putLabel(deps.storage, row, stale, read);
     if (next.id !== fromId) changed(source);
     // A raise lowers content now over its label's audience cap (L3.4, audience-settle.ts).
     if (next.id !== fromId && !lowering) await labelRaised({ target, from: fromId, to: next.id, by: actor.principal });
@@ -508,7 +561,7 @@ export async function setLabel(
     row.label = next.id; row.source = source; row.locked = false; row.suggestion = null;
     row.justification = null; row.humanSaid = null; row.setBy = actor.principal; row.updatedAt = at;
     pushHistory(row, { at, by: actor.principal, source, action: 'set', from: fromId, to: next.id, confidence, reason: reason ?? undefined });
-    await putLabel(deps.storage, row, stale);
+    await putLabel(deps.storage, row, stale, read);
     changed(source);
     // An AI or a rule only ever raises here (a lowering waits as CANNOT_LOWER).
     await labelRaised({ target, from: fromId, to: next.id, by: actor.principal });
@@ -523,12 +576,23 @@ export async function setLabel(
   row.suggestion = { label: next.id, by: actor.principal, at, source, confidence, reason: reason ?? undefined, why: pending };
   row.updatedAt = at;
   pushHistory(row, { at, by: actor.principal, source, action: 'suggest', from: fromId, to: next.id, confidence, reason: reason ?? undefined });
-  await putLabel(deps.storage, row, stale);
+  await putLabel(deps.storage, row, stale, read);
   return { applied: false, label: fromId, from: fromId, source: row.source, locked: row.locked, pending };
 }
 
-/** A person accepts or rejects the waiting suggestion. Accepting is the person setting the label. */
+/**
+ * A person accepts or rejects the waiting suggestion. Accepting is the person setting the label. The
+ * whole review is decided again on a fresh row when another write landed in between (onFreshRow), so
+ * an accept never sets a suggestion that has since changed.
+ */
 export async function reviewLabel(
+  deps: ClassificationDeps, actor: LabelActor, named: ContentLabelTarget,
+  input: { decision: 'accept' | 'reject'; justification?: string | null; humanSaid?: string | null },
+): Promise<SetLabelResult> {
+  return onFreshRow(() => reviewLabelOnce(deps, actor, named, input));
+}
+
+async function reviewLabelOnce(
   deps: ClassificationDeps, actor: LabelActor, named: ContentLabelTarget,
   input: { decision: 'accept' | 'reject'; justification?: string | null; humanSaid?: string | null },
 ): Promise<SetLabelResult> {
@@ -547,8 +611,8 @@ export async function reviewLabel(
     applied: out.applied, label: policy.defaultLabel, from: policy.defaultLabel, source: 'default', locked: false,
     ...(out.pending ? { pending: out.pending } : {}), note: READ_AS_OWNER_NOTE,
   } : out);
-  const { row: prev, stale } = await currentRow(deps.storage, policy, target);
-  if (prev) await assertInsideCurrent(deps, actor, target, labelById(policy, prev.label));
+  const { row: prev, stale, read } = await currentRow(deps.storage, policy, target);
+  if (prev) await assertInsideCurrent(deps, actor, target, policy, prev.label);
   if (!prev?.suggestion) throw new ClassificationError('NO_SUGGESTION', 404, 'Nothing is waiting for a review on this content.');
   if (input.decision === 'accept') {
     // A lowering that an AI relayed waits for the person in their own session: an AI accepting it,
@@ -557,7 +621,7 @@ export async function reviewLabel(
       throw new ClassificationError('PERSON_REQUIRED', 403,
         'This change lowers the classification, so the person accepts it signed in themselves. Ask them to accept it in their Data Wallet, under the suggestions that wait for them.');
     }
-    return masked(await setLabel(deps, actor, target, {
+    return masked(await setLabelOnce(deps, actor, target, {
       label: prev.suggestion.label, justification: input.justification ?? prev.suggestion.justification ?? null, humanSaid,
     }, { via: 'review' }));
   }
@@ -575,7 +639,7 @@ export async function reviewLabel(
   const source = actor.kind === 'human' ? 'human' : 'human-via-ai';
   const row: ContentLabelRow = { ...prev, suggestion: null, updatedAt: at, history: [...prev.history] };
   pushHistory(row, { at, by: actor.principal, source, action: 'reject', from: prev.label, to: prev.suggestion.label, humanSaid });
-  await putLabel(deps.storage, row, stale);
+  await putLabel(deps.storage, row, stale, read);
   return masked({ applied: false, label: prev.label, from: prev.label, source: prev.source, locked: prev.locked });
 }
 
@@ -687,9 +751,10 @@ export async function readContentLabel(deps: ClassificationDeps, actor: LabelAct
   const note = !view.readsAll && !row && (target.kind === 'memory' || target.kind === 'file')
     && !scopeOrganism(target.scope) && target.scope !== actor.principal ? READ_AS_OWNER_NOTE : undefined;
   const label = row?.label ?? policy.defaultLabel;
-  await assertInsideCurrent(deps, actor, target, labelById(policy, label));
-  // The effective label reads the content's own row as well, so a hidden record does not ask it.
+  // The effective label reads the content's own row as well, so a hidden record does not ask it. A
+  // hidden record is personal content of the caller's own owner, inside every audience (audience.ts).
   const eff = hidden ? undefined : (await effectiveLabels(deps.storage, policy, [target])).get(targetId(target));
+  await assertInsideCurrent(deps, actor, target, policy, label, eff?.label ?? null);
   // currentRow folds a document's older copy rows in; the effective label takes the stricter of the two.
   const effective: EffectiveLabel = !eff || (labelById(policy, label)?.rank ?? -1) >= (labelById(policy, eff.label)?.rank ?? -1)
     ? { label, from: 'own' } : { label: eff.label, from: eff.from };
@@ -719,12 +784,13 @@ export async function labelForException(
   await assertMayLabel(deps, actor, target, 'write');
   const policy = await policyFor(deps.storage, deps.config, target.scope);
   const { row } = await currentRow(deps.storage, policy, target);
-  let label = row?.label ?? policy.defaultLabel;
+  const own = row?.label ?? policy.defaultLabel;
+  let label = own;
+  const eff = (await effectiveLabels(deps.storage, policy, [target])).get(targetId(target));
   // The cap is the EFFECTIVE label's, so an audience exception is made for that label: a later rise
-  // above it lapses the exception (audience-cap.ts).
-  const eff = opts.audience ? (await effectiveLabels(deps.storage, policy, [target])).get(targetId(target)) : undefined;
-  if (eff && (labelById(policy, eff.label)?.rank ?? -1) > (labelById(policy, label)?.rank ?? -1)) label = eff.label;
+  // above it lapses the exception (audience-cap.ts). A leave or ai-send exception names the own label.
+  if (opts.audience && eff && (labelById(policy, eff.label)?.rank ?? -1) > (labelById(policy, label)?.rank ?? -1)) label = eff.label;
   const labelDetail = labelById(policy, label) ?? null;
-  await assertInsideCurrent(deps, actor, target, labelDetail ?? undefined);
+  await assertInsideCurrent(deps, actor, target, policy, own, eff?.label ?? null);
   return { target, label, labelDetail };
 }

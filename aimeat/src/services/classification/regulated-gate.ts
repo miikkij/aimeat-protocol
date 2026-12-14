@@ -22,17 +22,29 @@
  *     block    held back from every model.
  *   A person's 'ai-send' exception in force for the item (Data Wallet) opens protect and drop (the
  *   content goes with its details) and local, and its use is recorded. It does not open block: the attempt is written as
- *   an `exception` mark that says so (Jouni, 2026-11-21).
+ *   an `exception` mark that says so (Jouni, 2026-11-21). It is the person's for their own AI: an
+ *   anonymous reader is never opened by it, as the reader's label rule decides (coherence review C5).
+ *
+ *   A PATH THAT PASSES THE CONTENT AS IT IS (secaudit 2026-12, F-d7a78859b5; coherence review C4).
+ *   leave() answers the caller's own items, and a show() caller that only asks yes or no and then
+ *   serves the original rows or bytes says `whole`. On such a path nothing replaces or removes the
+ *   details, so protect and drop content is held back from an outside AI reader like local, with a
+ *   reason that names the exception; a notify item that leave() lets go is marked.
  *
  *   LONG LISTS. Marks of one scope, action and domain set past MARK_ROWS items are one audit row with
  *   their count, as the reader does for shown rows.
  * @structure RegulatedFact · RegulatedSource · setRegulatedSource() · REGULATED_LABEL · regulatedMarkPurpose() ·
- *   HELD · Covers · RegulatedRefusal · RegulatedUse · RegulatedGate · regulatedRefusalMessage() · regulatedGate()
+ *   HELD · Covers · RegulatedRefusal · RegulatedUse · ShowPath · RegulatedGate · regulatedRefusalMessage() · regulatedGate()
  * @usage
  *   const gate = regulatedGate(deps, who, external);
  *   const out = await gate.show(items, targets, covers);       // HELD for what is held back
  *   const use = await gate.use(targets, { model, capability, redacts }, covers);
  * @version-history
+ *   v1.2.0 — 2026-12-14 — leave() holds protect and drop content back from an outside AI reader unless
+ *     the person's exception opens it, and marks a notify item it lets go (F-d7a78859b5); show() takes
+ *     `whole` for a caller that serves the original, and holds protect and drop for it the same way
+ *     (coherence review C4); a person's 'ai-send' exception no longer opens content to an anonymous
+ *     reader (C5). One rule decides all three (heldWithout).
  *   v1.1.0 — 2026-11-21 — The drop mode: the details removed instead of replaced; an exception opens it.
  *   v1.0.0 — 2026-11-21 — Initial (plan doc-mwnnp9xz9814, feature audit item 1.3).
  */
@@ -133,8 +145,17 @@ export interface RegulatedUse {
   protect<V>(target: ContentLabelTarget, value: V): V;
 }
 
+/** What a show() caller says about its path. */
+export interface ShowPath {
+  /**
+   * The caller serves the content as it is (a yes/no gate before the original rows or bytes), so it
+   * cannot pass on what show() would protect: protect and drop content is held back like local.
+   */
+  whole?: boolean;
+}
+
 export interface RegulatedGate {
-  show<T>(items: readonly T[], targets: ReadonlyArray<ContentLabelTarget | null>, covers: Covers): Promise<Array<T | typeof HELD>>;
+  show<T>(items: readonly T[], targets: ReadonlyArray<ContentLabelTarget | null>, covers: Covers, opts?: ShowPath): Promise<Array<T | typeof HELD>>;
   use(targets: ReadonlyArray<ContentLabelTarget | null>, use: { capability: string; model?: string; redacts?: boolean }, covers: Covers): Promise<RegulatedUse>;
   /** leave(): for each target, the reason it stays behind, or null. */
   leave(targets: ReadonlyArray<ContentLabelTarget | null>, covers: Covers): Promise<Array<string | null>>;
@@ -159,9 +180,14 @@ const MARK_ROWS = 3;
 
 const kindLabel = (who: Who): ClassificationAuditReaderKind => who.kind;
 
-/** The 'ai-send' exceptions in force for these targets, one read per scope, by index. */
-async function aiSendExceptions(deps: Deps, targets: ReadonlyArray<ContentLabelTarget | null>, wanted: readonly number[], covers: Covers): Promise<Map<number, ClassificationException>> {
+/**
+ * The 'ai-send' exceptions in force for these targets, one read per scope, by index. A person's
+ * exception lets THEIR AI send the item, so an anonymous reader is never opened by one, as the label
+ * rule of the same reader decides (reader.ts; coherence review 2026-12, C5).
+ */
+async function aiSendExceptions(deps: Deps, who: Who, targets: ReadonlyArray<ContentLabelTarget | null>, wanted: readonly number[], covers: Covers): Promise<Map<number, ClassificationException>> {
   const out = new Map<number, ClassificationException>();
+  if (who.kind === 'anonymous') return out;
   const byScope = new Map<string, number[]>();
   for (const i of wanted) {
     const t = targets[i];
@@ -198,6 +224,22 @@ function writeMarks(who: Who, marks: readonly Mark[]): void {
   }
 }
 
+/**
+ * THE ONE RULE of what an AI reader's path holds back unless a person's 'ai-send' exception opens it:
+ * block always (no exception opens it); local when the reader is outside; protect and drop when the
+ * reader is outside and the path passes the content as it is (`whole`), because nothing on such a
+ * path replaces or removes the details. show() passes `whole` from its caller; leave() is always
+ * whole, since it answers the caller's own items (secaudit 2026-12, F-d7a78859b5; coherence review C4).
+ * `asked` is what the exceptions are read for: everything but notify when outside, so an exception
+ * also lets protect and drop content go with its details on a path that would protect it.
+ */
+const asked = (f: RegulatedFact | null, outside: boolean): boolean => !!f && (f.mode === 'block' || (outside && f.mode !== 'notify'));
+const heldWithout = (f: RegulatedFact, outside: boolean, whole: boolean): boolean =>
+  f.mode === 'block' || (outside && (f.mode === 'local' || (whole && changesContent(f))));
+
+/** What a path that passes the content as it is says it could not do to protect or drop content. */
+const cannotChange = (f: Pick<RegulatedFact, 'mode'>): string => (f.mode === 'drop' ? 'remove' : 'replace');
+
 /** "email 2, phone 1", or "nothing to replace". */
 const countsText = (c: Protected<unknown>['counts']): string => {
   const parts = Object.entries(c).map(([k, n]) => `${k} ${n}`);
@@ -210,14 +252,15 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
   const keyOf = () => (key ??= pseudonymKey(deps.storage, deps.config.nodeId));
 
   return {
-    async show(items, targets, covers) {
+    async show(items, targets, covers, opts) {
       const out: Array<(typeof items)[number] | typeof HELD> = [...items];
       if (!aiReader) return out;
       const facts = await regulatedOf(deps, targets);
       if (!facts.some(Boolean)) return out;
       const outside = await external.isOutside();
-      const ask = facts.map((f, i) => (f && (f.mode === 'block' || (outside && f.mode !== 'notify')) ? i : -1)).filter(i => i >= 0);
-      const excepted = ask.length ? await aiSendExceptions(deps, targets, ask, covers) : new Map<number, ClassificationException>();
+      const whole = !!opts?.whole;
+      const ask = facts.map((f, i) => (asked(f, outside) ? i : -1)).filter(i => i >= 0);
+      const excepted = ask.length ? await aiSendExceptions(deps, who, targets, ask, covers) : new Map<number, ClassificationException>();
       const marks: Mark[] = [];
       for (let i = 0; i < items.length; i++) {
         const f = facts[i];
@@ -238,9 +281,11 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
           marks.push({ target: t, fact: f, action: 'regulated', what: `shown ${changesContent(f) ? 'with its identifying details ' : ''}to an AI reader outside this server by exception ${e.id}` });
           continue;
         }
-        if (f.mode === 'local') {
+        if (heldWithout(f, outside, whole)) {
           out[i] = HELD;
-          marks.push({ target: t, fact: f, action: 'refused', what: 'held back from an AI reader outside this server' });
+          marks.push({ target: t, fact: f, action: 'refused', what: f.mode === 'local'
+            ? 'held back from an AI reader outside this server'
+            : `held back from an AI reader outside this server: this path passes the content as it is, so it cannot ${cannotChange(f)} the identifying details` });
           continue;
         }
         const p = protectValue(items[i], await keyOf(), f.container, { drop: f.mode === 'drop' });
@@ -257,8 +302,8 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
       if (!facts.some(Boolean)) return none;
       const outside = !isLocalModelRef(use.model);
       const model = use.model ? `the model ${use.model}` : 'a model outside this server';
-      const ask = facts.map((f, i) => (f && (f.mode === 'block' || (outside && f.mode !== 'notify')) ? i : -1)).filter(i => i >= 0);
-      const excepted = ask.length ? await aiSendExceptions(deps, targets, ask, covers) : new Map<number, ClassificationException>();
+      const ask = facts.map((f, i) => (asked(f, outside) ? i : -1)).filter(i => i >= 0);
+      const excepted = ask.length ? await aiSendExceptions(deps, who, targets, ask, covers) : new Map<number, ClassificationException>();
       const refused: RegulatedRefusal[] = [];
       const marks: Mark[] = [];
       /** The marks of what this call held back, written whether or not the caller goes on. */
@@ -320,22 +365,28 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
       const facts = await regulatedOf(deps, targets);
       if (!facts.some(Boolean)) return out;
       const outside = await external.isOutside();
-      const ask = facts.map((f, i) => (f && (f.mode === 'block' || (outside && f.mode === 'local')) ? i : -1)).filter(i => i >= 0);
-      if (!ask.length) return out;
-      const excepted = await aiSendExceptions(deps, targets, ask, covers);
+      // leave() answers the caller's own items, so the content goes as it is: protect and drop are
+      // held like local (heldWithout, whole), and a notify item that goes is marked.
+      const held = facts.map((f, i) => (f && heldWithout(f, outside, true) ? i : -1)).filter(i => i >= 0);
       const marks: Mark[] = [];
-      for (const i of ask) {
+      facts.forEach((f, i) => {
+        if (f && outside && f.mode === 'notify') marks.push({ target: targets[i]!, fact: f, action: 'regulated', what: 'sent out by an AI reader outside this server' });
+      });
+      const excepted = held.length ? await aiSendExceptions(deps, who, targets, held, covers) : new Map<number, ClassificationException>();
+      for (const i of held) {
         const f = facts[i]!;
         const t = targets[i]!;
         const e = excepted.get(i);
-        if (f.mode === 'local' && e) {
+        if (f.mode !== 'block' && e) {
           recordExceptionUse(e, who.principal || 'anonymous', kindLabel(who), 'ai:leave');
-          marks.push({ target: t, fact: f, action: 'regulated', what: `sent out by an AI reader outside this server by exception ${e.id}` });
+          marks.push({ target: t, fact: f, action: 'regulated', what: `sent out ${changesContent(f) ? 'with its identifying details ' : ''}by an AI reader outside this server by exception ${e.id}` });
           continue;
         }
         out[i] = f.mode === 'block'
           ? `in the regulated data domain ${f.domains.join(', ')}, which no AI model may read here. An exception does not open this.`
-          : `in the regulated data domain ${f.domains.join(', ')}, which only a model on this server may read. The person can make an exception with a written reason in their Data Wallet.`;
+          : f.mode === 'local'
+            ? `in the regulated data domain ${f.domains.join(', ')}, which only a model on this server may read. The person can make an exception with a written reason in their Data Wallet.`
+            : `in the regulated data domain ${f.domains.join(', ')}, whose identifying details are ${f.mode === 'drop' ? 'removed' : 'replaced'} before they reach a model outside this server, and this path sends the content as it is. The person can make an exception with a written reason in their Data Wallet.`;
         marks.push(f.mode === 'block' && e
           ? { target: t, fact: f, action: 'exception', what: `kept from leaving with an AI reader; exception ${e.id} is in force and does not open this mode, so the attempt is marked as exceptional` }
           : { target: t, fact: f, action: 'refused', what: 'kept from leaving with an AI reader' });

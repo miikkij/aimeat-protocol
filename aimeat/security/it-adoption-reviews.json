@@ -106,7 +106,7 @@
       "digest": "sha256:376a65b014504ac43264f867"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -126,10 +126,10 @@
         "aimeat/src/services/packages/sale/package-place-purchase.ts",
         "aimeat/src/services/packages/sale/package-seller-profile.ts"
       ],
-      "digest": "sha256:2618dca7fb0195c73a3619a2"
+      "digest": "sha256:ecf7c38e725e5bf1f48dd1dc"
     },
     "06-ai-and-models.md": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/ai/adapters",
         "aimeat/src/services/ai/types.ts",
@@ -462,7 +462,7 @@
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
-      "aimeat/src/services/classification/levels.ts": "fdec7ded5eb8b0a5",
+      "aimeat/src/services/classification/levels.ts": "575cf17adc9ccf79",
       "docs/data-classification.md": "d9ff2883c480809e",
       "aimeat/src/services/connections/drive-files.ts": "2b1c734af0fe2717",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",

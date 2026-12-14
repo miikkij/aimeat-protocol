@@ -36,7 +36,10 @@
  *   BOUNDED. At most MAX_PER_MONTH entries per record. An app's automatic exception merges into the
  *   same act of the same app on the same item in the same month (count and lastAt grow); past the
  *   cap it merges into that app's act in that scope, with the item left open (target null). A
- *   person's exception past the cap is refused (EXCEPTION_LIMIT). A month record older than the
+ *   person's exception past the cap is refused (EXCEPTION_LIMIT), unless a withdrawn exception can make
+ *   room: the oldest withdrawn one then leaves the record (its audit rows stay). In a record several
+ *   people share (an organism's, the node's) one maker holds at most MAX_PER_MAKER in-force
+ *   exceptions, so the rest of the month stays for the others. A month record older than the
  *   node's audit retention is deleted by the core job, unless it still holds an active person's
  *   exception. An owner's erasure and an organism's deletion delete their records.
  * @structure ExceptionAction · EXCEPTION_ACTIONS · ExceptionLevel · ClassificationException ·
@@ -48,6 +51,10 @@
  *   await recordAutoException(deps, { by, byKind: 'app', app, scope, target, label, action: 'lower', reason });
  *   const active = await activeExceptionsFor(deps, scope, targets);
  * @version-history
+ *   2026-12-14 — In an organism's or the node's record, one maker holds at most MAX_PER_MAKER (400) of
+ *     the month's in-force exceptions, so one member no longer uses up the month for every member and
+ *     admin; a full record lets its oldest withdrawn exception go to make room, so a withdrawn one no
+ *     longer holds a place (secaudit 2026-12, F-ca4c55657e).
  *   2026-12-13 — exceptionsOfOwner: what purgeExceptions deletes for an erased owner, for the owner's
  *     data export.
  *   2026-11-04 — No per-key fallback for a storage without bulkDeleteMemory: it is required on Storage
@@ -64,6 +71,7 @@ import type { Storage, ContentLabelKind } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { recordClassificationAudit } from './audit.js';
 import { ownerOfScope, scopeOrganism } from './policy.js';
 import { readSystem, UNCHANGED, updateSystem } from './system-record.js';
@@ -137,6 +145,13 @@ const MONTH = /^\d{4}-\d{2}$/;
  * JSON, so 500 of them stay near 700 kB, below the 1024 kB value limit (1000 did not: 2026-09-30).
  */
 export const MAX_PER_MONTH = 500;
+/**
+ * In a record several people share (an organism's, the node's), the most in-force exceptions one maker
+ * (a person, with their apps and agents) holds in a month: the rest of MAX_PER_MONTH stays for the
+ * others, so one member cannot use up the month for every member and admin (secaudit 2026-12,
+ * F-ca4c55657e). An owner's own record has one maker and keeps the whole month.
+ */
+export const MAX_PER_MAKER = MAX_PER_MONTH - 100;
 const TAG = 'classification-exceptions';
 
 /** The scope an act on the node's own policy is recorded under. */
@@ -215,8 +230,21 @@ export async function addException(deps: Deps, input: NewException): Promise<Cla
         list[i] = stored;
         return { exceptions: list };
       }
-    } else if (list.length >= MAX_PER_MONTH) {
-      throw new ExceptionError('EXCEPTION_LIMIT', 409, `This month already holds ${MAX_PER_MONTH} exceptions here. Withdraw ones that are no longer needed, or make it next month.`);
+    } else {
+      // A shared record: one maker holds at most MAX_PER_MAKER of the month's in-force exceptions.
+      const maker = ownerGhiiOf(fresh.by);
+      if (level !== 'owner' && list.filter(e => !e.auto && !e.withdrawnAt && ownerGhiiOf(e.by) === maker).length >= MAX_PER_MAKER) {
+        throw new ExceptionError('EXCEPTION_LIMIT', 409, `You already hold ${MAX_PER_MAKER} exceptions here this month, the most one person holds where others make them too. Withdraw ones that are no longer needed, or make it next month.`);
+      }
+      // A full record makes room by letting its oldest withdrawn exception go: a withdrawn one holds no
+      // place (F-ca4c55657e). Its making and its withdrawal stay in the audit log with the reason.
+      if (list.length >= MAX_PER_MONTH) {
+        const gone = list.findIndex(e => !e.auto && !!e.withdrawnAt);
+        if (gone < 0) {
+          throw new ExceptionError('EXCEPTION_LIMIT', 409, `This month already holds ${MAX_PER_MONTH} exceptions here. Withdraw ones that are no longer needed, or make it next month.`);
+        }
+        list.splice(gone, 1);
+      }
     }
     list.push(fresh);
     return { exceptions: list };

@@ -9,6 +9,8 @@
  *   putContentLabel · deleteContentLabel · listContentLabels · deleteContentLabelsByScope
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-14 — putContentLabel takes `unchangedSince`: the write only while the stored row's
+ *     time and history are the ones read, answering whether it wrote (secaudit 2026-12, F-4c6e9c46a1).
  *   v1.1.0 — 2026-09-30 — getContentLabelsUnder: the labels under key prefixes (starts_with).
  *   v1.0.0 — 2026-09-29 — TARGET-082 V1. Initial.
  */
@@ -85,7 +87,9 @@ export const contentLabelMethods = {
     return out;
   },
 
-  async putContentLabel(this: PostgresKyselyStorage, row: ContentLabelRow): Promise<void> {
+  async putContentLabel(
+    this: PostgresKyselyStorage, row: ContentLabelRow, opts?: { unchangedSince: Pick<ContentLabelRow, 'updatedAt' | 'history'> | null },
+  ): Promise<boolean> {
     const values = {
       id: row.id,
       kind: row.kind,
@@ -102,21 +106,43 @@ export const contentLabelMethods = {
       setBy: row.setBy,
       updatedAt: row.updatedAt,
     };
-    // The id of an existing row is kept: the conflict updates every column but it.
-    await this.db.insertInto('ContentLabel').values(values as never)
-      .onConflict(oc => oc.columns(['kind', 'scope', 'key']).doUpdateSet({
-        ownerGaii: values.ownerGaii,
-        label: values.label,
-        source: values.source,
-        locked: values.locked,
-        suggestion: values.suggestion,
-        justification: values.justification,
-        humanSaid: values.humanSaid,
-        history: values.history,
-        setBy: values.setBy,
-        updatedAt: values.updatedAt,
-      } as never))
-      .execute();
+    if (!opts) {
+      // The id of an existing row is kept: the conflict updates every column but it.
+      await this.db.insertInto('ContentLabel').values(values as never)
+        .onConflict(oc => oc.columns(['kind', 'scope', 'key']).doUpdateSet({
+          ownerGaii: values.ownerGaii,
+          label: values.label,
+          source: values.source,
+          locked: values.locked,
+          suggestion: values.suggestion,
+          justification: values.justification,
+          humanSaid: values.humanSaid,
+          history: values.history,
+          setBy: values.setBy,
+          updatedAt: values.updatedAt,
+        } as never))
+        .execute();
+      return true;
+    }
+    const read = opts.unchangedSince;
+    if (!read) {
+      // No row was read: insert only if none was written meanwhile.
+      const r = await this.db.insertInto('ContentLabel').values(values as never)
+        .onConflict(oc => oc.columns(['kind', 'scope', 'key']).doNothing())
+        .executeTakeFirst();
+      return Number(r.numInsertedOrUpdatedRows ?? 0) > 0;
+    }
+    // The row stamp the writer read: its time and its history (jsonb compares by value).
+    const r = await this.db.updateTable('ContentLabel').set({
+      ownerGaii: values.ownerGaii, label: values.label, source: values.source, locked: values.locked,
+      suggestion: values.suggestion, justification: values.justification, humanSaid: values.humanSaid,
+      history: values.history, setBy: values.setBy, updatedAt: values.updatedAt,
+    } as never)
+      .where('kind', '=', row.kind).where('scope', '=', row.scope).where('key', '=', row.key)
+      .where('updatedAt', '=', read.updatedAt)
+      .where(sql<SqlBool>`${sql.ref('history')} = ${jsonb(read.history.slice(-50))}`)
+      .executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
   },
 
   async deleteContentLabel(this: PostgresKyselyStorage, target: ContentLabelTarget): Promise<boolean> {
