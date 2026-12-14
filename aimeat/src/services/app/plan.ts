@@ -446,14 +446,20 @@ export async function deleteAppPlan(storage: Storage, appId: string): Promise<bo
  * `alice/shop.html`), now the published app's own. A plan is written before the publish, under the
  * name the AI chose, and the publish makes `shop.html`; every read and write after it names the
  * published app, so the first plan was left under the bare name and listed as an app not yet
- * published. Moved to the app's key when the app has none, and to the bin when it has one: the one
- * under the app's key was written after the publish and wins. Returns whether anything moved.
+ * published. Copied to the app's key when the app has none; the one already there was written after
+ * the publish and wins. The bare-name row then goes for good, not to the bin, because the account
+ * erasure and the app delete read live rows only and would leave its text in the bin. Nothing moves
+ * while an app of the bare name exists (a file with no extension): the plan is that app's own.
+ * Returns whether anything moved.
  */
 export async function adoptBarePlan(storage: Storage, appId: string): Promise<boolean> {
   const slash = appId.indexOf('/');
   const filename = slash < 0 ? '' : appId.slice(slash + 1);
   if (!isHtmlAppFile(filename)) return false;
-  const bareId = `${appId.slice(0, slash)}/${appDisplayName(filename)}`;
+  const owner = appId.slice(0, slash);
+  const bareName = appDisplayName(filename);
+  if (await storage.getAppByOwnerName(owner, bareName)) return false;
+  const bareId = `${owner}/${bareName}`;
   return storage.transaction(async () => {
     const bare = await readAuthorAppRecord(storage, NS_PLAN, appPlanKey(bareId), bareId);
     const barePlan = parsePlan(bare?.value, bareId);
@@ -462,7 +468,8 @@ export async function adoptBarePlan(storage: Storage, appId: string): Promise<bo
     if (!own) {
       await storage.createMemoryIfAbsent({ ...bare, key: appPlanKey(appId), value: { ...barePlan, appId }, visibility: 'private' });
     }
-    await storage.deleteMemory(NS_PLAN, appPlanKey(bareId));
+    await storage.bulkDeleteMemory([{ ownerGaii: NS_PLAN, key: appPlanKey(bareId) }]);
+    await storage.pruneMemoryHistory(NS_PLAN, appPlanKey(bareId), 0);
     return true;
   });
 }

@@ -9,7 +9,8 @@
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-structure
  * @version-history
  *   v1.5.0 — 2026-12-14 — A plan started under the bare name is the published app's: one row in the
- *     list, published, with the plan carried on; deleting the app takes it. The structure_clear test
+ *     list, published, with the plan carried on; deleting the app takes it; an app named exactly
+ *     `name` (no extension) keeps its own plan when `name.html` is read. The structure_clear test
  *     no longer asserts that the published app's first plan is listed as not published, which was
  *     the defect (wish-sovelluskatalogin-aloitettujen-lista-ei-n-yt-julkaistuja-sov).
  *   v1.4.0 — 2026-12-07 — structure_clear: a plan under the bare name goes, the published app stays,
@@ -337,6 +338,19 @@ await test('a plan started under the bare name is the published app\'s plan, lis
     assert(!write.isError && write.data.plan.purpose === 'Started before the publish.', `a write after the publish continues the plan: ${write.text.slice(0, 200)}`);
     assert((await startedPlans()).filter(p => p.filename.startsWith('adopt-demo')).length === 1, 'still one row after the write');
     await json('/v1/apps/adopt-demo.html', { method: 'DELETE', headers: auth(owner.token) });
+});
+
+await test('FAILURE: reading name.html leaves the plan of an app named exactly name where it is', async () => {
+    // An app with no extension and an HTML app of the same name are two apps with two plans.
+    const json1 = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: 'keep-demo', mime_type: 'application/json', name: 'Keep', description: 'structure e2e', content: Buffer.from('{"a":1}').toString('base64') }) });
+    assert(json1.status === 201 && json1.body.data.filename === 'keep-demo', `the JSON app: ${json1.status} ${JSON.stringify(json1.body?.data?.filename ?? json1.body?.error)}`);
+    const start = await json(`/v1/apps/${owner.name}/keep-demo/structure`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ name: 'Keep', purpose: 'The plan of the JSON app.' }) });
+    assert(start.status === 201, `start ${start.status}: ${JSON.stringify(start.body?.error)}`);
+    await publishApp('keep-demo.html', 'Keep page');
+    await json(`/v1/apps/${owner.name}/keep-demo.html/structure`, { headers: auth(owner.token) });
+    const kept = await json(`/v1/apps/${owner.name}/keep-demo/structure`, { headers: auth(owner.token) });
+    assert(kept.body.data?.plan?.purpose === 'The plan of the JSON app.', `FAILURE: the JSON app keeps its plan, got ${JSON.stringify(kept.body.data?.plan ?? kept.body.error)}`);
+    for (const f of ['keep-demo.html', 'keep-demo']) await json(`/v1/apps/${f}`, { method: 'DELETE', headers: auth(owner.token) });
 });
 
 await test('deleting an app takes the plan started under its bare name too', async () => {
