@@ -19,7 +19,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const hook = vi.hoisted(() => ({ pauseMs: 0 }));
+const hook = vi.hoisted(() => ({ pauseMs: 0, stopAtLimit: false }));
 
 vi.mock('../../src/services/classification/regex-safety.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/services/classification/regex-safety.js')>();
@@ -28,6 +28,9 @@ vi.mock('../../src/services/classification/regex-safety.js', async (importOrigin
     testWithin: (re: RegExp, text: string, ms: number) => {
       // The thread stops without using CPU, as a process the machine does not run for a while.
       if (hook.pauseMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, hook.pauseMs);
+      // The watchdog stopped the match at its limit, as it does for a rule on a starved thread that
+      // got only part of a core while the wall clock ran to the limit.
+      if (hook.stopAtLimit) return null;
       return real.testWithin(re, text, ms);
     },
   };
@@ -44,8 +47,8 @@ const policyOf = (...rules: Rule[]) => { const p = defaultPolicy(); p.rules = ru
 const IBAN = regex('fi', '\\bFI\\d{16}\\b');
 const IBAN_TEXT = 'pay to FI2112345600000785';
 
-beforeEach(() => { resetRegexBudgets(); hook.pauseMs = 0; });
-afterEach(() => { vi.restoreAllMocks(); resetRegexBudgets(); hook.pauseMs = 0; });
+beforeEach(() => { resetRegexBudgets(); hook.pauseMs = 0; hook.stopAtLimit = false; });
+afterEach(() => { vi.restoreAllMocks(); resetRegexBudgets(); hook.pauseMs = 0; hook.stopAtLimit = false; });
 
 describe('a pause does not use up the rule budget', () => {
   it('three rules that each pause 600 ms all run: the item is matched, not deferred', () => {
@@ -81,6 +84,23 @@ describe('a rule that costs CPU still uses the budget up', () => {
     // The IBAN rule comes last and was skipped: the item's CPU budget was spent before it.
     expect(run.hit).toBeNull();
   }, 20_000);
+
+  it('a rule stopped at its time limit is charged the whole limit, whatever CPU it got', () => {
+    // On a starved thread an expensive rule reaches its wall-clock limit with little CPU. Charged its
+    // CPU alone, it would hold the thread for its limit again and again while the budget hardly
+    // moved; charged its limit, two such rules spend the item's 1000 ms, as before.
+    hook.stopAtLimit = true;
+    const p = policyOf(regex('heavy1', 'a.*a.*a.*c'), regex('heavy2', 'a.*a.*a.*c'), IBAN);
+    const run = runRules(p, memoryTarget('mallory@n', 'notes.y'), IBAN_TEXT);
+    expect(run.deferred).toBe(true);
+    expect(run.hit).toBeNull();
+    // And six of them, one an item, spend the account's 3 s minute.
+    resetRegexBudgets();
+    const one = policyOf(regex('heavy', 'a.*a.*a.*c'));
+    for (let i = 0; i < 6; i++) runRules(one, memoryTarget('mallory@n', `notes.${i}`), IBAN_TEXT);
+    hook.stopAtLimit = false;
+    expect(runRules(policyOf(IBAN), memoryTarget('mallory@n', 'notes.z'), IBAN_TEXT).deferred).toBe(true);
+  });
 
   it('the account\'s minute turns over on the wall clock, and not before', () => {
     const slow = policyOf(regex('slow', '[a-z]*x'), IBAN);

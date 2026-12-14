@@ -29,13 +29,16 @@
  *   charged with the CPU time the calling thread spent on the rules (threadCpuMs), so a pause of the
  *   process does not use them up; the wall clock only decides when a minute is over. The per-rule
  *   limit (RULE_MS, testWithin) stays a wall-clock limit, because V8's watchdog that interrupts a
- *   match counts wall time.
+ *   match counts wall time, and a rule the watchdog stopped is charged that whole limit: an expensive
+ *   rule spends the budgets at least as fast as it did when they counted wall time, also on a
+ *   starved thread where it got only part of a core before the limit.
  * @structure RuleHit · RuleRun · REGEX_TEXT · ruleApplies() · matchRules() · runRules() · resetRegexBudgets()
  * @usage const { hit, deferred } = runRules(policy, target, text, { budgetKey }); if (hit) await setLabel(deps, ruleActor, target, { label: hit.label });
  * @version-history
  *   v1.6.0 — 2026-12-14 — The item, account and node budgets are charged with the calling thread's
  *     CPU time (process.threadCpuUsage), not wall time: a paused process used an item's budget up and
- *     deferred it (doc-mxmqjs3ohnif). The per-minute window and the per-rule limit stay wall clock.
+ *     deferred it (doc-mxmqjs3ohnif). The per-minute window and the per-rule limit stay wall clock,
+ *     and a rule stopped at its limit is charged the whole limit.
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: keyword rule time counts against the item, account and
  *     node budgets (keyword-rules-no-time-limit); runRules takes the account an organism belongs to as
  *     its budget key, and reports `deferred` when a budget skipped a rule (node-regex-budget-starvation).
@@ -267,14 +270,19 @@ export function runRules(policy: ClassificationPolicy, target: ContentLabelTarge
       continue;
     }
     let hit: boolean | null;
+    const limit = Math.min(RULE_MS, ITEM_MS - spent, left);
     const c0 = threadCpuMs();
     if (rule.kind === 'regex') {
-      hit = testWithin(re, regexBody, Math.min(RULE_MS, ITEM_MS - spent, left));
+      hit = testWithin(re, regexBody, limit);
       if (hit === null) sayOnce(rule.id, `reached its time limit (${RULE_MS} ms) and counts as no match`, { key: target.key, chars: regexBody.length });
     } else {
       hit = re.test(body);
     }
-    const took = threadCpuMs() - c0;
+    const cpu = threadCpuMs() - c0;
+    // A rule the watchdog stopped wanted more than its limit, so it is charged the whole limit. On a
+    // starved thread such a rule gets little CPU before the wall-clock limit; charged its CPU alone,
+    // it would hold the thread for its limit again and again while the budget hardly moved.
+    const took = hit === null ? Math.max(cpu, limit) : cpu;
     spent += took;
     chargeScope(key, took, now);
     if (!hit) continue;
