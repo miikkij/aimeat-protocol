@@ -8,6 +8,9 @@
  *   memory. Each case was red on the code before its fix (review in portions, unit M2).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-storage-upload-limits
  * @version-history
+ *   2026-12-14 — aimeat_storage_delete over MCP: the agent's file is gone from aimeat_storage_download,
+ *     GET /v1/storage/:key and the list; another owner's agent is refused and the file stays (Rule 2b, stub scan
+ *     batch A).
  *   v1.1.0 — 2026-12-13 — A presigned URL ends with the credential that minted it: refused after the
  *     minting session signs out, after the agent loses storage:write and after the PAT is revoked; a URL
  *     with nothing revoked still stores. The three refusal tests asserted the hole and were red (200)
@@ -258,6 +261,40 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         assert(gone.status === 200, `revoke PAT: ${gone.status}`);
         const put = await putTo(url);
         assert(put.status === 401, `PUT after the PAT was revoked: ${put.status} ${JSON.stringify(put.body)}`);
+    });
+
+    // Rule 2b, stub scan 2026-12-14: aimeat_storage_delete runs to its result over the node MCP; the file is gone
+    // from the download tool, the REST read and the list; another owner's agent is refused and the file stays.
+    await test('aimeat_storage_delete removes the agent\'s file: gone from the download, the REST read and the list; another owner\'s agent is refused first', async () => {
+        const key = `uplim-del-${Date.now().toString(36)}.txt`;
+        const agent = await makeAgent(BASE, { name: a.name, token: a.token }, ['storage:write', 'storage:read'], `uplimdel${Date.now().toString(36).slice(-5)}`);
+        const s = await openSession(BASE, agent.token, 'e2e-uplim-delete');
+        const up = await callTool(s, 'aimeat_storage_upload', { key, data_base64: Buffer.from('a file to delete').toString('base64'), mime_type: 'text/plain' });
+        assert(!up.isError, `upload: ${up.text.slice(0, 200)}`);
+        const listed = async () => {
+            const l = await json('/v1/storage', { headers: auth(agent.token) });
+            assert(l.status === 200, `list ${l.status}`);
+            return JSON.stringify(l.body.data).includes(key);
+        };
+        assert(await listed(), 'the uploaded file is listed');
+
+        const stranger = await setupOwner('d');
+        const other = await makeAgent(BASE, { name: stranger.name, token: stranger.token }, ['storage:write', 'storage:read'], `uplimdelo${Date.now().toString(36).slice(-5)}`);
+        const refused = await callTool(await openSession(BASE, other.token, 'e2e-uplim-delete-other'), 'aimeat_storage_delete', { key });
+        assert(refused.isError, `another owner's agent deleted the file: ${refused.text.slice(0, 200)}`);
+        const kept = await callTool(s, 'aimeat_storage_download', { key });
+        assert(!kept.isError, `the file is still there: ${kept.text.slice(0, 200)}`);
+        assert(await listed(), 'the refused delete left the file listed');
+
+        const del = await callTool(s, 'aimeat_storage_delete', { key });
+        assert(!del.isError && del.data.deleted === true && del.data.key === key, `delete: ${del.text.slice(0, 200)}`);
+        const gone = await callTool(s, 'aimeat_storage_download', { key });
+        assert(gone.isError, `the download still answers: ${gone.text.slice(0, 200)}`);
+        const rest = await json(`/v1/storage/${key}`, { headers: auth(agent.token) });
+        assert(rest.status === 404, `the REST read still answers: ${rest.status}`);
+        assert(!(await listed()), 'the list still names the file');
+        const again = await callTool(s, 'aimeat_storage_delete', { key });
+        assert(again.isError, `a second delete answered: ${again.text.slice(0, 200)}`);
     });
 
     finish();

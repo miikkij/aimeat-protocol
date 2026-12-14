@@ -15,6 +15,9 @@
  *   sends an answer when its owner chose drafts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=help
  * @version-history
+ *   2026-12-14 — 14: aimeat_help_ask, aimeat_help_respond and aimeat_help_close run over MCP to their result: bob reads the
+ *     question in his inbox, alice reads bob's answer, then reads the question solved; a wildcard agent and another
+ *     owner's agent are refused and the question is read unchanged (Rule 2b, stub scan batch A).
  *   2026-12-14 — 11: the status bob's agent sets over aimeat_help_profile_set is read back by bob in person on
  *     GET /v1/help/me (Rule 2b, stub scan round 2 B21).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -249,6 +252,57 @@ await h.test('13. switched off by the operator, nobody asks or reads and the ski
     assert(me.status === 200, `back on ${err(me)}`);
     const skillOn = await callTool(session, 'aimeat_skill_get', { name: SKILL, body_only: true });
     assert(!skillOn.isError && String(skillOn.data.skill.fileContents['SKILL.md']).includes('Find first'), 'the skill reads again');
+});
+
+await h.test('14. over MCP: alice\'s AI asks, bob\'s AI answers, alice reads the answer, her AI closes it solved; a wildcard agent and another owner\'s agent are refused and change nothing', async () => {
+    // Rule 2b, stub scan 2026-12-14: aimeat_help_ask, aimeat_help_respond and aimeat_help_close run to their result.
+    const allow = await put(alice.token, '/v1/help/me', { ai_may_send: true, agents_may_ask: true });
+    assert(allow.status === 200, `alice lets her AI ask ${err(allow)}`);
+    const aSession = await openSession(BASE, aliceAgent.token, 'help-ask-ok');
+    const asked = await callTool(aSession, 'aimeat_help_ask', { question: 'Which PostgreSQL setting closes idle connections?', topics: ['PostgreSQL'] });
+    assert(!asked.isError && asked.data.sent_to?.[0]?.ghii === bob.ghii, `asked over MCP ${JSON.stringify(asked.data).slice(0, 300)}`);
+    const qid = String(asked.data.question.id);
+    const bobInbox = await get(bob.token, '/v1/help/inbox');
+    const routed = bobInbox.body.data.asked_of_me.find((x: any) => x.question_id === qid);
+    assert(routed?.question?.includes('idle connections') && routed.my_outcome === 'pending', `bob reads the question in his inbox ${err(bobInbox)}`);
+
+    // A wildcard agent holds no help:ask: refused, and bob has no question of his own afterwards.
+    const wildSession = await openSession(BASE, bobWild.token, 'help-ask-wild');
+    const wildAsk = await callTool(wildSession, 'aimeat_help_ask', { question: 'Wildcard question on PostgreSQL vacuum', topics: ['PostgreSQL'] });
+    assert(wildAsk.isError, `a wildcard agent cannot ask ${JSON.stringify(wildAsk.data).slice(0, 200)}`);
+    const bobMine = await get(bob.token, '/v1/help/inbox?include_closed=true');
+    assert(!JSON.stringify(bobMine.body.data.mine).includes('Wildcard question'), `nothing was asked in bob's name ${err(bobMine)}`);
+
+    // Another owner's agent cannot answer or close alice's question; the question stays open with no answer.
+    const daveAgent = await makeAgent(BASE, dave, ['help:ask', 'help:answer'], `hqdaveai${STAMP}`);
+    const dSession = await openSession(BASE, daveAgent.token, 'help-dave');
+    const dResp = await callTool(dSession, 'aimeat_help_respond', { question_id: qid, answer: 'Not my question to answer.' });
+    assert(dResp.isError, `dave's agent cannot answer a question sent to bob ${JSON.stringify(dResp.data).slice(0, 200)}`);
+    const dClose = await callTool(dSession, 'aimeat_help_close', { question_id: qid, action: 'cancel' });
+    assert(dClose.isError, `dave's agent cannot close alice's question ${JSON.stringify(dClose.data).slice(0, 200)}`);
+    const still = await get(alice.token, '/v1/help/inbox');
+    const open = still.body.data.mine.find((x: any) => x.id === qid);
+    assert(open?.state === 'open' && open.answers.length === 0, `the question is unchanged ${JSON.stringify(open)}`);
+
+    // Bob's AI answers in his auto topic; alice reads the answer in person.
+    const bSession = await openSession(BASE, bobAgent.token, 'help-respond-ok');
+    const resp = await callTool(bSession, 'aimeat_help_respond', { question_id: qid, answer: 'Set idle_session_timeout on the role.', keep_allowed: true });
+    assert(!resp.isError && resp.data.outcome === 'answered', `answered over MCP ${JSON.stringify(resp.data).slice(0, 200)}`);
+    const aliceInbox = await get(alice.token, '/v1/help/inbox');
+    const answered = aliceInbox.body.data.mine.find((x: any) => x.id === qid);
+    assert(answered?.state === 'answered' && answered.answers[0]?.answer?.includes('idle_session_timeout') && answered.answers[0].helper === bob.ghii,
+        `alice reads bob's answer ${JSON.stringify(answered)}`);
+
+    // Alice's AI closes it solved; alice reads it as solved, and bob reads it as solved by him.
+    const closed = await callTool(aSession, 'aimeat_help_close', { question_id: qid, action: 'solved', thanks: 'That was it.' });
+    assert(!closed.isError && closed.data.state === 'solved', `closed over MCP ${JSON.stringify(closed.data).slice(0, 200)}`);
+    const openNow = await get(alice.token, '/v1/help/inbox');
+    assert(!openNow.body.data.mine.some((x: any) => x.id === qid), 'a solved question leaves the open list');
+    const all = await get(alice.token, '/v1/help/inbox?include_closed=true');
+    const solved = all.body.data.mine.find((x: any) => x.id === qid);
+    assert(solved?.state === 'solved' && solved.answered_by === bob.ghii && solved.closed_at, `alice reads it solved ${JSON.stringify(solved)}`);
+    const bobAll = await get(bob.token, '/v1/help/inbox?include_closed=true');
+    assert(bobAll.body.data.asked_of_me.some((x: any) => x.question_id === qid && x.solved_by_me === true), `bob reads it solved by him ${err(bobAll)}`);
 });
 
 h.finish();

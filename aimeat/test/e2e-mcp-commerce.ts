@@ -7,6 +7,9 @@
  *   end-to-end over the MCP surface (task-path fulfillment + fee arithmetic on the wallets).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-commerce
  * @version-history
+ *   2026-12-14 — 5b2: the CLI handlers of aimeat_commerce_psp_set and _psp_delete run with the owner's session
+ *     store and remove the card key, read back on GET /v1/commerce/payout and psp_status; the same handlers
+ *     with the owner's agent token are refused and change nothing (Rule 2b, stub scan batch A).
  *   2026-11-28 — 11b: aimeat_checkout_delete removes an unfinished session, refuses the completed one and
  *     an agent without commerce:buy (secaudit2026nov26).
  *   2026-11-20 — 7b asserted that `mcpshop` is refused because the id must carry its extension; that
@@ -59,6 +62,8 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function signMsg(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -304,6 +309,48 @@ await test('5b. removing the card key on the Wallet route leaves the stablecoin 
     assert(payout.body.data.stripe.configured === false, `card credentials should be gone: ${JSON.stringify(payout.body.data.stripe)}`);
     assert(String(payout.body.data.x402.address).toLowerCase() === ADDRESS,
         `the payout address must survive: ${JSON.stringify(payout.body.data.x402)}`);
+});
+
+// Rule 2b, stub scan 2026-12-14: the node MCP tools are screen-only by design (decision D5), so the
+// success path of aimeat_commerce_psp_set and _psp_delete is the CLI dispatch handler run with the
+// owner's own session; the same handler run with the owner's agent token is refused and changes nothing.
+await test('5b2. The CLI handlers of psp_set and psp_delete: the owner\'s session stores and removes the key, the owner reads both on the payout route, an agent token is refused', async () => {
+    const cli = (tool: string, token: string, input: Record<string, unknown>) => {
+        const def = CONNECT_CLI_TOOLS.find(t => t.name === tool);
+        assert(!!def, `${tool} is not in the CLI dispatch table`);
+        return def!.handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' }, input) as Promise<any>;
+    };
+    const ts = new Date().toISOString();
+    const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii: traderGaii, timestamp: ts, signature: await signMsg(traderKey, traderGaii + ts) }) });
+    assert(tok.status === 200, `trader token ${tok.status}`);
+    const agentToken = tok.body.data.token as string;
+    const payout = async () => (await json('/v1/commerce/payout', { headers: auth(buyerOwner.token) })).body.data;
+    const ADDRESS = '0x1111111111111111111111111111111111111111';
+    assert((await payout()).stripe.configured === false, 'no card key before');
+
+    const refusedSet = await cli('aimeat_commerce_psp_set', agentToken, { provider: 'stripe', secret_key: SECRET });
+    assert(refusedSet.ok === false, `the agent's CLI set: ${JSON.stringify(refusedSet).slice(0, 200)}`);
+    assert((await payout()).stripe.configured === false, 'the refused set stored nothing');
+
+    const set = await cli('aimeat_commerce_psp_set', buyerOwner.token, { provider: 'stripe', secret_key: SECRET });
+    assert(set.ok === true && !JSON.stringify(set).includes(SECRET), `the owner's CLI set: ${JSON.stringify(set).slice(0, 200)}`);
+    const stored = await payout();
+    assert(stored.stripe.configured === true && stored.stripe.provider === 'stripe' && String(stored.stripe.keyHint).endsWith('TAIL'),
+        `the owner reads the key stored: ${JSON.stringify(stored.stripe)}`);
+    const st = await mcp.call('aimeat_commerce_psp_status', {});
+    assert(st.data.configured === true && !st.text.includes(SECRET), `the agent's status reads it too: ${st.text.slice(0, 200)}`);
+
+    const refusedDel = await cli('aimeat_commerce_psp_delete', agentToken, {});
+    assert(refusedDel.ok === false, `the agent's CLI delete: ${JSON.stringify(refusedDel).slice(0, 200)}`);
+    assert((await payout()).stripe.configured === true, 'the refused delete removed nothing');
+
+    const del = await cli('aimeat_commerce_psp_delete', buyerOwner.token, {});
+    assert(del.ok === true, `the owner's CLI delete: ${JSON.stringify(del).slice(0, 200)}`);
+    const after = await payout();
+    assert(after.stripe.configured === false && after.stripe.keyHint == null, `the owner reads the key gone: ${JSON.stringify(after.stripe)}`);
+    assert(String(after.x402.address).toLowerCase() === ADDRESS, `the stablecoin address stays: ${JSON.stringify(after.x402)}`);
+    const st2 = await mcp.call('aimeat_commerce_psp_status', {});
+    assert(st2.data.configured === false, `the agent's status reads it gone: ${st2.text.slice(0, 200)}`);
 });
 
 await test('5c. invoice_set turns invoice credit on and off for the owner from chat, and keeps the other rails', async () => {

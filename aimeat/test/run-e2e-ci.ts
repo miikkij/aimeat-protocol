@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-14 -- e2e-tool-coverage-admin.ts joins the list (not the guard tier): operator tools run to their
+ *     result and read back (stub scan batch A).
  *   2026-12-14 -- e2e-federation-network-handover.ts joins the list (not the guard tier): one network handed over to its partner (federation phase 4, 4.5).
  *   2026-12-14 -- e2e-federation-network-agreement.ts joins the list (not the guard tier): two networks under one agreement (federation phase 4, 4.4).
  *   2026-12-14 -- e2e-webmcp-probe-browser.ts joins the list (not the guard tier): the WebMCP bridge on an
@@ -1686,6 +1688,8 @@ const ALL_SUITES = [
     'test/e2e-appdev-flow.ts',
     'test/e2e-mcp.ts',
     'test/e2e-mcp-scopes.ts',
+    // Operator tools run to their result and read back: mint, two-step reset, search status (stub scan 2026-12-14).
+    'test/e2e-tool-coverage-admin.ts',
     // Owns its server on 28447 and boots it three times on one database: the operator:admin
     // migration runs at boot and records that it ran, so only a restart proves it runs once.
     'test/e2e-operator-admin-migration.ts',

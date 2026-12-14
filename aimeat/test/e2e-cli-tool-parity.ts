@@ -22,6 +22,9 @@
  *    11. aimeat_board_read and GET /v1/boards/:id/posts answer NOT_FOUND for a missing board.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-tool-parity
  * @version-history
+ *   2026-12-14 — 12: the CLI handlers of aimeat_package_versions and aimeat_package_delete; the list names the
+ *     version published, then archived, and the owner reads it archived on REST; another owner's agent is
+ *     refused and the version is unchanged (Rule 2b, stub scan batch A).
  *   2026-12-14 — Claims 9 to 11, from the differences the CLI/MCP parity suite listed.
  *   2026-12-14 — Initial, with the fixes of the seven tools.
  */
@@ -263,6 +266,38 @@ await test('11. board_read: a board that does not exist is NOT_FOUND on REST and
     assert(missing.ok === false && missing.error?.code === 'NOT_FOUND', `the missing board over the CLI: ${JSON.stringify(missing).slice(0, 300)}`);
     const rest = await json(`/v1/boards/board-none-${STAMP}/posts`, auth(op.token));
     assert(rest.status === 404 && rest.body.error?.code === 'NOT_FOUND', `the missing board on REST: ${rest.status}`);
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_package_versions and aimeat_package_delete are connector and CLI only
+// (V2_EXCLUDED), so their success path is the CLI dispatch handler run against the test node.
+await test('12. package_versions lists the author\'s version as published; package_delete archives it, read back on REST and in the list; another owner\'s agent is refused first', async () => {
+    const app = `cli-pkgcov-${STAMP}.html`;
+    const up = await json('/v1/apps', auth(op.token, { method: 'POST', body: JSON.stringify({ filename: app, content: Buffer.from(`<!DOCTYPE html><title>pkg</title><h1>pkg ${STAMP}</h1>`).toString('base64'), name: 'Package fixture', description: 'CLI package fixture', category: 'utility' }) }));
+    assert(up.status === 201, `publish: ${up.status} ${JSON.stringify(up.body.error ?? {})}`);
+    const pkg = await json('/v1/packages/compose', auth(op.token, { method: 'POST', body: JSON.stringify({ name: `cli-pkgcov-${STAMP}`, apps: [app] }) }));
+    assert(pkg.status === 201, `compose: ${pkg.status} ${JSON.stringify(pkg.body.error ?? {})}`);
+    const groupId = pkg.body.data.packageGroupId as string;
+    const version = pkg.body.data.version as string;
+    const author = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clipk${STAMP}`, scopes: ['packages:read', 'packages:write', 'app:manage'] });
+    // The same words as the author's agent, so its refusal is about whose package it is.
+    const other = await connectAgentByDevice(BASE, { owner: buyer.name, ownerToken: buyer.token, name: `clipo${STAMP}`, scopes: ['packages:read', 'packages:write', 'app:manage'] });
+    const statusInList = async () => {
+        const l = await cli('aimeat_package_versions', author.token, { group_id: groupId });
+        assert(l.ok === true, `versions: ${JSON.stringify(l).slice(0, 300)}`);
+        return (l.data.versions as any[]).find(v => v.version === version)?.status;
+    };
+    assert(await statusInList() === 'published', 'the list names the composed version as published');
+
+    const refused = await cli('aimeat_package_delete', other.token, { group_id: groupId, version });
+    assert(refused.ok === false, `another owner's agent archived it: ${JSON.stringify(refused).slice(0, 300)}`);
+    assert(await statusInList() === 'published', 'the refused delete changed the version');
+
+    const del = await cli('aimeat_package_delete', author.token, { group_id: groupId, version });
+    assert(del.ok === true, `delete: ${JSON.stringify(del).slice(0, 300)}`);
+    const rest = await json(`/v1/packages/${encodeURIComponent(groupId)}/versions/${version}`, auth(op.token));
+    assert(rest.status === 200 && rest.body.data.status === 'archived', `the owner reads it archived on REST: ${rest.status} ${JSON.stringify(rest.body.data?.status)}`);
+    assert(await statusInList() === 'archived', 'the list reads it archived');
+    await json(`/v1/apps/${app}`, auth(op.token, { method: 'DELETE' }));
 });
 
 finish();

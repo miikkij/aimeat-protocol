@@ -27,6 +27,8 @@
  *   rather than only that it passes.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-cross-owner
  * @version-history
+ *   2026-12-14 — aimeat_cortex_deactivate by owner A's agent, read back inactive on GET /v1/cortex/:name and on
+ *     aimeat_cortex_list (Rule 2b, stub scan batch A).
  *   v1.1.1 — 2026-11-15 — Audit M063: the private-capability and draft tests require the create to
  *     succeed (the runner's node is self_only), so B's invoke refusal always runs.
  *   v1.1.0 — 2026-08-15 — The cortex line above was a claim, not a test: the body contained zero
@@ -305,6 +307,17 @@ spec:
         assert(r.isError, `expected a refusal, got: ${r.text.slice(0, 200)}`);
         const after = await json(`/v1/cortex/${cortexEnc}`, { headers: { Authorization: `Bearer ${A.ownerToken}` } });
         assert(after.status === 200, `owner B deleted owner A's cortex: read-back ${after.status}`);
+    });
+
+    // Rule 2b, stub scan 2026-12-14: aimeat_cortex_deactivate runs to its result, read back by owner A in
+    // person and on A's agent's cortex list. B's refusal above is the refused caller.
+    await test('owner A CAN deactivate their own cortex over MCP, and reads it inactive on REST and the list', async () => {
+        const r = await callTool(A.session, 'aimeat_cortex_deactivate', { name: cortexName });
+        assert(!r.isError, `the installer's own agent was refused: ${r.text.slice(0, 200)}`);
+        assert(await cortexStatus() === 'inactive', 'owner A deactivated it and it did not go inactive');
+        const one = await callTool(A.session, 'aimeat_cortex_list', { name: cortexName });
+        const statusOf = /"status":"(\w+)"/.exec(one.text)?.[1];
+        assert(!one.isError && statusOf === 'inactive', `A's agent reads it inactive: status ${statusOf} ${one.text.slice(0, 120)}`);
     });
 
     // ── A private capability ────────────────────────────────────────────────────────────────

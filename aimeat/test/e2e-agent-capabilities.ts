@@ -8,6 +8,9 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-agent-capabilities
  * @version-history
+ *   2026-12-14 — 20b: aimeat_hello_test runs start to finish over MCP; the owner reads the run open, then the
+ *     returned map, on GET /v1/agents/:name/capability-map; a sibling's finish is refused while the run is open
+ *     (Rule 2b, stub scan batch A).
  *   v1.4.0 — 2026-12-13 — Item 6 names the Hello Integration steps still to do; a request that waits
  *     for the owner's Start is closed when the test finishes (19b).
  *   v1.3.0 — 2026-12-13 — Phase 4: the capability test (/v1/agents/:name/hello-test). An able agent's run
@@ -630,6 +633,30 @@ await test('20. MCP: the agent reads its own identities and its test; a sibling 
     assert(!theirs.isError && theirs.data.identities.length === 0, `the sibling sees none of capbot's: ${theirs.text}`);
     const finish = await callTool(sibling, 'aimeat_hello_test', { action: 'finish', answers: {} });
     assert(finish.isError && /^NO_TEST_RUNNING: /.test(finish.text), `the sibling cannot finish capbot's run: ${finish.text}`);
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_hello_test runs a whole test over MCP, start to finish, read back by
+// the owner on GET /v1/agents/:name/capability-map; a sibling's finish is refused while the run is open.
+await test('20b. MCP: the agent starts and finishes its test; the owner reads the run open, then the map it returned; a sibling cannot close the run', async () => {
+    const mine = await openSession(BASE, agentToken, 'e2e-capabilities-run');
+    const mapOf = async () => (await json(`/v1/agents/${agentName}/capability-map`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data.map;
+    const start = await callTool(mine, 'aimeat_hello_test', { action: 'start' });
+    assert(!start.isError && start.data.ok === true && typeof start.data.runId === 'string' && String(start.data.instructions).includes(start.data.runId), `start: ${start.text.slice(0, 300)}`);
+    assert((await mapOf()).running === true, 'the owner reads the run open');
+    const reg = await json('/v1/agents', {
+        method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ name: 'capbot5', owner: ownerName, capabilities: ['memory'] }),
+    });
+    assert(reg.status === 201, `sibling register ${reg.status}`);
+    const sibling = await openSession(BASE, await getToken(reg.body.data.agent.gaii, reg.body.data.private_key), 'e2e-capabilities-sibling2');
+    const theirs = await callTool(sibling, 'aimeat_hello_test', { action: 'finish', answers: {} });
+    assert(theirs.isError && /^NO_TEST_RUNNING: /.test(theirs.text), `the sibling closed capbot's run: ${theirs.text.slice(0, 200)}`);
+    assert((await mapOf()).running === true, 'the run is still open after the sibling\'s call');
+    const finish = await callTool(mine, 'aimeat_hello_test', { action: 'finish', answers: { quiz: { q1: 'no idea' }, skill: 'none', scopes: ['planted:word'] } });
+    assert(!finish.isError && finish.data.map?.level === 'not_yet', `finish: ${finish.text.slice(0, 300)}`);
+    const map = await mapOf();
+    assert(map.running === false && map.level === finish.data.map.level && map.items.find((i: any) => i.id === 'handbook')?.result === 'fail',
+        `the owner reads the map the run returned: ${JSON.stringify(map).slice(0, 300)}`);
 });
 
 await test('9. Cascade-delete the second owner', async () => {

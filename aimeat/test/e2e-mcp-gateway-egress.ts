@@ -29,6 +29,9 @@
  *   setting back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-gateway-egress
  * @version-history
+ *   2026-12-14 — 5f: aimeat_mcp_registry_set narrows a registry server to one owner; the registry list reads
+ *     the allowlist back, the named owner's call is answered and another owner's is not, and an owner's
+ *     agent is refused with the list unchanged (Rule 2b, stub scan batch A).
  *   v1.1.0 — 2026-12-06 — 3f and section 5: the page reads of the calls and the node list's add while
  *     registry-only is on (NextGen 2026-12, feature 16).
  *   v1.0.0 — 2026-12-05 — Initial (wish-mcp-yhdysk-yt-v-l-htev-n-sis-ll-n-tarkistus-ja-vain-luettelo).
@@ -427,6 +430,37 @@ try {
     const s2 = await openSession(BASE, manager.token, 'gateway-egress-node-calls-owner');
     const viaMcp = await callTool(s2, 'aimeat_mcp_registry_list', { calls: true });
     assert(viaMcp.isError, `alice's agent over MCP: ${viaMcp.text.slice(0, 200)}`);
+  });
+
+  // Rule 2b, stub scan 2026-12-14: aimeat_mcp_registry_set runs to its result, read back on the registry
+  // list and by the owners the availability names; an owner's agent is refused and the list is unchanged.
+  await test('5f. The operator\'s AI narrows a registry server to bob over MCP: the list reads it, bob is answered, alice is not; an owner\'s agent is refused', async () => {
+    const opSetter = await agentOf(op, `gwopset${stamp}`.slice(0, 30), ['operator:admin']);
+    const s = await openSession(BASE, opSetter.token, 'gateway-egress-registry-set');
+    const houseRow = async () => {
+      const l = await callTool(s, 'aimeat_mcp_registry_list', {});
+      assert(!l.isError, `registry list: ${l.text.slice(0, 200)}`);
+      return (l.data.servers as Array<{ slug: string; availability: string; allowlist: string[] }>).find((x) => x.slug === HOUSE);
+    };
+    assert((await houseRow())?.availability === 'all-owners', 'the registry server starts open to every owner');
+    const owners = await openSession(BASE, manager.token, 'gateway-egress-registry-set-owner');
+    const refused = await callTool(owners, 'aimeat_mcp_registry_set', { server: HOUSE, availability: 'allowlist', allowlist: [] });
+    assert(refused.isError, `alice's agent changed the node's registry: ${refused.text.slice(0, 200)}`);
+    const unchanged = await houseRow();
+    assert(unchanged?.availability === 'all-owners' && unchanged.allowlist.length === 0, `the refused change applied nothing: ${JSON.stringify(unchanged)}`);
+
+    const set = await callTool(s, 'aimeat_mcp_registry_set', { server: HOUSE, availability: 'allowlist', allowlist: [bob.ghii] });
+    assert(!set.isError && set.data.availability === 'allowlist', `registry set: ${set.text.slice(0, 300)}`);
+    const row = await houseRow();
+    assert(row?.availability === 'allowlist' && row.allowlist.length === 1 && row.allowlist[0] === bob.ghii, `the list reads the allowlist: ${JSON.stringify(row)}`);
+    const forBob = await call(bob.token, { text: 'bob on the house' }, HOUSE);
+    assert(forBob.status === 200 && JSON.stringify(forBob.body.data?.content).includes('echo:bob on the house'), `bob is named, so answered: ${forBob.status} ${JSON.stringify(forBob.body?.error)}`);
+    const reached = upstreamCalls;
+    const forAlice = await call(alice.token, { text: 'alice on the house' }, HOUSE);
+    assert(forAlice.status !== 200 && upstreamCalls === reached, `alice is not named, so not answered: ${forAlice.status}`);
+
+    const back = await callTool(s, 'aimeat_mcp_registry_set', { server: HOUSE, availability: 'all-owners' });
+    assert(!back.isError && (await houseRow())?.availability === 'all-owners', `open again: ${back.text.slice(0, 200)}`);
   });
 } finally {
   // Every setting back, so a suite after this one on the same node starts from the defaults.

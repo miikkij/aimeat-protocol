@@ -9,10 +9,13 @@
  * @structure one owner's app grows a genre; a second owner reads the shelf
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-designbook-grown-genre
  * @version-history
+ *   2026-12-14 — aimeat_designbook_keep by the owner's agent over MCP, read back on the reasons queue; another
+ *     owner's agent is refused and nothing is counted (Rule 2b, stub scan batch A).
  *   v1.0.0 — 2026-12-03 — Initial (wish-design-book-kortti-n-ytt-syyn-eik-virheviesti-kun-esikatselu).
  */
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
 const stamp = Date.now().toString(36);
 const A = await registerOwner(BASE, `gga${stamp}`);
@@ -83,6 +86,33 @@ await test('parked, then deleted: the reason follows the app', async () => {
     assert(del.status === 200, `delete app: ${del.status}`);
     const gone = await gapFor(B.token);
     assert(gone.row?.code === 'app-gone' && gone.detail?.code === 'app-gone', `gone: ${JSON.stringify(gone)}`);
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_designbook_keep runs to its result over the node MCP, read back on
+// the Book's reasons queue (GET /v1/designbook?view=reasons); another owner's agent is refused.
+await test('over MCP the owner\'s agent keeps an app and the reasons queue counts it; another owner\'s agent is refused and nothing is counted', async () => {
+    const FILE2 = `kept${stamp}.html`;
+    const MADE = `ledger-mcp-${stamp}`;
+    const notes2 = `<script type="application/json" id="aimeat-build-notes">${JSON.stringify({ made: [{ name: MADE, what: 'a ledger column', why: 'no genre carries a ledger column' }] })}</` + 'script>';
+    const page2 = PAGE.replace(`content="${FILE}"`, `content="${FILE2}"`).replace(notes, notes2);
+    const pub = await json('/v1/apps', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ filename: FILE2, mime_type: 'text/html', content: Buffer.from(page2).toString('base64'), name: 'Ledger', description: 'A ledger.' }) });
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    const keptCount = async () => {
+        const q = await json('/v1/designbook?view=reasons', { headers: auth(A.token) });
+        assert(q.status === 200, `reasons ${q.status}`);
+        return Number(((q.body.data.made ?? []) as Array<{ name: string; kept?: number }>).find(m => m.name === MADE)?.kept ?? 0);
+    };
+    assert(await keptCount() === 0, 'not kept before');
+    const bAgent = await makeAgent(BASE, B, ['memory:write'], `ggbai${stamp}`);
+    const refused = await callTool(await openSession(BASE, bAgent.token, 'gg-keep-b'), 'aimeat_designbook_keep', { filename: FILE2 });
+    assert(refused.isError, `B's agent kept A's app: ${refused.text.slice(0, 200)}`);
+    assert(await keptCount() === 0, 'the refused keep counted nothing');
+    const aAgent = await makeAgent(BASE, A, ['memory:write'], `ggaai${stamp}`);
+    const kept = await callTool(await openSession(BASE, aAgent.token, 'gg-keep-a'), 'aimeat_designbook_keep', { filename: FILE2 });
+    assert(!kept.isError && kept.data.kept === true && kept.data.made?.[0]?.name === MADE, `keep: ${kept.text.slice(0, 300)}`);
+    assert(await keptCount() === 1, 'the reasons queue counts the kept app');
+    const del = await json(`/v1/apps/${FILE2}`, { method: 'DELETE', headers: auth(A.token) });
+    assert(del.status === 200, `delete app: ${del.status}`);
 });
 
 await test('cleanup: the part is removed', async () => {

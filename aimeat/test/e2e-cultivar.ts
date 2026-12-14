@@ -32,6 +32,9 @@
  *   - the seven MCP tools answer what the routes answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cultivar
  * @version-history
+ *   2026-12-14 — aimeat_cultivar_offer and aimeat_cultivar_status run over MCP by the owner's agent and read back
+ *     by the owner on GET /v1/cultivar/parts/:name; another owner's agent is refused both and the part is read
+ *     unchanged (Rule 2b, stub scan batch A).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import fs from 'node:fs';
@@ -396,6 +399,35 @@ const REASON = 'This app shows an empty list for a file that is not a ZIP, so zi
     const back = await post('/v1/cultivar/parts', { part: card(PART), text: V1, run: false }, bob.token);
     assert(back.status === 201, `and the name is free again: ${back.status} ${JSON.stringify(back.body?.error)}`);
     assert((await del(partAt, bob.token)).status === 200, 'cleaned up');
+  });
+
+  // Rule 2b, stub scan 2026-12-14: aimeat_cultivar_offer and aimeat_cultivar_status run to their result
+  // over MCP, read back by the part's owner on GET /v1/cultivar/parts/:name; another owner's agent is refused.
+  await test('over MCP an agent of the owner offers a part and retires it; the owner reads both; another owner\'s agent changes nothing', async () => {
+    const PART2 = `zip-mcp-${stamp}`;
+    const at2 = `/v1/cultivar/parts/${PART2}`;
+    const writer = await connectAgentByDevice(BASE, { owner: alice.name, ownerToken: alice.token, name: 'cultwriter', scopes: ['memory:read', 'memory:write'] });
+    const other = await connectAgentByDevice(BASE, { owner: bob.name, ownerToken: bob.token, name: 'cultother', scopes: ['memory:read', 'memory:write'] });
+    const s = await openSession(BASE, writer.token, 'cultivar-writer');
+    const o = await openSession(BASE, other.token, 'cultivar-other');
+
+    const offered = await callTool(s, 'aimeat_cultivar_offer', { part: card(PART2), text: V1, what: 'Offered over MCP', run: false });
+    assert(!offered.isError && offered.data.version?.version === 1 && offered.data.status === 'offered', `offer: ${offered.text.slice(0, 300)}`);
+    const read = await get(at2);
+    assert(read.status === 200 && read.body.data.part.status === 'offered' && read.body.data.part.versions.length === 1 && read.body.data.part.versions[0].what === 'Offered over MCP',
+      `alice reads the part her agent offered: ${JSON.stringify(read.body?.data?.part ?? read.body?.error).slice(0, 300)}`);
+
+    const foreignOffer = await callTool(o, 'aimeat_cultivar_offer', { part: card(PART2), text: V2, run: false });
+    assert(foreignOffer.isError, `bob's agent added a version to alice's part: ${foreignOffer.text.slice(0, 200)}`);
+    const foreignStatus = await callTool(o, 'aimeat_cultivar_status', { part: PART2, status: 'retired' });
+    assert(foreignStatus.isError, `bob's agent retired alice's part: ${foreignStatus.text.slice(0, 200)}`);
+    const still = (await get(at2)).body.data.part;
+    assert(still.status === 'offered' && still.versions.length === 1, `the refused calls changed nothing: ${JSON.stringify({ status: still.status, versions: still.versions.length })}`);
+
+    const retired = await callTool(s, 'aimeat_cultivar_status', { part: PART2, status: 'retired' });
+    assert(!retired.isError && retired.data.status === 'retired', `status: ${retired.text.slice(0, 300)}`);
+    assert((await get(at2)).body.data.part.status === 'retired', 'alice reads the part retired');
+    assert((await del(at2)).status === 200, 'cleaned up');
   });
 
   finish();

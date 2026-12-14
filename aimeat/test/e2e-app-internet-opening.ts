@@ -19,6 +19,8 @@
  *   Self-spawns its own node (the shared runner keeps the node open), with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-internet-opening
  * @version-history
+ *   2026-12-14 — aimeat_admin_internet_openings read by the operator's agent over MCP: the request the owner's agent
+ *     made is on the list with its kind and reason (Rule 2b, stub scan batch A).
  *   v1.1.0 — 2026-10-27 — Another owner's fork carries none of the source owner's forms and its
  *     opening opens none; the owner's own fork keeps its form (secaudit2026oct26).
  *   v1.1.0 — 2026-10-27 — The opened origin serves the app's own documents and none of the node's
@@ -335,6 +337,13 @@ async function main() {
             assert(!o.isError && o.text.includes('"outcome":"requested"'), o.text.slice(0, 300));
             const w = await callTool(session, 'aimeat_admin_internet_openings', {});
             assert(w.isError, 'an owner\'s agent read the operators\' list');
+            // Rule 2b, stub scan 2026-12-14: the operator's agent reads the request the owner's agent just made.
+            const opReader = await makeAgent(BASE, op, ['operator:admin']);
+            const opRead = await callTool(await openSession(BASE, opReader.token), 'aimeat_admin_internet_openings', {});
+            assert(!opRead.isError, `the operator's agent reads the list: ${opRead.text.slice(0, 300)}`);
+            const asked = (opRead.data.openings as Body[]).find((x: Body) => x.app === file && x.owner === A.name);
+            assert(asked && asked.request?.kind === 'open' && asked.reason === 'Asked by the agent for the event' && opRead.data.counts.waiting >= 1,
+                `the request is on the operators' list with its reason: ${JSON.stringify(asked ?? opRead.data.counts)}`);
             const c = await callTool(session, 'aimeat_app_internet_close', { app: file, reason: 'Withdrawn' });
             assert(!c.isError, c.text.slice(0, 300));
         });

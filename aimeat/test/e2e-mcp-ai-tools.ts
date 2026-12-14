@@ -29,6 +29,9 @@
  *   - Phase 4: the decision model
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-ai-tools
  * @version-history
+ *   2026-12-14 — 4j: aimeat_decision_review by another agent of the owner, read back by the owner on
+ *     GET /v1/ai/decisions/:id and on aimeat_decision_list; another owner's agent and the deciding agent are
+ *     refused and no review is recorded (Rule 2b, stub scan batch A).
  *   2026-10-27 — Its own node is on suitePort block 30100, out of the range the claims board hands out.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F09a-03 and W27: the AI tools called and refused).
  */
@@ -422,6 +425,23 @@ const NOUL = { type: 'noul', instructions: 'The sender needs an answer today.' }
             assert(r.isError && /INVALID_RULE/.test(r.text), `an invalid proposal: ${r.text.slice(0, 300)}`);
             const items = await json('/v1/open-items', alice.token);
             assert(!JSON.stringify(items.body).includes('bad-bands'), 'the invalid proposal reached the owner');
+        });
+        // Rule 2b, stub scan 2026-12-14: aimeat_decision_review runs to its result, read back by the owner.
+        await test('4j. aimeat_decision_review: another agent of the owner confirms the decision and the owner reads the review; another owner\'s agent and the deciding agent are refused', async () => {
+            const reviewOf = async () => (await json(`/v1/ai/decisions/${decisionId}`, alice.token)).body.data?.record?.review;
+            assert(await reviewOf() === undefined, 'no review before');
+            const foreign = await callTool(sBob, 'aimeat_decision_review', { decision_id: decisionId, outcome: 'overridden' });
+            assert(foreign.isError, `bob's agent reviewed alice's decision: ${foreign.text.slice(0, 200)}`);
+            const own = await callTool(sAi, 'aimeat_decision_review', { decision_id: decisionId, outcome: 'confirmed' });
+            assert(own.isError && /OWN_DECISION/.test(own.text), `the deciding agent reviewed its own decision: ${own.text.slice(0, 200)}`);
+            assert(await reviewOf() === undefined, 'the refused reviews recorded nothing');
+            const reviewer = await makeAgent(BASE, alice, ['ai:use']);
+            const r = await callTool(await openSession(BASE, reviewer.token, 'ai-tools-reviewer'), 'aimeat_decision_review', { decision_id: decisionId, outcome: 'confirmed' });
+            assert(!r.isError, `review: ${r.text.slice(0, 300)}`);
+            const review = await reviewOf();
+            assert(review?.outcome === 'confirmed' && review.by === reviewer.gaii, `alice reads the review and who made it: ${JSON.stringify(review)}`);
+            const listed = await callTool(sAi, 'aimeat_decision_list', { decision_id: decisionId });
+            assert(!listed.isError && JSON.stringify(listed.data).includes('"confirmed"'), `the decision list carries the review: ${listed.text.slice(0, 300)}`);
         });
     } finally {
         await stopNode(node);

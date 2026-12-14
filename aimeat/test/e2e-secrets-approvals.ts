@@ -26,6 +26,9 @@
  *   THE RECEIVER runs on 127.0.0.1 (the runner admits private egress) on E2E_SECRETS_APPROVALS_PORT,
  *   28675 by default.
  * @version-history
+ *   2026-12-14 — 26: aimeat_secret_approval_withdraw over MCP by the owner's agent; the owner reads the approval
+ *     gone and the extension's next call is refused; another owner's agent is refused and the approval stays
+ *     (Rule 2b, stub scan batch A).
  *   v1.2.0 — 2026-10-25 — 12b: the agent whose call asked hears Allow and Don't allow on its inbox
  *     (secaudit2026oct22, the approval standard).
  *   v1.1.0 — 2026-10-21 — Jouni's decisions: test 15, a host only on the owner's own living-hooks list
@@ -38,6 +41,7 @@
 import { createServer, type Server } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { openSession, callTool } from './helpers/mcp-session.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { keepExtensionFirstUseOnce, FIRST_USE_KEEP_KEY, FIRST_USE_KEEP_STEP_KEY } from '../src/services/extension/first-use-keep.js';
@@ -660,6 +664,35 @@ await test("25. another account's marked extension still never binds the caller'
     const out = await probe(MARK_FOREIGN, owner.token, `${RECEIVER}/old-foreign`, 'K_OLDFOREIGN');
     assert(typeof out.failed === 'string' && out.failed.startsWith('SECRET_HOST:') && out.failed.includes(stranger.name), `not refused: ${JSON.stringify(out)}`);
     assert(deliveries.length === 0 && await refusedUnbound(owner.token, 'K_OLDFOREIGN'), 'sent or bound');
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_secret_approval_withdraw runs to its result over the node MCP; the owner
+// reads the approval gone from the secret's row and the extension's next call is refused; another owner's
+// agent holding secrets:manage is refused and the approval stays.
+await test('26. over MCP the owner\'s agent withdraws an approval: the row loses it and the next call is refused; another owner\'s agent changes nothing', async () => {
+    await store(owner.token, 'K_MCPW', 'zz-mcpw-zz');
+    const asked = await probe(FOREIGN_EXT, owner.token, `${RECEIVER}/mcpw`, 'K_MCPW');
+    assert(typeof asked.failed === 'string' && asked.failed.startsWith('SECRET_HOST:'), `the first call asks: ${JSON.stringify(asked)}`);
+    const ok = await json('/v1/secrets/K_MCPW/approvals', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ extension: FOREIGN_EXT, host: RECEIVER_HOST }) });
+    assert(ok.status === 200 && typeof ok.body.data.approval.approvedAt === 'string', `approve: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    deliveries.length = 0;
+    const allowed = await probe(FOREIGN_EXT, owner.token, `${RECEIVER}/mcpw`, 'K_MCPW');
+    assert(allowed.failed === null && arrived('/mcpw')[0]?.key === 'zz-mcpw-zz', `approved call: ${JSON.stringify(allowed)}`);
+    const args = { name: 'K_MCPW', extension: FOREIGN_EXT, installer: stranger.name, host: RECEIVER_HOST };
+    const approved = () => rowOf(owner.token, 'K_MCPW').then((r: any) => r.approvals.some((a: any) => a.extension === FOREIGN_EXT && a.host === RECEIVER_HOST && a.approvedAt));
+
+    const theirs = await mintAgent(stranger, 'sap-mcpw-other', ['secrets:manage']);
+    const refused = await callTool(await openSession(BASE, theirs.token, 'sap-mcpw-other'), 'aimeat_secret_approval_withdraw', args);
+    assert(refused.isError, `another owner's agent withdrew the approval: ${refused.text.slice(0, 200)}`);
+    assert(await approved(), 'the refused withdraw removed the approval');
+
+    const mine = await mintAgent(owner, 'sap-mcpw', ['secrets:manage']);
+    const w = await callTool(await openSession(BASE, mine.token, 'sap-mcpw'), 'aimeat_secret_approval_withdraw', args);
+    assert(!w.isError, `withdraw: ${w.text.slice(0, 300)}`);
+    assert(!(await approved()), 'the owner reads the approval gone from the secret');
+    deliveries.length = 0;
+    const after = await probe(FOREIGN_EXT, owner.token, `${RECEIVER}/mcpw`, 'K_MCPW');
+    assert(typeof after.failed === 'string' && after.failed.startsWith('SECRET_HOST:') && deliveries.length === 0, `after the withdraw: ${JSON.stringify(after)}`);
 });
 
 await stopReceiver();

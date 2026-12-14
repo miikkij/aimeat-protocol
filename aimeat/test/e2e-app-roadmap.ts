@@ -10,6 +10,9 @@
  *   shared app the person who loses by the silence is somebody else.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-roadmap
  * @version-history
+ *   2026-12-14 — aimeat_app_draft_seed seeds the shared draft from version 1 over the node MCP and the owner reads
+ *     it on GET /v1/apps/:owner/:filename/draft; a stranger's agent is refused and the draft is read unchanged
+ *     (Rule 2b, stub scan batch A).
  *   2026-12-03 — The punctuation-collision case asserts that a new app named a.b.html is refused
  *     (APP_NAME_INVALID); the key separation for apps published before is a unit test now.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -25,6 +28,7 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { registerAllTools } from '../src/cli/connect/mcp/tools/index.js';
 import { appTools } from '../src/tool-dispatch/tool-call-defs-apps.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -402,6 +406,26 @@ await test('node MCP publishes and promotes shared apps with the person behind t
             assert(result.body.data.roadmap.entries.some((e: any) => e.what === note && e.by === builder.name), 'MCP records the person behind the agent');
         }
     } finally { await client.close(); }
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_app_draft_seed runs to its result, read back by the app's owner.
+await test('node MCP seeds the shared draft from a published version; the owner reads it; a stranger\'s agent is refused and the draft is unchanged', async () => {
+    const draftOf = async () => {
+        const r = await json(`/v1/apps/${owner.name}/${APP}/draft`, { headers: auth(owner.token) });
+        return { status: r.status, text: r.status === 200 ? Buffer.from(r.body.data.content, 'base64').toString('utf8') : '' };
+    };
+    const before = await draftOf();
+    const strangerAgent = await makeAgent(BASE, stranger, ['app:write'], `rmstr${Date.now().toString(36)}`);
+    const refused = await callTool(await openSession(BASE, strangerAgent.token, 'roadmap-seed-stranger'), 'aimeat_app_draft_seed', { owner: owner.name, filename: APP, version: 1 });
+    assert(refused.isError, `a stranger's agent seeded the owner's draft: ${refused.text.slice(0, 200)}`);
+    const unchanged = await draftOf();
+    assert(unchanged.status === before.status && unchanged.text === before.text, 'the refused seed changed the draft');
+
+    const builderAgent = await makeAgent(BASE, builder, ['app:write'], `rmbld${Date.now().toString(36)}`);
+    const seeded = await callTool(await openSession(BASE, builderAgent.token, 'roadmap-seed-builder'), 'aimeat_app_draft_seed', { owner: owner.name, filename: APP, version: 1 });
+    assert(!seeded.isError && seeded.data.seeded_version === 1, `seed: ${seeded.text.slice(0, 300)}`);
+    const after = await draftOf();
+    assert(after.status === 200 && after.text.includes('<h1>v1</h1>'), `the owner reads version 1 in the draft slot: ${after.status} ${after.text.slice(0, 200)}`);
 });
 
 await test('connector and CLI draft publication reach the real authorized REST route', async () => {

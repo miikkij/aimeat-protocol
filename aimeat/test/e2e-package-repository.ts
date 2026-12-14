@@ -15,8 +15,12 @@
  *     nothing; a rebind and a signed key rotation keep the right node served
  *   - Phase 4: a newer version arrives and is applied by the update check
  *   - Phase 5: auto-update off reports instead of updating; the updates end
+ *   - Phase 8: aimeat_package_repository and aimeat_package_pull over C's node MCP
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-repository
  * @version-history
+ *   2026-12-14 — Phase 8: C's agent lists R's entitled package with aimeat_package_repository and pulls it with
+ *     aimeat_package_pull; C's owner reads it on C's versions route; an agent without packages:write is refused
+ *     both and nothing lands (Rule 2b, stub scan batch A).
  *   v1.2.0 — 2026-11-28 — Phase 3b: a grant is bound to the node's key; c1 and c2 of the secaudit2026nov26
  *     check are refused (GRANT_KEY_MISMATCH), a grant without a key to a node that is not a peer is
  *     refused (NODE_KEY_REQUIRED), and a rebind and a key rotation move the grants.
@@ -39,6 +43,7 @@ import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -527,6 +532,43 @@ await test('An author with one package of many versions may make a second packag
     } finally {
         R.config.packageMaxPerAuthor = before;
     }
+});
+
+console.log('\nPhase 8 — The same over the node MCP');
+
+// Rule 2b, stub scan 2026-12-14: aimeat_package_repository and aimeat_package_pull run to their result on C's
+// node MCP. The listing is checked against the package the test published on R; the pull is read back by C's
+// owner on C's own versions route. An agent of C without packages:write is refused both, and nothing lands.
+await test('Over MCP, C\'s agent lists R\'s entitled package and pulls it; C\'s owner reads it on C; an agent without packages:write is refused and nothing lands', async () => {
+    const groupC = `${PKG}c::${R.ownerName}`;
+    const pulledAs = `${PKG}c::${C.ownerName}`;
+    const g = await R.json(`/v1/packages/${encodeURIComponent(groupC)}/entitlements/${C.nodeId}`, {
+        method: 'PUT', headers: auth(R.ownerToken), body: JSON.stringify({ note: 'order 3' }),
+    });
+    assert(g.status === 200, `grant: ${g.status} ${JSON.stringify(g.body)}`);
+    const owner = { name: C.ownerName, token: C.ownerToken };
+    const localVersions = () => C.json(`/v1/packages/${encodeURIComponent(pulledAs)}/versions`, { headers: auth(C.ownerToken) });
+
+    const reader = await makeAgent(C.baseUrl, owner, ['memory:read'], `repreader${ts}`);
+    const rs = await openSession(C.baseUrl, reader.token, 'repo-reader');
+    const noList = await callTool(rs, 'aimeat_package_repository', { node_id: R.nodeId });
+    assert(noList.isError, `an agent without packages:write listed the repository: ${noList.text.slice(0, 200)}`);
+    const noPull = await callTool(rs, 'aimeat_package_pull', { group_id: groupC, node_id: R.nodeId });
+    assert(noPull.isError, `an agent without packages:write pulled: ${noPull.text.slice(0, 200)}`);
+    const before = await localVersions();
+    assert(before.status === 200 && before.body.data.versions.length === 0, `nothing landed on C: ${before.status} ${JSON.stringify(before.body?.data)}`);
+
+    const buyer = await makeAgent(C.baseUrl, owner, ['packages:write', 'packages:read'], `repbuyer${ts}`);
+    const bs = await openSession(C.baseUrl, buyer.token, 'repo-buyer');
+    const listed = await callTool(bs, 'aimeat_package_repository', { node_id: R.nodeId });
+    assert(!listed.isError, `listing: ${listed.text.slice(0, 300)}`);
+    const row = (listed.data.packages as any[]).find((p) => p.group_id === groupC);
+    assert(!!row && row.visibility === 'private', `the entitled package is listed as published on R: ${JSON.stringify(listed.data.packages).slice(0, 300)}`);
+
+    const pulled = await callTool(bs, 'aimeat_package_pull', { group_id: groupC, node_id: R.nodeId });
+    assert(!pulled.isError && pulled.data.applied === true, `pull: ${pulled.text.slice(0, 300)}`);
+    const after = await localVersions();
+    assert(after.status === 200 && (after.body.data.versions as any[]).length >= 1, `C's owner reads the pulled package on C: ${after.status} ${JSON.stringify(after.body?.data ?? after.body?.error).slice(0, 300)}`);
 });
 
 console.log('\nCleanup');

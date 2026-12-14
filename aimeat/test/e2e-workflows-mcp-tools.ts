@@ -11,6 +11,9 @@
  *   Moved out of e2e-workflows.ts, which was past its length, with no change to what it asserts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflows-mcp-tools
  * @version-history
+ *   2026-12-14 -- aimeat_workflow_rerun continues a run that ended partial (an input check on a missing key);
+ *     the owner reads the same run open again with the rerun on its log; a workflow:read agent is refused and
+ *     the run stays partial (Rule 2b, stub scan batch A).
  *   v1.0.0 -- 2026-12-05 -- Initial: the MCP tool test moved from e2e-workflows.ts.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -140,6 +143,60 @@ await test('another owner\'s agent reads none of this owner\'s workflows', async
         assert(still.status === 200, `the workflow after the other agent's calls: ${still.status}`);
     } finally {
         await json('/v1/workflows/fenced?withRuns=true', { method: 'DELETE', headers: auth });
+    }
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_workflow_rerun continues a run that ended partial, read back by the
+// owner on GET /v1/workflows/:id/runs/:runId. The step fails its input check (a key that is not there),
+// so the run ends partial without an agent; the key is written and the run is continued.
+await test('over MCP: a run that ended partial is continued from its failed step; a workflow:read agent is refused and the run stays partial', async () => {
+    const id = 'mcp-rerun';
+    const NEED = `wfmcp.need.${STAMP}`;
+    const runOf = async (runId: string) => (await json(`/v1/workflows/${id}/runs/${runId}`, { headers: auth })).body.data;
+    const waitFor = async (runId: string, ok: (r: any) => boolean, what: string) => {
+        for (let i = 0; i < 40; i++) {
+            const r = await runOf(runId);
+            if (ok(r)) return r;
+            await new Promise(res => setTimeout(res, 250));
+        }
+        throw new Error(`the run never reached: ${what} (${JSON.stringify((await runOf(runId))?.steps).slice(0, 200)})`);
+    };
+    const DEF = {
+        title: { en_US: 'MCP rerun' }, description: { en_US: 'one human step that needs a key' },
+        trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', parallel: true,
+        steps: [{
+            id: 'gate', description: { en_US: 'Gate' }, required_to_function: { kind: 'deterministic', key: NEED, op: 'exists' },
+            action: { kind: 'human-input', question: { prompt: 'Go on?', options: [{ id: 'yes', label: 'Yes' }] } },
+        }],
+    };
+    try {
+        const put = await json(`/v1/workflows/${id}`, { method: 'PUT', headers: auth, body: JSON.stringify(DEF) });
+        assert(put.status === 200, `save: ${put.status} ${JSON.stringify(put.body?.error)}`);
+        const st = await json(`/v1/workflows/${id}/run`, { method: 'POST', headers: auth, body: JSON.stringify({ mode: 'full' }) });
+        assert(st.status === 200 && typeof st.body.data.runId === 'string', `run: ${st.status} ${JSON.stringify(st.body?.error ?? st.body?.data)}`);
+        const runId = st.body.data.runId as string;
+        const partial = await waitFor(runId, r => r.status === 'partial', 'partial');
+        assert(partial.steps.gate.state === 'input-red', `the step failed its input check: ${partial.steps.gate.state}`);
+
+        const reader = await makeAgent(BASE, owner, ['workflow:read']);
+        const refused = await callTool(await openSession(BASE, reader.token, 'e2e-workflows-rerun-reader'), 'aimeat_workflow_rerun', { id, run_id: runId, step_id: 'gate' });
+        assert(refused.isError, `a workflow:read agent continued the run: ${refused.text.slice(0, 200)}`);
+        const still = await runOf(runId);
+        assert(still.status === 'partial' && !(still.reruns?.length), `the refused call changed the run: ${still.status} ${JSON.stringify(still.reruns)}`);
+
+        const w = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: NEED, value: 'present', visibility: 'private' }) });
+        assert(w.status === 201, `write the key: ${w.status}`);
+        const bot = await makeAgent(BASE, owner, ['workflow:read', 'workflow:write', 'memory:read', 'memory:read-as-owner']);
+        const go = await callTool(await openSession(BASE, bot.token, 'e2e-workflows-rerun'), 'aimeat_workflow_rerun', { id, run_id: runId, step_id: 'gate' });
+        assert(!go.isError && go.data.runId === runId && JSON.stringify(go.data.reset) === '["gate"]', `rerun: ${go.text.slice(0, 300)}`);
+        const open = await waitFor(runId, r => r.steps.gate.state === 'waiting-human', 'the gate waits for a person');
+        assert(open.status === 'waiting-step' && !open.endedAt && open.reruns?.length === 1 && open.reruns[0].stepId === 'gate',
+            `the owner reads the same run open again with the rerun on its log: ${open.status} ${JSON.stringify(open.reruns)}`);
+        const runs = await json(`/v1/workflows/${id}/runs`, { headers: auth });
+        assert(runs.body.data.runs.filter((x: any) => x.runId === runId).length === 1, 'still one run, not a second one');
+    } finally {
+        await json(`/v1/workflows/${id}?withRuns=true`, { method: 'DELETE', headers: auth });
+        await json(`/v1/memory/${NEED}`, { method: 'DELETE', headers: auth });
     }
 });
 

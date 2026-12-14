@@ -12,6 +12,8 @@
  *   and a signed-in one must read the same thing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ui-components
  * @version-history
+ *   2026-12-14 — aimeat_ui_component_get by name answers the catalogue source's entry field for field
+ *     (Rule 2b, stub scan batch A).
  *   v1.3.1 — 2026-10-19 — The build watch inside the boot script is the live stream's (46e6e52ee,
  *     2026-10-18), not the /v1/build timer; the test reads the new script and that nothing polls.
  *     Its setup no longer matched production: the nightly sweep went red on it.
@@ -25,6 +27,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { getUiComponent } from '../src/services/ui-library/catalogue.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -229,6 +232,19 @@ await test('Over MCP, an unknown part is refused with NOT_FOUND', async () => {
     const r = await mcpRpc('tools/call', { name: 'aimeat_ui_component_get', arguments: { id: 'no-such-part' } }, 5);
     assert(r?.result?.isError === true, `expected an error result: ${JSON.stringify(r?.result ?? r).slice(0, 200)}`);
     assert(String(r.result.content[0].text).startsWith('NOT_FOUND:'), `the code leads: ${r.result.content[0].text}`);
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_ui_component_get answers the whole entry the catalogue source holds,
+// found by its name. No refusal case: the catalogue is public, so no caller is refused it.
+await test('Over MCP, one entry by its name is the entry the catalogue holds, field for field', async () => {
+    const r = await mcpRpc('tools/call', { name: 'aimeat_ui_component_get', arguments: { id: 'StepCard' } }, 6);
+    assert(r?.result?.isError !== true, `get errored: ${JSON.stringify(r?.result ?? r).slice(0, 300)}`);
+    const entry = JSON.parse(r.result.content[0].text);
+    const source = getUiComponent('step-card');
+    assert(!!source, 'the catalogue holds step-card');
+    const differ = Object.keys(source!).filter(k => JSON.stringify(entry[k]) !== JSON.stringify((source as unknown as Record<string, unknown>)[k]));
+    assert(differ.length === 0, `the entry differs from the catalogue's in: ${differ.join(', ')}`);
+    assert(entry.id === 'step-card' && entry.module === '/components/StepCard.js' && entry.data?.shape?.startsWith('StepCard('), `the fields: ${JSON.stringify({ id: entry.id, module: entry.module })}`);
 });
 
 console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===`);

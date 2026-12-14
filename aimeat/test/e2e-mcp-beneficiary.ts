@@ -10,6 +10,9 @@
  *   declares a split against somebody else's revenue.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-beneficiary
  * @version-history
+ *   2026-12-14 — aimeat_commerce_beneficiary_payout quotes and settles over MCP on the x402 test facilitator; the
+ *     beneficiary reads the share paid; the provider's agent without the word and another owner's agent are
+ *     refused and nothing is marked paid (Rule 2b, stub scan batch A).
  *   2026-10-29 — aimeat_admin_possible_payouts: the operator's agent lists, and an unknown nonce answers
  *     NOT_FOUND (secaudit2026oct26 round 8c).
  *   2026-10-17 — The narrow agent is listed the three selling tools (permission ask,
@@ -417,6 +420,55 @@ await test('MCP: the payout tool quotes what is owed, and refuses without an add
   const r = await provAgent.session.call('aimeat_commerce_beneficiary_payout', { beneficiary: benef.ghii });
   assert(r.isError, `no payout address is configured, so a quote must refuse: ${r.text}`);
   assert(/BENEFICIARY_NO_ADDRESS|NOTHING_OWED/.test(r.text), `expected a named reason, got ${r.text}`);
+});
+
+// Rule 2b, stub scan 2026-12-14: aimeat_commerce_beneficiary_payout runs to a settlement on the runner's
+// x402 test facilitator (AIMEAT_X402_TEST_FACILITATOR, run-e2e-server.ts), and the beneficiary reads the
+// share paid. The signed payload is the shape e2e-beneficiary-split.ts sends; the facilitator checks the
+// value, the recipient and the nonce.
+await test('MCP: once the beneficiary sets an address, the provider\'s agent quotes and settles, and the beneficiary reads the share paid; other callers are refused', async () => {
+  const ADDR = '0x1111111111111111111111111111111111111111';
+  const w = await json('/v1/commerce/payout/x402', { method: 'PUT', headers: auth(benef.token), body: JSON.stringify({ address: ADDR }) });
+  assert(w.status === 200, `payout address ${w.status}: ${JSON.stringify(w.body?.error)}`);
+  const quote = await provAgent.session.call('aimeat_commerce_beneficiary_payout', { beneficiary: benef.ghii });
+  assert(!quote.isError && quote.data.payable === true && quote.data.pay_to === ADDR && Number(quote.data.amount) > 0, `quote: ${quote.text.slice(0, 300)}`);
+  const reqs = quote.data.accepts[0];
+  assert(reqs.payTo === ADDR && String(reqs.maxAmountRequired) === String(quote.data.amount), `the requirement names the address and the amount: ${JSON.stringify(reqs)}`);
+  const signed = (nonceTag: string) => ({
+    x402Version: 1, scheme: 'exact', network: reqs.network,
+    payload: {
+      signature: '0x' + 'ab'.repeat(65),
+      authorization: {
+        from: '0x2222222222222222222222222222222222222222', to: reqs.payTo, value: reqs.maxAmountRequired,
+        validAfter: '0', validBefore: String(Math.floor(Date.now() / 1000) + 3600),
+        nonce: '0x' + `${nonceTag}${Date.now().toString(16)}`.padStart(64, '0'),
+      },
+    },
+  });
+  const paidTotal = async () => {
+    const e = await benefAgent.session.call('aimeat_commerce_beneficiary_earnings', {});
+    assert(!e.isError, `earnings: ${e.text.slice(0, 200)}`);
+    return { paid: Number(e.data.totals?.EUR?.paid ?? 0), released: Number(e.data.totals?.EUR?.released ?? 0), entries: e.data.entries as any[] };
+  };
+  const before = await paidTotal();
+  assert(before.paid === 0 && before.released === Number(quote.data.amount), `released and unpaid before: ${JSON.stringify(before).slice(0, 200)}`);
+
+  // The provider's agent without the word, and the beneficiary's own agent (who owes itself nothing), are refused.
+  const narrowPay = await narrowAgent.session.call('aimeat_commerce_beneficiary_payout', { beneficiary: benef.ghii, payment: signed('aa') });
+  assert(narrowPay.isError, `the narrow agent settled: ${narrowPay.text.slice(0, 200)}`);
+  const strangerPay = await benefAgent.session.call('aimeat_commerce_beneficiary_payout', { beneficiary: benef.ghii, payment: signed('bb') });
+  assert(strangerPay.isError && /NOTHING_OWED/.test(strangerPay.text), `another owner's agent settled the provider's debt: ${strangerPay.text.slice(0, 200)}`);
+  assert((await paidTotal()).paid === 0, 'the refused settlements marked nothing paid');
+
+  const paid = await provAgent.session.call('aimeat_commerce_beneficiary_payout', { beneficiary: benef.ghii, payment: signed('cc') });
+  assert(!paid.isError && paid.data.paid === true && paid.data.amount === quote.data.amount && typeof paid.data.tx_hash === 'string' && paid.data.tx_hash.length > 0,
+    `settle: ${paid.text.slice(0, 300)}`);
+  const after = await paidTotal();
+  assert(after.paid === Number(quote.data.amount) && after.released === 0, `the beneficiary reads it paid: ${JSON.stringify({ paid: after.paid, released: after.released })}`);
+  const entry = after.entries.find((x: any) => x.status === 'paid');
+  assert(!!entry && String(entry.payoutRail ?? entry.payout_rail ?? '').startsWith('x402:'), `the paid entry names the rail: ${JSON.stringify(entry)}`);
+  const again = await provAgent.session.call('aimeat_commerce_beneficiary_payout', { beneficiary: benef.ghii });
+  assert(again.isError && /NOTHING_OWED/.test(again.text), `nothing is owed afterwards: ${again.text.slice(0, 200)}`);
 });
 
 await test('MCP: the operator lists the possible payouts; marking an unknown one answers NOT_FOUND (round 8c)', async () => {
