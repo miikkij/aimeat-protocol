@@ -9,6 +9,7 @@
  *   set, PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-sum-hand-edit.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-14 — Refuses a missing DATABASE_URL when the run asks for PostgreSQL (postgres-unit-files.test.ts).
  *   v1.0.1 — 2026-12-14 — Green with the fix: a row a network makes records what it applied, and a phase 1
  *     row takes its prior from the network that made it (relations.ts recordApplied, madeByApplied).
  *   v1.0.0 — 2026-12-14 — Initial (change-prover run on federation phase 4).
@@ -27,6 +28,9 @@ import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { RULES_KIND, MEMBERSHIP_KIND, type NetworkRules, type MembershipCredential } from '../../src/services/federation/network/documents.js';
 import { NETWORK_GAII, saveMembership, getMembership, type Membership } from '../../src/services/federation/network/store.js';
 import { acceptConnection } from '../../src/services/federation/network/member.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('federation-network-sum-hand-edit');
 
 const SQLITE_PATH = `./test/.federation-network-sum-hand-edit-${process.pid}.db`;
 let storage: Storage;

@@ -8,6 +8,7 @@
  *   with DATABASE_URL set, PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-legacy-move-race.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-14 — Refuses a missing DATABASE_URL when the run asks for PostgreSQL (postgres-unit-files.test.ts).
  *   v1.0.1 — 2026-12-14 — Green with the fix: a phase 1 record is read and written where it is and never
  *     moved (store.ts keyOf), so nothing can write it back.
  *   v1.0.0 — 2026-12-14 — Initial (change-prover run on federation phase 4).
@@ -23,6 +24,9 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { updateRecord } from '../../src/services/record-cas.js';
 import { NETWORK_GAII, dropMembership, getMembership, type Membership } from '../../src/services/federation/network/store.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('federation-network-legacy-move-race');
 
 const SQLITE_PATH = `./test/.federation-network-legacy-move-race-${process.pid}.db`;
 const KEYS = ['network.member.acme', 'network.member.aimeat-hub-a.acme'];
