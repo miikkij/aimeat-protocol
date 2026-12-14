@@ -25,8 +25,8 @@
  *   const caps = packageCapabilities(pkg.components, config, owner);
  *   if (caps.carriesCode) ...   // an extension, app, cortex or skill part
  * @version-history
- *   2026-12-14 — A skill that asks to be visible to its set's organism says so (`visible_to`, item
- *     `skill:<name>:visible-to-organism`), so the owner approves who else reads it (fourth chat walk C5).
+ *   2026-12-14 — A skill that asks to be visible to its set's organism says so (`visible_to`), so the
+ *     owner sees who else will read it (fourth chat walk C5). It adds no item: an update never shares.
  *   2026-12-14 — An extension's `workspace.structure` is a capability (`extension:<c>:workspace-structure`),
  *     so an update that adds it asks the installer again.
  *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
@@ -203,11 +203,10 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
     for (const t of a.tools ?? []) items.push(`app:${a.component}:tool:${t}`);
   }
   for (const c of caps.cortexes) { items.push(`cortex:${c.component}`); for (const k of c.schema_locks) items.push(`cortex:${c.component}:lock:${k}`); }
-  for (const s of caps.skills) {
-    items.push(`skill:${s.name}`);
-    // Others read it: an update that adds this asks the installer again.
-    if (s.visible_to) items.push(`skill:${s.name}:visible-to-organism`);
-  }
+  // A skill's `visible_to` is shown but is no item: only a set install shares it, and it shows its own
+  // plan first (install/set-skills.ts). An update never changes a skill's visibility, so the field is
+  // not a widening that would hold an automatic update for the owner.
+  for (const s of caps.skills) items.push(`skill:${s.name}`);
   for (const m of caps.memory) for (const k of m.keys) items.push(`memory:${k}`);
   items.sort();
   const hash = createHash('sha256').update(items.join('\n')).digest('hex');

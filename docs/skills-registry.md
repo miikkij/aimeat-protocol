@@ -195,9 +195,10 @@ skill as the owner's alone, because the packages install before the organisms ex
 installing the set again never undoes what the owner chose since, and a package update keeps the
 skill's visibility. Only a skill that install published and that is still the owner's alone is
 shared. The approval shows it before anything installs: the capability summary marks the skill
-(`visible_to`, item `skill:<name>:visible-to-organism`, so an update that adds it asks again), the
-package sheet lists it under `guidesForMembers`, and the set plan names each skill and the place
-under `skills_for_members`. `visibility` takes no other value: a package write refuses anything else
+(`visible_to`), the package sheet lists it under `guidesForMembers`, and the set plan names each
+skill and the place under `skills_for_members`. It adds no approval item, because an update never
+changes a skill's visibility: a package version that starts asking for it does not hold an automatic
+update, and an install that already has the skill keeps it as it is until the set is installed again. `visibility` takes no other value: a package write refuses anything else
 with `SKILL_VISIBILITY`, so a package never makes a skill public. A package installed on its own,
 without its set, keeps the skill the owner's alone. Code: `services/install/set-skills.ts`.
 
