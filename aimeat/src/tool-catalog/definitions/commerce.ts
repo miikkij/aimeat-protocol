@@ -11,6 +11,7 @@
  *   never a price; the two never mix.
  * @usage import { commerceTools } from './definitions/commerce.js';
  * @version-history
+ *   2026-12-14 — aimeat_app_tools_get says what an app that publishes no tools answers.
  *   2026-11-28 — aimeat_checkout_delete: remove an unfinished checkout session, on all three
  *     interfaces (DELETE /v1/commerce/checkout-sessions/{id}; secaudit2026nov26).
  *   2026-11-24 — aimeat_app_tools_publish and aimeat_app_tools_get on the `appdev` surface: a v2
@@ -295,7 +296,7 @@ export const commerceTools = [
     },
     {
         name: 'aimeat_app_tools_get',
-        description: 'Read an app\'s sellable tool manifest (apps.{app_id}.tools). Your owner\'s own manifests are always readable; other owners\' only when public. Returns the tools with money prices in 6-decimal micro-units (none means free) and each tool\'s pacing amount (toll_morsels), fulfillment mode (call | task), and the checkout skus. Pass `tool` to read that one tool, with its inputSchema, before you call it with aimeat_app_tool_invoke: a manifest of many tools is long, and the one tool is all a call needs.',
+        description: 'Read an app\'s sellable tool manifest (apps.{app_id}.tools). Your owner\'s own manifests are always readable; other owners\' only when public. Returns the tools with money prices in 6-decimal micro-units (none means free) and each tool\'s pacing amount (toll_morsels), fulfillment mode (call | task), and the checkout skus. An app that publishes no tools answers `publishes_tools: false` with an empty `tools` list: the app works, and there is nothing in it to call. Pass `tool` to read that one tool, with its inputSchema, before you call it with aimeat_app_tool_invoke: a manifest of many tools is long, and the one tool is all a call needs.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read App Tool Manifest', readOnlyHint: true },

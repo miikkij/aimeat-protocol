@@ -11,11 +11,17 @@
  * @structure readAppTools(deps, caller, input) → AppToolsReadResult
  * @usage const r = await readAppTools({ storage, config }, { owner, auth }, { appRef, owner, tool });
  * @version-history
+ *   2026-12-14 — A published app the reader may open that has no manifest answers ok with
+ *     `publishes_tools: false`, an empty `tools` and a sentence, not 404 APP_TOOLS_NOT_FOUND, which read
+ *     to a chat as a broken app. An unknown app, or a manifest private or hidden from the reader, keeps
+ *     the 404.
  *   2026-12-14 — Initial. Moved out of mcp/commerce.ts. The CLI tool read the memory record itself:
  *     it refused a bare owner name and answered `alice/shop` with the caller's own manifest.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, AppRecord } from '../../storage/interface.js';
+import type { AudienceAuth } from '../audience.js';
+import { mayOpenApp } from '../app/access.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { toolsManifestHiddenFrom } from '../app/tools-manifest-reach.js';
 import { servedAsPublic } from '../closed-node-level.js';
@@ -38,9 +44,33 @@ export interface AppToolsReadInput {
     tool?: string;
 }
 
+/** What an app with no tool manifest answers: it works, and a chat has nothing to call in it. */
+export interface NoAppTools {
+    app: string;
+    publishes_tools: false;
+    tools: [];
+    manifest: null;
+    message: string;
+}
+
 export type AppToolsReadResult =
-    | { ok: true; data: { app: string; visibility: string; manifest?: unknown; tool?: unknown } }
+    | { ok: true; data: { app: string; visibility: string; manifest?: unknown; tool?: unknown } | NoAppTools }
     | { ok: false; status: number; code: 'APP_TOOLS_NOT_FOUND' | 'TOOL_NOT_FOUND'; message: string };
+
+/**
+ * The published app `appId` of `owner`, when the reader may open it: the owner always, anyone else
+ * when the operator has not hidden it and its sign-in gate lets them in. Null otherwise, so the
+ * answer for an app the reader may not see stays the 404 a missing app gets.
+ */
+async function openableApp(
+    storage: Storage, config: AimeatConfig, owner: string, appId: string, reader: AppToolsReader, own: boolean,
+): Promise<AppRecord | null> {
+    const app = await storage.getAppByOwnerName(owner, appId);
+    if (!app) return null;
+    if (own) return app;
+    if (app.operatorHidden) return null;
+    return await mayOpenApp(storage, config, app, reader.auth as AudienceAuth | null | undefined) ? app : null;
+}
 
 export async function readAppTools(
     deps: { storage: Storage; config: AimeatConfig },
@@ -62,6 +92,29 @@ export async function readAppTools(
     // too, for anyone but its account and the operator (services/app/tools-manifest-reach.ts).
     const hidden = rec ? await toolsManifestHiddenFrom(storage, config, rec.ownerGaii, rec.key, { owner: reader.owner, auth: reader.auth }) : false;
     const own = targetOwner === reader.owner;
+    // A published app with no manifest at all publishes no tools by design: that is an answer, not a
+    // fault. APP_TOOLS_NOT_FOUND read to a chat as a broken app (an app that only shows a screen).
+    // A manifest that exists but is private or hidden from the reader keeps the 404 below, so the
+    // answer never says "no tools" about an app that has some.
+    if (!rec) {
+        const app = await openableApp(storage, config, targetOwner, appId, reader, own);
+        if (app && input.tool) {
+            return {
+                ok: false, status: 404, code: 'TOOL_NOT_FOUND',
+                message: `no tool "${input.tool}" on app "${targetOwner}/${appDisplayName(appId)}": the app publishes no tools.`,
+            };
+        }
+        if (app) {
+            const name = app.manifest?.name?.trim() || appDisplayName(appId);
+            return {
+                ok: true,
+                data: {
+                    app: `${targetOwner}/${appId}`, publishes_tools: false, tools: [], manifest: null,
+                    message: `The app "${name}" works and publishes no tools: there is nothing in it for an AI to call. A person uses it on its own page.`,
+                },
+            };
+        }
+    }
     if (!rec || hidden || (!own && !servedAsPublic(config, rec.visibility))) {
         // Name the manifests this owner DOES publish, nearest the name asked first, without `.html`:
         // an agent told only "not found" went off to download the app's HTML to work out what it does.

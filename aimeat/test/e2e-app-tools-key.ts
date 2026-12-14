@@ -19,6 +19,8 @@
  *   - Phase 4: the CLI and connector tool, through its handler: refused, published, read back, called
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-tools-key
  * @version-history
+ *   2026-12-14 — Phase 5: an app with no manifest answers ok with `publishes_tools: false` and a
+ *     sentence; an app closed to the reader and an unknown app keep 404 APP_TOOLS_NOT_FOUND.
  *   2026-12-14 — Phase 4: the CLI and connector tool refuses an invalid manifest and keeps the stored
  *     one, publishes with the next version and the pacing field, reads it back as the agent, and the
  *     tool it published is called (incident-cli-aimeat-app-tools-publish-stores-a-manifest-the-mcp-tool--mxmcifji).
@@ -363,6 +365,42 @@ await test('13. PUT /v1/commerce/app-tools/:app_id refuses no session (401) and 
     assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `agent without commerce:sell: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const after = await stored();
     assert(after.version === before.version && !JSON.stringify(after.value).includes('hijack'), 'a refused publish changed the manifest');
+});
+
+console.log('\nPhase 5 — an app that publishes no tools');
+
+const SCREEN = `tkscreen${STAMP}`;
+await test('14. An app with no manifest answers that it publishes no tools, not APP_TOOLS_NOT_FOUND; one tool of it is TOOL_NOT_FOUND', async () => {
+    // A chat read APP_TOOLS_NOT_FOUND on an app that only shows a screen as a broken app.
+    const pub = await json('/v1/apps', {
+        method: 'POST', headers: authed(seller.token), body: JSON.stringify({
+            filename: `${SCREEN}.html`, content: Buffer.from('<!doctype html><title>Screen</title><h1>screen</h1>').toString('base64'),
+            mime_type: 'text/html', name: 'Screen only', description: 'An app with no tools', version: '1.0.0', category: 'tools', tags: [],
+        }),
+    });
+    assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+    const own = await callTool(session, 'aimeat_app_tools_get', { app_id: SCREEN });
+    assert(!own.isError && own.data?.publishes_tools === false && Array.isArray(own.data?.tools) && own.data.tools.length === 0
+        && own.data?.manifest === null && own.data?.app === `${seller.owner}/${SCREEN}.html`, `the owner's read: ${own.text.slice(0, 300)}`);
+    assert(/Screen only/.test(own.data.message) && /publishes no tools/.test(own.data.message), `the sentence: ${own.data?.message}`);
+    // Another owner reads the same over REST, as the CLI and connector tool do.
+    const rest = await json(`/v1/commerce/app-tools/${encodeURIComponent(`${seller.owner}/${SCREEN}`)}`, { headers: authed(other.token) });
+    assert(rest.status === 200 && rest.body.data?.publishes_tools === false && rest.body.data?.tools?.length === 0, `another owner over REST: ${rest.status} ${JSON.stringify(rest.body).slice(0, 300)}`);
+    const one = await callTool(session, 'aimeat_app_tools_get', { app_id: SCREEN, tool: 'anything' });
+    assert(one.isError && one.text.startsWith('TOOL_NOT_FOUND') && one.text.includes('publishes no tools'), `one tool: ${one.text.slice(0, 300)}`);
+});
+
+await test('14b. An app another owner may not open, and an unknown app, keep 404 APP_TOOLS_NOT_FOUND: no answer says an app exists', async () => {
+    const org = await json('/v1/organisms', { method: 'POST', headers: authed(seller.token), body: JSON.stringify({ name: `Tk Team ${STAMP}`, type: 'team', visibility: 'private' }) });
+    assert(org.status === 201, `organism ${org.status}: ${JSON.stringify(org.body?.error)}`);
+    const set = await json(`/v1/apps/${SCREEN}.html`, { method: 'PATCH', headers: authed(seller.token), body: JSON.stringify({ open_to: `organism:${org.body.data.organism.id}` }) });
+    assert(set.status === 200, `open_to ${set.status}: ${JSON.stringify(set.body?.error)}`);
+    const closed = await json(`/v1/commerce/app-tools/${encodeURIComponent(`${seller.owner}/${SCREEN}`)}`, { headers: authed(other.token) });
+    assert(closed.status === 404 && closed.body.error?.code === 'APP_TOOLS_NOT_FOUND', `an app closed to the reader: ${closed.status} ${JSON.stringify(closed.body).slice(0, 300)}`);
+    const own = await callTool(session, 'aimeat_app_tools_get', { app_id: SCREEN });
+    assert(!own.isError && own.data?.publishes_tools === false, `the owner still reads it: ${own.text.slice(0, 300)}`);
+    const unknown = await json(`/v1/commerce/app-tools/${encodeURIComponent(`${seller.owner}/no-such-${STAMP}`)}`, { headers: authed(other.token) });
+    assert(unknown.status === 404 && unknown.body.error?.code === 'APP_TOOLS_NOT_FOUND', `an unknown app: ${unknown.status}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);

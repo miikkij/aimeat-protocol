@@ -41586,6 +41586,8 @@ paths:
         Your own app's manifest, or another owner's when it is public and the app is not hidden from
         you. The owner is the one ?owner= names (a bare name, owner@node or user:owner), else the owner in
         app_id ("alice/shop"), else your own account. With ?tool= the answer holds that tool alone. A
+        published app you may open that has no manifest answers 200 with publishes_tools false, an empty
+        tools list, manifest null and a sentence saying the app publishes no tools. A
         manifest you may not read answers 404 APP_TOOLS_NOT_FOUND with the manifests that owner does
         publish; an unknown tool answers 404 TOOL_NOT_FOUND with the tools there are. The same function
         as the MCP tool `aimeat_app_tools_get`; the CLI and connector tool call this route.
