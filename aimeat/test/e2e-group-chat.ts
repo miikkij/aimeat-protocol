@@ -12,6 +12,11 @@
 //    and when the manager leaves the next person manages it (5, 6, 7).
 // And the doors: the aimeat_dm_group_* MCP tools call the same services (9), `as_owner` needs
 // messages:send-as-owner (9), and a support thread's members are not chosen by hand (10).
+//
+// Version history:
+//   2026-12-14 — 9c: an agent holding messages:send-as-owner accepts its owner's group invitation over
+//     aimeat_dm_group_answer with as_owner, and the owner reads and writes in the thread; without the word
+//     the answer is refused and the invitation stays open (Rule 2b, stub scan round 2 B12).
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -269,6 +274,36 @@ await test('9. MCP: an agent opens a group as itself, and in its owner\'s name o
     assert(!noInvite.ok && /NOT_INVITED/.test(noInvite.text), `an answer with no invitation ${noInvite.text}`);
     const left = await plainCall('aimeat_dm_group_leave', { conversation_id: own.data.conversation_id });
     assert(left.ok && left.data.left === true, `leave ${left.text}`);
+});
+
+await test('9c. MCP: an agent holding messages:send-as-owner accepts its owner\'s invitation with as_owner, and the owner reads the thread; without the word it is refused and the invitation stays open', async () => {
+    // Rule 2b (stub scan round 2 B12): the answer tool was seen only refused (NOT_INVITED). Carol's
+    // contacts do not accept Bob (she declined him in 8), so his group reaches her as an invitation.
+    const r = await post('/v1/messages/groups', bob.token, { members: [carol.ghii], subject: 'Bob asks again', body: 'Come to my group' });
+    assert(r.status === 201 && r.body.data.invited.includes(carol.ghii), `create ${r.status}: ${JSON.stringify(r.body)}`);
+    const id = r.body.data.conversation_id as string;
+    const openFor = async () => ((await get('/v1/messages/groups/invitations', carol.token)).body.data.invitations as any[]).some(i => i.conversation_id === id);
+    assert(await openFor(), 'Carol has the invitation');
+
+    const plain = await createAgent(carolName, carol.token, 'gcansplain', ['messages:send', 'messages:read']);
+    const refused = await (await connectMcp(plain.gaii, plain.key))('aimeat_dm_group_answer', { conversation_id: id, accept: true, as_owner: true });
+    assert(!refused.ok && /SCOPE_DENIED/.test(refused.text), `as_owner without the word ${refused.text}`);
+    assert(await openFor(), 'the refused answer left the invitation open');
+
+    const deleg = await createAgent(carolName, carol.token, 'gcansdeleg', ['messages:send', 'messages:read', 'messages:send-as-owner']);
+    const yes = await (await connectMcp(deleg.gaii, deleg.key))('aimeat_dm_group_answer', { conversation_id: id, accept: true, as_owner: true });
+    assert(yes.ok && yes.data.accepted === true && yes.data.conversation_id === id, `the agent's accept ${yes.text}`);
+    assert(!(await openFor()), 'the invitation is answered');
+    // As in 4, a member who joins gets what is written from then on.
+    const welcome = await post('/v1/messages', bob.token, { conversation_id: id, body: 'Welcome, Carol' });
+    assert(welcome.status === 201, `Bob writes ${welcome.status}`);
+    const thread = await get(`/v1/messages/conversations/${id}`, carol.token);
+    const bodies = ((thread.body.data?.messages ?? []) as any[]).map(m => m.body);
+    assert(thread.status === 200 && bodies.includes('Welcome, Carol') && !bodies.includes('Come to my group'), `Carol reads the thread ${thread.status} ${JSON.stringify(bodies)}`);
+    const view = await get(`/v1/messages/groups/${id}`, carol.token);
+    assert(view.status === 200 && view.body.data.participants.includes(carol.ghii), `Carol is a participant ${JSON.stringify(view.body.data)}`);
+    const said = await post('/v1/messages', carol.token, { conversation_id: id, body: 'Thanks, I am in' });
+    assert(said.status === 201, `Carol writes in the group ${said.status}: ${JSON.stringify(said.body.error)}`);
 });
 
 await test('9b. A stranger and an anonymous caller are refused on every group route', async () => {

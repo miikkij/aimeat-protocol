@@ -22,6 +22,9 @@
  *   THE RECEIVER runs on 127.0.0.1, which the runner admits with AIMEAT_ALLOW_PRIVATE_EGRESS=true,
  *   on E2E_SHARED_SECRET_PORT (28676 by default).
  * @version-history
+ *   2026-12-14 — 11: the list starts empty and the colleague is refused; the agent's set over
+ *     aimeat_extension_config_set then admits the colleague's call with the installer's key, and the
+ *     plain agent's refused set leaves the list as it was (Rule 2b, stub scan round 2 B22).
  *   v1.0.0 — 2026-12-10 — Initial, on the shared harness (test/helpers/harness.ts).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=extension-shared-secret
@@ -220,14 +223,26 @@ await test('10. storing the value again clears its host, and the shared use stop
 });
 
 await test('11. over MCP, an agent of the installer holding secrets:manage sets the list; one without it is refused', async () => {
+    // Rule 2b (stub scan round 2 B22): the list starts empty here, so the colleague's admitted call
+    // below is the MCP set's doing, not what the REST share left behind.
+    const cleared = await share(EXT, installer.token, []);
+    assert(cleared.status === 200, `clear: ${cleared.status}`);
+    const before = await probe(EXT, colleague.token, '/before-mcp', KEY);
+    assert(typeof before.failed === 'string' && before.failed.startsWith('SECRET_UNKNOWN:'), `with no list the colleague is refused: ${JSON.stringify(before)}`);
     const manager = await makeAgent(BASE, installer, ['ext:write', 'ext:invoke', 'secrets:manage']);
     const session = await openSession(BASE, manager.token, 'shared-secret');
     const ok = await callTool(session, 'aimeat_extension_config_set', { name: EXT, shared_vault_secrets: [KEY] });
     assert(!ok.isError && JSON.stringify(ok.data?.shared_vault_secrets) === JSON.stringify([KEY]), `manager: ${ok.text}`);
+    deliveries.length = 0;
+    const admitted = await probe(EXT, colleague.token, '/after-mcp', KEY);
+    assert(admitted.failed === null && arrived('/after-mcp')[0]?.headers['x-api-key'] === 'zz-rotated-zz', `the colleague's call after the MCP set: ${JSON.stringify(admitted)}`);
     const plain = await makeAgent(BASE, installer, ['ext:write', 'ext:invoke']);
     const plainSession = await openSession(BASE, plain.token, 'shared-secret-plain');
     const no = await callTool(plainSession, 'aimeat_extension_config_set', { name: EXT, shared_vault_secrets: [] });
     assert(no.isError && no.text.startsWith('SECRETS_MANAGE_REQUIRED'), `plain agent: ${no.text}`);
+    const d = await json(`/v1/extensions/${EXT}`, { headers: auth(installer.token) });
+    const detail = d.body?.data?.extension ?? d.body?.data;
+    assert(JSON.stringify(detail?.shared_vault_secrets) === JSON.stringify([KEY]), `the refused set changed the list: ${JSON.stringify(detail?.shared_vault_secrets)}`);
     const both = await callTool(session, 'aimeat_extension_config_set', { name: EXT, shared_vault_secrets: [KEY], config: { x: 1 } });
     assert(both.isError && both.text.startsWith('INVALID_INPUT'), `both: ${both.text}`);
 });

@@ -15,6 +15,8 @@
  *   sends an answer when its owner chose drafts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=help
  * @version-history
+ *   2026-12-14 — 11: the status bob's agent sets over aimeat_help_profile_set is read back by bob in person on
+ *     GET /v1/help/me (Rule 2b, stub scan round 2 B21).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
@@ -180,6 +182,9 @@ await h.test('11. alice\'s AI asks only when she allowed it; MCP and REST agree'
     const bobSession = await openSession(BASE, bobAgent.token, 'help-bob');
     const prof = await callTool(bobSession, 'aimeat_help_profile_set', { status: 'busy' });
     assert(!prof.isError && prof.data.participant.status === 'busy', `bob's AI may lower his availability ${JSON.stringify(prof.data).slice(0, 200)}`);
+    // Read back as bob in person on GET /v1/help/me (Rule 2b, stub scan round 2 B21).
+    const bobMe = await get(bob.token, '/v1/help/me');
+    assert(bobMe.status === 200 && bobMe.body.data.participant?.status === 'busy', `bob reads the status his AI set ${err(bobMe)}`);
     const resp = await callTool(bobSession, 'aimeat_help_respond', { question_id: 'hq_nonexistent', action: 'pass' });
     assert(resp.isError, 'an unknown question is refused');
     const close = await callTool(session, 'aimeat_help_close', { question_id: 'hq_nonexistent' });

@@ -21,6 +21,9 @@
  *   - Phase 5: narrowing a '*' agent
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-agent-self-tools
  * @version-history
+ *   2026-12-14 — 2a: the owner reads the reported event on GET /v1/agents/:name/telemetry and another owner is
+ *     refused 403; 2c: the activity carries the node's record of the calls it served the agent, the telemetry
+ *     report among them, and the owner reads the same count on REST (Rule 2b, stub scan round 2 B6, B25).
  *   v1.1.0 — 2026-10-17 — 3b, 4b: agent:read, memory:write and agent:write are one-press, so the
  *     tools stay listed for an agent without them (permission ask, mcp/permission-ask-gate.ts) and the
  *     call is refused SCOPE_DENIED with the allow address. 5b keeps "not offered": agent:permissions
@@ -101,6 +104,14 @@ await test('Phase 1: alice with a manager, a sibling and a \'*\' agent; bob with
 await test('2a. telemetry report: the agent reports a tool call about itself and gets the event id', async () => {
     const r = await callTool(mgrMcp, 'aimeat_agent_telemetry_report', { type: 'tool_call', data: { tool: 'parity_probe', duration_ms: 12 } });
     assert(!r.isError && typeof r.data.id === 'string' && r.data.id.length >= 32, `report: ${r.text.slice(0, 300)}`);
+    // The owner reads the event the agent reported (Rule 2b, stub scan round 2 B6).
+    const log = await rest('GET', `/v1/agents/${mgr.name}/telemetry`, alice.token);
+    assert(log.status === 200, `the owner's telemetry read: ${log.status} ${short(log.body.error)}`);
+    const ev = (log.body.data.events as any[]).find((e) => e.id === r.data.id);
+    assert(ev?.type === 'tool_call' && ev.data?.tool === 'parity_probe' && ev.data?.duration_ms === 12 && ev.agentGaii === mgr.gaii,
+        `the owner reads the reported event: ${short(log.body.data.events)}`);
+    const other = await rest('GET', `/v1/agents/${encodeURIComponent(mgr.gaii)}/telemetry`, bob.token);
+    assert(other.status === 403, `another owner read alice's agent's telemetry: ${other.status} ${short(other.body)}`);
 });
 
 await test('2b. telemetry report: an event type outside the vocabulary is refused', async () => {
@@ -111,6 +122,19 @@ await test('2b. telemetry report: an event type outside the vocabulary is refuse
 await test('2c. agent activity: the agent reads its own stats and a daily history', async () => {
     const r = await callTool(mgrMcp, 'aimeat_agent_activity', { days: 7, granularity: 'daily' });
     assert(!r.isError && 'stats' in r.data && Array.isArray(r.data.history), `activity: ${r.text.slice(0, 300)}`);
+    // Real numbers after known activity (Rule 2b, stub scan round 2 B25). The node's own record is
+    // written as it serves: the telemetry report in 2a is a call it served this agent. stats and history
+    // are the agent's reported counters, flushed to storage every 60 s (services/telemetry-buffer.ts),
+    // so a run this short cannot read them back; that half stays unasserted here.
+    const served = r.data.recorded_by_node?.summary;
+    const reportRow = (served?.top ?? []).find((t: any) => String(t.code).includes('aimeat_agent_telemetry_report'));
+    // One: 2b's type outside the vocabulary is refused by the input schema before the tool runs.
+    assert(served && served.ok >= 1 && reportRow?.calls === 1 && reportRow.failed === 0,
+        `the node's record of the calls it served the agent: ${short(r.data.recorded_by_node)}`);
+    // The owner reads the same record on REST.
+    const viaRest = await rest('GET', `/v1/agents/${mgr.name}/activity?days=7`, alice.token);
+    const restReport = (viaRest.body.data?.recorded_by_node?.summary?.top ?? []).find((t: any) => String(t.code).includes('aimeat_agent_telemetry_report'));
+    assert(viaRest.status === 200 && restReport?.calls === reportRow.calls, `the owner's REST read: ${viaRest.status} ${short(viaRest.body.data?.recorded_by_node)}`);
 });
 
 await test('2d. agent activity: a granularity outside daily|hourly is refused', async () => {

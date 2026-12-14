@@ -17,6 +17,9 @@
  *   Every assertion fails on the code before WP9c: no share named a GHII recipient, and a visitor read
  *   nothing private.
  * @version-history
+ *   2026-12-14 — A share pinned to one version: the visitor fetches the rows_url and csv_url the share's
+ *     answer returns and gets that version's rows, and the newer version is VERSION_NOT_SHARED (Rule 2b,
+ *     stub scan round 2 B17).
  *   v1.1.0 — 2026-11-02 — The library's reach "shared" lists the visitor's share and nothing for the
  *     namesake of another home node (WP11).
  *   v1.0.0 — 2026-11-01 — Initial (WP9c).
@@ -228,6 +231,35 @@ async function main() {
         assert(del.status === 200, `revoke: ${show(del)}`);
         const r = await call(`/v1/datapackages/${alice.name}/${PKG}/rows/rows`, { token: visitorOne });
         assert(r.status === 403 && r.body.error?.code === 'SHARE_ENDED', `after the end: ${show(r)}`);
+    });
+
+    await test('a share pinned to one version: the visitor fetches the returned rows_url and csv_url and gets that version\'s rows, not the newer one\'s', async () => {
+        // Rule 2b (stub scan round 2 B17): the answer's URLs were only seen present; here they are used.
+        const hashOf = async () => {
+            const d = await call(`/v1/datapackages/${alice.name}/${PKG}`, { token: alice.token });
+            assert(d.status === 200, `descriptor: ${show(d)}`);
+            return d.body.data.descriptor.aimeat.contentHash as string;
+        };
+        const v1 = await hashOf();
+        assert((await call('/v1/memory', { token: alice.token, body: { key: 'dsv.towns', value: [{ town: 'Oulu', n: 1 }, { town: 'Kemi', n: 2 }, { town: 'Turku', n: 3 }], visibility: 'private' } })).status === 200, 'the data changes (an existing key: 200)');
+        const run = await call(`/v1/dataproducts/${PKG}/run`, { token: alice.token, body: {} });
+        assert(run.status === 201, `second run: ${show(run)}`);
+        const v2 = await hashOf();
+        assert(v1 !== v2, `two versions: ${v1} ${v2}`);
+
+        const r = await call('/v1/parties/share', { token: alice.token, body: { recipient: `${bobName}@${H1}`, display_name: 'Bob', package: PKG, purpose: 'The first count only', days: 30, pinned_version: v1 } });
+        assert(r.status === 201 && r.body.data.share?.pinned_version === v1, `pinned share: ${show(r)}`);
+        const res = (r.body.data.read?.resources ?? [])[0] as { rows_url: string; csv_url: string } | undefined;
+        assert(!!res && res.rows_url.includes(`version=${encodeURIComponent(v1)}`) && res.csv_url.includes(`version=${encodeURIComponent(v1)}`), `the URLs name the pin: ${JSON.stringify(res)}`);
+        const path = (u: string) => { const x = new URL(u); return x.pathname + x.search; };
+        const rows = await call(path(res!.rows_url), { token: visitorOne });
+        const towns = ((rows.body.data?.rows ?? []) as Body[]).map(x => x.town);
+        assert(rows.status === 200 && towns.includes('Kemi') && !towns.includes('Turku'), `the pinned rows: ${show(rows)}`);
+        const csv = await call(path(res!.csv_url), { token: visitorOne });
+        assert(csv.status === 200 && /csv/.test(csv.type) && csv.text.includes('Kemi') && !csv.text.includes('Turku'), `the pinned CSV: ${csv.status} ${csv.text.slice(0, 200)}`);
+        const newer = await call(`/v1/datapackages/${alice.name}/${PKG}/rows/rows?version=${encodeURIComponent(v2)}`, { token: visitorOne });
+        assert(newer.status === 403 && newer.body.error?.code === 'VERSION_NOT_SHARED' && !newer.text.includes('Turku'), `the newer version is not shared: ${show(newer)}`);
+        await call(`/v1/consent/${r.body.data.share.id}`, { token: alice.token, method: 'DELETE' });
     });
 }
 

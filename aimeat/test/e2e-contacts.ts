@@ -5,6 +5,9 @@
  *   contact never resets the DM first-contact gate), blocked-row handling, the q filter,
  *   cross-owner isolation, and exact-match email resolve (found / not-found / invalid / unauth).
  * @version-history
+ *   2026-12-14 — 45, 46: a contact invitation is accepted to its end (Rule 2b, stub scan round 2 B1): the
+ *     link makes the account and works once, the address is confirmed in the new session, and the
+ *     inviter's card for the address reads back as that account, on REST and over aimeat_contact_invite.
  *   2026-10-31 — 44: removing a blocked person who has a card is refused before the card is removed;
  *     after the block is lifted the card is there and the removal goes through (secaudit 2026-10-31 inv-15).
  *   2026-10-17 — 29, 33, 39: messages:read, messages:send and contacts:read are one-press, so the tool
@@ -69,7 +72,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
-import { markEmailVerified } from './helpers/verified-email.js';
+import { markEmailVerified, seedEmailVerification } from './helpers/verified-email.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
@@ -923,6 +926,71 @@ await test('44. Removing a blocked person who has a card is refused before anyth
     const removed = await json(`/v1/contacts/${encodeURIComponent(ghii)}`, { method: 'DELETE', headers: auth(A.token) });
     assert(removed.status === 200, `removal after the block is lifted: ${removed.status}`);
     assert(!(await contactsOf(A.token)).some(c => c.email === email), 'the card is gone');
+});
+
+// -- The invitation to its end (Rule 2b): the invited person accepts the link, gets an account, proves
+//    the address, and the inviter's book then holds that account where it held the address --
+
+/** Prove `who`'s address the way the person does: a pending code, then POST /v1/ghii/email/confirm in their own session. */
+async function confirmAddress(who: { name: string; token: string }, email: string) {
+    const code = '573910';
+    const verificationId = await seedEmailVerification(who.name, email, code);
+    const ok = await json('/v1/ghii/email/confirm', { method: 'POST', headers: auth(who.token), body: JSON.stringify({ verification_id: verificationId, code }) });
+    assert(ok.status === 200, `email confirm ${ok.status}: ${JSON.stringify(ok.body.error)}`);
+}
+
+await test('45. REST: the invited person accepts A\'s link, the account is made and signed in, and once the address is proven A\'s card for it is that account; the link works once', async () => {
+    assert(acceptToken.length > 0 && inviteEmail.length > 0, 'test 25 minted the invitation');
+    const username = `contxinv${Date.now()}`;
+    const accept = await json(`/v1/invitations/${acceptToken}/accept`, { method: 'POST', body: JSON.stringify({ username, password: 'Invited-Ines-9x', display_name: 'Ines Joined' }) });
+    assert(accept.status === 200 && accept.body.data.status === 'registered' && accept.body.data.created_account === true && accept.body.data.organism_id === null,
+        `accept ${accept.status}: ${JSON.stringify(accept.body.error ?? accept.body.data)}`);
+    const newcomer = { name: username, token: accept.body.data.token as string };
+    const me = await json('/v1/ghii/me', { headers: auth(newcomer.token) });
+    assert(me.status === 200 && JSON.stringify(me.body.data).includes(username), `the session is the new account: ${me.status}`);
+
+    // The invitation is spent: the link answers 410 and A's row no longer shows it open.
+    const again = await json(`/v1/invitations/${acceptToken}/accept`, { method: 'POST', body: JSON.stringify({ username: `${username}x`, password: 'Invited-Ines-9x' }) });
+    assert(again.status === 410 && again.body.error?.code === 'INVITE_USED', `second accept → 410 INVITE_USED, got ${again.status} ${again.body.error?.code}`);
+    const spent = (await contactsOf(A.token, '?include=invites')).find(c => c.email === inviteEmail);
+    assert(!!spent && spent.invitation === null, `A's row no longer shows the invitation open: ${JSON.stringify(spent?.invitation)}`);
+    const refusedName = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `${username}x`, password: 'Invited-Ines-9x' }) });
+    assert(refusedName.status === 401, `the refused second accept made no account: ${refusedName.status}`);
+
+    await confirmAddress(newcomer, inviteEmail);
+    const ghii = `${username}@${NODE_ID}`;
+    const book = await contactsOf(A.token);
+    const row = book.find(c => c.contact_id === ghii);
+    assert(!!row && row.kind === 'ghii' && row.saved_name === 'Invited Ines' && row.relation === 'to invite' && row.email === inviteEmail,
+        `A's card for the address is now the account: ${JSON.stringify(row ?? book.map(c => c.contact_id))}`);
+    assert(!book.some(c => c.kind === 'mail' && c.email === inviteEmail), 'no second mail row for the same person');
+});
+
+await test('46. MCP: A\'s agent writes the person down and invites them over aimeat_contact_add and aimeat_contact_invite; the returned accept_url works, and the agent reads the person back as the new account', async () => {
+    const J = await setupOwner('j');
+    const bot = await agentOf(J, 'invitejoinbot', ['messages:send', 'contacts:read']);
+    const email = `mcp-joiner-${Date.now()}@example.com`;
+    const saved = await mcpCallAs(bot.gaii, bot.key, 'aimeat_contact_add', { name: 'Mika Mcp', email, relation: 'colleague' });
+    assert(saved.result?.isError !== true, `aimeat_contact_add: ${JSON.stringify(saved.result ?? saved.error).slice(0, 200)}`);
+    const inv = await mcpCallAs(bot.gaii, bot.key, 'aimeat_contact_invite', { email, message: 'Join me here' });
+    assert(inv.result?.isError !== true, `aimeat_contact_invite: ${JSON.stringify(inv.result ?? inv.error).slice(0, 200)}`);
+    const answer = JSON.parse(String(inv.result.content[0].text));
+    assert(answer.status === 'invited' && answer.invitation.invited_by === J.name && typeof answer.accept_url === 'string', `invite answer: ${JSON.stringify(answer)}`);
+    const token = new URL(answer.accept_url).searchParams.get('token') ?? '';
+
+    const page = await json(`/v1/invitations/${token}`);
+    assert(page.status === 200 && page.body.data.invitation.invited_by === J.name && page.body.data.invitation.email === email, `the link reads as J's invitation: ${page.status}`);
+    const username = `contxmcpj${Date.now()}`;
+    const accept = await json(`/v1/invitations/${token}/accept`, { method: 'POST', body: JSON.stringify({ username, password: 'Mika-Mcp-Joins-9x' }) });
+    assert(accept.status === 200 && accept.body.data.status === 'registered' && accept.body.data.created_account === true, `accept ${accept.status}: ${JSON.stringify(accept.body.error ?? accept.body.data)}`);
+    await confirmAddress({ name: username, token: accept.body.data.token as string }, email);
+
+    const ghii = `${username}@${NODE_ID}`;
+    const listed = await mcpCallAs(bot.gaii, bot.key, 'aimeat_contact_list', {});
+    const text = String(listed.result?.content?.[0]?.text ?? '');
+    assert(listed.result?.isError !== true && text.includes(ghii), `the agent reads the person as the new account over aimeat_contact_list: ${text.slice(0, 300)}`);
+    const row = (await contactsOf(J.token)).find(c => c.contact_id === ghii);
+    assert(!!row && row.saved_name === 'Mika Mcp' && row.relation === 'colleague', `J reads the card as the account: ${JSON.stringify(row)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);

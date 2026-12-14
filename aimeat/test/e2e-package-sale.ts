@@ -28,6 +28,9 @@
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-14 — Phase 8: B's operator's agent redeems the claim code an approved request minted over
+ *     aimeat_package_claim, R reads the grant to B, the same code again is CLAIM_NOT_FOUND, and an agent
+ *     without operator:admin is refused (Rule 2b, stub scan round 2 B16).
  *   2026-11-15 — The test money provider's books (GET /v1/admin/test-money/ledger on S): phase 3's sale
  *     charges the card the total and pays the seller its net; phase 7's refunded sale returns the whole
  *     charge, and the sale whose refund fails returns nothing (audit M139).
@@ -60,6 +63,7 @@ import { runAsNode } from '../src/utils/gaii.js';
 import { cleanupPackagePeers } from '../src/services/packages/peer/package-peer-limits.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 
 let passed = 0;
 let failed = 0;
@@ -153,6 +157,8 @@ const APP_HTML = '<!DOCTYPE html><html><head><title>Kit</title></head><body><h1>
 let R: NodeState, S: NodeState, B: NodeState;
 let vendorToken = '', strangerToken = '', opsToken = '', buyerToken = '', bOpsToken = '';
 let kit = '', desk = '';
+/** The claim code phase 8's concurrent approval mints for a desk request that names no node. */
+let approvedClaimCode = '';
 const vendor = `vendor${ts}`;
 const ops = `ops${ts}`;
 const buyer = `buyer${ts}`;
@@ -597,6 +603,31 @@ await test('Two approvals of one request at the same moment: one approves with o
     const refused = results.filter(r => r.status === 409 && r.body.error?.code === 'ALREADY_DECIDED');
     assert(done.length === 1 && refused.length === 1, `one approves, one is refused: ${JSON.stringify(results.map(r => [r.status, r.body.error?.code, r.body.data?.request?.outcome?.claim_code]))}`);
     assert(typeof done[0]!.body.data.request.outcome?.claim_code === 'string', `a claim code: ${JSON.stringify(done[0]!.body.data.request)}`);
+    approvedClaimCode = done[0]!.body.data.request.outcome.claim_code as string;
+});
+
+// Rule 2b (stub scan round 2 B16): aimeat_package_claim was driven only to a single node's refusal
+// (e2e-mcp-package-tools). Here B's operator's agent redeems the claim code the approval above minted.
+await test('B\'s operator\'s agent redeems the approval\'s claim code over aimeat_package_claim; R grants B the package; the same code again is refused', async () => {
+    assert(approvedClaimCode.startsWith('pkgc_'), `the approval minted a claim code: ${approvedClaimCode}`);
+    assert(!(await grantsOn(desk)).some(x => x.nodeId === B.nodeId), 'B holds nothing of desk before the claim');
+    const agent = await makeAgent(B.baseUrl, { name: `bops${ts}`, token: bOpsToken }, ['operator:admin']);
+    const s = await openSession(B.baseUrl, agent.token, 'package-sale-claim');
+    const claimed = await callTool(s, 'aimeat_package_claim', { repository: R.nodeId, group_id: desk, code: approvedClaimCode });
+    assert(!claimed.isError && claimed.data.entitlement?.soldBy === S.nodeId, `the agent's claim: ${claimed.text.slice(0, 300)}`);
+    const e = (await grantsOn(desk)).find(x => x.nodeId === B.nodeId);
+    assert(!!e && e.soldBy === S.nodeId, `R reads the grant to B: ${JSON.stringify(e)}`);
+    const again = await callTool(s, 'aimeat_package_claim', { repository: R.nodeId, group_id: desk, code: approvedClaimCode });
+    assert(again.isError && again.text.startsWith('CLAIM_NOT_FOUND'), `a second redemption: ${again.text.slice(0, 300)}`);
+    const plain = await makeAgent(B.baseUrl, { name: `bops${ts}`, token: bOpsToken }, ['packages:write']);
+    const ps = await openSession(B.baseUrl, plain.token, 'package-sale-claim-plain');
+    const refused = await callTool(ps, 'aimeat_package_claim', { repository: R.nodeId, group_id: kit, code: 'pkgc_notarealcode' });
+    assert(refused.isError, `an agent without operator:admin claims nothing: ${refused.text.slice(0, 200)}`);
+    // S takes the desk grant back, so phase 10 reads B holding only what it held before this test.
+    const del = await S.json(`/v1/package-sales/entitlements?repository=${encodeURIComponent(R.nodeId)}&group_id=${encodeURIComponent(desk)}&node_id=${encodeURIComponent(B.nodeId)}`, {
+        method: 'DELETE', headers: auth(opsToken),
+    });
+    assert(del.status === 200 && !(await grantsOn(desk)).some(x => x.nodeId === B.nodeId), `revoke B's desk grant: ${del.status} ${JSON.stringify(del.body)}`);
 });
 
 // The holder was read before the grant and written after it, so two buyers naming one node at the

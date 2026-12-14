@@ -18,6 +18,10 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-14 — Rule 2b (stub scan round 2 B3, B18, B26): a manager's agent publishes over MCP and the doer reads
+ *     the waiting step on GET /v1/workflows/consents; the doer's agent declines over aimeat_workflow_consent_set
+ *     and the doer, the manager's page and the agent read it declined; a group saved over MCP is read back by a
+ *     member, and a refused or deleted group is absent from the list.
  *   2026-12-07 — "A row that lands starts one run" waits until both runs' steps wait for the role, not only
  *     until both runs are listed: on the nightly's slower machine the run was listed before its step had put
  *     its question, and the case read [null,null] (red on postgres-kysely two nights running; test timing).
@@ -535,6 +539,50 @@ await test('a member\'s agent reads the workspace workflow, lists its owner\'s c
     assert(half.isError === true && half.text.startsWith('INVALID_INPUT: '), `organism_id without ws: ${half.text}`);
 });
 
+await test('a manager\'s agent publishes over MCP and the doer reads the waiting step; the doer\'s agent declines it over MCP and the doer reads it declined', async () => {
+    // Rule 2b (stub scan round 2 B3, B18): the publish above was only seen refused, and the consent
+    // only seen allowed. Here the publish succeeds, and the reader is the member the step names.
+    const def = {
+        title: { en_US: 'Posting check' }, description: { en_US: 'A model checks a posting' },
+        trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', maxCostUsd: 0.5,
+        steps: [{
+            id: 'tarkista', by: { owner: B.name }, description: { en_US: 'Check the posting' }, required_to_function: 'none', timeout_min: 5,
+            action: { kind: 'ai', prompt: 'Is account 4000 right for an electricity invoice? Answer yes or no.', result_to_key: key('laskut', 'mc-{run}') },
+        }],
+    };
+    const where = { organism_id: orgId, ws };
+    try {
+        assert((await put(A, 'mcp-julkaisu', def)).status === 200, 'save the draft');
+        // Publishing installs steps that run with the publisher's permissions too, so the agent holds what the step spends.
+        const managerAgent = await makeAgent(BASE, A, ['workflow:read', 'workflow:write', 'ai:use', 'memory:read', 'memory:read-as-owner']);
+        const ms = await openSession(BASE, managerAgent.token, 'e2e-workflows-team');
+        const pub = await callTool(ms, 'aimeat_workflow_publish', { id: 'mcp-julkaisu', ...where });
+        assert(pub.isError === false && pub.data.version === 1 && pub.data.organism === orgId && pub.data.ws === ws, `the manager's agent's publish: ${pub.text}`);
+        assert(pub.data.consents?.[0]?.step === 'tarkista' && pub.data.consents[0].owner === B.name && pub.data.consents[0].state === 'waiting',
+            `the publish asks the doer: ${short(pub.data.consents)}`);
+        const installed = await get(A, `/v1/workflows/mcp-julkaisu?${q()}`);
+        assert(installed.status === 200 && installed.body.data.installed?.version === 1, `the installed copy: ${short(installed.body.data?.installed)}`);
+
+        const mine = await get(B, '/v1/workflows/consents');
+        const row = (mine.body.data.consents as any[]).find(c => c.workflow === 'mcp-julkaisu' && c.step === 'tarkista');
+        assert(mine.status === 200 && row?.state === 'waiting' && row.kind === 'ai', `the doer's own list after the MCP publish: ${short(row)}`);
+
+        const memberAgent = await makeAgent(BASE, B, ['workflow:read', 'workflow:write', 'ai:use']);
+        const bs = await openSession(BASE, memberAgent.token, 'e2e-workflows-team');
+        const no = await callTool(bs, 'aimeat_workflow_consent_set', { id: 'mcp-julkaisu', step_id: 'tarkista', decision: 'decline', ...where });
+        assert(no.isError === false && no.data.state === 'declined', `the doer's agent's decline: ${no.text}`);
+        const after = ((await get(B, '/v1/workflows/consents')).body.data.consents as any[]).find(c => c.workflow === 'mcp-julkaisu' && c.step === 'tarkista');
+        assert(after?.state === 'declined', `the doer reads the step declined: ${short(after)}`);
+        const doers = (await get(A, `/v1/workflows/mcp-julkaisu?${q()}`)).body.data.doers;
+        assert(doers.find((d: any) => d.step === 'tarkista')?.consent === 'declined', `the manager's page reads it declined: ${short(doers)}`);
+        const overMcp = await callTool(bs, 'aimeat_workflow_consents', {});
+        assert(overMcp.data.consents.some((c: any) => c.workflow === 'mcp-julkaisu' && c.state === 'declined'), `the doer's agent reads it declined: ${short(overMcp.data)}`);
+    } finally {
+        // The workflow goes, so the tests after this one read the workspace as they did before it.
+        await json(`/v1/workflows/mcp-julkaisu?${q()}&with_runs=true`, { method: 'DELETE', headers: bearer(A.token) }).catch(() => undefined);
+    }
+});
+
 await test('a member who left the organism does no step: it waits for another doer', async () => {
     const out = await json(`/v1/organisms/${orgId}/members/${B.name}`, { method: 'DELETE', headers: bearer(A.token) });
     assert(out.status === 200, `remove member ${out.status}: ${short(out.body)}`);
@@ -756,10 +804,17 @@ await test('the chat path: an admin\'s agent lists the groups and saves one; a m
     assert(list.isError === false && list.data.groups.some((g: any) => g.id === 'tarkastajat') && list.data.count === list.data.groups.length, `the agent's list: ${list.text}`);
     const save = await callTool(s, 'aimeat_organism_group_save', { organism_id: org2, group_id: 'hyvaksyjat', name: 'Approvers', members: [E.name, F.name] });
     assert(save.isError === false && save.data.created === true && short(save.data.group.members) === short([E.name, F.name]), `the agent's save: ${save.text}`);
+    // Read back as a member of the organism (Rule 2b, stub scan round 2 B26): the echo above is not the stored group.
+    const groupsAs = async (who: Who) => (await get(who, groupPath())).body.data.groups as any[];
+    const stored = (await groupsAs(E)).find(g => g.id === 'hyvaksyjat');
+    assert(stored?.name === 'Approvers' && short([...stored.members].sort()) === short([E.name, F.name].sort()) && stored.updatedBy === A.name,
+        `the member reads the group the agent saved: ${short(stored)}`);
     const bad = await callTool(s, 'aimeat_organism_group_save', { organism_id: org2, group_id: 'huono', name: 'Bad', members: [C.name] });
     assert(bad.isError === true && bad.text.startsWith('NOT_MEMBER: '), `a non-member through the agent: ${bad.text}`);
+    assert(!(await groupsAs(A)).some(g => g.id === 'huono'), 'the refused save stored no group');
     const del = await callTool(s, 'aimeat_organism_group_delete', { organism_id: org2, group_id: 'hyvaksyjat' });
     assert(del.isError === false && del.data.deleted === 'hyvaksyjat', `the agent's delete: ${del.text}`);
+    assert(!(await groupsAs(E)).some(g => g.id === 'hyvaksyjat'), 'the deleted group is gone for the member');
     // The directory settings: manual is kept with no directory bound; suggest needs one.
     const manual = await callTool(s, 'aimeat_organism_groups_settings', { organism_id: org2, directory_mode: 'manual' });
     assert(manual.isError === false, `the agent's manual mode: ${manual.text}`);
@@ -769,6 +824,7 @@ await test('the chat path: an admin\'s agent lists the groups and saves one; a m
     const ms = await openSession(BASE, memberAgent.token, 'e2e-workflows-team-groups-m');
     const refused = await callTool(ms, 'aimeat_organism_group_save', { organism_id: org2, group_id: 'oma', name: 'Mine', members: [D.name] });
     assert(refused.isError === true && refused.text.startsWith('ACCESS_DENIED: '), `a member's agent saved a group: ${refused.text}`);
+    assert(!(await groupsAs(A)).some(g => g.id === 'oma'), 'the member\'s refused save stored no group');
     const settings = await callTool(ms, 'aimeat_organism_groups_settings', { organism_id: org2, directory_mode: 'manual' });
     assert(settings.isError === true && settings.text.startsWith('ACCESS_DENIED: '), `a member's agent changed the directory settings: ${settings.text}`);
 });

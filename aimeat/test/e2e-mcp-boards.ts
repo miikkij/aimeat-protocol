@@ -4,6 +4,8 @@
  *   Tests board creation, listing, posting, reactions, replies, subscriptions,
  *   member management, deletion, and the board posts resource.
  * @version-history
+ *   2026-12-14 — 8: the reply made over aimeat_board_reply is read back by the owner on GET
+ *     /v1/boards/:b/posts/:p/replies, with its body and the agent as its author (Rule 2b, stub scan round 2 B5).
  *   v1.3.1 — 2026-11-15 — Audit M100: 4h, another owner's agent holding social:members cannot add
  *     itself to a shared board's readers, and the REST read stays refused for it.
  *   v1.3.0 — 2026-10-08 — aiprov D4: a declaration the agent may not make is refused before the
@@ -591,6 +593,12 @@ await test('8. Reply to post', async () => {
     assert(result.reply_to === postId, `reply_to: ${result.reply_to}`);
     assert(result.title === 'Re: Hello MCP', `title: ${result.title}`);
     assert(typeof result.id === 'string', 'has reply id');
+    // Read back as the owner on the route a reader uses (Rule 2b, stub scan round 2 B5).
+    const read = await json(`/v1/boards/${boardId}/posts/${postId}/replies`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(read.status === 200, `replies ${read.status}: ${JSON.stringify(read.body.error)}`);
+    const reply = (read.body.data.replies as any[]).find(r => r.id === result.id);
+    assert(reply?.body === 'Great post!' && reply.author_gaii === agentGaii,
+        `the owner reads the agent's reply under the post: ${JSON.stringify(read.body.data.replies)}`);
 });
 
 await test('9. Reply to non-existent post fails', async () => {

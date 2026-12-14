@@ -29,6 +29,9 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=docsign
  * @version-history
+ *   2026-12-14 -- A request made over aimeat_docsign_request_create that names bob is read by bob on GET
+ *     /v1/docsign/requests/:id and in his waiting list, carol reads nothing, and bob signs it (Rule 2b, stub
+ *     scan round 2 B23).
  *   2026-10-25 -- Alice's wallet signature, matched with her display name since she has no verified name, is sealed with the caveat NAME_NOT_VERIFIED and the certificate subject, in the statement and the lookup; the verified-name key is refused on the memory routes (secaudit2026oct22, lead 3924).
  *   2026-10-25 -- Alice's wallet signature, whose revocation status the offline suite cannot know, is sealed with the caveat REVOCATION_UNKNOWN, in the statement and the public lookup (secaudit2026oct22, lead 3895).
  *   2026-10-15 — The wallet signer comes from the test CA the node trusts; a chain to no trusted root and a certificate naming somebody else are refused (feature-list audit 38).
@@ -342,6 +345,23 @@ async function main() {
         const ownerId = JSON.parse(toolText(forOwner)).request?.id as string;
         const asOwner = await mcpCall(agent.token, 'aimeat_docsign_sign', { id: ownerId, method: 'session' });
         assert(toolText(asOwner).startsWith('NOT_A_PARTY'), `as owner: ${toolText(asOwner).slice(0, 120)}`);
+    });
+
+    await test('a request made over MCP that names another person reaches that person: bob reads it and signs it; carol reads nothing', async () => {
+        // Rule 2b (stub scan round 2 B23): the MCP requests above named only the agent and its owner.
+        const created = await mcpCall(agent.token, 'aimeat_docsign_request_create', {
+            title: 'MCP to bob', document: { sha256: sha, name: 'x.txt', size: 1 }, parties: [ghii(names.alice), ghii(names.bob)],
+        });
+        const id = JSON.parse(toolText(created)).request?.id as string;
+        assert(/^ds-/.test(id ?? ''), `create tool: ${toolText(created).slice(0, 200)}`);
+        const read = await json(`/v1/docsign/requests/${id}`, { headers: auth(bob.token) });
+        assert(read.status === 200 && read.body.data.request.title === 'MCP to bob' && read.body.data.request.state === 'open', `bob reads it: ${read.status} ${JSON.stringify(read.body.error ?? read.body.data?.request).slice(0, 200)}`);
+        const waiting = await json('/v1/docsign/requests?state=waiting-for-me', { headers: auth(bob.token) });
+        assert(waiting.body.data.requests.some((q: any) => q.id === id), 'it waits for bob');
+        const seen = await json(`/v1/docsign/requests/${id}`, { headers: auth(carol.token) });
+        assert(seen.status === 404, `carol reads: ${seen.status}`);
+        const signed = await post(`/v1/docsign/requests/${id}/sign`, bob.token, { method: 'session' });
+        assert(signed.status === 200 && signed.body.data.checks.some((c: any) => c.signer === ghii(names.bob) && c.valid === true), `bob signs: ${signed.status} ${JSON.stringify(signed.body.error ?? signed.body.data?.checks)}`);
     });
 
     // ── an EU Digital Identity Wallet signs (this suite plays the wallet) ──

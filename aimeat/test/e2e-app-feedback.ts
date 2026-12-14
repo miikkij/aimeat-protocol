@@ -8,11 +8,15 @@
  *   the node MCP and the CLI dispatch. Each who-may rule is asserted from the refused side too.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-feedback
  * @version-history
+ *   2026-12-14 — The giver reads the reply line of an item answered over aimeat_app_feedback_update (node
+ *     MCP) and through the CLI handler run with its own client against the node (Rule 2b, stub scan round 2 B19).
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { appFeedbackCliTools } from '../src/tool-dispatch/tool-call-defs-app-feedback.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const show = (r: { status: number; body: any }) => `${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data ?? r.body).slice(0, 300)}`;
@@ -246,6 +250,10 @@ await test('node MCP: the giver\'s agent sends feedback, the owner\'s agent list
     assert(!raised.isError && typeof raised.data.roadmap_entry_id === 'string', `the agent raises it: ${raised.text.slice(0, 300)}`);
     const handled = await callTool(o, 'aimeat_app_feedback_update', { app: 'feedback-demo', id: item.id, status: 'declined', reply: 'Kind words, nothing to do.' });
     assert(!handled.isError && handled.data.feedback.status === 'declined', `handle ${handled.text.slice(0, 300)}`);
+    // The giver reads the reply line in their thread (Rule 2b, stub scan round 2 B19).
+    const gThread = await thread(stranger.token, item.conversation_id);
+    const replyLine = ((gThread.body.data?.messages ?? []) as any[]).find(m => m.kind === 'app-feedback-status' && String(m.body).includes('Kind words, nothing to do.'));
+    assert(gThread.status === 200 && !!replyLine, `the giver reads the agent's reply: ${JSON.stringify(gThread.body.data?.messages ?? gThread.body.error).slice(0, 300)}`);
     const refused = await callTool(g, 'aimeat_app_feedback_list', {});
     assert(refused.isError, 'an agent without app:write does not list');
     const declared = await callTool(g, 'aimeat_app_feedback_send', { app: `${owner.name}/feedback-demo`, kind: 'question', text: 'Declared without the permission.', ai_provenance: { level: 'original' } });
@@ -279,6 +287,17 @@ await test('CLI dispatch: the handlers reach the real REST endpoints with every 
     const id = sent.data.feedback.id;
     const upd = await run('aimeat_app_feedback_update', owner.token, { app: APP, id, status: 'fixed', version: '1', reply: 'Answered.' });
     assert(upd.data?.feedback?.fixed_version === 1, `update ${JSON.stringify(upd).slice(0, 300)}`);
+    // The reply reaches the giver; the handler run as itself with the CLI's own client (Rule 2b, stub scan round 2 B19).
+    const cli = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_app_feedback_update');
+    assert(!!cli, 'aimeat_app_feedback_update is in the CLI dispatch table');
+    const ownerCliAgent = await makeAgent(BASE, owner, ['app:write']);
+    const viaCli = await cli!.handler({ client: new AimeatClient(BASE, ownerCliAgent.token), config: {} as never, agentPath: 'e2e' },
+        { app: APP, id, status: 'working', reply: 'Second answer, through the CLI.' }) as any;
+    assert(viaCli?.data?.feedback?.status === 'working', `the CLI handler's update: ${JSON.stringify(viaCli).slice(0, 300)}`);
+    const bThread = await thread(builder.token, sent.data.feedback.conversation_id);
+    const bodies = ((bThread.body.data?.messages ?? []) as any[]).filter(m => m.kind === 'app-feedback-status').map(m => String(m.body));
+    assert(bodies.some(b => b.includes('Answered.')) && bodies.some(b => b.includes('Second answer, through the CLI.')),
+        `the giver reads both reply lines: ${JSON.stringify(bodies).slice(0, 300)}`);
     const list = await run('aimeat_app_feedback_list', owner.token, { app: APP, status: 'all' });
     assert((list.data?.items as any[]).some(i => i.id === id), 'listed');
     const gone = await run('aimeat_app_feedback_withdraw', owner.token, { app: APP, id });

@@ -15,6 +15,9 @@
  *   itself. The last part checks return_url on aimeat_organism_invite_email.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-agent-access
  * @version-history
+ *   2026-12-14 — An email invitation made over aimeat_organism_invite_email that names a workspace is accepted
+ *     by a new account, which reads that workspace, and the agent reads the new member (Rule 2b, stub scan
+ *     round 2 B14).
  *   2026-12-13 — An unlisted agent of an invited person is not told of the invitation on GET
  *     /v1/organisms/invitations/mine, aimeat_organism_invitations or /v1/home/waiting; the person in
  *     person sees and declines it (F-a5f3e4fbf8).
@@ -517,6 +520,22 @@ async function run() {
         });
         assert(!dropped.isError, `invite failed: ${dropped.text.slice(0, 300)}`);
         assert(JSON.parse(dropped.text).return_url === null, `a foreign return_url was kept: ${dropped.text.slice(0, 300)}`);
+    });
+
+    await test('an email invitation made over MCP that names a workspace is accepted, and the new member reads that workspace', async () => {
+        // Rule 2b (stub scan round 2 B14): the invitation was only seen made; here its link is used.
+        const email = `joiner${Date.now()}@example.com`;
+        const made = await callTool(A, 'aimeat_organism_invite_email', { organism_id: orgId, email, org_role: 'member', workspaces: [{ ws: wsId, role: 'contributor' }] });
+        assert(!made.isError, `invite failed: ${made.text.slice(0, 300)}`);
+        const token = new URL(JSON.parse(made.text).accept_url as string).searchParams.get('token') ?? '';
+        const username = `agjoin${Date.now()}`;
+        const accepted = await json(`/v1/invitations/${token}/accept`, { method: 'POST', body: JSON.stringify({ username, password: 'Agent-Join-9x' }) });
+        assert(accepted.status === 200 && accepted.body.data?.status === 'joined' && (accepted.body.data.workspaces ?? []).includes(wsId),
+            `accept: ${accepted.status} ${JSON.stringify(accepted.body).slice(0, 300)}`);
+        const read = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { headers: bearer(accepted.body.data.token) });
+        assert(read.status === 200, `the new member reads the workspace: ${read.status} ${JSON.stringify(read.body?.error)}`);
+        const members = await callTool(A, 'aimeat_organism_members', { organism_id: orgId });
+        assert(!members.isError && members.text.includes(username), `the inviting agent reads the new member: ${members.text.slice(0, 300)}`);
     });
 
     console.log('\nCleanup');

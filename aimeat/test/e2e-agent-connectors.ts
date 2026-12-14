@@ -22,6 +22,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connectors
  * @version-history
+ *   2026-12-14 — The proposal made over aimeat_agent_propose is followed to its end: the proposing agent's
+ *     approval is refused 403 and creates nothing, the owner's approval answers created and attached, and
+ *     the owner's /v1/agents and the laptop list the agent (Rule 2b, stub scan round 2 B13).
  *   v1.4.0 — 2026-12-13 — The kinds are gone (decision on the agent's identities and capability test,
  *     ruling 2): every worker carries run_mode, used_by_app, introduced and capability, and no kind.
  *   v1.3.0 — 2026-12-12 — The Agents page's read (GET /v1/home/agents?all=1): every worker with its
@@ -446,6 +449,20 @@ async function run() {
         });
         assert(!r.isError, `aimeat_agent_propose failed: ${r.text}`);
         assert(r.data?.proposal?.install_id === LAPTOP, `expected ${LAPTOP}, got ${JSON.stringify(r.data?.proposal?.install_id)}`);
+        // To its end (Rule 2b, stub scan round 2 B13): nothing exists until the owner approves, the
+        // proposing agent cannot approve, and the owner's approval creates the agent on that machine.
+        assert(!(await recordOf('mcp-watcher')), 'no agent exists before the approval');
+        const selfApprove = await json(`/v1/agents/v2/agent-proposals/${r.data.proposal.id}/approve`, {
+            method: 'POST', headers: { Authorization: `Bearer ${seatLaptop.token}` }, body: '{}',
+        });
+        assert(selfApprove.status === 403, `the proposing agent approved its own proposal: ${selfApprove.status}`);
+        assert(!(await recordOf('mcp-watcher')), 'the refused approval created nothing');
+        const ok = await approve(r.data.proposal.id);
+        assert(ok.status === 200 && ok.body.data.created === true && ok.body.data.attached === true,
+            `the owner's approval: ${ok.status} ${JSON.stringify(ok.body.data ?? ok.body.error)}`);
+        const made = await recordOf('mcp-watcher');
+        assert(!!made && made.name === 'mcp-watcher', `the owner's /v1/agents lists the new agent: ${JSON.stringify(made)}`);
+        assert(((await connectorOf(LAPTOP)).agents as string[]).includes('mcp-watcher'), 'and the laptop holds it');
     });
 
     await test('MCP: naming a machine takes agent:write', async () => {

@@ -26,6 +26,9 @@
  *   - Phase 6: extension config (extension_config_set)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-package-tools
  * @version-history
+ *   2026-12-14 — 7: the offer set over aimeat_package_offer is read back on GET /v1/packages/:g/offer by the
+ *     author in person (on_sale, grant automatic), and a stranger's read is 404 NO_OFFER (Rule 2b, stub scan
+ *     round 2 B20).
  *   v1.1.0 — 2026-10-17 — 15, 16: packages:write and commerce:buy are one-press, so the tools stay
  *     listed for an agent without them (permission ask, mcp/permission-ask-gate.ts) and the call is
  *     refused SCOPE_DENIED with the allow address instead of "not offered".
@@ -161,6 +164,14 @@ await test('7. …the author sets terms, and reads them back', async () => {
     assert(!get.isError && Array.isArray(get.data.all_terms) && get.data.all_terms.length > 0, `read back: ${get.text.slice(0, 300)}`);
     const theirs = await callTool(strangerPkg, 'aimeat_package_offer', { group_id: groupId, action: 'get' });
     assert(theirs.isError && theirs.text.includes('NO_OFFER'), `a stranger learns nothing of the author's offer: ${theirs.text.slice(0, 300)}`);
+    // Read back on REST as the author in person (Rule 2b, stub scan round 2 B20): the offer the agent set
+    // is the stored one. The buyer's read goes through a selling node the author names a seller, which a
+    // single node cannot be; e2e-package-sale reads it there (phase 2).
+    const own = await json(`/v1/packages/${encodeURIComponent(groupId)}/offer`, { headers: authed(author.token) });
+    assert(own.status === 200 && own.body.data.state === 'on_sale' && own.body.data.terms?.grant === 'automatic' && own.body.data.author === author.name,
+        `the author's REST read of the offer the agent set: ${own.status} ${JSON.stringify(own.body.data ?? own.body.error).slice(0, 300)}`);
+    const peek = await json(`/v1/packages/${encodeURIComponent(groupId)}/offer`, { headers: authed(stranger.token) });
+    assert(peek.status === 404 && peek.body.error?.code === 'NO_OFFER', `a stranger's REST read: ${peek.status} ${JSON.stringify(peek.body.error)}`);
 });
 
 await test('8. aimeat_package_entitlements lists the author\'s own package, and refuses a stranger', async () => {

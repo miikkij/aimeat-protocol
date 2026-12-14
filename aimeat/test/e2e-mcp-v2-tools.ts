@@ -20,6 +20,9 @@
  *   - Phase 2: turns · Phase 3: delivery targets · Phase 4: task handles
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-v2-tools
  * @version-history
+ *   2026-12-14 — 4g: a target the lead registers over aimeat_v2_push_set for a sibling is a real loopback
+ *     listener, and the task the lead gives that sibling over MCP arrives there as task.assigned news
+ *     with the echoed token (Rule 2b, stub scan round 2 B15).
  *   v1.2.0 — 2026-12-12 — 3b-3d: an agent holding agent:write manages a sibling agent's delivery target
  *     (never the owner's or another account's); an agent without it (talker) reads only its own and
  *     deletes nothing of the lead's.
@@ -29,6 +32,8 @@
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W27).
  */
 
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 
@@ -230,6 +235,40 @@ await test('4f. task cancel: the assignee may not cancel (ACCESS_DENIED); the cr
     assert(back.body.data.task.status === 'cancelled', `REST read: ${short(back.body.data.task)}`);
     const again = await callTool(leadMcp, 'aimeat_v2_task_cancel', { task_id: id });
     assert(again.isError && again.text.includes('TASK_SETTLED'), `a second cancel: ${again.text.slice(0, 200)}`);
+});
+
+await test('4g. push set for a sibling to its end: a task the lead gives the worker over MCP is POSTed to the target the lead registered for it', async () => {
+    // Rule 2b (stub scan round 2 B15): 3b registered a sibling's target and removed it unused. Here a
+    // real listener on loopback is the target, and the task the lead creates reaches it.
+    const received: any[] = [];
+    const server = createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on('data', (c) => chunks.push(c as Buffer));
+        req.on('end', () => {
+            try { received.push(JSON.parse(Buffer.concat(chunks).toString('utf-8'))); } catch { received.push(null); }
+            res.writeHead(204).end();
+        });
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
+    const port = (server.address() as AddressInfo).port;
+    let configId = '';
+    try {
+        const set = await callTool(leadMcp, 'aimeat_v2_push_set', { url: `http://127.0.0.1:${port}/hook`, token: `sib-${stamp}`, principal: worker.gaii });
+        assert(!set.isError && set.data.push_config?.principal === worker.gaii, `push set for the worker: ${set.text.slice(0, 300)}`);
+        configId = set.data.push_config.id;
+        const made = await callTool(leadMcp, 'aimeat_v2_task_create', { assigned_to: worker.gaii, input: text(`wake the worker ${stamp}`) });
+        assert(!made.isError, `task create: ${made.text.slice(0, 200)}`);
+        const id = made.data.task.taskId as string;
+        const news = () => received.filter((b) => b?.spec === 'aimeat.task/v1' && b.task?.taskId === id);
+        for (let i = 0; i < 50 && news().length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+        const got = news()[0];
+        assert(got?.event === 'task.assigned' && got.task.family === 'v2' && got.task.from === lead.gaii && got.token === `sib-${stamp}`,
+            `the worker's target got the task news: ${short(received)}`);
+        await callTool(leadMcp, 'aimeat_v2_task_cancel', { task_id: id, reason: 'only a delivery probe' });
+    } finally {
+        if (configId) await callTool(leadMcp, 'aimeat_v2_push_delete', { id: configId });
+        await new Promise<void>((done) => server.close(() => done()));
+    }
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);

@@ -31,6 +31,8 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-refinery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-refinery.ts
  * @version-history
+ *   2026-12-14 — 7g: an agent connects its own mailbox (it starts the round, the owner confirms), runs a
+ *     definition naming it to done, and the owner reads the rows it filed (Rule 2b, stub scan round 2 B11).
  *   v1.1.0 — 2026-10-20 — Section 7: the run map is fenced on the starter. While the owner's batch is
  *     held at a model call (a pass-through in front of the two model stand-ins), an agent with
  *     '*' and without connections:read-as-owner gets 409 BATCH_BUSY with no run from a start and
@@ -585,6 +587,38 @@ async function row(owner: Owner, org: string, ws: string, id: string): Promise<a
     assert(byOwner.status === 200, `the owner read the agent's run: ${byOwner.status}`);
     const bySibling = await json(`/v1/refinery/runs/${own.id}`, { headers: auth(star2) });
     assert(bySibling.status === 404, `a sibling agent read it: ${bySibling.status}`);
+  });
+
+  await test('7g. an agent that connected a mailbox itself runs a definition naming it to done, and the owner reads the rows it filed', async () => {
+    // Rule 2b (stub scan round 2 B11): every agent run above ended NOT_FOUND, the refusal. Here the
+    // agent connects its own mailbox (it starts the round, the owner confirms in their browser), and
+    // its run delivers rows.
+    const runner = await connectAgent(A, `refown${Date.now()}`, ['connections:write', 'connections:read-through', 'ai:use', 'organism:rows', 'memory:write', 'memory:read']);
+    const startRes = await json('/v1/connections/start', { method: 'POST', headers: auth(runner), body: JSON.stringify({ provider: 'fake-mail', return_url: '/' }) });
+    assert(startRes.status === 200 && startRes.body.data.owner_confirms === true, `agent start ${startRes.status}: ${JSON.stringify(startRes.body?.error ?? startRes.body?.data)}`);
+    const state = new URL(startRes.body.data.authorize_url as string).searchParams.get('state') ?? '';
+    const approve = await fetch(`${BASE}/v1/oauth-rounds/${encodeURIComponent(state)}/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...auth(A.token), ...BROWSER_START },
+    });
+    const approved = await approve.json() as any;
+    assert(approve.status === 200, `the owner's confirmation: ${approve.status} ${JSON.stringify(approved?.error)}`);
+    const consent = await fetch(approved.data.authorize_url, { redirect: 'manual' });
+    const callback = consent.headers.get('location');
+    assert(!!callback, 'the mailbox sent the browser back');
+    const done = await fetch(callback!, { redirect: 'manual', headers: { Cookie: roundCookie(approve) } });
+    assert(done.status < 400, `callback ${done.status}`);
+    const mine = await json('/v1/connections', { headers: auth(runner) });
+    const conn = (mine.body.data?.connections ?? []).find((c: any) => c.provider === 'fake-mail' && c.id !== mailbox);
+    assert(!!conn, `the agent's own mailbox is listed: ${JSON.stringify(mine.body.data?.connections ?? mine.body.error).slice(0, 300)}`);
+
+    const { org: orgG, ws: wsG } = await makeWorkspace(A);
+    await saveDefinition(A, 'ma', { ...DEF, connectionId: conn.id, organismId: orgG, workspaceId: wsG });
+    const s = await startBatch(runner, { prefix: 'ma' });
+    assert(s.status === 202, `start ${s.status} ${JSON.stringify(s.body?.error)}`);
+    const run = await waitRun(runner, s.body.data.run.id);
+    assert(run.status === 'done' && run.counts.seen === 6 && run.rows.length > 0, `the agent's run ${run.status} ${JSON.stringify(run.counts)} ${run.error ?? ''}`);
+    const m02 = await row(A, orgG, wsG, 'm02');
+    assert(m02?.klass === 'invoice' && m02.fields?.amount === 41.57, `the owner reads the row the agent's run filed: ${JSON.stringify(m02)?.slice(0, 200)}`);
   });
 
   await stopServer(server);
