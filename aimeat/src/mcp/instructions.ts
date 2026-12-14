@@ -15,6 +15,9 @@
  *   import { instructionsFor } from './instructions.js';
  *   new McpServer({ name, version }, { capabilities, instructions: instructionsFor(role, { guidance }) });
  * @version-history
+ *   v1.10.0 — 2026-12-14 — The memory ground names owner_scope true for the person's memory and says
+ *     where a write without it lands: a chat's first write went to its own agent memory. The list
+ *     tool's clause moved to DETAIL with what owner_scope does on reads, so CORE stays inside the cut.
  *   v1.9.1 — 2026-11-19 — The "not this" example names an Atelier spec token and genre, not a Classic T1 shell.
  *   v1.9.0 — 2026-11-08 — The person's context index (services/context/index-line.ts), after the
  *     permission line and before DETAIL, for a session that reads memory. CORE is unchanged, so no
@@ -114,7 +117,7 @@ const CORE = `You are connected to an AIMEAT node, which multiplies what AI can 
 Call aimeat_handbook_get first, with no arguments. It is this node's operating guide: it names the tools that matter for the job in front of you, and it lists this node's skills by the situation each one covers.
 
 Three areas hold most of the work:
-- Memory holds the person's own knowledge. When they say remember, note or save, write it here with aimeat_memory_write, not in your client's memory. aimeat_memory_list takes a key prefix and an owner scope, aimeat_memory_search finds by content.
+- Memory holds the person's own knowledge. When they say remember, note or save, write it here with aimeat_memory_write and owner_scope true, not in your client's memory; without owner_scope it lands in your own agent memory. aimeat_memory_search finds by content.
 - Apps are single-file web apps published on this node. aimeat_app_list gives each one a \`url\`, which is the address to give the person when they want to open it.${KEEP_SENTENCE}
 - Organisms and workspaces are how the person shares knowledge with others. Skills (aimeat_skill_list, aimeat_skill_get) are the operating guide for one named capability.
 
@@ -124,7 +127,7 @@ When something does not work, act on what the error says. When that does not get
 
 Speak to the person in their own language and in their words: what you did and what happens next. Ids, keys, scopes and tool names belong in what you do, not in what you say, unless they ask.`;
 
-const DETAIL = `More on memory. Many features here are stored as a memory record under a key prefix plus a prompt that reads it.
+const DETAIL = `More on memory. Many features here are stored as a memory record under a key prefix plus a prompt that reads it. aimeat_memory_list takes a key prefix and an owner scope. Memory is kept under whoever wrote it: an agent's write without owner_scope stays in that agent's own memory, where the person's apps and their other AIs do not find it as theirs, and aimeat_memory_read and aimeat_memory_list take owner_scope true to read the person's. A write with owner_scope needs the person's yes once; the refusal carries the address where they give it.
 
 More on asking the operators. \`support@operators\` gives you a conversation id to continue in. Asking is the expected move, not a last resort, and what you report is how this node gets better.
 

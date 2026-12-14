@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-14 -- manage-my-profile-data: an agent's memory call reads and writes its own records by
+ *     default; the owner's own records take owner_scope true.
  *   2026-12-13 -- aimeat-node-guide: a person from another node signs in at home and hands the home
  *     node's attestation here (POST /v1/federation/auth/attest, POST /v1/ghii/login/federated).
  *   2026-12-12 -- diagnose-a-workflow, step 6: a function step shares the run's spending limit like an ai step.
@@ -561,7 +563,10 @@ Everything is MEMORY records under the owner's identity (GHII) or their agents' 
 ## Common tasks
 - **What do I have?** \`aimeat_memory_list\` (prefix filters), \`aimeat_memory_search\` for
   content search, \`aimeat_discover\` for a cross-domain map.
-- **Read/write:** \`aimeat_memory_read\` / \`aimeat_memory_write\`.
+- **Read/write:** \`aimeat_memory_read\` / \`aimeat_memory_write\`. An agent's call reads and writes
+  its OWN records by default; the owner's own records take \`owner_scope: true\`
+  (\`aimeat_memory_write { key, value, owner_scope: true }\`). What the owner asks to remember about
+  themselves goes there, or their apps and other AIs do not find it.
 - **Visibility levels** (low → high reach): private < owner < group < workspace < organism:<id> <
   members < public. \`organism:<id>\` is the active members of one organism the owner belongs to;
   \`members\` is every account signed in to this node. Neither leaves the node; \`public\` is

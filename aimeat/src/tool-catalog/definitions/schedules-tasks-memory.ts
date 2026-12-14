@@ -5,6 +5,8 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-14 — aimeat_memory_write says where a write without owner_scope lands and that owner_scope
+ *     writes the person's own memory.
  *   2026-12-12 — aimeat_memory_restore says when a restore is refused for the owner's decision (review in
  *     portions, unit M1).
  *   2026-12-12 — AI functions phase 2: aimeat_schedule_create takes kind `function` with `function` and
@@ -782,7 +784,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_memory_write',
-        description: 'Write (create or update) a memory entry for the calling agent. The value can be any JSON: string, number, boolean, object, or array. Visibility controls who can read it: private = only this agent, owner = all of the owner\'s agents, group = members of a sharing group (requires group_id), public = anyone. Re-writing the same key bumps its version. Use tags to group entries for later filtering with aimeat_memory_list. TIP: workspace documents can embed a key LIVE (an ```aimeat-memory fenced block naming the key shows its current value on every open) — store table-like data as an array of objects with consistent field names and re-write the SAME key to update every document embedding it. To change a few fields of a large object record (a context\'s core, a status line), send `patch` with only those fields instead of `value`.' + AI_PROVENANCE_TOOL_NOTE,
+        description: 'Write (create or update) a memory entry. Memory is kept under whoever wrote it: without owner_scope the entry goes to YOUR own memory (the calling agent\'s), where the person\'s apps and their other AIs do not find it as theirs. When the person asks you to remember, note or save something about them, write THEIR memory with owner_scope: true. The value can be any JSON: string, number, boolean, object, or array. Visibility controls who can read it: private = only this agent, owner = all of the owner\'s agents, group = members of a sharing group (requires group_id), public = anyone. Re-writing the same key bumps its version. Use tags to group entries for later filtering with aimeat_memory_list. TIP: workspace documents can embed a key LIVE (an ```aimeat-memory fenced block naming the key shows its current value on every open) — store table-like data as an array of objects with consistent field names and re-write the SAME key to update every document embedding it. To change a few fields of a large object record (a context\'s core, a status line), send `patch` with only those fields instead of `value`.' + AI_PROVENANCE_TOOL_NOTE,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Write Memory Entry', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -797,7 +799,7 @@ export const schedulesTasksMemoryTools = [
             group_id: { type: 'string', description: 'ID of sharing group. Required when visibility=group, unless the record already has a group: the write is refused without one, and when the id names no group, because the record would open to nobody but its owner.' },
             tags: { type: 'array', description: 'Optional tags for later filtering (aimeat_memory_list tags) or shared memory areas. Leave out to keep the record\'s tags; [] clears them.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             ttl_hours: { type: 'number', description: 'Optional time-to-live in hours; entry auto-expires after this.' },
-            owner_scope: { type: 'boolean', description: 'Write under the OWNER instead of yourself. Requires the memory:write-as-owner scope.', zod: flexibleBoolean },
+            owner_scope: { type: 'boolean', description: 'true writes the PERSON\'s own memory (your owner\'s), where their apps and their other AIs read it. Leave it out and the entry lands in your own agent memory. Needs the memory:write-as-owner scope; without it the call answers with the address where the person allows it with one press. In the person\'s own session it changes nothing.', zod: flexibleBoolean },
             expected_version: { type: 'number', description: 'Optimistic lock: the version you read. Refused with VERSION_CONFLICT if the record changed since. Pass 0 to assert the key does not exist yet. Omit for last-write-wins.', zod: z.number().int().nonnegative() },
         },
     },

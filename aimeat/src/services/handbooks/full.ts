@@ -8,6 +8,8 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-14) ADDITIVE: Memory says which call writes the person's own memory (owner_scope true)
+ *     and where a write without it lands. A chat's first write went to its own agent memory.
  *   (2026-12-13) ADDITIVE: "Show a page" says where the guided tours of the node's own pages are
  *     (tier "tours"), with the link that starts one.
  *   (2026-12-04) Apps, ADDITIVE: when the person says an app turned out well, a harvest reading is
@@ -74,7 +76,14 @@ Three areas hold most of the work:
 
 - **Memory** is the person's own knowledge. \`aimeat_memory_list\` takes a key prefix,
   \`aimeat_memory_search\` finds by content. A feature here is usually a memory record under a key
-  prefix plus something that reads it, so look before you build.
+  prefix plus something that reads it, so look before you build. **When the person says remember,
+  note or save**, write their own memory: \`aimeat_memory_write { key, value, owner_scope: true }\`.
+  Memory is kept under whoever wrote it. A chat connected here is the person's agent, so a write
+  without \`owner_scope\` lands in your own agent memory, where the person's apps and their other
+  AIs do not find it as theirs. In the person's own session the flag changes nothing. Read theirs
+  the same way (\`aimeat_memory_read\` and \`aimeat_memory_list\` with \`owner_scope: true\`).
+  The first such write may answer with an address where the person allows it with one press: give
+  them the address, and write again when they have allowed it.
 - **Apps** are single-file web apps published on this node. \`aimeat_app_list\` gives each one the
   \`url\` you give the person. ${MODEL_QUALITY_ADVICE} Before you build one, load the skill
   \`node:aimeat-app-builder-atelier\`: every app is built and changed with the Atelier

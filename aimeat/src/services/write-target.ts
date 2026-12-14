@@ -29,6 +29,8 @@
  *   const t = resolveWriteTarget(req, config, body.owner_scope === true);
  *   if ('deny' in t) { res.status(403).json(error(...t.deny)); return; }
  * @version-history
+ *   v1.4.0 — 2026-12-14 — resolveMcpWriteTarget: the person's own session asking owner_scope writes
+ *     their memory, as resolveWriteTarget does; it answered SCOPE_DENIED or NO_OWNER.
  *   v1.3.0 — 2026-12-13 — A refused write with owner_scope hands an agent the address where its person
  *     allows memory:write-as-owner with one press, in place of the settings path; resolveMcpWriteTarget
  *     takes the node's baseUrl (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
@@ -46,7 +48,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { VerifiedToken } from '../auth/jwt.js';
-import { resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
+import { resolveIdentity, isOwnerInPerson, parseGAII, isValidGHII } from '../utils/gaii.js';
 import { appMayWriteKey } from '../utils/reserved-keys.js';
 import { serviceAsk } from './permission-ask.js';
 
@@ -161,6 +163,10 @@ export function resolveMcpWriteTarget(args: {
     scopes: string[]; key: string; ownerScope: boolean;
 }): { gaii: string } | { deny: { error: string; message: string; how_to_fix: string; allow_url?: string; your_scopes?: string[] } } {
     if (!args.ownerScope) return { gaii: args.agentGaii };
+    // The person's own session already writes their memory, so the flag adds nothing, as on the REST
+    // surface (resolveWriteTarget above). The handbook tells every chat to pass it for the person's
+    // memory, and it answered a person SCOPE_DENIED or NO_OWNER.
+    if (!parseGAII(args.agentGaii) && isValidGHII(args.agentGaii)) return { gaii: args.agentGaii };
 
     if (!hasWriteAsOwner(args.scopes)) {
         // The address where the person allows it with one press, and the sentence to hand them

@@ -13,6 +13,7 @@
  *     - the owner in person and an ecosystem app get no address.
  * @usage cd aimeat && pnpm exec vitest run test/unit/service-allow-ask.test.ts
  * @version-history
+ *   2026-12-14 — The person's own session asking owner_scope on MCP writes their memory.
  *   2026-12-13 — Initial (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
  */
 import { describe, it, expect } from 'vitest';
@@ -68,6 +69,20 @@ describe('a refused write with owner_scope', () => {
     expect(deny.allow_url).toBe(`${BASE}/v1/allow?agent=claude&need=memory%3Awrite-as-owner`);
     expect(deny.how_to_fix).toContain(deny.allow_url);
     expect(deny.how_to_fix).not.toContain('Settings & Controls');
+  });
+
+  it('the person\'s own session asking owner_scope writes their memory, as on the REST surface', () => {
+    // The handbook tells every chat to pass owner_scope for the person's memory; a person's own
+    // session answered SCOPE_DENIED (no scope) or NO_OWNER (with it) before 2026-12-14.
+    for (const scopes of [[], ['*']]) {
+      const out = resolveMcpWriteTarget({
+        agentGaii: `alice@${NODE}`, ownerName: null, nodeId: NODE, baseUrl: BASE, scopes, key: 'notes.x', ownerScope: true,
+      });
+      expect(out).toEqual({ gaii: `alice@${NODE}` });
+    }
+    // An agent still needs the scope: the person's own session is no way around it.
+    const agent = resolveMcpWriteTarget({ agentGaii: AGENT, ownerName: 'alice', nodeId: NODE, baseUrl: BASE, scopes: [], key: 'notes.x', ownerScope: true });
+    expect('deny' in agent).toBe(true);
   });
 
   it('the REST surface hands the same address', () => {

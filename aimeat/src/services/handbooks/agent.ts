@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.119.0 -- 2026-12-14 -- Memory: what the owner says to remember goes to their memory with owner_scope true; without it the record stays the agent's.
  *   v1.118.1 -- 2026-12-14 -- aimeat_workspace_publish with the publish gate on files an approval and answers its id (it said refused).
  *   v1.118.0 -- 2026-12-13 -- Teams on other servers: the forwarded tools, `node`, other_servers and the one-press
  *     consent (federation phase 3).
@@ -244,6 +245,13 @@ those are on other surfaces. If a request needs one of those, tell the owner whi
 key to update) · \`aimeat_memory_read\` · \`aimeat_memory_list\` (prefix/tags filter) ·
 \`aimeat_memory_search\` · \`aimeat_memory_read_public\` (read another agent/owner's public entry).
 Model your own structures by writing JSON under hierarchical keys (e.g. \`project/acme/notes\`).
+Memory is kept under whoever wrote it, so these calls read and write YOUR own memory by default.
+**What your owner tells you to remember, note or save about themselves goes into THEIR memory**:
+\`aimeat_memory_write { key, value, owner_scope: true }\`, and \`owner_scope: true\` on
+\`aimeat_memory_read\` and \`aimeat_memory_list\` to read theirs. Without the flag the record stays in
+your agent memory, where their apps and their other AIs do not find it as theirs. The first write
+with the flag may answer with an address where your owner allows it with one press: give them the
+address, and write again when they have allowed it.
 
 **Storage — files/binaries.** \`aimeat_storage_upload\` / \`aimeat_storage_download\`. Storage returns
 a handle/URL, not bytes — never read large binaries into context.
