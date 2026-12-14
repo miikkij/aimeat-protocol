@@ -24,9 +24,16 @@
  *
  *   THE OWNER'S SLICE holds only the owner's own: their offerings, the contracts they sell, the
  *   organisms they manage, their shares and their parties. Nothing about another account.
- * @structure IntermediationFacts · gatherFacts · buildFindings · ITEM_CAP
+ *
+ *   WHOSE REVIEW COUNTS (reviewApplies): the node's for every finding; an organism's for the finding
+ *   about that organism, and for a finding about one account when that account wrote it.
+ * @structure IntermediationFacts · reviewApplies · gatherFacts · buildFindings · ITEM_CAP
  * @usage const facts = await gatherFacts(deps, { owner }); const findings = buildFindings(facts);
  * @version-history
+ *   2026-12-14 — A review in an organism's intermediation document counts only for the finding about
+ *     that organism, and for a finding about one account when that account wrote it; the node's
+ *     review counts for every finding. An organism's manager could mark node-wide findings and other
+ *     accounts' findings as reviewed by a person (security audit 2026-12, F-2c6d517517).
  *   2026-12-13 — An app sells tools when an app-tool or agent-work listing names it (a sold AI function names no app).
  *   2026-11-04 — getMemoryByKeysAnyOwner called without a presence check: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
@@ -43,7 +50,7 @@ import { isOrgManager } from '../workspace/access.js';
 import { PARTIES_KEY, parsePartiesValue } from '../parties/contract.js';
 import { isLiveShare, packageOfPattern } from '../parties/shares.js';
 import type { IntermediationNotification, IntermediationReview } from '../compliance/docs-schemas.js';
-import { listDocs } from '../compliance/docs.js';
+import { listDocs, type ComplianceScope } from '../compliance/docs.js';
 import { DGA_REFS, offeringDeliversData, type IntermediationFinding } from './contract.js';
 import { nodeNotification, providerOrganisms, readIntermediationDocs } from './gate.js';
 import { APP_PARTIES_PREFIX, parseAppPartiesValue } from '../app-parties/contract.js';
@@ -74,6 +81,28 @@ export interface IntermediationFacts {
     counts: { packages: number; liveShares: number; parties: number; consents: number };
 }
 
+/**
+ * Whether a review written in a document of `scope` decides the finding it names. The node's review
+ * decides every finding. An organism's document is written by the organism's creator or admins
+ * (compliance/docs-access.ts), so its review decides only a finding about that organism
+ * (`open_organism_with_data:<its id>`), and a finding about one account
+ * (`person_party_contact:<account>`) when that account wrote the review: its own. Until 2026-12-14 an
+ * organism's review decided any finding id it named, also node-wide ones, in the node's report and in
+ * every owner's slice (security audit 2026-12, F-2c6d517517).
+ */
+export function reviewApplies(scope: ComplianceScope, review: Pick<IntermediationReview, 'id' | 'updatedBy'>, nodeId: string): boolean {
+    if (scope.kind === 'node') return true;
+    if (scope.kind !== 'organism') return false;
+    if (review.id === `open_organism_with_data:${scope.organismId}`) return true;
+    const PERSON = 'person_party_contact:';
+    // The author is stamped by the write (docs-access.ts: the caller's sub, a bare account name for an
+    // owner's session), never taken from the body.
+    const raw = review.updatedBy ?? '';
+    const by = raw && !raw.includes('@') ? `${raw}@${nodeId}` : raw;
+    return review.id.startsWith(PERSON) && by.endsWith(`@${nodeId}`)
+        && localAccountName(ownerGhiiOf(by)) === review.id.slice(PERSON.length);
+}
+
 /** Read everything the section needs once. `owner` narrows every list to that account. */
 export async function gatherFacts(deps: { storage: Storage; config: AimeatConfig }, opts: { owner?: string | null } = {}): Promise<IntermediationFacts> {
     const { storage, config } = deps;
@@ -83,9 +112,10 @@ export async function gatherFacts(deps: { storage: Storage; config: AimeatConfig
     const docs = await readIntermediationDocs(storage, config.nodeId);
     const providers = [...providerOrganisms(docs).entries()].map(([organismId, n]) => ({ organismId, legalName: n.legalName }));
     const reviews = new Map<string, IntermediationReview>();
-    // The node's reviews win over an organism's for the same finding.
+    // The node's reviews win over an organism's for the same finding, and an organism's review counts
+    // only where reviewApplies() says it may.
     for (const d of (await listDocs(storage, config.nodeId, 'intermediation')).sort((a, b) => (a.scope.kind === 'node' ? 1 : 0) - (b.scope.kind === 'node' ? 1 : 0))) {
-        for (const i of d.doc.items) if (i.type === 'review') reviews.set(i.id, i);
+        for (const i of d.doc.items) if (i.type === 'review' && reviewApplies(d.scope, i, config.nodeId)) reviews.set(i.id, i);
     }
 
     const listed = await listOfferings(storage);

@@ -20,8 +20,11 @@
  *   Every read of the version's rows (store.ts loadResourceRows) and of its files through GET /v1/pub
  *   asks the classification reader about those items as well as the file: a reader that one of their
  *   labels keeps out reads no row, a reader every label admits reads as before. The labels are read
- *   live, so a label set or raised later on any of the items reaches the package at once. With
- *   classification off, or a product with no labelled source, nothing is recorded and nothing changes.
+ *   live, so a label set or raised later on any of the items reaches the package at once. An item in a
+ *   container (an organism, a workspace, an app) is recorded with classification off too, since a
+ *   regulated data domain is named on a container and holds whatever the classification switch says;
+ *   with classification off an AI or anonymous reader is asked about those items, a person reads as
+ *   before. A product whose items neither a label nor a register can reach records nothing.
  *
  *   ONE ITEM PER LABEL IS ASKED. The audience, the AI rule and the clearance a label sets are the same
  *   for every item that carries it, so a read groups the recorded items by their effective label (read
@@ -46,6 +49,13 @@
  *   if (await hiddenBySourceLabel(deps, reader, ownerGhii, name, hash)) return null;
  *   const file = meta ? await storedFileShownTo({ storage, config }, reader, gaii, key, meta) : undefined;
  * @version-history
+ *   v2.6.0 — 2026-12-14 — The regulated domain of a version's sources holds whatever the classification
+ *     mode: versionSourceTargets records an item in a container also with classification off or with no
+ *     active policy in its scope (one per container above the bound); hiddenByLabelSources asks an AI
+ *     reader about every item, also one in a scope with no policy; storedFileShownTo and
+ *     storedFilesShownTo ask the version's sources for an AI or anonymous reader with classification
+ *     off too. A package built from a regulated workspace used to give an outside AI reader its rows
+ *     and CSV in clear (security audit 2026-12, F-efb0be9ce0).
  *   v2.5.1 — 2026-12-14 — `whole` only where the content is served: storedFileShownTo and
  *     packageFileHiddenBySourceLabel take it (default true, the bytes), and storedFilesShownTo asks
  *     without it, so a list names a protect or drop file and package file with its details protected,
@@ -124,20 +134,40 @@ async function labelGroups(deps: Deps, targets: readonly ContentLabelTarget[]): 
     return [...groups.values()];
 }
 
+/** The nearest container an item sits in, as the address a regulated register names, else null. */
+const nearestContainer = (t: ContentLabelTarget): string | null => {
+    const near = containersOf(t)[0]?.target;
+    return near ? targetId(near) : null;
+};
+
 /**
- * The items a version records as its label source: every distinct one, among the scopes where
- * classification is on, or one per effective label above SOURCE_TARGETS_KEPT. Null when classification
- * is off for every scope the items lie in.
+ * The items a version records as its label source: every distinct one that a label or a regulated data
+ * domain can reach, or, above SOURCE_TARGETS_KEPT, one per effective label and one per container. A
+ * label reaches an item in a scope where classification is on. A regulated domain reaches an item that
+ * sits in a container (an organism, a workspace, an app), because a register names containers, and it
+ * holds with classification off too (compliance/regulated-ai.ts); the register is read live, so one
+ * written after the build still reaches the version. Null when neither reaches any item.
  */
 export async function versionSourceTargets(deps: Deps, targets: readonly ContentLabelTarget[]): Promise<ContentLabelTarget[] | null> {
-    if (deps.config.classificationMode === 'off' || !targets.length) return null;
+    if (!targets.length) return null;
     const distinct = new Map<string, ContentLabelTarget>();
     for (const t of targets) if (isTarget(t)) distinct.set(targetId(t), plain(t));
     const policies = await activePolicies(deps, [...distinct.values()].map(t => t.scope));
-    const kept = [...distinct.values()].filter(t => policies.has(t.scope));
+    const kept = [...distinct.values()].filter(t => policies.has(t.scope) || nearestContainer(t) !== null);
     if (!kept.length) return null;
     if (kept.length <= SOURCE_TARGETS_KEPT) return kept;
-    return onePerLabel(deps, kept);
+    // Above the bound: one item per label where a label reaches, and one item per container, since a
+    // regulated domain is decided per container (protectedRows asks one item per container too).
+    const out = new Map<string, ContentLabelTarget>();
+    for (const t of await onePerLabel(deps, kept.filter(x => policies.has(x.scope)))) out.set(targetId(t), t);
+    const containers = new Set<string>();
+    for (const t of kept) {
+        const c = nearestContainer(t);
+        if (c === null || containers.has(c)) continue;
+        containers.add(c);
+        out.set(targetId(t), t);
+    }
+    return [...out.values()];
 }
 
 /** One item of each effective label among the targets, in the scopes where classification is on. */
@@ -201,9 +231,11 @@ export async function hiddenByLabelSources(
     const firsts = groups.map(g => g.items[0]!);
     if (firsts.length && (await reader.show(firsts, t => t, path)).length < firsts.length) return true;
     // An exception a person made for one item does not open the other items of a label hidden from AI,
-    // and a regulated domain is decided per item.
+    // and a regulated domain is decided per item: every item not asked yet is asked, also one in a
+    // scope with no active policy, which labelGroups leaves out.
     if (!aiReader) return false;
-    const rest = groups.flatMap(g => g.items.slice(1));
+    const asked = new Set(firsts.map(targetId));
+    const rest = targets.filter(t => !asked.has(targetId(t)));
     return rest.length > 0 && (await reader.show(rest, t => t, path)).length < rest.length;
 }
 
@@ -265,6 +297,14 @@ export async function packageFileHiddenBySourceLabel(
 }
 
 /**
+ * Whether a file read asks the version's label sources: always with classification on, and with it off
+ * for an AI or anonymous reader, whom a regulated data domain still reaches (hiddenByLabelSources asks
+ * nothing else with classification off). A person's read with classification off reads no record.
+ */
+const sourcesAsked = (deps: Deps, reader: Pick<ContentReader, 'kind'>): boolean =>
+    deps.config.classificationMode !== 'off' || reader.kind === 'ai' || reader.kind === 'anonymous';
+
+/**
  * The stored file as this reader may see it, else undefined: the file's own label and, for a file of a
  * package version, the labels the version keeps, the two GET /v1/pub asks. A read that hands a stored
  * file's content to a caller asks here, so a reader GET /v1/pub answers 404 gets the file nowhere else
@@ -277,7 +317,7 @@ export async function storedFileShownTo<F extends { workspaceRef?: string | null
 ): Promise<F | undefined> {
     const path = { whole: opts.whole ?? true };
     const [shown] = await reader.show([file], () => fileTarget(ownerGaii, key, file.workspaceRef), path);
-    if (!shown || deps.config.classificationMode === 'off') return shown;
+    if (!shown || !sourcesAsked(deps, reader)) return shown;
     return await packageFileHiddenBySourceLabel(deps, reader, ownerGaii, key, path) ? undefined : shown;
 }
 
@@ -307,7 +347,7 @@ export async function storedFilesShownTo<F extends { key: string; ownerGaii: str
     // it out of the list (coherence review 2026-12, C4, narrowed after the change review).
     const metadata = { whole: false };
     const shown = await reader.show(files, f => fileTarget(f.ownerGaii, f.key, f.workspaceRef), metadata);
-    if (deps.config.classificationMode === 'off') return shown;
+    if (!sourcesAsked(deps, reader)) return shown;
     const hidden = await Promise.all(shown.map(f => packageFileHiddenBySourceLabel(deps, reader, f.ownerGaii, f.key, metadata)));
     return shown.filter((_, i) => !hidden[i]);
 }

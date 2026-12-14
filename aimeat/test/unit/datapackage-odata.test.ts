@@ -8,10 +8,12 @@
  *   implemented" case below is a test that the server said no rather than quietly said yes.
  * @usage cd aimeat && pnpm exec vitest run test/unit/datapackage-odata.test.ts
  * @version-history
+ *   2026-12-14 -- $orderby: past the key limit is refused, a key named twice counts once, and a
+ *     two-column sort pages in the right order (security audit 2026-12, F-e30217dd02).
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1).
  */
 import { describe, it, expect } from 'vitest';
-import { toCsdl, parseQuery, applyQuery, edmName, ROW_KEY } from '../../src/services/datapackage/odata.js';
+import { toCsdl, parseQuery, applyQuery, applyQueryPaged, edmName, ROW_KEY, ODATA_MAX_ORDERBY } from '../../src/services/datapackage/odata.js';
 import { inferSchema } from '../../src/services/datapackage/table.js';
 import type { Descriptor, TableSchema } from '../../src/services/datapackage/contract.js';
 
@@ -173,6 +175,47 @@ describe('the subset it does honour', () => {
     it('$orderby, both directions', () => {
         expect(run('$orderby=packages asc').rows.map(r => r.packages)).toEqual([0, 4, 12]);
         expect(run('$orderby=packages desc').rows.map(r => r.packages)).toEqual([12, 4, 0]);
+    });
+
+    // Security audit 2026-12, F-e30217dd02: one URL with thousands of $orderby keys ran one full sort
+    // of the table per key, on a feed a caller with no credential reads.
+    it('$orderby past ODATA_MAX_ORDERBY keys is refused with BAD_REQUEST, naming the limit', () => {
+        const p = q(`$orderby=${Array.from({ length: 5000 }, () => 'packages').join(',')}`);
+        expect(p.ok).toBe(false);
+        if (p.ok) return;
+        expect(p.code).toBe('BAD_REQUEST');
+        expect(p.message).toContain(String(ODATA_MAX_ORDERBY));
+    });
+
+    it('a key named twice in $orderby counts once', () => {
+        const p = q('$orderby=packages desc,name,packages asc');
+        expect(p.ok).toBe(true);
+        if (!p.ok) return;
+        expect(p.value.orderby).toEqual([{ field: 'packages', desc: true }, { field: 'name', desc: false }]);
+    });
+
+    it('$orderby at the limit is taken', () => {
+        const fields = ['vnr', 'name', 'shortage', 'reported', 'packages', ROW_KEY];
+        const p = q(`$orderby=${Array.from({ length: ODATA_MAX_ORDERBY }, (_, i) => fields[i % fields.length]).join(',')}`);
+        expect(p.ok).toBe(true);
+    });
+
+    it('use kept: a client sorts by two columns and pages through the answer', () => {
+        const rows = Array.from({ length: 25 }, (_, i) => ({ team: `t${i % 3}`, score: i % 5, n: i }));
+        const s = inferSchema(rows);
+        const p = parseQuery(new URLSearchParams('$orderby=team desc,score asc,n desc'), s);
+        expect(p.ok).toBe(true);
+        if (!p.ok) return;
+        const expected = [...rows].sort((a, b) =>
+            (a.team < b.team ? 1 : a.team > b.team ? -1 : 0) || (a.score - b.score) || (b.n - a.n)).map(r => r.n);
+        const got: number[] = [];
+        let next: { skip: number; top?: number } | null = { skip: 0 };
+        while (next) {
+            const page = applyQueryPaged(rows, { ...p.value, skip: next.skip }, s, 10);
+            got.push(...page.rows.map(r => r.n as number));
+            next = page.next;
+        }
+        expect(got).toEqual(expected);
     });
 
     it('$count reports what the FILTER matched, not what the page returned', () => {

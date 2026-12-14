@@ -32,6 +32,12 @@
  *   import { registerCoreDataPackageTools } from './core-datapackage.js';
  *   registerCoreDataPackageTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-14 — aimeat_datapackage_export format url and aimeat_datapackage_publish say "no
+ *     authentication" only for a package anyone opens; for a members, organism or private package they
+ *     say the address answers only a reader its audience admits, with that reader's credential, and
+ *     the export answers `open_to_anyone` (security audit 2026-12, lead on the export's text). The
+ *     export names storage:read after a refused read only when the session cannot open the package:
+ *     rows a label hides answer NOT_FOUND, as REST does (coherence review 2026-12, C7).
  *   2026-11-07 — Registers aimeat_receiver and aimeat_admin_receivers (mcp/receivers.ts).
  *   2026-11-01 — Registers aimeat_dataspace (mcp/dataspace.ts; plan doc-mvwxcas3dom3, D8.3).
  *   2026-11-01 — aimeat_datapackage_sell: a data package on EXCHANGE (plan doc-mvwxcas3dom3, D5.1, D5.2).
@@ -65,7 +71,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { ownerGhiiOf } from '../utils/gaii.js';
+import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { datapackagePublishGate, fileDatapackageAsk } from '../services/datapackage/publish-ask.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
@@ -95,6 +101,13 @@ import { registerDataspaceTool } from './dataspace.js';
 /** What one tool call may carry as rows. Same number as the sandbox bridge, for one reason a person
  *  can remember: "8 MB is what crosses in one call, wherever you are standing". */
 const MAX_ROWS_BYTES = 8 * 1024 * 1024;
+
+/** What an agent is told about the addresses of a package that is not public: GET /v1/pub answers them
+ *  only to a reader the package's audience admits, so a program with no credential gets 404. */
+const NOT_PUBLIC_ADDRESS_NOTE = 'The address is permanent and answers byte ranges, but this package is not public: '
+    + 'it answers only a reader the package\'s audience admits, with that reader\'s own credential '
+    + '(Authorization: Bearer), and a program with no credential gets 404. To hand the rows to such a program, '
+    + 'read them with format csv or json, or publish the package public.';
 
 /**
  * The Table Schema as a pandas `dtype` map. Only the columns pandas would get WRONG on its own are
@@ -154,6 +167,10 @@ export function registerCoreDataPackageTools(
         if (withdrawn) return toolError('GONE', withdrawnMessage(ref, withdrawn.withdrawnAt));
         const parsed = parseRef(ref, config.nodeId);
         if (!parsed || !lacksPackageReadScope(parsed.ownerGhii, reader)) return null;
+        // The word is the cause only when this session cannot open the package: one it opens whose
+        // rows a label hides gets NOT_FOUND, as REST answers, since storage:read would not open them
+        // (coherence review 2026-12, C7).
+        if (await openPackage(store, ref, config.nodeId, reader)) return null;
         if (!(await openPackage(store, ref, config.nodeId, ownerAuthOf(parsed.ownerGhii)))) return null;
         return { content: [{ type: 'text' as const, text: scopeDeniedText('aimeat_datapackage_export', [DATAPACKAGE_READ_SCOPE], { baseUrl: config.baseUrl, agentGaii }) }], isError: true as const };
     };
@@ -241,8 +258,10 @@ export function registerCoreDataPackageTools(
                 } : {}),
                 note: out.unchanged
                     ? 'Identical content was already published — this is NOT a new version. Say "no change", not "updated".'
-                    : 'Published. descriptor_url is permanent, needs no authentication and answers byte ranges: give it to '
-                        + 'DuckDB, pandas, frictionless-py, Excel or a person. Do not re-download the rows to pass them on.',
+                    : await openPackage(store, `pkg:${localAccountName(ownerGhii)}/${name}@${out.contentHash}`, config.nodeId, null)
+                        ? 'Published. descriptor_url is permanent, needs no authentication and answers byte ranges: give it to '
+                            + 'DuckDB, pandas, frictionless-py, Excel or a person. Do not re-download the rows to pass them on.'
+                        : `Published. ${NOT_PUBLIC_ADDRESS_NOTE}`,
             });
         },
     );
@@ -294,7 +313,12 @@ export function registerCoreDataPackageTools(
                         sheets: `=IMPORTDATA("${csvUrl}")`,
                         frictionless: `frictionless.Package('${opened.descriptorUrl}')`,
                     },
-                    note: 'Permanent, no authentication, answers byte ranges. Pass this address on rather than the rows.',
+                    // GET /v1/pub serves a package's files on the package's audience: only a public
+                    // package's address works with no credential (services/datapackage/audience.ts).
+                    open_to_anyone: opened.openToAnyone,
+                    note: opened.openToAnyone
+                        ? 'Permanent, no authentication, answers byte ranges. Pass this address on rather than the rows.'
+                        : NOT_PUBLIC_ADDRESS_NOTE,
                 });
             }
 

@@ -17,6 +17,7 @@
  *   whose rows it serves, and no more.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=datapackage-odata
  * @version-history
+ *   2026-12-14 -- Test 16: thousands of $orderby keys are a 400 in OData shape, and a two-key sort still pages in order (security audit 2026-12, F-e30217dd02).
  *   2026-10-15 — Test 15: a table over 5 000 rows arrives whole through @odata.nextLink, and @odata.count is the whole table (feature-list audit #151, #193).
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, the OData surface).
  */
@@ -293,6 +294,32 @@ await test('15. A table over 5 000 rows arrives whole: pages, @odata.nextLink an
 
   // A table that fits one page carries no nextLink.
   assert(JSON.parse((await feed('/rows')).text)['@odata.nextLink'] === undefined, 'a small table has no nextLink');
+});
+
+await test('16. $orderby: thousands of keys with no credential are a 400 in OData shape; two keys still sort and page', async () => {
+  // Security audit 2026-12, F-e30217dd02: each key was one full sort of the table, so one URL held the node.
+  const many = Array.from({ length: 4000 }, () => 'n').join(',');
+  const t0 = Date.now();
+  const refused = await fetch(`${BASE}/v1/odata/${encodeURIComponent(owner.name)}/big-odata/rows?$orderby=${many}`);
+  const took = Date.now() - t0;
+  assert(refused.status === 400, `expected 400, got ${refused.status} after ${took} ms`);
+  const body = JSON.parse(await refused.text());
+  assert(body.error?.code === 'BadRequest' && /at most 32/.test(body.error.message), `OData error shape: ${JSON.stringify(body)}`);
+
+  // The designed use: a client sorts by two columns and follows the nextLink to the end.
+  const bigRoot = `${BASE}/v1/odata/${encodeURIComponent(owner.name)}/big-odata`;
+  const onBase = (l: string) => { const u = new URL(l); return `${BASE}${u.pathname}${u.search}`; };
+  let url: string | undefined = `${bigRoot}/rows?$orderby=even desc,n desc`;
+  const got: Array<{ n: number; even: boolean }> = [];
+  while (url) {
+    const page = JSON.parse(await (await fetch(url)).text());
+    got.push(...page.value);
+    url = page['@odata.nextLink'] ? onBase(page['@odata.nextLink']) : undefined;
+  }
+  assert(got.length === 5003, `every row once: ${got.length}`);
+  const firstOdd = got.findIndex(r => !r.even);
+  assert(firstOdd === 2502 && got.slice(firstOdd).every(r => !r.even), `evens first, then odds: first odd at ${firstOdd}`);
+  assert(got[0].n === 5002 && got[firstOdd].n === 5001 && got[got.length - 1].n === 1, `n descends inside each group: ${got[0].n}, ${got[firstOdd].n}, ${got[got.length - 1].n}`);
 });
 
 await test('Cleanup', async () => {

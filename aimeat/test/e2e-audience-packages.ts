@@ -19,6 +19,7 @@
  *   an earlier version answers on its own audience, so an organism member and a node account keep the
  *   earlier organism and members versions after the newest goes public, and a private one stays closed.
  * @version-history
+ *   v1.3.0 — 2026-12-14 — D13b: the MCP export's url answer says "no authentication" only for a public package (security audit 2026-12).
  *   v1.2.0 — 2026-10-21 — D12 to D15: the uses that worked before (capability-loss review of v41 and v42).
  *   v1.1.0 — 2026-10-20 — D5 to D11: the owner's own principals on a private data package (secaudit 2026-10 v41).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V3.6 to V3.8).
@@ -411,6 +412,23 @@ await test('D13. aimeat_datapackage_export by the memory:write agent on the priv
     const m = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${dPriv}`, resource: 'items', format: 'json' });
     assert(m.isError && m.text.startsWith('SCOPE_DENIED') && m.text.includes('storage:read'), `export: ${m.text.slice(0, 300)}`);
     assert(!m.text.includes('"label"'), 'a private row leaked in the refusal');
+});
+
+await test('D13b. aimeat_datapackage_export format url says "no authentication" only for a public package, and the address behaves as the answer says', async () => {
+    // Security audit 2026-12 (lead on the export's text): the answer told an AI that every package's
+    // CSV address needs no authentication, while GET /v1/pub refuses a non-public one without a credential.
+    const s = await openSession(BASE, readerAgent.token);
+    const onBase = (u: string) => { const x = new URL(u); return `${BASE}${x.pathname}${x.search}`; };
+    const priv = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${dPriv}`, resource: 'items', format: 'url' });
+    assert(!priv.isError && priv.data?.open_to_anyone === false, `private export: ${priv.text.slice(0, 300)}`);
+    assert(!/no authentication/.test(priv.data.note) && /not public/.test(priv.data.note), `private note: ${priv.data.note}`);
+    assert((await fetch(onBase(priv.data.url))).status === 404, 'the private CSV address answers a caller with no credential');
+    const own = await fetch(onBase(priv.data.url), { headers: auth(A.token) });
+    assert(own.status === 200 && (await own.text()).includes('one'), `the private CSV address with the owner's credential: ${own.status}`);
+    // The designed use: a public package's address is handed on and read with no credential.
+    const pub = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${dPub}`, resource: 'items', format: 'url' });
+    assert(!pub.isError && pub.data?.open_to_anyone === true && /no authentication/.test(pub.data.note), `public export: ${pub.text.slice(0, 300)}`);
+    assert((await fetch(onBase(pub.data.url))).status === 200, 'the public CSV address with no credential');
 });
 
 /** Publish rows as `name` at `visibility` as the owner in person, and answer the content hash. `status`

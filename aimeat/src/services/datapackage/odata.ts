@@ -29,6 +29,9 @@
  *   const page = applyQueryPaged(rows, q.value, schema);
  *   if (page.next) body['@odata.nextLink'] = nextLinkFor(entitySetUrl, searchParams, page.next, contentHash);
  * @version-history
+ *   2026-12-14 -- $orderby takes at most 32 sort keys (more is 400), a key named twice counts once,
+ *     and all keys sort in one pass. One URL with thousands of keys used to run one full sort of the
+ *     table per key (security audit 2026-12, F-e30217dd02).
  *   2026-10-15 — Server-driven paging: applyQueryPaged caps a response at ODATA_PAGE_SIZE rows and says where the rest is, and nextLinkFor builds the @odata.nextLink ($skip, the remaining $top, the pinned version) (feature-list audit #151, #193).
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, the OData surface).
  */
@@ -36,6 +39,9 @@ import type { Descriptor, DescriptorResource, FieldType, TableSchema } from './c
 
 /** Every system query option this implementation honours. Anything else is refused by name. */
 export const ODATA_SUPPORTED = ['$select', '$top', '$skip', '$filter', '$orderby', '$count', '$format'] as const;
+
+/** The most sort keys one `$orderby` takes. A report sorts by a few columns; more is refused with 400. */
+export const ODATA_MAX_ORDERBY = 32;
 
 /** Frictionless type → EDM primitive. The one mapping; nothing else decides an OData type. */
 const EDM: Record<FieldType, string> = {
@@ -202,13 +208,28 @@ export function parseQuery(params: URLSearchParams, schema: TableSchema): ParseR
 
     const orderby = params.get('$orderby');
     if (orderby) {
-        for (const clause of orderby.split(',').map(s => s.trim()).filter(Boolean)) {
+        const clauses = orderby.split(',').map(s => s.trim()).filter(Boolean);
+        // The number of sort keys is bounded, because the feed is open to a caller with no credential
+        // on a public package and every key is work over the whole table (security audit 2026-12,
+        // F-e30217dd02: thousands of repeated keys in one URL held the event loop).
+        if (clauses.length > ODATA_MAX_ORDERBY) {
+            return {
+                ok: false, code: 'BAD_REQUEST',
+                message: `$orderby takes at most ${ODATA_MAX_ORDERBY} sort keys, got ${clauses.length}.`,
+            };
+        }
+        const seen = new Set<string>();
+        for (const clause of clauses) {
             const [field, dir] = clause.split(/\s+/);
             const real = byEdm.get(field);
             if (!real) return { ok: false, code: 'BAD_REQUEST', message: `$orderby names no such property: ${field}` };
             if (dir && dir !== 'asc' && dir !== 'desc') {
                 return { ok: false, code: 'BAD_REQUEST', message: `$orderby direction must be asc or desc, got "${dir}"` };
             }
+            // A field named a second time changes no order: the first key already decided every
+            // pair the second one could, so it is dropped.
+            if (seen.has(real)) continue;
+            seen.add(real);
             out.orderby.push({ field: real, desc: dir === 'desc' });
         }
     }
@@ -311,8 +332,18 @@ export function applyQuery(rows: Array<Record<string, unknown>>, q: ParsedQuery,
     for (const f of q.filters) out = out.filter(r => matches(r, f));
     const matched = out.length;
 
-    for (const o of [...q.orderby].reverse()) {
-        out = [...out].sort((a, b) => (o.desc ? -1 : 1) * cmpValue(a[o.field], b[o.field]));
+    // One sort with every key in turn: the first key that tells two rows apart decides their order.
+    // It used to be one full sort per key, last key first, which gave the same order at one sort's
+    // cost per key.
+    if (q.orderby.length > 0) {
+        const keys = q.orderby;
+        out = [...out].sort((a, b) => {
+            for (const o of keys) {
+                const c = cmpValue(a[o.field], b[o.field]);
+                if (c !== 0) return o.desc ? -c : c;
+            }
+            return 0;
+        });
     }
 
     out = out.slice(q.skip, q.top === undefined ? undefined : q.skip + q.top);
