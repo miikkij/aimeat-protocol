@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-14 — work.deliveryMetadata, what the provider adds about a delivery (migration 0165).
  *   2026-12-13 — knowledge_reviews.subjectGaii, with the stored reviews bound to their package once
  *     (schema-knowledge-reviews.ts, migration 0164).
  *   2026-12-13 — app_grants.approvedByPat and oauth_refresh_tokens.approvedByPat (migration 0163); agents and ecosystem_apps get theirs in
@@ -796,6 +797,8 @@ export function initializeSchema(db: Database.Database): void {
   // The AI-provenance record of delivered work and a settled v2 task. Mirrors Postgres 0098.
   safeAddColumn('work', 'aiProvenanceId', 'TEXT');
   safeAddColumn('agent_v2_tasks', 'aiProvenanceId', 'TEXT');
+  // What the provider adds about a delivery (JSON text); NULL when none was sent. Mirrors Postgres 0165.
+  safeAddColumn('work', 'deliveryMetadata', 'TEXT');
   // How a voucher's money moved ('cash', 'card', 'transfer', 'other'); NULL when nobody recorded it. Mirrors Postgres 0133.
   safeAddColumn('finance_vouchers', 'paymentMethod', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_finance_vouchers_payment_method ON finance_vouchers(paymentMethod, date) WHERE paymentMethod IS NOT NULL;');

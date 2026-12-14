@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — WorkRecord.deliveryMetadata, what the provider adds about the delivery (migration 0165).
  *   v1.9.1 — 2026-12-13 — StorageFileBytesMove.content: an approved change to a public file replaces its
  *     bytes, type, provenance and tags in one conditional write (finding f-portionm2-public-bytes-replace).
  *   v1.9.0 — 2026-12-08 — MemoryRecord.writtenByApp: the stable id of the app whose grant wrote the value.
@@ -166,6 +167,12 @@ export interface WorkRecord {
   requesterGaii: string;
   input: Record<string, unknown>;
   output?: Record<string, unknown>;
+  /**
+   * What the provider adds about the delivery, beside the output: any JSON value, as POST
+   * /v1/work/:tc/deliver and aimeat_work_deliver have taken it since 2026-02-25. Stored and shown to
+   * both parties since 2026-12-14 (migration 0165); until then every surface took it and dropped it.
+   */
+  deliveryMetadata?: unknown;
   /**
    * What the requester's escrow holds: the action's pacing amount (`toll`, doubled for high priority)
    * plus the network fee. Pacing, not a price. `toll` was `basePrice` until 3.26.x; both providers read

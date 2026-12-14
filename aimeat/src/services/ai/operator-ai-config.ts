@@ -1,0 +1,166 @@
+/**
+ * @file src/services/ai/operator-ai-config.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description An agent proposes a change to its owner's AI settings (the daily budget and the three
+ *   model choices in openrouter.settings) and applies it with the confirm token the proposal gave, so
+ *   the owner sees exactly what changes before it does. With nothing to change it answers the current
+ *   settings and the node's recommended models. One function for the node MCP tool
+ *   aimeat_operator_ai_config and POST /v1/ai/config, which the CLI and connector tool call.
+ * @structure operatorAiConfig(deps, caller, input) → OperatorAiConfigResult · AI_SETTINGS_KEY
+ * @usage const r = await operatorAiConfig({ storage, config }, caller, { model, confirm_token });
+ * @version-history
+ *   2026-12-14 — Initial. Moved out of mcp/operator-config.ts unchanged, so the CLI tool reaches the
+ *     model choices it answered as unsupported (decision of 2026-12-14: the CLI works like MCP).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
+import { logger } from '../../utils/logger.js';
+import { resolveMcpWriteTarget } from '../write-target.js';
+import { writeMemoryRecord } from '../memory/write.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
+import { recommendedModelsOf } from './policy-store.js';
+import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
+
+/** The owner's AI settings record, which the server itself reads and trusts. */
+export const AI_SETTINGS_KEY = 'openrouter.settings';
+const AI_CONFIG_ACTION = 'ai_config';
+
+/** The calling agent: its GAII, its owner's account name, its session's scopes and principal view. */
+export interface OperatorAiConfigCaller {
+    agentGaii: string;
+    ownerName: string;
+    scopes: string[];
+    principalView: { principal: string; owner: string; roles: string[]; scopes: string[] };
+}
+
+export interface AiConfigChange {
+    daily_budget_usd?: number;
+    model?: string;
+    reasoning_model?: string;
+    execution_model?: string;
+}
+
+export interface OperatorAiConfigInput extends AiConfigChange {
+    confirm_token?: string;
+    /** Which surface this came from, for the provenance record. */
+    pipeline: string;
+}
+
+export type OperatorAiConfigResult =
+    | { ok: true; data: Record<string, unknown> }
+    | { ok: false; status: number; code: string; message: string };
+
+export async function operatorAiConfig(
+    deps: { storage: Storage; config: AimeatConfig },
+    caller: OperatorAiConfigCaller,
+    input: OperatorAiConfigInput,
+): Promise<OperatorAiConfigResult> {
+    const { storage, config } = deps;
+    const { agentGaii } = caller;
+    // This writes into the OWNER's namespace, and the platform decides that move in one place:
+    // services/write-target.ts. `openrouter.settings` is one of the keys the server itself reads and
+    // trusts (the URL a decrypted AI key is sent to lives in it), so writing it on the owner's behalf
+    // costs the separate memory:write-reserved grant that sits outside every wildcard.
+    const target = resolveMcpWriteTarget({
+        agentGaii, ownerName: caller.ownerName, nodeId: config.nodeId, baseUrl: config.baseUrl,
+        scopes: caller.scopes, key: AI_SETTINGS_KEY, ownerScope: true,
+    });
+    if ('deny' in target) return { ok: false, status: 403, code: target.deny.error, message: `${target.deny.message} ${target.deny.how_to_fix}` };
+    // openrouter.settings is no operator service's prefix: its agent never writes it (operator-services/write-fence.ts).
+    const fenced = await operatorServiceWriteRefusal(storage, config, agentGaii, AI_SETTINGS_KEY);
+    if (fenced) return { ok: false, status: 403, code: fenced.code, message: fenced.message };
+    const ownerGhii = target.gaii;
+    // One read, made again when the versioned write below finds a write made in between.
+    const readSettings = () => storage.getMemory(ownerGhii, AI_SETTINGS_KEY);
+    const record = await readSettings();
+    const settings = (record?.value ?? {}) as Record<string, unknown>;
+
+    const proposed: AiConfigChange = {};
+    if (input.daily_budget_usd !== undefined) proposed.daily_budget_usd = input.daily_budget_usd;
+    if (input.model !== undefined) proposed.model = input.model;
+    if (input.reasoning_model !== undefined) proposed.reasoning_model = input.reasoning_model;
+    if (input.execution_model !== undefined) proposed.execution_model = input.execution_model;
+    if (Object.keys(proposed).length === 0) {
+        return {
+            ok: true, data: {
+                current: {
+                    daily_budget_usd: settings.daily_budget_usd ?? 1.0,
+                    model: settings.model ?? null,
+                    reasoning_model: settings.reasoningModel ?? null,
+                    execution_model: settings.executionModel ?? null,
+                },
+                // Read-only here: which models the owner's calls may use at all is the model policy.
+                recommended_models: recommendedModelsOf(config),
+                note: 'Nothing proposed — pass the fields to change. Which models are allowed at all is the model policy: aimeat_ai_policy_set.',
+            },
+        };
+    }
+
+    const current: AiConfigChange = {
+        daily_budget_usd: typeof settings.daily_budget_usd === 'number' ? settings.daily_budget_usd : 1.0,
+        model: settings.model as string | undefined,
+        reasoning_model: settings.reasoningModel as string | undefined,
+        execution_model: settings.executionModel as string | undefined,
+    };
+    const diff: Record<string, { from: unknown; to: unknown }> = {};
+    for (const key of Object.keys(proposed) as Array<keyof AiConfigChange>) {
+        if (JSON.stringify(current[key] ?? null) !== JSON.stringify(proposed[key] ?? null)) {
+            diff[key] = { from: current[key] ?? null, to: proposed[key] };
+        }
+    }
+    if (Object.keys(diff).length === 0) {
+        return { ok: true, data: { current, diff, note: 'Proposed values equal current state — nothing to apply.' } };
+    }
+
+    if (!input.confirm_token) {
+        const token = await mintConfirmToken(agentGaii, AI_CONFIG_ACTION, proposed);
+        return {
+            ok: true, data: {
+                mode: 'proposal', current, proposed, diff, confirm_token: token, expires_in_seconds: 600,
+                instructions: 'Show this diff to the owner. To apply EXACTLY this change, call again with the same arguments plus confirm_token.',
+            },
+        };
+    }
+
+    try {
+        await verifyConfirmToken(input.confirm_token, agentGaii, AI_CONFIG_ACTION, proposed);
+    } catch (e) {
+        if (e instanceof ConfirmTokenError) return { ok: false, status: 400, code: e.code, message: e.message };
+        throw e;
+    }
+
+    // services/memory/write.ts owns the record shape, the ceilings, the archive guard, the provenance
+    // stamp and everything a write sets off. The write is on the version read, and a write made in
+    // between (an agent's cap, POST /v1/ai/settings) is read again and merged into, so it stays.
+    let stored = record;
+    let written: Awaited<ReturnType<typeof writeMemoryRecord>> | null = null;
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+        if (attempt > 0) stored = await readSettings();
+        const merged: Record<string, unknown> = { ...((stored?.value ?? {}) as Record<string, unknown>) };
+        if (proposed.daily_budget_usd !== undefined) merged.daily_budget_usd = proposed.daily_budget_usd;
+        if (proposed.model !== undefined) merged.model = proposed.model;
+        if (proposed.reasoning_model !== undefined) merged.reasoningModel = proposed.reasoning_model;
+        if (proposed.execution_model !== undefined) merged.executionModel = proposed.execution_model;
+        written = await writeMemoryRecord(deps, { ...caller.principalView, targetGaii: ownerGhii }, {
+            key: AI_SETTINGS_KEY,
+            value: merged,
+            visibility: stored?.visibility ?? 'private',
+            tags: stored?.tags ?? ['openrouter'],
+            pipeline: input.pipeline,
+            ownerScoped: true,
+            expectedVersion: stored?.version ?? 0,
+            // The word the owner ticked for this, rather than a memory:write nobody was asked about.
+            authorisingScope: 'memory:write-reserved',
+        });
+        if (written.ok || written.code !== 'VERSION_CONFLICT') break;
+    }
+    if (!written?.ok) {
+        return written
+            ? { ok: false, status: written.status, code: written.code, message: written.message }
+            : { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'The AI settings could not be written.' };
+    }
+    logger.info(`Operator ai-config applied for ${caller.ownerName}`, { by: agentGaii, fields: Object.keys(diff) });
+    return { ok: true, data: { mode: 'applied', applied: diff } };
+}

@@ -22,6 +22,8 @@
  *   import { aiRouter } from './routes/ai.js';
  *   app.use(aiRouter(config, storage));
  * @version-history
+ *   2026-12-14 — POST /v1/ai/config: the owner's AI budget and model choices, propose-then-confirm,
+ *     through services/ai/operator-ai-config.ts, the node MCP tool's function, for the CLI and connector tool.
  *   2026-11-26 — POST /v1/ai/settings refuses an operator service's agent (operator-services/write-fence.ts).
  *   2026-11-14 — GET /v1/ai/settings admits the caller POST /v1/ai/settings admits, through the same gate:
  *     the owner's agent holding memory:write-reserved and memory:write-as-owner reads its owner's
@@ -153,6 +155,13 @@ import { isOperatorCaller } from '../services/operator/override.js';
 import { resolveWriteTarget } from '../services/write-target.js';
 import { operatorServiceWriteRefusal } from '../services/operator-services/write-fence.js';
 import { parseGenRulesBypass } from '../services/ai/gen-rules.js';
+import { z } from 'zod';
+import { validateBody } from '../models/schemas.js';
+import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { operatorAiConfig } from '../services/ai/operator-ai-config.js';
+
+/** The body POST /v1/ai/config takes: the MCP tool's input, from its catalog entry. */
+const AiConfigBody = z.object(zodShapeFor('aimeat_operator_ai_config')).strict();
 
 /** ~6 MB of audio once decoded. Inline base64 is the fallback path, so it is bounded well below the
  *  JSON body limit; anything real goes through storage. */
@@ -653,6 +662,24 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
         }, config);
       }
       res.json(success(config.nodeId, { saved: true }));
+    });
+
+  // ── POST /v1/ai/config ── the owner's AI budget and model choices, PROPOSE-THEN-CONFIRM:
+  // services/ai/operator-ai-config.ts, the node MCP tool aimeat_operator_ai_config's function, with its
+  // catalog schema and its word. With no fields it answers the current settings; with fields and no
+  // confirm_token it changes nothing and answers the diff and a token bound to exactly that change;
+  // with the token it applies. The CLI and connector tool call it for the model choices, which no
+  // route an agent can reach wrote before (decision of 2026-12-14: the CLI works like MCP).
+  router.post('/v1/ai/config',
+    requireAuth(), requireRole('agent'), requireScope('memory:write-reserved'), validateBody(AiConfigBody, config.nodeId),
+    async (req: Request, res: Response) => {
+      const who = callerOf(req, config.nodeId, storage);
+      const { daily_budget_usd, model, reasoning_model, execution_model, confirm_token } = req.body as z.infer<typeof AiConfigBody>;
+      const r = await operatorAiConfig({ storage, config }, {
+        agentGaii: who.principal, ownerName: who.owner, scopes: [...who.scopes], principalView: who.principalView,
+      }, { daily_budget_usd, model, reasoning_model, execution_model, confirm_token, pipeline: 'rest.ai.config' });
+      if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
+      return res.json(success(config.nodeId, r.data));
     });
 
   return router;

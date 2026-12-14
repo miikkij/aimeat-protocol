@@ -319,9 +319,28 @@ await test('11. CLI: a valid manifest lands under the filename with the next ver
         `the version did not go up by one: ${before.value.version} → ${after.value.version} (answered ${r.data.version})`);
     assert(after.value.tools.length === 1 && after.value.tools[0].tollMorsels === 5, `stored: ${JSON.stringify(after.value).slice(0, 300)}`);
     const back = await cli('aimeat_app_tools_get', { app_id: APP });
-    assert(back.ok === true && back.data?.value?.tools?.[0]?.name === 'audit', `the agent's own read: ${JSON.stringify(back).slice(0, 300)}`);
+    // The node MCP tool's answer (services/app-tools/read.ts): the app named by its filename and the manifest.
+    assert(back.ok === true && back.data?.app === `${seller.owner}/${FILE}` && back.data?.manifest?.tools?.[0]?.name === 'audit',
+        `the agent's own read: ${JSON.stringify(back).slice(0, 300)}`);
     const one = await cli('aimeat_app_tools_get', { app_id: APP, tool: 'audit' });
     assert(one.ok === true && one.data?.tool?.name === 'audit', `one tool: ${JSON.stringify(one).slice(0, 300)}`);
+});
+
+await test('11b. CLI: another owner reads the public manifest by a bare owner name and as "owner/app"; an unknown app is not found', async () => {
+    // As the node MCP tool does (2026-12-14): the CLI refused a bare name, and answered "owner/app"
+    // with the caller's own manifest.
+    const asOther = async (input: Record<string, unknown>) => {
+        const tool = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_app_tools_get');
+        return await tool!.handler({ client: new AimeatClient(BASE, other.token), config: {} as never, agentPath: 'e2e' }, input) as any;
+    };
+    const bare = await asOther({ app_id: APP, owner: seller.owner });
+    assert(bare.ok === true && bare.data?.app === `${seller.owner}/${FILE}` && bare.data?.manifest?.tools?.[0]?.name === 'audit', `bare owner: ${JSON.stringify(bare).slice(0, 300)}`);
+    const prefixed = await asOther({ app_id: `${seller.owner}/${APP}` });
+    assert(prefixed.ok === true && prefixed.data?.app === `${seller.owner}/${FILE}`, `owner/app: ${JSON.stringify(prefixed).slice(0, 300)}`);
+    const user = await asOther({ app_id: APP, owner: `user:${seller.owner}` });
+    assert(user.ok === true && user.data?.app === `${seller.owner}/${FILE}`, `user:owner: ${JSON.stringify(user).slice(0, 300)}`);
+    const missing = await asOther({ app_id: `${seller.owner}/no-such-app-${STAMP}` });
+    assert(missing.ok === false && missing.error?.code === 'APP_TOOLS_NOT_FOUND', `unknown app: ${JSON.stringify(missing).slice(0, 300)}`);
 });
 
 await test('12. …a visitor reads it by the owner\'s GHII, and the tool published over the CLI is called', async () => {

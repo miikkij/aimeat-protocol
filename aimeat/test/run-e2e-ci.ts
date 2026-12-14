@@ -1969,6 +1969,7 @@ const ALL_SUITES = [
     // The one read the Work page is folded from: the shape of a row, which nothing has ever held,
     // and the escrow inside cost that "morsels held" sums.
     'test/e2e-admin-work-page.ts',
+    'test/e2e-work-delivery-metadata.ts',  // the provider's delivery metadata is stored and read by the requester
     // The one read the Realtime page is folded from: all eight counters, the documents living per
     // room rather than under a key nothing sends, and the switched-off answer on a node of its own.
     'test/e2e-admin-realtime-page.ts',

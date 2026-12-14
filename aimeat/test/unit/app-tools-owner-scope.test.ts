@@ -14,6 +14,10 @@
  *
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-tools-owner-scope.test.ts
  * @version-history
+ *   2026-12-14 (round 2b) — The read goes to GET /v1/commerce/app-tools/:app_id and reads like the node
+ *     MCP tool (decision of 2026-12-14): a bare owner name is sent to the route instead of refused, and
+ *     the one-tool pick is the route's. The cases hold what the handler sends; the intent stays: the
+ *     caller never gets its own manifest for another owner's question.
  *   2026-12-14 — The publish goes to PUT /v1/commerce/app-tools/:app_id and writes no memory record
  *     itself; the owner's own read asks with owner_scope (incident ...-mxmcifji).
  *   2026-11-21 — The CLI read takes `tool` and an owner written `user:<owner@node>`.
@@ -67,47 +71,40 @@ describe('publishing an app tool manifest', () => {
         expect((write!.body as { tools?: unknown[] }).tools).toEqual([{ name: 'echo', description: 'echoes' }]);
     });
 
-    it('and reading your own asks with owner_scope, so an agent reads its owner\'s manifest', async () => {
+    // The read goes to GET /v1/commerce/app-tools/:app_id, the node MCP tool's function
+    // (services/app-tools/read.ts), since 2026-12-14. The owner forms, the public-only rule for
+    // another owner and the one-tool pick are decided there, and e2e-app-tools-key tests 11 and 11b
+    // prove them against a real node. These cases hold what the handler sends.
+    it('and reading your own names no owner, so the route reads the caller\'s account', async () => {
         const sent = await run('aimeat_app_tools_get', { app_id: 's6demo.html' });
         const read = sent.find(s => s.method === 'GET');
-        expect(read!.path).toContain('apps.s6demo.html.tools');
-        expect(read!.path).toContain('owner_scope=true');
+        expect(read!.path).toBe('/v1/commerce/app-tools/s6demo.html');
     });
 
     it('and reading one asks for a specific owner rather than the caller', async () => {
-        // The read side was already right; pinned so the two halves cannot drift apart again.
         const sent = await run('aimeat_app_tools_get', { app_id: 's6demo.html', owner: 'bob@node.test' });
         const read = sent.find(s => s.method === 'GET');
         expect(read, 'the manifest should be read back').toBeDefined();
-        expect(read!.path).toContain('apps.s6demo.html.tools');
-        expect(read!.path).toContain('bob');
+        expect(read!.path.startsWith('/v1/commerce/app-tools/s6demo.html?')).toBe(true);
+        expect(read!.path).toContain(`owner=${encodeURIComponent('bob@node.test')}`);
     });
 
-    it('and a BARE owner name is refused rather than silently answered with your own', async () => {
-        // Already true, and worth holding: asking about someone else's app and getting your own
-        // back is the worst shape of wrong answer, because nothing says the question changed.
-        const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_app_tools_get')!;
-        const res = await (tool as { handler: (c: never, i: JsonObject) => Promise<unknown> })
-            .handler({ client: recordingClient([]), config: {}, agentPath: 'p' } as never,
-                { app_id: 's6demo.html', owner: 'bob' }) as { ok?: boolean; error?: { code?: string } };
-        expect(res.ok).toBe(false);
-        expect(res.error?.code).toBe('INVALID_INPUT');
+    it('and a BARE owner name asks for that owner, never silently for your own', async () => {
+        // Until 2026-12-14 the handler refused a bare name, because its own read could not turn one
+        // into an account, and asking about someone else's app and getting your own back is the worst
+        // shape of wrong answer. The route resolves `bob` as the node MCP tool does (decision of
+        // 2026-12-14: the CLI reads like MCP), so the name goes to it and is never dropped.
+        const sent = await run('aimeat_app_tools_get', { app_id: 's6demo.html', owner: 'bob' });
+        const read = sent.find(s => s.method === 'GET');
+        expect(read!.path).toContain('owner=bob');
+        const prefixed = await run('aimeat_app_tools_get', { app_id: 'bob/s6demo' });
+        expect(prefixed.find(s => s.method === 'GET')!.path).toBe(`/v1/commerce/app-tools/${encodeURIComponent('bob/s6demo')}`);
     });
 
-    it('and with `tool` it answers that one tool\'s entry, and reads user:<owner@node> as the GHII', async () => {
-        const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_app_tools_get')!;
-        const sent: Sent[] = [];
-        const manifest = { tools: [{ name: 'echo', inputSchema: { type: 'object' } }, { name: 'other' }] };
-        const client = { ...recordingClient(sent), get: (p: string) => { sent.push({ method: 'GET', path: p }); return Promise.resolve({ ok: true, data: { value: manifest } } as never); } };
-        const call = (input: JsonObject) => (tool as { handler: (c: never, i: JsonObject) => Promise<unknown> })
-            .handler({ client, config: {}, agentPath: 'p' } as never, input) as Promise<{ ok?: boolean; data?: { tool?: { name?: string } }; error?: { code?: string; message?: string } }>;
-        const one = await call({ app_id: 's6demo.html', owner: 'user:bob@node.test', tool: 'echo' });
-        expect(one.ok).toBe(true);
-        expect(one.data?.tool?.name).toBe('echo');
-        expect(sent[0].path).toContain(encodeURIComponent('bob@node.test'));
-        const none = await call({ app_id: 's6demo.html', tool: 'nope' });
-        expect(none.ok).toBe(false);
-        expect(none.error?.code).toBe('TOOL_NOT_FOUND');
-        expect(none.error?.message).toContain('echo, other');
+    it('and with `tool` it asks the route for that one tool, and passes user:<owner@node> as given', async () => {
+        const sent = await run('aimeat_app_tools_get', { app_id: 's6demo.html', owner: 'user:bob@node.test', tool: 'echo' });
+        const read = sent.find(s => s.method === 'GET');
+        expect(read!.path).toContain('tool=echo');
+        expect(read!.path).toContain(`owner=${encodeURIComponent('user:bob@node.test')}`);
     });
 });

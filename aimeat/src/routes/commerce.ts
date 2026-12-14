@@ -17,8 +17,10 @@
  *   - PUT/DELETE /v1/commerce/payout/x402              the seller's stablecoin address
  *   - PUT/DELETE /v1/commerce/payout/stripe            the seller's OWN Stripe secret
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
- *   - PUT    /v1/commerce/app-tools/:app_id            an app's sellable tool manifest
+ *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-14 (round 2) — GET /v1/commerce/app-tools/:app_id reads a manifest through
+ *     services/app-tools/read.ts, the node MCP tool's function, for the CLI and connector tool.
  *   2026-12-14 — PUT /v1/commerce/app-tools/:app_id publishes an app's tool manifest through
  *     services/app-tools/publish.ts, the node MCP tool's function, for the CLI and connector tool.
  *   v1.11.0 — 2026-11-28 — DELETE /v1/commerce/checkout-sessions/:id removes the buyer's unfinished session;
@@ -102,6 +104,7 @@ import { readPsp, writePsp, setInvoiceAcceptImmediate, type PspRecord } from '..
 import { getEncryptionKey } from '../services/encryption.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
+import { readAppTools } from '../services/app-tools/read.js';
 import { validateBody } from '../models/schemas.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
@@ -430,6 +433,22 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
    * provenance? }. The manifest is the OWNER's, whoever publishes. The CLI and connector tool wrote the
    * record over POST /v1/memory, which stored a manifest the MCP tool refuses and answered ok.
    */
+  /**
+   * GET /v1/commerce/app-tools/:app_id — read an app's tool manifest, or one tool of it with ?tool=:
+   * services/app-tools/read.ts, the function the node MCP tool aimeat_app_tools_get runs. The owner is
+   * the caller's account unless ?owner= or the app reference (`alice/shop`) names another, as a bare
+   * name, a GHII or `user:alice`; another owner's manifest is read only when it is public. The CLI tool
+   * read the memory record itself and refused a bare owner or answered `alice/shop` with its own.
+   */
+  router.get('/v1/commerce/app-tools/:app_id', requireAuth(), async (req, res) => {
+    const who = callerOf(req, config.nodeId, storage);
+    const owner = typeof req.query.owner === 'string' && req.query.owner ? req.query.owner : undefined;
+    const tool = typeof req.query.tool === 'string' && req.query.tool ? req.query.tool : undefined;
+    const read = await readAppTools({ storage, config }, { owner: who.owner, auth: who.auth }, { appRef: req.params.app_id as string, owner, tool });
+    if (!read.ok) return res.status(read.status).json(error(config.nodeId, read.code, read.message));
+    return res.json(success(config.nodeId, read.data));
+  });
+
   router.put('/v1/commerce/app-tools/:app_id', requireAuth(), requireRole('agent'), requireScope('commerce:sell'), requireScope('memory:write'),
     validateBody(AppToolsPublishBody, config.nodeId), async (req, res) => {
     // validateBody refused anything the strict schema does not hold, so the body read here is the one it checked.

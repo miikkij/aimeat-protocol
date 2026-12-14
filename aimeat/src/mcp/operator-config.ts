@@ -17,6 +17,8 @@
  * @usage
  *   import { registerOperatorConfigTools } from './operator-config.js';
  * @version-history
+ *   2026-12-14 — aimeat_operator_ai_config calls services/ai/operator-ai-config.ts, moved out unchanged,
+ *     which POST /v1/ai/config runs for the CLI and connector tool.
  *   2026-12-13 — aimeat_operator_ai_config passes the node's baseUrl to resolveMcpWriteTarget, whose
  *     memory:write-as-owner refusal now hands the one-press allow address.
  *   2026-11-26 — aimeat_operator_agent_configure: an agent an operator service made never adds scopes to
@@ -77,17 +79,13 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../services/operator/confirm.js';
 import { logger } from '../utils/logger.js';
 import { checkScopeAddition, recordScopeAddition } from '../services/agent/scope-add.js';
-import { resolveMcpWriteTarget } from '../services/write-target.js';
-import { writeMemoryRecord } from '../services/memory/write.js';
-import { CAS_ATTEMPTS } from '../services/record-cas.js';
-import { recommendedModelsOf } from '../services/ai/policy-store.js';
+import { operatorAiConfig } from '../services/ai/operator-ai-config.js';
 import {
     normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile,
     type AgentProfileFields,
 } from '../services/agent/profile-write.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { isOperatorServiceAgent } from '../services/operator-services/agent-check.js';
-import { operatorServiceWriteRefusal } from '../services/operator-services/write-fence.js';
 import { setAgentClearance } from '../services/agent/clearance.js';
 
 const CONFIGURE_ACTION = 'agent_configure';
@@ -288,16 +286,6 @@ export function registerOperatorConfigTools(
     // ── aimeat_operator_ai_config — the owner's AI routing + budget (NEVER the API key) ──
     // Safe subset of the `openrouter.settings` record: daily budget and model routing.
     // The encrypted key lives in a SEPARATE record (openrouter.apikey) this tool cannot touch.
-    const AI_CONFIG_ACTION = 'ai_config';
-    const AI_SETTINGS_KEY = 'openrouter.settings';
-
-    interface AiConfigChange {
-        daily_budget_usd?: number;
-        model?: string;
-        reasoning_model?: string;
-        execution_model?: string;
-    }
-
     mcp.registerTool(
         'aimeat_operator_ai_config',
         {
@@ -308,117 +296,11 @@ export function registerOperatorConfigTools(
         },
         async ({ daily_budget_usd, model, reasoning_model, execution_model, confirm_token }) => {
             if (!callerOwner) return err('Could not resolve the calling agent\'s owner');
-            // This tool writes into the OWNER's namespace, and the platform decides that move in one
-            // place: services/write-target.ts. It answers two questions this door used to
-            // answer for itself, or not at all. memory:write-as-owner was checked here by hand. The
-            // reserved-key guard was not checked anywhere: `openrouter.settings` is one of the keys
-            // the server itself reads and trusts (the URL a decrypted AI key is sent to lives in
-            // it), so writing it on the owner's behalf costs the separate memory:write-reserved
-            // grant that sits outside every wildcard — the same refusal /v1/memory has always given.
-            const target = resolveMcpWriteTarget({
-                agentGaii, ownerName: callerOwner, nodeId: config.nodeId, baseUrl: config.baseUrl,
-                scopes: sessionScopes, key: AI_SETTINGS_KEY, ownerScope: true,
-            });
-            if ('deny' in target) return err(`${target.deny.error}: ${target.deny.message} ${target.deny.how_to_fix}`);
-            // openrouter.settings is no operator service's prefix: its agent never writes it (operator-services/write-fence.ts).
-            const fenced = await operatorServiceWriteRefusal(storage, config, agentGaii, AI_SETTINGS_KEY);
-            if (fenced) return err(`${fenced.code}: ${fenced.message}`);
-            const ownerGhii = target.gaii;
-            // One read, made again when the versioned write below finds a write made in between.
-            const readSettings = () => storage.getMemory(ownerGhii, AI_SETTINGS_KEY);
-            const record = await readSettings();
-            const settings = (record?.value ?? {}) as Record<string, unknown>;
-
-            const proposed: AiConfigChange = {};
-            if (daily_budget_usd !== undefined) proposed.daily_budget_usd = daily_budget_usd;
-            if (model !== undefined) proposed.model = model;
-            if (reasoning_model !== undefined) proposed.reasoning_model = reasoning_model;
-            if (execution_model !== undefined) proposed.execution_model = execution_model;
-            if (Object.keys(proposed).length === 0) {
-                return ok({
-                    current: {
-                        daily_budget_usd: settings.daily_budget_usd ?? 1.0,
-                        model: settings.model ?? null,
-                        reasoning_model: settings.reasoningModel ?? null,
-                        execution_model: settings.executionModel ?? null,
-                    },
-                    // The node's recommended models, read-only here: which models the owner's calls may
-                    // use at all is the model policy (aimeat_ai_policy_set), not this record.
-                    recommended_models: recommendedModelsOf(config),
-                    note: 'Nothing proposed — pass the fields to change. Which models are allowed at all is the model policy: aimeat_ai_policy_set.',
-                });
-            }
-
-            const current: AiConfigChange = {
-                daily_budget_usd: typeof settings.daily_budget_usd === 'number' ? settings.daily_budget_usd : 1.0,
-                model: settings.model as string | undefined,
-                reasoning_model: settings.reasoningModel as string | undefined,
-                execution_model: settings.executionModel as string | undefined,
-            };
-            const diff: Record<string, { from: unknown; to: unknown }> = {};
-            for (const key of Object.keys(proposed) as Array<keyof AiConfigChange>) {
-                if (JSON.stringify(current[key] ?? null) !== JSON.stringify(proposed[key] ?? null)) {
-                    diff[key] = { from: current[key] ?? null, to: proposed[key] };
-                }
-            }
-            if (Object.keys(diff).length === 0) {
-                return ok({ current, diff, note: 'Proposed values equal current state — nothing to apply.' });
-            }
-
-            if (!confirm_token) {
-                const token = await mintConfirmToken(agentGaii, AI_CONFIG_ACTION, proposed);
-                return ok({
-                    mode: 'proposal',
-                    current,
-                    proposed,
-                    diff,
-                    confirm_token: token,
-                    expires_in_seconds: 600,
-                    instructions: 'Show this diff to the owner. To apply EXACTLY this change, call again with the same arguments plus confirm_token.',
-                });
-            }
-
-            try {
-                await verifyConfirmToken(confirm_token, agentGaii, AI_CONFIG_ACTION, proposed);
-            } catch (e) {
-                if (e instanceof ConfirmTokenError) return err(`${e.code}: ${e.message}`);
-                throw e;
-            }
-
-            // ONE implementation. services/memory/write.ts owns the record shape, the ceilings, the
-            // archive guard, the provenance stamp and everything a write sets off, the same way
-            // POST /v1/memory does — this door used to reach storage itself, so a change to the
-            // owner's AI settings landed with none of it and nothing else on the node heard about it.
-            // The write is on the version read (expectedVersion), and a write made in between (an
-            // agent's cap, POST /v1/ai/settings) is read again and merged into, so it stays.
-            let stored = record;
-            let written: Awaited<ReturnType<typeof writeMemoryRecord>> | null = null;
-            for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
-                if (attempt > 0) stored = await readSettings();
-                const merged: Record<string, unknown> = { ...((stored?.value ?? {}) as Record<string, unknown>) };
-                if (proposed.daily_budget_usd !== undefined) merged.daily_budget_usd = proposed.daily_budget_usd;
-                if (proposed.model !== undefined) merged.model = proposed.model;
-                if (proposed.reasoning_model !== undefined) merged.reasoningModel = proposed.reasoning_model;
-                if (proposed.execution_model !== undefined) merged.executionModel = proposed.execution_model;
-                written = await writeMemoryRecord({ storage, config }, {
-                    ...caller().principalView, targetGaii: ownerGhii,
-                }, {
-                    key: AI_SETTINGS_KEY,
-                    value: merged,
-                    visibility: stored?.visibility ?? 'private',
-                    tags: stored?.tags ?? ['openrouter'],
-                    pipeline: 'mcp.operator_ai_config',
-                    ownerScoped: true,
-                    expectedVersion: stored?.version ?? 0,
-                    // The word the owner ticked for this door (tool-catalog/scopes.ts), rather than a
-                    // memory:write that nobody granting an operator agent was asked about.
-                    authorisingScope: 'memory:write-reserved',
-                });
-                if (written.ok || written.code !== 'VERSION_CONFLICT') break;
-            }
-            if (!written?.ok) return err(written ? `${written.code}: ${written.message}` : 'The AI settings could not be written.');
-            logger.info(`Operator ai-config applied for ${callerOwner}`, { by: agentGaii, fields: Object.keys(diff) });
-            return ok({ mode: 'applied', applied: diff });
+            // services/ai/operator-ai-config.ts, which POST /v1/ai/config runs for the CLI and connector tool.
+            const r = await operatorAiConfig({ storage, config }, {
+                agentGaii, ownerName: callerOwner, scopes: sessionScopes, principalView: caller().principalView,
+            }, { daily_budget_usd, model, reasoning_model, execution_model, confirm_token, pipeline: 'mcp.operator_ai_config' });
+            return r.ok ? ok(r.data) : err(`${r.code}: ${r.message}`);
         },
     );
 }

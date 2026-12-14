@@ -3190,7 +3190,11 @@ components:
             taken). A work item delivered before then may hold another value, and GET /v1/work/{tc}
             returns it as stored.
         metadata:
-          description: Anything the provider adds about the delivery. Any JSON value.
+          description: >-
+            Anything the provider adds about the delivery: any JSON value, at most 16 kB as JSON (400
+            INVALID_INPUT beyond). Stored with the delivery since 2026-12-14; the deliver answer, GET
+            /v1/work/{tc}, the requester's list and the callback carry it as `metadata`. Before then it
+            was accepted and not stored.
 
     WorkRating:
       type: object
@@ -41545,7 +41549,56 @@ paths:
         '401': { $ref: '#/components/responses/AimeatError' }
         '403': { $ref: '#/components/responses/AimeatError' }
 
+  /v1/ai/config:
+    post:
+      operationId: aiConfigProposeConfirm
+      summary: Propose, then confirm, a change to the owner's AI budget and model choices
+      description: >
+        With no fields: the current daily_budget_usd, model, reasoning_model and execution_model, and the
+        node's recommended models. With fields and no confirm_token: nothing changes; the answer is the
+        current values, the proposal, the diff and a single-use confirm_token (10 minutes) bound to exactly
+        this change, to show the owner. With the same fields and the token: the change is applied to the
+        owner's AI settings. The API key is never read or changed here. The same function as the MCP tool
+        `aimeat_operator_ai_config`; the CLI and connector tool call this route. The owner, or an agent
+        holding memory:write-reserved and memory:write-as-owner.
+      tags: [AI]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, properties: {
+          daily_budget_usd: { type: number },
+          model: { type: string },
+          reasoning_model: { type: string },
+          execution_model: { type: string },
+          confirm_token: { type: string } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/AimeatError' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '409': { $ref: '#/components/responses/AimeatError' }
+
   /v1/commerce/app-tools/{app_id}:
+    get:
+      operationId: commerceAppToolsGet
+      summary: Read an app's tool manifest, or one tool of it
+      description: >
+        Your own app's manifest, or another owner's when it is public and the app is not hidden from
+        you. The owner is the one ?owner= names (a bare name, owner@node or user:owner), else the owner in
+        app_id ("alice/shop"), else your own account. With ?tool= the answer holds that tool alone. A
+        manifest you may not read answers 404 APP_TOOLS_NOT_FOUND with the manifests that owner does
+        publish; an unknown tool answers 404 TOOL_NOT_FOUND with the tools there are. The same function
+        as the MCP tool `aimeat_app_tools_get`; the CLI and connector tool call this route.
+      tags: [Commerce]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: app_id, in: path, required: true, schema: { type: string }, description: "shop, shop.html or owner/shop." }
+        - { name: owner, in: query, schema: { type: string } }
+        - { name: tool, in: query, schema: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '401': { $ref: '#/components/responses/AimeatError' }
+        '404': { $ref: '#/components/responses/AimeatError' }
     put:
       operationId: commerceAppToolsPublish
       summary: Publish (replace) the sellable tool manifest of one of your apps

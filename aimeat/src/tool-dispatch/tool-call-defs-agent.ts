@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 (round 2b) -- aimeat_operator_ai_config sends model choices and the confirm token to
+ *     POST /v1/ai/config, the node MCP tool's propose-then-confirm function; it answered them as unsupported.
  *   2026-12-14 -- aimeat_operator_agent_configure sets `description` through PATCH /v1/agents/:name/description;
  *     it listed the field as having no REST route and left the description unchanged.
  *   2026-12-13 -- aimeat_handbook_get's `tier` names "tours" and "tours/<id>" (routes/help/tours.ts).
@@ -847,14 +849,27 @@ export const agentTools: ConnectCliToolDefinition[] = [
         },
     },
     {
-        // Owner AI budget/routing. daily_budget_usd applies via POST /v1/ai/settings (the owner, or an
-        // agent holding memory:write-reserved + memory:write-as-owner, the node MCP tool's two words);
-        // model routing has no REST route (shell-unsupported — set it via the profile UI or server MCP).
+        // Owner AI budget and model choices. A model choice or a confirm_token goes to POST /v1/ai/config,
+        // the node MCP tool's propose-then-confirm function (services/ai/operator-ai-config.ts), with the
+        // budget if one is given too; a budget alone applies through POST /v1/ai/settings, as it always
+        // did. Both ask an agent memory:write-reserved and memory:write-as-owner. The model choices were
+        // answered as unsupported until 2026-12-14.
         name: 'aimeat_operator_ai_config',
         handler: async ({ client }, input) => {
-            const applied: JsonObject = {};
-            const unsupported: string[] = [];
             const budget = optionalNumber(input, 'daily_budget_usd');
+            const confirmToken = optionalString(input, 'confirm_token');
+            const models: JsonObject = {};
+            for (const k of ['model', 'reasoning_model', 'execution_model']) {
+                const v = optionalString(input, k); if (v !== undefined) models[k] = v;
+            }
+            if (Object.keys(models).length > 0 || confirmToken !== undefined) {
+                return client.post('/v1/ai/config', {
+                    ...models,
+                    ...(budget !== undefined ? { daily_budget_usd: budget } : {}),
+                    ...(confirmToken !== undefined ? { confirm_token: confirmToken } : {}),
+                });
+            }
+            const applied: JsonObject = {};
             // A refused budget write is the node's refusal, not 'ok' (secaudit 2026-10 follow-up, Part B; pitfalls §17).
             let refused = false;
             if (budget !== undefined) {
@@ -862,8 +877,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
                 refused = resp.ok === false;
                 applied.ai_settings = (refused ? resp.error ?? { code: 'REFUSED', message: 'The node refused this change.' } : resp.data ?? 'ok') as JsonObject;
             }
-            for (const k of ['model', 'reasoning_model', 'execution_model']) if (optionalString(input, k) !== undefined) unsupported.push(k);
-            const data = { applied, ...(unsupported.length ? { unsupported, note: 'Model routing has no REST route — set it via the profile UI or the server MCP tool.' } : {}) };
+            const data = { applied };
             return refused ? { ok: false as const, data, error: { code: 'REFUSED', message: 'The node refused the budget change; `applied` says why.' } } : { ok: true as const, data };
         },
     },

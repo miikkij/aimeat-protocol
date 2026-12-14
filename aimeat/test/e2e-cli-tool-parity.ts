@@ -13,6 +13,7 @@
  *     5. aimeat_package_sale uses repository_link on needs, offer and revoke.
  *     6. aimeat_operator_agent_configure sets an agent's description; another owner's agent cannot.
  *     7. aimeat_schedule_report_internal stores the agent's report; a person is refused (AGENT_ONLY).
+ *     8. aimeat_operator_ai_config proposes and applies a model choice; an agent without the word is refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-tool-parity
  * @version-history
  *   2026-12-14 — Initial, with the fixes of the seven tools.
@@ -140,6 +141,25 @@ await test('7. schedule_report_internal: the agent\'s report is stored for its o
     assert(anon.status === 401, `no session: ${anon.status}`);
     const still = await json(`/v1/memory/${encodeURIComponent(gaii)}/${encodeURIComponent(key)}`, auth(op.token));
     assert((still.body.data?.value?.entries ?? []).length === 1, 'a refused report changed the stored one');
+});
+
+const modelOf = async () => (await json('/v1/memory/openrouter.settings', auth(op.token))).body.data?.value?.model ?? null;
+
+await test('8. operator_ai_config: a model choice is proposed, confirmed with its token and read by the owner; an agent without the word is refused', async () => {
+    // As the node MCP tool does (decision of 2026-12-14): the CLI answered model choices as unsupported.
+    const ai = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clia${STAMP}`, scopes: ['memory:read', 'memory:write', 'memory:write-reserved', 'memory:write-as-owner'] });
+    const before = await modelOf();
+    const proposal = await cli('aimeat_operator_ai_config', ai.token, { model: `probe/model-${STAMP}` });
+    assert(proposal.ok === true && proposal.data.mode === 'proposal' && typeof proposal.data.confirm_token === 'string', `proposal: ${JSON.stringify(proposal).slice(0, 300)}`);
+    assert((await modelOf()) === before, 'a proposal changed the setting');
+    const applied = await cli('aimeat_operator_ai_config', ai.token, { model: `probe/model-${STAMP}`, confirm_token: proposal.data.confirm_token });
+    assert(applied.ok === true && applied.data.mode === 'applied', `apply: ${JSON.stringify(applied).slice(0, 300)}`);
+    assert((await modelOf()) === `probe/model-${STAMP}`, 'the owner does not read the new model');
+    const lesser = await cli('aimeat_operator_ai_config', worker.token, { model: 'probe/hijack' });
+    assert(lesser.ok === false && lesser.error?.code === 'SCOPE_DENIED', `an agent without memory:write-reserved: ${JSON.stringify(lesser).slice(0, 300)}`);
+    const rest = await json('/v1/ai/config', auth(worker.token, { method: 'POST', body: JSON.stringify({ model: 'probe/hijack' }) }));
+    assert(rest.status === 403, `POST /v1/ai/config without the word: ${rest.status}`);
+    assert((await modelOf()) === `probe/model-${STAMP}`, 'a refused call changed the model');
 });
 
 finish();

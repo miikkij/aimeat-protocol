@@ -2829,6 +2829,8 @@ export interface Work {
   ttlExpiresAt: Timestamp;
   updatedAt: Timestamp;
   aiProvenanceId: string | null;
+  /** What the provider adds about the delivery (WorkRecord.deliveryMetadata), migration 0165. */
+  deliveryMetadata: Json | null;
 }
 
 export interface DB {

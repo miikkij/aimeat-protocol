@@ -12,6 +12,8 @@
  *   - Routes: POST /v1/work[/request|/batch], GET inbox/sent/:tc, POST :tc/{accept,progress,reject,deliver,rate}
  *
  * @version-history
+ *   2026-12-14 — POST /v1/work/:tc/deliver hands `metadata` to deliverWork, which stores it; the deliver
+ *     answer, GET /v1/work/:tc and the requester's list show it as `metadata`. It was read and dropped.
  *   2026-11-15 — actsFor and isParty take the caller's auth, not the request, so the accept and
  *     progress handlers stay bodyless routes for check:write-validation.
  *   2026-11-15 — The person whose agent requested or provides a work item acts for it in person
@@ -257,6 +259,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
         rating: w.rating,
         // What was delivered, as GET /v1/work/:tc returns it, so the requester's list can say it.
         output: w.output,
+        ...(w.deliveryMetadata !== undefined ? { metadata: w.deliveryMetadata } : {}),
         ttl_expires_at: w.ttlExpiresAt,
         created_at: w.createdAt,
       })),
@@ -298,6 +301,8 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       requester_gaii: work.requesterGaii,
       input: work.input,
       output: work.output,
+      // What the provider added about the delivery (WorkRecord.deliveryMetadata).
+      ...(work.deliveryMetadata !== undefined ? { metadata: work.deliveryMetadata } : {}),
       cost: presentWorkCost(work.cost, 'camel'),
       rating: work.rating,
       ttl_expires_at: work.ttlExpiresAt,
@@ -419,9 +424,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   // POST /v1/work/:tc/deliver — deliver work output (provider, agent auth)
   router.post('/v1/work/:tc/deliver', requireAuth(), requireExternalPrincipal(), requireScope('work:accept'), validateBody(WorkDeliverySchema, config.nodeId), async (req, res) => {
     const tc = param(req.params.tc);
-    const { output } = req.body ?? {};
+    const { output, metadata } = req.body ?? {};
 
-    const delivered = await deliverWork({ storage, config }, resolveIdentity(req.auth!, config.nodeId), tc, output, actsFor(req.auth));
+    const delivered = await deliverWork({ storage, config }, resolveIdentity(req.auth!, config.nodeId), tc, output, actsFor(req.auth), metadata);
     if (!delivered.ok) {
       res.status(delivered.status).json(error(config.nodeId, delivered.code, delivered.message));
       return;
@@ -431,6 +436,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       tracking_code: delivered.work.trackingCode,
       status: delivered.work.status,
       output: delivered.work.output,
+      ...(delivered.work.deliveryMetadata !== undefined ? { metadata: delivered.work.deliveryMetadata } : {}),
       ...(await outputProvenance(delivered.work.aiProvenanceId)),
     }, [
       { description: 'Rate this delivery', method: 'POST', url: `/v1/work/${tc}/rate` },

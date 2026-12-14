@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype merge. The board
  *   history below now belongs to methods/boards.ts.
  * @version-history
+ *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
  *   v1.10.0 — 2026-10-25 — transitionWorkStatus: one conditional UPDATE on the status, so an escrow is
  *     settled or returned once under concurrent calls (secaudit2026oct22).
  *   v1.9.0 — 2026-10-11 — deserializeWork reads a stored `cost.basePrice` as `cost.toll`, the escrowed
@@ -64,8 +65,8 @@ export const workMethods = {
 
   async createWork(this: SqliteStorage, work: WorkRecord): Promise<WorkRecord> {
     this.db.prepare(
-      `INSERT INTO work (trackingCode, status, actionId, providerGaii, requesterGaii, input, output, cost, ttlExpiresAt, callbackUrl, rating, createdAt, updatedAt, aiProvenanceId)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO work (trackingCode, status, actionId, providerGaii, requesterGaii, input, output, cost, ttlExpiresAt, callbackUrl, rating, createdAt, updatedAt, aiProvenanceId, deliveryMetadata)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       work.trackingCode, work.status, work.actionId,
       work.providerGaii, work.requesterGaii,
@@ -75,6 +76,7 @@ export const workMethods = {
       work.rating ? JSON.stringify(work.rating) : null,
       work.createdAt, work.updatedAt,
       work.aiProvenanceId ?? null,
+      work.deliveryMetadata !== undefined ? JSON.stringify(work.deliveryMetadata) : null,
     );
     return work;
   },
@@ -91,7 +93,7 @@ export const workMethods = {
     this.db.prepare(
       `UPDATE work SET status = ?, actionId = ?, providerGaii = ?, requesterGaii = ?,
        input = ?, output = ?, cost = ?, ttlExpiresAt = ?, callbackUrl = ?, rating = ?,
-       createdAt = ?, updatedAt = ?, aiProvenanceId = ? WHERE trackingCode = ?`
+       createdAt = ?, updatedAt = ?, aiProvenanceId = ?, deliveryMetadata = ? WHERE trackingCode = ?`
     ).run(
       updated.status, updated.actionId, updated.providerGaii, updated.requesterGaii,
       JSON.stringify(updated.input), updated.output ? JSON.stringify(updated.output) : null,
@@ -100,6 +102,7 @@ export const workMethods = {
       updated.rating ? JSON.stringify(updated.rating) : null,
       updated.createdAt, updated.updatedAt,
       updated.aiProvenanceId ?? null,
+      updated.deliveryMetadata !== undefined ? JSON.stringify(updated.deliveryMetadata) : null,
       trackingCode,
     );
     return updated;
@@ -168,6 +171,7 @@ export const workMethods = {
     if (row.callbackUrl) record.callbackUrl = row.callbackUrl as string;
     if (row.rating) record.rating = JSON.parse(row.rating as string);
     if (row.aiProvenanceId) record.aiProvenanceId = row.aiProvenanceId as string;
+    if (row.deliveryMetadata != null) record.deliveryMetadata = JSON.parse(row.deliveryMetadata as string);
     return record;
   },
 };

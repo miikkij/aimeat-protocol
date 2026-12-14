@@ -12,6 +12,9 @@
  * @structure commerceCliTools[] — the handler table, spread by tool-call.ts
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
+ *   2026-12-14 (round 2b) — aimeat_app_tools_get calls GET /v1/commerce/app-tools/:app_id, the node MCP
+ *     tool's function: a bare owner name, owner@node, user:owner and "owner/app" all read that owner's
+ *     manifest, as on MCP. It refused a bare name and answered "owner/app" with the caller's own.
  *   2026-12-14 (round 2) — aimeat_checkout_complete sends the handler as payment.handler, the field the
  *     route reads (a money session could not be completed here); aimeat_offer_price_set refuses a money
  *     amount without its currency (CURRENCY_REQUIRED) and rounds it to whole micro-units, as the node
@@ -43,8 +46,6 @@ import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.j
 import { query, requiredString, optionalString, optionalNumber, optionalBoolean, requiredArray, optionalRecord } from './tool-call-helpers.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
-import { appFilenameCandidates, splitAppRef } from '../services/app/app-ref.js';
-import { pickManifestTool } from '../services/app-tools/one-tool.js';
 
 export const commerceCliTools: ConnectCliToolDefinition[] = [
     {
@@ -115,54 +116,20 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
     {
         // → GET /v1/memory/apps.{app_id}.tools — read the manifest (own always; others only when public).
         name: 'aimeat_app_tools_get',
-        description: 'Read an app\'s sellable tool manifest (apps.{app_id}.tools). Omit owner for your own; pass a full GHII (owner@node) to read another owner\'s PUBLIC manifest. Pass tool to read that one tool\'s entry.',
+        description: 'Read an app\'s sellable tool manifest (apps.{app_id}.tools). Omit owner for your own; name another owner (bare name, owner@node or user:owner, or app_id "owner/app") to read their PUBLIC manifest. Pass tool to read that one tool\'s entry.',
         input: {
-            app_id: { type: 'string', required: true, description: 'The app\'s published filename.' },
-            owner: { type: 'string', description: 'App owner GHII (owner@node) for a cross-owner public read. Default: your own owner.' },
+            app_id: { type: 'string', required: true, description: 'The app\'s name ("shop" or "shop.html"), or "owner/shop".' },
+            owner: { type: 'string', description: 'The app\'s owner: a bare name, owner@node or user:owner. Default: the owner in app_id, else your own owner.' },
             tool: { type: 'string', description: 'One tool\'s name: the answer holds that tool alone.' },
         },
-        handler: async ({ client }, input) => {
-            // `user:alice@node` is the GHII `alice@node`: the prefix is how a skill ref names its owner.
-            const owner = optionalString(input, 'owner')?.replace(/^user:/, '');
-            const oneTool = optionalString(input, 'tool');
-            // A bare owner used to fall back to reading YOUR OWN manifest, which is the worst kind
-            // of wrong answer: the caller asked about someone else's app and got their own back with
-            // no indication that the question had changed. Say so instead.
-            if (owner && !owner.includes('@')) {
-                return { ok: false as const, error: {
-                    code: 'INVALID_INPUT',
-                    message: `owner must be a full GHII ("${owner}@<node-id>"), not a bare name — a cross-owner read needs the node it is stored on. Omit owner entirely to read your own manifest.`,
-                } };
-            }
-            // `shop` names the manifest of `shop.html`: each name the app can be stored under is read
-            // in the node's order (services/app/app-ref.ts), and the first one there answers.
-            // Your own manifest is your OWNER's record, whichever principal published it
-            // (services/app-tools/publish.ts), so an agent reads it with owner_scope; without it the
-            // read looked under the agent's own identity and found nothing.
-            const read = (id: string) => {
-                const key = `apps.${id}.tools`;
-                return owner
-                    ? client.get(`/v1/memory/${encodeURIComponent(owner)}/${encodeURIComponent(key)}`)
-                    : client.get(`/v1/memory/${encodeURIComponent(key)}?owner_scope=true`);
-            };
-            const [first, ...rest] = appFilenameCandidates(splitAppRef(requiredString(input, 'app_id')).name);
-            let resp = await read(first);
-            for (const id of rest) {
-                if (resp.ok !== false || resp.error?.code !== 'NOT_FOUND') break;
-                resp = await read(id);
-            }
-            if (!oneTool || resp.ok === false) return resp;
-            // The memory route answers the record; its `value` is the manifest (services/app-tools/one-tool.ts).
-            const data = (resp as { data?: { value?: unknown } }).data;
-            const picked = pickManifestTool(data?.value, oneTool);
-            if (!picked.ok) {
-                return { ok: false as const, error: {
-                    code: 'TOOL_NOT_FOUND',
-                    message: `no tool "${oneTool}" in this manifest. Its tools: ${picked.names.join(', ') || 'none'}.`,
-                } };
-            }
-            return { ok: true as const, data: { tool: picked.tool } };
-        },
+        // → GET /v1/commerce/app-tools/:app_id, the node MCP tool's function (services/app-tools/read.ts):
+        // the owner forms, the public-only rule for another owner and the hidden-app rule are decided
+        // there. This handler read the memory record itself: it refused a bare owner name, and answered
+        // "owner/shop" with the caller's own manifest.
+        handler: ({ client }, input) => client.get(`/v1/commerce/app-tools/${encodeURIComponent(requiredString(input, 'app_id'))}${query({
+            owner: optionalString(input, 'owner'),
+            tool: optionalString(input, 'tool'),
+        })}`),
     },
     {
         // Set/clear one offer's price. No single-field route; the shell proxy reads the whole offers doc

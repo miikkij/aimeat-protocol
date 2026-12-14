@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-14 — aimeat_work_deliver's `metadata` says it is stored and read by the requester (16 kB at most).
  *   2026-12-13 — aimeat_admin_owner_delete: the operator erases an account already deactivated.
  *   2026-12-05 — aimeat_admin_sso_update takes mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim and
  *     mcp_tenant: the identity provider this server trusts for MCP access (services/sso/ema/trust.ts).
@@ -251,7 +252,7 @@ export const discoveryWorkBoardsTools = [
         input: {
             tracking_code: { type: 'string', required: true, description: 'Work item tracking code.' },
             output: { type: 'unknown', required: true, description: 'Delivery payload (the work result).', zod: z.record(z.string(), z.any()) },
-            metadata: { type: 'unknown', description: 'Optional delivery metadata.' },
+            metadata: { type: 'unknown', description: 'Optional: what you add about the delivery (any JSON value, at most 16 kB), for example the model used, the sources or a note. Stored with the delivery; the requester reads it beside the output.' },
         },
     },
     {

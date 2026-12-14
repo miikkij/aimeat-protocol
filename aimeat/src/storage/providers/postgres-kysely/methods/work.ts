@@ -6,6 +6,7 @@
  *   inbox/sent + the owner delete/usage cascades. Translated 1:1 from the Prisma implementation; the
  *   flat cost columns fold back into the nested `cost` object. Replaces the listWorkBy* placeholders.
  * @version-history
+ *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
  *   v1.3.0 — 2026-10-25 — transitionWorkStatus: one conditional UPDATE on the status, so an escrow is
  *     settled or returned once under concurrent calls (secaudit2026oct22).
  *   v1.2.0 — 2026-10-11 — The column costBasePrice maps to cost.toll, the escrowed pacing amount (a
@@ -34,6 +35,7 @@ function toWork(r: Selectable<Work>): WorkRecord {
     rating: r.ratingScore != null ? { score: r.ratingScore, comment: r.ratingComment ?? undefined } : undefined,
     createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
     ...(r.aiProvenanceId ? { aiProvenanceId: r.aiProvenanceId } : {}),
+    ...(r.deliveryMetadata != null ? { deliveryMetadata: r.deliveryMetadata as unknown } : {}),
   };
 }
 
@@ -44,6 +46,7 @@ export const workMethods = {
       input: jsonb(w.input), costBasePrice: w.cost.toll ?? (w.cost as { basePrice?: number }).basePrice ?? 0, costNetworkFee: w.cost.networkFee, costTotal: w.cost.total, costInEscrow: w.cost.inEscrow,
       ttlExpiresAt: new Date(w.ttlExpiresAt), callbackUrl: w.callbackUrl ?? null, createdAt: new Date(w.createdAt), updatedAt: new Date(w.updatedAt),
       aiProvenanceId: w.aiProvenanceId ?? null,
+      deliveryMetadata: w.deliveryMetadata !== undefined ? jsonb(w.deliveryMetadata) : null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();
     return toWork(row);
@@ -59,6 +62,7 @@ export const workMethods = {
     if (updates.updatedAt) data.updatedAt = new Date(updates.updatedAt);
     if (updates.rating) { data.ratingScore = updates.rating.score; data.ratingComment = updates.rating.comment ?? null; }
     if (updates.aiProvenanceId) data.aiProvenanceId = updates.aiProvenanceId;
+    if (updates.deliveryMetadata !== undefined) data.deliveryMetadata = jsonb(updates.deliveryMetadata);
     if (Object.keys(data).length === 0) return this.getWork(trackingCode);
     const rows = await this.db.updateTable('Work').set(data as never).where('trackingCode', '=', trackingCode).returningAll().execute();
     return rows[0] ? toWork(rows[0]) : null;

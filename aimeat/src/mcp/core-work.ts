@@ -11,6 +11,7 @@
  * @structure registerCoreWorkTools(mcp, deps)
  * @usage registerCoreWorkTools(mcp, { storage, config, agentGaii, emitResourceUpdated });
  * @version-history
+ *   2026-12-14 — aimeat_work_deliver hands `metadata` to deliverWork, which stores it with the delivery.
  *   v1.0.0 — 2026-10-20 — Extracted from core.ts. No behaviour change.
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -79,13 +80,14 @@ export function registerCoreWorkTools(mcp: McpServer, deps: CoreWorkToolDeps): v
             inputSchema: zodShapeFor('aimeat_work_deliver'),
             annotations: annotationsFor('aimeat_work_deliver'),
         },
-        async ({ tracking_code, output }) => {
+        async ({ tracking_code, output, metadata }) => {
             // ONE implementation (services/work/lifecycle.ts). This tool settled and stored the
             // output by hand, and that was all it did: the requester's callback_url was never
             // called, so a delivery made over MCP left a requester who is not sitting on the node
             // waiting, and neither post_settlement nor post_work_delivery ran, so an installed
             // extension saw the HTTP deliveries and none of these.
-            const delivered = await deliverWork({ storage, config }, agentGaii, tracking_code, output);
+            // The provider's metadata is stored with the delivery and shown to both parties; this tool took it and dropped it.
+            const delivered = await deliverWork({ storage, config }, agentGaii, tracking_code, output, undefined, metadata);
             if (!delivered.ok) {
                 return { content: [{ type: 'text' as const, text: `${delivered.code}: ${delivered.message}` }], isError: true };
             }

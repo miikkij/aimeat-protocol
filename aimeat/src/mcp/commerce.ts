@@ -20,6 +20,8 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-14 (round 2) — aimeat_app_tools_get calls services/app-tools/read.ts, which
+ *     GET /v1/commerce/app-tools/:app_id runs for the CLI and connector tool.
  *   2026-12-14 — aimeat_app_tools_publish calls services/app-tools/publish.ts, the function
  *     PUT /v1/commerce/app-tools/:app_id runs for the CLI and connector tool. The version is now
  *     written on the version read.
@@ -117,8 +119,7 @@ import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse } from '../tool-catalog/shape.js';
-import { toolsManifestHiddenFrom } from '../services/app/tools-manifest-reach.js';
-import { appToolsKey } from '../models/app-tool-schemas.js';
+import { readAppTools } from '../services/app-tools/read.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
 import { loadAgentOffers, publishAgentOffers } from '../services/agent/offers-write.js';
 import { normalizeOfferPacing, presentOfferPacing, TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
@@ -137,10 +138,6 @@ import { issueJWT } from '../auth/jwt.js';
 import { exchangeOutcome, type ReconcileReport } from '../services/exchange/projection.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
-import { appToolManifestIds, resolveToolManifestId } from '../services/app-tools/manifest-read.js';
-import { servedAsPublic } from '../services/closed-node-level.js';
-import { appDisplayName, appOwnerName, splitAppRef } from '../services/app/app-ref.js';
-import { pickManifestTool } from '../services/app-tools/one-tool.js';
 import { agentAttribution } from '../services/visibility/attribution.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
@@ -290,38 +287,10 @@ export function registerCommerceTools(
             annotations: annotationsFor('aimeat_app_tools_get'),
         },
         async ({ app_id: appRef, owner: ownerArg, tool: oneTool }) => {
-            // `owner/name` in app_id names the owner when the owner argument is left out; `user:alice`
-            // (a skill ref's owner part) names `alice` (services/app/app-ref.ts appOwnerName).
-            const prefixed = splitAppRef(appRef);
-            const targetOwner = appOwnerName(ownerArg ?? prefixed.owner ?? owner);
-            // `lifecycle-central`, `lifecycle-central.html` and `owner/lifecycle-central` all name the
-            // stored app (services/app/app-ref.ts); the manifest key carries the stored filename.
-            const app_id = await resolveToolManifestId(storage, targetOwner, `${targetOwner}@${config.nodeId}`, appRef);
-            const rec = await storage.getMemory(`${targetOwner}@${config.nodeId}`, appToolsKey(app_id));
-            // Cross-owner reads require the record to be PUBLIC — a private manifest is
-            // indistinguishable from a missing one (mirrors the WebMCP listing gate). The manifest of an
-            // app the operator hid reads as missing too, for anyone but its account and the operator, as
-            // on GET /v1/memory/:gaii/:key (services/app/tools-manifest-reach.ts).
+            // services/app-tools/read.ts, which GET /v1/commerce/app-tools/:app_id runs too.
             const session = caller();
-            const hiddenApp = rec ? await toolsManifestHiddenFrom(storage, config, rec.ownerGaii, rec.key, { owner: session.owner, auth: session.auth }) : false;
-            if (!rec || hiddenApp || (targetOwner !== owner && !servedAsPublic(config, rec.visibility))) {
-                // Name the manifests this owner DOES publish, the ones nearest the name asked first: an
-                // agent told only "not found" went off to download the app's HTML to work out what it
-                // does. The names are shown without `.html`, as the caller may send them.
-                const near = await appToolManifestIds(storage,`${targetOwner}@${config.nodeId}`, targetOwner === owner, config, appRef);
-                const hint = near.length
-                    ? ` This owner publishes tool manifests for: ${near.join(', ')}.`
-                    : '';
-                return fail(`APP_TOOLS_NOT_FOUND: app "${targetOwner}/${appDisplayName(prefixed.name)}" declares no ${targetOwner === owner ? '' : 'public '}tool manifest.${hint}`);
-            }
-            if (oneTool) {
-                // One tool's entry: what a caller needs before one call, without every other tool of
-                // the app (services/app-tools/one-tool.ts, the CLI dispatch's twin).
-                const picked = pickManifestTool(rec.value, oneTool);
-                if (!picked.ok) return fail(`TOOL_NOT_FOUND: no tool "${oneTool}" on app "${targetOwner}/${appDisplayName(app_id)}". Its tools: ${picked.names.join(', ') || 'none'}.`);
-                return ok({ app: `${targetOwner}/${app_id}`, visibility: rec.visibility, tool: picked.tool });
-            }
-            return ok({ app: `${targetOwner}/${app_id}`, visibility: rec.visibility, manifest: rec.value });
+            const read = await readAppTools({ storage, config }, { owner, auth: session.auth }, { appRef, owner: ownerArg, tool: oneTool });
+            return read.ok ? ok(read.data) : fail(`${read.code}: ${read.message}`);
         },
     );
 

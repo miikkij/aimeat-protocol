@@ -9,6 +9,7 @@
  * @structure operatorConfigTools — the two definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-14 — aimeat_operator_ai_config's description names POST /v1/ai/config for the CLI's model choices.
  *   2026-10-29 — aimeat_operator_agent_configure says when it adds scopes: agent:permissions-add, from the
  *     caller's own (wish-omistajan-ai-voi-lis-t-agenttien-oikeuksia-kun-omistaja-niin).
  *   2026-10-29 — Moved unchanged out of ./capabilities-groups-skills.ts (max-file-lines).
@@ -46,7 +47,7 @@ export const operatorConfigTools = [
     },
     {
         name: 'aimeat_operator_ai_config',
-        description: 'Inspect or change the owner\'s AI routing + daily budget with PROPOSE-THEN-CONFIRM. With no fields: returns the current safe view (daily_budget_usd, model, reasoning_model, execution_model). With fields but no confirm_token: applies NOTHING — returns current/proposed/diff + a single-use token (10 min) bound to exactly this change; show the diff to the owner. With the token: applies. The API key is stored separately and can NEVER be read or changed through this tool. (Connector/CLI apply the daily budget directly through POST /v1/ai/settings, which asks an agent the same scopes (memory:write-reserved and memory:write-as-owner); model routing is shell-unsupported.)',
+        description: 'Inspect or change the owner\'s AI routing + daily budget with PROPOSE-THEN-CONFIRM. With no fields: returns the current safe view (daily_budget_usd, model, reasoning_model, execution_model). With fields but no confirm_token: applies NOTHING — returns current/proposed/diff + a single-use token (10 min) bound to exactly this change; show the diff to the owner. With the token: applies. The API key is stored separately and can NEVER be read or changed through this tool. (Connector/CLI: model choices and the confirm token go through POST /v1/ai/config, the same propose-then-confirm; a daily budget alone applies directly through POST /v1/ai/settings. Both ask an agent memory:write-reserved and memory:write-as-owner.)',
         caller: 'agent',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Configure AI Routing & Budget (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

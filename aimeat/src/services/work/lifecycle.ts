@@ -37,6 +37,9 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-14 — deliverWork() takes the provider's `metadata` and stores it with the delivery
+ *     (WorkRecord.deliveryMetadata), at most WORK_METADATA_MAX_BYTES, and the requester's callback
+ *     carries it beside the output. Every surface took the field since 2026-02-25 and dropped it.
  *   2026-11-15 — acceptWork() and deliverWork() take `actsFor` (ActsForParty): the person whose agent is
  *     the provider acts for it in person, as the Work tab offers; the provider itself works as before.
  *   2026-11-15 — deliverWork() refuses a present output that is not a JSON object before anything is
@@ -60,7 +63,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord } from '../../storage/interface.js';
 import { settlePayment } from '../morsel.js';
 import { createTaskFromWork } from './task-bridge.js';
-import { isWorkPayload, WORK_OUTPUT_NOT_OBJECT } from './work-payload.js';
+import { isWorkPayload, WORK_METADATA_MAX_BYTES, WORK_OUTPUT_NOT_OBJECT } from './work-payload.js';
 import { emitChange } from '../event-bus.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { safeFetch } from '../../utils/url-validator.js';
@@ -224,10 +227,16 @@ export async function deliverWork(
     trackingCode: string,
     output: Record<string, unknown> | undefined,
     actsFor?: ActsForParty,
+    /** What the provider adds about the delivery: any JSON value, stored beside the output (WorkRecord.deliveryMetadata). */
+    metadata?: unknown,
 ): Promise<WorkLifecycleResult> {
     // The REST schema and the MCP catalog refuse it first; this keeps every caller to one rule.
     if (output !== undefined && !isWorkPayload(output)) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: WORK_OUTPUT_NOT_OBJECT };
+    }
+    // Refused before anything is settled: the metadata is stored with the delivery and shown to both parties.
+    if (metadata !== undefined && Buffer.byteLength(JSON.stringify(metadata) ?? '', 'utf8') > WORK_METADATA_MAX_BYTES) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: `metadata is at most ${WORK_METADATA_MAX_BYTES / 1024} kB as JSON; put larger material in the output or in a stored file and refer to it.` };
     }
     const loaded = await loadForProvider(storage, providerGaii, trackingCode, ['accepted', 'in_progress'], 'deliver', actsFor);
     if (!loaded.ok) return loaded;
@@ -266,6 +275,7 @@ export async function deliverWork(
             output,
             updatedAt: new Date().toISOString(),
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
+            ...(metadata !== undefined ? { deliveryMetadata: metadata } : {}),
         });
     });
     if (!settled) {
@@ -286,6 +296,7 @@ export async function deliverWork(
             tracking_code: trackingCode,
             status: 'delivered',
             output,
+            ...(metadata !== undefined ? { metadata } : {}),
             timestamp: new Date().toISOString(),
         }, config.webhookMaxRetries);
     }
