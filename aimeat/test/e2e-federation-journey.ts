@@ -17,7 +17,8 @@
  *        H only, is asked once for her leave, then lists, reads and writes V's workspace and finds V's
  *        document through discovery on H. The same works on every surface: the node MCP, the CLI
  *        dispatch run against H (what `aimeat connect` runs) with `node`, and REST as the person in
- *        person, each read back; an agent of hers that may only read is refused a write, and V holds
+ *        person, each read back, and for each kind of agent sign-in (its key, device authorization, an MCP
+ *        OAuth token); an agent of hers that may only read is refused a write, and V holds
  *        nothing new. Both nodes record the call.
  *     4. The hub's view. K sees which members are behind and ties an AIMEAT group to the network.
  *     5. The ends. Alice erases her account on H, and V erases her member account. K withdraws V, and
@@ -27,6 +28,8 @@
  *   .env.test.postgres-kysely.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-journey
  * @version-history
+ *   v1.2.0 — 2026-12-14 — An agent connected by device authorization and an MCP OAuth token each work
+ *     on V through H, read back as the person (testing rule of 2026-12-14: every principal).
  *   v1.1.0 — 2026-12-14 — The CLI dispatch and REST surfaces with read-back, and a refusal followed by a
  *     read that shows nothing changed (testing rule of 2026-12-14).
  *   v1.0.0 — 2026-12-14 — Initial (federation phases 1 to 3 proven end to end).
@@ -35,6 +38,9 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
+import { mcpPkce, authorizeParams, tokenParams } from './helpers/mcp-oauth-pkce.js';
+import * as ed from '@noble/ed25519';
 import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
@@ -192,6 +198,35 @@ try {
   await test('phase 3, REST as the person in person: she reads on V what her AI wrote through the CLI', async () => {
     const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_read', input: { organism_id: orgId, ws, ids: ['from-cli'] } }) });
     assert(r.status === 200 && r.body.data.node === V_ID && JSON.stringify(r.body.data.result).includes('Written through aimeat connect.'), `REST read on V: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+  });
+
+  await test('phase 3, an agent she connected by device authorization writes on V through H\'s MCP, and she reads it back', async () => {
+    const device = await connectAgentByDevice(H.baseUrl, { owner: alice.name, ownerToken: alice.token, name: `fjdevice${stamp}`.slice(0, 30), scopes: ['organism:read', 'organism:write', 'memory:read', 'memory:write'] });
+    const s = await openSession(H.baseUrl, device.token, 'fj-device');
+    const write = await callTool(s, 'aimeat_workspace_write', { organism_id: orgId, ws, space: 'notes', id: 'from-device', value: { title: 'From the device', markdown: 'Written by a device agent.' } });
+    assert(!write.isError && write.data.node === V_ID, `device write on V: ${write.text.slice(0, 300)}`);
+    const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_read', input: { organism_id: orgId, ws, ids: ['from-device'] } }) });
+    assert(r.status === 200 && JSON.stringify(r.body.data?.result).includes('Written by a device agent.'), `read-back on V: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+  });
+
+  await test('phase 3, her AI signed in to H\'s MCP with an OAuth token reads and writes on V, and she reads it back', async () => {
+    const client = await H.json('/v1/mcp/register', { method: 'POST', body: JSON.stringify({ client_name: `fj-oauth-${stamp}`, redirect_uris: [] }) });
+    assert(client.status === 201, `mcp register ${client.status}: ${JSON.stringify(client.body?.error)}`);
+    const at = new Date().toISOString();
+    const sig = await ed.signAsync(new TextEncoder().encode(aiAgent.gaii + H_ID + at), Buffer.from(aiAgent.privateKey, 'base64'));
+    const pkce = mcpPkce(H.baseUrl);
+    const q = new URLSearchParams({ response_type: 'code', client_id: client.body.client_id, gaii: aiAgent.gaii, signature: Buffer.from(sig).toString('base64'), timestamp: at, ...authorizeParams(pkce) });
+    const code = (await H.json(`/v1/mcp/authorize?${q}`)).body?.code as string;
+    assert(typeof code === 'string' && code.length > 0, 'an authorization code');
+    const tok = await H.json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({ grant_type: 'authorization_code', code, client_id: client.body.client_id, client_secret: client.body.client_secret, ...tokenParams(pkce) }) });
+    assert(tok.status === 200 && typeof tok.body.access_token === 'string', `mcp token ${tok.status}: ${JSON.stringify(tok.body)}`);
+    const s = await openSession(H.baseUrl, tok.body.access_token, 'fj-oauth');
+    const read = await callTool(s, 'aimeat_workspace_read', { organism_id: orgId, ws, ids: ['from-device'] });
+    assert(!read.isError && JSON.stringify(read.data.result).includes('Written by a device agent.'), `OAuth read on V: ${read.text.slice(0, 300)}`);
+    const write = await callTool(s, 'aimeat_workspace_write', { organism_id: orgId, ws, space: 'notes', id: 'from-oauth', value: { title: 'From OAuth', markdown: 'Written with an OAuth token.' } });
+    assert(!write.isError && write.data.node === V_ID, `OAuth write on V: ${write.text.slice(0, 300)}`);
+    const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_read', input: { organism_id: orgId, ws, ids: ['from-oauth'] } }) });
+    assert(r.status === 200 && JSON.stringify(r.body.data?.result).includes('Written with an OAuth token.'), `read-back on V: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
   });
 
   await test('phase 3, a refusal: an agent of hers that may only read is refused a write on V, and V holds nothing new', async () => {
