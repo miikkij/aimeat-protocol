@@ -19,9 +19,10 @@
  *   info 'aimeat-secret-share-v1:' + kid) as AES-GCM-256; wrapped = b64url(E.public raw, 65 bytes)
  *   + '.' + b64url(iv) + '.' + b64url(AES-GCM(KEK, raw K)).
  *
- *   THE PICKUP CODE (an end-to-end share only). Made here in the server's shape (three Finnish words
- *   without diacritics and four digits, e.g. KARHU-7215-SUMU-VALO; the list is CODE_WORDS of
- *   services/secret-shares/rules.ts). salt = 16 random bytes; bits = PBKDF2-SHA256(normalized code,
+ *   THE PICKUP CODE (an end-to-end share only). Made here in the server's shape (four Finnish words
+ *   without diacritics and four digits after the first word, e.g. KARHU-7215-SUMU-VALO-KIVI; the list
+ *   is CODE_WORDS of services/secret-shares/rules.ts). A three-word code made before 2026-12-14 keeps
+ *   working, because the derivation below reads the normalized code whatever its length. salt = 16 random bytes; bits = PBKDF2-SHA256(normalized code,
  *   salt, 310 000 iterations, 512 bits); KC = the first 32 bytes as an AES-GCM key; verifier =
  *   lowercase hex of SHA-256(the last 32 bytes). The node keeps an HMAC of the verifier, so it can
  *   check a code without being able to derive KC. The 'code' entry is b64url(iv) + '.' +
@@ -34,6 +35,8 @@
  *   deviceKeyId · loadDeviceKey · saveDeviceKey · forgetDeviceKey · deviceLabel · sealForRecipients
  * @usage import { sealForRecipients, openContent, loadDeviceKey } from '/js/vault-crypto.js';
  * @version-history
+ *   v1.0.1 — 2026-12-14 — A new pickup code has four words and four digits, like the server's; a
+ *     three-word code made before still opens its share (security review M10, F-0235b393a2).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 
@@ -94,10 +97,14 @@ export function normalizeCode(code) {
   return String(code).trim().toUpperCase().replace(/[\s_]+/g, '-');
 }
 
-/** KARHU-7215-SUMU-VALO: the shape the server makes for an open or sealed share. */
+/**
+ * KARHU-7215-SUMU-VALO-KIVI: a word, four digits, then three words, the shape the server makes for an
+ * open or sealed share (about 37 bits). A three-word code made before 2026-12-14 still opens its
+ * share: deriveCode reads any normalized code and checks no shape.
+ */
 export function newPickupCode() {
   const w = () => CODE_WORDS[randomBelow(CODE_WORDS.length)];
-  return `${w()}-${String(randomBelow(10000)).padStart(4, '0')}-${w()}-${w()}`;
+  return `${w()}-${String(randomBelow(10000)).padStart(4, '0')}-${w()}-${w()}-${w()}`;
 }
 
 /* ── AES-GCM helpers ──────────────────────────────────────────────────────────────────────── */

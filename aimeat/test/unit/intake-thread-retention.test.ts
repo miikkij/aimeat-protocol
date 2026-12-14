@@ -9,6 +9,10 @@
  *   #64). Driven against in-memory SQLite; the job and its registration are the code under test.
  * @usage cd aimeat && pnpm exec vitest run test/unit/intake-thread-retention.test.ts
  * @version-history
+ *   2026-12-14 — A conversation's rows are written at the time of its last turn, as the node writes
+ *     them. The job decides expiry from the row's own time since the developer's decision of
+ *     2026-12-14 (F-538779d18d), and a fresh row with an old value time is the shape of a writer who
+ *     backdates `updated_at`; the assertions are unchanged.
  *   2026-10-15 — Initial (feature-list audit #64).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -37,17 +41,20 @@ const FORM_CFG = {
 describe('the intake conversation retention job', () => {
   let storage: InstanceType<typeof SqliteStorage>;
 
-  const put = (key: string, value: unknown) => storage.setMemory({
-    key, ownerGaii: ALICE, value, visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: iso(0), updatedAt: iso(0),
+  const put = (key: string, value: unknown, at = iso(0)) => storage.setMemory({
+    key, ownerGaii: ALICE, value, visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at,
   });
-  /** One conversation: the thread record (with a version row), its reply and its signal. */
+  /**
+   * One conversation: the thread record (with a version row), its reply and its signal, written at the
+   * time of the last turn, as the node writes them: the row's own time is the turn's time.
+   */
   async function conversation(id: string, lastTurnMsAgo: number, formId = 'chat'): Promise<void> {
     const at = iso(lastTurnMsAgo);
     const thread = { id, form_id: formId, started_at: at, updated_at: at, turns: [{ text: 'hello', at }], signalled_turn: 1 };
-    await put(`${ROOT}.chat.threads.${id}.latest`, thread);
-    await put(`${ROOT}.chat.threads.${id}.version.1`, thread);
-    await put(`${ROOT}.chat.replies.${id}.latest`, { id, replies: [{ text: 'hi', at }] });
-    await put(`${ROOT}.chat.signals.${id}.latest`, { id, thread: id, turn: 1, at });
+    await put(`${ROOT}.chat.threads.${id}.latest`, thread, at);
+    await put(`${ROOT}.chat.threads.${id}.version.1`, thread, at);
+    await put(`${ROOT}.chat.replies.${id}.latest`, { id, replies: [{ text: 'hi', at }] }, at);
+    await put(`${ROOT}.chat.signals.${id}.latest`, { id, thread: id, turn: 1, at }, at);
   }
   const left = async (id: string) => {
     const keys: string[] = [];

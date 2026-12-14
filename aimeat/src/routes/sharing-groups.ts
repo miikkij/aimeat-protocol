@@ -18,6 +18,8 @@
  *   - GET    /v1/shares/incoming     -- What has been shared WITH me
  *   - DELETE /v1/shares/:shareId     -- Stop sharing
  * @version-history
+ *   2026-12-14 -- GET /v1/shares says why an owner's agent lists the owner's shares without
+ *     consent:groups (kept by the developer's decision, portion 9 C7).
  *   2026-12-14 -- GET /v1/groups/:id/shares asks services/group-shares.ts groupSharesFor: the owner's
  *     view for the owner in person and an agent with consent:groups, a member's view (live shares, no
  *     note, no creating principal) for a member whose read permission is on; an owner's agent without
@@ -320,6 +322,9 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
   });
 
   /* ── GET /v1/shares -- what I have shared, and to whom ── */
+  // An owner's agent lists its owner's outgoing shares with memory:read alone, without consent:groups,
+  // which GET /v1/groups/:id/shares asks. Kept by the developer's decision of 2026-12-14 (secaudit
+  // 2026-12, portion 9, C7): the list is the owner's own, and the agent acts in the owner's name.
   router.get('/v1/shares', requireAuth(), requireScope('memory:read'), async (req, res) => {
     const shares = await listOutgoingShares(storage, `${req.auth!.owner}@${config.nodeId}`);
     res.json(success(config.nodeId, { shares: shares.map(shareApi), total: shares.length }));

@@ -11,7 +11,8 @@
  *   F-3b0f8cf264: the retention job read one window of 20 000 rows of a thread space, so an expired
  *     conversation past it stayed, and a gone form's entry was dropped while conversations remained.
  *   F-538779d18d: the job trusted the `updated_at` in the thread record's value; a far future value
- *     kept the conversation past its date. (The early half, a past value, is the owner's decision.)
+ *     kept the conversation past its date, and a backdated one deleted a fresh conversation early
+ *     (the early half, decided by the developer on 2026-12-14: the row's own time decides).
  *   C1 (coherence review m10): a conversation turn got no content risk marks at the intake point,
  *     which a plain submission gets.
  *   C2: the visitor's forget and the retention job left the records' shared fingerprint and their
@@ -83,7 +84,9 @@ describe('public intake forms and conversations', () => {
     }
     return keys;
   };
-  const conversation = async (id: string, turnAt: string, valueUpdatedAt = turnAt, rowAt = iso(0)) => {
+  /** A conversation written at its last turn, as the node writes it: the row's time is the turn's time
+   *  unless a case names another (2026-12-14, after the developer's decision on F-538779d18d). */
+  const conversation = async (id: string, turnAt: string, valueUpdatedAt = turnAt, rowAt = turnAt) => {
     await put(`${ROOT}.chat.threads.${id}.latest`, { id, form_id: 'chat', started_at: turnAt, updated_at: valueUpdatedAt, turns: [{ text: 'hello', at: turnAt }], signalled_turn: 1 }, ALICE, rowAt);
     await put(`${ROOT}.chat.replies.${id}.latest`, { id, replies: [{ text: 'hi', at: turnAt }] });
     await put(`${ROOT}.chat.signals.${id}.latest`, { id, thread: id, turn: 1, at: turnAt });
@@ -191,11 +194,9 @@ describe('public intake forms and conversations', () => {
     expect(await leftOf('kept')).toEqual([]);
   });
 
-  // F-538779d18d, the early half: the owner's decision. The node's only own clock is the stored row's
-  // time, and test/unit/intake-thread-retention.test.ts builds its expired conversations with a fresh
-  // row and an old value, the same shape as a writer who backdates `updated_at`. Expected to fail
-  // while the existing contract stands.
-  it.fails('F-538779d18d (owner\'s decision): a backdated updated_at would not delete a fresh conversation early', async () => {
+  // F-538779d18d, the early half, decided by the developer on 2026-12-14: the row's own time decides,
+  // so a writer who backdates `updated_at` in a fresh conversation no longer makes the job delete it.
+  it('F-538779d18d: a backdated updated_at does not delete a fresh conversation early', async () => {
     await conversation('fresh', iso(2 * DAY), iso(40 * DAY));
     expect(await runIntakeThreadRetention(storage as unknown as Storage, NODE)).toBe(0);
   });

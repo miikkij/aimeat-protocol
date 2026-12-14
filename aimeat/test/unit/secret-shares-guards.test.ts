@@ -17,6 +17,8 @@
  *   Each attack test failed on the code before the fix; each use test passes before and after it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/secret-shares-guards.test.ts
  * @version-history
+ *   2026-12-14 — A new code has four words and about 37 bits; a three-word code given out before still
+ *     opens its share (F-0235b393a2).
  *   2026-12-14 — Initial (security review M10: F-572d226cf9, F-0235b393a2, F-daf5484399, F-ee8adb0c93).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -41,7 +43,7 @@ import { decrypt, encrypt } from '../../src/services/encryption.js';
 import { putOwnerSecret } from '../../src/services/owner/secrets.js';
 import { createShare, getShare } from '../../src/services/secret-shares/service.js';
 import { pickupShare, verifyShareCode } from '../../src/services/secret-shares/pickup.js';
-import { newPickupCode, newShareId } from '../../src/services/secret-shares/rules.js';
+import { newPickupCode, newShareId, normalizeCode, secretHmac } from '../../src/services/secret-shares/rules.js';
 
 const SQLITE_PATH = `./test/.secret-shares-guards-${process.pid}.db`;
 const NODE = 'guards-node';
@@ -173,17 +175,17 @@ describe('pickup into the vault', () => {
 
 // ── F-0235b393a2: the pickup code's size, and who a wrong code is counted against ───────────────────
 describe('the pickup code', () => {
-  it('PROOF: the code has about 31 bits, and the comment where it is made says so', () => {
+  it('PROOF: a new code has four words and about 37 bits, and the comment where it is made says so', () => {
     const words = new Set<string>(); const digits = new Set<string>();
     for (let i = 0; i < 20_000; i++) {
-      const m = /^([A-Z]+)-(\d{4})-([A-Z]+)-([A-Z]+)$/.exec(newPickupCode());
+      const m = /^([A-Z]+)-(\d{4})-([A-Z]+)-([A-Z]+)-([A-Z]+)$/.exec(newPickupCode());
       expect(m).not.toBeNull();
-      words.add(m![1]); words.add(m![3]); words.add(m![4]); digits.add(m![2]);
+      words.add(m![1]); words.add(m![3]); words.add(m![4]); words.add(m![5]); digits.add(m![2]);
     }
-    // Three words from one list and four digits: the whole space the generator draws from.
+    // Four words from one list and four digits: the whole space the generator draws from.
     expect(words.size).toBe(64);
-    const bits = 3 * Math.log2(words.size) + Math.log2(10_000);
-    expect(bits).toBeGreaterThan(31); expect(bits).toBeLessThan(32);
+    const bits = 4 * Math.log2(words.size) + Math.log2(10_000);
+    expect(bits).toBeGreaterThan(37); expect(bits).toBeLessThan(38);
     const src = readFileSync(new URL('../../src/services/secret-shares/rules.ts', import.meta.url), 'utf8');
     const stated = /About (\d+) bits/.exec(src);
     expect(stated).not.toBeNull();
@@ -230,6 +232,35 @@ describe('the pickup code', () => {
     const overMcp = await pickupShare(deps, agent(holder, ['secrets:share']), id, { to: 'reveal', code }, '');
     expect(overMcp.ok).toBe(true);
     if (overMcp.ok) expect(overMcp.data.content?.text).toBe('by-code');
+  }, 20_000);
+
+  it('USE: a three-word code given out before the four-word code still opens its share', async () => {
+    const fresh = await codeShare(`mkw${RUN}`);
+    // A share stored before 2026-12-14: its row holds the HMAC of a three-word code, as it was made then.
+    const row = await storage.getSecretShare(fresh.id);
+    if (!row) throw new Error('no row');
+    const oldId = newShareId(); const oldCode = 'KARHU-7215-SUMU-VALO';
+    await storage.createSecretShare({ ...row, id: oldId, codeHash: secretHmac(KEY, 'code', oldId, normalizeCode(oldCode)) }, []);
+    const asGiven = await verifyShareCode(deps, oldId, 'karhu 7215 sumu valo', '192.0.2.72', null);
+    expect(asGiven.ok).toBe(true);
+    const holder = `how${RUN}`; await account(holder);
+    const picked = await pickupShare(deps, agent(holder, ['secrets:share']), oldId, { to: 'reveal', code: oldCode }, '192.0.2.73');
+    expect(picked.ok).toBe(true);
+    if (picked.ok) expect(picked.data.content?.text).toBe('by-code');
+    // Each share opens with its own code only.
+    expect((await verifyShareCode(deps, fresh.id, oldCode, '192.0.2.74', null)).ok).toBe(false);
+    expect((await verifyShareCode(deps, oldId, fresh.code, '192.0.2.75', null)).ok).toBe(false);
+  }, 20_000);
+
+  it('PROOF: a new share answers a four-word code, and that code opens it as typed by a person', async () => {
+    const fresh = await codeShare(`mkx${RUN}`);
+    expect(fresh.code).toMatch(/^[A-Z]+-\d{4}-[A-Z]+-[A-Z]+-[A-Z]+$/);
+    const typed = await verifyShareCode(deps, fresh.id, ` ${fresh.code.toLowerCase().replace(/-/g, ' ')} `, '192.0.2.71', null);
+    expect(typed.ok).toBe(true);
+    const holder = `hox${RUN}`; await account(holder);
+    const picked = await pickupShare(deps, agent(holder, ['secrets:share']), fresh.id, { to: 'reveal', code: fresh.code }, '192.0.2.76');
+    expect(picked.ok).toBe(true);
+    if (picked.ok) expect(picked.data.content?.text).toBe('by-code');
   }, 20_000);
 });
 

@@ -20,6 +20,8 @@
  *   secretShareTools — aimeat_secret_share_create · _list · _get · _deposit · _pickup · _revoke
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.0.3 — 2026-12-14 — aimeat_secret_share_pickup describes a code as four words and four digits,
+ *     and says a three-word code given before still works.
  *   v1.0.2 — 2026-12-14 — aimeat_secret_share_pickup says what a vault pickup without secrets:manage
  *     may name and bind, and how wrong codes are counted per network and over MCP per account.
  *   v1.0.1 — 2026-12-12 — aimeat_secret_share_pickup says the right code always opens the share; the
@@ -144,7 +146,7 @@ export const secretShareTools = [
             to: { type: 'string', enum: ['reveal', 'vault'], description: 'reveal (the default): answer the content (open shares only, for an agent). vault: copy it into your owner\'s vault and answer only what was stored.' },
             name: { type: 'string', description: 'For to vault: the vault name, letters, digits, underscore and hyphen, 1 to 64 characters. This is the NAME in {{secret:NAME}}. Default: the share\'s name made into a vault name.', zod: z.string().max(64) },
             host: { type: 'string', description: 'For to vault, optional: the one host the secret may be sent to, as api.example.com or api.example.com:8443, no https:// and no path.' },
-            code: { type: 'string', description: 'The pickup code, when the share was given with one (three words and four digits, such as KARHU-7215-SUMU-VALO; case and spaces do not matter).', zod: z.string().max(INPUT_LIMITS.name) },
+            code: { type: 'string', description: 'The pickup code, when the share was given with one (four words and four digits, such as KARHU-7215-SUMU-VALO-KIVI; a three-word code given before still works; case and spaces do not matter).', zod: z.string().max(INPUT_LIMITS.name) },
         },
     },
     {

@@ -13,13 +13,15 @@
  *   off, and an owner's agent without consent:groups (ruling 2026-11-13, services/sharing-groups/reach.ts).
  *   C8 (coherence review m10): an add and a remove of two members at once each wrote the whole member
  *   list from their own read, so the removed member came back.
- *   C7 (owner's decision, not changed): an owner's agent without consent:groups lists the owner's
- *   outgoing shares on GET /v1/shares. The test is marked `fails` and states what the alternative is.
+ *   C7 (kept by the developer's decision of 2026-12-14): an owner's agent without consent:groups lists
+ *   the owner's outgoing shares on GET /v1/shares; the test holds that use.
  *
  *   FAIL FIRST, 2026-12-14: against the source before this change, the note tests (incoming, group
  *   shares, MCP), the muted member, the owner's agent without consent:groups and the race were red.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sharing-group-shares-reader.test.ts
  * @version-history
+ *   2026-12-14 — C7 kept by the developer's decision: the case holds today's use instead of stating
+ *     the alternative.
  *   2026-12-14 — Initial (security review m10, F-598250ef6e, F-bf2f13f229, C7, C8).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -182,12 +184,11 @@ describe.each(names)('%s', (provider) => {
     expect((await get(`/v1/groups/${groupId}`, 'alice-agent-plain')).status).toBe(403);
   });
 
-  // ── C7: the owner's decision. GET /v1/shares lists the owner's shares to an agent without
-  // consent:groups. Changing it would refuse that agent; the test states the alternative and is
-  // expected to fail while the current behaviour stands. ──
-  it.fails('C7 (owner\'s decision): an owner\'s agent without consent:groups would not list the owner\'s outgoing shares', async () => {
+  // ── C7, kept by the developer's decision of 2026-12-14: GET /v1/shares lists the owner's own
+  // outgoing shares to the owner's agent without consent:groups. ──
+  it('C7 (kept): an owner\'s agent without consent:groups lists the owner\'s outgoing shares', async () => {
     const r = await get('/v1/shares', 'alice-agent-plain');
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(200);
   });
 
   // ── C8: two changes of one group at once ──

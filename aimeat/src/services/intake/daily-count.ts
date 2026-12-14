@@ -41,6 +41,7 @@ const asCount = (v: unknown): DailyCount => (v && typeof v === 'object' ? v as D
  * THREAD_DEFAULTS.maxThreadsPerDay (thread.ts) is for a conversation form. The per-IP limit bounds
  * one sender; without this a form defined with no cap took a record per request from any number of
  * addresses (F-67d00c2f88). A definer who needs more sets `max_per_day`, which has no ceiling.
+ * The number 1000 was confirmed by the developer on 2026-12-14.
  */
 export const INTAKE_DEFAULTS = { maxPerDay: 1000 } as const;
 

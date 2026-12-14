@@ -26,6 +26,8 @@
  *   POST /v1/intake/:org/:ws/:formId/thread/read    (PUBLIC) the conversation the token opens
  *   POST /v1/intake/:org/:ws/:formId/thread/forget  (PUBLIC) delete it: all three records, every version
  * @version-history
+ *   2026-12-14 — The turn handler says why a turn is published past the publish review (kept by the
+ *     developer's decision, portion 9 C3).
  *   2026-12-14 — A stored turn gets its content risk marks at the intake point, as a plain submission
  *     does (coherence review m10, C1). The forget also removes the records' shared fingerprint, risk
  *     entry and section index entry (services/intake/thread-retention.ts; C2).
@@ -186,6 +188,11 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
         const record = { id: threadId, form_id: formId, started_at: startedAt, updated_at: at, turns, signalled_turn: wakes ? turn : signalledTurn };
         // bindLinkedFiles: false — the turns are a visitor's text, so a link in them must not open the
         // publisher's files to the workspace (unit review 2026-12-10, X-7e6a6818e3).
+        // A turn is published straight away, past the organism's publish review, where a plain form
+        // submission becomes a draft in a reviewed organism (intake.ts). Kept by the developer's
+        // decision of 2026-12-14 (secaudit 2026-12, portion 9, C3): the conversation continues only
+        // from a published record, and the visitor waits for an answer to this turn; the turn still
+        // gets its content risk marks at the intake point.
         const out = await publishDraftsBatch(org, ws, cfg.namespace, [threadId], publisher, { [threadId]: expectedVersion },
           { [threadId]: { value: record, visibility: 'owner' } }, { bindLinkedFiles: false });
         const result = out.results[0];

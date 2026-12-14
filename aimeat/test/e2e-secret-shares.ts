@@ -19,6 +19,7 @@
  *   uses the second loopback address when the node answers on both, to tell the two counts apart.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=secret-shares
  * @version-history
+ *   v1.1.1 — 2026-12-14 — 3: the code a new share answers has four words and four digits (F-0235b393a2).
  *   v1.1.0 — 2026-12-12 — 3b: the right code from another address opens a share after ten wrong codes.
  *     The old assertion (429 from any address) asserted the hole of X-407c1294ba, which the decision of
  *     2026-12-11 closed; the address's own 429 is asserted as before.
@@ -159,6 +160,7 @@ await h.test('3. a code share: open, two pickups; no code 404, a wrong code 403,
     assert(c.status === 201 && typeof c.body.data.code === 'string', `create ${err(c)}`);
     const id = c.body.data.share.id as string;
     const code = c.body.data.code as string;
+    assert(/^[A-Z]+-\d{4}-[A-Z]+-[A-Z]+-[A-Z]+$/.test(code), `the code has four words and four digits: ${code}`);
     assert(!JSON.stringify(c.body.data.share).includes(code), 'the share view carries the code');
     const noCode = await codeCall(HOST_A, id, {});
     assert(noCode.status === 404, `no code ${err(noCode)}`);

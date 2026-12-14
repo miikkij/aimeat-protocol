@@ -4,7 +4,10 @@
  *   WebCrypto: content sealed and opened, a content key wrapped for a device and unwrapped with that
  *   device's private key and refused with another's, the pickup code's key and verifier derived the
  *   same way twice from the same salt, and the code shaped and normalized as the server does it.
- * @version-history v1.0.0 -- 2026-11-14 -- Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
+ * @version-history
+ *   v1.0.1 -- 2026-12-14 -- A new code has four words, as the server's; a three-word code made before
+ *     derives the same verifier it did then (F-0235b393a2).
+ *   v1.0.0 -- 2026-11-14 -- Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -70,8 +73,16 @@ describe('vault-crypto', () => {
     await expect(unwrapWithCode(wrapped, wrong.key)).rejects.toThrow();
   }, 20_000);
 
-  it('makes codes in the server\'s shape and normalizes them as the server does', () => {
-    const shape = /^[A-Z]+-\d{4}-[A-Z]+-[A-Z]+$/;
+  it('USE: a three-word code made before 2026-12-14 derives the same verifier it did then', async () => {
+    // Recorded from the module as it was before the four-word code, for this code and salt. A share
+    // sealed then opens only if the derivation still gives this value.
+    const before = await deriveCode('KARHU-7215-SUMU-VALO', 'AAECAwQFBgcICQoLDA0ODw');
+    expect(before.verifier).toBe('d2ecbd7aef22838cd38ada5a1bc940de26c7ae5b1b24f6cf812166078a2aec05');
+    expect((await deriveCode(' karhu 7215 sumu valo ', 'AAECAwQFBgcICQoLDA0ODw')).verifier).toBe(before.verifier);
+  }, 20_000);
+
+  it('makes codes in the server\'s four-word shape and normalizes them as the server does', () => {
+    const shape = /^[A-Z]+-\d{4}-[A-Z]+-[A-Z]+-[A-Z]+$/;
     for (let i = 0; i < 50; i++) expect(newPickupCode()).toMatch(shape);
     expect(serverCode()).toMatch(shape);
     for (const raw of ['  karhu 7215_sumu   valo ', 'KARHU-7215-SUMU-VALO', 'karhu__7215 sumu-valo']) {

@@ -9367,9 +9367,10 @@ components:
         code:
           type: string
           description: >-
-            The pickup code, under open and sealed with `recipients.code`, such as KARHU-7215-SUMU-VALO.
-            Returned this once and stored only as an HMAC. Case and spaces do not matter when it is
-            entered.
+            The pickup code, under open and sealed with `recipients.code`: four words and four digits,
+            such as KARHU-7215-SUMU-VALO-KIVI. Returned this once and stored only as an HMAC. Case and
+            spaces do not matter when it is entered. A three-word code given out before 2026-12-14
+            still opens its share.
         deposit_token: { type: string, description: "A request only. The token in the deposit link, returned this once." }
         deposit_url: { type: string, description: "A request only. The deposit page with the token in its fragment (`#t=`)." }
         pickup_url: { type: string, description: "The pickup page. It has no credential." }
