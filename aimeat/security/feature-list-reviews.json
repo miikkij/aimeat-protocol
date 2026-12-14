@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:6c4708e8a1080e88b1d91392"
+      "digest": "sha256:90d83aa4e40a867a36cd8573"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-14",
@@ -1031,7 +1031,7 @@
     },
     "8. Automation: schedules, workflows and extensions": {
       "aimeat/src/services/hooks.ts": "aaec9808b811243b",
-      "aimeat/src/mcp/agent-schedules.ts": "1b4bda30f4a90b9f",
+      "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
       "aimeat/src/services/schedule/actor.ts": "a7b8a82bf699cc9f",
       "aimeat/src/services/schedule/agent-task-input.ts": "27e4e9e7b7d8e304",
       "aimeat/src/services/schedule/agent-task.ts": "2316406f1c456468",
@@ -1051,10 +1051,11 @@
       "aimeat/src/services/schedule/prompt.ts": "3dd8936d4a31c8ba",
       "aimeat/src/services/schedule/remote-jobs.ts": "c25b9e28f01644da",
       "aimeat/src/services/schedule/run-limit.ts": "65dc6f8021cca863",
+      "aimeat/src/services/schedule/self-report.ts": "bf0304bdb9fe7f25",
       "aimeat/src/services/schedule/types.ts": "f90eef7c590ee88f",
       "aimeat/src/services/schedule/write.ts": "bb94a2a90bab0085",
       "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "f0cbe143717e655a",
-      "aimeat/src/routes/schedules.ts": "445717db006e0f07",
+      "aimeat/src/routes/schedules.ts": "2219548f97b90d42",
       "aimeat/src/routes/workflows.ts": "5d560995d34d2817",
       "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
