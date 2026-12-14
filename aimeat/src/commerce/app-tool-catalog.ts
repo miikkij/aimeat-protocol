@@ -9,14 +9,19 @@
  *   surfaces can never drift on gates (public record, priced tool, dotted appIds) or on the sku
  *   grammar "app-tool:<owner>/<appId>:<tool>".
  * @structure PricedAppTool · OwnAppTool · publicManifestTools · listPublicAppTools ·
- *   listPricedAppTools · listOwnCallableAppTools · OwnerAppToolName · listOwnerAppToolNames ·
- *   toolPacing · paceFreeToolUse · FreeToolPacing
+ *   listPricedAppTools · OWN_TOOLS_CAP · ownPublicManifests · listOwnCallableAppTools ·
+ *   OwnerAppToolName · listOwnerAppToolNames · toolPacing · paceFreeToolUse · FreeToolPacing
  * @usage
  *   const tools = await listPricedAppTools(storage, config, 100);
  *   const all = await listPublicAppTools(storage, config, { pricedOnly: false });
- *   const mine = await listOwnCallableAppTools(storage, config, req.auth.owner, 500);
- *   const byApp = await listOwnerAppToolNames(storage, ownerGhii, config);
+ *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
+ *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-14 — The owner listings read the manifests in key order (ownPublicManifests): on
+ *     PostgreSQL they came in heap order, so a republished manifest moved to the end and was the one
+ *     cut at 500, without a word (incident get-v1-commerce-tools-include-own-cuts-an-owner-s-own-app-to).
+ *     Both owner listings stop at OWN_TOOLS_CAP (5000) instead of 500 and count what they leave out:
+ *     listOwnCallableAppTools answers { tools, total }, listOwnerAppToolNames { byApp, leftOut }.
  *   2026-12-07 — On a closed node a manifest stored at the signed-in level is the public manifest
  *     (services/closed-node-level.ts publicLevelsServed): a public write is stored there, and every
  *     listing and invoke found no tools on such a node. The readers take the node's content access.
@@ -244,14 +249,30 @@ export async function listPublicAppTools(
 export interface OwnManifest { appId: string; ownerName: string; updatedAt: string; tools: AppTool[] }
 
 /**
- * The public, well-formed tool manifests stored under one owner, in the store's order. The one read
- * both owner listings below are made from: only the records under `ownerGhii`, the identity the
- * invoke route reads a manifest from, so another owner's tools cannot enter either list.
+ * The most tools one owner listing answers with. A manifest holds at most 200 tools
+ * (AppToolsDocSchema), so this is 25 full manifests; a listing that reaches it says how many it left
+ * out. Measured on aimeat.io on 2026-12-14: one account, 54 apps with tools, 500+ callable tools.
+ */
+export const OWN_TOOLS_CAP = 5000;
+
+/** Byte order of the key, the order a keyspace page uses (COLLATE "C" on PostgreSQL, BINARY on SQLite). */
+const byKey = (a: MemoryRecord, b: MemoryRecord) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+/**
+ * The public, well-formed tool manifests stored under one owner, in key order. The one read both
+ * owner listings below are made from: only the records under `ownerGhii`, the identity the invoke
+ * route reads a manifest from, so another owner's tools cannot enter either list.
+ *
+ * KEY ORDER, NOT THE STORE'S ORDER. listMemory with no page options has no ORDER BY on PostgreSQL,
+ * so the rows came in heap order, and a manifest moved to the end each time it was written again.
+ * With a cap on the listing, the owner's most recently republished app was the one that fell out,
+ * and how many of its tools fell out changed from day to day (incident 2026-12-14, an agent told
+ * every morning that a tool of its owner's app did not exist).
  */
 export async function ownPublicManifests(storage: Storage, ownerGhii: string, access: { contentAccess?: ContentAccess }): Promise<OwnManifest[]> {
   const out: OwnManifest[] = [];
   const records = (await Promise.all(publicLevelsServed(access)
-    .map(visibility => storage.listMemory(ownerGhii, { prefix: 'apps.', visibility })))).flat();
+    .map(visibility => storage.listMemory(ownerGhii, { prefix: 'apps.', visibility })))).flat().sort(byKey);
   for (const rec of records) {
     const appId = appIdFromToolsKey(rec.key);
     if (!appId) continue;
@@ -271,19 +292,22 @@ export async function ownPublicManifests(storage: Storage, ownerGhii: string, ac
  * with a price in any of its three fields (isToolPriced) is left out: it is in the priced catalog
  * already, and the invoke route would answer 402. A tool with no action_id is left out too: an
  * unpriced task tool has nothing to run, and the invoke route answers 422 for it.
+ *
+ * `total` counts every such tool, also those past `cap`, so the caller can say how many it left out.
  */
 export async function listOwnCallableAppTools(
   storage: Storage,
   config: AimeatConfig,
   ownerGhii: string,
-  cap = 500,
-): Promise<OwnAppTool[]> {
+  cap = OWN_TOOLS_CAP,
+): Promise<{ tools: OwnAppTool[]; total: number }> {
   const out: OwnAppTool[] = [];
+  let total = 0;
   for (const { appId, ownerName, updatedAt, tools } of await ownPublicManifests(storage, ownerGhii, config)) {
-    if (out.length >= cap) break;
     for (const tool of tools) {
-      if (out.length >= cap) break;
       if (isToolOffered(tool) || !tool.action_id) continue;
+      total++;
+      if (out.length >= cap) continue;
       out.push({
         sku: `app-tool:${ownerName}/${appId}:${tool.name}`,
         app: `${ownerName}/${appId}`,
@@ -301,7 +325,7 @@ export async function listOwnCallableAppTools(
       });
     }
   }
-  return out;
+  return { tools: out, total };
 }
 
 /** One tool of an owner's app, as a page names it to the person or to a model: no schema, no price. */
@@ -329,24 +353,24 @@ export const OWNER_TOOL_DESCRIPTION_MAX = 300;
  * nothing runs (found in review, 2026-10-12).
  *
  * Reads only the records stored under `ownerGhii`, the same read as listOwnCallableAppTools, so
- * another owner's tools cannot enter. Stops at `cap` tools. Measured on aimeat.io on 2026-10-12:
- * one account, 26 manifests, 157 such tools, 22 of them priced.
+ * another owner's tools cannot enter. Stops at `cap` tools, and `leftOut` counts the tools past it.
+ * Measured on aimeat.io on 2026-10-12: one account, 26 manifests, 157 such tools, 22 of them priced.
  */
 export async function listOwnerAppToolNames(
   storage: Storage,
   ownerGhii: string,
   access: { contentAccess?: ContentAccess },
-  cap = 500,
-): Promise<Map<string, OwnerAppToolName[]>> {
+  cap = OWN_TOOLS_CAP,
+): Promise<{ byApp: Map<string, OwnerAppToolName[]>; leftOut: number }> {
   const out = new Map<string, OwnerAppToolName[]>();
   let count = 0;
+  let leftOut = 0;
   for (const { appId, ownerName, tools } of await ownPublicManifests(storage, ownerGhii, access)) {
-    if (count >= cap) break;
     const named: OwnerAppToolName[] = [];
     const appRef = `${ownerName}/${appId}`;
     for (const tool of tools) {
-      if (count >= cap) break;
       if (!tool.action_id) continue;
+      if (count >= cap) { leftOut++; continue; }
       named.push({
         name: tool.name,
         sku: `app-tool:${appRef}:${tool.name}`,
@@ -356,7 +380,7 @@ export async function listOwnerAppToolNames(
     }
     if (named.length > 0) out.set(appId, named);
   }
-  return out;
+  return { byApp: out, leftOut };
 }
 
 /**

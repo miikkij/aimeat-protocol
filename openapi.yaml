@@ -21109,7 +21109,8 @@ paths:
         to run (an `action_id`), priced or not: the owner's own agents run both free. A tool that
         is fulfilled as a task is not listed, because a direct call cannot run it. The list is
         empty for an app that publishes none. The page that drafts a new agent gives these to the model that
-        writes the draft. At most 500 tools are listed in one answer.
+        writes the draft. At most 5000 tools are listed in one answer, in the order of their
+        manifests' keys; when more are published, `tools_left_out` says how many were left out.
 
         Requires the account holder's own session.
       tags:
@@ -21164,6 +21165,9 @@ paths:
                                       description:
                                         type: string
                                         description: The tool's own description, cut at 300 characters.
+                          tools_left_out:
+                            type: integer
+                            description: With `include=tools`, how many callable tools the answer left out. Present only when above 0.
         '403': { description: Not the account holder in person }
 
   /v1/home/agents/choices/spaces:
@@ -41842,6 +41846,10 @@ paths:
         directly with the same token on webmcp.invoke. Another owner's unpriced tools are never
         listed. An anonymous caller or a visitor from another node gets the priced catalog
         unchanged. The own entries are served even when commerce is disabled, with no priced half.
+        The own entries come in the order of their manifests' keys, and at most 5000 are listed;
+        `own_total` counts all of them. The priced half lists at most 500. `truncated` is true when
+        either half left a tool out; one app's tools are then read with
+        GET /v1/apps/{owner}/{filename}/webmcp or the MCP tool aimeat_app_tools_get.
       tags: [Commerce]
       parameters:
         - name: include
@@ -41860,6 +41868,19 @@ paths:
             application/json:
               schema:
                 type: object
+                properties:
+                  tools:
+                    type: array
+                    items: { type: object }
+                  total:
+                    type: integer
+                    description: The number of entries in `tools`.
+                  truncated:
+                    type: boolean
+                    description: True when the priced half or the own half left a tool out.
+                  own_total:
+                    type: integer
+                    description: With include=own and an owner, every own callable tool, also those left out of `tools`.
         '503':
           description: Commerce disabled on this node (and no own tools were asked for by an authenticated caller)
 

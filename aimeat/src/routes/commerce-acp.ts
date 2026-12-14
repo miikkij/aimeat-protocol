@@ -19,6 +19,11 @@
  *   - GET  /acp/v1/checkout_sessions/:id          read (buyer only)
  *   - POST /acp/v1/checkout_sessions/:id/complete ({ payment_data: { provider?, handler?, token? } })
  * @version-history
+ *   2026-12-14 — GET /v1/commerce/tools says when it is cut: `truncated` (either half left tools out)
+ *     and, with include=own, `own_total`. The own half stops at OWN_TOOLS_CAP (5000) instead of the
+ *     feed's 500, and comes in key order: it was cut at 500 in heap order, without a word, and an
+ *     agent took its owner's republished app for one without tools (incident
+ *     get-v1-commerce-tools-include-own-cuts-an-owner-s-own-app-to).
  *   2026-11-28 — include=own asks caller.anonymous, the caller field that covers the minted anonymous token (secaudit2026nov26).
  *   2026-10-21 — include=own asks isAnonymousPrincipal (secaudit 2026-10, anonymous-claim-not-signed).
  *   2026-10-16 — A session a completion has claimed reads as ACP status in_progress (QA audit S8-04).
@@ -264,17 +269,25 @@ export function commerceAcpRouter(config: AimeatConfig, storage: Storage): Route
     if (!config.commerceEnabled && !ownerGhii) {
       res.status(503).json(error(config.nodeId, 'FEATURE_DISABLED', 'Commerce is disabled on this node')); return;
     }
-    const priced = config.commerceEnabled ? await listPricedAppTools(storage, config, FEED_CAP) : [];
-    const own = ownerGhii ? await listOwnCallableAppTools(storage, config, ownerGhii, FEED_CAP) : [];
-    const tools = [...priced, ...own];
+    // One entry past the cap is asked for, so the answer knows whether the priced half was cut.
+    const pricedRead = config.commerceEnabled ? await listPricedAppTools(storage, config, FEED_CAP + 1) : [];
+    const priced = pricedRead.slice(0, FEED_CAP);
+    // The own half has its own, larger cap (OWN_TOOLS_CAP): an agent that does not find its owner's
+    // tool here concludes the tool does not exist (incident 2026-12-14, the own half was cut at 500).
+    const own = ownerGhii ? await listOwnCallableAppTools(storage, config, ownerGhii) : null;
+    const tools = [...priced, ...(own?.tools ?? [])];
+    const truncated = pricedRead.length > FEED_CAP || (own !== null && own.total > own.tools.length);
     res.json({
       version: 'draft',
       updated_at: new Date().toISOString(),
       note: 'Priced app-tools sellable through the commerce checkout. Payment IS the invocation: open + complete a checkout session with checkout_item (+ your input); a callable tool returns its result on session.fulfillment.results, a task tool queues the order. Unpaid HTTP invokes answer 402 with x402 accepts.'
-        + (ownerGhii ? ' Entries with own: true are your own owner\'s unpriced tools: no checkout, POST your input to webmcp.invoke with your token.' : ''),
+        + (ownerGhii ? ' Entries with own: true are your own owner\'s unpriced tools: no checkout, POST your input to webmcp.invoke with your token.' : '')
+        + (truncated ? ' This answer is cut: not every tool is listed. Read one app\'s tools with GET /v1/apps/<owner>/<file>/webmcp or the MCP tool aimeat_app_tools_get.' : ''),
       checkout: { create: { method: 'POST', url: `${config.baseUrl}/v1/commerce/checkout-sessions` } },
       tools,
       total: tools.length,
+      truncated,
+      ...(own ? { own_total: own.total } : {}),
     });
   });
 

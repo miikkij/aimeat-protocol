@@ -6,13 +6,16 @@
  *   Asserted: the agent sees its owner's free tool once and the other owner's priced tool as before;
  *   it never sees the other owner's free tool, a private manifest's tool, or an unpriced task tool;
  *   an anonymous read and a read without the flag are unchanged; and the listed invoke URL runs for
- *   the agent unmetered.
+ *   the agent unmetered. Past 500 own tools: every tool is listed in key order, the answer says it is
+ *   whole, a tool of the most recently rewritten manifest runs, and the agent draft choices list them all.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-commerce-own-tools
  * @version-history
  *   v1.0.0 — 2026-10-07 — Initial (wish-commerce-tool-catalog-includes-the-caller-s-own-unpriced-cal).
  *   v1.1.0 — 2026-10-12 — The 4.0.0 forms: the offered tools declare their pacing as tollMorsels and
  *     B's tool is checked by its toll_morsels (the price.morsels mirror is gone from the 4.0.0
  *     catalog); A's agent holds ext:invoke, the word the backing extension action asks from 4.0.0.
+ *   v1.2.0 — 2026-12-14 — 601 own tools: the own half was cut at 500 in the store's order and said
+ *     nothing (incident get-v1-commerce-tools-include-own-cuts-an-owner-s-own-app-to).
  */
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -195,6 +198,57 @@ await test('the listed invoke URL runs A\'s free tool for A\'s agent, unmetered'
     assert(r.status === 200, `invoke ${r.status}: ${JSON.stringify(r.body?.error)}`);
     assert(r.body.data?.metered === false, `metered ${JSON.stringify(r.body.data?.metered)}`);
     assert(r.body.data?.result?.answer === 42, `result ${JSON.stringify(r.body.data?.result)}`);
+});
+
+// ── Past 500 own tools (incident get-v1-commerce-tools-include-own-cuts-an-owner-s-own-app-to) ──
+// Three more of A's apps with 200 callable tools each, the most a manifest holds: 601 own tools with
+// free_call. The first manifest is written again last, so the store's own order (PostgreSQL's heap)
+// puts it at the end, where the cut at 500 fell before.
+const BIG = ['big-a.html', 'big-b.html', 'big-c.html'];
+const bigTools = (app: string) => Array.from({ length: 200 }, (_, i) => ({
+    name: `t${String(i).padStart(3, '0')}`, description: `${app} tool ${i}`, action_id: `ext:${ext}:run`, inputSchema: schema }));
+
+let bigOwn: any[] = [];
+
+await test('setup: A publishes three apps with 200 callable tools each, and writes the first manifest again last', async () => {
+    for (const f of BIG) await publishApp(a, f);
+    for (const f of BIG) await putManifest(a, f, 'public', bigTools(f));
+    await putManifest(a, BIG[0], 'public', bigTools(BIG[0]));
+});
+
+await test('A\'s agent with include=own gets all 601 own tools in key order, and the answer says it is whole', async () => {
+    const r = await catalog(aAgent, '?include=own');
+    assert(r.status === 200, `catalog ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    bigOwn = (r.body.tools as any[]).filter(t => t.own === true);
+    assert(bigOwn.length === 601, `own entries ${bigOwn.length}, want 601`);
+    assert(r.body.own_total === 601, `own_total ${r.body.own_total}`);
+    assert(r.body.truncated === false, `truncated ${r.body.truncated}`);
+    for (const f of BIG) {
+        const n = bigOwn.filter(t => t.appId === f).length;
+        assert(n === 200, `${f}: ${n} of 200 tools listed`);
+    }
+    const apps = bigOwn.map(t => t.appId as string);
+    const sorted = [...apps].sort((x, y) => (`apps.${x}.tools` < `apps.${y}.tools` ? -1 : `apps.${x}.tools` > `apps.${y}.tools` ? 1 : 0));
+    assert(JSON.stringify(apps) === JSON.stringify(sorted), 'own entries come in key order');
+});
+
+await test('the 601st own tool, past the old cut at 500 in any order, runs on its listed invoke URL', async () => {
+    const last = bigOwn[600];
+    assert(!!last && last.appId === BIG[2] && last.name === 't199', `the 601st own entry is big-c.html t199: ${last?.sku}`);
+    const r = await json(last.webmcp.invoke, { method: 'POST', headers: auth(aAgent), body: JSON.stringify({ input: { q: 'x' } }) });
+    assert(r.status === 200, `invoke ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    assert(r.body.data?.result?.answer === 42, `result ${JSON.stringify(r.body.data?.result)}`);
+});
+
+await test('A\'s agent draft choices list every callable tool of the three apps and leave none out', async () => {
+    const r = await json('/v1/home/agents/choices?include=tools', { headers: auth(a.token) });
+    assert(r.status === 200, `choices ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    const apps: any[] = r.body.data.apps;
+    for (const f of BIG) {
+        const app = apps.find(x => x.filename === f);
+        assert(app?.tools?.length === 200, `${f}: ${app?.tools?.length} of 200 tools`);
+    }
+    assert(r.body.data.tools_left_out === undefined, `tools_left_out ${r.body.data.tools_left_out}`);
 });
 
 console.log(`\ncommerce own tools E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);

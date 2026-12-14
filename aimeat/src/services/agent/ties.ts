@@ -26,6 +26,8 @@
  *   readWatchableSpaces · readWorkplace · placeNames · workplaceKey
  * @usage const ties = await readAgentTies({ config, storage }, owner);
  * @version-history
+ *   v1.4.0 — 2026-12-14 — readTieChoices with `tools` answers `tools_left_out` when the owner's apps
+ *     publish more callable tools than one answer lists (OWN_TOOLS_CAP, 5000; it was 500, unsaid).
  *   v1.3.3 — 2026-12-07 — The tool names pass the node's content access (listOwnerAppToolNames).
  *   v1.3.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
@@ -155,6 +157,8 @@ export interface TieChoices {
    * publishes none.
    */
   apps: Array<{ filename: string; name: string; tools?: OwnerAppToolName[] }>;
+  /** With `tools` asked for: how many callable tools the answer left out, present only when above 0. */
+  tools_left_out?: number;
 }
 
 /**
@@ -168,11 +172,12 @@ export async function readTieChoices(
 ): Promise<TieChoices> {
   const { config, storage } = deps;
   const ownerGhii = `${owner}@${config.nodeId}`;
-  const [memberships, listed, toolsByApp] = await Promise.all([
+  const [memberships, listed, toolNames] = await Promise.all([
     storage.listMembershipsByGhii(owner),
     storage.listApps({ ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: 1000 }),
     opts.tools ? listOwnerAppToolNames(storage, ownerGhii, config) : Promise.resolve(null),
   ]);
+  const toolsByApp = toolNames?.byApp ?? null;
   const orgs = memberships.filter(m => m.status === 'active').map(m => ({ organism_id: m.organismId }));
   const names = await placeNames(storage, orgs);
   const places: TieChoices['places'] = [];
@@ -189,7 +194,7 @@ export async function readTieChoices(
   const apps = listed.apps
     .map(a => ({ filename: a.filename, name: a.manifest?.name || a.filename, ...(toolsByApp ? { tools: toolsOf(a.filename) } : {}) }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return { places, apps };
+  return { places, apps, ...(toolNames && toolNames.leftOut > 0 ? { tools_left_out: toolNames.leftOut } : {}) };
 }
 
 /** One space of a workspace whose published records wake an agent that watches it. */
