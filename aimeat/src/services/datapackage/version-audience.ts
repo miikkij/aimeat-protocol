@@ -11,11 +11,17 @@
  *   listing. It now gives the version's files, the pointer and the catalogue entry the audience asked
  *   for, and an approved publish request calls the same function (services/publish-requests/
  *   apply-datapackage.ts; plan doc-mvcn6c7e4e5q, V4).
- * @structure readPointer · readTrustedVisibility · writeLatest · catalogueKeyRoot · upsertCatalogueEntry ·
- *   setVersionAudience
+ * @structure readPointer · readTrustedVisibility · PACKAGE_WITHDRAWN · withdrawnPublishMessage ·
+ *   versionFactsOf · writeLatest · catalogueKeyRoot · upsertCatalogueEntry · setVersionAudience
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-14 — readTrustedVisibility answers no audience for a withdrawn package, so the publish gate
+ *     asks a raise to public of it as of a first version (F-70b50d77ab). setVersionAudience refuses a
+ *     withdrawn package unless its caller restores it, so an approved request made before the
+ *     withdrawal does not bring it back. writeLatest records the version's address and tables on the
+ *     audience record (versionFactsOf; F-2dbd677541). PACKAGE_WITHDRAWN and withdrawnPublishMessage
+ *     for the refusal publishPackage answers (secaudit m11).
  *   v1.7.0 — 2026-11-01 — The catalogue manifest carries the title and description per language
  *     (i18nTitles), which DCAT states as language-tagged literals (WP10e A2).
  *   v1.6.3 — 2026-11-01 — readPointer takes the storage alone, as the freshness read without the config needs (plan D6).
@@ -54,7 +60,7 @@ import {
 } from './contract.js';
 import { manifestRecordVisibility, entryRecordVisibility } from '../knowledge/audience.js';
 import { fileVisibilityOf, catalogueAudienceOf, catalogueEntryVisibilityOf, withAudienceTag } from './audience.js';
-import { recordPackageAudience, trustedAudienceOf } from './audience-record.js';
+import { recordPackageAudience, trustedAudienceOf, type RecordedVersionFacts } from './audience-record.js';
 import { saleTermsOf } from './sale-terms-record.js';
 import { invalidateDatasetFacts, catalogueKeyRoot } from './catalogue-facts.js';
 import { announcePublicDataset } from './announce.js';
@@ -81,20 +87,48 @@ export async function readPointer(deps: Pick<StoreDeps, 'storage'>, ownerGhii: s
 
 /**
  * The audience a package has now, as the publish gate compares a publish with: undefined when no
- * version is published, else the audience the service recorded (./audience-record.ts). A pointer
- * written past the service names no audience the gate trusts.
+ * version is published or the package is withdrawn, else the audience the service recorded
+ * (./audience-record.ts). A pointer written past the service names no audience the gate trusts. A
+ * withdrawn package is read by nobody, so a publish that makes it public again is a raise to public
+ * and the gate asks it as it asks a first version (F-70b50d77ab).
  */
 export async function readTrustedVisibility(deps: StoreDeps, ownerGhii: string, name: string): Promise<string | undefined> {
     const pointer = await readPointer(deps, ownerGhii, name);
     if (!pointer?.contentHash) return undefined;
-    return (await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, pointer)).visibility ?? 'public';
+    const trusted = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, pointer);
+    if (trusted.withdrawnAt) return undefined;
+    return trusted.visibility ?? 'public';
+}
+
+/** The code a publish of a withdrawn package answers when its producer does not restore it (./store.ts). */
+export const PACKAGE_WITHDRAWN = 'PACKAGE_WITHDRAWN' as const;
+
+/** What a publish of a withdrawn package that its producer may not restore answers: what happened and how the owner restores it. */
+export function withdrawnPublishMessage(packageIdValue: string, withdrawnAt: string): string {
+    const name = packageIdValue.replace(/^pkg:[^/]+\//, '');
+    return `The data package ${packageIdValue} was withdrawn by its owner on ${withdrawnAt}, so a scheduled run, `
+        + 'a run after a source change, an extension, a workflow step or an app does not publish it again. Nothing was written. '
+        + `To restore it, the owner publishes it again (POST /v1/datapackages or aimeat_datapackage_publish), or runs its data product by hand `
+        + `(POST /v1/dataproducts/${encodeURIComponent(name)}/run, or aimeat_dataproduct with action "run").`;
+}
+
+/** The descriptor address and the tables of one version, as the audience record keeps them (./audience-record.ts). */
+export function versionFactsOf(descriptor: Pick<Descriptor, 'resources'>, descriptorUrl: string): RecordedVersionFacts {
+    return {
+        descriptorUrl,
+        resources: (descriptor.resources ?? []).map(r => ({
+            name: r.name, rowCount: r.rowCount ?? 0, fields: r.schema?.fields?.length ?? 0,
+            ...(typeof r.bytes === 'number' ? { bytes: r.bytes } : {}),
+            ...(r.title ? { title: r.title } : {}),
+        })),
+    };
 }
 
 /** The mutable pointer for a consumer following the newest version. Clears any recorded failure:
  *  a successful publish IS the answer to "the last attempt broke". */
 export async function writeLatest(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, descriptorUrl: string, at: string,
-    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed'] } = {},
+    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts } = {},
 ): Promise<void> {
     // The owner's confirmation of a public package from personal data stays with the package
     // (./personal-guard.ts): the one this publish carried, else the one the service recorded
@@ -114,7 +148,8 @@ export async function writeLatest(
     };
     // The audience the reads decide on, written before the pointer moves, so the pointer never names
     // a version the record does not (./audience-record.ts).
-    await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed);
+    // The version's address and tables go on the record too, which the catalogue listing reads them from.
+    await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts);
     await writeStorageFile(deps, ownerGhii, {
         key: latestKey(name),
         data: Buffer.from(JSON.stringify(pointer, null, 2) + '\n', 'utf8'),
@@ -238,7 +273,7 @@ export async function upsertCatalogueEntry(
     invalidateDatasetFacts();
     // A public version landed (a new one, or the package raised to public): its public page goes to
     // IndexNow, under the node's SEO switches (./announce.ts). In the background; it never fails this.
-    if (visibility === 'public') announcePublicDataset(deps, descriptor.aimeat.packageId);
+    if (visibility === 'public') void announcePublicDataset(deps, descriptor.aimeat.packageId);
 }
 
 /** The title and description per language a version carries, without the attribution; undefined when none. */
@@ -259,15 +294,24 @@ export function licenseOf(descriptor: Descriptor): string | undefined {
  * Give one stored version an audience and point `latest.json` at it: every file of the version is
  * rewritten at the audience's tier where it differs (same bytes, same provenance record), then the
  * pointer, then, with `catalogue`, the catalogue entry. Refuses when the version's descriptor is not
- * stored, before anything is written.
+ * stored, before anything is written. Refuses a withdrawn package too, unless `restore` says the caller
+ * decided that this publish brings it back (./store.ts publishPackage, which asks who publishes): an
+ * approved publish request made before the withdrawal does not make the package public again.
  */
 export async function setVersionAudience(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed'] },
-): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string }> {
+    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean },
+): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN }> {
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);
     if (!descriptorFile) return { ok: false, message: 'the version is not stored' };
+    if (!opts.restore) {
+        const { withdrawnAt } = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, await readPointer(deps, ownerGhii, name));
+        if (withdrawnAt) {
+            return { ok: false, code: PACKAGE_WITHDRAWN, message: `the data package was withdrawn on ${withdrawnAt}, after this was asked; its owner restores it by publishing it again` };
+        }
+    }
+    const descriptor = JSON.parse(descriptorFile.data.toString('utf8')) as Descriptor;
     const tier = fileVisibilityOf(visibility);
     const root = `${packageKeyRoot(name)}/${bare(contentHash)}/`;
     const files = (await deps.storage.listStorageFiles(ownerGhii)).filter(f => f.key.startsWith(root) && f.visibility !== tier);
@@ -285,11 +329,10 @@ export async function setVersionAudience(
     // organism audience and a private one share a tier, so the tier alone cannot say which it is.
     await deps.storage.updateFileTagsByKey(ownerGhii, dKey, withAudienceTag(descriptorFile.tags, visibility));
     const descriptorUrl = publicUrl(deps.config.baseUrl, ownerGhii, dKey);
-    await writeLatest(deps, ownerGhii, name, contentHash, descriptorUrl, new Date().toISOString(), visibility,
-        opts.personalPublicConfirmed ? { personalPublicConfirmed: opts.personalPublicConfirmed } : {});
-    if (opts.catalogue) {
-        const descriptor = JSON.parse(descriptorFile.data.toString('utf8')) as Descriptor;
-        await upsertCatalogueEntry(deps, ownerGhii, descriptor, descriptorUrl, visibility);
-    }
+    await writeLatest(deps, ownerGhii, name, contentHash, descriptorUrl, new Date().toISOString(), visibility, {
+        ...(opts.personalPublicConfirmed ? { personalPublicConfirmed: opts.personalPublicConfirmed } : {}),
+        facts: versionFactsOf(descriptor, descriptorUrl),
+    });
+    if (opts.catalogue) await upsertCatalogueEntry(deps, ownerGhii, descriptor, descriptorUrl, visibility);
     return { ok: true, descriptorUrl };
 }

@@ -1817,12 +1817,13 @@
     },
     "src/services/datapackage/audience-record.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 4,
         "getStorageFile": 2,
+        "getStorageFileMeta": 1,
         "getMemoryByKeysAnyOwner": 1,
         "listStorageFilesForOwners": 1
       },
-      "why": "Reviewed 2026-10-31 (secaudit2026oct31w2 round 10), the node's own read: the service-owned audience record and the boot step's record, and in the once-only boot step every namespace's file list and data package pointers, to record each package's audience. 2026-11-01 (WP9e): the pointer-state boot step's record (pointerStateInForce), and trustedPackageOf reads a package's pointer to answer the record's facts beside it; the pointer's display fields go to a caller who already decided on the record, and no rows are read. 2026-11-02 (secaudit2026nov02d round 13): recordedAudiencesOf reads the service-owned audience records of the catalogue's packages in bulk (getMemoryByKeysAnyOwner, or getMemory per package on a backend without it) and answers only each package's audience and withdrawal to the catalogue listing, whose public readers then pass the classification reader. Nothing else read is returned to a caller."
+      "why": "Reviewed 2026-10-31 (secaudit2026oct31w2 round 10), the node's own read: the service-owned audience record and the boot step's record, and in the once-only boot step every namespace's file list and data package pointers, to record each package's audience. 2026-11-01 (WP9e): the pointer-state boot step's record (pointerStateInForce), and trustedPackageOf reads a package's pointer to answer the record's facts beside it; the pointer's display fields go to a caller who already decided on the record, and no rows are read. 2026-11-02 (secaudit2026nov02d round 13): recordedAudiencesOf reads the service-owned audience records of the catalogue's packages in bulk (getMemoryByKeysAnyOwner, or getMemory per package on a backend without it) and answers only each package's audience and withdrawal to the catalogue listing, whose public readers then pass the classification reader. 2026-12-14 (secaudit m11, F-c1930019d6): the boot step's first-seen record under system@<node> (getMemory) and the pointer file's metadata (getStorageFileMeta, its creation time only), read while the step is unfinished to tell a pointer stored before the first try from one stored since; neither is returned to a caller. recordedAudiencesOf now also answers the recorded version's descriptor address and table sizes, which the service wrote itself at publish. Nothing else read is returned to a caller."
     },
     "src/services/datapackage/catalogue-facts.ts": {
       "reads": {
@@ -1892,10 +1893,10 @@
     "src/services/datapackage/store.ts": {
       "reads": {
         "getStorageFileMeta": 1,
-        "getStorageFile": 8,
+        "getStorageFile": 6,
         "listStorageFiles": 2
       },
-      "why": "Reviewed 2026-10-31 (secaudit2026oct31w2 round 10, W2-15): the rows of a resource reach a caller only through loadResourceRows, which passes the CSV through the classification reader (readerFor(...).show with fileTarget), as GET /v1/pub does for the same bytes. The other reads are the node's own: the latest.json pointer and the version descriptors a read decides the package's audience and version on (their content is the package's metadata, returned only after the audience decision), the version list, and the pointer read before a publish. 2026-10-18: the catalogue rows' two reads moved to ./version-audience.ts with upsertCatalogueEntry. 2026-11-01: a dry run (a data product preview) reads the descriptor file's metadata to say whether those bytes are already published; no content. 2026-11-01: the retention listing moved to ./retention.ts."
+      "why": "Reviewed 2026-10-31 (secaudit2026oct31w2 round 10, W2-15): the rows of a resource reach a caller only through loadResourceRows, which passes the CSV through the classification reader (readerFor(...).show with fileTarget), as GET /v1/pub does for the same bytes. The other reads are the node's own: the latest.json pointer and the version descriptors a read decides the package's audience and version on (their content is the package's metadata, returned only after the audience decision), the version list, and the pointer read before a publish. 2026-10-18: the catalogue rows' two reads moved to ./version-audience.ts with upsertCatalogueEntry. 2026-11-01: a dry run (a data product preview) reads the descriptor file's metadata to say whether those bytes are already published; no content. 2026-11-01: the retention listing moved to ./retention.ts. 2026-12-14 (secaudit m11, C1, C8): openPackage and listPackages read the pointer through readPointer (version-audience.ts) instead of their own getStorageFile, and the descriptor openPackage and listVersions return now passes storedFileShownTo (the file's label and the version's source labels, metadata), the ask GET /v1/pub makes for the same file."
     },
     "src/services/datapackage/version-audience.ts": {
       "reads": {

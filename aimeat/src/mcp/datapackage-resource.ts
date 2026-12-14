@@ -15,6 +15,9 @@
  * @structure registerDatapackageResource(mcp, storage, config, caller) · DATAPACKAGE_RESOURCE_ROWS
  * @usage registerDatapackageResource(mcp, storage, config, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   2026-12-14 — The list is visiblePackages' own and shared reaches (services/datapackage/visible.ts), so
+ *     a package whose catalogue entry a label keeps from this session is not listed, as the library and
+ *     discovery leave it out (coherence review m11, C2).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D1.6).
  */
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
@@ -22,8 +25,8 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { openPackage, readRows } from '../services/datapackage/store.js';
-import { allDatasetFacts, datasetLinks } from '../services/datapackage/catalogue-facts.js';
-import { datapackageReadable } from '../services/datapackage/audience.js';
+import { datasetLinks } from '../services/datapackage/catalogue-facts.js';
+import { visiblePackages, viewerOf } from '../services/datapackage/visible.js';
 
 /** Rows of each resource the resource carries: a sample, not the table. */
 export const DATAPACKAGE_RESOURCE_ROWS = 20;
@@ -38,22 +41,22 @@ export function registerDatapackageResource(
         'datapackage',
         new ResourceTemplate('aimeat://datapackage/{owner}/{name}', {
             list: async () => {
-                const reader = caller().auth;
-                const ownGhii = caller().ownerGhii;
-                const out: Array<{ uri: string; name: string; mimeType: string; description: string }> = [];
-                for (const f of await allDatasetFacts(storage)) {
-                    if (out.length >= LIST_CAP) break;
-                    const shared = f.audience === 'members' || f.audience.startsWith('organism:');
-                    if (f.ownerGhii !== ownGhii && !shared) continue;
-                    if (!(await datapackageReadable(storage, f.ownerGhii, f.audience, reader))) continue;
-                    out.push({
+                // The one function that decides what a listing of data packages names
+                // (services/datapackage/visible.ts): the account's own and the members and organism
+                // packages it may read, each asked about the catalogue entry's label as the library and
+                // discovery ask (coherence review m11, C2).
+                const viewer = viewerOf(config, caller().auth);
+                const listed = [...await visiblePackages(store, viewer, 'own'), ...await visiblePackages(store, viewer, 'shared')]
+                    .sort((a, b) => b.facts.modified.localeCompare(a.facts.modified))
+                    .slice(0, LIST_CAP);
+                return {
+                    resources: listed.map(({ facts: f, audience }) => ({
                         uri: `aimeat://datapackage/${encodeURIComponent(f.owner)}/${encodeURIComponent(f.name)}`,
                         name: f.title,
                         mimeType: 'application/json',
-                        description: `Data package ${f.packageId} (${f.audience}): ${f.resources.map(r => `${r.name}, ${r.rowCount} rows`).join('; ')}`,
-                    });
-                }
-                return { resources: out };
+                        description: `Data package ${f.packageId} (${audience}): ${f.resources.map(r => `${r.name}, ${r.rowCount} rows`).join('; ')}`,
+                    })),
+                };
             },
         }),
         { mimeType: 'application/json', description: 'A data package: its descriptor (with the Table Schema) and the first rows of each resource' },

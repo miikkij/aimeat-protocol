@@ -13,6 +13,8 @@
  * @structure announcePublicDataset · datasetLandingOf
  * @usage announcePublicDataset({ storage, config }, descriptor.aimeat.packageId);
  * @version-history
+ *   2026-12-14 — A package whose catalogue entry a label keeps from a reader with no account is not
+ *     announced (coherence review m11, C6); the function returns the background promise.
  *   v1.1.0 — 2026-11-01 — The public page is /v1/dataset/{owner}/{name}, read from the package id (WP9b).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D1.4).
  */
@@ -20,7 +22,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { submitToIndexNow } from '../indexnow.js';
 import { signedInOnly } from '../../config/visibility.js';
-import { datasetLandingUrl } from './catalogue-facts.js';
+import { datasetLandingUrl, catalogueEntryShownToAnyone } from './catalogue-facts.js';
 import { logger } from '../../utils/logger.js';
 
 /** The public page of a package, from its package id `pkg:<owner>/<name>`. */
@@ -29,11 +31,20 @@ export function datasetLandingOf(baseUrl: string, packageId: string): string {
   return datasetLandingUrl(baseUrl, m?.[1] ?? '', m?.[2] ?? '');
 }
 
-/** Send the package's public page to IndexNow, in the background. Returns at once. */
-export function announcePublicDataset(deps: { storage: Storage; config: AimeatConfig }, packageId: string): void {
-  if (signedInOnly(deps.config)) return;
+/**
+ * Send the package's public page to IndexNow, in the background. Returns at once. A package whose
+ * catalogue entry carries a label that keeps it from a reader with no account is not announced: DCAT
+ * and the sitemap leave it out, and its page gives no head (C6). The returned promise is for a test.
+ */
+export function announcePublicDataset(deps: { storage: Storage; config: AimeatConfig }, packageId: string): Promise<void> {
+  if (signedInOnly(deps.config)) return Promise.resolve();
   const url = datasetLandingOf(deps.config.baseUrl, packageId);
-  void submitToIndexNow(deps.config, deps.storage, [url], { scope: 'dataset' }).catch((err: unknown) => {
+  const m = /^pkg:([^/]+)\//.exec(packageId);
+  const ownerGhii = `${m?.[1] ?? ''}@${deps.config.nodeId}`;
+  return (async () => {
+    if (!(await catalogueEntryShownToAnyone(deps, ownerGhii, packageId))) return;
+    await submitToIndexNow(deps.config, deps.storage, [url], { scope: 'dataset' });
+  })().catch((err: unknown) => {
     logger.warn('datapackage: the IndexNow notice did not go out', { package: packageId, error: String(err) });
   });
 }

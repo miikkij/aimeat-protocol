@@ -20,6 +20,9 @@
  *                         LatestPointer, one set from readPointer(…), readLatestPointer(…) or
  *                         `… as LatestPointer`, or an expression whose last name is `pointer`, `latest`
  *                         or `ptr`. Anywhere in src/, the datapackage service included.
+ *     pointer-withdrawal  `.status` or `.withdrawnAt` read off such a pointer: whether a package is
+ *                         withdrawn is the record's `withdrawnAt` (trustedAudienceOf), and a writer of
+ *                         the pointer clears its mark.
  *     pointer-source      outside src/services/datapackage/: a call to readPointer, readLatestPointer
  *                         or latestKey, or a string that names `/latest.json`. The service is the one
  *                         place that reads the pointer; a reader elsewhere says why it decides nothing.
@@ -37,6 +40,9 @@
  *   cd aimeat && pnpm check:datapackage-pointer-reads          # the gate
  *   cd aimeat && pnpm check:datapackage-pointer-reads --list   # every finding, allowed or not
  * @version-history
+ *   v1.1.0 — 2026-12-14 — A second shape, pointer-withdrawal: the pointer's `.status` and `.withdrawnAt`.
+ *     Four reads took the withdrawal from the pointer and went unseen because only `.visibility` was
+ *     watched (coherence review m11, C4). odps-read.ts and list-facts.ts read the record now.
  *   v1.0.3 — 2026-11-01 — routes/datapackages.ts no longer reads the pointer: the schema.org block is built
  *     by services/datapackage/landing-page.ts, inside the service (WP9b).
  *   v1.0.2 — 2026-11-01 — The ten DEBT entries are gone: withdraw.ts, dataspace/catalog.ts,
@@ -62,6 +68,8 @@ export interface Finding { line: number; shape: string; text: string }
 const POINTER_CALLS = new Set(['readPointer', 'readLatestPointer']);
 const SOURCE_CALLS = new Set(['readPointer', 'readLatestPointer', 'latestKey']);
 const POINTER_NAMES = new Set(['pointer', 'latest', 'ptr']);
+/** The pointer's withdrawal mark: the record's `withdrawnAt` decides whether a package is withdrawn. */
+const WITHDRAWAL_FIELDS = new Set(['status', 'withdrawnAt']);
 
 function unwrap(node: ts.Node): ts.Node {
   let cur = node;
@@ -143,6 +151,8 @@ export function pointerFindings(file: string, source: string): Finding[] {
   const visit = (node: ts.Node): void => {
     if (ts.isPropertyAccessExpression(node) && node.name.text === 'visibility' && isPointerExpr(node.expression)) {
       add(node, 'pointer-visibility');
+    } else if (ts.isPropertyAccessExpression(node) && WITHDRAWAL_FIELDS.has(node.name.text) && isPointerExpr(node.expression)) {
+      add(node, 'pointer-withdrawal');
     } else if (outside && ts.isCallExpression(node) && SOURCE_CALLS.has(calleeName(node)) && fromService.has(calleeName(node))) {
       add(node, 'pointer-source');
     } else if (outside && ts.isStringLiteralLike(node) && node.text.includes('/latest.json')) {
@@ -197,10 +207,14 @@ export const ALLOWED: Record<string, Record<string, string>> = {
     'pointer?.visibility': 'versionOpenTo\'s `pointer` parameter is trustedAudienceOf(…).pointer at every caller (file-read.ts, store.ts openPackage and the version list), so this is the recorded audience.',
   },
   'src/services/datapackage/store.ts': {
-    'pointer.visibility': 'recordFailure keeps the pointer file\'s own tier only for a package with no published version (no content hash, no rows); listPackages compares it with the recorded audience and lists the recorded one.',
+    'pointer.visibility': 'listPackages compares it with the recorded audience and lists the recorded one.',
   },
-  'src/services/datapackage/odps-read.ts': {
-    'pointer.visibility': 'The audience written on the ODPS sheet of a version the caller already opened through openPackage, which decided on the record; it selects text, not access.',
+  'src/services/datapackage/withdraw.ts': {
+    'pointer.status': 'The write path: the withdrawal writes the pointer\'s mark again only when the file lacks it; the record\'s mark, written first, is the one every read decides on.',
+  },
+  'src/services/datapackage/sale-terms-record.ts': {
+    'pointer.status': 'The once-only boot step that copies the marks existing pointers carried onto their records, so the record holds what the pointer said at the update.',
+    'pointer.withdrawnAt': 'The same boot step: the time of the mark it copies onto the record.',
   },
 
   // ── Outside the service: the pointer is read for display, freshness or the record's own input ──
@@ -209,6 +223,8 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   },
   'src/services/discovery/sources/dataset-source.ts': {
     'readPointer(deps, facts.ownerGhii, facts.name)': 'Read after the audience filter for freshness (updatedAt, lastError) and the withdrawn mark; it opens nothing the filter refused.',
+    'pointer?.status': 'Asked after visiblePackages, which already left out every package the service recorded withdrawn; the pointer\'s mark can only drop one more, never bring one back.',
+    'h.pointer?.status': 'The same hit, read back for its freshness block; the withdrawn packages were left out before it by the record.',
   },
   'src/services/dataproduct/service.ts': {
     'readPointer(ctx.deps, ctx.caller.ownerGhii, name)': 'Tells whether a data product\'s package exists (delete answer, failure note) and shows its pointer to the product\'s own caller; it opens nothing.',
@@ -216,7 +232,6 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   },
   'src/services/dataproduct/list-facts.ts': {
     'readPointer(deps, ownerGhii, name)': 'The owner\'s own list facts per data product (version, update time, freshness); display to the owner, it opens nothing.',
-    'pointer.visibility': 'Shown in the owner\'s own list facts; display only, no read decides on it.',
   },
   'src/services/dataspace/owner.ts': {
     'readPointer(ctx.deps, ctx.caller.ownerGhii, pkg)': 'Tells whether the owner has the package before the owner\'s own auto-agree setting for it is stored; it opens nothing.',

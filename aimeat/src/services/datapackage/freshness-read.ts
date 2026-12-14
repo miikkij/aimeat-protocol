@@ -13,6 +13,8 @@
  * @structure packageFreshness · PackageFreshnessOpts · FreshnessDeps
  * @usage const f = await packageFreshness({ storage, config }, ownerGhii, name, { pointer });
  * @version-history
+ *   2026-12-14 — A product's source package is left out of its freshness when the service recorded it
+ *     withdrawn, not only when its pointer says so (coherence review m11, C4).
  *   v1.2.0 — 2026-11-01 — Takes the storage and the node id only (FreshnessDeps), so the EXCHANGE
  *     projection, which runs without the node config, reads freshness the same way (plan D6).
  *   v1.1.0 — 2026-11-01 — A product that runs when its source changes is read with `onChange` (WP9c).
@@ -82,11 +84,11 @@ export async function packageFreshness(
             const srcOwner = s.owner ? (s.owner.includes('@') ? s.owner : `${s.owner}@${deps.config.nodeId}`) : ownerGhii;
             if (seen.has(`${srcOwner}/${s.name}`)) continue;
             const srcPointer = await readPointer(deps, srcOwner, s.name);
-            if (!srcPointer?.contentHash || srcPointer.status === 'withdrawn') continue;
-            if (srcOwner !== ownerGhii) {
-                const audience = (await trustedAudienceOf(deps.storage, deps.config.nodeId, srcOwner, s.name, srcPointer)).visibility ?? 'public';
-                if (audience !== 'public') continue;
-            }
+            if (!srcPointer?.contentHash) continue;
+            // The withdrawal and the audience the service recorded, not the pointer's mark (C4).
+            const srcTrusted = await trustedAudienceOf(deps.storage, deps.config.nodeId, srcOwner, s.name, srcPointer);
+            if (srcTrusted.withdrawnAt) continue;
+            if (srcOwner !== ownerGhii && (srcTrusted.visibility ?? 'public') !== 'public') continue;
             const f = await packageFreshness(deps, srcOwner, s.name, { pointer: srcPointer, now, depth: (opts.depth ?? 0) + 1, seen });
             if (f) sources.push({ package: srcPointer.packageId || `pkg:${srcOwner}/${s.name}`, freshness: f });
         }

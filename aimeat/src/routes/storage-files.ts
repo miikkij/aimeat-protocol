@@ -11,6 +11,9 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-14 -- GET /v1/pub serves a data package's own file at the public tier only to a reader the
+ *     package's and the version's audience admit: an earlier public version of a package that was narrowed
+ *     or withdrawn answers 404 to anyone else, as the API does (secaudit m11, F-fb89fd1c88).
  *   v1.21.0 -- 2026-12-13 -- POST /v1/storage with a raw body asks the per-file ceiling while it reads:
  *     a declared length over it is refused (413) before the body is read, and a body that grows past it
  *     is dropped instead of held whole (review in portions, unit M2).
@@ -577,6 +580,11 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         if (party !== 'none' && pkg.kind !== 'open') { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found')); return; }
         if (party !== 'none') { if (!(await party.charge())) return; party.served(); }
         if (pkg.kind === 'withdrawn') { res.status(410).json(error(config.nodeId, 'GONE', withdrawnMessage(key.split('/')[1], pkg.withdrawnAt))); return; }
+        // A package's own file whose package or version audience refuses this reader is not served by
+        // the public tier it was stored at: an earlier version stays at 'public' after the package is
+        // narrowed or withdrawn, and the API refuses the same reader (F-fb89fd1c88). A file stored
+        // below public still goes to the consent rules below.
+        if (pkg.kind === 'closed' && file.visibility === 'public') { absent(); return; }
         if (pkg.kind === 'open' && file.visibility !== 'public') {
             if (await hiddenFromCaller()) { absent(); return; }
             const viewer = req.auth?.sub ? resolveIdentity(req.auth, config.nodeId) : gaii;

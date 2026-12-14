@@ -6,6 +6,7 @@
  *   findings function is pure, so every case is a source string in and a list out.
  * @usage cd aimeat && pnpm exec vitest run test/unit/check-datapackage-pointer-reads.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The pointer-withdrawal shape (`.status`, `.withdrawnAt`; coherence review m11, C4).
  *   v1.0.0 — 2026-11-01 — Initial, with the gate (secaudit2026oct31w2, after round 10).
  */
 import { describe, it, expect } from 'vitest';
@@ -31,6 +32,19 @@ describe('check:datapackage-pointer-reads findings', () => {
     ].join('\n');
     expect(pointerFindings('src/routes/thing.ts', outside).map((f) => f.shape))
       .toEqual(['pointer-source', 'pointer-visibility', 'pointer-source']);
+  });
+
+  it('finds the withdrawal read off a pointer, the shape of the four reads coherence review m11 C4 found', () => {
+    const before = [
+      "import { readPointer } from '../datapackage/version-audience.js';",
+      'const pointer = await readPointer(deps, ownerGhii, name);',
+      "const withdrawn = pointer?.status === 'withdrawn' || !!pointer?.withdrawnAt;",
+    ].join('\n');
+    expect(pointerFindings('src/services/dataproduct/list-facts.ts', before).map((f) => [f.shape, f.text]))
+      .toEqual([['pointer-source', 'readPointer(deps, ownerGhii, name)'], ['pointer-withdrawal', 'pointer?.status'], ['pointer-withdrawal', 'pointer?.withdrawnAt']]);
+    // The record's withdrawal is not a pointer's.
+    const after = "const t = await trustedAudienceOf(storage, nodeId, owner, name, undefined);\nconst withdrawn = !!t.withdrawnAt;";
+    expect(pointerFindings('src/services/dataproduct/list-facts.ts', after)).toEqual([]);
   });
 
   it('stays quiet for the record, for comments, and for another module\'s latest', () => {

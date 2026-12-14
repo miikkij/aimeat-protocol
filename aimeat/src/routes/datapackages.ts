@@ -28,6 +28,8 @@
  *   - GET  /v1/datapackages/:owner/:name/rows/:resource   a paginated row window, or ?format=csv the whole resource
  * @usage app.use(dataPackagesRouter(config, storage))
  * @version-history
+ *   2026-12-14 -- POST /v1/datapackages answers 409 PACKAGE_WITHDRAWN when an app publishes a package
+ *     its owner withdrew: the owner restores it by publishing it again (services/datapackage/store.ts).
  *   v1.12.0 -- 2026-11-02 -- GET /v1/datapackages/shared: the owner's "Data you share" (WP11).
  *   v1.11.0 -- 2026-11-01 -- The schema.org Dataset of ?format=schemaorg is built by
  *     services/datapackage/landing-page.ts schemaOrgOfOpened, which the public dataset page's head
@@ -240,7 +242,8 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             // 422 for the quality gate: the request was well-formed and the DATA was refused, which
             // is a different thing from a malformed body and reads differently in a client.
             // 409 for public from personal data: the request is right and waits for the owner's word.
-            const status = out.code === 'QUALITY_GATE' ? 422 : out.code === 'PERSONAL_DATA_PUBLIC' ? 409 : 400;
+            // 409 for a withdrawn package an app publishes: the owner restores it (store.ts restoresWithdrawn).
+            const status = out.code === 'QUALITY_GATE' ? 422 : out.code === 'PERSONAL_DATA_PUBLIC' || out.code === 'PACKAGE_WITHDRAWN' ? 409 : 400;
             res.status(status).json(error(config.nodeId, out.code, out.message, undefined, { issues: out.issues }));
             return;
         }

@@ -17,14 +17,18 @@
  *   version's descriptor and the CSV of a resource that descriptor names; anything else under
  *   `datapkg/` (a key the owner uploaded by hand, a file with no pointer or no descriptor beside it) is
  *   'not-package' and keeps the ordinary file rules, so the package's audience opens nothing it did
- *   not publish. A 'closed' file also keeps the ordinary rules, so a consent grant that admitted it
- *   before still does. A withdrawn package's file is 'withdrawn' for a reader the audience admits, and
- *   /v1/pub answers it 410 (./withdraw.ts).
+ *   not publish. A 'closed' file stored below public keeps the ordinary rules, so a consent grant that
+ *   admitted it before still does; a 'closed' file stored at public is absent, because the public tier
+ *   would admit everyone the audience refuses (an earlier public version of a package narrowed or
+ *   withdrawn since, F-fb89fd1c88). A withdrawn package's file is 'withdrawn' for a reader the audience
+ *   admits, and /v1/pub answers it 410 (./withdraw.ts).
  * @structure PackageFileVerdict · packageFileVerdict
  * @usage
  *   const verdict = await packageFileVerdict(storage, gaii, key, req.auth);
  *   if (verdict.kind === 'open' && file.visibility !== 'public') { ...serve... }
  * @version-history
+ *   2026-12-14 — The header says what GET /v1/pub does with a 'closed' file at the public tier: it is
+ *     absent (routes/storage-files.ts; secaudit m11, F-fb89fd1c88). The verdict itself is unchanged.
  *   v1.3.1 — 2026-11-01 — The withdrawal is the record's (trustedAudienceOf withdrawnAt), so a pointer
  *     with its withdrawal mark cleared serves no file (WP9e).
  *   v1.3.0 — 2026-11-01 — The package name goes to datapackageReadable, so an outside party's reader opens

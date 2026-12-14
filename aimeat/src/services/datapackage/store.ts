@@ -28,6 +28,13 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-14 — secaudit m11. publishPackage refuses a withdrawn package, before any write, unless a
+ *     person asked for the publish now (restoresWithdrawn): a scheduled or on-change data product run,
+ *     an extension, a workflow step and an app answer PACKAGE_WITHDRAWN (F-70b50d77ab, F-36e7ad6604).
+ *     recordFailure checks the name and the text, and writes the failure pointer of a name with no
+ *     published version private (F-8c8f28f01c). openPackage and listVersions leave out a descriptor
+ *     the version's labels keep from the reader, as GET /v1/pub does (C1). openPackage and listPackages
+ *     read an unreadable pointer as no package (C8); listPackages lists the recorded withdrawal (C4).
  *   2026-12-14 — loadResourceRows: for an AI reader outside this server, the rows of a version whose
  *     resource file or label source sits in a regulated domain in protect or drop mode go with their
  *     identifying details replaced or removed (source-labels.ts protectedRows), as a record read does;
@@ -104,7 +111,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, ContentLabelTarget } from '../../storage/interface.js';
-import { recordVersionLabelSource, hiddenBySourceLabel, protectedRows, versionLabelSources } from './source-labels.js';
+import { recordVersionLabelSource, hiddenBySourceLabel, protectedRows, versionLabelSources, storedFileShownTo } from './source-labels.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import {
@@ -126,7 +133,10 @@ import { checkAudienceWrite } from '../audience-write.js';
 import {
     DATAPACKAGE_LEVELS, fileVisibilityOf, datapackageReadable, versionOpenTo, withAudienceTag, type DatapackageReader,
 } from './audience.js';
-import { writeLatest, upsertCatalogueEntry, setVersionAudience, readPointer, readTrustedVisibility } from './version-audience.js';
+import {
+    writeLatest, upsertCatalogueEntry, setVersionAudience, readPointer, readTrustedVisibility,
+    PACKAGE_WITHDRAWN, withdrawnPublishMessage, versionFactsOf,
+} from './version-audience.js';
 import { trustedAudienceOf } from './audience-record.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
@@ -169,6 +179,20 @@ export interface ProducedBy {
     app?: string;
     /** The extension whose action published. Not stored, for the same check. */
     extension?: string;
+    /** No person asked for this publish now: a data product run that a schedule or a source change
+     *  fired, or that an app started. Not stored; it decides whether a withdrawn package comes back. */
+    unattended?: boolean;
+}
+
+/**
+ * Does this publish bring a withdrawn package back? Only one a person asked for now: the owner, or an
+ * agent or ecosystem app acting with the owner's rights, publishing by hand or running a data product
+ * by hand. A scheduled or on-change product run, an extension, a workflow step and an app do not: they
+ * act on their own, and the owner took the package down (F-70b50d77ab, F-36e7ad6604).
+ */
+export function restoresWithdrawn(p: Pick<ProducedBy, 'kind' | 'app' | 'extension' | 'unattended'>): boolean {
+    if (p.app || p.extension || p.unattended) return false;
+    return p.kind === 'manual' || p.kind === 'agent' || p.kind === 'dataproduct';
 }
 
 export type PublishResult =
@@ -180,7 +204,7 @@ export type PublishResult =
         pruned: string[];
         /** True for a dry run: nothing was stored. */
         dryRun?: boolean }
-    | { ok: false; code: 'INVALID_INPUT' | 'QUALITY_GATE' | 'NOT_ORGANISM_MEMBER' | typeof PERSONAL_DATA_PUBLIC; message: string; issues: ValidationIssue[] };
+    | { ok: false; code: 'INVALID_INPUT' | 'QUALITY_GATE' | 'NOT_ORGANISM_MEMBER' | typeof PERSONAL_DATA_PUBLIC | typeof PACKAGE_WITHDRAWN; message: string; issues: ValidationIssue[] };
 
 /**
  * Build, check and store one version.
@@ -201,6 +225,12 @@ export async function publishPackage(
 
     const nameError = validateName(input.name);
     if (nameError) return { ok: false, code: 'INVALID_INPUT', message: nameError, issues: [] };
+    // What the service recorded of the package: its withdrawal and the owner's confirmation (below).
+    const trustedBefore = await trustedAudienceOf(storage, config.nodeId, ownerGhii, input.name, await readPointer(deps, ownerGhii, input.name));
+    // A withdrawn package comes back only by a publish a person asked for now (restoresWithdrawn), before any write.
+    if (trustedBefore.withdrawnAt && !restoresWithdrawn(producedBy)) {
+        return { ok: false, code: PACKAGE_WITHDRAWN, issues: [], message: withdrawnPublishMessage(packageId(ownerName, input.name), trustedBefore.withdrawnAt) };
+    }
     if (!input.changes || !input.changes.trim()) {
         return {
             ok: false, code: 'INVALID_INPUT', issues: [],
@@ -243,8 +273,7 @@ export async function publishPackage(
     // confirms first (./personal-guard.ts). Refused before any write; a confirmation is recorded on
     // the service's audience record this publish writes (./audience-record.ts), and an earlier one is
     // read from there, never from the pointer file an app can rewrite.
-    const recordedConfirmation = (await trustedAudienceOf(storage, config.nodeId, ownerGhii, input.name,
-        await readPointer(deps, ownerGhii, input.name))).personalPublicConfirmed;
+    const recordedConfirmation = trustedBefore.personalPublicConfirmed;
     const guard = await personalPublicGuard(deps, ownerGhii, input.name, visibility,
         { ...(producedBy.app ? { app: producedBy.app } : {}), ...(producedBy.extension ? { extension: producedBy.extension } : {}) },
         input.confirmPersonalPublic, recordedConfirmation);
@@ -421,6 +450,8 @@ export async function publishPackage(
             catalogue: ((await readTrustedVisibility(deps, ownerGhii, input.name)) ?? 'public') !== visibility
                 || !!(await trustedAudienceOf(storage, config.nodeId, ownerGhii, input.name, previous)).withdrawnAt,
             ...(personalPublicConfirmed ? { personalPublicConfirmed } : {}),
+            // Asked above: a withdrawn package reaches here only from a publish that restores it.
+            restore: true,
         });
         if (!moved.ok) return { ok: false, code: 'INVALID_INPUT', message: moved.message, issues: [] };
         // Bytes the package had earlier, and it stood on other bytes a moment ago: the history gets a
@@ -472,8 +503,10 @@ export async function publishPackage(
     // when it is read (./odps-read.ts, GET /v1/datapackages/{owner}/{name}/odps), so it states the
     // audience the version has now. A sheet stored at publish said public for every package.
 
-    await writeLatest({ storage, config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, input.name, contentHash, descriptorUrl, now, visibility,
-        personalPublicConfirmed ? { personalPublicConfirmed } : {});
+    await writeLatest({ storage, config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, input.name, contentHash, descriptorUrl, now, visibility, {
+        ...(personalPublicConfirmed ? { personalPublicConfirmed } : {}),
+        facts: versionFactsOf(descriptor, descriptorUrl),
+    });
     // Retention, if the owner asked for any. AFTER the new version is live and the pointer moves,
     // never before: pruning first would leave a window where the newest version is gone and the new
     // one is not yet published.
@@ -522,10 +555,20 @@ async function readLatestPointer(deps: StoreDeps, ownerGhii: string, name: strin
  * land, when, and why. This is the whole of "epäonnistuminen näkyy, eikä sitä peitetä": no empty
  * version is written, and a consumer polling `latest.json` learns the difference between a package
  * that has not changed and one whose producer is broken.
+ *
+ * The name and the text are checked as a publish checks them, and throw before any write: a name
+ * that is no package name, and a text that is not text or is empty. A package with a published version
+ * keeps its pointer at the tier of the audience the service recorded; a name with no published version
+ * has no audience anyone was given, so its failure pointer is private, read by its owner only
+ * (F-8c8f28f01c: an extension's fail() wrote a public file of its own text under an unpublished name).
  */
 export async function recordFailure(
     deps: StoreDeps, ownerGhii: string, name: string, message: string,
 ): Promise<void> {
+    const nameError = validateName(name);
+    if (nameError) throw new Error(`INVALID_INPUT: ${nameError}`);
+    const text = typeof message === 'string' ? message.trim() : '';
+    if (!text) throw new Error('INVALID_INPUT: the failure needs a message that says what went wrong.');
     const key = latestKey(name);
     const existing = await deps.storage.getStorageFile(ownerGhii, key);
     let pointer: LatestPointer;
@@ -537,12 +580,11 @@ export async function recordFailure(
             name, contentHash: '', descriptorUrl: '', updatedAt: new Date().toISOString(),
         };
     }
-    pointer.lastError = { at: new Date().toISOString(), message: message.slice(0, 1000) };
+    pointer.lastError = { at: new Date().toISOString(), message: text.slice(0, 1000) };
     // The pointer keeps the package's audience, the one the service recorded for a published package
-    // (./audience-record.ts); a pointer with none is a public package's.
-    const audience = pointer.contentHash
-        ? (await readTrustedVisibility(deps, ownerGhii, name)) ?? 'public'
-        : pointer.visibility ?? 'public';
+    // (./audience-record.ts; a withdrawn one keeps it too). A name the service never published is private.
+    const trusted = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, pointer);
+    const audience = pointer.contentHash && trusted.current ? trusted.visibility ?? 'public' : 'private';
     await writeStorageFile({ storage: deps.storage, config: deps.config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, {
         key,
         data: Buffer.from(JSON.stringify(pointer, null, 2) + '\n', 'utf8'),
@@ -572,8 +614,8 @@ export async function openPackage(
     // The package's audience is the one the service recorded (./audience-record.ts), read for a pinned
     // version too; the pointer file is read for the version it names and its recorded failure. A
     // package this reader may not read answers like a missing one. No reader is anonymous.
-    const pointerFile = await deps.storage.getStorageFile(ownerGhii, latestKey(name));
-    const pointer = pointerFile ? JSON.parse(pointerFile.data.toString('utf8')) as LatestPointer : undefined;
+    // A pointer that is not readable JSON is no pointer, as every other read answers it (C8).
+    const pointer = (await readPointer(deps, ownerGhii, name)) ?? undefined;
     const trusted = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, pointer);
     if (!(await datapackageReadable(deps.storage, ownerGhii, trusted.visibility, reader, name))) return null;
     // A withdrawn package opens for nobody, its owner included (./withdraw.ts); a route answers 410.
@@ -599,6 +641,10 @@ export async function openPackage(
     // points at, and approving one version public opens no other (./audience.ts).
     const versionFile = trusted.versionFile(hash, file);
     if (!(await versionOpenTo(deps.storage, ownerGhii, reader, trusted.pointer, hash, versionFile))) return null;
+    // The descriptor carries the tables' titles, descriptions and column names, so a reader the
+    // version's labels keep out of the file at GET /v1/pub gets it here neither (C1). Metadata, as a list
+    // reads it (whole: false).
+    if (!(await storedFileShownTo(deps, readerFor(deps, classificationReaderOf(reader)), ownerGhii, descriptorKey(name, hash), file, { whole: false }))) return null;
     const openToAnyone = await datapackageReadable(deps.storage, ownerGhii, trusted.visibility, null)
         && await versionOpenTo(deps.storage, ownerGhii, null, trusted.pointer, hash, versionFile);
     return {
@@ -644,6 +690,16 @@ export async function readAllRows(
     return { rows: loaded.all, total: loaded.all.length, schema: loaded.res.schema };
 }
 
+/**
+ * A package reader as the classification reader takes it. An outside party reads as a principal of no
+ * account and no recognised role, which classification reads the stricter way
+ * (services/classification/reader-kind.ts); no reader is the anonymous one.
+ */
+function classificationReaderOf(reader: DatapackageReader | null | undefined): ReaderAuth | null {
+    if (reader?.party) return { sub: reader.sub ?? '', owner: '', roles: ['party'] };
+    return reader?.sub ? reader as ReaderAuth : null;
+}
+
 /** The parsed CSV of one resource of one package version, with the resource's descriptor entry. */
 async function loadResourceRows(
     deps: StoreDeps, ref: string, nodeId: string, resource: string, reader?: DatapackageReader | null,
@@ -663,8 +719,7 @@ async function loadResourceRows(
     // An outside party reads as a principal of no account and no recognised role, which classification
     // reads the stricter way (services/classification/reader-kind.ts): a label that keeps content inside
     // the owner's account or an organism hides it from the party too.
-    const asReader = reader?.party ? { sub: reader.sub ?? '', owner: '', roles: ['party'] } : reader?.sub ? reader as ReaderAuth : null;
-    const content = readerFor(deps, asReader);
+    const content = readerFor(deps, classificationReaderOf(reader));
     const target = fileTarget(parsed.ownerGhii, key, file.workspaceRef);
     const [shown] = await content.show([file], () => target);
     // A version built from labelled content keeps the labels of its source items (./source-labels.ts).
@@ -683,12 +738,20 @@ export async function listPackages(deps: StoreDeps, ownerGhii: string): Promise<
         .map(f => f.key.slice('datapkg/'.length, -'/latest.json'.length));
     const out: LatestPointer[] = [];
     for (const name of names) {
-        const file = await deps.storage.getStorageFile(ownerGhii, latestKey(name));
-        if (!file) continue;
-        const pointer = JSON.parse(file.data.toString('utf8')) as LatestPointer;
-        // A published package lists with the audience its reads decide on (./audience-record.ts).
-        const trusted = pointer.contentHash ? (await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, pointer)).visibility : undefined;
-        out.push(trusted !== undefined && trusted !== (pointer.visibility ?? 'public') ? { ...pointer, visibility: trusted } : pointer);
+        // A pointer that is not readable JSON is no package, as the other reads answer it (C8).
+        const pointer = await readPointer(deps, ownerGhii, name);
+        if (!pointer) continue;
+        // A published package lists with the audience its reads decide on (./audience-record.ts), and
+        // with the withdrawal the service recorded: a pointer with its mark cleared lists as withdrawn
+        // still, as every read answers it (C4).
+        const t = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, pointer);
+        const trusted = pointer.contentHash ? t.visibility : undefined;
+        // The recorded withdrawal includes the pointer's own mark, so no mark is lost by this.
+        out.push({
+            ...pointer,
+            ...(trusted !== undefined && trusted !== (pointer.visibility ?? 'public') ? { visibility: trusted } : {}),
+            ...(t.withdrawnAt ? { status: 'withdrawn' as const, withdrawnAt: t.withdrawnAt } : {}),
+        });
     }
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
@@ -746,10 +809,14 @@ export async function listVersions(
         .filter(f => f.key.startsWith(root) && f.key.endsWith('/datapackage.json'));
 
     const out: VersionEntry[] = [];
+    // A version whose descriptor the version's labels keep from this reader is left out, as openPackage
+    // and GET /v1/pub leave it out (C1).
+    const content = readerFor(deps, classificationReaderOf(reader));
     for (const f of files) {
         const hash = f.key.slice(root.length).split('/')[0];
         if (!/^[a-f0-9]{64}$/.test(hash)) continue;
         if (!(await versionOpenTo(deps.storage, ownerGhii, reader, trusted.pointer, hash, trusted.versionFile(hash, f)))) continue;
+        if (!(await storedFileShownTo(deps, content, ownerGhii, f.key, f, { whole: false }))) continue;
         const body = await deps.storage.getStorageFile(ownerGhii, f.key);
         if (!body) continue;
         let descriptor: Descriptor;

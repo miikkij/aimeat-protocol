@@ -22,6 +22,9 @@
  *   const sheet = await odpsSheetFor({ storage, config }, 'pkg:alice/shortages', nodeId, req.auth);
  *   if (sheet) res.type('text/yaml').send(sheet.yaml);
  * @version-history
+ *   2026-12-14 — versionAudienceOf states the audience the service recorded (trustedAudienceOf), not the
+ *     pointer's or a descriptor tag's own word, so the sheet and the schema.org document cannot be made
+ *     to say "public, no authentication" by a storage write (secaudit m11, F-7f4db2e4d4).
  *   v1.3.0 — 2026-11-01 — The sheet carries the pricingPlans of the EXCHANGE listing that sells the
  *     package, when one does (the hook D1.2 left; plan D5.1).
  *   v1.2.0 — 2026-11-01 — The sheet carries the package's freshness (./freshness-read.ts; plan D6.1).
@@ -32,6 +35,7 @@
 import type { StoreDeps } from './store.js';
 import { openPackage, parseRef } from './store.js';
 import { readPointer } from './version-audience.js';
+import { trustedAudienceOf } from './audience-record.js';
 import { recordedAudienceOf, type DatapackageReader } from './audience.js';
 import { bare, descriptorKey, publicUrl, resourceKey, type LatestPointer } from './contract.js';
 import { descriptorToOdps, odpsToYamlDocument } from './odps.js';
@@ -42,15 +46,19 @@ import { listOfferings } from '../exchange/market.js';
 import { pricingPlans } from '../exchange/odps.js';
 
 /**
- * The audience of one stored version: the pointer's when the pointer names it, else the audience
- * recorded on its descriptor file (./audience.ts withAudienceTag), else the tier its descriptor file
- * was stored at, for a version written before the audience was recorded.
+ * The audience of one stored version, as the service recorded it (./audience-record.ts trustedAudienceOf,
+ * the source every read decides on): the package's when the package points at the version, else the
+ * version's own recorded audience, else the tier its descriptor file was stored at, for a version
+ * written before the audience was recorded. `pointer` is the stored pointer as read; it names nothing
+ * here on its own word, since the generic storage routes write it (F-7f4db2e4d4).
  */
 export async function versionAudienceOf(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, pointer: LatestPointer | null,
 ): Promise<string> {
-    if (pointer?.contentHash && bare(pointer.contentHash) === bare(contentHash)) return pointer.visibility ?? 'public';
-    const file = await deps.storage.getStorageFileMeta(ownerGhii, descriptorKey(name, contentHash));
+    const trusted = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, pointer);
+    if (trusted.pointer?.contentHash && bare(trusted.pointer.contentHash) === bare(contentHash)) return trusted.visibility ?? 'public';
+    const meta = await deps.storage.getStorageFileMeta(ownerGhii, descriptorKey(name, contentHash));
+    const file = meta ? trusted.versionFile(contentHash, meta) : null;
     const recorded = recordedAudienceOf(file?.tags);
     if (recorded) return recorded;
     return file?.visibility === 'public' || file?.visibility === 'members' ? file.visibility : 'private';

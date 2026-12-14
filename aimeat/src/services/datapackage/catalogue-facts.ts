@@ -26,10 +26,16 @@
  *   from that id (writtenByService), and takes the audience and the withdrawal from the service's
  *   audience record (./audience-record.ts recordedAudiencesOf), never from the manifest's sharing block.
  * @structure catalogueKeyRoot · DatasetFacts · datasetFactsOf · allDatasetFacts · invalidateDatasetFacts · datasetLinks ·
- *   csvUrlOf · isDataPackageManifest · publicDatasetFacts · publicDatasetPages · datapackageListing · DATASET_FACTS_CACHE_KEY
+ *   csvUrlOf · isDataPackageManifest · publicDatasetFacts · catalogueEntryShownToAnyone · publicDatasetPages ·
+ *   datapackageListing · DATASET_FACTS_CACHE_KEY
  * @usage
  *   const facts = (await allDatasetFacts(storage)).filter(f => f.audience === 'public');
  * @version-history
+ *   2026-12-14 — The version, the descriptor and CSV addresses and the table sizes come from the
+ *     service's audience record, not the manifest a memory write can change; a manifest of an older
+ *     record counts only when it names the recorded version at the service's address (F-2dbd677541).
+ *     catalogueEntryShownToAnyone: the anonymous reader's ask for one package, which the public page and
+ *     the IndexNow notice make (C6).
  *   2026-11-04 — No per-record getMemory for a storage without getMemoryByKeysAnyOwner: it is required
  *     on Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — The cached facts carry MEMORY_ANY_LEVEL_TAG, so a change to a record only its owner
@@ -53,7 +59,7 @@ import { signedInOnly } from '../../config/visibility.js';
 import { readerFor } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
-import { recordedAudiencesOf } from './audience-record.js';
+import { recordedAudiencesOf, type RecordedAudience } from './audience-record.js';
 
 /** One resource of a dataset, as its catalogue entry states it. */
 export interface DatasetResourceFacts {
@@ -256,11 +262,39 @@ export async function allDatasetFacts(storage: Storage): Promise<DatasetFacts[]>
     for (const f of listed) {
       const r = recorded?.get(`${f.ownerGhii}|${f.name}`);
       if (r?.withdrawnAt) continue;
-      out.push(r ? { ...f, audience: r.visibility === 'owner' ? 'private' : r.visibility } : f);
+      if (!r) { out.push(f); continue; }
+      const audience = r.visibility === 'owner' ? 'private' : r.visibility;
+      const facts = addressesFromRecord(f, r);
+      if (facts) out.push({ ...facts, audience });
     }
     return out.sort((a, b) => b.modified.localeCompare(a.modified));
     // The facts read manifests and audience records of every level, so every memory change drops them.
   }, ['domain:memory', MEMORY_ANY_LEVEL_TAG, 'domain:files', 'domain:catalogue']);
+}
+
+/**
+ * The version, the addresses and the table sizes a listing hands out, from the service's audience
+ * record and not from the manifest, which any principal of the owner with memory:write rewrites
+ * (F-2dbd677541). The title, the description, the keywords and the licence stay the manifest's: they
+ * are the owner's own words about the package. A record written since 2026-12-14 carries the
+ * descriptor address and the tables of the version it points at; for an older record the manifest is
+ * kept only when it names the recorded version at the address the service writes for it, and dropped
+ * otherwise (null).
+ */
+function addressesFromRecord(f: DatasetFacts, r: RecordedAudience): DatasetFacts | null {
+  if (!r.current) return f;
+  if (r.descriptorUrl && r.resources) {
+    return {
+      ...f, contentHash: r.current, descriptorUrl: r.descriptorUrl,
+      resources: r.resources.map(x => ({
+        name: x.name, rowCount: x.rowCount, fields: x.fields,
+        ...(x.bytes !== undefined ? { bytes: x.bytes } : {}), ...(x.title ? { title: x.title } : {}),
+        csvUrl: csvUrlOf(r.descriptorUrl!, x.name),
+      })),
+    };
+  }
+  const path = `/v1/pub/${encodeURIComponent(f.ownerGhii)}/datapkg/${encodeURIComponent(f.name)}/${bare(r.current)}/datapackage.json`;
+  return bare(f.contentHash) === bare(r.current) && f.descriptorUrl.endsWith(path) ? f : null;
 }
 
 /** Drop the cached scan: a catalogue entry was written or removed. */
@@ -334,6 +368,16 @@ export async function publicDatasetFacts(config: AimeatConfig, storage: Storage)
   if (signedInOnly(config)) return [];
   const pub = (await allDatasetFacts(storage)).filter(f => f.audience === 'public');
   return readerFor({ storage, config }, null).show(pub, f => memoryTarget(f.ownerGhii, f.manifestKey));
+}
+
+/**
+ * Does a reader with no account see this package's catalogue entry? The ask publicDatasetFacts makes of
+ * every package, for one: the public dataset page and the IndexNow notice ask it too, so a package
+ * whose manifest carries a label that keeps it from such a reader is out of all of them (C6).
+ */
+export async function catalogueEntryShownToAnyone(deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, packageIdValue: string): Promise<boolean> {
+  const target = memoryTarget(ownerGhii, `${catalogueKeyRoot(packageIdValue)}/manifest`);
+  return (await readerFor(deps, null).show([target], t => t)).length > 0;
 }
 
 /**

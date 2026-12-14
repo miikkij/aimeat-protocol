@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:a9db9effcdf9b8af66b2f799"
+      "digest": "sha256:4bb6326cc4e394976ee45f69"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-14",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:79cc967a9c6ca6416e6f3d55"
+      "digest": "sha256:7c961686235b0ba2ff675280"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-14",
@@ -955,7 +955,7 @@
       "aimeat/src/routes/memory.ts": "7f04e5dd4346b09f",
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
-      "aimeat/src/routes/storage-files.ts": "fabe1f4f1b3b25f3",
+      "aimeat/src/routes/storage-files.ts": "c7409be877abaea3",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "568de73e115041de",
       "aimeat/src/services/memory-bin-sweep.ts": "d6e51fe4277e7639",
       "aimeat/src/services/schema-lock-rule.ts": "cdd24287062eb450",
@@ -1285,7 +1285,7 @@
       "aimeat/src/routes/compliance-agreements.ts": "44e63b33a2ffcddb",
       "aimeat/src/services/data-intermediation/art12.ts": "2b2b07aa7dde87b1",
       "aimeat/src/services/data-intermediation/contract.ts": "093da0f4f7001619",
-      "aimeat/src/services/data-intermediation/findings.ts": "2a5bb78e9c7d4d84",
+      "aimeat/src/services/data-intermediation/findings.ts": "09f2b115658a1970",
       "aimeat/src/services/data-intermediation/gate.ts": "97bfb1db34a5d11d",
       "aimeat/src/services/data-intermediation/report.ts": "754a2e4ce043af80",
       "aimeat/src/services/provenance-embed/archive.ts": "bc12ec06f7e8b96c",

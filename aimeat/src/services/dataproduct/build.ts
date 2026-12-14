@@ -20,6 +20,9 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const out = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-14 — A run that a schedule or a source change fired, or that an app started, does not publish
+ *     a package its owner withdrew: it fails with PACKAGE_WITHDRAWN, which says how to restore it, and
+ *     the owner's own run by hand restores it as before (secaudit m11, F-36e7ad6604).
  *   v1.4.1 — 2026-11-08 — runProduct records every source item's label address, not the highest-ranked
  *     one (secaudit2026nov08b round 15).
  *   v1.4.0 — 2026-11-08 — runProduct records the strictest label of the source items with the version
@@ -43,6 +46,7 @@ import { descriptorToOdps, odpsToYamlDocument } from '../datapackage/odps.js';
 import { odpsAddress } from '../datapackage/odps-read.js';
 import { dataHolderFor } from '../datapackage/data-holder.js';
 import { PERSONAL_DATA_PUBLIC } from '../datapackage/personal-guard.js';
+import { PACKAGE_WITHDRAWN } from '../datapackage/version-audience.js';
 import { emitChange } from '../event-bus.js';
 import { DataProductError, scheduleLabelOf, type DataProductDefinition } from './definition.js';
 import { combineSources, type Combined } from './combine.js';
@@ -196,11 +200,15 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
     const out = await publishPackage(store, ownerGhii, { ...prepared.input, ...(gate.visibility !== undefined ? { visibility: gate.visibility } : {}) }, {
         gaii: ctx.caller.principal, kind: 'dataproduct', ref: `dataproducts.${def.name}`,
         ...(ctx.schedule ? { schedule: ctx.schedule } : scheduleLabelOf(def) ? { schedule: scheduleLabelOf(def) } : {}),
+        // A run a schedule or a source change fired, or an app started, brings no withdrawn package back;
+        // the owner's own run by hand does (datapackage/store.ts restoresWithdrawn).
+        ...(ctx.schedule || ctx.app ? { unattended: true } : {}),
     }, { labelSource });
     if (!out.ok) {
         const first = out.issues?.[0];
         const detail = first ? ` First: row ${first.row ?? '?'}, field "${first.field ?? '?'}": ${first.message}.` : '';
-        throw new DataProductError(out.code, out.message + detail, out.code === 'QUALITY_GATE' ? 422 : out.code === PERSONAL_DATA_PUBLIC ? 409 : 400);
+        throw new DataProductError(out.code, out.message + detail,
+            out.code === 'QUALITY_GATE' ? 422 : out.code === PERSONAL_DATA_PUBLIC || out.code === PACKAGE_WITHDRAWN ? 409 : 400);
     }
     emitChange('files');
     const asked = gate.requester

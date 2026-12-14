@@ -35217,6 +35217,8 @@ paths:
             personal (a row with personalData yes or with domains; a row naming the package's own
             datapkg/ family decides alone). Nothing was written. Send it again with
             confirm_personal_public true once the owner agrees, or publish it below public.
+            PACKAGE_WITHDRAWN. An app grant publishes a package its owner withdrew. Nothing was written;
+            the owner restores it by publishing it again, or an agent of the owner does.
         '401':
           description: Authentication required
         '403':
@@ -35814,7 +35816,10 @@ paths:
         '404':
           description: NOT_FOUND
         '409':
-          description: AUDIENCE_WIDER_THAN_SOURCE or PERSONAL_DATA_PUBLIC
+          description: >-
+            AUDIENCE_WIDER_THAN_SOURCE or PERSONAL_DATA_PUBLIC; or PACKAGE_WITHDRAWN, when an app starts the
+            run of a product whose package its owner withdrew (the owner's own run restores it; a scheduled
+            or on-change run of such a product fails the same way and records it on `last_run`)
         '422':
           description: QUALITY_GATE. A row fails its schema
         '502':
@@ -35922,7 +35927,9 @@ paths:
 
         SUPPORTED: `$select`, `$top`, `$skip`, `$filter`, `$orderby`, `$count`, `$format`.
         `$filter` reads `field eq|ne|gt|ge|lt|le value` clauses joined by `and`, plus
-        `contains()`, `startswith()` and `endswith()`.
+        `contains()`, `startswith()` and `endswith()`. `$filter` is at most 2048 characters, and
+        `$orderby` takes at most 32 sort keys (a key named twice counts once); past either limit the
+        answer is 400.
 
         ANYTHING ELSE IS REFUSED, NEVER IGNORED — 501 for a construct this feed does not implement
         (`$expand`, `$apply`, `$search`, `or`, `not`), 400 for a property that does not exist. That
@@ -73063,7 +73070,9 @@ paths:
         `datapackage.json`, a resource CSV the descriptor names) is read on the package's audience,
         as GET /v1/datapackages/{owner}/{name} reads it: an `organism:<id>` package's files open for
         the organism's members although they are stored at `private`. A withdrawn package's files
-        answer 410. A version's `odps.yaml` redirects to the sheet projected at read time.
+        answer 410 to a reader its audience admits. An earlier version stored at `public` answers 404
+        to a reader the package's audience now refuses (a package narrowed or withdrawn since), as
+        the API does. A version's `odps.yaml` redirects to the sheet projected at read time.
 
         With `mode=handle` the response is a presigned, TTL-limited `download_url` plus metadata
         instead of the bytes, so an agent or liaison can pass the URL to a fetch or a document

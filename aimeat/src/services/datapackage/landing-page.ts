@@ -17,6 +17,9 @@
  * @structure schemaOrgOfOpened · datasetPageOf · factsOf
  * @usage const page = await datasetPageOf({ storage, config }, owner, name);
  * @version-history
+ *   2026-12-14 — datasetPageOf gives no head to a package whose catalogue entry carries a label that
+ *     keeps it from a reader with no account, as DCAT and the sitemap leave it out (coherence review
+ *     m11, C6). The schema.org audience is the recorded one (./odps-read.ts versionAudienceOf).
  *   v1.2.0 — 2026-11-09 — The page says what tells it from another with the same title: the publisher
  *     in the title, and who published it, when, the tables, rows, columns and licence in the
  *     description and in a crawler body (factsOf). A copy of another public package names the
@@ -36,7 +39,7 @@ import { openPackage } from './store.js';
 import { versionAudienceOf } from './odps-read.js';
 import { readPointer } from './version-audience.js';
 import { schemaOrgDataset } from './schema-org.js';
-import { datasetLandingUrl } from './catalogue-facts.js';
+import { datasetLandingUrl, catalogueEntryShownToAnyone } from './catalogue-facts.js';
 import { PACKAGE_NAME_RE, type Descriptor } from './contract.js';
 import { copyOriginOf } from './copy-origin.js';
 import { logger } from '../../utils/logger.js';
@@ -82,6 +85,8 @@ export async function datasetPageOf(deps: Deps, owner: string, name: string): Pr
     if (signedInOnly(deps.config) || !OWNER_RE.test(owner) || !PACKAGE_NAME_RE.test(name)) return null;
     const opened = await openPackage(deps, `pkg:${owner}/${name}`, deps.config.nodeId, null);
     if (!opened?.openToAnyone) return null;
+    // The catalogue entry's label, which DCAT and the sitemap ask a reader with no account about (C6).
+    if (!(await catalogueEntryShownToAnyone(deps, `${owner}@${deps.config.nodeId}`, opened.descriptor.aimeat.packageId))) return null;
     const jsonLd = await schemaOrgOfOpened(deps, opened);
     const d = opened.descriptor;
     const title = d.title || d.name;
