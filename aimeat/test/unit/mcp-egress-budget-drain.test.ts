@@ -14,6 +14,8 @@
  *   busy is still sent and marked unchecked.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-egress-budget-drain.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-14 — The busy-node case spends the thread CPU clock too, which the rule budgets
+ *     count since detect.ts charges CPU time.
  *   v1.1.0 — 2026-12-14 — The case is a normal test (it was `it.fails`), with a read that the agent's
  *     own budget was spent; a use-kept case for a node that is busy.
  *   v1.0.0 — 2026-12-14 — Initial (secaudit 2026-12, F-eddbbc17b6, proven; the owner decides).
@@ -81,9 +83,12 @@ describe('the MCP egress check and a rule time budget its caller spends (F-eddbb
   }, 60_000);
 
   it('sends the call marked unchecked when the node itself is busy, as before', async () => {
-    // Other accounts used up the node's minute of rule time. Each rule pass counts a second here.
+    // Other accounts used up the node's minute of rule time. Each rule pass counts a second here, on
+    // the wall clock and on the thread CPU clock the budgets are charged with (detect.ts threadCpuMs).
     let clock = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1000));
+    let cpuMicros = 0;
+    vi.spyOn(process, 'threadCpuUsage').mockImplementation(() => ({ user: (cpuMicros += 1_000_000), system: 0 }));
     for (let i = 0; i < 20; i++) {
       const who = `user${i}@${N}`;
       runRules(defaultPolicy(), memoryTarget(who, 'notes'), 'text', { budgetKey: who });
