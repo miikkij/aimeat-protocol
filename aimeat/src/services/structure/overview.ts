@@ -15,6 +15,7 @@
  *   the manifest is the single read gate; a workspace the viewer can't read is listed by name only.
  * @structure
  *   - MAX_ITEMS — recent entries listed per space
+ *   - archivedRecordCount() — the archived entries aimeat_workspace_read archived:'only' lists
  *   - collectWorkspaceSummary() — walk one workspace's keys → { readable, spaces, totals }
  *   - buildWorkspaceOverview() — DEEP Markdown for one workspace
  *   - buildOrganismOverview() — SHALLOW Markdown for the whole organism
@@ -22,6 +23,10 @@
  *   import { buildOrganismOverview, buildWorkspaceOverview } from './overview.js';
  *   const md = await buildOrganismOverview(storage, config, { orgId, viewerGaii });
  * @version-history
+ *   2026-12-15 — "N archived" counts archived records and documents as aimeat_workspace_read with
+ *     archived:'only' lists them (archivedRecordCount), for a viewer who may read the workspace; it
+ *     counted archived storage rows, version history and drafts included
+ *     (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin, item 2).
  *   2026-11-24 — The workspace overview lists the newest ANSWER_PAGE_DEFAULT entries of a space, and
  *     says how to read the rest; it listed every entry, over 100 000 characters for 1040 records.
  *   v1.0.0 — 2026-06-13 — Initial: OKF-style organism + workspace structure overview (Markdown).
@@ -137,8 +142,10 @@ export interface WorkspaceSummary {
   /** Whether THIS workspace is itself archived (registry marker). The overview lists archived
    *  workspaces only when explicitly asked (includeArchived); otherwise they are summarised as a count. */
   archived: boolean;
-  /** Count of archived (hidden-from-AI) memory rows under this workspace — surfaced as a hint so a
-   *  reader/agent knows there is archived content to ask for, without it polluting the working set. */
+  /** Archived records and documents of this workspace that the viewer may read: the entries
+   *  aimeat_workspace_read with archived:'only' lists (archivedRecordCount). A hint that there is
+   *  archived content to ask for, without it entering the working set. 0 for a viewer who may not
+   *  read the workspace. */
   archivedCount: number;
 }
 
@@ -292,6 +299,39 @@ function oneLine(md: unknown): string | null {
   return lines[0] ? clip(lines[0].replace(/^#{1,6}\s+/, ''), 120) : null;
 }
 
+/**
+ * The archived records and documents of one workspace, counted as aimeat_workspace_read with
+ * archived:'only' lists them (services/workspace/tool-ops.ts readWorkspaceOp): the same loader with
+ * the same reader, one entry per record id in each memory-backed space that has an archived
+ * published copy or draft. The count was the number of archived storage rows under the workspace,
+ * which takes each `.version.N` history row, each draft beside its published copy, deleted rows and
+ * rows outside every space, so an overview said "412 archived" where the archive read listed 80.
+ */
+export async function archivedRecordCount(
+  deps: { storage: Storage; config: AimeatConfig }, reader: ContentReader, viewerGaii: string,
+  orgId: string, ws: string, objectTypes: ObjType[] | undefined,
+): Promise<number> {
+  const got = await loadWorkspaceContent(deps, reader,
+    { sub: viewerGaii, ownerName: localAccountOf(viewerGaii) ?? undefined, accessorGaii: viewerGaii },
+    { organismId: orgId, ws, archived: 'only', valuesOnDemand: true });
+  if (!got.ok || !got.canRead) return 0;
+  const root = `organism.${orgId}.w.${ws}`;
+  const prefixes = spacePrefixesOf(root, objectTypes);
+  let count = 0;
+  for (const ot of objectTypes ?? []) {
+    if (typeof ot.namespace !== 'string' || !ot.namespace || !isMemoryBackedSpace(ot)) continue;
+    const nsPrefix = `${root}.${ot.namespace}.`;
+    const ids = new Set<string>();
+    for (const r of got.items) {
+      if (!r.archived) continue;
+      const row = spaceRowAt(r.key, nsPrefix, prefixes);
+      if (row && row.copy !== 'version') ids.add(row.id);
+    }
+    count += ids.size;
+  }
+  return count;
+}
+
 /** Walk ONE workspace's memory keys and summarise its spaces. Mirrors the read authorization of
  *  GET /:id/workspace: the manifest is the single gate — if the viewer can read it they see all
  *  content; otherwise `readable:false` and the spaces are empty (the caller renders name-only). */
@@ -319,14 +359,15 @@ export async function collectWorkspaceSummary(
   const got = await loadWorkspaceContent({ storage, config }, opts.reader,
     { sub: viewerGaii, ownerName: localAccountOf(viewerGaii) ?? undefined, accessorGaii: viewerGaii }, { organismId: orgId, ws });
   if (!got.ok || !got.descriptor.manifest) return summary;   // not a member / empty / non-existent workspace
-  // Hint count of archived rows under this workspace (cheap aggregate; default-excluded everywhere else).
-  try { summary.archivedCount = (await storage.countArchivedByKeyPrefix(`${root}.`)).archived; } catch (err) { logger.warn('collectWorkspaceSummary: best-effort', { error: String(err) }); }
 
   const manifest = got.descriptor.manifest.value as { name?: unknown; objectTypes?: ObjType[]; objectives?: RawObjective[] } | null;
   if (typeof manifest?.name === 'string') summary.name = manifest.name;
   summary.readme = oneLine(got.descriptor.readme?.value);
   summary.readable = got.canRead;
   if (!got.canRead) return summary;
+  try {
+    summary.archivedCount = await archivedRecordCount({ storage, config }, opts.reader, viewerGaii, orgId, ws, manifest?.objectTypes);
+  } catch (err) { logger.warn('collectWorkspaceSummary: archived count, best-effort', { error: String(err) }); }
   const items = got.items;
   opts.onItems?.(items, manifest?.objectTypes ?? [], root);
   const prefixes = spacePrefixesOf(root, manifest?.objectTypes);

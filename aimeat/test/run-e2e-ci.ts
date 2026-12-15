@@ -28,6 +28,7 @@
  *     aimeat_skill_unlink and aimeat_agent_mode_set run to their result and read back (stub scan batch B).
  *   2026-12-14 -- e2e-tool-coverage-admin.ts joins the list (not the guard tier): operator tools run to their
  *     result and read back (stub scan batch A).
+ *   2026-12-15 -- e2e-archived-count.ts joins the list (not the guard tier): the overviews' archived count equals what aimeat_workspace_read archived:'only' lists.
  *   2026-12-15 -- e2e-federation-anchors.ts joins the list (not the guard tier): anchors that vouch for networks (federation phase 5.5).
  *   2026-12-15 -- e2e-federation-work-settle.ts joins the list (not the guard tier): the daily settlement, the dispute across two servers, the outbox and a person's limit (federation phase 5.4).
  *   2026-12-15 -- e2e-federation-work-across.ts joins the list (not the guard tier): work asked of an agent of another server, through the hub (federation phase 5.3).
@@ -2121,6 +2122,8 @@ const ALL_SUITES = [
     'test/e2e-organism-comments.ts',
     'test/e2e-organism-batch.ts',
     'test/e2e-organism-archive.ts',
+    // The archived count of the organism and workspace overviews equals what the archive read lists.
+    'test/e2e-archived-count.ts',
     'test/e2e-workspace-export-import.ts',
     'test/e2e-zip-security.ts',
     'test/e2e-static-hardening.ts',
