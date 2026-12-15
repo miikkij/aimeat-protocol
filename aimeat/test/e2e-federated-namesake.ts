@@ -18,6 +18,8 @@
  *   attestation. The runner pins AIMEAT_FEDERATION_AUTH_POLICY=all_peers and private egress.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-namesake
  * @version-history
+ *   2026-12-15 — Rule 2b: the unapproved device agent is not on the namesake's list; after the refused
+ *     delete the message still reads, and the refused send and broadcast never reach bob.
  *   v1.9.0 — 2026-11-23 — GET /v1/settings/proactive refuses the visitor by the route's own check. The
  *     route answers the account's own agents and apps that hold memory:read from this date, and this
  *     visitor holds that word, so without services/proactive-mode.ts servesProactiveRead it would get
@@ -495,6 +497,8 @@ async function run() {
         assert(r.status === 200, `device-authorize: ${r.status} ${JSON.stringify(r.body?.error)}`);
         assert(r.body.data.auto_approved === false,
             `the visitor made an agent in the local account with no approval: ${JSON.stringify(r.body.data).slice(0, 200)}`);
+        const agents = (await json('/v1/agents', as(alice.token))).body.data?.agents ?? [];
+        assert(!agents.some((a: any) => a.name === `fedda${stamp}`), `the unapproved agent is on the namesake's list: ${JSON.stringify(agents.map((a: any) => a.name))}`);
     });
 
     await test('The node-wide schema door refuses the visitor', async () => {
@@ -591,6 +595,12 @@ async function run() {
         assert(sendAs.status === 403, `send: expected 403, got ${sendAs.status}`);
         const broad = await json('/v1/messages/broadcast', as(fedToken, { method: 'POST', body: JSON.stringify({ to: [bob.ghii], body: 'nor this' }) }));
         assert(broad.status === 403, `broadcast: expected 403, got ${broad.status}`);
+        const convo = `/v1/messages/conversations/${encodeURIComponent(fromBob.conversationId)}`;
+        const kept = await json(convo, as(alice.token));
+        assert(kept.status === 200 && JSON.stringify(kept.body.data ?? {}).includes(fromBob.id), `the refused delete removed the namesake's message: ${kept.status}`);
+        const bobs = await json(convo, as(bob.token));
+        const seen = JSON.stringify(bobs.body.data ?? {});
+        assert(bobs.status === 200 && seen.includes(fromBob.id) && !seen.includes('not from the local alice') && !seen.includes('nor this'), `a refused send reached bob: ${bobs.status}`);
     });
 
     await test('The refusal names the reason: a session from another node has no mailbox here', async () => {
