@@ -9,6 +9,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-appdev-pitfalls).
  * @version-history
+ *   2026-12-15 — Rule 2b: after the refused shared app entry, the own list holds the kept entry alone.
  *   2026-11-21 — The platform-defect case says confirm_new: its text matches the new curated entry
  *     display-version-carried, and the case is about the wish text.
  *   2026-11-21 — A free-text category files under the nearest fixed one with a tag and a warning,
@@ -574,6 +575,9 @@ await test('report: an entry about one app stays private and points to App Devel
     assert(kept.result?.isError !== true, `private app entry: ${reportText(kept).slice(0, 300)}`);
     const out = reportOut(kept);
     assert(out.visibility === 'owner' && out.notes.some((n: string) => /App Development Notes/.test(n)), `app entry: ${JSON.stringify(out)}`);
+    const listed = await A.call('aimeat_appdev_pitfall_list', { scope: 'own' });
+    const rows = (JSON.parse(listed.result.content[0].text).pitfalls as any[]).filter(p => p.title === 'Notes app list record grows forever');
+    assert(rows.length === 1 && rows[0].key === out.key, `the kept entry, and only it, reads back: ${JSON.stringify(rows)}`);
 });
 
 await test('report: kind platform-defect answers with a ready wish text', async () => {

@@ -21,6 +21,7 @@
  *   each test with `// HOLE:`. Two tests (no declaration, scheduled run) assert a GUARD the old tree
  *   satisfied trivially, and say so.
  * @version-history
+ *   2026-12-15 — Rule 2b: the document writeDoc published reads back at its .latest key.
  *   v1.9.0 — 2026-11-21 — The API limit refusal says every ctx call counts, ctx.memory included.
  *   v1.8.0 — 2026-10-30 — The ifVersion document test writes as B in person: B's agent no longer opens
  *     B's own image by embedding it (an agent opens only its own files, Jouni 2026-10-30), and the
@@ -406,6 +407,8 @@ await test('Documents: writeDoc files a draft document with a generated id, and 
     assert(r.status === 200, `doc ${r.status}: ${JSON.stringify(r.body?.error)}`);
     assert(r.body.data.written?.mode === 'document' && typeof r.body.data.written.id === 'string', `doc outcome: ${JSON.stringify(r.body.data.written)}`);
     assert(r.body.data.pub?.published === `${root()}.shared.handoff.${r.body.data.written.id}`, `doc publish: ${JSON.stringify(r.body.data.pub)}`);
+    const latest = await json(`/v1/memory/${encodeURIComponent(`${r.body.data.pub.published}.latest`)}`, { headers: auth(B.token) });
+    assert(latest.status === 200, `the published document does not read back: ${latest.status} ${JSON.stringify(latest.body?.error)}`);
 });
 
 await test('Budget: every workspace call counts against maxApiCalls → API_LIMIT_EXCEEDED', async () => {

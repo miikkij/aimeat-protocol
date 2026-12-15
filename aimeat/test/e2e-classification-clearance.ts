@@ -20,6 +20,7 @@
  *   start value back and the switch off at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=classification-clearance
  * @version-history
+ *   2026-12-15 -- Rule 2b: a refused start value leaves 'sisainen' on GET /v1/admin/config.
  *   v1.1.0 -- 2026-10-25 -- An ai schedule the agent made is refused at the fire for an input above its
  *     clearance, with a reason that names the clearance and the agent's page; the owner's own schedule
  *     over the same record meets no clearance (secaudit2026oct22, lead 494).
@@ -303,6 +304,8 @@ await test('A new agent takes classification.agent_clearance_default; an existin
     assert(await clearanceOf(fresh.name) === 'sisainen', `the new agent: ${await clearanceOf(fresh.name)}`);
     assert(await clearanceOf(bot.name) === null, 'the existing agent keeps no limit');
     const bad = await setStart('Not An Id');
+    const view = JSON.stringify((await call('GET', '/v1/admin/config?q=agent_clearance_default', op.token)).body?.data ?? {});
+    assert(view.includes('sisainen') && !view.includes('Not An Id'), `a refused start value was stored: ${view.slice(0, 300)}`);
     assert(bad.status !== 200 || (bad.body?.data?.errors ?? []).length > 0, `a value that is not a classification id is refused: ${bad.status} ${JSON.stringify(bad.body?.data ?? bad.body?.error)}`);
 });
 

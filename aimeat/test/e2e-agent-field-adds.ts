@@ -19,6 +19,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-15 — Rule 2b: a refused capability source stores nothing; a refused post lifetime lists no post.
  *   2026-11-24 — The archived-only workspace read is compared with the route's bounded read.
  *   v1.1.0 — 2026-11-13 — federate on aimeat_board_create and aimeat_storage_upload, relation on
  *     aimeat_knowledge_links, ttl_hours on aimeat_board_post.
@@ -235,6 +236,8 @@ console.log('\naimeat_capabilities_create, aimeat_capabilities_update');
         assert(rest.status === 400 && rest.body.error?.code === 'INVALID_INPUT', `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(cap.session, 'aimeat_capabilities_create', { id: `${capId}-src-t`, name: 'Src', summary: 'x', source: bad });
         assert(tool.isError && toolCode(tool) === 'INVALID_INPUT', `tool: ${tool.text}`);
+        const gone = await get(`/v1/capabilities/${capId}-src-t`, alice.token);
+        assert(gone.status === 404, `nothing was stored: ${gone.status}`);
     });
 
     await test('capabilities_create: another owner\'s agent is refused an id that is taken, through the tool as through REST', async () => {
@@ -718,6 +721,8 @@ console.log('\naimeat_board_create, aimeat_board_post');
         assert(rest.status === 400, `REST: ${rest.status} ${rest.body.error?.code}`);
         const tool = await callTool(b.session, 'aimeat_board_post', { board_id: boardId, title: 'x', body: 'x', ttl_hours: -1 });
         assert(tool.isError, `tool: ${tool.text}`);
+        const posts = await get(`/v1/boards/${boardId}/posts`, b.agent.token);
+        assert(posts.status === 200 && !(posts.body.data?.posts ?? []).some((p: any) => p.title === 'x'), 'a refused post is listed');
     });
 
     await test('board_post: another owner\'s agent is refused a private board through the tool as through REST', async () => {

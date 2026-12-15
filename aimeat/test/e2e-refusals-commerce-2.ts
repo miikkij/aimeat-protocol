@@ -19,6 +19,7 @@
  *   them only on the permission word its owner gave it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-commerce-2
  * @version-history
+ *   2026-12-15 — Rule 2b: bob's delisting reads back on GET /v1/exchange/offerings/:id.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
@@ -331,6 +332,9 @@ await test("DELETE /v1/exchange/offerings/{id}: carol and alice get 404, bob's a
     assert(kept.status === 200, `the refused calls delisted the offering: ${kept.status}`);
     const own = await call(bob, 'DELETE', `/v1/exchange/offerings/${offeringId}?force=1`);
     assert(own.status === 200 && own.body.data.state === 'delisted', `bob DELETE: ${own.status} ${short(own.body)}`);
+    const after = await call(bob, 'GET', `/v1/exchange/offerings/${offeringId}`);
+    assert(after.status === 404 || after.body?.data?.state === 'delisted' || after.body?.data?.offering?.state === 'delisted',
+        `the delisting does not read back: ${after.status} ${short(after.body)}`);
 });
 
 finish();
