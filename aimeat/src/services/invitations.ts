@@ -15,12 +15,13 @@
  *   normalizeOrgRole/normalizeInviteeName/normalizeWorkspaceGrants; findWorkspaceEntry;
  *   applyInvitationWorkspaceGrants + its inverse revokeDepartedMemberAccess;
  *   createNameInvitation/updateNameInvitation/cancelNameInvitation/
- *   acceptNameInvitation/declineNameInvitation/addOrganismMember; createEmailInvitation/
- *   cancelEmailInvitation().
- * @usage const { invitation, acceptUrl, emailSent } = await createEmailInvitation(storage, config, input);
- *   const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
+ *   acceptNameInvitation/declineNameInvitation/addOrganismMember; cancelEmailInvitation().
+ *   createEmailInvitation and its preview are in invitation-email.ts.
+ * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-15 — createEmailInvitation, its types and inviteEmailLocale moved to invitation-email.ts
+ *     (pure extraction), where its preview was added.
  *   2026-12-14 — Accepting a named invitation and a direct add put the person's name onto the
  *     organism's member list as the list is now (storage addOrganismMemberName), not the list the
  *     caller read, so a member change made at the same moment is not lost.
@@ -91,7 +92,7 @@
  *   v1.1.0 — 2026-07-05 — Add INVITE_CODE_QUOTA_PER_MEMBER + type/provisionedOwner on the record (provisioned-code keys live in routes/organisms.ts).
  *   v1.0.0 — 2026-07-04 — Initial (email invitations for unregistered users).
  */
-import { randomBytes, createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../storage/interface.js';
@@ -99,28 +100,19 @@ import type { InvitationRecord, InvitationWorkspaceGrant } from '../storage/repo
 import { notify } from './notify.js';
 import { emitChange } from './event-bus.js';
 import { organismLink } from './notifications/links.js';
-import { nodeContext } from './node/context.js';
-import { formatForPerson } from './display-prefs.js';
 import { grantWorkspaceRole, revokeWorkspaceRole } from './workspace/roles.js';
 import { findPendingInvitation, membershipOwner } from './invitation-lookup.js';
 import { isOrganismOwner } from './organism/ownership.js';
 import { closeJoinRequestsOnMembership } from './organism-join-requests/requests.js';
 import { localAccountName } from '../utils/gaii.js';
 import { findWorkspaceRegistration, workspaceRegistrations } from './workspace/meta-read.js';
-import { isValidEmail } from '../utils/email-validator.js';
-import { LOCALES } from '../i18n.js';
-import { emailTemplateLang } from './email/templates.js';
-import { takeInviteEmailOnNode } from './account/limits.js';
-import { sendMail, type ThirdPartyCount } from './mail-gate.js';
 import { promotePendingLead } from './team/leads.js';
-import { readTeamRecord, teamDisplayName } from './team/record.js';
 import { findMemberAccount } from './federation/member-account/lookup.js';
 
 export const INVITE_DEFAULT_EXPIRY_DAYS = 7;
 export const INVITE_MAX_EXPIRY_DAYS = 30;
 export const INVITE_MAX_PENDING_PER_ORG = 50; // abuse cap on outstanding email invites per organism
 export const INVITE_CODE_QUOTA_PER_MEMBER = 3; // per-inviter cap on provisioned-code keys; org creators/admins are exempt (unlimited)
-const DAY_MS = 86_400_000;
 
 /** SHA-256 of the raw invite token — only the hash is stored; the raw token lives only in the link. */
 export function hashInviteToken(raw: string): string {
@@ -246,172 +238,9 @@ export function normalizeWorkspaceGrants(raw: unknown): InvitationWorkspaceGrant
   return out;
 }
 
-export interface CreateEmailInvitationInput {
-  organism: OrganismRecord;
-  inviterGhii: string; // bare owner name of the creator/admin
-  email: string;
-  /** 'exempt' for an invitation the node sends itself (an install set naming its people), which does
-   *  not count against the inviter's allowance. */
-  sendLimit?: 'exempt';
-  orgRole: 'member' | 'admin';
-  workspaces: InvitationWorkspaceGrant[]; // caller has authorized these (org creator/admin can grant any)
-  message?: string | null;
-  expiresInDays?: number;
-  returnUrl?: string | null; // raw inviter-supplied return target (app slug or URL); allowlisted here
-  /** The email's language as the inviter chose it (en | fi | es, or a tag such as fi-FI). Raw: validated here. */
-  locale?: unknown;
-}
-
-/**
- * The language an invitation email is written in. The inviter's explicit choice wins, because only
- * the inviter knows the person they are inviting. Then the recipient's own account, when the address
- * has one here. Then the inviter's own language: an address with no account has told us nothing, and
- * the person inviting them is the best guess the node has. English is the template's own fallback.
- * An explicit value the node has no template for is refused rather than dropped, so the caller never
- * believes a Finnish invitation went out when an English one did.
- */
-export function inviteEmailLocale(
-  explicit: unknown, recipientLocale: string | null | undefined, inviterLocale: string | null | undefined,
-): string | undefined {
-  if (explicit != null && explicit !== '') {
-    const tag = typeof explicit === 'string' ? explicit.trim().slice(0, 2).toLowerCase() : '';
-    if (!(LOCALES as readonly string[]).includes(tag)) {
-      throw new InvitationError(400, 'INVALID_INPUT', `locale must be one of: ${LOCALES.join(', ')}`);
-    }
-    return tag;
-  }
-  return recipientLocale || inviterLocale || undefined;
-}
-
-export interface CreateEmailInvitationResult {
-  invitation: InvitationRecord;
-  rawToken: string;
-  acceptUrl: string;
-  emailSent: boolean;
-  existingUser: boolean;
-  /** The language the email was written in (en | fi | es). */
-  emailLocale: string;
-}
-
-/**
- * Validate + persist an email invitation, ping an already-registered invitee in-app, and send the
- * invitation email (best-effort). Throws InvitationError on bad email / dedupe / cap violations.
- */
-export async function createEmailInvitation(
-  storage: Storage,
-  config: AimeatConfig,
-  input: CreateEmailInvitationInput,
-): Promise<CreateEmailInvitationResult> {
-  const cleanEmail = (input.email || '').trim().toLowerCase();
-  if (!cleanEmail || !isValidEmail(cleanEmail)) {
-    throw new InvitationError(400, 'INVALID_INPUT', 'A valid "email" is required');
-  }
-  const id = input.organism.id;
-  const emailHash = inviteEmailHash(cleanEmail);
-
-  // The account's invitation allowance, counted here so the REST route and the MCP tool share one
-  // count for the owner and all their agents (services/account/limits.ts; secaudit 2026-10, C5).
-  let count: ThirdPartyCount = { uncounted: 'The node\'s own work (sendLimit exempt): an install set inviting the people it names.' };
-  if (input.sendLimit !== 'exempt') {
-    const turn = await takeInviteEmailOnNode(input.inviterGhii.includes('@') ? input.inviterGhii : `${input.inviterGhii}@${config.nodeId}`);
-    if (!turn.ok) throw new InvitationError(429, turn.code, turn.message);
-    count = { turn };
-  }
-
-  // Read before anything is written: the language is validated here, so a refused locale leaves no
-  // invitation behind. `existing` is the recipient's account when the address already has one.
-  const existing = await storage.getGHIIByEmailHash(emailHash);
-  const inviter = await storage.getGHII(input.inviterGhii.includes('@') ? input.inviterGhii : `${input.inviterGhii}@${config.nodeId}`);
-  const locale = inviteEmailLocale(input.locale, existing?.locale, inviter?.locale);
-  // The recipient knows the inviter by name, not by account name.
-  const inviterName = inviter?.displayName || input.inviterGhii;
-
-  const pending = await storage.listInvitationsByOrganism(id, { status: 'pending' });
-  if (pending.length >= INVITE_MAX_PENDING_PER_ORG) {
-    throw new InvitationError(429, 'TOO_MANY_INVITES', 'This organism has too many pending invitations — cancel some before sending more');
-  }
-  if (pending.some(p => p.emailHash === emailHash)) {
-    throw new InvitationError(409, 'ALREADY_INVITED', 'There is already a pending invitation for that email');
-  }
-
-  const days = Number.isFinite(Number(input.expiresInDays))
-    ? Math.min(INVITE_MAX_EXPIRY_DAYS, Math.max(1, Math.floor(Number(input.expiresInDays))))
-    : INVITE_DEFAULT_EXPIRY_DAYS;
-  const now = Date.now();
-  const rawToken = randomBytes(32).toString('hex');
-  // Allowlist the return target now so an unsafe value is never persisted (re-validated at redirect).
-  const returnUrl = input.returnUrl != null ? resolveInvitationReturnTarget(input.returnUrl, config) : null;
-  const invitation: InvitationRecord = {
-    id: uuidv4(),
-    tokenHash: hashInviteToken(rawToken),
-    organismId: id,
-    orgRole: input.orgRole,
-    type: 'link',
-    workspaces: input.workspaces,
-    email: cleanEmail,
-    emailHash,
-    invitedBy: input.inviterGhii,
-    provisionedOwner: null,
-    message: (input.message && input.message.trim()) ? input.message.trim().slice(0, 1000) : null,
-    status: 'pending',
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + days * DAY_MS).toISOString(),
-    acceptedAt: null,
-    acceptedBy: null,
-    returnUrl,
-    meta: null,
-  };
-  await storage.createInvitation(invitation);
-
-  // The accept URL (same construction as the magic link) — the raw token lives ONLY here.
-  const acceptUrl = `${config.baseUrl}/v1/invite?token=${rawToken}`;
-
-  // If the email already maps to a registered user, also ping them in-app (email still sent below).
-  // The notice links by the invitation's id, never the raw token: the bell is readable by every
-  // principal of the account holding memory:read, and the raw token makes a new account on the
-  // signed-out accept. An id opens the invitation only for the invited person signed in
-  // (routes/invite-accept.ts; secaudit2026oct31w2, R-f-2026sec-07-d7).
-  if (existing) {
-    await notify(storage, existing.ghii, {
-      type: 'organism_invitation',
-      title: `${inviterName} invited you to join "${input.organism.name}"`,
-      link: `/v1/invite?token=${invitation.id}`,
-      i18n: { key: 'organism_invitation', vars: { who: inviterName }, orgVars: { org: input.organism.id } },
-    });
-    emitChange('notifications');
-  }
-
-  // Send the invitation email (best-effort; a disabled transport returns false).
-  const emailSvc = nodeContext().email;
-  let emailSent = false;
-  if (emailSvc?.enabled) {
-    // A team is named in the email's language (services/team/record.ts); another organism by its name.
-    const orgName = teamDisplayName(await readTeamRecord(storage, input.organism.id), locale, input.organism.name);
-    emailSent = await sendMail(emailSvc, { kind: 'third-party', to: cleanEmail, count }, { form: 'invite', args: {
-      orgName,
-      inviterName,
-      acceptUrl,
-      // By name: the id (ws-...) means nothing to the person reading the email.
-      workspaces: await Promise.all(invitation.workspaces.map(async g => ({
-        ws: g.ws, role: g.role,
-        name: (await findWorkspaceEntry(storage, input.organism.id, g.ws))?.name || undefined,
-      }))),
-      message: invitation.message,
-      // An expiry a person can read. `existing` is the whole record when the address already has an
-      // account here, so their regional format costs nothing extra; an address with no account has
-      // expressed no preference, and the ISO date is the honest answer for it.
-      expiresLabel: existing
-        ? formatForPerson(
-          { locale: existing.locale ?? null, region: existing.region ?? null, timezone: existing.timezone ?? null },
-          invitation.expiresAt, { dateStyle: 'long' },
-        )
-        : invitation.expiresAt.slice(0, 10),
-    }, locale }) === 'sent';
-  }
-
-  emitChange('organisms');
-  return { invitation, rawToken, acceptUrl, emailSent, existingUser: !!existing, emailLocale: emailTemplateLang(locale) };
-}
+/* ══ EMAIL invitations ══
+ * createEmailInvitation, its preview and inviteEmailLocale moved to invitation-email.ts on
+ * 2026-12-15, when the preview would have taken this file past 800 lines. */
 
 /* ══ NODE-level invitation — the agent door (12-ai-rekisteroi.md) ══
  *

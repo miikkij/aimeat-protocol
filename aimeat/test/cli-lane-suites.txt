@@ -93,6 +93,7 @@ e2e-goals
 e2e-hook-when-missing
 e2e-iam-parties
 e2e-input-validation
+e2e-invite-email-preview
 e2e-key-reencrypt
 e2e-knowledge-create-mcp
 e2e-knowledge-link-owner

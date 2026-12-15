@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-15 — aimeat_organism_invite_email takes dry_run (a preview that writes and sends nothing) and
+ *     is marked openWorldHint: its email reaches a person outside this node (ninth walk, 15.12).
  *   2026-12-14 — aimeat_organism_create says each made workspace carries ws, kind, name and spaces, and that
  *     an organism for a package or an app that makes its own workspace takes no shape (third walk, 14.12).
  *   2026-12-14 — aimeat_workspace_publish says that with the publish gate on it files an approval for a
@@ -357,10 +359,10 @@ export const organismsWorkspacesAppsTools = [
     {
         // An owner or admin inviting people not yet on the node by email.
         name: 'aimeat_organism_invite_email',
-        description: 'Invite a person who is NOT yet on this node into an organism by EMAIL. Creator/admin only. Sends a single-use, expiring link that lets the recipient register a new account and join in one step — granting the chosen organism role plus optional per-workspace roles. Distinct from aimeat_organism_invite (which targets an already-registered owner by name). Returns the accept URL so you can share it manually when email is not configured. Cancel a pending one with aimeat_organism_invitation_email_cancel.',
+        description: 'Invite a person who is NOT yet on this node into an organism by EMAIL. Creator/admin only. Sends a single-use, expiring link that lets the recipient register a new account and join in one step — granting the chosen organism role plus optional per-workspace roles. Distinct from aimeat_organism_invite (which targets an already-registered owner by name). Returns the accept URL so you can share it manually when email is not configured. The email goes to a real person outside this node: call first with dry_run true, which answers `preview` (to whom, the organism role, each workspace by name with its role, the expiry, the email\'s language, subject and text) and writes and sends nothing; show it to your owner and send on their yes. Cancel a pending one with aimeat_organism_invitation_email_cancel.',
         caller: 'agent',
         visibility: agentEverywhere,
-        annotations: { title: 'Invite to Organism by Email', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        annotations: { title: 'Invite to Organism by Email', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'organism:invite',
         surfaces: ['appdev', 'agent', 'service'],
         input: {
@@ -372,6 +374,7 @@ export const organismsWorkspacesAppsTools = [
             expires_in_days: { type: 'number', description: 'Days until the invitation expires (1–30, default 7).' },
             return_url: { type: 'string', description: 'Where the invitee lands after accepting: an app slug on this node (e.g. "my-app") or a full URL on this node or its app subdomains. Anything else is dropped and the invitee lands on their profile; return_url in the result says what was kept.' },
             locale: { type: 'string', description: 'Language of the invitation email: en, fi or es. Without it the email uses the recipient\'s account language when the address already has an account here, else yours. email_locale in the result says which one went out.' },
+            dry_run: { type: 'boolean', description: 'True: answer what would be sent (`preview`), with the same checks, and write, send and count nothing. Left out or false: send it.' },
         },
     },
     {

@@ -9,6 +9,8 @@
  *   aimeat_organism_invitations_email, aimeat_organism_invitation_email_cancel.
  * @usage registerOrganismEmailInviteTools(mcp, storage, config, getOwnerName);
  * @version-history
+ *   2026-12-15 — aimeat_organism_invite_email takes dry_run: what would be sent, to whom, with which
+ *     role and workspaces, writing and sending nothing, as POST /v1/organisms/:id/invitations/email does.
  *   2026-11-13 — The manager gate and the pending list ask services/organism-read/manager.ts, as the
  *     REST email invitation routes do (structure programme 2026-11, unit 2b).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -31,7 +33,8 @@ import type { Storage, OrganismRecord } from '../storage/interface.js';
 import { organismForManager, pendingEmailInvitationsFor } from '../services/organism-read/manager.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { createEmailInvitation, cancelEmailInvitation, invitePublic, normalizeOrgRole, normalizeWorkspaceGrants, InvitationError } from '../services/invitations.js';
+import { cancelEmailInvitation, invitePublic, normalizeOrgRole, normalizeWorkspaceGrants, InvitationError } from '../services/invitations.js';
+import { createEmailInvitation, previewEmailInvitation } from '../services/invitation-email.js';
 import { emitChange } from '../services/event-bus.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
@@ -63,14 +66,11 @@ export function registerOrganismEmailInviteTools(
             inputSchema: zodShapeFor('aimeat_organism_invite_email'),
             annotations: annotationsFor('aimeat_organism_invite_email'),
         },
-        async ({ organism_id, email, org_role, workspaces, message, expires_in_days, return_url, locale }) => {
+        async ({ organism_id, email, org_role, workspaces, message, expires_in_days, return_url, locale, dry_run }) => {
             const gate = await orgForAdmin(organism_id);
             if ('error' in gate) return { content: [{ type: 'text' as const, text: gate.error }], isError: true };
             try {
-                // Its sibling _cancel emits; this one did not, so an invitation an agent sent did
-                // not show in the organism's pending list until a reload.
-                emitChange('organisms');
-                const { invitation, acceptUrl, emailSent, emailLocale } = await createEmailInvitation(storage, config, {
+                const input = {
                     organism: gate.organism!,
                     inviterGhii: getOwnerName(),
                     email,
@@ -80,7 +80,15 @@ export function registerOrganismEmailInviteTools(
                     expiresInDays: expires_in_days,
                     returnUrl: return_url, // allowlisted in createEmailInvitation, as on the REST route
                     locale, // validated in createEmailInvitation, as on the REST route
-                });
+                };
+                // dry_run: what would be sent, writing and sending nothing, as on the REST route.
+                if (dry_run === true) {
+                    return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'preview', sent: false, preview: await previewEmailInvitation(storage, config, input) }) }] };
+                }
+                // Its sibling _cancel emits; this one did not, so an invitation an agent sent did
+                // not show in the organism's pending list until a reload.
+                emitChange('organisms');
+                const { invitation, acceptUrl, emailSent, emailLocale } = await createEmailInvitation(storage, config, input);
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'invited', invitation: invitePublic(invitation), email_sent: emailSent, email_locale: emailLocale, accept_url: acceptUrl, return_url: invitation.returnUrl ?? null }) }] };
             } catch (e) {
                 if (e instanceof InvitationError) return { content: [{ type: 'text' as const, text: e.message }], isError: true };

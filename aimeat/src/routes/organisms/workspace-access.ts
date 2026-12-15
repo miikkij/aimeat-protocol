@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — POST /v1/organisms/:id/invitations/email takes dry_run: the preview of what would be
+ *     sent (services/invitation-email.ts), writing and sending nothing.
  *   2026-12-14 — A key's account joining and a cancelled key's account leaving change the organism's
  *     member list by that one name, as the list is now (storage addOrganismMemberName,
  *     removeOrganismMemberName), so a member change made at the same moment is not lost.
@@ -141,7 +143,8 @@ import { decideAccessRequest, requestStatus } from '../../services/workspace/acc
 import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../../services/organism-read/workspace-access-requests.js';
 import { pendingEmailInvitationsFor } from '../../services/organism-read/manager.js';
 import { servedDomain } from '../../services/app-domains/registry.js';
-import { createEmailInvitation, cancelEmailInvitation, invitePublic, resolveInvitationReturnTarget, hashInviteToken, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
+import { createEmailInvitation, previewEmailInvitation } from '../../services/invitation-email.js';
+import { cancelEmailInvitation, invitePublic, resolveInvitationReturnTarget, hashInviteToken, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
 import type { InvitationRecord, InvitationWorkspaceGrant } from '../../storage/repositories/invitation.repository.js';
 import type { OrganismHelpers } from './shared.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
@@ -517,14 +520,14 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     const organism = await requireOrgAdmin(req, res, id);
     if (!organism) return;
 
-    const { email, orgRole, workspaces, message, expiresInDays, return_url, locale } = req.body ?? {};
+    const { email, orgRole, workspaces, message, expiresInDays, return_url, locale, dry_run } = req.body ?? {};
 
     // Normalize + authorize each selected workspace grant (the inviter must be able to manage it).
     const wsGrants = await authorizeWorkspaceGrants(req, res, id, workspaces);
     if (!wsGrants) return;
 
     try {
-      const { invitation, acceptUrl, emailSent, emailLocale } = await createEmailInvitation(storage, config, {
+      const input = {
         organism,
         inviterGhii: callerGhii,
         email,
@@ -534,7 +537,14 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
         expiresInDays,
         returnUrl: return_url, // allowlisted in createEmailInvitation (node origin / app subdomains only)
         locale, // en | fi | es; validated in createEmailInvitation
-      });
+      };
+      // dry_run: what would be sent, with the same checks, writing and sending nothing
+      // (services/invitation-email.ts previewEmailInvitation).
+      if (dry_run === true) {
+        res.json(success(config.nodeId, { status: 'preview', sent: false, preview: await previewEmailInvitation(storage, config, input) }));
+        return;
+      }
+      const { invitation, acceptUrl, emailSent, emailLocale } = await createEmailInvitation(storage, config, input);
       res.status(201).json(success(config.nodeId, {
         invitation: invitePublic(invitation),
         email_sent: emailSent,

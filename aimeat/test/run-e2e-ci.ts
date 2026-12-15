@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-15 -- e2e-invite-email-preview.ts joins the list (not the guard tier): the preview of an email
+ *     invitation (ninth walk).
  *   2026-12-15 -- e2e-https-sign-in.ts joins the list (not the guard tier): a sign-in over plain http on an
  *     https node is refused, and the proxy, loopback and http-node sign-ins keep working (security audit lead u008).
  *   2026-12-15 -- e2e-app-silent-session.ts joins the list (not the guard tier), beside e2e-app-silent.ts,
@@ -1812,6 +1814,7 @@ const ALL_SUITES = [
     'test/e2e-model-suite.ts',
     'test/e2e-access-page.ts',
     'test/e2e-invitations.ts',
+    'test/e2e-invite-email-preview.ts',       // dry_run of an email invitation: what would be sent, nothing stored
     'test/e2e-invite-grants.ts',
     'test/e2e-workspace-grant-invite.ts',     // a workspace role granted to an account outside the organism invites it
     'test/e2e-contact-picker.ts',

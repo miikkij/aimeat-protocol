@@ -24,6 +24,7 @@
  *   the set's; the record's welcomed list keeps it to one mail per set.
  * @structure checkOwner() · ensureOwner() · joinMember() · ownerToWelcome() · welcomeCreated() · MemberOutcome · CreatedOrganisms
  * @version-history
+ *   2026-12-15 — createEmailInvitation is imported from invitation-email.ts, where it moved.
  *   v1.4.0 — 2026-10-04 — welcomeCreated() takes where each person's link opens; the owner's opens the
  *     set's landing app (install-set-grants.ts landingPath).
  *   v1.3.0 — 2026-09-29 — ownerToWelcome() no longer asks whether anyone has signed in to the owner
@@ -41,7 +42,8 @@ import type { Storage, OrganismRecord, GHIIRecord } from '../../storage/interfac
 import { validateOwnerName } from '../../utils/gaii.js';
 import { provisionOwner, emailHashOf, registrationRefusal, ProvisionEmailTakenError, RegistrationClosedError } from '../owner/provisioning.js';
 import { deriveUniqueUsername } from '../external-login.js';
-import { addOrganismMember, createEmailInvitation, InvitationError } from '../invitations.js';
+import { addOrganismMember, InvitationError } from '../invitations.js';
+import { createEmailInvitation } from '../invitation-email.js';
 import { sendWelcomeLink } from '../login-link.js';
 import type { InstallSet, InstallSetUser, WorkspaceRole, OrganismRole } from './set-spec.js';
 

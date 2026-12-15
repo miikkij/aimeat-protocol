@@ -28,7 +28,8 @@ import { sweepNotificationDigests } from '../../src/services/notifications/sweep
 import { NOTIF_SETTINGS_KEY } from '../../src/services/notifications/settings.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
 import { formatForPerson } from '../../src/services/display-prefs.js';
-import { createEmailInvitation, inviteEmailHash } from '../../src/services/invitations.js';
+import { inviteEmailHash } from '../../src/services/invitations.js';
+import { createEmailInvitation } from '../../src/services/invitation-email.js';
 import type { AimeatConfig } from '../../src/config.js';
 
 const NODE = 'pn-display-prefs';

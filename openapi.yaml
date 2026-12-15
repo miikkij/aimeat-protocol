@@ -72845,7 +72845,18 @@ paths:
                     address already has an account on this node, else the inviter's own language,
                     else English. The response's email_locale says which language went out. The
                     email names the inviter by display name when one is set.
+                dry_run:
+                  type: boolean
+                  description: >-
+                    True answers 200 with status "preview", sent false and `preview`: to whom, the
+                    organism, the organism role, each workspace by name with its role, the message, the
+                    expiry, the kept return_url, the email's language (with language_note when no locale
+                    was given, because the preview does not read whether the address has an account
+                    here), email_configured, and the email's subject and text, with a placeholder where
+                    the accept link goes. The same checks and refusals as the send apply; nothing is
+                    stored, sent or counted against the invitation allowance.
       responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
         '201': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
