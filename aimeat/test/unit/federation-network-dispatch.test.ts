@@ -10,6 +10,7 @@
  *   One probe run cannot exercise every branch, so they are listed there as conditional and measured here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-dispatch.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-15 — The anchor actions: anchors, anchor_trust, anchor_untrust, anchor_sync, vouch, vouch_revoke (federation phase 5.5).
  *   v1.2.0 — 2026-12-14 — connect and leave forward `hub` (federation phase 4, L1).
  *   v1.1.0 — 2026-12-13 — distribution: a PUT of the group (federation phase 3).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
@@ -105,5 +106,17 @@ describe('aimeat_federation_network reaches the network routes from /local/call'
     it('connect forwards agreement to POST /v1/federation/network/connect-to (federation phase 4, 4.4)', async () => {
         const [sent] = await run({ action: 'connect', network: 'zqxnetzqx', member_url: 'https://member.test', agreement: 'agr-zqxagreementzqx' });
         expect(sent).toMatchObject({ method: 'POST', path: '/v1/federation/network/connect-to', body: { network: 'zqxnetzqx', member_url: 'https://member.test', agreement: 'agr-zqxagreementzqx' } });
+    });
+    it('the anchor actions reach the anchor routes (federation phase 5.5)', async () => {
+        expect((await run({ action: 'anchors' }))[0]).toMatchObject({ method: 'GET', path: '/v1/federation/anchors' });
+        expect((await run({ action: 'anchor_trust', anchor_url: 'https://anchor.example' }))[0]).toEqual({ method: 'POST', path: '/v1/federation/anchors', body: { url: 'https://anchor.example' } });
+        expect((await run({ action: 'anchor_untrust', node_id: 'aimeat anchor' }))[0]).toMatchObject({ method: 'DELETE', path: '/v1/federation/anchors/aimeat%20anchor' });
+        expect((await run({ action: 'anchor_sync' }))[0]).toMatchObject({ method: 'POST', path: '/v1/federation/anchors/sync' });
+        expect((await run({ action: 'vouch', network: 'acme', hub_url: 'https://hub.example', tier: 'member', days: 30 }))[0])
+            .toEqual({ method: 'POST', path: '/v1/federation/anchor/vouches', body: { network: 'acme', hub_url: 'https://hub.example', tier: 'member', days: 30 } });
+        expect((await run({ action: 'vouch', anchor_url: 'https://other.example' }))[0])
+            .toEqual({ method: 'POST', path: '/v1/federation/anchor/vouches', body: { anchor_url: 'https://other.example' } });
+        expect((await run({ action: 'vouch_revoke', serial: 'v-1 2' }))[0]).toMatchObject({ method: 'DELETE', path: '/v1/federation/anchor/vouches/v-1%202' });
+        await expect(run({ action: 'vouch_revoke' })).rejects.toThrow(/serial/);
     });
 });

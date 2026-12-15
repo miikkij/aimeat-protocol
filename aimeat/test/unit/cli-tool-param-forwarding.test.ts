@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-15 — aimeat_federation_network's anchor_url, serial, tier and days ride on the anchor actions, measured in federation-network-dispatch.test.ts.
  *   2026-12-15 — The dispatch checks values against zodShapeFor(name): 28 tools get a PROBE_SETUP value the
  *     schema takes (a word of its set, an object of its form, a pattern), each still tagged zqx.
  *   2026-12-14 — aimeat_network_agreement is probed on "propose"; aimeat_federation_network's `agreement` rides on "connect".
@@ -371,6 +372,10 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         member_url: "Same test: it rides only on action='connect' (POST /v1/federation/network/connect-to).",
         group: "Same test: it rides only on action='distribution' (PUT /v1/federation/networks/:id/distribution).",
         hub: "Same test: it rides only on action='connect' and 'leave' (POST /v1/federation/network/connect-to and /leave).",
+        anchor_url: "Same test: it rides only on action='anchor_trust' and 'vouch' (POST /v1/federation/anchors and /v1/federation/anchor/vouches).",
+        serial: "Same test: it rides only on action='vouch_revoke', in the path of DELETE /v1/federation/anchor/vouches/{serial}.",
+        tier: "Same test: it rides only on action='vouch' (POST /v1/federation/anchor/vouches).",
+        days: "Same condition (action='vouch') and the same test.",
     },
     aimeat_skill_list: {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',
