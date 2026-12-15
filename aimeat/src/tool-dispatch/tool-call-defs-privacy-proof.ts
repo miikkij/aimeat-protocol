@@ -9,6 +9,8 @@
  * @structure privacyProofCliTools[]
  * @usage import { privacyProofCliTools } from './tool-call-defs-privacy-proof.js';
  * @version-history
+ *   2026-12-15 — `read` without an id and an action outside preview, make, list and read are refused
+ *     INVALID_INPUT, as on the node MCP tool; they listed the proofs and read the facts.
  *   v1.0.1 — 2026-12-06 — The REST route's file is named at its new path (routes/owners/privacy-proof.ts).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
@@ -31,15 +33,19 @@ export const privacyProofCliTools: ConnectCliToolDefinition[] = [
           ...(lang !== undefined ? { lang } : {}),
         });
       }
-      // → GET /v1/privacy-proof/:id. The id is forwarded whenever it is given: the route branches on it.
-      const id = optionalString(input, 'id');
-      if (action === 'read' || (id !== undefined && action !== 'list' && action !== 'preview')) {
-        return client.get(`/v1/privacy-proof/${encodeURIComponent(id ?? '')}${query({ lang })}`);
+      // → GET /v1/privacy-proof/:id. Without an id the path is the list route, so `read` is refused
+      // here with the node MCP tool's words.
+      if (action === 'read') {
+        const id = optionalString(input, 'id');
+        if (id === undefined) return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: 'Say which proof to read: id, from action "list".' } });
+        return client.get(`/v1/privacy-proof/${encodeURIComponent(id)}${query({ lang })}`);
       }
       // → GET /v1/privacy-proof
       if (action === 'list') return client.get('/v1/privacy-proof');
       // → GET /v1/privacy-proof/facts
-      return client.get(`/v1/privacy-proof/facts${query({ from, to, lang, in_name_of: name })}`);
+      if (action === 'preview') return client.get(`/v1/privacy-proof/facts${query({ from, to, lang, in_name_of: name })}`);
+      // The catalog's set is preview, make, list and read; any other word read the facts.
+      return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: `action must be preview, make, list or read, not "${action}".` } });
     },
   },
 ];

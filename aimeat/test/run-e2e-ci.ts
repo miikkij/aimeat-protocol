@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-15 -- e2e-cli-handlers.ts joins the list (not the guard tier): five CLI handlers answer as their node MCP tool.
  *   2026-12-15 -- e2e-cli-routes.ts joins the list (not the guard tier): four CLI handlers answer as their node MCP
  *     tools through shared routes.
  *   2026-12-14 -- e2e-tool-coverage-skills.ts and e2e-tool-coverage-agents.ts join the list (not the guard tier):
@@ -2306,6 +2307,7 @@ const ALL_SUITES = [
     'test/e2e-cli-tool-parity.ts',           // seven CLI tools that lost a field now do what their node MCP tool does
     'test/e2e-cli-routes.ts',                // AI jobs, app space file read, knowledge entries, app search status: CLI as the node MCP, over shared routes
     'test/e2e-cli-mcp-parity.ts',            // every CLI tool against its node MCP twin: both do it or both refuse it
+    'test/e2e-cli-handlers.ts',              // five CLI handlers that answered otherwise than their node MCP tool now answer alike
     // The real daemon says why an agent left it: deleted on the node is recorded and survives a
     // restart, a deactivated account is not, and a recreated agent is not reported.
     'test/e2e-connect-departed.ts',

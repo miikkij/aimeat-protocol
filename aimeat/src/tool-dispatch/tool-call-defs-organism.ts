@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — aimeat_schedule_create: an agent_task runs as target_agent, else as the calling agent, as
+ *     on the node MCP tool; without agent_name the route answered AGENT_REQUIRED.
  *   2026-12-14 (round 2) — aimeat_schedule_report_internal calls PUT /v1/schedules/self-report, the node
  *     MCP tool's function; it wrote the record over POST /v1/memory and the owner's page heard no change.
  *   2026-12-14 — aimeat_workspace_object_delete calls POST /v1/organisms/:id/workspace/records/delete
@@ -426,7 +428,15 @@ export const organismTools: ConnectCliToolDefinition[] = [
     //    update/delete wrap /v1/schedules; report_internal is a structured memory write (no REST route). ──
     {
         name: 'aimeat_schedule_create',
-        handler: ({ client }, input) => client.post('/v1/schedules', input),
+        // An agent_task schedule runs as target_agent, else as the calling agent, as the node MCP tool
+        // sets it (mcp/agent-schedules.ts). The route reads agent_name before target_agent, so the
+        // body names the one agent; without it the route answered AGENT_REQUIRED.
+        handler: ({ client, config }, input) => {
+            if (input.kind !== 'agent_task') return client.post('/v1/schedules', input);
+            const { agent_name: _picked, ...rest } = input;
+            void _picked;
+            return client.post('/v1/schedules', { ...rest, agent_name: optionalString(input, 'target_agent') ?? config.agent });
+        },
     },
     {
         name: 'aimeat_schedule_list',

@@ -14,6 +14,8 @@
  * @structure extensionTools
  * @usage import { extensionTools } from './tool-call-defs-extensions.js'; // spread in index.ts
  * @version-history
+ *   2026-12-15 -- aimeat_extension_config_set sends config and shared_vault_secrets as given, so the route
+ *     refuses the two together (INVALID_INPUT) as the node MCP tool does; it dropped config.
  *   2026-12-10 -- aimeat_extension_config_set takes shared_vault_secrets in place of config.
  *   v1.0.0 -- 2026-10-20 -- Extracted from tool-call-defs-apps.ts (max-file-lines), plus
  *     aimeat_extension_unattended_reader (Jouni, 2026-10-20, on secaudit 2026-10
@@ -89,10 +91,15 @@ export const extensionTools: ConnectCliToolDefinition[] = [
             config: { type: 'object', required: false, description: 'The fields to change: { "<field>": value }. Give this or shared_vault_secrets.' },
             shared_vault_secrets: { type: 'array', required: false, description: 'Secret names from your owner\'s own vault the extension uses for every caller; [] stops sharing.' },
         },
+        // Both fields go to the route as given: PATCH .../config refuses the two together with
+        // INVALID_INPUT, as the node MCP tool does. The handler sent only the list and dropped config.
         handler: ({ client }, input) => {
             const shared = optionalArray(input, 'shared_vault_secrets');
-            return client.patch(`/v1/extensions/${encodeURIComponent(requiredString(input, 'name'))}/config`,
-                shared !== undefined ? { shared_vault_secrets: shared } : { config: optionalRecord(input, 'config') });
+            const values = optionalRecord(input, 'config');
+            return client.patch(`/v1/extensions/${encodeURIComponent(requiredString(input, 'name'))}/config`, {
+                ...(shared !== undefined ? { shared_vault_secrets: shared } : {}),
+                ...(values !== undefined || shared === undefined ? { config: values } : {}),
+            });
         },
     },
     {
