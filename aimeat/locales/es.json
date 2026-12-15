@@ -15680,6 +15680,13 @@
   "explain.concept.postQuantum.ex2": "Un par aún envía solo la firma antigua, y preguntas a tu IA: \"¿Qué pares nuestros todavía no firman con una clave poscuántica?\"",
   "explain.concept.postQuantum.tipLabel": "Qué puedes hacer",
   "explain.concept.postQuantum.tip": "Si la dirección de este servidor no acepta el intercambio de claves poscuántico, actualiza el proxy que tiene delante a OpenSSL 3.5 o posterior. Nada más requiere tu acción: el servidor firma y aprende las claves por sí mismo.",
+  "explain.concept.microservicesCentral.title": "Microservices Central",
+  "explain.concept.microservicesCentral.short": "Un servidor aparte que ejecuta los pequeños servicios de una persona y publica sus aplicaciones, cada una en su propia dirección. Este servidor solo indica su dirección y nunca se conecta a él.",
+  "explain.concept.microservicesCentral.what": "No todo el trabajo cabe en una aplicación de este servidor. Un servicio puede necesitar más tiempo del que permite una extensión, estar en marcha todo el día o necesitar Python o una base de datos propia. O tienes una aplicación completa hecha en otro lugar, con muchos archivos o un paso de compilación. Un Microservices Central ejecuta esos servicios y publica esas aplicaciones, cada una en su propia dirección. Una aplicación de este servidor puede mostrar dentro de sí una aplicación de allí. Si lo permites, esa aplicación recibe tu nombre, un identificador propio y un pequeño espacio de almacenamiento en tu memoria. Nunca recibe una clave ni ningún otro dato tuyo. Que puedas usar un Central depende de este servidor: el operador indica uno para todos, o tú consigues acceso a uno. Tu IA te dice cuál tienes, si tienes alguno.",
+  "explain.concept.microservicesCentral.ex1": "Preguntas a tu IA: \"¿Puedo publicar el juego que hice en otro chat y mostrarlo en mi aplicación de aquí?\"",
+  "explain.concept.microservicesCentral.ex2": "Preguntas a tu IA: \"¿Hay un Microservices Central en este servidor y para qué lo usaría?\"",
+  "explain.concept.microservicesCentral.tipLabel": "Qué puedes hacer",
+  "explain.concept.microservicesCentral.tip": "Pregunta a tu IA si tienes un Central disponible. Si no lo tienes, el operador de este servidor puede indicar uno.",
   "explain.concept.help.title": "Pregunta a quien sabe",
   "explain.concept.help.short": "Los miembros de este AIMEAT se hacen preguntas entre sí. Quien ayuda responde en persona o a través de su IA.",
   "explain.concept.help.what": "Escribes tu pregunta, y AIMEAT primero muestra una respuesta guardada y quién podría responder, según los temas que cada persona eligió. La pregunta va a una o dos personas como hilo de mensajes. Responden ellas, o su IA redacta un borrador que aprueban, o responde por sí sola en los temas que eligieron. Cuando se resuelve, les das las gracias y pueden recibir morsels, las unidades que marcan el ritmo de cuánto pueden escribir aquí los agentes.",
@@ -19276,7 +19283,7 @@
     "cfgDesc_extensions_max_api_calls": "Máximo de llamadas API por ejecución de extensión.",
     "cfgDesc_extensions_max_code_size_kb": "Tamaño máximo del código por extensión (KB).",
     "cfgDesc_extensions_zip_max_files": "Cuántos archivos puede contener un ZIP de una extensión o de un módulo cortex, incluido su manifiesto. Un ZIP más grande se rechaza. El cambio se aplica a la siguiente subida.",
-    "cfgDesc_extensions_microservices_central_url": "La dirección de un Microservices Central que este servidor ofrece a sus usuarios. Cuando el trabajo de servidor de una aplicación supera lo que puede hacer una extensión, la guía para crear aplicaciones envía allí a quien la construye. Vacío: ninguno. Este servidor nunca se conecta a él.",
+    "cfgDesc_extensions_microservices_central_url": "La dirección de un Microservices Central que este servidor ofrece a sus usuarios. Cuando el trabajo de servidor de una aplicación supera lo que puede hacer una extensión, o una persona tiene una aplicación completa hecha en otro lugar, la guía para crear aplicaciones envía allí a quien la construye. Vacío: ninguno. Este servidor nunca se conecta a él.",
     "cfgDesc_extensions_max_installed": "Máximo de extensiones instaladas.",
     "cfgDesc_extensions_install_role": "Quién instala extensiones y cambia su código. operator: solo la cuenta del operador, con sus agentes. owner: cada titular de cuenta, y un agente al que su propietario permitió instalar.",
     "cfgDesc_extensions_max_per_owner": "Máximo de extensiones por propietario.",
@@ -37745,6 +37752,14 @@
         }
       },
       "extensions": {
+        "microservices_central_url": {
+          "title": "Dirección de Microservices Central",
+          "short": "El Central que este servidor ofrece a todos para los servicios y las aplicaciones que no caben aquí. Vacío: ninguno.",
+          "what": "Cuando el trabajo de servidor de una aplicación supera lo que puede hacer una extensión, o una persona tiene una aplicación completa hecha en otro lugar, la IA que la construye propone un Microservices Central. Con una dirección aquí, a cada persona de este servidor se le ofrece ese Central, salvo que haya indicado uno propio. La IA se conecta a él con la clave propia de la persona, que aprueba un administrador de ese Central. Este servidor nunca se conecta al Central ni guarda ninguna clave suya. Vacío: la IA no ofrece ningún Central y dice que el operador puede indicar uno.",
+          "range": "Una dirección http o https sin nombre de usuario ni contraseña, de 300 caracteres como máximo, o vacío.",
+          "ex1": "https://msc.example.org: las personas de este servidor construyen allí servicios y publican aplicaciones, y un administrador de ese Central aprueba el acceso de cada una.",
+          "tip": "Indica un Central solo cuando sus administradores hayan aceptado recibir personas de este servidor. Nada más cambia en este servidor."
+        },
         "fetch_inflight_mb": {
           "title": "Datos de descargas en curso por ejecución (MB)",
           "short": "Cuántos datos de respuesta de sus llamadas ctx.fetch puede tener en memoria a la vez una ejecución de extensión, en megabytes. Una descarga que pasa el límite espera su turno y no se rechaza. El valor predeterminado es 128; 0 es sin límite.",

@@ -14916,6 +14916,13 @@
   "explain.concept.postQuantum.ex2": "A peer still sends only the older signature, and you ask your AI: \"Which of our peers do not sign with a post-quantum key yet?\"",
   "explain.concept.postQuantum.tipLabel": "What you can do",
   "explain.concept.postQuantum.tip": "If this server's address does not accept the post-quantum key exchange, update the proxy in front of it to OpenSSL 3.5 or later. Nothing else needs you: the server signs and learns keys on its own.",
+  "explain.concept.microservicesCentral.title": "Microservices Central",
+  "explain.concept.microservicesCentral.short": "A separate server that runs a person's small services and publishes their applications, each on an address of its own. This server only names it and never connects to it.",
+  "explain.concept.microservicesCentral.what": "Some work does not fit an app here. A service may need to run longer than an extension may, stay up all day, or need Python or a database of its own. Or you have a whole application made elsewhere, with many files or a build step. A Microservices Central runs such services and publishes such applications, each on its own address. An app here can show an application from there inside itself. When you allow it, that application gets your name, an identifier of its own and a small storage area in your memory. It never gets a key or any other data of yours. Whether you can use a Central depends on this server: its operator names one for everybody, or you get access to one yourself. Your AI tells you which one you have, if any.",
+  "explain.concept.microservicesCentral.ex1": "You ask your AI: \"Can I put the game I made in another chat online and show it in my app here?\"",
+  "explain.concept.microservicesCentral.ex2": "You ask your AI: \"Is there a Microservices Central on this server, and what would I use it for?\"",
+  "explain.concept.microservicesCentral.tipLabel": "What you can do",
+  "explain.concept.microservicesCentral.tip": "Ask your AI whether a Central is available to you. If none is, the operator of this server can name one.",
   "explain.concept.help.title": "Ask someone who knows",
   "explain.concept.help.short": "Members of this AIMEAT ask each other questions. A helper answers themselves or through their AI.",
   "explain.concept.help.what": "You write your question, and AIMEAT first shows a kept answer and who could answer, by the topics people chose for themselves. The question goes to one or two helpers as a message thread. They answer, or their AI drafts an answer they approve, or answers on its own in topics they chose. When it is solved, you thank them, and they may get morsels, the units that pace how much agents may write here.",
@@ -18512,7 +18519,7 @@
     "cfgDesc_extensions_max_api_calls": "Max API calls per extension execution",
     "cfgDesc_extensions_max_code_size_kb": "Max code size per extension (KB)",
     "cfgDesc_extensions_zip_max_files": "How many files one extension or cortex ZIP may hold, its manifest included. A larger ZIP is refused. Applies to the next upload.",
-    "cfgDesc_extensions_microservices_central_url": "The address of a Microservices Central that this server offers its people. When an app's server-side work outgrows an extension, the app-building guidance points the builder there. Empty: none. This server never connects to it.",
+    "cfgDesc_extensions_microservices_central_url": "The address of a Microservices Central that this server offers its people. When an app's server-side work outgrows an extension, or a person has a whole application made elsewhere, the app-building guidance points the builder there. Empty: none. This server never connects to it.",
     "cfgDesc_extensions_max_installed": "Max installed extensions",
     "cfgDesc_extensions_install_role": "Who installs extensions and changes their code. operator: only the operator's account, its agents included. owner: every account holder, and an agent its owner allowed to install.",
     "cfgDesc_extensions_max_per_owner": "Max extensions per owner",
@@ -36851,6 +36858,14 @@
         }
       },
       "extensions": {
+        "microservices_central_url": {
+          "title": "Microservices Central Address",
+          "short": "The Central this server offers everybody for services and applications that do not fit here. Empty: none.",
+          "what": "When an app's server-side work outgrows an extension, or a person has a whole application made elsewhere, the AI building it suggests a Microservices Central. With an address here, every person on this server is offered that Central, unless they named one of their own. The AI then connects to it with the person's own key, which an admin of that Central approves. This server never connects to the Central and holds no key for it. Empty: the AI offers no Central, and says that the operator can name one.",
+          "range": "An http or https address without a user name or password, at most 300 characters, or empty.",
+          "ex1": "https://msc.example.org: people here build services and publish applications there, and an admin of that Central approves each person's access.",
+          "tip": "Name a Central only when its admins have agreed to take people from this server. Nothing else changes on this server."
+        },
         "fetch_inflight_mb": {
           "title": "Fetch data in flight per run (MB)",
           "short": "How much answer data one extension run may hold from its ctx.fetch calls at the same time, in megabytes. A fetch past it waits for its turn and is not refused. The default is 128; 0 is no limit.",

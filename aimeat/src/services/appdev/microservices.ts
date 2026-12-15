@@ -25,9 +25,15 @@
  *   own limits and the setting that raises each one. The criterion measured volume against memory
  *   records alone, so a builder's AI told a person that a register of 100 000 records needed a
  *   database service of its own, when one organism workspace row space holds it.
- * @structure MICROSERVICES_RECORD_KEY · centralUrl(v) · storesFirst(config) · microservicesFor(storage, config, ownerGhii, view, reader)
+ *   APPLICATIONS ONLY BESIDE A NAMED CENTRAL. `applications` says that a Central may publish a whole
+ *   application on its own address and that an app here shows it with aimeat-embed. It is left out
+ *   when no Central is named, so a node without one never offers it.
+ * @structure MICROSERVICES_RECORD_KEY · centralUrl(v) · storesFirst(config) · microservicesFor(storage, config, ownerGhii, view, reader) · applicationsPart()
  * @usage import { microservicesFor } from './appdev/microservices.js'; (services/appdev/overview.ts)
  * @version-history
+ *   v1.3.0 — 2026-12-15 — `applications`: an application on a Central's own address, shown in an app
+ *     here with aimeat-embed, and skill node:aimeat-msc-applications; only when a Central is named
+ *     (wish-msc-sovellukset-aimeatin-ohjeisiin-k-sikirja-skillit-ja-tiet).
  *   v1.2.0 — 2026-12-12 — `next`: on a Central with people, the AI gets its key with a device code
  *     the person approves (wish-microservices-central-omistajan-kirjautuminen-ilman-api-avai).
  *   v1.1.0 — 2026-12-08 — `stores_first`: memory records, a workspace row space and an app space row
@@ -112,5 +118,26 @@ export async function microservicesFor(
       : 'No Central is named for this person. When a service would fit, tell them so and that they need a Microservices Central: the operator can name one for the node (AIMEAT_MSC_CENTRAL_URL), or they ask one for access and keep its address in the memory record named in `record`. Never build the service somewhere else.',
     record: `aimeat_memory_write { key: "${MICROSERVICES_RECORD_KEY}", value: { url, project }, visibility: "owner" } names the person's own Central and their project there. Never a key in it.`,
     skill: 'node:aimeat-extension-builder, section 11 (when an extension is not enough): the access request, the keys, the extension that calls the service, the data map',
+    ...(central ? { applications: applicationsPart() } : {}),
+  };
+}
+
+/**
+ * A Central may also publish a whole application on its own address, and an app here may show it.
+ * Offered only beside a named Central: a node without one never advertises it.
+ */
+function applicationsPart(): Record<string, unknown> {
+  return {
+    what: 'A Central may also publish a whole application: a release package of static files (HTML, JS, CSS, pictures) served as it is on its own address, https://<name>.<the Central\'s application domain>, with no key, listed on that domain. An application may have a backend: a service on the same Central that its /api/ path reaches. An app on this node can show such an application inside itself and, with the person\'s permission, give it their name, an identifier of its own and a small storage area in their own memory.',
+    suggest_when: [
+      'an application made elsewhere (in an AI chat, a game engine, a Vite or React project) that runs on its own and should keep its own address',
+      'an application of many files or a build step, which a single-file app here does not fit',
+      'an application that needs its own backend service, published together with it',
+      'the person wants the application inside one of their apps here, with their name and their own storage, without giving it a key',
+    ],
+    check: 'Before you offer it, call msc_whoami on the Central: it answers apps: true only when that Central publishes applications and the person\'s key may use them. Without it, offer a service only. The first publication of an application waits for an admin of that Central to approve it; tell the person.',
+    show_in_an_app: 'The library aimeat-embed (/v1/libs/aimeat-embed.js, after aimeat-auth.js): AIMEAT.embed.mount(element, { src, title, height }) frames the application, which connects with connectHost() from its own /_msc/host.js (protocol msc-host/1). It gets hello, identity and data.get/set/list/remove only, with the person\'s permission asked once per application. Storage: one private memory record embed.<application host>, at most 20 items, 256 kB each, 900 kB together. The application\'s app.yaml names the host app\'s origin in frameAncestors, or no page may show it. An app that needs more of this node than that keeps that part in the host app.',
+    next: 'Load skill node:aimeat-msc-applications (aimeat_skill_get) before you build: the fit check, the release package, publishing on the Central, the host app, moving an app\'s data.',
+    skill: 'node:aimeat-msc-applications',
   };
 }

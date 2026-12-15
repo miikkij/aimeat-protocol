@@ -6,6 +6,7 @@
  *   named, and the criteria carry this node's extension limits. The owner-scope reads over REST and
  *   MCP are in test/e2e-appdev-overview.ts.
  * @version-history
+ *   v1.2.0 — 2026-12-15 — applications: offered only when a Central is named, with the check, the host side and the skill.
  *   v1.1.0 — 2026-12-08 — stores_first: the row spaces with this node's limits come before a service.
  *   v1.0.0 — 2026-11-07 — Initial.
  */
@@ -82,5 +83,25 @@ describe('the Central aimeat_appdev_overview names', () => {
         expect(volume).toContain('stores_first');
         expect(volume).not.toMatch(/1000 keys per account/);
         expect(String(out.stay_with_extension)).toContain('row spaces');
+    });
+});
+
+describe('applications on a Central, in aimeat_appdev_overview', () => {
+    it('are offered with the check, the host side and the skill when a Central is named', async () => {
+        const out = await microservicesFor(await storageWith(undefined), configWith('https://msc.node.test'), ALICE, view, seeing);
+        const apps = out.applications as Record<string, unknown>;
+        expect(apps).toBeDefined();
+        expect(String(apps.check)).toContain('msc_whoami');
+        expect(String(apps.check)).toContain('apps: true');
+        expect(String(apps.show_in_an_app)).toContain('aimeat-embed');
+        expect(String(apps.show_in_an_app)).toContain('20 items');
+        expect(apps.skill).toBe('node:aimeat-msc-applications');
+        expect((apps.suggest_when as string[]).length).toBeGreaterThan(2);
+    });
+
+    it('are not offered on a node where neither the person nor the operator names a Central', async () => {
+        const out = await microservicesFor(await storageWith(undefined), configWith(''), ALICE, view, seeing);
+        expect(out.applications).toBeUndefined();
+        expect(String(out.next)).toMatch(/No Central is named/);
     });
 });

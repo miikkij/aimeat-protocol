@@ -24,6 +24,7 @@
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
+ *   v1.11.0 — 2026-12-15 — `server-side`: an application made elsewhere runs on a Central and is shown in the app with aimeat-embed (skill aimeat-msc-applications).
  *   v1.10.0 — 2026-12-10 — `server-side`: one key for everyone who uses the page stays in the installer's store (shared_vault_secrets).
  *   v1.9.0 — 2026-12-08 — `row-spaces` is read for a large register too, and `server-side` sends data
  *     volume to the row spaces and aimeat_appdev_overview's `stores_first` before any service.
@@ -159,7 +160,8 @@ export const SERVER_SIDE_SECTION = '## Server-side work: an extension, and when 
   + 'When even an extension is not enough (a run longer than its time limit, a connection that stays open, Python or a native library, a database of its own), the work goes to a service on a Microservices Central. '
   + '`aimeat_appdev_overview` answers `microservices` with the Central this person may use, if any, and the criteria; section 11 of `node:aimeat-extension-builder` says how. '
   + 'More data than memory records hold is no reason for a service: a register of thousands of records goes in a row space (section `row-spaces`), and `microservices.stores_first` names every store on this node with its limits. '
-  + 'The app still calls the cortex, the cortex the extension, and the extension the service. Suggest a service in one sentence with the reason, and build it only on the person\'s yes.\n';
+  + 'The app still calls the cortex, the cortex the extension, and the extension the service. Suggest a service in one sentence with the reason, and build it only on the person\'s yes. '
+  + 'A whole application made elsewhere (many files, a build step) can run on the Central\'s own address and be shown inside this app with `aimeat-embed`: `microservices.applications` is there when a Central is named, and skill `node:aimeat-msc-applications` says how.\n';
 
 /** Every id the platform answers to, the index first. */
 export function atelierPlatformIds(): string[] {

@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-15 — ADDITIVE: an application made elsewhere runs on a Central and is shown here with
+ *     aimeat-embed (skill aimeat-msc-applications), offered only when a Central is named.
  *   2026-12-14 — ADDITIVE, step 7: both languages, and a broken header in the builder's own
  *     screenshot stops the build. Both stood only in AGENTS.md until it was cut to a standalone file.
  *   2026-12-11 — ADDITIVE: a field that adds a person is personPicker (kit 0.74.0), never a bare
@@ -287,7 +289,10 @@ Three are read by every build: \`publish-checks\` before the publish, \`after-pu
 **Server-side work** (an outside service with a key, a rule the browser cannot break, work on a
 schedule) is section \`server-side\`: it is a server extension, built with skill
 \`node:aimeat-extension-builder\`, and when an extension is not enough, a service on a Microservices
-Central (that skill's section 11; \`aimeat_appdev_overview\` answers \`microservices\`). **When a limit stands in the way of the plan, find where the work fits before you say it does not.** Before you tell the person that something does not fit, or suggest moving work off this node, look for where it fits: another store (memory records, an organism workspace row space for a group's register or log, the app space and its rows, files), another shape of the data (one record per period, rows in place of keys), or the operator setting that raises the limit (a refusal names it; \`aimeat_appdev_overview\` answers \`microservices.stores_first\` with every store's limits on this node). Then give the person the options with their numbers, your recommendation first, and what each one costs. Say that it cannot be done only when no option fits, and name the options you ruled out and why.
+Central (that skill's section 11; \`aimeat_appdev_overview\` answers \`microservices\`). An application
+made elsewhere, of many files or with a build step, can run on a Central's own address and be shown
+inside an app here with \`aimeat-embed\`: skill \`node:aimeat-msc-applications\`, offered only when
+\`microservices.applications\` is there. **When a limit stands in the way of the plan, find where the work fits before you say it does not.** Before you tell the person that something does not fit, or suggest moving work off this node, look for where it fits: another store (memory records, an organism workspace row space for a group's register or log, the app space and its rows, files), another shape of the data (one record per period, rows in place of keys), or the operator setting that raises the limit (a refusal names it; \`aimeat_appdev_overview\` answers \`microservices.stores_first\` with every store's limits on this node). Then give the person the options with their numbers, your recommendation first, and what each one costs. Say that it cannot be done only when no option fits, and name the options you ruled out and why.
 
 **A new app asks for its style kit before it picks a genre.** \`aimeat_designbook_kit\` (with
 \`organism\` when the app is built for one) answers the kit the person or their organism chose: the

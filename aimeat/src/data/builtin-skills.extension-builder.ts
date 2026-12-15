@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-15 — Section 11: a whole application on a Central's own address is skill aimeat-msc-applications.
  *   2026-12-14 — Section 9: ctx.files.write's visibilities, 'owner' among them, and how an agent names such a file.
  *   2026-12-14 — Section 3: `workspace.structure`, createWorkspace and addSpace as the caller.
  *   2026-12-12 — Section 11: on a Central with people, the access request carries the person's email
@@ -475,6 +476,12 @@ when the work needs something an extension does not give:
 When an extension, memory records and row spaces cover it, stay with them: a service is one more thing that runs,
 costs and needs looking after. Say in one sentence why a service fits, and build it only on the
 person's yes.
+
+**A whole application, not a service.** A Central also publishes an application of static files on
+its own address, with an optional service as its backend, and an app here can show it inside itself
+with \`aimeat-embed\`. When the person's work is an application made elsewhere rather than server-side
+work, that is the path: skill \`node:aimeat-msc-applications\` (\`microservices.applications\` in
+\`aimeat_appdev_overview\`, present only when a Central is named).
 
 **Which Central.** \`aimeat_appdev_overview\` answers \`microservices.central\`: the person's own (their
 memory record \`microservices.central\`, \`{ url, project }\`), the one the node's operator offers

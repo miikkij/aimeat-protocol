@@ -9,6 +9,7 @@
  * @structure EMBED_PACKS
  * @usage Spread into SDK_PACKS by library-packs/sdk.ts.
  * @version-history
+ *   v1.0.1 - 2026-12-15 - aiDoc names skill aimeat-msc-applications for publishing the application and moving an app.
  *   v1.0.0 - 2026-12-15 - Initial.
  */
 import type { LibraryPack } from './types.js';
@@ -30,6 +31,7 @@ export const EMBED_PACKS: LibraryPack[] = [
       + 'WHAT THE APPLICATION GETS: hello (no permission needed: the host, its operations, whether someone is signed in, what is allowed), identity → { name, id } (the display name and a random identifier made the first time the person allows the application, the same every time for it and unrelated to the account and to every other application), and data.get / data.set / data.list / data.remove on its own items: at most 20 items, a name of 1 to 64 characters of a-z A-Z 0-9 . _ -, one value at most 256 kB as JSON, all together at most 900 kB. The first request that needs a permission opens a dialog in this page: the verified address first, then what the application asks, Allow or Not now. Not now is kept until the page reloads. A person who is not signed in is asked to sign in first. The application also gets the event signed-out when the person signs out here.\n'
       + 'WHERE IT IS KEPT: one private memory record per application, key embed.<app host> (embed.powersticks.aimeat.app), value { app, id, granted, grantedAt, items: { <name>: { value, updatedAt } } }, written on its version so two tabs do not lose a write. Read it with AIMEAT.data.get only to show it; change it through this library.\n'
       + 'SECURITY, ALREADY DONE FOR YOU: a message counts only when it comes from the iframe this library made and from the origin of its src; answers go only over the private channel; at most 30 requests a second per frame; an application reaches only its own record.\n'
+      + 'PUBLISHING THE APPLICATION ON A CENTRAL, OR MOVING AN APP THERE: skill node:aimeat-msc-applications (the fit check, app.yaml with frameAncestors naming this app\'s origin, the upload and the admin approval, and writing an app\'s old data into the record).\n'
       + 'EXAMPLE: const frame = AIMEAT.embed.mount(document.getElementById(\'game\'), { src: \'https://powersticks.aimeat.app/\', title: \'Powersticks\', height: 560 }); const list = await AIMEAT.embed.grants(); await AIMEAT.embed.revoke(\'https://powersticks.aimeat.app\', { forget: false });',
     changelog: [
       { version: '1.0.0', date: '2026-12-15', summary: 'mount, grants and revoke: the host side of msc-host/1 (hello, identity, data.get, data.set, data.list, data.remove; events revoked and signed-out).' },

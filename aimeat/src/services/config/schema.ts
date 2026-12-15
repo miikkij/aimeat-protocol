@@ -45,6 +45,7 @@
  *   2026-11-08 — quota.memory_max_archived_keys_per_agent (AIMEAT_MEMORY_MAX_ARCHIVED_KEYS), mutable,
  *     default 10000, 0 = no limit: archived memory keys get a ceiling of their own (secaudit2026nov08b
  *     round 15b, storage/memory-totals:postgres-archived-rows-count-no-bytes).
+ *   2026-12-15 — extensions.microservices_central_url's description names applications too (skill aimeat-msc-applications).
  *   2026-11-07 — extensions.microservices_central_url (AIMEAT_MSC_CENTRAL_URL), mutable, empty by default:
  *     the Microservices Central aimeat_appdev_overview names (services/appdev/microservices.ts).
  *   2026-11-06 — extensions.zip_max_files (AIMEAT_EXT_ZIP_MAX_FILES, 1-10000), the ZIP file cap 5e367ec01
@@ -382,7 +383,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // upload-zip.ts reads it on every upload, so a change applies to the next ZIP without a restart.
   { key: 'extensionZipMaxFiles', dotPath: 'extensions.zip_max_files', envVar: 'AIMEAT_EXT_ZIP_MAX_FILES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10000, immutable: false, description: 'Max files in one extension or cortex ZIP, manifest included', range: '1-10000' },
   // Read on every aimeat_appdev_overview call, so a change applies at once; '' names none.
-  { key: 'microservicesCentralUrl', dotPath: 'extensions.microservices_central_url', envVar: 'AIMEAT_MSC_CENTRAL_URL', type: 'string', validate: v => v === '' || (typeof v === 'string' && v.length <= 300 && /^https?:\/\/[^\s/@]+(\/\S*)?$/.test(v)), immutable: false, description: 'A Microservices Central this node offers its people, named to app builders when an app outgrows an extension; empty for none. The node never connects to it' },
+  { key: 'microservicesCentralUrl', dotPath: 'extensions.microservices_central_url', envVar: 'AIMEAT_MSC_CENTRAL_URL', type: 'string', validate: v => v === '' || (typeof v === 'string' && v.length <= 300 && /^https?:\/\/[^\s/@]+(\/\S*)?$/.test(v)), immutable: false, description: 'A Microservices Central this node offers its people, named to app builders when an app outgrows an extension or a whole application made elsewhere is to be published and shown in an app; empty for none. The node never connects to it' },
   { key: 'extensionMaxInstalled', dotPath: 'extensions.max_installed', envVar: 'AIMEAT_EXT_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max installed extensions', range: '1-100' },
   { key: 'extInstallRole', dotPath: 'extensions.install_role', envVar: 'AIMEAT_EXT_INSTALL_ROLE', type: 'string', ...oneOf('operator', 'owner'), immutable: false, description: 'Who installs extensions and changes their code: operator (only the operator\'s account, its agents included) or owner (every account holder, and an agent holding ext:write)' },
   { key: 'maxExtensionsPerOwner', dotPath: 'extensions.max_per_owner', envVar: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max extensions per owner', range: '1-100' },

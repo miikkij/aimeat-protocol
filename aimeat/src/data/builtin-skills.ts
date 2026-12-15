@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-15 -- aimeat-msc-applications (public): an application on a Microservices Central's own address,
+ *     shown in an app here with aimeat-embed (builtin-skills.msc-applications.ts). A new name, so seeding creates it.
  *   2026-12-15 -- aimeat-node-guide, register: an email another account confirmed is answered as a new
  *     one, the account is made without it and the address's own account gets a sign-in link
  *     (routes/ghii/register-login.ts; F-fb2e87eb74).
@@ -328,6 +330,7 @@ import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-cont
 import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
 import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
 import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
+import { MSC_APPLICATIONS_SKILL_ENTRY } from './builtin-skills.msc-applications.js';
 import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
 import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
 import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
@@ -604,6 +607,7 @@ Everything is MEMORY records under the owner's identity (GHII) or their agents' 
   AI_CAPABILITIES_SKILL_ENTRY,
   WORKSPACE_CONTRACTS_SKILL_ENTRY,
   EXTENSION_BUILDER_SKILL_ENTRY,
+  MSC_APPLICATIONS_SKILL_ENTRY,
   DATA_OWNERSHIP_SKILL_ENTRY,
   RECEIVERS_SKILL_ENTRY,
   MCP_SERVERS_SKILL_ENTRY,

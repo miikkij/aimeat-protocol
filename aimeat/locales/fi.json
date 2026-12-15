@@ -15683,6 +15683,13 @@
   "explain.concept.postQuantum.ex2": "Vertainen lähettää vielä vain vanhan allekirjoituksen, ja kysyt tekoälyltäsi: \"Mitkä vertaisistamme eivät vielä allekirjoita kvanttiturvallisella avaimella?\"",
   "explain.concept.postQuantum.tipLabel": "Mitä voit tehdä",
   "explain.concept.postQuantum.tip": "Jos tämän palvelimen osoite ei hyväksy kvanttiturvallista avaintenvaihtoa, päivitä sen edessä olevan välityspalvelimen OpenSSL versioon 3.5 tai uudempaan. Muu ei vaadi sinulta mitään: palvelin allekirjoittaa ja oppii avaimet itse.",
+  "explain.concept.microservicesCentral.title": "Microservices Central",
+  "explain.concept.microservicesCentral.short": "Erillinen palvelin, joka ajaa käyttäjien pieniä palveluja ja julkaisee heidän sovelluksiaan, kunkin omassa osoitteessaan. Tämä palvelin vain kertoo sen osoitteen eikä ota siihen yhteyttä.",
+  "explain.concept.microservicesCentral.what": "Kaikki työ ei sovi tämän palvelimen sovellukseen. Palvelu voi tarvita pidemmän ajon kuin laajennus saa, olla käynnissä koko päivän tai tarvita Pythonia tai oman tietokannan. Tai sinulla on muualla tehty kokonainen sovellus, jossa on monta tiedostoa tai käännösvaihe. Microservices Central ajaa tällaiset palvelut ja julkaisee tällaiset sovellukset, kunkin omassa osoitteessaan. Tämän palvelimen sovellus voi näyttää sieltä sovelluksen itsensä sisällä. Kun sallit sen, sovellus saa nimesi, oman tunnisteensa ja pienen tallennusalueen muistissasi. Se ei saa koskaan avainta eikä muuta tietoasi. Voitko käyttää Centralia, riippuu tästä palvelimesta: ylläpitäjä nimeää Centralin kaikille, tai saat pääsyn johonkin itse. Tekoälysi kertoo, mikä Central sinulla on käytössä, jos mikään.",
+  "explain.concept.microservicesCentral.ex1": "Kysyt tekoälyltäsi: \"Voinko viedä toisessa keskustelussa tekemäni pelin verkkoon ja näyttää sen sovelluksessani täällä?\"",
+  "explain.concept.microservicesCentral.ex2": "Kysyt tekoälyltäsi: \"Onko tällä palvelimella Microservices Central, ja mihin käyttäisin sitä?\"",
+  "explain.concept.microservicesCentral.tipLabel": "Mitä voit tehdä",
+  "explain.concept.microservicesCentral.tip": "Kysy tekoälyltäsi, onko sinulla Central käytössä. Jos ei ole, tämän palvelimen ylläpitäjä voi nimetä sellaisen.",
   "explain.concept.help.title": "Kysy osaajalta",
   "explain.concept.help.short": "Tämän AIMEATin jäsenet kysyvät toisiltaan. Auttaja vastaa itse tai tekoälynsä kautta.",
   "explain.concept.help.what": "Kirjoitat kysymyksesi, ja AIMEAT näyttää ensin säilytetyn vastauksen ja sen, kuka voisi vastata. Tieto tulee aiheista, jotka ihmiset ovat itse valinneet. Kysymys lähtee yhdelle tai kahdelle auttajalle viestiketjuna. He vastaavat itse, tai heidän tekoälynsä kirjoittaa luonnoksen, jonka he hyväksyvät, tai vastaa itse heidän valitsemissaan aiheissa. Kun asia ratkeaa, kiität heitä, ja he voivat saada murusia. Muruset tahdistavat sitä, kuinka paljon agentit saavat kirjoittaa täällä.",
@@ -19279,7 +19286,7 @@
     "cfgDesc_extensions_max_api_calls": "API-kutsujen katto laajennoksen suoritusta kohden.",
     "cfgDesc_extensions_max_code_size_kb": "Laajennoksen koodin kokoraja (kt).",
     "cfgDesc_extensions_zip_max_files": "Montako tiedostoa yhdessä laajennoksen tai cortex-moduulin ZIP-paketissa saa olla manifesti mukaan lukien. Suurempi paketti hylätään. Muutos koskee seuraavaa latausta.",
-    "cfgDesc_extensions_microservices_central_url": "Sen Microservices Centralin osoite, jota tämä palvelin tarjoaa käyttäjilleen. Kun sovelluksen palvelinpuolen työ kasvaa liian suureksi laajennukselle, sovelluskehityksen ohje ohjaa rakentajan sinne. Tyhjä: ei mitään. Tämä palvelin ei itse ota yhteyttä siihen.",
+    "cfgDesc_extensions_microservices_central_url": "Sen Microservices Centralin osoite, jota tämä palvelin tarjoaa käyttäjilleen. Kun sovelluksen palvelinpuolen työ kasvaa liian suureksi laajennukselle tai käyttäjällä on muualla tehty kokonainen sovellus, sovelluskehityksen ohje ohjaa rakentajan sinne. Tyhjä: ei mitään. Tämä palvelin ei itse ota yhteyttä siihen.",
     "cfgDesc_extensions_max_installed": "Asennettujen laajennosten katto.",
     "cfgDesc_extensions_install_role": "Kuka asentaa laajennoksia ja muuttaa niiden koodia. operator: vain operaattorin tili ja sen agentit. owner: jokainen tilin haltija sekä agentti, jolle omistaja on antanut asennusluvan.",
     "cfgDesc_extensions_max_per_owner": "Laajennosten katto omistajaa kohden.",
@@ -37748,6 +37755,14 @@
         }
       },
       "extensions": {
+        "microservices_central_url": {
+          "title": "Microservices Centralin osoite",
+          "short": "Central, jota tämä palvelin tarjoaa kaikille palveluihin ja sovelluksiin, jotka eivät sovi tänne. Tyhjä: ei mitään.",
+          "what": "Kun sovelluksen palvelinpuolen työ kasvaa liian suureksi laajennukselle tai käyttäjällä on muualla tehty kokonainen sovellus, sitä rakentava tekoäly ehdottaa Microservices Centralia. Kun annat osoitteen tähän, jokaiselle tämän palvelimen käyttäjälle tarjotaan tätä Centralia, ellei hän ole nimennyt omaansa. Tekoäly yhdistää Centraliin käyttäjän omalla avaimella, jonka Centralin ylläpitäjä hyväksyy. Tämä palvelin ei itse ota yhteyttä Centraliin eikä säilytä sen avainta. Tyhjä: tekoäly ei tarjoa Centralia ja kertoo, että ylläpitäjä voi nimetä sellaisen.",
+          "range": "http- tai https-osoite ilman käyttäjänimeä tai salasanaa, enintään 300 merkkiä, tai tyhjä.",
+          "ex1": "https://msc.example.org: tämän palvelimen käyttäjät rakentavat siellä palveluja ja julkaisevat sovelluksia. Centralin ylläpitäjä hyväksyy jokaisen käyttäjän pääsyn.",
+          "tip": "Nimeä Central vain, kun sen ylläpitäjät ovat suostuneet ottamaan käyttäjiä tältä palvelimelta. Muu tällä palvelimella ei muutu."
+        },
         "fetch_inflight_mb": {
           "title": "Hakujen data kerralla ajoa kohden (Mt)",
           "short": "Kuinka paljon vastausdataa laajennuksen yksi ajo saa pitää ctx.fetch-hauista muistissa yhtä aikaa, megatavuina. Rajan ylittävä haku odottaa vuoroaan, eikä sitä hylätä. Oletus on 128, ja 0 tarkoittaa, ettei rajaa ole.",
