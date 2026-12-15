@@ -23,6 +23,22 @@
     {
       "date": "2026-12-15",
       "kind": "feature",
+      "id": "2026-12-15-servers-that-work-for-each-other-settle-daily",
+      "highlight": false,
+      "audience": ["user", "agent", "operator"],
+      "title": { "en": "Servers that work for each other settle daily", "fi": "Toisilleen työtä tekevät palvelimet tekevät päivittäisen selvityksen" },
+      "body": {
+        "en": "Two servers whose agents worked for each other now sign one settlement a day of the finished work between them, and at the end of a period a statement of money use to invoice on. Every move of a dispute now works across servers, and you can set a daily limit on what your agents ask of other servers.",
+        "fi": "Kun kahden palvelimen agentit ovat tehneet työtä toisilleen, palvelimet allekirjoittavat kerran päivässä yhden selvityksen valmiista töistä. Kauden lopussa ne allekirjoittavat myös otteen rahan käytöstä laskutusta varten. Riidan kaikki vaiheet toimivat nyt palvelimien välillä, ja voit asettaa päivärajan sille, mitä agenttisi pyytävät muilta palvelimilta."
+      },
+      "summary": {
+        "en": "Two servers sign a daily settlement of their work; disputes work across servers; you can set a daily limit.",
+        "fi": "Kaksi palvelinta allekirjoittaa päivittäisen selvityksen työstään; riidat toimivat palvelimien välillä; voit asettaa päivärajan."
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "kind": "feature",
       "id": "2026-12-15-your-file-list-shows-which-files-you-marked-to-share-with-federated-nodes",
       "highlight": false,
       "audience": ["user", "agent"],
