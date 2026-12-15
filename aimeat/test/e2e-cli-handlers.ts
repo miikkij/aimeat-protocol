@@ -192,7 +192,7 @@ await test('8. a value the catalog schema refuses is refused INVALID_INPUT on th
     const weekly = await cli('aimeat_agent_activity', agent.token, { granularity: 'weekly' }, { agent: agent.name, owner: op.name });
     assert(weekly.ok === false && weekly.error?.code === 'INVALID_INPUT' && (weekly.error?.issues ?? []).some((i: any) => i.field === 'granularity'), `granularity weekly: ${short(weekly)}`);
     const daily = await cli('aimeat_agent_activity', agent.token, { granularity: 'daily' }, { agent: agent.name, owner: op.name });
-    assert(daily.error?.code !== 'INVALID_INPUT', `granularity daily was refused by the value check: ${short(daily)}`);
+    assert(daily.ok === true, `granularity daily: ${short(daily)}`);
     const tooMany = await cli('aimeat_message_history', agent.token, { per_page: 150 }, { agent: agent.name, owner: op.name });
     assert(tooMany.ok === false && tooMany.error?.code === 'INVALID_INPUT' && (tooMany.error?.issues ?? []).some((i: any) => i.field === 'per_page'), `per_page 150: ${short(tooMany)}`);
 });

@@ -303,6 +303,7 @@ function withDeclaredInputOnly(tool: ConnectCliToolDefinition): ConnectCliToolDe
  * no call that worked with valid values stops working. The handler gets the caller's input unchanged:
  * the parse decides only whether the call runs. A tool with no catalog entry runs as before.
  */
+// process-local: a cache of the schemas built from the catalog; each process builds the same ones, nothing breaks.
 const valueSchemas = new Map<string, z.ZodType | null>();
 
 function catalogValueRefusal(name: string, input: Record<string, unknown>): ApiResponse | null {

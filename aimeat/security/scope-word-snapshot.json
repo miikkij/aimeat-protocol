@@ -973,6 +973,7 @@
     "src/routes/agents/avatar.ts:GET:/v1/agents/:gaii/avatar.svg": [],
     "src/routes/agents/avatar.ts:PUT:/v1/agents/:name/avatar": ["memory:write"],
     "src/routes/agents/clearance.ts:PATCH:/v1/agents/:name/clearance": ["agent:permissions"],
+    "src/routes/agents/configure.ts:POST:/v1/agents/:name/configure": ["agent:permissions"],
     "src/routes/agents/device-auth.ts:GET:/v1/agents/verify/info/:userCode": [],
     "src/routes/agents/device-auth.ts:POST:/v1/agents/device-authorize": [],
     "src/routes/agents/device-auth.ts:POST:/v1/agents/device-token": [],
