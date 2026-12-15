@@ -8,6 +8,8 @@
  *   saml-sign-in-once.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/home-elsewhere-sign-in.test.ts
  * @version-history
+ *   2026-12-15 — The JSON link endpoint and the emailed code answer one plain sentence that names the
+ *     home server, with home_node and start_url in details.
  *   v1.0.0 — 2026-12-15 — Initial (coherence C1).
  */
 
@@ -118,6 +120,20 @@ describe('an account whose home is another node', () => {
     // Unspent: had the person not moved, the same link would still sign in.
     await storage.updateOwner('muualla', { managedBy: null });
     expect((await redeemLoginLink(storage, config, token)).ok).toBe(true);
+  });
+
+  it('the JSON link endpoint and the emailed code name the home server in one plain sentence, with the next step in details', async () => {
+    const { ghii, email } = await person('kotona', HOME);
+    const token = new URL(await issueLoginLink(storage, config, ghii, email, LOGIN_LINK_TTL_MS)).searchParams.get('token')!;
+    const link = await call('GET', `/v1/ghii/magic-link/verify?token=${encodeURIComponent(token)}`);
+    const id = await seedCode('kotona', '771204');
+    const code = await call('POST', '/v1/ghii/verify-email', { verification_id: id, code: '771204' });
+    for (const r of [link, code]) {
+      expect(r.status).toBe(403);
+      expect(r.body.error.code).toBe('SIGN_IN_AT_HOME');
+      expect(r.body.error.message).toContain('This account signs in on another server, home.example. Sign in there');
+      expect(r.body.error.details).toMatchObject({ home_node: 'home.example', start_url: '/v1/ghii/login/federated/start?home=home.example' });
+    }
   });
 
   it('use kept: the sign-in through the home (viaHome) passes the rule; a deactivated account is refused first', async () => {

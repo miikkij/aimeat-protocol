@@ -13,18 +13,22 @@
  *   - a malformed address is refused before any account exists, so a second press with a corrected
  *     form is a fresh sign-up; an address another account has verified gets the answer a fresh one
  *     gets, and the account is made without it (F-fb2e87eb74);
- *   - the served dialog carries the optional field and its words in en, fi and es.
+ *   - the served dialog carries the optional field and its words in en, fi and es;
+ *   - another account cannot confirm the address with its verification id and code (hidden as
+ *     missing), cannot read the identity credential (403), does not see the address on the public
+ *     profile, and changes only its own address; the person then confirms with the same code.
  *
  *   The mailed code cannot be read here (no SMTP on the runner's server), so the right-code leg
  *   confirms a code the suite writes the way the node writes one (helpers/verified-email.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=signup-optional-email
  * @version-history
+ *   2026-12-15 — Test 6: a second account is refused the first account's address (check:denial-coverage).
  *   2026-12-15 — Test 4: a taken address is answered as a fresh one, on the developer's decision of
  *     that day (F-fb2e87eb74).
  *   v1.0.1 — 2026-11-28 — On the shared harness (helpers/harness.ts), as check:suite-hygiene asks.
  *   v1.0.0 — 2026-11-28 — Initial.
  */
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { BASE, test, assert, json, finish, expectRefusal, expectHiddenFromOther } from './helpers/harness.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { markEmailVerified, seedEmailVerification } from './helpers/verified-email.js';
 
@@ -120,6 +124,44 @@ const me = async (token: string) => (await json('/v1/ghii/me', { headers: { Auth
         assert(typeof modal[key] === 'string' && modal[key].length > 0, `${lang} modal.${key}`);
       }
     }
+  });
+
+  await test('6. another account cannot confirm, read or take the address a sign-up gave, and the person still confirms it', async () => {
+    const alice = `alicemail${stamp()}`;
+    const email = `${alice}@example.test`;
+    const reg = await register(alice, { email });
+    assert(reg.status === 201, `alice registers ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
+    const aliceLogin = await ownerSignIn(BASE, alice, PASSWORD);
+    assert(aliceLogin.status === 200, `alice signs in ${aliceLogin.status}`);
+    const aliceToken = aliceLogin.body.data.token;
+    const aliceGhii = (await me(aliceToken)).ghii;
+    const bob = `bobmail${stamp()}`;
+    assert((await register(bob)).status === 201, 'bob registers');
+    const bobLogin = await ownerSignIn(BASE, bob, PASSWORD);
+    assert(bobLogin.status === 200, `bob signs in ${bobLogin.status}`);
+    const asBob = { Authorization: `Bearer ${bobLogin.body.data.token}` };
+
+    // Bob holds alice's verification id and its right code, and still cannot confirm her address.
+    const seeded = await seedEmailVerification(alice, email, '535353');
+    const confirm = await json('/v1/ghii/email/confirm', { method: 'POST', headers: asBob, body: JSON.stringify({ verification_id: seeded, code: '535353' }) });
+    expectHiddenFromOther(confirm, 'bob confirming alice\'s address');
+    // Nor read the credential that names her verified identity.
+    const credential = await json(`/v1/ghii/${encodeURIComponent(aliceGhii)}/credential`, { headers: asBob });
+    expectRefusal(credential, 403, 'ACCESS_DENIED');
+    // Her public profile, read as bob, does not carry the address.
+    const pub = await json(`/v1/ghii/${encodeURIComponent(aliceGhii)}`, { headers: asBob });
+    assert(pub.status === 200 && !('notification_email' in (pub.body?.data ?? {})), `no address on the public profile: ${JSON.stringify(pub.body?.data)}`);
+    // An address bob writes on his own account does not move alice's.
+    const own = await json('/v1/ghii', { method: 'PUT', headers: asBob, body: JSON.stringify({ notification_email: `${bob}@example.test` }) });
+    assert(own.status === 200, `bob sets his own address: ${own.status} ${JSON.stringify(own.body?.error)}`);
+
+    // Nothing of alice's changed, and the code bob sent was not spent: she confirms with it.
+    const still = await me(aliceToken);
+    assert(still.notification_email === email && still.verification_level === 0, `alice unchanged: ${still.notification_email} level ${still.verification_level}`);
+    const right = await json('/v1/ghii/verify-email', { method: 'POST', body: JSON.stringify({ verification_id: seeded, code: '535353' }) });
+    assert(right.status === 200, `alice confirms: ${right.status} ${JSON.stringify(right.body?.error)}`);
+    const after = await me(aliceToken);
+    assert(after.verification_level >= 1 && after.notification_email === email, `alice confirmed: level ${after.verification_level} ${after.notification_email}`);
   });
 
   finish();

@@ -23,13 +23,15 @@
  * @version-history
  *   2026-12-15 — The notice also counts the limited access tokens, the apps, the outside apps and the
  *     agents that keep working, with the page for each, and is sent when only those are left; the
- *     line naming the Full tokens reads as before (F-408185c39a).
+ *     line naming the Full tokens reads as before (F-408185c39a). The agents are read through
+ *     loadOwnerAgents, as every other owner agent list in services/ is.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PatRecord } from '../../storage/repositories/pat.repository.js';
 import { notify, type NotifyInput } from '../notify.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 
 export const OWNER_TOKENS_KEPT_TYPE = 'owner_tokens_kept';
@@ -115,7 +117,7 @@ export function ownerTokensKeptNotice(pats: PatRecord[], now = Date.now(), other
 /** What else of the person keeps working: their agents, the app grants not revoked and the outside apps approved. */
 async function keptOthers(storage: Storage, ownerName: string): Promise<KeptOthers> {
   const [agents, grants, outside] = await Promise.all([
-    storage.getAgentsByOwner(ownerName),
+    loadOwnerAgents(storage, ownerName),
     storage.listAppGrantsByOwner(ownerName),
     storage.getEcosystemAppsByOwner(ownerName),
   ]);

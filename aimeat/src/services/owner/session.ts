@@ -12,6 +12,8 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-15 — signInAtHomeSentence(home): the one sentence every SIGN_IN_AT_HOME answer gives, in
+ *     plain words, with the server to sign in on (middleware/refusals.ts refuseSignInAtHome).
  *   2026-12-15 — establishOwnerSession refuses an account whose home is another node (SignInAtHomeError,
  *     code SIGN_IN_AT_HOME) unless the caller came through that home (`viaHome`): the sign-in by an
  *     identity provider, the emailed link and the code step opened a session there, while the password,
@@ -330,11 +332,16 @@ export function refuseSignIn(owner: Pick<OwnerRecord, 'disabledAt' | 'managedBy'
   if (home) throw new SignInAtHomeError(name, home);
 }
 
+/** The one sentence of every SIGN_IN_AT_HOME answer: where the account signs in, and what to do. */
+export function signInAtHomeSentence(home: string): string {
+  return `This account signs in on another server, ${home}. Sign in there, and come here from that server.`;
+}
+
 /** A sign-in refusal as a route answers it: its code and a sentence, or null for any other error. */
 export function signInRefusalOf(err: unknown): { code: 'ACCOUNT_DISABLED' | 'SIGN_IN_AT_HOME'; message: string; home?: string } | null {
   if (err instanceof AccountDisabledError) return { code: 'ACCOUNT_DISABLED', message: 'This account has been deactivated' };
   if (err instanceof SignInAtHomeError) {
-    return { code: 'SIGN_IN_AT_HOME', message: `This account's home is ${err.home}. Sign in there, and come here through it.`, home: err.home };
+    return { code: 'SIGN_IN_AT_HOME', message: signInAtHomeSentence(err.home), home: err.home };
   }
   return null;
 }

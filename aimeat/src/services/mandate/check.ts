@@ -33,6 +33,9 @@
  *     a closed account's, or one whose name a later account holds, answer withdrawn (account_closed).
  *     One presentation adds to the check count once an hour. A check address whose id does not decode
  *     answers 400, not 500.
+ *   2026-12-15 — The keys held for a node count only for an active federation peer at the member or
+ *     genesis tier, or an active genesis peer: a packages-only peer is registered under a node id its
+ *     registrant names, and a suspended peer's keys no longer vouch for it.
  *   v1.0.1 — 2026-12-06 — The remote check's answer is read under its ceiling (readBodyCapped); it was read whole first.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
@@ -45,6 +48,7 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { coerceTier, tierCeiling } from '../federation/tiers.js';
 import { readBook, updateBook, standingOf, madeAfter } from './book.js';
 import { readPresentation, type Presentation } from './presentation-token.js';
 import {
@@ -243,14 +247,20 @@ function answeredOf(answer: Record<string, unknown>): Pick<RemoteCheck, 'state' 
     return { state, presentation: p && typeof p === 'object' ? { valid: p.valid === true, agent: p.agent, audience: p.audience, presented_at: p.presented_at } : null };
 }
 
-/** The address and keys of a node this node holds keys for: a federation peer, or a genesis peer. */
+/**
+ * The address and keys of a node this node holds keys for: an active federation peer at a tier that may
+ * vouch for a person (member or genesis, the tiers a federated sign-in accepts), or an active genesis
+ * peer. A contact or visiting link, and a packages-only peer, which a package grant registers under a
+ * node id of the registrant's choosing, do not bind the node id to the key, so they are not known nodes.
+ */
 async function knownNode(deps: MandateDeps, nodeId: string): Promise<{ origin: string; publicKey: string; pqPublicKey: string | null } | null> {
     if (!nodeId) return null;
-    const peer = await deps.storage.getFederationPeer(nodeId);
+    const stored = await deps.storage.getFederationPeer(nodeId);
+    const peer = stored?.status === 'active' && tierCeiling(coerceTier(stored.tier)).allowFederatedAuth ? stored : null;
     const genesis = peer?.url && peer.publicKey ? null : await deps.storage.getGenesisPeerByNodeId(nodeId);
     const row = peer?.url && peer.publicKey
         ? { url: peer.url, publicKey: peer.publicKey, pq: peer.pqPublicKey ?? null }
-        : genesis?.genesisUrl && genesis.publicKey ? { url: genesis.genesisUrl, publicKey: genesis.publicKey, pq: genesis.pqPublicKey ?? null } : null;
+        : genesis?.status === 'active' && genesis.genesisUrl && genesis.publicKey ? { url: genesis.genesisUrl, publicKey: genesis.publicKey, pq: genesis.pqPublicKey ?? null } : null;
     if (!row) return null;
     try {
         return { origin: new URL(row.url).origin, publicKey: row.publicKey, pqPublicKey: row.pq };

@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:2df951242b626c9931d6a88a"
+      "digest": "sha256:51b7479865ce32872a8526c7"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-15",
@@ -440,6 +440,11 @@
     }
   },
   "promises": [
+    {
+      "quote": "a sign-in here with a password, a link, a code, a passkey, Google, Entra or SAML is refused with that server's name",
+      "holder": "aimeat/test/unit/home-elsewhere-sign-in.test.ts",
+      "holds": "the JSON link endpoint and the emailed code name the home server in one plain sentence"
+    },
     {
       "quote": "The app reaches only the groups that named it, never another one, not even its maker's own other groups",
       "holder": "aimeat/test/e2e-app-join.ts",
@@ -853,7 +858,7 @@
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
-      "aimeat/src/services/login-link.ts": "48a291b9e1b05046",
+      "aimeat/src/services/login-link.ts": "43257f552e081713",
       "aimeat/src/services/totp.ts": "9a92ca37a4cb195c",
       "aimeat/src/services/saml-sp.ts": "9580ff2429ac2ab0",
       "aimeat/src/services/scim-users.ts": "f2fdd2bc5e148346",
@@ -867,6 +872,7 @@
       "aimeat/src/services/sso/ema/marks.ts": "1522c4f824e8c9db",
       "aimeat/src/services/sso/ema/scopes.ts": "153560c71abecb6c",
       "aimeat/src/services/sso/ema/trust.ts": "0b7e5ac9780d7948",
+      "aimeat/src/services/sso/identity-keys.ts": "58d17e74e0c687d9",
       "aimeat/src/services/sso/membership.ts": "455d6bcdd93bd57d",
       "aimeat/src/services/sso/overview.ts": "f976ff6775d1f0f2",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",

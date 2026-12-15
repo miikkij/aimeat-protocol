@@ -219,6 +219,10 @@
       "count": 7,
       "why": "resolveGaii answers an active peer's url (work routing then refuses a peer with allowRouting off); the heartbeat pings every active peer, a peer sharing no catalogue receiving uptime only."
     },
+    "src/services/mandate/check.ts": {
+      "count": 4,
+      "why": "knownNode, for checkRemoteMandate: reads the url and the pinned Ed25519 (and ML-DSA-65) key of the node a remote mandate names, only for an active federation peer whose tier may carry federated sign-in (member or genesis, tierCeiling) or an active genesis peer; a contact, visiting or packages-only peer and a suspended one are not known nodes, and the answer is genuine false. The url gives the origin the record is read at through safeFetch; the answer is trusted only when its seal verifies against the pinned keys (2026-12-15, F-d6113d72a9)."
+    },
     "src/services/mcp-client/transport.ts": {
       "count": 1,
       "why": "Attached MCP calls go to an active peer with allowRouting; a packages-only peer has it off."

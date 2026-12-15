@@ -3213,6 +3213,12 @@
       },
       "why": "Reviewed 2026-11-26, the node's own read: the sizes of the account's files for the export plan, metadata only."
     },
+    "src/services/owner/erasure-pending.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (F-2eeac82ed3), the node's own read: the erasure-pending record (erasure.pending.<name> under system@node) that an erasure with a failed clean-up step writes: the steps that failed, the erased account's agent GAIIs and the erasure's pseudonym, read to retry the erasure. No content of the person."
+    },
     "src/services/owner/memory.ts": {
       "reads": {
         "listMemoryForOwners": 3,

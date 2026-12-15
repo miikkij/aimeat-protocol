@@ -6,6 +6,9 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — Both SIGN_IN_AT_HOME answers are refuseSignInAtHome(): one plain sentence that names
+ *     the server to sign in on, with home_node and start_url in details; the JSON link's answer had
+ *     no home. Same code and status.
  *   2026-12-15 — The emailed code (POST /v1/ghii/verify-email) and the JSON link answer 403
  *     SIGN_IN_AT_HOME and mint no app agent key for an account whose home is another node, as the
  *     password sign-in refuses it (coherence C1).
@@ -143,6 +146,7 @@ import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
 import { evenAnswer } from '../../utils/even-answer.js';
 import { signInHomeOf } from '../../services/owner/session.js';
+import { refuseSignInAtHome } from '../../middleware/refusals.js';
 
 /** The second-factor codes one sign-in link takes at GET /v1/ghii/magic-link/verify before it ends. */
 const LINK_CODE_TRIES = 5;
@@ -506,7 +510,7 @@ export function registerWebVerifyRoutes(
         // app agent key here (services/owner/session.ts signInHomeOf; coherence C1).
         const mintHome = signInHomeOf(mintOwner);
         if (mintHome) {
-            res.status(403).json(error(config.nodeId, 'SIGN_IN_AT_HOME', `This account's home is ${mintHome}. Sign in there, and come here through it.`, 403, { home_node: mintHome }));
+            res.status(403).json(refuseSignInAtHome(config, mintHome));
             return;
         }
 
@@ -716,7 +720,7 @@ export function registerWebVerifyRoutes(
             } else if (redeemed.code === 'ACCOUNT_DISABLED') {
                 res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'The account this agent acts for has been deactivated'));
             } else if (redeemed.code === 'SIGN_IN_AT_HOME') {
-                res.status(403).json(error(config.nodeId, 'SIGN_IN_AT_HOME', 'This account\'s home is another node. Sign in there, and come here through it.'));
+                res.status(403).json(refuseSignInAtHome(config, redeemed.home));
             } else {
                 res.status(401).json(error(config.nodeId, redeemed.code, redeemed.code === 'EXPIRED' ? 'Magic link has expired' : 'Invalid or expired magic link'));
             }

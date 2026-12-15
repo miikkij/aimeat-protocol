@@ -417,7 +417,7 @@
       "aimeat/src/services/finance/finvoice-operator-maventa.ts": "d8977accc131a1ef",
       "aimeat/src/services/company/company-einvoice-account.ts": "8919fc02348503b6",
       "aimeat/src/services/company-verification/registers.ts": "49482f68469add58",
-      "aimeat/src/services/mandate/check.ts": "b715679afefa8842",
+      "aimeat/src/services/mandate/check.ts": "233fe2f13e2b0b95",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",

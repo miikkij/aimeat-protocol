@@ -40,6 +40,8 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-15 -- deactivateOwner over a directory's closing makes the closing the new party's, as it
+ *     did over a home node's, so the directory's next sync does not lift it (change-prover, m14).
  *   2026-12-15 -- reactivateOwner takes onlyClosedBy and answers whether the account is active: the
  *     organisation's directory lifts only a closing it made, so the operator's and the home node's
  *     closings hold against a directory sync (F-7d38c4ccf6).
@@ -217,10 +219,13 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
     //    owner's name regardless of how the steps below fare.
     if (!owner.disabledAt) {
       await storage.updateOwner(name, { disabledAt: new Date().toISOString(), disabledBy: by });
-    } else if (owner.disabledBy?.startsWith('federation:') && !by.startsWith('federation:')) {
-      // A member account the person's home closed, closed again here by this node's own side: the
-      // closing becomes this node's, so the home's 'reactivated' notice no longer lifts it
-      // (services/federation/member-account/notice.ts). The original disabledAt stays.
+    } else if ((owner.disabledBy?.startsWith('federation:') && !by.startsWith('federation:'))
+      || (owner.disabledBy?.startsWith('sso:') && !by.startsWith('sso:'))) {
+      // A member account the person's home closed, or an account a directory closed, closed again
+      // here by this node's own side: the closing becomes this node's, so the home's 'reactivated'
+      // notice (services/federation/member-account/notice.ts) and the directory's `active: true`
+      // (services/scim-users.ts, reactivateOwner onlyClosedBy) no longer lift it. The original
+      // disabledAt stays (change-prover, secaudit m14).
       await storage.updateOwner(name, { disabledBy: by });
     }
 

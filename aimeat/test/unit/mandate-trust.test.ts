@@ -6,7 +6,8 @@
  *   the node's own keys and a stubbed outbound fetch for the other nodes' addresses.
  *   - another node's mandate is genuine only with that node's own keys: a web server that publishes
  *     keys under a peer's node id, under this node's id or under an id nobody here knows is not believed,
- *     and a peer's own mandate at its own address still is;
+ *     and a peer's own mandate at its own address still is; a packages-only or suspended peer's keys
+ *     vouch for nothing;
  *   - a presentation counts as "the agent showed it" only for the audience it was made for;
  *   - one presentation adds to the check count once, however often its address is read;
  *   - presenting the same mandate to another account rings its bell once, and counts as a message;
@@ -16,6 +17,7 @@
  *   Each defect case failed on the code before the 2026-12-15 security review fix.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mandate-trust.test.ts
  * @version-history
+ *   2026-12-15 — A packages-only peer and a suspended peer are not known nodes for a remote mandate.
  *   v1.0.0 — 2026-12-15 — Initial (security review, mandates and scope narrowing).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -289,6 +291,35 @@ describe('another node\'s mandate is genuine only with that node\'s own keys (F-
         web.set('https://evil2.test/.well-known/aimeat', wellKnown(NODE, evilKeys));
         const r = await checkAs(bobAgent(), `https://evil2.test/v1/mandates/${id}`);
         expect(r.genuine === true || r.in_force === true, `believed: ${JSON.stringify(r).slice(0, 200)}`).toBe(false);
+    });
+
+    it('a packages-only peer, registered under a node id its registrant named, does not vouch for that node', async () => {
+        const id = `att-${randomUUID()}`;
+        const claimed = 'aimeat-mandate-pkg-peer';
+        // What registerPackagePeer writes: active, contact tier, messages off, the key the registrant's card named.
+        await storage.saveFederationPeer({
+            nodeId: claimed, url: 'https://pkg.test', publicKey: evilKeys.publicKey, status: 'active', addedAt: earlier, lastSeen: earlier,
+            tier: 'contact', shareCatalogue: false, replicateMemory: false, allowRouting: false, allowMessaging: false, allowBroadcast: false,
+            allowSettlement: false, peerMode: 'private', allowFederatedAuth: false, federationAuthScopes: [],
+        } as never);
+        web.set(`https://pkg.test/v1/mandates/${id}`, await sealedAnswer(evilKeys, id, claimed, `agent#sam@${claimed}`));
+        web.set('https://pkg.test/.well-known/aimeat', wellKnown(claimed, evilKeys));
+        const r = await checkAs(bobAgent(), `https://pkg.test/v1/mandates/${id}`);
+        expect({ genuine: r.genuine, node_known: r.node_known }).toEqual({ genuine: false, node_known: false });
+    });
+
+    it('a suspended peer\'s keys no longer vouch for it', async () => {
+        const id = `att-${randomUUID()}`;
+        const suspended = 'aimeat-mandate-suspended-peer';
+        await storage.saveFederationPeer({
+            nodeId: suspended, url: 'https://suspended.test', publicKey: evilKeys.publicKey, status: 'suspended', addedAt: earlier, lastSeen: earlier,
+            shareCatalogue: false, replicateMemory: false, allowRouting: true, allowMessaging: true, allowBroadcast: false,
+            allowSettlement: false, peerMode: 'federation', allowFederatedAuth: false, federationAuthScopes: [],
+        } as never);
+        web.set(`https://suspended.test/v1/mandates/${id}`, await sealedAnswer(evilKeys, id, suspended, `agent#sam@${suspended}`));
+        web.set('https://suspended.test/.well-known/aimeat', wellKnown(suspended, evilKeys));
+        const r = await checkAs(bobAgent(), `https://suspended.test/v1/mandates/${id}`);
+        expect({ genuine: r.genuine, node_known: r.node_known }).toEqual({ genuine: false, node_known: false });
     });
 
     it('a node this node holds no keys for is not answered genuine, and the answer says why', async () => {

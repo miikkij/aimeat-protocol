@@ -59297,7 +59297,8 @@ paths:
         '403':
           description: >-
             ACCOUNT_DISABLED — the account is deactivated. SIGN_IN_AT_HOME — the account's home is
-            another node (`details.home_node`): it is reached through that home, so no agent key is given here.
+            another node (`details.home_node`, and `details.start_url` to sign in there): it is reached
+            through that home, so no agent key is given here.
           content:
             application/json:
               schema:
@@ -59733,7 +59734,8 @@ paths:
           description: >-
             TWO_STEP_SETUP_REQUIRED — the operator requires two-step sign-in for this account and it has
             none set up; the link is not spent. ACCOUNT_DISABLED — the account is deactivated.
-            SIGN_IN_AT_HOME — the account's home is another node; the link is not spent and no key is given.
+            SIGN_IN_AT_HOME — the account's home is another node (`details.home_node`, and `details.start_url`
+            to sign in there); the link is not spent and no key is given.
         '429':
           description: >-
             TOO_MANY_ATTEMPTS — five codes were sent with this link, so it has ended; ask for a new link.

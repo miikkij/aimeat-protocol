@@ -29,9 +29,12 @@
  *   - refuseNotMember() — a shared space this person has not joined
  *   - refuseNeedsSignIn() — nobody is signed in
  *   - refuseClassified() — the content's classification keeps it inside its organism
+ *   - refuseSignInAtHome() — the account signs in on another server
  * @usage
  *   res.status(403).json(refuseNotYours(config, { thing: 'app', action: 'change' }));
  * @version-history
+ *   2026-12-15 — refuseSignInAtHome(): the account signs in on another server; the sentence names it,
+ *     `details` holds home_node and start_url.
  *   v1.1.1 — 2026-10-17 — refuseNeedsPermission's default address is /v1/profile?tab=agents: the
  *     /profile/agents it named was a JSON 404 on every node.
  *   v1.1.0 — 2026-09-29 — refuseClassified(), for content whose classification does not let it leave
@@ -40,6 +43,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import { error, type AimeatResponse, type HintAction } from './envelope.js';
+import { signInAtHomeSentence } from '../services/owner/session.js';
 
 /** Look at your own things instead — the alternative that keeps a refusal from being a dead end. */
 const seeYourOwn = (listUrl: string): HintAction => ({
@@ -141,6 +145,18 @@ export function refuseClassified(
             note: "Lowering a classification takes a written reason. Through an AI it is aimeat_classification, action set, with the person's own words in human_said.",
         }],
     );
+}
+
+/**
+ * The account signs in on another server: a member account its home server manages here, or an account
+ * whose person moved their home away. The sentence names that server and what to do; the node id and
+ * the address that starts the sign-in there are in `details`.
+ */
+export function refuseSignInAtHome(config: AimeatConfig, home: string): AimeatResponse {
+    const startUrl = `/v1/ghii/login/federated/start?home=${encodeURIComponent(home)}`;
+    return error(config.nodeId, 'SIGN_IN_AT_HOME', signInAtHomeSentence(home), 403, { home_node: home, start_url: startUrl }, [
+        { description: 'Sign in on the account\'s home server', method: 'GET', url: startUrl },
+    ]);
 }
 
 /** Nobody is signed in. Say what signing in is for, not that authentication failed. */

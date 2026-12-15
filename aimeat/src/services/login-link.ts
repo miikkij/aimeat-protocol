@@ -33,6 +33,8 @@
  *   sendLoginLink() · sendWelcomeLink() · sendRegistrationAttemptNotice() · checkLoginLink() ·
  *   redeemLoginLink()
  * @version-history
+ *   2026-12-15 — redeemLoginLink's SIGN_IN_AT_HOME carries the home node, so the JSON link endpoint
+ *     names the server to sign in on.
  *   2026-12-15 — redeemLoginLink and checkLoginLink answer SIGN_IN_AT_HOME, before the spend, for an
  *     account whose home is another node: the link opened a session and minted an app agent key there
  *     while the password sign-in refused it (coherence C1).
@@ -269,7 +271,8 @@ export async function sendRegistrationAttemptNotice(
 
 export type RedeemResult =
     | { ok: true; ghii: GHIIRecord }
-    | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' | 'SIGN_IN_AT_HOME' }
+    | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' }
+    | { ok: false; code: 'SIGN_IN_AT_HOME'; home: string }
     | { ok: false; code: 'REFUSED_BEFORE_SPEND'; refusal: { status: number; code: string; message: string } };
 
 /**
@@ -317,7 +320,8 @@ export async function redeemLoginLink(storage: Storage, config: AimeatConfig, to
     if (!owner || owner.disabledAt) return { ok: false, code: 'ACCOUNT_DISABLED' };
     // An account whose home is another node signs in only through that home: the link stays unspent
     // and opens nothing (services/owner/session.ts signInHomeOf; coherence C1).
-    if (signInHomeOf(owner)) return { ok: false, code: 'SIGN_IN_AT_HOME' };
+    const home = signInHomeOf(owner);
+    if (home) return { ok: false, code: 'SIGN_IN_AT_HOME', home };
     const ghii = await storage.getGHII(`${record.ownerName}@${config.nodeId}`);
     if (!ghii) return { ok: false, code: 'INVALID_TOKEN' };
     // The address the link was mailed to is still the account's: its verified address, or its
