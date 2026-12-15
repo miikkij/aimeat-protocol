@@ -21,6 +21,9 @@
  *   Phase 9  401 on every door
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-organism-membership-doors
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused demotion, the added owner and its refused repeat, the refused
+ *     invitations, the refused and the already-member accepts, and the refused repeat add are read back
+ *     on the organism, its invitation list and its roster.
  *   2026-12-07 — Test 24: an active member's accept answers 200 already_member; the line asserted the
  *     defect (404 NO_INVITATION to a member).
  *   2026-09-28 — Test 29: a plain member, not the creator, is the one refused another member's agent; an
@@ -269,6 +272,8 @@ await test('10. DELETE admins: 404 for a missing organism, 403 for an admin who 
     const byAdmin = await json(`/v1/organisms/${org}/admins/${encodeURIComponent(M.name)}`, { method: 'DELETE', headers: auth(M.token) });
     assert(byAdmin.status === 403 && byAdmin.body.error?.code === 'ACCESS_DENIED', `an admin may not demote: ${byAdmin.status} ${byAdmin.body.error?.code}`);
     assert(/owner/i.test(byAdmin.body.error?.message ?? ''), `message names the owner rule: ${byAdmin.body.error?.message}`);
+    const read = await json(`/v1/organisms/${org}`, { headers: auth(CR.token) });
+    assert((read.body.data.organism.admins || []).includes(M.name), `the refused demotion removed M: ${JSON.stringify(read.body.data.organism.admins)}`);
 });
 
 await test('11. The creator cannot be demoted → 400 CANNOT_DEMOTE_CREATOR', async () => {
@@ -349,6 +354,8 @@ await test('17. Adding a second owner costs the first nothing', async () => {
         `both own it now: ${JSON.stringify(r.body.data.owners)}`);
     const again = await json(`/v1/organisms/${org}/owners`, { method: 'POST', headers: auth(CR.token), body: JSON.stringify({ ghii: M.name }) });
     assert(again.status === 400 && again.body.error?.code === 'ALREADY_OWNER', `expected 400 ALREADY_OWNER, got ${again.status} ${again.body.error?.code}`);
+    const owners: string[] = (await json(`/v1/organisms/${org}`, { headers: auth(CR.token) })).body.data.organism.owners ?? [];
+    assert(owners.includes(CR.name) && owners.filter((o) => o === M.name).length === 1, `the organism reads both owners once: ${JSON.stringify(owners)}`);
 });
 
 await test('18. DELETE owners refusals: missing organism, non-owner, and somebody who owns nothing', async () => {
@@ -385,6 +392,8 @@ await test('20. The shared creator/admin gate: 404 for a missing organism, 403 f
     assert(outsider.status === 403 && outsider.body.error?.code === 'ACCESS_DENIED', `outsider: ${outsider.status} ${outsider.body.error?.code}`);
     const plainMember = await json(`/v1/organisms/${org}/invitations`, { method: 'POST', headers: auth(W.token), body: JSON.stringify({ invitee: X.name }) });
     assert(plainMember.status === 403 && plainMember.body.error?.code === 'ACCESS_DENIED', `a plain member is not an admin: ${plainMember.status} ${plainMember.body.error?.code}`);
+    const list = await json(`/v1/organisms/${org}/invitations`, { headers: auth(CR.token) });
+    assert(list.status === 200 && !(list.body.data.invitations || []).some((m: any) => m.ghii === X.name), `a refused invitation is listed: ${JSON.stringify(list.body.data.invitations)}`);
 });
 
 await test('21. Inviting with no invitee → 400, and the check runs BEFORE the admin gate', async () => {
@@ -427,6 +436,9 @@ await test('24. Accept refusals: a missing organism, and no invitation of your o
     // told a member they had not been invited.
     const alreadyIn = await json(`/v1/organisms/${org}/invitations/accept`, { method: 'POST', headers: auth(W.token), body: '{}' });
     assert(alreadyIn.status === 200 && alreadyIn.body.data?.status === 'already_member', `an active member: ${alreadyIn.status} ${JSON.stringify(alreadyIn.body.data ?? alreadyIn.body.error)}`);
+    const roster: any[] = (await json(`/v1/organisms/${org}/members`, { headers: auth(CR.token) })).body.data.members || [];
+    assert(!roster.some((m) => m.ghii === Y.name), `the uninvited accept added Y: ${JSON.stringify(roster.map((m) => m.ghii))}`);
+    assert(roster.filter((m) => m.ghii === W.name && m.status === 'active').length === 1, `W is one active row: ${JSON.stringify(roster.filter((m) => m.ghii === W.name))}`);
 });
 
 await test('25. Decline refusals: nobody with a pending invitation may decline one → 404', async () => {
@@ -475,6 +487,8 @@ await test('28. A direct add lands as an ACTIVE member with no accept round trip
     assert((members.body.data.members || []).some((m: any) => m.ghii === X.name && m.status === 'active'), 'X is on the roster');
     const again = await json(`/v1/organisms/${org}/members`, { method: 'POST', headers: auth(CR.token), body: JSON.stringify({ ghii: X.name }) });
     assert(again.status === 409 && again.body.error?.code === 'ALREADY_MEMBER', `expected 409 ALREADY_MEMBER, got ${again.status} ${again.body.error?.code}`);
+    const after = await json(`/v1/organisms/${org}/members`, { headers: auth(CR.token) });
+    assert((after.body.data.members || []).filter((m: any) => m.ghii === X.name).length === 1, 'the refused repeat add left X once on the roster');
 });
 
 // ─── Phase 8 — agent attach and detach ───

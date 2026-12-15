@@ -17,6 +17,8 @@
  *   The wake on Start is held by e2e-connect-tunnel-delivery (test 8).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=task-start
  * @version-history
+ *   2026-12-15 — Rule 2b: refused own task-start changes read back unchanged on the agent list; refused
+ *     starts (REST, MCP) read the task still queued; a proposed plan's task status read back on REST.
  *   v1.4.0 — 2026-12-14 — 5a: the start over aimeat_task_start read back active by the owner and the worker on REST.
  *   v1.3.1 — 2026-11-24 — 4b waits for the held notice as 2a does: the node writes it after the
  *     answer, and the test read it once, so it was red in two of three runs alone on PostgreSQL.
@@ -106,6 +108,11 @@ async function listAgent(token: string, name: string): Promise<any> {
   const { body } = await json('/v1/agents', { headers: auth(token) });
   return (body?.data?.agents ?? []).find((a: any) => a.name === name);
 }
+/** The stored status of a task, as its owner reads it on REST. */
+async function taskStatus(token: string, agent: string, taskId: string): Promise<string | undefined> {
+  const { body } = await json(`/v1/agents/${agent}/tasks/${taskId}`, { headers: auth(token) });
+  return (body?.data?.task ?? body?.data)?.status;
+}
 
 console.log('\n=== AIMEAT Task Start E2E ===\n');
 
@@ -147,6 +154,8 @@ await test('1c. An agent cannot change how its own tasks start', async () => {
   assert(r.status === 403, `own change ${r.status}: ${JSON.stringify(r.body)}`);
   const selfWithWrite = await setTaskStart(chat.token, 'chatai', 'automatic');
   assert(selfWithWrite.status === 403, `own change with agent:write ${selfWithWrite.status}`);
+  const [w, c] = [await listAgent(owner.token, 'worker'), await listAgent(owner.token, 'chatai')];
+  assert(w.task_start === null && c.task_start !== 'automatic', `the refused changes were stored: ${JSON.stringify({ worker: w.task_start, chatai: c.task_start })}`);
 });
 
 await test('1d. An agent without agent:write cannot change a sibling\'s; one from another account cannot either', async () => {
@@ -172,6 +181,8 @@ await test('1f. The task\'s own word wins: start=confirm waits on an automatic a
   assert(r.body.data.task.status === 'queued' && r.body.data.task.startPolicy === 'confirm', `task ${JSON.stringify(r.body.data.task.status)}`);
   const p = await propose(worker, r.body.data.task.id, [{ title: 'Step one' }]);
   assert(p.status === 200 && p.body.data.task.status === 'queued', `after the plan ${p.body?.data?.task?.status}`);
+  const stored = await taskStatus(owner.token, 'worker', r.body.data.task.id);
+  assert(stored === 'queued', `the owner reads the task after the plan: ${stored}`);
 });
 
 await test('1g. start=automatic: refused for an agent without agent:write and for an agent\'s own task; allowed for the chat AI', async () => {
@@ -244,6 +255,8 @@ await test('3b. An agent never starts its own task; another account\'s agent nev
   assert(own.status === 403 && own.body.error?.code === 'OWNER_MUST_START', `own ${own.status} ${own.body.error?.code}`);
   const x = await startTask(stranger.token, 'worker', r.body.data.task.id);
   assert(x.status === 403, `cross-owner ${x.status}`);
+  const stored = await taskStatus(owner.token, 'worker', r.body.data.task.id);
+  assert(stored === 'queued', `the refused starts changed the task: ${stored}`);
 });
 
 console.log('\n4. What always waits');
@@ -383,6 +396,8 @@ await test('5b. Over MCP the chat AI cannot start a task the floor holds', async
   const r = await createTask(owner.token, 'buyer', 'Buy again');
   const go = await callTool(chatMcp, 'aimeat_task_start', { task_id: r.body.data.task.id });
   assert(go.isError && /OWNER_MUST_START/.test(go.text), `refused ${go.text}`);
+  const stored = await taskStatus(owner.token, 'buyer', r.body.data.task.id);
+  assert(stored === 'queued', `the refused MCP start changed the task: ${stored}`);
 });
 
 await test('5c. Over MCP the propose answer says go on or wait', async () => {
@@ -390,6 +405,8 @@ await test('5c. Over MCP the propose answer says go on or wait', async () => {
   const r = await createTask(owner.token, 'worker', 'Plan over MCP');
   const p = await callTool(workerMcp, 'aimeat_task_propose_todos', { task_id: r.body.data.task.id, todos: [{ title: 'One' }] });
   assert(!p.isError && JSON.parse(p.text).next === 'wait_for_owner', `next ${p.text}`);
+  const stored = await taskStatus(owner.token, 'worker', r.body.data.task.id);
+  assert(stored === 'queued', `the owner reads the task after the MCP plan: ${stored}`);
 });
 
 console.log('\n6. Deleting shared records for good is its own permission (ruling B)');
@@ -635,6 +652,8 @@ await test('9d. A plan that says it will spend goes on; one that says it will de
   const del = await createTask(owner.token, 'payer', 'Remove old offers');
   const pd = await propose(payer, del.body.data.task.id, [{ title: 'Delete the old offers', effects: ['delete'] }]);
   assert(pd.status === 200 && pd.body.data.task.status === 'queued', `delete ${pd.status}: ${pd.body?.data?.task?.status}`);
+  const stored = [await taskStatus(owner.token, 'payer', spend.body.data.task.id), await taskStatus(owner.token, 'payer', del.body.data.task.id)];
+  assert(stored[0] === 'active' && stored[1] === 'queued', `the owner reads spend/delete as ${stored.join('/')}`);
 });
 
 await test('9e. A floor permission the owner did not name still holds, and taking it back makes the work wait again', async () => {

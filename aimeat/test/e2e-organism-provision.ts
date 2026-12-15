@@ -9,6 +9,9 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=organism-provision
  * @version-history
+ *   2026-12-15 — Rule 2b: refused organism and workspace creates read back as no new item on the
+ *     owner's lists; the valid contact, the meta/skills keys and the backfilled workspace read back;
+ *     refused undeclared-space writes and the invalid contact read back as not stored.
  *   v1.3.0 — 2026-10-18 — A space named by its name: the single publish, the batch publish and the
  *     revert take it and write under the namespace; a memory key carrying the name is refused with
  *     the namespace to use; a non-member is refused (403). Went green by asserting the hole closed:
@@ -97,6 +100,8 @@ async function main() {
     await test('app WITHOUT organism:write CANNOT create an organism → 403', async () => {
         const r = await json('/v1/organisms', { method: 'POST', headers: { Authorization: `Bearer ${appNoScope}` }, body: JSON.stringify({ name: 'Nope CRM', type: 'project', visibility: 'private' }) });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        const mine = await json(`/v1/organisms?member=${owner}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(mine.status === 200 && !JSON.stringify(mine.body.data.organisms ?? []).includes('Nope CRM'), `the refused create left an organism: ${JSON.stringify(mine.body.data ?? mine.body.error)}`);
     });
 
     await test('app WITH organism:write CREATES an organism → 201 (scope path)', async () => {
@@ -125,6 +130,8 @@ async function main() {
         assert(r.status === 200 || r.status === 201, `valid write: ${r.status} ${JSON.stringify(r.body.error)}`);
         // Positive control for the UNDECLARED_SPACE cases below: a declared space writes, unrefused.
         assert(r.body.data?.warnings === undefined, `a declared space carries no warning, got ${JSON.stringify(r.body.data?.warnings)}`);
+        const back = await json(`/v1/memory/${encodeURIComponent(key)}?owner_scope=true`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(back.status === 200 && back.body.data?.value?.etunimi === 'Aino', `the owner reads the contact back: ${back.status} ${JSON.stringify(back.body.data?.value ?? back.body.error)}`);
     });
 
     // ── UNDECLARED_SPACE: a space the workspace's manifest does not declare ──────────────────────
@@ -168,12 +175,14 @@ async function main() {
         const r = await json('/v1/memory', { method: 'POST', headers: auth(appWrite), body: JSON.stringify({ key, value: { id: 'k1b' }, visibility: 'private' }) });
         const problem = undeclaredProblem(r, 'crm.campaigns');
         assert(problem === '', `app-grant write: ${problem}`);
+        assert((await readKey(key)).status === 404, 'the refused app-grant write stored nothing');
     });
 
     await test('a .latest written straight through POST /v1/memory is refused the same way', async () => {
         const r = await json('/v1/memory', { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ key: memKey('crm.campaigns', 'k1c', 'latest'), value: { id: 'k1c' }, visibility: 'owner' }) });
         const problem = undeclaredProblem(r, 'crm.campaigns');
         assert(problem === '', `direct .latest write: ${problem}`);
+        assert((await readKey(memKey('crm.campaigns', 'k1c', 'latest'))).status === 404, 'the refused .latest write stored nothing');
     });
 
     await test('batch records publish into the undeclared space → 422 for the whole batch, nothing published', async () => {
@@ -194,6 +203,8 @@ async function main() {
         const r = await json('/v1/intake/forms', { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ organism_id: orgId, ws, namespace: 'crm.nowhere', form_id: 'nowhere', allowed_fields: ['nimi'] }) });
         const problem = undeclaredProblem(r, 'crm.nowhere');
         assert(problem === '', `intake form definition: ${problem}`);
+        const forms = await json(`/v1/intake/forms?organism_id=${orgId}&ws=${ws}`, { headers: auth(ownerToken) });
+        assert(forms.status === 200 && !(forms.body.data.forms as Array<{ form_id: string }>).some(f => f.form_id === 'nowhere'), `the refused form is not listed: ${forms.status} ${JSON.stringify(forms.body.data ?? forms.body.error)}`);
     });
 
     await test('meta.*, skills.* and access.* keys are not spaces and keep writing (a skill file named notes.draft included)', async () => {
@@ -205,6 +216,8 @@ async function main() {
             const r = await json('/v1/memory', { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ key, value: { v: 1 }, visibility: 'private' }) });
             // Each key is new here, so a write is a 201.
             assert(r.status === 201, `${key}: expected a write, got ${r.status} ${JSON.stringify(r.body.error)}`);
+            const back = await readKey(key);
+            assert(back.status === 200 && back.body.data?.value?.v === 1, `${key}: read back ${back.status} ${JSON.stringify(back.body.data?.value ?? back.body.error)}`);
         }
     });
 
@@ -367,16 +380,27 @@ async function main() {
         const key = `organism.${orgId}.w.${ws}.crm.contacts.c2.latest`;
         const r = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ key, value: { id: 'c2', omistaja: `${owner}@${NODE_ID}`, tila: 'NOPE', extra: 1 }, visibility: 'owner' }) });
         assert(r.status === 422, `expected 422, got ${r.status}`);
+        assert((await readKey(key)).status === 404, 'the invalid contact was not stored');
     });
+
+    /** The workspace names the organism's owner lists. */
+    const wsNames = async (): Promise<string[]> => {
+        const l = await json(`/v1/organisms/${orgId}/workspaces`, { headers: auth(ownerToken) });
+        assert(l.status === 200, `workspace list: ${l.status} ${JSON.stringify(l.body.error)}`);
+        return (l.body.data.workspaces as Array<{ name: string }>).map(w => w.name);
+    };
 
     await test('app WITHOUT organism:write CANNOT create a workspace → 403', async () => {
         const r = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: { Authorization: `Bearer ${appNoScope}` }, body: JSON.stringify({ name: 'X', manifest: CRM_MANIFEST, schemas: CRM_SCHEMAS }) });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        const names = await wsNames();
+        assert(names.includes('CRM') && !names.includes('X'), `the refused create left a workspace: ${names.join(',')}`);
     });
 
     await test('a non-member CANNOT create a workspace in someone else\'s org → 403', async () => {
         const r = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: { Authorization: `Bearer ${owner2Token}` }, body: JSON.stringify({ name: 'X', manifest: CRM_MANIFEST, schemas: CRM_SCHEMAS }) });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        assert(!(await wsNames()).includes('X'), 'the non-member left a workspace');
     });
 
     await test('an envelope-less manifest (only objectTypes) → 201 (the envelope is backfilled)', async () => {
@@ -386,6 +410,7 @@ async function main() {
         const envelopeless = { objectTypes: [{ name: 'contact', namespace: 'crm.contacts', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:contact@1' }] };
         const r = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: { Authorization: `Bearer ${appWrite}` }, body: JSON.stringify({ name: 'Envelope Backfill', manifest: envelopeless, schemas: CRM_SCHEMAS }) });
         assert(r.status === 201, `expected 201, got ${r.status}`);
+        assert((await wsNames()).includes('Envelope Backfill'), 'the backfilled workspace is listed');
     });
 
     await test('a genuinely malformed manifest (no objectTypes at all) → 400', async () => {
@@ -393,6 +418,7 @@ async function main() {
         const bad = { name: 'X', kind: 'project' };
         const r = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: { Authorization: `Bearer ${appWrite}` }, body: JSON.stringify({ name: 'Bad', manifest: bad, schemas: CRM_SCHEMAS }) });
         assert(r.status === 400, `expected 400, got ${r.status}`);
+        assert(!(await wsNames()).includes('Bad'), 'the malformed manifest left a workspace');
     });
 
     console.log('\n─────────────────────────────────────');

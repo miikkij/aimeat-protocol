@@ -34,6 +34,8 @@
  *     test/run-e2e-ci.ts --test=mcp-proxy
  *
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused personal PATCH of the house server is read back on the operator's
+ *     node list (title unchanged); the refused direct call without mcp:use reached no far side.
  *   2026-12-14 — The node MCP session is opened with helpers/mcp-session.ts (mcpRpc, openSession) in
  *     place of this file's own copy of the same two functions.
  *   2026-12-14 — aimeat_mcp_sign_out over MCP read back on the owner's listing (signed out) and a refused call;
@@ -1903,6 +1905,9 @@ await test('the operator changes it on the node doors, and a personal door reach
     method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ title: 'renamed' }),
   });
   assert(personal.status === 404, `the operator's personal door: expected 404, got ${personal.status}`);
+  const unrenamed = await houseRow();
+  assert(unrenamed?.slug === 'housewide' && unrenamed.title !== 'renamed',
+    `the refused personal PATCH changed the house server: ${JSON.stringify(unrenamed)}`);
 
   const off = await json(`/v1/mcp-servers/node/${houseId}`, {
     method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ enabled: false }),
@@ -2002,6 +2007,8 @@ await test('the victim attaches a server of their own, and the attacker publishe
     body: JSON.stringify({ tool: 'record', arguments: { text: 'no word' } }),
   });
   assert(direct.status === 403, `the agent without mcp:use must be refused the direct call, got ${direct.status}`);
+  assert(!victimCalls.some((c) => JSON.stringify(c.args).includes('no word')),
+    `the refused direct call reached the far side: ${JSON.stringify(victimCalls)}`);
 });
 
 await test('the attacker publishes a public app whose tools are bound to that capability', async () => {

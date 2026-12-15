@@ -44,6 +44,7 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-federation-settlements-sync.ts
  *   E2E_STACKS=1 adds the stack to every failure, for the ones that come from inside the node.
  * @version-history
+ *   2026-12-15 — Rule 2b: the four 400 settlements read back on the owner's wallet as no credit.
  *   2026-12-14 — A peer that answers an outbound settlement with a 5xx is a 502 that keeps the morsels
  *     debited and says to send the same tracking code again (federation phase 5, M2).
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
@@ -313,6 +314,8 @@ async function run(): Promise<void> {
         assert(zero.status === 400 && String(zero.body.error?.message).includes('positive'), `amount 0: ${zero.status} ${JSON.stringify(zero.body)}`);
         const negative = await A.json('/v1/federation/settle', { method: 'POST', body: await signedSettlement({ ...base, amount: -5 }) });
         assert(negative.status === 400, `amount -5: ${negative.status}`);
+        const w = await A.json('/v1/wallet', { headers: auth(A.ownerToken) });
+        assert(w.body.data.balance === balanceBefore + 250, `a refused settlement must credit nothing, balance is ${w.body.data.balance}`);
     });
 
     await test('a node that is not an active peer here is refused before the signature is looked at', async () => {

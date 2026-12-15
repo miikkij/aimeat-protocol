@@ -27,6 +27,9 @@
  *     8  removal: record and row together, and the name free again
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused duplicate, older and renamed versions read back on GET as the kept
+ *     version; the runner's refused create is not there; refused jobs left no job on either owner's list;
+ *     the recreated function reads back at 1.0.0.
  *   v1.4.0 — 2026-12-13 — 1e: no field waits for a later phase any more; a buyer payer without its price is an
  *     ordinary field error, never stored (phase 5 sells; e2e-ai-functions-sale.ts). The test's setup no longer matched the product.
  *   v1.3.0 — 2026-12-12 — 1e lists only a buyer payer: phase 4 takes outside content (e2e-ai-functions-guard.ts).
@@ -140,6 +143,8 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
         await test('1c. The same name twice is 409 FUNCTION_EXISTS, and nothing changes', async () => {
             const r = await createFn(alice.token, rateOffer('rate-offer', '2.0.0', 'MARK-DUP'));
             assert(r.status === 409 && r.body?.error?.code === 'FUNCTION_EXISTS', `dup ${err(r)}`);
+            const fn = (await json(`/v1/capabilities/${encodeURIComponent(id)}`, { headers: auth(alice.token) })).body.data?.function;
+            assert(fn?.current === '1.0.0' && fn.versions?.length === 1 && !JSON.stringify(fn.definition).includes('MARK-DUP'), `the refused duplicate changed the function: ${JSON.stringify(fn)?.slice(0, 200)}`);
         });
 
         await test('1d. A definition the node cannot run is refused 400 with the field it is about', async () => {
@@ -265,6 +270,8 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             assert(same.status === 409 && same.body?.error?.code === 'VERSION_NOT_NEWER', `older ${err(same)}`);
             const renamed = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ function: rateOffer('other-name', '9.0.0', 'x') }) });
             assert(renamed.status === 400, `renamed ${err(renamed)}`);
+            const kept = (await json(`/v1/capabilities/${encodeURIComponent(id)}`, { headers: auth(alice.token) })).body.data?.function;
+            assert(kept?.current === '1.1.0' && !kept.versions?.some((v: any) => ['1.0.5', '9.0.0'].includes(v?.version ?? v)), `the refused versions were kept: ${JSON.stringify(kept?.versions)}`);
             const missing = await invoke(alice.token, id, { offer_text: 'x' }, '7.7.7');
             assert(missing.status === 404 && missing.body?.error?.code === 'VERSION_NOT_FOUND', `missing ${err(missing)}`);
         });
@@ -317,6 +324,8 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
         await test('5e. An agent with work:request and ai:use runs a function but cannot write one', async () => {
             const w = await createFn(runner, rateOffer('runner-made', '1.0.0', 'x'));
             assert(w.status === 403, `write ${err(w)}`);
+            const none = await json(`/v1/capabilities/${encodeURIComponent(`aifn:${alice.name}/runner-made`)}`, { headers: auth(alice.token) });
+            assert(none.status === 404, `the runner's refused create is stored: ${none.status}`);
             provider.queue('chat', good(42), carries('OFFER-5E'));
             const r = await invoke(runner, id, { offer_text: 'OFFER-5E' });
             assert(r.status === 200 && r.body.data.result?.score === 42, `run ${err(r)}`);
@@ -413,6 +422,10 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             assert(priv.status === 404, 'agent-made is private to alice');
             const other = await json('/v1/ai/jobs', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ function: { id: `aifn:${alice.name}/agent-made`, input: { offer_text: 'x' } }, result_key: 'aifn-e2e.x' }) });
             assert(other.status === 404 && other.body?.error?.code === 'NOT_FOUND', `another owner's private function ${err(other)}`);
+            for (const o of [alice, bob]) {
+                const jobs = await json('/v1/ai/jobs?state=all', { headers: auth(o.token) });
+                assert(jobs.status === 200 && !JSON.stringify(jobs.body.data.jobs).includes('aifn-e2e.x'), `a refused job was queued for ${o.name}: ${JSON.stringify(jobs.body.data ?? jobs.body.error)?.slice(0, 300)}`);
+            }
         });
 
         // ── 8. removal ─────────────────────────────────────────────────────────
@@ -425,6 +438,8 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             assert(run.status === 404, `no run ${run.status}`);
             const again = await createFn(alice.token, rateOffer('rate-offer', '1.0.0', 'MARK-AGAIN'));
             assert(again.status === 201 && again.body.data.source?.version === '1.0.0', `recreate ${err(again)}`);
+            const back = (await json(`/v1/capabilities/${encodeURIComponent(id)}`, { headers: auth(alice.token) })).body.data?.function;
+            assert(back?.current === '1.0.0' && back.definition?.body?.prompt?.includes('MARK-AGAIN'), `the recreated function reads back: ${JSON.stringify(back)?.slice(0, 200)}`);
         });
     } finally {
         await stopAiStubNode(server);
