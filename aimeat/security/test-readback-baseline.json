@@ -2,44 +2,31 @@
   "note": "Rule 2b rows of the registered E2E suites (scripts/check-test-readbacks.ts, pnpm check:test-readbacks): per suite, the count of writes asserted done with no later read, and of writes asserted refused with no later read, per write key. Seeded 2026-12-15 after the six-agent round over the old suites. The list only shrinks: a count above it fails the gate, a count below it is lowered with --update. A JUDGED reason is an ANSWER: every row of that suite was read by hand on that day, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9. A DEBT reason is a QUESTION: nobody has read the rows yet. A new row, or --seed, is the developer's decision.",
   "suites": {
     "ai": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "refusal-no-read :: POST /v1/ai/complete": 4,
-        "refusal-no-read :: POST /v1/ai/settings": 1
+        "refusal-no-read :: POST /v1/ai/complete": 4
       }
     },
     "api-full": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "refusal-no-read :: POST /v1/site/import": 1,
-        "refusal-no-read :: POST /v1/site/memory": 1,
         "write-no-readback :: DELETE /v1/owners/{name}": 1,
-        "write-no-readback :: DELETE /v1/site/memory/{key}": 1,
-        "write-no-readback :: POST /v1/agents/device-token": 1,
         "write-no-readback :: POST /v1/boards": 1,
         "write-no-readback :: POST /v1/consent": 1,
-        "write-no-readback :: POST /v1/memory": 2,
+        "write-no-readback :: POST /v1/memory": 1,
         "write-no-readback :: POST /v1/site/cache-invalidate": 1,
-        "write-no-readback :: POST /v1/site/import": 1,
-        "write-no-readback :: POST /v1/site/template": 1,
-        "write-no-readback :: POST /v1/storage/upload/{id}/complete": 1,
-        "write-no-readback :: POST /v1/storage/upload/init": 2,
-        "write-no-readback :: PUT /v1/admin/config": 2
+        "write-no-readback :: POST /v1/site/template": 1
       }
     },
     "cortex-e2e": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "refusal-no-read :: POST /v1/cortex": 3,
-        "refusal-no-read :: POST /v1/cortex/{name}/deactivate": 1,
-        "write-no-readback :: POST /v1/cortex": 5,
-        "write-no-readback :: POST /v1/cortex/{name}/activate": 1,
-        "write-no-readback :: POST /v1/cortex/{name}/deactivate": 2,
-        "write-no-readback :: POST /v1/memory": 1
+        "refusal-no-read :: POST /v1/cortex": 2,
+        "write-no-readback :: POST /v1/cortex": 2
       }
     },
     "cortex-ui-e2e": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "refusal-no-read :: DELETE /v1/cortex/{name}": 1,
         "refusal-no-read :: POST /v1/cortex/{name}/activate": 1,
@@ -83,12 +70,10 @@
       }
     },
     "e2e-admin-doors": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "refusal-no-read :: POST /v1/admin/email/send-group": 1,
-        "refusal-no-read :: POST /v1/admin/extensions/available/{name}/actions": 1,
-        "refusal-no-read :: POST /v1/admin/extensions/available/{name}/install": 1,
-        "refusal-no-read :: POST /v1/admin/extensions/scaffold": 1
+        "refusal-no-read :: POST /v1/admin/extensions/available/{name}/install": 1
       }
     },
     "e2e-admin-doors-2": {
@@ -132,7 +117,7 @@
       }
     },
     "e2e-admin-prompts-page": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "refusal-no-read :: POST /v1/admin/prompts/{id}/reset": 1,
         "refusal-no-read :: POST /v1/admin/prompts/reset-group/{group}": 1
@@ -228,9 +213,9 @@
       }
     },
     "e2e-agent-messages": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "write-no-readback :: POST /v1/agents/{name}/messages": 2
+        "write-no-readback :: POST /v1/agents/{name}/messages": 1
       }
     },
     "e2e-agent-offers": {
@@ -265,18 +250,10 @@
       }
     },
     "e2e-agent-schedules": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "refusal-no-read :: PATCH /v1/schedules/{id}": 1,
-        "refusal-no-read :: POST /v1/schedules": 1,
         "write-no-readback :: POST /v1/agents/{name}/schedules": 1
-      }
-    },
-    "e2e-agent-services": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "write-no-readback :: POST /v1/actions": 1,
-        "write-no-readback :: PUT /v1/actions/{id}": 1
       }
     },
     "e2e-agent-stop": {
@@ -292,19 +269,16 @@
       "rows": {
         "refusal-no-read :: DELETE /v1/agents/{name}/tasks/{id}": 1,
         "write-no-readback :: DELETE /v1/agents/{name}/tasks/{id}": 1,
-        "write-no-readback :: PATCH /v1/agents/{name}/tasks/{id}": 1,
-        "write-no-readback :: PATCH /v1/agents/{name}/tasks/{id}/todos/{todoId}": 2,
-        "write-no-readback :: POST /v1/agents/{name}/tasks": 15,
-        "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/complete": 1,
+        "write-no-readback :: POST /v1/agents/{name}/tasks": 6,
         "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/propose-todos": 4,
         "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/queue": 4,
         "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/request-changes": 1,
-        "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/start": 4,
+        "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/start": 3,
         "write-no-readback :: POST /v1/memory": 2
       }
     },
     "e2e-agent-telemetry": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "write-no-readback :: POST /v1/agents/{name}/telemetry": 1
       }
@@ -346,12 +320,6 @@
         "write-no-readback :: aimeat_agent_mode_set": 1,
         "write-no-readback :: aimeat_memory_write": 1,
         "write-no-readback :: POST /v1/invoke": 1
-      }
-    },
-    "e2e-agent-webhook": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "write-no-readback :: DELETE /v1/agents/{name}/webhook": 1
       }
     },
     "e2e-ai-act-status": {
@@ -435,9 +403,8 @@
     "e2e-ai-provenance": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: POST /v1/provenance": 2,
-        "write-no-readback :: POST /v1/memory": 2,
-        "write-no-readback :: POST /v1/provenance": 3
+        "refusal-no-read :: POST /v1/provenance": 1,
+        "write-no-readback :: POST /v1/memory": 2
       }
     },
     "e2e-ai-provenance-agent-plane": {
@@ -495,15 +462,10 @@
     "e2e-anonymous": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: aimeat_agent_capabilities_report": 1,
-        "refusal-no-read :: aimeat_agent_runtime_report": 1,
-        "refusal-no-read :: aimeat_agent_tags_set": 1,
         "refusal-no-read :: aimeat_datapackage_publish": 1,
-        "refusal-no-read :: aimeat_designbook_propose": 1,
         "refusal-no-read :: aimeat_skill_publish": 1,
         "refusal-no-read :: aimeat_skill_update": 1,
         "refusal-no-read :: POST /v1/memory/copy": 1,
-        "refusal-no-read :: PUT /v1/portfolio/upload": 1,
         "write-no-readback :: aimeat_skill_publish": 1,
         "write-no-readback :: POST /v1/auth/anonymous": 1,
         "write-no-readback :: POST /v1/consent": 1,
@@ -645,16 +607,9 @@
         "refusal-no-read :: aimeat_app_manage": 1
       }
     },
-    "e2e-app-marks": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "write-no-readback :: PATCH /v1/apps/{filename}": 3
-      }
-    },
     "e2e-app-members": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: PUT /v1/apps/{owner}/{filename}/members/plan": 1,
         "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 3
       }
     },
@@ -751,11 +706,10 @@
     "e2e-app-silent": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: POST /v1/admin/subdomains": 3,
+        "refusal-no-read :: POST /v1/admin/subdomains": 1,
         "write-no-readback :: POST /v1/app-grants/authorize-consent": 1,
         "write-no-readback :: POST /v1/auth/refresh": 1,
-        "write-no-readback :: POST /v1/ghii/login": 1,
-        "write-no-readback :: POST /v1/storage": 1
+        "write-no-readback :: POST /v1/ghii/login": 1
       }
     },
     "e2e-app-silent-rollback": {
@@ -854,12 +808,11 @@
       }
     },
     "e2e-appeals": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "refusal-no-read :: POST /v1/appeals/{id}/review": 5,
-        "refusal-no-read :: POST /v1/flags/{flagId}/appeal": 4,
-        "write-no-readback :: POST /v1/appeals/{id}/review": 1,
-        "write-no-readback :: POST /v1/flags/{flagId}/appeal": 3
+        "refusal-no-read :: POST /v1/appeals/{id}/review": 4,
+        "refusal-no-read :: POST /v1/flags/{flagId}/appeal": 3,
+        "write-no-readback :: POST /v1/flags/{flagId}/appeal": 1
       }
     },
     "e2e-approvals-export": {
@@ -870,9 +823,8 @@
       }
     },
     "e2e-apps": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "write-no-readback :: PATCH /v1/apps/{filename}": 1,
         "write-no-readback :: POST /v1/apps": 1
       }
     },
@@ -953,8 +905,6 @@
     "e2e-board-ttl": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: POST /v1/admin/scheduler/jobs/{id}/trigger": 1,
-        "write-no-readback :: POST /v1/boards/{boardId}/posts": 3,
         "write-no-readback :: POST /v1/boards/{boardId}/posts/{postId}/react": 2,
         "write-no-readback :: POST /v1/boards/{boardId}/subscribe": 1
       }
@@ -1046,12 +996,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/catalogue": 1
-      }
-    },
-    "e2e-chat": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "refusal-no-read :: POST /v1/chat/threads/{id}/turn": 1
       }
     },
     "e2e-chat-agent": {
@@ -1259,12 +1203,6 @@
         "write-no-readback :: POST /v1/admin/usage/archive/prune": 1
       }
     },
-    "e2e-cortex-upload-ownership": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "write-no-readback :: POST /v1/cortex": 1
-      }
-    },
     "e2e-csm": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -1387,11 +1325,9 @@
       }
     },
     "e2e-ecosystem-automation-recipe": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "refusal-no-read :: PUT /v1/ecosystem-apps/{app}/automation/recipe": 1,
-        "write-no-readback :: POST /v1/agents": 1,
-        "write-no-readback :: PUT /v1/ecosystem-apps/{app}/automation/recipe": 2
+        "write-no-readback :: POST /v1/agents": 1
       }
     },
     "e2e-ecosystem-capabilities": {
@@ -1856,12 +1792,6 @@
         "write-no-readback :: POST /v1/intake/forms": 2
       }
     },
-    "e2e-integration-kit": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/start": 1
-      }
-    },
     "e2e-interactive-messages": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -2042,7 +1972,7 @@
       }
     },
     "e2e-mcp-chat-instances": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "write-no-readback :: POST /v1/chat-instances": 1
       }
@@ -2411,7 +2341,7 @@
       }
     },
     "e2e-memory-read-back-as-owner": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "write-no-readback :: aimeat_memory_write": 1
       }
@@ -3104,13 +3034,6 @@
         "write-no-readback :: POST /v1/ecosystem-apps/hello": 2
       }
     },
-    "e2e-sealed-config": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "refusal-no-read :: DELETE /v1/admin/config/{path}": 1,
-        "refusal-no-read :: PUT /v1/admin/config": 2
-      }
-    },
     "e2e-secret-canaries": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -3243,12 +3166,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/commerce/subscriptions/{ext}/{plan}/cancel": 2
-      }
-    },
-    "e2e-surface-layout": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "write-no-readback :: PUT /v1/site/layout/{surface}": 3
       }
     },
     "e2e-task-start": {
@@ -3521,43 +3438,32 @@
       }
     },
     "federation-mesh": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "refusal-no-read :: POST /v1/memory/pull": 1,
         "refusal-no-read :: POST /v1/memory/push-home": 1,
         "write-no-readback :: DELETE /v1/owners/{name}": 1,
-        "write-no-readback :: POST /v1/actions": 1,
-        "write-no-readback :: PUT /v1/federation/peers/{nodeId}": 1
+        "write-no-readback :: POST /v1/actions": 1
       }
     },
     "federation-messages": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "refusal-no-read :: POST /v1/messages/broadcast": 1,
         "write-no-readback :: POST /v1/federation/peer/activate": 2
       }
     },
     "federation-multinode": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "refusal-no-read :: POST /v1/federation/ping": 1,
         "refusal-no-read :: POST /v1/ghii/login": 1,
         "write-no-readback :: DELETE /v1/owners/{name}": 3,
         "write-no-readback :: POST /v1/consent": 1,
-        "write-no-readback :: POST /v1/federation/ping": 2,
         "write-no-readback :: POST /v1/federation/route": 6
       }
     },
-    "federation-support": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
-      "rows": {
-        "refusal-no-read :: POST /v1/messages": 1,
-        "write-no-readback :: POST /v1/messages": 3,
-        "write-no-readback :: PUT /v1/federation/peers/{nodeId}": 1
-      }
-    },
     "openrouter": {
-      "reason": "DEBT: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).",
+      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
         "refusal-no-read :: POST /v1/openrouter/complete": 3
       }

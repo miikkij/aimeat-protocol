@@ -124,8 +124,8 @@
       "sha": "b4a0e1219cb7e8b8"
     },
     "test/e2e-chat.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
-      "sha": "190f4c48720d44fa"
+      "reason": "Reviewed 2026-12-15 (Rule 2b remainder, when the suite gained a read after the refused blank turn). The suite does refuse a second owner, with 404 by design: another owner's read of the conversation answers 404, their list does not hold it, their reset answers 404, and their delete leaves it readable by its owner. A conversation of another account is answered as one that does not exist, so its existence does not leak. A 404 is no 403 and no isError, which is all this detector reads.",
+      "sha": "4444a5f655da03ba"
     },
     "test/e2e-prompt-arms.ts": {
       "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",

@@ -7,12 +7,12 @@
   "test/api-full.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 2643,
-   "lintErrors": 3
+   "lines": 2661,
+   "lintErrors": 1
   },
   "test/cortex-e2e.ts": {
    "ownHarness": 1,
-   "lines": 860,
+   "lines": 873,
    "lintErrors": 1
   },
   "test/cortex-ui-e2e.ts": {
@@ -66,7 +66,7 @@
   },
   "test/e2e-admin-doors.ts": {
    "ownHarness": 1,
-   "lines": 863
+   "lines": 870
   },
   "test/e2e-admin-features.ts": {
    "ownHarness": 1,
@@ -218,7 +218,7 @@
   "test/e2e-agent-schedules.ts": {
    "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 1282
+   "lines": 1284
   },
   "test/e2e-agent-scope-add.ts": {
    "ownHarness": 1
@@ -236,7 +236,7 @@
   },
   "test/e2e-agent-tasks.ts": {
    "ownHarness": 1,
-   "lines": 1271,
+   "lines": 1278,
    "lintErrors": 1
   },
   "test/e2e-agent-telemetry.ts": {
@@ -368,7 +368,7 @@
   "test/e2e-ai-provenance.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1001,
+   "lines": 1007,
    "lintErrors": 1
   },
   "test/e2e-ai-provider-allowlist.ts": {
@@ -417,7 +417,7 @@
   "test/e2e-anonymous.ts": {
    "ownHarness": 1,
    "looseRefusal": 1,
-   "lines": 802
+   "lines": 817
   },
   "test/e2e-app-access-code.ts": {
    "ownHarness": 1,
@@ -505,7 +505,7 @@
    "deviceFlow": 1,
    "mcpOauth": 1,
    "looseRefusal": 1,
-   "lines": 1974
+   "lines": 1976
   },
   "test/e2e-app-news.ts": {
    "ownHarness": 1
@@ -555,7 +555,7 @@
   "test/e2e-app-silent.ts": {
    "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 876
+   "lines": 880
   },
   "test/e2e-app-store-license.ts": {
    "ownHarness": 1,
@@ -618,7 +618,7 @@
   },
   "test/e2e-apps.ts": {
    "ownHarness": 1,
-   "lines": 941
+   "lines": 943
   },
   "test/e2e-ard-manifest.ts": {
    "ownHarness": 1
@@ -680,8 +680,8 @@
   "test/e2e-board-ttl.ts": {
    "ownHarness": 1,
    "looseRefusal": 1,
-   "lines": 1088,
-   "lintErrors": 2
+   "lines": 1092,
+   "lintErrors": 1
   },
   "test/e2e-boot-lock.ts": {
    "ownHarness": 1
@@ -1206,7 +1206,7 @@
   },
   "test/e2e-federation-settlements-sync.ts": {
    "ownHarness": 1,
-   "lines": 1250
+   "lines": 1246
   },
   "test/e2e-federation-two-real-nodes.ts": {
    "ownHarness": 1
@@ -2193,7 +2193,7 @@
   },
   "test/e2e-storage-visibility.ts": {
    "ownHarness": 1,
-   "lines": 1538,
+   "lines": 1540,
    "lintErrors": 2
   },
   "test/e2e-stripe-testmode.ts": {
@@ -2391,7 +2391,7 @@
   },
   "test/federation-mesh.ts": {
    "ownHarness": 1,
-   "lines": 891,
+   "lines": 893,
    "lintErrors": 1
   },
   "test/federation-messages.ts": {
@@ -2399,7 +2399,7 @@
   },
   "test/federation-multinode.ts": {
    "ownHarness": 1,
-   "lines": 965
+   "lines": 977
   },
   "test/federation-support.ts": {
    "ownHarness": 1
