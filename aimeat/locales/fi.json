@@ -21301,6 +21301,8 @@
     "cfgDesc_rate_limits_sign_in": "Kaksivaiheisen kirjautumisen, kirjautumislinkin ja avaintunnusten vaiheet 10 minuutissa samasta verkko-osoitteesta. Koko toimisto saman osoitteen takana jakaa tämän määrän (oletus 20).",
     "cfg_rate_limits_sign_in_link": "Kirjautumislinkit 10 minuutissa",
     "cfgDesc_rate_limits_sign_in_link": "Sähköpostilla pyydetyt kirjautumislinkit 10 minuutissa samasta verkko-osoitteesta. Jokainen pyyntö lähettää viestin, joten pidä raja pienenä. Koko toimisto saman osoitteen takana jakaa sen (oletus 5).",
+    "cfg_rate_limits_sign_in_link_recipient": "Kirjautumislinkit yhteen osoitteeseen tunnissa",
+    "cfgDesc_rate_limits_sign_in_link_recipient": "Kuinka monta kirjautumislinkkiä palvelin lähettää yhteen sähköpostiosoitteeseen tunnissa. Raja koskee kaikkia pyytäjiä ja kaikkia verkko-osoitteita. Näin kenenkään postilaatikko ei täyty linkeistä (oletus 10).",
     "cfg_rate_limits_account_recovery": "Salasanan palautukset 10 minuutissa",
     "cfgDesc_rate_limits_account_recovery": "Salasanan palautuspyynnöt, salasanan palautukset ja tilin palautukset 10 minuutissa samasta verkko-osoitteesta, kukin erikseen laskettuna. Pidä raja pienenä, koska nämä reitit suojaavat tiliä (oletus 3).",
     "cfg_rate_limits_workspace_writes": "Työtilan kirjoitukset minuutissa",

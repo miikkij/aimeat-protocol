@@ -27,6 +27,8 @@
  *   const pw = await checkPassword(storage, config, ghiiRecord, password);
  *   if (!pw.ok) { res.status(pw.status).json(error(config.nodeId, pw.code, pw.message)); return; }
  * @version-history
+ *   2026-12-15 — checkSecondFactor asks "TOTP armed" with twoStepArmed (services/passkeys.ts), the one
+ *     test, not written inline (coherence R13).
  *   2026-11-02 — The lockout is off unless auth.sign_in_lockout is on (Jouni, 08.02): off, no attempt is
  *     counted and no lock is read, for the password and the TOTP code alike.
  *   2026-11-02 — checkEnrolmentCode: the first code of a required two-step enrolment, against the
@@ -55,6 +57,7 @@ import type { Storage, GHIIRecord } from '../storage/interface.js';
 import { hashPassword, verifyPassword, isLegacyHash } from './password.js';
 import { validateTotpCode, validateBackupCode, totpConfigOf } from './totp.js';
 import { updateRecord, UNCHANGED } from './record-cas.js';
+import { twoStepArmed } from './passkeys.js';
 import { logger } from '../utils/logger.js';
 
 export type CheckRefusal = { ok: false; status: number; code: string; message: string };
@@ -222,7 +225,7 @@ export async function checkSecondFactor(
   storage: Storage, config: TotpCheckConfig, rec: GHIIRecord,
   codes: { totp_code?: unknown; backup_code?: unknown },
 ): Promise<CheckResult> {
-  if (!rec.totpEnabled || !rec.totpSecret) return { ok: true };
+  if (!twoStepArmed(rec) || !rec.totpSecret) return { ok: true };
   const totp_code = typeof codes.totp_code === 'string' && codes.totp_code ? codes.totp_code : undefined;
   const backup_code = typeof codes.backup_code === 'string' && codes.backup_code ? codes.backup_code : undefined;
 

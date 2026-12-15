@@ -10,6 +10,10 @@
  * @structure registerAttachEmailRoute(router, config, storage, emailService).
  * @usage registerAttachEmailRoute(router, config, storage, emailService);
  * @version-history
+ *   2026-12-15 — A deactivated account answers 403 ACCOUNT_DISABLED after the password, as the sign-in
+ *     does, and gets no address and no code (coherence C3). One account asks at most five codes an hour,
+ *     and one address gets at most five, before anything is written: 429 RATE_LIMITED
+ *     (services/email/sign-in-mail-limit.ts; F-8e53b7f33a).
  *   v1.3.0 — 2026-11-02 — The password sign-in policy (services/sign-in-policy.ts): 403
  *     PASSWORD_SIGN_IN_OFF before the password with it off, and after it for a non-operator under
  *     `operators` (IT review).
@@ -32,6 +36,7 @@ import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { startRegistrationEmailVerification } from '../../services/email/verification-start.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { passwordSignInRefusal, passwordWayInRefusal } from '../../services/sign-in-policy.js';
+import { takeSignInMail, recipientKey } from '../../services/email/sign-in-mail-limit.js';
 
 export function registerAttachEmailRoute(
     router: Router,
@@ -92,7 +97,8 @@ export function registerAttachEmailRoute(
             return;
         }
         // `operators`: the role is read after the password, and a non-operator gets the `off` answer.
-        const notForThisAccount = passwordWayInRefusal(config, await storage.getOwner(ghiiRecord.ownerName));
+        const owner = await storage.getOwner(ghiiRecord.ownerName);
+        const notForThisAccount = passwordWayInRefusal(config, owner);
         if (notForThisAccount) {
             res.status(notForThisAccount.status).json(error(config.nodeId, notForThisAccount.code, notForThisAccount.message));
             return;
@@ -107,6 +113,13 @@ export function registerAttachEmailRoute(
         const second = await checkSecondFactor(storage, config, ghiiRecord, req.body ?? {});
         if (!second.ok) {
             res.status(second.status).json(error(config.nodeId, second.code, second.message));
+            return;
+        }
+
+        // A deactivated account gets the sign-in route's answer, after the password as there
+        // (register-login.ts): it is given no address, no sign-in link and no code (coherence C3).
+        if (owner?.disabledAt) {
+            res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
             return;
         }
 
@@ -126,6 +139,18 @@ export function registerAttachEmailRoute(
         if (emailOwner && emailOwner.ghii !== ghii) {
             res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN',
                 'That email is already associated with another account.'));
+            return;
+        }
+
+        // At most five codes an hour from one account, and to one address, before anything is written:
+        // the limiter above counts per caller, so one account could have a code mailed to any number of
+        // addresses (services/email/sign-in-mail-limit.ts; F-8e53b7f33a). A code already sent still works.
+        const byAccount = takeSignInMail('address-code-account', ghii);
+        const byAddress = byAccount.ok ? takeSignInMail('address-code', recipientKey(normalizedEmail)) : byAccount;
+        if (!byAddress.ok) {
+            res.set('Retry-After', String(byAddress.retryAfterSec));
+            res.status(429).json(error(config.nodeId, 'RATE_LIMITED',
+                `Five codes have been asked for ${byAccount.ok ? 'to this address' : 'by this account'} in the last hour. Use the code already sent, or try again in ${Math.ceil(byAddress.retryAfterSec / 60)} minutes.`));
             return;
         }
 

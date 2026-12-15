@@ -6,6 +6,15 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — /email/confirm and /password/reset count a guess before they compare it, with the one
+ *     check every emailed code takes (services/email/code-check.ts; F-497afad884, R5), and /email/confirm
+ *     has a limiter of its own (N2). A deactivated account is mailed no reset code and no username, and
+ *     its password is not reset: 403 ACCOUNT_DISABLED after the right code (coherence C3). One address
+ *     gets at most five reset mails and five username reminders an hour, whoever asks
+ *     (services/email/sign-in-mail-limit.ts; F-41c0b50763). The reset request and the reminder answer
+ *     after the same time whether or not an account was found (utils/even-answer.ts; F-bc4892b134). A
+ *     proven address turns sign-in links on, as verify-email does, except on an account that signs in
+ *     through an identity provider (coherence C2).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.account_recovery; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-02 — /password/reset-request and /password/reset take an email address in `username` as the
  *     sign-in does (services/recovery-address.ts resetAccountName). An address in the field was read as
@@ -94,8 +103,11 @@ import { endPersonSessionsAfterPasswordChange } from '../../services/owner/sessi
 import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accountsInvitedAt, resetAccountName, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { emailHashOf } from '../../services/owner/provisioning.js';
 import { tellOwnerTokensKept } from '../../services/owner/tokens-kept-notice.js';
-import { passwordSignInRefusal, newPasswordRefusal } from '../../services/sign-in-policy.js';
+import { passwordSignInRefusal, newPasswordRefusal, hasIdentityProviderLink } from '../../services/sign-in-policy.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
+import { checkEmailCode } from '../../services/email/code-check.js';
+import { takeSignInMail, recipientKey } from '../../services/email/sign-in-mail-limit.js';
+import { evenAnswer } from '../../utils/even-answer.js';
 
 /**
  * Replace the owner's Ed25519 signing key and hand the new private half to nobody. The key signs in
@@ -118,11 +130,18 @@ async function replaceOwnerSigningKey(storage: Storage, ownerName: string): Prom
 async function bindProvenAddress(storage: Storage, config: AimeatConfig, ghii: string, emailHash: string, codeAskedAt: string): Promise<boolean> {
     const emailOwner = await storage.getGHIIByEmailHash(emailHash);
     if (emailOwner && emailOwner.ghii !== ghii) return false;
+    // A proven address turns sign-in links on, as POST /v1/ghii/verify-email does. An address change
+    // turns them off (POST /v1/ghii/email/verify, PUT /v1/ghii), and only verify-email turned them back
+    // on, so a person who changed their address asked for a link, was told it was sent, and got no
+    // mail (coherence C2). An account that signs in through an identity provider is left as it is:
+    // it was made with a proven address and no links, and the provider is its way in.
+    const current = await storage.getGHII(ghii);
     await storage.updateGHII(ghii, {
         emailHash,
         emailVerifiedAt: new Date().toISOString(),
         verificationLevel: 1,
         verificationMethod: 'email',
+        ...(hasIdentityProviderLink(current) ? {} : { magicLinkEnabled: true }),
     });
     await promoteContactsForVerifiedEmail(storage, emailHash, ghii)
         .catch(err => { logger.warn('recovery: contact promotion is best-effort', { error: String(err) }); });
@@ -130,6 +149,127 @@ async function bindProvenAddress(storage: Storage, config: AimeatConfig, ghii: s
         .catch(err => { logger.warn('recovery: app invitations are best-effort', { error: String(err) }); });
     await sendHeldKeyCredentials(storage, config, ghii, codeAskedAt);
     return true;
+}
+
+/**
+ * The work behind POST /v1/ghii/password/reset-request: find the account the field names, and mail a
+ * reset code to its proven (or invited) address. Nothing is mailed for a field that names no account,
+ * an account without such an address, a deactivated account, or an address that has had
+ * SIGN_IN_MAIL_LIMIT reset mails this hour. The route answers the same in every case.
+ */
+async function mailResetCode(storage: Storage, config: AimeatConfig, emailService: EmailService | undefined, rawUsername: string): Promise<void> {
+    // A username, this node's full identity or an email address, read as the sign-in reads it
+    // (resetAccountName). Account names are stored lower-case; the reset below resolves the field
+    // the same way, so it looks the code up under this same name.
+    const username = await resetAccountName(storage, config.nodeId, rawUsername);
+
+    const ghii = username ? `${username}@${config.nodeId}` : null;
+    const ghiiRecord = ghii ? await storage.getGHII(ghii) : null;
+
+    // Only to the address that was proven: notificationEmail whose hash is the proven emailHash
+    // (secaudit2026oct26). An account made from an invitation, whose invited address was never
+    // proven, gets the code at that address: it reaches the invited mailbox, and the code coming
+    // back proves the address (services/recovery-address.ts invitedRecoveryAddress). Before this
+    // such an account had no way back in after a forgotten password.
+    const provenTo = ghiiRecord?.emailVerifiedAt ? provenRecoveryAddress(ghiiRecord) : null;
+    const invitedTo = !provenTo && ghiiRecord ? await invitedRecoveryAddress(storage, ghiiRecord) : null;
+    const resetTo = provenTo ?? invitedTo;
+    // A DEACTIVATED ACCOUNT IS SENT NO RESET CODE, as it is sent no sign-in link (login-link.ts
+    // sendLoginLink): the password it would set would outlive the deactivation (coherence C3).
+    const disabled = !!(username && ghiiRecord && (await storage.getOwner(username))?.disabledAt);
+    if (!username || !ghiiRecord || !resetTo || !emailService?.enabled || disabled) {
+        if (ghiiRecord) logger.info(`Password reset skipped: email=${!!ghiiRecord.notificationEmail} verified=${!!ghiiRecord.emailVerifiedAt} proven=${!!provenTo} invited=${!!invitedTo} service=${!!emailService?.enabled} disabled=${disabled}`);
+        return;
+    }
+    // At most SIGN_IN_MAIL_LIMIT reset mails an hour to one address, whoever asks: the route's limiter
+    // counts per network address only (F-41c0b50763). Over it nothing is written, so the code mailed
+    // last still works.
+    if (!takeSignInMail('reset', recipientKey(resetTo)).ok) {
+        logger.info('Password reset skipped: the address has had the most reset mails this hour', { account: ghiiRecord.ghii });
+        return;
+    }
+
+    const code = sixDigitCode();
+    const codeHash = createHash('sha256').update(code).digest('hex');
+    const now = new Date().toISOString();
+    const verId = randomBytes(16).toString('hex');
+
+    // ONLY THE NEWEST CODE WORKS. A person who asks twice has two codes in the mailbox, and
+    // the reset reads one pending code: SQLite took the OLDEST (no ORDER BY), so the code in
+    // the newest mail was refused as INVALID_CODE (found on a sold customer node,
+    // 2026-09-29). Earlier codes expire here, so the answer is the same on both backends.
+    //
+    // THE FAILED GUESSES STAY WITH THE ACCOUNT. The new code starts with the failed attempts
+    // of the codes it replaces while they were still live (ten minutes), so asking again does
+    // not reset the five-guess cap. It reset to zero with every request (QA audit F02a-02).
+    let carriedAttempts = 0;
+    for (let i = 0; i < 20; i++) {
+        const older = await storage.getActiveEmailVerification(username, 'password_reset');
+        if (!older) break;
+        carriedAttempts = Math.max(carriedAttempts, older.attempts ?? 0);
+        await storage.updateEmailVerification(older.id, { status: 'expired' });
+    }
+
+    await storage.createEmailVerification({
+        id: verId,
+        ownerName: username,
+        // The address the code goes to; the reset proves it when it was the invited one.
+        emailHash: emailHashOf(resetTo),
+        code: codeHash,
+        purpose: 'password_reset',
+        status: 'pending',
+        attempts: carriedAttempts,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(), // 10 min
+        createdAt: now,
+        verifiedAt: null,
+    });
+
+    // The reset template, not the email-verification one: that mail said "verify your email
+    // address" under the same subject as the sign-up code (email-template-reset.ts).
+    const m = passwordResetEmail(code, ghiiRecord.locale);
+    const sent = await sendMail(emailService, { kind: 'sign-in', to: resetTo, why: 'The reset code, to the address the account proved (provenRecoveryAddress) or the invitation that made it was sent to (invitedRecoveryAddress).' },
+        { form: 'html', subject: m.subject, html: m.html, text: m.text }) === 'sent';
+    if (sent) {
+        await appendMailLog(storage, ghiiRecord.ghii, { kind: 'password_reset', subject: 'password reset code' });
+        logger.info('Password reset code sent successfully');
+    } else {
+        logger.warn('Password reset code email failed to send');
+    }
+}
+
+/**
+ * The work behind POST /v1/ghii/account/recover: mail the username to the address that proved it, or
+ * to the accounts an invitation to it made and which never proved it. Nothing goes to a deactivated
+ * account (coherence C3), nor to an address that has had SIGN_IN_MAIL_LIMIT reminders this hour
+ * (F-41c0b50763). The route answers the same in every case.
+ */
+async function mailUsernameReminder(storage: Storage, config: AimeatConfig, emailService: EmailService | undefined, email: string): Promise<void> {
+    const normalizedEmail = email.toLowerCase().trim();
+    const emailHash = createHash('sha256').update(normalizedEmail).digest('hex');
+    const provenHolder = await storage.getGHIIByEmailHash(emailHash);
+
+    // The username goes to the address that was proven, never to one written since
+    // (secaudit2026oct26). With no account proving it, the accounts an invitation to this
+    // address made and which never proved it get theirs there (invitedRecoveryAddress).
+    const provenTo = provenRecoveryAddress(provenHolder);
+    const recipients: Array<{ rec: GHIIRecord; to: string }> = provenHolder && provenTo
+        ? [{ rec: provenHolder, to: provenTo }]
+        : provenHolder ? [] : (await accountsInvitedAt(storage, config.nodeId, normalizedEmail)).map(rec => ({ rec, to: rec.notificationEmail! }));
+    for (const { rec, to } of emailService?.enabled ? recipients : []) {
+        if ((await storage.getOwner(rec.ownerName))?.disabledAt) continue;
+        if (!takeSignInMail('username', recipientKey(to)).ok) {
+            logger.info('Username reminder skipped: the address has had the most reminders this hour', { account: rec.ghii });
+            continue;
+        }
+        const locale = rec.locale;
+        const subject = locale === 'fi' ? 'AIMEAT-tilisi käyttäjätunnus' : 'Your AIMEAT Username';
+        const body = locale === 'fi'
+            ? `Käyttäjätunnuksesi on: ${rec.username}\n\nJos et pyytänyt tätä, voit ohittaa tämän viestin.`
+            : `Your username is: ${rec.username}\n\nIf you did not request this, you can safely ignore this email.`;
+        const sent = await sendMail(emailService!, { kind: 'sign-in', to, why: 'The username reminder, to the address the account proved (provenRecoveryAddress) or the invitation that made it was sent to (invitedRecoveryAddress).' },
+            { form: 'notification', subject, body }) === 'sent';
+        if (sent) await appendMailLog(storage, rec.ghii, { kind: 'username', subject });
+    }
 }
 
 export function registerRecoveryRoutes(
@@ -221,7 +361,9 @@ export function registerRecoveryRoutes(
 
     // POST /v1/ghii/email/confirm — Confirm email verification code (account holder only)
     // The other half of the loop above: confirming is what re-opens the reset rail on the address.
-    router.post('/v1/ghii/email/confirm', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
+    // The limiter every other code check has (verify-email's, keyed by the caller), beside the per-code
+    // cap below (coherence N2).
+    router.post('/v1/ghii/email/confirm', requireAuth(), requireOwnerPrincipal(), rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs })), async (req, res) => {
         const ownerName = req.auth!.owner;
         const { code, verification_id } = req.body ?? {};
 
@@ -244,21 +386,12 @@ export function registerRecoveryRoutes(
             return;
         }
 
-        if (new Date(record.expiresAt).getTime() < Date.now()) {
-            await storage.updateEmailVerification(record.id, { status: 'expired' });
-            res.status(400).json(error(config.nodeId, 'EXPIRED', 'Verification code has expired'));
-            return;
-        }
-
-        if (record.attempts >= 5) {
-            res.status(429).json(error(config.nodeId, 'TOO_MANY_ATTEMPTS', 'Too many failed attempts'));
-            return;
-        }
-
-        const codeHash = createHash('sha256').update(code).digest('hex');
-        if (codeHash !== record.code) {
-            await storage.updateEmailVerification(record.id, { attempts: record.attempts + 1 });
-            res.status(400).json(error(config.nodeId, 'INVALID_CODE', 'Invalid verification code'));
+        // The expiry, the five-try cap and the compare, with the guess counted before it is compared
+        // (services/email/code-check.ts): guesses sent at the same moment passed the cap together
+        // when the count was read, compared and written back (F-497afad884).
+        const checked = await checkEmailCode(storage, record, code, { expired: 'Verification code has expired', wrong: 'Invalid verification code' });
+        if (!checked.ok) {
+            res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
             return;
         }
 
@@ -317,72 +450,10 @@ export function registerRecoveryRoutes(
             }));
             return;
         }
-        // A username, this node's full identity or an email address, read as the sign-in reads it
-        // (resetAccountName). Account names are stored lower-case; the reset below resolves the field
-        // the same way, so it looks the code up under this same name.
-        const username = await resetAccountName(storage, config.nodeId, rawUsername);
-
-        const ghii = username ? `${username}@${config.nodeId}` : null;
-        const ghiiRecord = ghii ? await storage.getGHII(ghii) : null;
-
-        // Only to the address that was proven: notificationEmail whose hash is the proven emailHash
-        // (secaudit2026oct26). An account made from an invitation, whose invited address was never
-        // proven, gets the code at that address: it reaches the invited mailbox, and the code coming
-        // back proves the address (services/recovery-address.ts invitedRecoveryAddress). Before this
-        // such an account had no way back in after a forgotten password.
-        const provenTo = ghiiRecord?.emailVerifiedAt ? provenRecoveryAddress(ghiiRecord) : null;
-        const invitedTo = !provenTo && ghiiRecord ? await invitedRecoveryAddress(storage, ghiiRecord) : null;
-        const resetTo = provenTo ?? invitedTo;
-        if (username && ghiiRecord && resetTo && emailService?.enabled) {
-            const code = sixDigitCode();
-            const codeHash = createHash('sha256').update(code).digest('hex');
-            const now = new Date().toISOString();
-            const verId = randomBytes(16).toString('hex');
-
-            // ONLY THE NEWEST CODE WORKS. A person who asks twice has two codes in the mailbox, and
-            // the reset reads one pending code: SQLite took the OLDEST (no ORDER BY), so the code in
-            // the newest mail was refused as INVALID_CODE (found on a sold customer node,
-            // 2026-09-29). Earlier codes expire here, so the answer is the same on both backends.
-            //
-            // THE FAILED GUESSES STAY WITH THE ACCOUNT. The new code starts with the failed attempts
-            // of the codes it replaces while they were still live (ten minutes), so asking again does
-            // not reset the five-guess cap. It reset to zero with every request (QA audit F02a-02).
-            let carriedAttempts = 0;
-            for (let i = 0; i < 20; i++) {
-                const older = await storage.getActiveEmailVerification(username, 'password_reset');
-                if (!older) break;
-                carriedAttempts = Math.max(carriedAttempts, older.attempts ?? 0);
-                await storage.updateEmailVerification(older.id, { status: 'expired' });
-            }
-
-            await storage.createEmailVerification({
-                id: verId,
-                ownerName: username,
-                // The address the code goes to; the reset proves it when it was the invited one.
-                emailHash: emailHashOf(resetTo),
-                code: codeHash,
-                purpose: 'password_reset',
-                status: 'pending',
-                attempts: carriedAttempts,
-                expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(), // 10 min
-                createdAt: now,
-                verifiedAt: null,
-            });
-
-            // The reset template, not the email-verification one: that mail said "verify your email
-            // address" under the same subject as the sign-up code (email-template-reset.ts).
-            const m = passwordResetEmail(code, ghiiRecord.locale);
-            const sent = await sendMail(emailService, { kind: 'sign-in', to: resetTo, why: 'The reset code, to the address the account proved (provenRecoveryAddress) or the invitation that made it was sent to (invitedRecoveryAddress).' },
-                { form: 'html', subject: m.subject, html: m.html, text: m.text }) === 'sent';
-            if (sent) {
-                await appendMailLog(storage, ghiiRecord.ghii, { kind: 'password_reset', subject: 'password reset code' });
-                logger.info('Password reset code sent successfully');
-            } else {
-                logger.warn('Password reset code email failed to send');
-            }
-        } else if (ghiiRecord) {
-            logger.info(`Password reset skipped: email=${!!ghiiRecord.notificationEmail} verified=${!!ghiiRecord.emailVerifiedAt} proven=${!!provenTo} invited=${!!invitedTo} service=${!!emailService?.enabled}`);
-        }
+        // The account is looked up, and the code written and mailed, inside evenAnswer: the answer
+        // comes after the same time whether or not the field names an account with an address
+        // (utils/even-answer.ts; F-bc4892b134).
+        await evenAnswer(() => mailResetCode(storage, config, emailService, rawUsername), 'password reset request');
 
         // Always return same response to not reveal if account exists
         res.json(success(config.nodeId, {
@@ -432,36 +503,37 @@ export function registerRecoveryRoutes(
             return;
         }
 
-        if (new Date(record.expiresAt).getTime() < Date.now()) {
-            await storage.updateEmailVerification(record.id, { status: 'expired' });
-            res.status(400).json(error(config.nodeId, 'EXPIRED', 'Reset code has expired'));
-            return;
-        }
-
         // The guess is counted BEFORE it is compared, in one conditional write, so guesses that overlap
         // are each counted and no more than five are ever compared. A read, a compare and a write of
         // the read value + 1 let overlapping guesses on PostgreSQL pass the cap together and count as
-        // about one (secaudit2026oct26, password-reset-attempt-cap-read-then-write).
-        if (record.attempts >= 5 || !(await storage.reserveEmailVerificationAttempt(record.id, 5))) {
-            res.status(429).json(error(config.nodeId, 'TOO_MANY_ATTEMPTS', 'Too many failed attempts'));
+        // about one (secaudit2026oct26, password-reset-attempt-cap-read-then-write). The check is the
+        // one every emailed code takes (services/email/code-check.ts).
+        const checked = await checkEmailCode(storage, record, code, { expired: 'Reset code has expired', wrong: 'Invalid reset code' });
+        if (!checked.ok) {
+            if (checked.code === 'INVALID_CODE') {
+                // A wrong code is a refused credential, answered 400 as it always was; the refusal log
+                // holds it with the name tried, so the guesses before a takeover are on record (QA audit E2-03).
+                recordAuthFailure(auditContext(req), {
+                    status: 400, code: 'INVALID_CODE',
+                    reason: `wrong password reset code for "${username}" (attempt ${record.attempts + 1} of 5)`,
+                });
+            }
+            res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
             return;
         }
 
-        const codeHash = createHash('sha256').update(code).digest('hex');
-        if (codeHash !== record.code) {
-            // A wrong code is a refused credential, answered 400 as it always was; the refusal log holds
-            // it with the name tried, so the guesses before a takeover are on record (QA audit E2-03).
-            recordAuthFailure(auditContext(req), {
-                status: 400, code: 'INVALID_CODE',
-                reason: `wrong password reset code for "${username}" (attempt ${record.attempts + 1} of 5)`,
-            });
-            res.status(400).json(error(config.nodeId, 'INVALID_CODE', 'Invalid reset code'));
+        // A DEACTIVATED ACCOUNT GETS NO NEW PASSWORD (BR-04): a password set while the account is off
+        // would outlive the deactivation. Asked after the code, so only the mailbox's holder learns it,
+        // and before the code is spent, as verify-email asks it (coherence C3).
+        const resetOwner = await storage.getOwner(username);
+        if (resetOwner?.disabledAt) {
+            res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated, so its password cannot be reset. Ask the operator of this server.'));
             return;
         }
 
         // `operators`: only an operator account gets a new password. Asked after the code, so only
         // the holder of the account's mailbox learns the answer, and before the code is spent.
-        const notForThisAccount = newPasswordRefusal(config, isOperatorAccount(await storage.getOwner(username)));
+        const notForThisAccount = newPasswordRefusal(config, isOperatorAccount(resetOwner));
         if (notForThisAccount) {
             res.status(notForThisAccount.status).json(error(config.nodeId, notForThisAccount.code, notForThisAccount.message));
             return;
@@ -594,28 +666,10 @@ export function registerRecoveryRoutes(
     router.post('/v1/ghii/account/recover', rateLimit(usageLimitOptions(config, 'accountRecovery', { keyBy: 'ip' })), async (req, res) => {
         const { email } = req.body ?? {};
 
+        // Looked up and mailed inside evenAnswer, so an address with an account does not answer later
+        // (utils/even-answer.ts; F-bc4892b134).
         if (email && typeof email === 'string') {
-            const normalizedEmail = email.toLowerCase().trim();
-            const emailHash = createHash('sha256').update(normalizedEmail).digest('hex');
-            const provenHolder = await storage.getGHIIByEmailHash(emailHash);
-
-            // The username goes to the address that was proven, never to one written since
-            // (secaudit2026oct26). With no account proving it, the accounts an invitation to this
-            // address made and which never proved it get theirs there (invitedRecoveryAddress).
-            const provenTo = provenRecoveryAddress(provenHolder);
-            const recipients: Array<{ rec: GHIIRecord; to: string }> = provenHolder && provenTo
-                ? [{ rec: provenHolder, to: provenTo }]
-                : provenHolder ? [] : (await accountsInvitedAt(storage, config.nodeId, normalizedEmail)).map(rec => ({ rec, to: rec.notificationEmail! }));
-            for (const { rec, to } of emailService?.enabled ? recipients : []) {
-                const locale = rec.locale;
-                const subject = locale === 'fi' ? 'AIMEAT-tilisi käyttäjätunnus' : 'Your AIMEAT Username';
-                const body = locale === 'fi'
-                    ? `Käyttäjätunnuksesi on: ${rec.username}\n\nJos et pyytänyt tätä, voit ohittaa tämän viestin.`
-                    : `Your username is: ${rec.username}\n\nIf you did not request this, you can safely ignore this email.`;
-                const sent = await sendMail(emailService!, { kind: 'sign-in', to, why: 'The username reminder, to the address the account proved (provenRecoveryAddress) or the invitation that made it was sent to (invitedRecoveryAddress).' },
-                    { form: 'notification', subject, body }) === 'sent';
-                if (sent) await appendMailLog(storage, rec.ghii, { kind: 'username', subject });
-            }
+            await evenAnswer(() => mailUsernameReminder(storage, config, emailService, email), 'username reminder');
         }
 
         // Always return same response to not reveal if account exists

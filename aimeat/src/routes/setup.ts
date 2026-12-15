@@ -14,6 +14,9 @@
  *   - GET /v1/setup/wizard + POST /v1/setup/init: serve the wizard and provision the first owner
  *
  * @version-history
+ *   2026-12-15 -- POST /v1/setup/init takes the first operator's password by the rule every other route
+ *     uses (validatePasswordStrength: eight characters, an upper- and a lower-case letter, a digit, not
+ *     a common password), still answering 400 INVALID_INPUT (coherence C5).
  *   2026-10-27 -- The status and POST /v1/setup/init read fromNodeMachine(req): a request the node replays onto loopback for a remote agent is not this machine's own (secaudit2026oct26).
  *   2026-10-27 -- The status and POST /v1/setup/init read requestFromThisMachine: a forwarded request, or one with a Host that is not loopback, is asked for the code (secaudit2026oct26).
  *   v1.10.0 -- 2026-10-23 -- The status and POST /v1/setup/init read the request's socket address: a loopback base URL waives the setup code only for a request from loopback (secaudit2026oct22).
@@ -60,6 +63,7 @@ import { issueJWT } from '../auth/jwt.js';
 import { success, error } from '../middleware/envelope.js';
 import { validateOwnerName, buildGAII } from '../utils/gaii.js';
 import { hashPassword } from '../services/password.js';
+import { validatePasswordStrength } from '../utils/password-validation.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
 import { writePrivateFile } from '../utils/private-file.js';
@@ -206,8 +210,12 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 return;
             }
 
-            if (password.length < 8) {
-                res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Password must be at least 8 characters'));
+            // The password rule every other route that sets a password asks (utils/password-validation.ts),
+            // for the node's most powerful account too: this route asked only for eight characters, so
+            // "12345678" made the first operator (coherence C5). The code stays INVALID_INPUT.
+            const weak = validatePasswordStrength(password);
+            if (weak) {
+                res.status(400).json(error(config.nodeId, 'INVALID_INPUT', weak));
                 return;
             }
 

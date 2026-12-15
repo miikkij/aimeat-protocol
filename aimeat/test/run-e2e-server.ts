@@ -7,6 +7,7 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-15 -- AIMEAT_RL_SIGN_IN_LINK_RECIPIENT is pinned high, as the other limiters are.
  *   2026-12-08 -- e2e-app-space-rows joins ANONYMOUS_OFF_SUITES (a signed-out append to a row space).
  *   2026-12-08 -- e2e-app-space joins ANONYMOUS_OFF_SUITES (a signed-out read of an app space).
  *   2026-11-30 -- AIMEAT_CONNECT_GOOGLE_SERVICES passes through beside the Google client.
@@ -378,6 +379,11 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         // e2e-auth-lib signs in 33 times in 18 s and failed 2 of 33 on the limiter, at random.
         // e2e-auth-tarpit asserts the limiter's own behaviour on a node it boots itself (line 73).
         AIMEAT_LOGIN_RATE_LIMIT_MAX: process.env.AIMEAT_LOGIN_RATE_LIMIT_MAX ?? '1000',
+        // Sign-in links to one address are limited to 10 an hour by default; e2e-magic-link-return asks
+        // about 20 for two addresses to prove where a link lands. The suites get these pins as well, so
+        // a suite that boots its own node passes it on. Its own test proves the limit itself
+        // (test/unit/sign-in-link-recipient-limit.test.ts).
+        AIMEAT_RL_SIGN_IN_LINK_RECIPIENT: process.env.AIMEAT_RL_SIGN_IN_LINK_RECIPIENT ?? '1000',
         // The MCP idle sweep runs every 10 s in production. e2e-mcp-session-expiry proves a 6 s
         // idle reap and had to sleep 18 s for it, twice; at 1 s the same proof takes 8.
         AIMEAT_MCP_SESSION_SWEEP_MS: process.env.AIMEAT_MCP_SESSION_SWEEP_MS ?? '1000',

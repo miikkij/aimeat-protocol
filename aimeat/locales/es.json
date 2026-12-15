@@ -21298,6 +21298,8 @@
     "cfgDesc_rate_limits_sign_in": "Pasos del inicio de sesión en dos pasos, del enlace de acceso y de las credenciales de clave en 10 minutos desde una misma dirección de red. Toda una oficina detrás de una dirección comparte este recuento (predeterminado 20).",
     "cfg_rate_limits_sign_in_link": "Enlaces de acceso en 10 minutos",
     "cfgDesc_rate_limits_sign_in_link": "Enlaces de acceso pedidos por correo en 10 minutos desde una misma dirección de red. Cada uno envía un correo, así que mantén el límite bajo; toda una oficina detrás de una dirección lo comparte (predeterminado 5).",
+    "cfg_rate_limits_sign_in_link_recipient": "Enlaces de acceso a una dirección en una hora",
+    "cfgDesc_rate_limits_sign_in_link_recipient": "Enlaces de acceso enviados a una misma dirección de correo en una hora, los pida quien los pida y desde cualquier dirección de red. Evita que el buzón de una persona se llene de enlaces (predeterminado 10).",
     "cfg_rate_limits_account_recovery": "Restablecimientos de contraseña en 10 minutos",
     "cfgDesc_rate_limits_account_recovery": "Solicitudes de restablecimiento de contraseña, restablecimientos y recuperaciones de cuenta en 10 minutos desde una misma dirección de red, cada uno por separado. Mantén el límite bajo: estas rutas protegen una cuenta (predeterminado 3).",
     "cfg_rate_limits_workspace_writes": "Escrituras en espacios de trabajo por minuto",

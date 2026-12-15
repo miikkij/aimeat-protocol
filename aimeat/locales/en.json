@@ -20534,6 +20534,8 @@
     "cfgDesc_rate_limits_sign_in": "Two-step sign-in, sign-in link and key credential steps in 10 minutes from one network address. A whole office behind one address shares this count (default 20).",
     "cfg_rate_limits_sign_in_link": "Sign-in links in 10 minutes",
     "cfgDesc_rate_limits_sign_in_link": "Sign-in links requested by email in 10 minutes from one network address. Each one sends a mail, so keep it small; a whole office behind one address shares it (default 5).",
+    "cfg_rate_limits_sign_in_link_recipient": "Sign-in links to one address in an hour",
+    "cfgDesc_rate_limits_sign_in_link_recipient": "Sign-in links mailed to one email address in an hour, whoever asks for them and from whichever network address. It keeps a person's mailbox from being flooded with links (default 10).",
     "cfg_rate_limits_account_recovery": "Password resets in 10 minutes",
     "cfgDesc_rate_limits_account_recovery": "Password reset requests, password resets and account recoveries in 10 minutes from one network address, each counted on its own. Keep it small: these routes guard an account (default 3).",
     "cfg_rate_limits_workspace_writes": "Workspace writes per minute",

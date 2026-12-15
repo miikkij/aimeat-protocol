@@ -27,6 +27,7 @@
  *   the account's first sign-in, and the person got "this link has already been used". Scanners
  *   fetch; they do not post a form, so the spend waits for the person's press.
  * @version-history
+ *   2026-12-15 — "TOTP armed" is asked with twoStepArmed (services/passkeys.ts), the one test, not written inline (coherence R13).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.6.0 — 2026-12-01 — The GET checks the link and hands it to the front page's sign-in dialog;
  *     POST /v1/ghii/magic-link/open, a form post from that page, spends it and signs in. A POST
@@ -53,6 +54,7 @@ import { establishForGhii } from '../../services/external-login.js';
 import { checkLoginLink, loginReturnTarget, redeemLoginLink } from '../../services/login-link.js';
 import { startLinkSecondFactor, registerLoginLinkSecondFactorRoute } from './login-link-second-factor.js';
 import { twoStepCovers } from '../../services/sign-in-policy.js';
+import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepSetupRedirect } from './login-two-step.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
@@ -105,7 +107,7 @@ export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig,
             // The same test checkSecondFactor() makes (services/password-check.ts): an account with
             // TOTP armed is asked for its code here as it is on the password sign-in. The link is
             // spent either way; the ticket carries the sign-in to the code (secaudit 2026-10-09, S1).
-            if (result.ghii.totpEnabled && result.ghii.totpSecret) {
+            if (twoStepArmed(result.ghii)) {
                 await startLinkSecondFactor(storage, config, req, res, result.ghii, back);
                 return;
             }

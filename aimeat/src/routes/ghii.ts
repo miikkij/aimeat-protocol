@@ -20,6 +20,7 @@
  * @usage app.use(ghiiRouter(config, storage, emailService)) from server.ts
  *
  * @version-history
+ *   2026-12-15 — The registration limiter is routes/owners/registration-limit.ts, shared with POST /v1/owners (F-1996b0b73e).
  *   2026-12-13 — GET /v1/ghii/login/federated/start and POST /v1/ghii/login/federated
  *     (ghii/login-federated.ts): a federated sign-in in which the password stays with the home node
  *     (decision 2026-12-13, P5).
@@ -41,7 +42,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { EmailService } from '../services/email.js';
-import { rateLimit } from '../middleware/rate-limit.js';
+import { registrationLimit as sharedRegistrationLimit } from './owners/registration-limit.js';
 import type { PeerInfo } from '../services/federation.js';
 import { registerRegisterLoginRoutes } from './ghii/register-login.js';
 import { registerFederatedLoginRoutes } from './ghii/login-federated.js';
@@ -56,12 +57,9 @@ import { registerKeyCredentialsScreenRoute } from './ghii/key-credentials-screen
 export function ghiiRouter(config: AimeatConfig, storage: Storage, emailService?: EmailService, onDirectoryChange?: () => void, peers?: Map<string, PeerInfo>): Router {
     const router = Router();
 
-    // Shared registration rate limiter — one instance across POST /v1/ghii and
-    // POST /v1/ghii/register-web so both paths share the same counter. Keyed by IP only:
-    // registration takes no credential, and the default key (the bearer's sub when one is
-    // present) handed any token holder a private bucket on the public sign-up door until
-    // 2026-09-09 (e2e-account-doors).
-    const registrationLimit = rateLimit(() => ({ max: config.registrationRateLimitMax, windowMs: config.registrationRateLimitWindowMs, keyBy: 'ip' }));
+    // Shared registration rate limiter: one instance across POST /v1/ghii, POST /v1/ghii/register-web
+    // and POST /v1/owners, so the three share one counter, keyed by IP only (routes/owners/registration-limit.ts).
+    const registrationLimit = sharedRegistrationLimit(config);
 
     registerRegisterLoginRoutes(router, config, storage, emailService, peers, registrationLimit);
     registerFederatedLoginRoutes(router, config, storage, peers);

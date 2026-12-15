@@ -6,6 +6,8 @@
  *   get/put, GET /v1/ghii/me, GET /v1/ghii/:ghii, PUT /v1/ghii, DELETE /v1/ghii. Extracted from
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — PUT /v1/ghii/cors checks the origin list with utils/origin-list.ts, the rule the memory
+ *     record's list asks; same answers (coherence R9).
  *   2026-12-02 — The GET /v1/ghii/me answer is built by ownProfileAnswer() and registered as a part of
  *     GET /v1/shell (routes/shell/shell.ts); same body on both.
  *   2026-11-04 — No per-user getMemory for a storage without getMemoryByKeysAnyOwner: it is required on
@@ -67,6 +69,7 @@ import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { logger } from '../../utils/logger.js';
 import { membersSeeEachOther, nodeColleagues } from '../../services/colleagues.js';
 import { registerShellPart, sendAnswer } from '../shell/shell.js';
+import { originListRefusal } from '../../utils/origin-list.js';
 
 export function registerProfileRoutes(
     router: Router,
@@ -175,19 +178,11 @@ export function registerProfileRoutes(
 
         const { allowed_origins } = req.body ?? {};
 
-        // null = inherit from node default, array = explicit origins
-        if (allowed_origins !== null && !Array.isArray(allowed_origins)) {
-            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'allowed_origins must be an array of origin URLs or null to inherit'));
+        // null = inherit from node default, array = explicit origins (utils/origin-list.ts)
+        const originsRefused = originListRefusal(allowed_origins);
+        if (originsRefused) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', originsRefused));
             return;
-        }
-
-        if (Array.isArray(allowed_origins)) {
-            for (const origin of allowed_origins) {
-                if (typeof origin !== 'string' || (origin !== '*' && !/^https?:\/\//.test(origin))) {
-                    res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `Invalid origin: ${origin}. Must be an http(s) URL or '*'`));
-                    return;
-                }
-            }
         }
 
         // `null` rather than `undefined` for "inherit the node default". Undefined is the absence of

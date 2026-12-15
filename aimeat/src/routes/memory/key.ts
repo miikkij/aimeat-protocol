@@ -7,6 +7,8 @@
  *   2026-12-15 — GET /v1/memory/:key with owner_scope or ?agent= answers 403 READ_AS_OWNER_REQUIRED, with
  *     memory:read-as-owner and the allow address, for a same-owner record only its visibility hides,
  *     instead of 404 (seventh chat walk: an agent could not read back its own owner_scope record).
+ *   2026-12-15 — PUT /v1/memory/:key/cors checks the origin list with utils/origin-list.ts, the rule the
+ *     account's own list asks; same answers (coherence R9).
  *   2026-12-13 — GET /v1/memory/:key answers `pending_publish_request` to an agent or app whose own change
  *     of this public record waits for the owner (services/publish-requests/public-update.ts). PUT holds
  *     such a change through the shared write (services/memory/write.ts step 5b).
@@ -122,6 +124,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
 import { riskForRead } from '../../services/content/risk-read.js';
 import { contentRiskTextOf } from '../../services/content/risk-intake.js';
+import { originListRefusal } from '../../utils/origin-list.js';
 
 /** How many times PUT /v1/memory/cors/:key reads the record again after another write of it. */
 const CORS_ATTEMPTS = 10;
@@ -652,18 +655,11 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
     const { allowed_origins } = req.body ?? {};
 
-    if (allowed_origins !== null && !Array.isArray(allowed_origins)) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'allowed_origins must be an array of origin URLs or null to inherit'));
+    // null = inherit from node default, array = explicit origins (utils/origin-list.ts)
+    const originsRefused = originListRefusal(allowed_origins);
+    if (originsRefused) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', originsRefused));
       return;
-    }
-
-    if (Array.isArray(allowed_origins)) {
-      for (const origin of allowed_origins) {
-        if (typeof origin !== 'string' || (origin !== '*' && !/^https?:\/\//.test(origin))) {
-          res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `Invalid origin: ${origin}. Must be an http(s) URL or '*'`));
-          return;
-        }
-      }
     }
 
     // Written on the version that was read: a value written to the key meanwhile is read again and

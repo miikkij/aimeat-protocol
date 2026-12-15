@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-15 -- The setup token's "TOTP armed" test is twoStepArmed (services/passkeys.ts), not written inline (coherence R13).
  *   2026-12-13 -- GET /v1/admin/owners answers `home_ghii` for a member account of a person of another node
  *     (services/federation/member-account/account.ts), read in one query and only when the list holds one.
  *   2026-12-13 -- DELETE /v1/admin/owners/:name: the operator erases an account that is already
@@ -125,6 +126,7 @@ import { noteDeprecatedUse, removedFrom } from '../services/deprecation.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { sumPlatformFees } from '../commerce/platform-fee.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
+import { twoStepArmed } from '../services/passkeys.js';
 
 export function adminRouter(
     config: AimeatConfig,
@@ -301,7 +303,7 @@ export function adminRouter(
             return;
         }
         const ownerGhiiRecord = await storage.getGHII(`${ownerName}@${config.nodeId}`);
-        if (ownerGhiiRecord?.totpEnabled && ownerGhiiRecord.totpSecret) {
+        if (twoStepArmed(ownerGhiiRecord)) {
             res.status(401).json({ ok: false, code: 'SECOND_FACTOR_REQUIRED', sign_in: 'POST /v1/ghii/login',
                 error: 'This account uses two-step sign-in, so the account key alone does not sign you in. Sign in on the front page with your password and the code from your app, then open /v1/admin.' });
             return;

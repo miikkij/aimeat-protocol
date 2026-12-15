@@ -617,7 +617,7 @@ body {
 
       <div class="field">
         <label data-i18n="wizard.identity.passwordLabel">Password</label>
-        <div class="hint" data-i18n="wizard.identity.passwordHint">Minimum 8 characters</div>
+        <div class="hint" data-i18n="wizard.identity.passwordHint">At least 8 characters, with an upper-case letter, a lower-case letter and a digit. A common password is not accepted.</div>
         <input type="password" id="password" placeholder="********" autocomplete="new-password">
         <div class="field-error" id="passwordError"></div>
       </div>
@@ -656,7 +656,7 @@ body {
 
       <div class="field">
         <label data-i18n="wizard.identity.passwordLabel">Password</label>
-        <div class="hint" data-i18n="wizard.identity.passwordHint">Minimum 8 characters</div>
+        <div class="hint" data-i18n="wizard.identity.passwordHint">At least 8 characters, with an upper-case letter, a lower-case letter and a digit. A common password is not accepted.</div>
         <input type="password" id="importPassword" placeholder="********" autocomplete="new-password">
         <div class="field-error" id="importPasswordError"></div>
       </div>
@@ -820,7 +820,7 @@ var T = {
     "wizard.identity.emailLabel": "Email",
     "wizard.identity.emailHint": "Optional, for verification and magic links",
     "wizard.identity.passwordLabel": "Password",
-    "wizard.identity.passwordHint": "Minimum 8 characters",
+    "wizard.identity.passwordHint": "At least 8 characters, with an upper-case letter, a lower-case letter and a digit. A common password is not accepted.",
     "wizard.identity.confirmLabel": "Confirm Password",
     "wizard.identity.publicKeyLabel": "Public Key (Ed25519, base64)",
     "wizard.identity.publicKeyHint": "Paste your existing Ed25519 public key",
@@ -875,7 +875,7 @@ var T = {
     "wizard.validate.usernameRequired": "Username is required",
     "wizard.validate.usernameFormat": "3-30 chars: lowercase letters, numbers, hyphens, underscores",
     "wizard.validate.passwordRequired": "Password is required",
-    "wizard.validate.passwordMin": "Password must be at least 8 characters",
+    "wizard.validate.passwordMin": "The password needs at least 8 characters, an upper-case letter, a lower-case letter and a digit.",
     "wizard.validate.passwordMatch": "Passwords do not match",
     "wizard.validate.emailFormat": "Please enter a valid email address",
     "wizard.validate.publicKeyRequired": "Public key is required for import",
@@ -917,7 +917,7 @@ var T = {
     "wizard.identity.emailLabel": "Sähköposti",
     "wizard.identity.emailHint": "Valinnainen, vahvistukseen ja kirjautumislinkkeihin",
     "wizard.identity.passwordLabel": "Salasana",
-    "wizard.identity.passwordHint": "Vähintään 8 merkkiä",
+    "wizard.identity.passwordHint": "Vähintään 8 merkkiä, joissa on iso kirjain, pieni kirjain ja numero. Yleistä salasanaa ei hyväksytä.",
     "wizard.identity.confirmLabel": "Vahvista salasana",
     "wizard.identity.publicKeyLabel": "Julkinen avain (Ed25519, base64)",
     "wizard.identity.publicKeyHint": "Liitä olemassa oleva Ed25519-julkisavaimesi",
@@ -972,7 +972,7 @@ var T = {
     "wizard.validate.usernameRequired": "Käyttäjänimi puuttuu",
     "wizard.validate.usernameFormat": "3–30 merkkiä: pieniä kirjaimia, numeroita, väliviivoja ja alaviivoja",
     "wizard.validate.passwordRequired": "Salasana puuttuu",
-    "wizard.validate.passwordMin": "Salasanassa pitää olla vähintään 8 merkkiä",
+    "wizard.validate.passwordMin": "Salasanassa pitää olla vähintään 8 merkkiä, iso kirjain, pieni kirjain ja numero.",
     "wizard.validate.passwordMatch": "Salasanat eivät täsmää",
     "wizard.validate.emailFormat": "Tarkista sähköpostiosoite",
     "wizard.validate.publicKeyRequired": "Tuonti tarvitsee julkisen avaimen",
@@ -1130,7 +1130,9 @@ function validatePassword(passwordId, passwordErrorId, confirmId, confirmErrorId
   if (!password) {
     setError(passwordId, passwordErrorId, t('wizard.validate.passwordRequired'));
     valid = false;
-  } else if (password.length < 8) {
+  } else if (password.length < 8 || !/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+    // The server's rule (utils/password-validation.ts validatePasswordStrength), so the form says it
+    // before the setup is sent; the list of common passwords is the server's to refuse.
     setError(passwordId, passwordErrorId, t('wizard.validate.passwordMin'));
     valid = false;
   }

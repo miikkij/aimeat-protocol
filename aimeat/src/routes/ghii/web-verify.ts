@@ -6,6 +6,17 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — GET /v1/ghii/magic-link/verify has the sign-in limiter per network address, and a
+ *     second-factor code sent with a link counts against that link: after five codes the link ends
+ *     (429 TOO_MANY_ATTEMPTS), whatever the account's own lock says (F-d09e526393). An account that the
+ *     required two-step policy covers and that has no TOTP gets 403 TWO_STEP_SETUP_REQUIRED there and
+ *     the link stays usable for the browser enrolment (coherence C4). POST /v1/ghii/verify-email counts
+ *     a guess before it compares it (services/email/code-check.ts; F-44abedb2b6). register-web writes
+ *     its code with startRegistrationEmailVerification, as the other registration routes do (R4).
+ *     POST /v1/ghii/magic-link answers after the same time whether or not the address has an account
+ *     (utils/even-answer.ts; F-bc4892b134). POST /v1/ghii/verify-email proves the address as before,
+ *     and for an account the required two-step policy covers that has no TOTP answers
+ *     two_step_setup_required: true with no agent key (coherence C4).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in_link; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-08 — An app agent key verify-email or the magic link hands out before a code key's first
  *     sign-in is recorded, and that sign-in ends it (key-credentials.ts notePreSignInAgentKey;
@@ -95,7 +106,6 @@ import type { Router, RequestHandler } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../../services/email.js';
-import { sendMail } from '../../services/mail-gate.js';
 import { LOCALES, type Locale } from '../../i18n.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { fromNodeMachine } from '../../auth/loopback-pass.js';
@@ -106,7 +116,7 @@ import { sendLoginLink, LOGIN_LINK_TTL_MS, redeemLoginLink } from '../../service
 import { registerLoginLinkOpenRoute } from './login-link-open.js';
 import { validateOwnerName, buildGAII } from '../../utils/gaii.js';
 import { generateSessionId, issueJWT } from '../../auth/jwt.js';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { GhiiWebRegistrationSchema, validateBody } from '../../models/schemas.js';
 import { promoteContactsForVerifiedEmail } from '../../services/contacts.js';
 import { applyAppInvitesForVerifiedEmail } from '../../services/app/member-invites.js';
@@ -114,13 +124,24 @@ import { sendHeldKeyCredentials, keyCredentialsPending, notePreSignInAgentKey } 
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
-import { sixDigitCode } from '../../utils/one-time-code.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { checkSecondFactor } from '../../services/password-check.js';
 import { recoveryAddressIs, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { checkEmailCode } from '../../services/email/code-check.js';
+import { startRegistrationEmailVerification } from '../../services/email/verification-start.js';
+import { twoStepArmed } from '../../services/passkeys.js';
+import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
+import { evenAnswer } from '../../utils/even-answer.js';
+
+/** The second-factor codes one sign-in link takes at GET /v1/ghii/magic-link/verify before it ends. */
+const LINK_CODE_TRIES = 5;
+const LINK_CODES_USED_UP = 'Too many codes were sent with this sign-in link, so it no longer works. Ask for a new link and send the code from your app with it.';
+const TWO_STEP_SETUP_BY_LINK = 'The operator of this server requires two-step sign-in for this account, and it has none set up. '
+    + 'Open this sign-in link in a browser (GET /v1/ghii/magic-link/open?token=...) to set up an authenticator app; '
+    + 'then ask for a new link and send the code from the app with it as totp_code.';
 
 /**
  * The agent credential both mailbox proofs hand out (a verified e-mail code, a clicked sign-in link):
@@ -357,27 +378,13 @@ export function registerWebVerifyRoutes(
             });
         }
 
-        // Send verification email if email is provided and email service is enabled
+        // Send verification email if email is provided and email service is enabled: the registration
+        // code every route that starts one writes (services/email/verification-start.ts). With mail off
+        // no row is written and verification_id is null, as before.
         let verificationId: string | undefined;
         if (typeof email === 'string' && email.length > 0 && emailService?.enabled) {
-            const code = sixDigitCode();
-            const codeHash = createHash('sha256').update(code).digest('hex');
-            const verId = randomBytes(16).toString('hex');
-            await storage.createEmailVerification({
-                id: verId,
-                ownerName: username,
-                emailHash: emailHash!,
-                code: codeHash,
-                purpose: 'registration',
-                status: 'pending',
-                attempts: 0,
-                expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(), // 15 min
-                createdAt: now,
-                verifiedAt: null,
-            });
-            await sendMail(emailService, { kind: 'sign-in', to: email, why: 'The registration code, to the address the person registers with.' },
-                { form: 'verification-code', code, locale: typeof locale === 'string' ? locale : undefined });
-            verificationId = verId;
+            ({ verificationId } = await startRegistrationEmailVerification(
+                storage, emailService, username, email, typeof locale === 'string' ? locale : undefined));
         }
 
         // Which onboarding path this account was created on (05-mittaus.md). This door is the SPA's
@@ -469,22 +476,12 @@ export function registerWebVerifyRoutes(
             return;
         }
 
-        if (new Date(record.expiresAt).getTime() < Date.now()) {
-            await storage.updateEmailVerification(verification_id, { status: 'expired' });
-            res.status(400).json(error(config.nodeId, 'EXPIRED', 'Verification code has expired'));
-            return;
-        }
-
-        if (record.attempts >= 5) {
-            res.status(429).json(error(config.nodeId, 'TOO_MANY_ATTEMPTS', 'Too many failed attempts'));
-            return;
-        }
-
-        // Hash the provided code and compare
-        const codeHash = createHash('sha256').update(code).digest('hex');
-        if (codeHash !== record.code) {
-            await storage.updateEmailVerification(verification_id, { attempts: record.attempts + 1 });
-            res.status(400).json(error(config.nodeId, 'INVALID_CODE', 'Invalid verification code'));
+        // The expiry, the five-try cap and the compare: the guess is counted before it is compared, in
+        // one conditional write, so guesses sent at the same moment cannot pass the cap together
+        // (services/email/code-check.ts; F-44abedb2b6).
+        const checked = await checkEmailCode(storage, record, code, { expired: 'Verification code has expired', wrong: 'Invalid verification code' });
+        if (!checked.ok) {
+            res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
             return;
         }
 
@@ -547,6 +544,27 @@ export function registerWebVerifyRoutes(
             .catch(err => { logger.warn('verify-email: app invitations are best-effort', { error: String(err) }); });
         // A code key's first sign-in credentials that waited for a proven address go now (never throws).
         await sendHeldKeyCredentials(storage, config, ghii, record.createdAt);
+
+        // REQUIRED TWO-STEP SIGN-IN (services/sign-in-policy.ts): the address is proven above, as for
+        // every account, but an account the policy covers that has no TOTP gets no agent key from the
+        // code alone. The answer says so, and the person's password sign-in then leads to the enrolment
+        // (login-two-step.ts). Refusing before the address was proven would have left a person who
+        // registered on such a node with no proven address, and with the email gate on, no way in
+        // (coherence C4, the developer's decision of 2026-12-15).
+        if (!twoStepArmed(ghiiBeforeUpdate) && twoStepCovers(config, mintOwner)) {
+            res.set('Cache-Control', 'no-store');
+            res.json(success(config.nodeId, {
+                verified: true,
+                ghii,
+                verification_level: 1,
+                two_step_setup_required: true,
+                note: 'The address is confirmed. This server requires two-step sign-in for this account: sign in with your password to set up an authenticator app.',
+            }, [
+                { description: 'Sign in, then set up two-step sign-in', method: 'POST', url: '/v1/ghii/login' },
+            ]));
+            emitChange('ghii');
+            return;
+        }
 
         // Create an agent if not exists, then issue JWT
         const { agent, privateKey: agentPrivKey, publicKey: agentPubKey } = await appAgentWithFreshKey(storage, config, record.ownerName, now);
@@ -611,8 +629,12 @@ export function registerWebVerifyRoutes(
         // switched off. The answer below is the same either way, so nothing is disclosed. The link
         // points at the browser endpoint GET /v1/ghii/magic-link/open (login-link-open.ts), with
         // `redirect` when it is a place the link may return to (sendLoginLink drops any other).
-        // Always return 200 to not reveal if user exists
-        if (ghiiRecord) await sendLoginLink(storage, config, ghiiRecord, email, LOGIN_LINK_TTL_MS, emailService, redirect, locale);
+        // Always return 200 to not reveal if user exists, and after the same time either way: the link
+        // and its mail are written inside evenAnswer, so an existing address does not answer later
+        // (utils/even-answer.ts; F-bc4892b134).
+        await evenAnswer(async () => {
+            if (ghiiRecord) await sendLoginLink(storage, config, ghiiRecord, email, LOGIN_LINK_TTL_MS, emailService, redirect, locale);
+        }, 'sign-in link request');
 
         res.json(success(config.nodeId, {
             sent: true,
@@ -626,7 +648,9 @@ export function registerWebVerifyRoutes(
 
     // GET /v1/ghii/magic-link/verify — Verify magic link for a program (query param: token): JSON
     // with an agent token and private keys. The emailed link no longer points here.
-    router.get('/v1/ghii/magic-link/verify', async (req, res) => {
+    // The sign-in limiter of the link's browser endpoint (login-link-open.ts), per network address: this
+    // endpoint takes second-factor codes too, and stood behind the node-wide limiter alone (F-d09e526393).
+    router.get('/v1/ghii/magic-link/verify', rateLimit(usageLimitOptions(config, 'signIn', { keyBy: 'ip' })), async (req, res) => {
         const token = typeof req.query.token === 'string' ? req.query.token : undefined;
 
         if (!token) {
@@ -645,15 +669,36 @@ export function registerWebVerifyRoutes(
         // sign-in: an account with TOTP armed sends its code as `totp_code` or `backup_code`, checked
         // before the link is spent, so a missing code leaves the link usable. The mailbox alone had
         // been enough for a lasting agent key on such an account (secaudit2026oct22).
+        // A code sent with the link counts against the link before it is compared (one conditional write
+        // on the link's row), so one link takes LINK_CODE_TRIES codes and then ends, whatever the
+        // account's own TOTP lock (auth.sign_in_lockout, off by default) says. The link's browser endpoint
+        // ends its code step after five wrong codes in the same way (login-link-second-factor.ts).
+        // Without it a mailbox holder could guess the code for the link's fifteen minutes (F-d09e526393).
+        //
+        // REQUIRED TWO-STEP SIGN-IN (services/sign-in-policy.ts), as on the link's browser endpoint: an
+        // account the policy covers that has no TOTP armed gets no agent key from the link. The link is
+        // left unspent, so it still opens the enrolment step at GET /v1/ghii/magic-link/open (coherence C4).
         const codes = { totp_code: req.query.totp_code, backup_code: req.query.backup_code };
-        const redeemed = await redeemLoginLink(storage, config, token, async (ghiiRec) => {
+        const codeSent = [codes.totp_code, codes.backup_code].some(c => typeof c === 'string' && c.length > 0);
+        const redeemed = await redeemLoginLink(storage, config, token, async (ghiiRec, linkId) => {
+            if (!twoStepArmed(ghiiRec)) {
+                if (twoStepCovers(config, await storage.getOwner(ghiiRec.ownerName))) {
+                    return { status: 403, code: TWO_STEP_SETUP_REQUIRED, message: TWO_STEP_SETUP_BY_LINK };
+                }
+                return null;
+            }
+            if (codeSent && !(await storage.reserveEmailVerificationAttempt(linkId, LINK_CODE_TRIES))) {
+                await storage.updateEmailVerification(linkId, { status: 'expired' });
+                return { status: 429, code: 'TOO_MANY_ATTEMPTS', message: LINK_CODES_USED_UP };
+            }
             const second = await checkSecondFactor(storage, config, ghiiRec, codes);
             return second.ok ? null : { status: second.status, code: second.code, message: second.message };
         });
         if (!redeemed.ok) {
             if (redeemed.code === 'REFUSED_BEFORE_SPEND') {
-                res.status(redeemed.refusal.status).json(error(config.nodeId, redeemed.refusal.code,
-                    `${redeemed.refusal.message} Send it as the totp_code or backup_code query parameter with the same link.`));
+                const ownWords = redeemed.refusal.code === TWO_STEP_SETUP_REQUIRED || redeemed.refusal.code === 'TOO_MANY_ATTEMPTS';
+                res.status(redeemed.refusal.status).json(error(config.nodeId, redeemed.refusal.code, ownWords ? redeemed.refusal.message
+                    : `${redeemed.refusal.message} Send it as the totp_code or backup_code query parameter with the same link.`));
             } else if (redeemed.code === 'ACCOUNT_DISABLED') {
                 res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'The account this agent acts for has been deactivated'));
             } else {

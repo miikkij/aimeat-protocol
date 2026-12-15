@@ -32,6 +32,10 @@
  * @structure LOGIN_LINK_TTL_MS · WELCOME_LINK_TTL_MS · loginReturnTarget() · issueLoginLink() ·
  *   sendLoginLink() · sendWelcomeLink() · checkLoginLink() · redeemLoginLink()
  * @version-history
+ *   2026-12-15 — The check before the spend is given the link's row id, so the program endpoint counts a
+ *     wrong second-factor code against the link and ends the link after five (F-d09e526393).
+ *     sendLoginLink() mails one address at most rate_limits.sign_in_link_recipient links an hour (default
+ *     10), whoever asks (security audit lead u004).
  *   v1.7.0 — 2026-12-01 — checkLoginLink(): every check of redeemLoginLink() and no spend, for the
  *     emailed GET, which no longer spends the link (a mail scanner's fetch had signed in and spent it
  *     before the person opened it).
@@ -72,6 +76,7 @@ import { appendMailLog } from './notifications/settings.js';
 import { welcomeEmail } from './email/template-welcome.js';
 import { resolveAppOriginTarget } from './app/origin-target.js';
 import { isSameOriginPath } from '../utils/same-origin-path.js';
+import { takeSignInLinkMail } from './email/sign-in-mail-limit.js';
 
 /** Why a link goes to the address the caller names (mail-gate.ts sign-in). */
 const LINK_ADDRESS = 'The address the account was found by (its email hash), or the address an install set created the account with.';
@@ -181,7 +186,7 @@ export async function issueLoginLink(
 
 /**
  * Mail a sign-in link. False, and nothing stored, when the account has the link off, the account is
- * deactivated, or this node sends no mail; the caller decides whether that is worth saying. A
+ * deactivated, the address has had its links for this hour, or this node sends no mail; the caller decides whether that is worth saying. A
  * `redirect` that loginReturnTarget() refuses is left out of the link, so a foreign address is never
  * mailed.
  */
@@ -192,6 +197,10 @@ export async function sendLoginLink(
     if (!mail?.enabled || !ghii.magicLinkEnabled) return false;
     const owner = await storage.getOwner(ghii.ownerName);
     if (!owner || owner.disabledAt) return false;
+    // At most rate_limits.sign_in_link_recipient links an hour to one address, whoever asks: the route's
+    // limiter counts per network address only, so a client with many addresses could flood one
+    // mailbox (services/email/sign-in-mail-limit.ts). Over it nothing is stored; a link sent before works.
+    if (!takeSignInLinkMail(email).ok) return false;
     const back = (await loginReturnTarget(storage, config, redirect)) ? redirect as string : null;
     const url = await issueLoginLink(storage, config, ghii, email, ttlMs, back);
     // The language of the page the link was asked from, when it named one: a person who asked in
@@ -228,8 +237,12 @@ export type RedeemResult =
     | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' }
     | { ok: false; code: 'REFUSED_BEFORE_SPEND'; refusal: { status: number; code: string; message: string } };
 
-/** A check the caller runs on the account after every other check and before the link is spent. */
-export type BeforeSpend = (ghii: GHIIRecord) => Promise<{ status: number; code: string; message: string } | null>;
+/**
+ * A check the caller runs on the account after every other check and before the link is spent.
+ * `linkId` is the id of the link's stored row, so the check can count a wrong answer against the link
+ * itself (storage.reserveEmailVerificationAttempt) and end it (storage.updateEmailVerification).
+ */
+export type BeforeSpend = (ghii: GHIIRecord, linkId: string) => Promise<{ status: number; code: string; message: string } | null>;
 
 /**
  * Check and spend a sign-in link. Every refusal comes before the token is spent (invariant 14), so a
@@ -280,7 +293,7 @@ export async function redeemLoginLink(storage: Storage, config: AimeatConfig, to
     }
     // The caller's own condition (the program endpoint's second factor): a refusal leaves the link
     // unspent, so the person can send it again with what was missing (invariant 14).
-    const refusal = beforeSpend ? await beforeSpend(ghii) : null;
+    const refusal = beforeSpend ? await beforeSpend(ghii, rowId) : null;
     if (refusal) return { ok: false, code: 'REFUSED_BEFORE_SPEND', refusal };
     if (!(await storage.spendEmailVerification(rowId, new Date().toISOString()))) return { ok: false, code: 'INVALID_TOKEN' };
     // Clicking the link proves the mailbox, as it always has.

@@ -31,6 +31,9 @@
  *   router.post('/v1/ghii/magic-link', rateLimit(usageLimitOptions(config, 'signInLink', { keyBy: 'ip' })), …);
  *   const { max, windowMs } = usageLimit('emailLookup');
  * @version-history
+ *   v1.1.0 — 2026-12-15 — rate_limits.sign_in_link_recipient: sign-in links mailed to one address in an
+ *     hour, whoever asks (default 10); the per-address limit alone let a client with many addresses
+ *     flood one mailbox (security audit lead u004).
  *   v1.0.1 — 2026-12-11 — rate_limits.invite_email counts an access key's mail too (F-30ce4964ae).
  *   v1.0.0 — 2026-12-10 — Initial: thirteen limits move from code into settings, defaults unchanged.
  */
@@ -62,6 +65,8 @@ export const USAGE_LIMIT_DEFAULTS = {
   signIn: { windowMs: 10 * 60_000, max: 20 },
   /** Sign-in links requested by email, per network address. */
   signInLink: { windowMs: 10 * 60_000, max: 5 },
+  /** Sign-in links mailed to one address in an hour, whoever asks. */
+  signInLinkRecipient: { windowMs: 60 * 60_000, max: 10 },
   /** Password reset requests, resets and account recoveries, per network address. */
   accountRecovery: { windowMs: 10 * 60_000, max: 3 },
   /** Workspace document, row, page and member writes over REST, per caller. */
@@ -98,6 +103,8 @@ export const USAGE_LIMIT_SETTINGS = [
     description: 'Two-step sign-in, sign-in link and key credential steps in 10 minutes from one network address. A whole office behind one address shares this count (default 20)' },
   { key: 'rlSignInLink', tier: 'signInLink', envVar: 'AIMEAT_RL_SIGN_IN_LINK', dotPath: 'rate_limits.sign_in_link',
     description: 'Sign-in links requested by email in 10 minutes from one network address. Each one sends a mail, so keep it small; a whole office behind one address shares it (default 5)' },
+  { key: 'rlSignInLinkRecipient', tier: 'signInLinkRecipient', envVar: 'AIMEAT_RL_SIGN_IN_LINK_RECIPIENT', dotPath: 'rate_limits.sign_in_link_recipient',
+    description: 'Sign-in links mailed to one email address in an hour, whoever asks for them and from whichever network address. It keeps a person\'s mailbox from being flooded with links (default 10)' },
   { key: 'rlAccountRecovery', tier: 'accountRecovery', envVar: 'AIMEAT_RL_ACCOUNT_RECOVERY', dotPath: 'rate_limits.account_recovery',
     description: 'Password reset requests, password resets and account recoveries in 10 minutes from one network address, each counted on its own. Keep it small: these routes guard an account (default 3)' },
   { key: 'rlWorkspaceWrites', tier: 'workspaceWrites', envVar: 'AIMEAT_RL_WORKSPACE_WRITES', dotPath: 'rate_limits.workspace_writes',

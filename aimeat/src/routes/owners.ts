@@ -11,6 +11,12 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-15 — POST /v1/owners counts against the registration limiter its two sibling routes share,
+ *     answers 400 EMAIL_REQUIRED when the node requires a confirmed email (it takes no address), and
+ *     asks the pre_owner_registration hook after the name checks, as they do (F-1996b0b73e, coherence
+ *     N3). Its rows are written by createAccountRows, the one writer of the other routes (coherence R1):
+ *     with a welcome bonus of 0 no 0-amount ledger line is written. GET /v1/owners/:name@:node/trust
+ *     answers 404 for a :node that is not this node (F-c95b13dfb8).
  *   2026-12-08 — DELETE /v1/owners/:name takes `apps` (per app: delete, operator, or { give }) and
  *     `legal_records_consent` (services/app/transfer/, app space phase 3); GET /v1/me/erasure-plan
  *     (routes/apps/transfer.ts) says beforehand what it does to each app and why.
@@ -61,7 +67,6 @@
 import { Router } from 'express';
 import { readErasureChoices } from '../services/app/transfer/erasure-plan.js';
 import { LegalRecordsConsentRequired } from '../services/app/transfer/erasure-apps.js';
-import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { generateKeyPair } from '../auth/keypair.js';
@@ -72,7 +77,8 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { validateOwnerName, isForeignPrincipal } from '../utils/gaii.js';
 import { calculateTrustScore } from '../services/trust.js';
 import { OwnerRegistrationSchema, validateBody } from '../models/schemas.js';
-import { registrationRefusal, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, claimOperatorSetupCode, rolesAtWrite, SetupCodeRefusedError, type OperatorClaim } from '../services/owner/provisioning.js';
+import { registrationRefusal, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, createAccountRows, SetupCodeRefusedError } from '../services/owner/provisioning.js';
+import { registrationLimit } from './owners/registration-limit.js';
 import { emitChange } from '../services/event-bus.js';
 import { eraseOwner } from '../services/owner/erasure.js';
 import { logger } from '../utils/logger.js';
@@ -86,20 +92,15 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
 
   // POST /v1/owners — register a new owner (no auth required)
-  router.post('/v1/owners', validateBody(OwnerRegistrationSchema, config.nodeId), async (req, res) => {
+  // The registration limiter POST /v1/ghii and register-web count against, one counter for the three
+  // (routes/owners/registration-limit.ts; F-1996b0b73e).
+  router.post('/v1/owners', registrationLimit(config), validateBody(OwnerRegistrationSchema, config.nodeId), async (req, res) => {
     const { name, display_name } = req.body ?? {};
 
     // Registration mode: this is a direct door, refused in 'invite' and 'closed'.
     const modeRefusal = registrationRefusal(config, 'direct');
     if (modeRefusal) {
       res.status(403).json(error(config.nodeId, 'REGISTRATION_CLOSED', modeRefusal));
-      return;
-    }
-
-    // Extension hook: pre_owner_registration, the same gate every account-creating route asks.
-    const hookRefusal = await ownerRegistrationRefusal(storage, config, { name, displayName: display_name, via: 'direct' });
-    if (hookRefusal) {
-      res.status(403).json(error(config.nodeId, 'HOOK_REJECTED', hookRefusal));
       return;
     }
 
@@ -115,6 +116,23 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
+    // Email gate, as POST /v1/ghii and register-web ask it: with AIMEAT_EMAIL_CONFIRMATION_REQUIRED an
+    // account cannot be created without an address to confirm, and this route takes none, so it
+    // sends the caller to the route that does (F-1996b0b73e).
+    if (config.emailConfirmationRequired) {
+      res.status(400).json(error(config.nodeId, 'EMAIL_REQUIRED',
+        'This node requires a verified email to register. Register at POST /v1/ghii with an "email" (a code will be sent to confirm it), or sign in with Google/Microsoft/Casdoor.'));
+      return;
+    }
+
+    // Extension hook: pre_owner_registration, the same gate every account-creating route asks, and
+    // asked last as they ask it, so an extension sees only a name the node would take (coherence N3).
+    const hookRefusal = await ownerRegistrationRefusal(storage, config, { name, displayName: display_name, via: 'direct' });
+    if (hookRefusal) {
+      res.status(403).json(error(config.nodeId, 'HOOK_REJECTED', hookRefusal));
+      return;
+    }
+
     const keyPair = await generateKeyPair();
 
     // Check if this is the first real owner — they get operator role
@@ -123,14 +141,35 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     const roles = ['owner'];
     if (await createdAccountIsOperator(storage)) roles.push('operator');
 
-    // The owner row, the GHII profile and the welcome bonus commit together or not at all: a failure
-    // between them had left a taken name with no profile (QA audit E6-02).
+    // The owner row, the GHII profile and the welcome bonus commit together or not at all
+    // (createAccountRows, the one writer every account-creating route calls; QA audit E6-02). An account
+    // that would become the operator of a node others can reach that has no operator needs the one-time
+    // setup code from the start log (`setupCode`); createAccountRows refuses without it, before any row
+    // (Jouni, 2026-10-16).
     const ghii = `${name}@${config.nodeId}`;
-    // An account that would become the operator of a node others can reach that has no operator needs
-    // the one-time setup code from the start log (`setupCode`), refused before any row (services/owner/provisioning.ts; Jouni, 2026-10-16).
-    let claim: OperatorClaim;
+    const now = new Date().toISOString();
+    let owner: Awaited<ReturnType<typeof createAccountRows>>['owner'];
     try {
-      claim = await claimOperatorSetupCode(storage, config, roles, req.body?.setupCode, fromNodeMachine(req));
+      ({ owner } = await createAccountRows(storage, config, {
+        name,
+        displayName: display_name,
+        publicKey: keyPair.publicKey,
+        roles,
+        createdAt: now,
+      }, {
+        ghii,
+        username: name,
+        nodeId: config.nodeId,
+        displayName: display_name ?? name,
+        bio: '',
+        avatar: '',
+        locale: 'en',
+        verificationLevel: 0,
+        totpEnabled: false,
+        morselBalance: config.welcomeBonus,
+        createdAt: now,
+        updatedAt: now,
+      }, { setupCode: req.body?.setupCode, fromLoopback: fromNodeMachine(req) }));
     } catch (err) {
       if (err instanceof SetupCodeRefusedError) {
         res.status(403).json(error(config.nodeId, err.code, err.message));
@@ -138,47 +177,6 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       }
       throw err;
     }
-    const owner = await storage.transaction(async () => {
-      const created = await storage.createOwner({
-        name,
-        displayName: display_name,
-        publicKey: keyPair.publicKey,
-        // Decided again inside the transaction (services/owner/provisioning.ts rolesAtWrite).
-        roles: await rolesAtWrite(storage, roles, claim),
-        createdAt: new Date().toISOString(),
-      });
-
-      // Auto-create GHII record for single-balance economy (welcome bonus on GHII)
-      const existingGhii = await storage.getGHIIByOwner(name);
-      if (!existingGhii) {
-        const now = new Date().toISOString();
-        await storage.createGHII({
-          ghii,
-          username: name,
-          nodeId: config.nodeId,
-          displayName: display_name ?? name,
-          ownerName: name,
-          bio: '',
-          avatar: '',
-          locale: 'en',
-          verificationLevel: 0,
-          totpEnabled: false,
-          morselBalance: config.welcomeBonus,
-          createdAt: now,
-          updatedAt: now,
-        });
-        // Record welcome bonus transaction
-        await storage.addTransaction({
-          id: `tx-${randomUUID()}`,
-          gaii: ghii,
-          type: 'welcome_bonus',
-          amount: config.welcomeBonus,
-          timestamp: now,
-        });
-      }
-      return created;
-    }).catch((err: unknown) => { claim.release(); throw err; });
-    claim.commit();
 
     // Which onboarding path this account was created on (05-mittaus.md). BOTH creation doors write
     // it — an account created through this programmatic one and left untracked would be missing
@@ -279,6 +277,14 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   // GET /v1/owners/:ownerName@:node/trust — owner trust profile (Tier 0)
   router.get('/v1/owners/:ownerName@:node/trust', async (req, res) => {
     const ownerName = (req.params as Record<string, string>).ownerName;
+    // The trust of a person on another node is that node's to say: the local account that shares the
+    // name is someone else, so a :node that is not this node answers as an unknown owner. The route read
+    // the name alone and gave the local namesake's figures under the other node's name (F-c95b13dfb8).
+    const nodePart = (req.params as Record<string, string>).node;
+    if (nodePart !== config.nodeId) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found on this node: ${ownerName}@${nodePart}. Ask that person's own node for their trust.`));
+      return;
+    }
     const owner = await storage.getOwner(ownerName);
     if (!owner) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${ownerName}`));
