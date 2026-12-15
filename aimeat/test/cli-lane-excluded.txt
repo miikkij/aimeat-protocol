@@ -1,0 +1,70 @@
+# MCP suites that do not run in the CLI surface lane, each with its reason. On 2026-12-15 these were red
+# in the lane on what the node MCP surface alone has (what tools/list offers, the MCP refusal code or
+# wording, the allow address, an undeclared parameter MCP strips and the CLI refuses), on the shape of
+# an answer the CLI gives as the route's envelope, or on one of the differences that wait for the
+# developer's decision; the CLI handler defects that run found were fixed. The triage per failure, and
+# the open decisions: Platform Development Notes doc-mxn6c4i71pr1, Round 8. A suite moves to
+# cli-lane-suites.txt once it is green in the lane; the reason names its first difference.
+e2e-cli-routes  Compares the CLI handler with the node MCP tool itself: in the lane both sides would run the CLI handler.
+e2e-agent-field-adds  MCP-only or answer shape; first difference: task_create: an agent hands rules, verification, todos, resources and a parent task to a same-owner agent: owner reads the task: 404 {"code"
+e2e-agent-policy  MCP-only or answer shape; first difference: t12 at L1 an act that cannot happen is answered and files no approval; a real publish still waits: MCP publish of none-4lvon: NOT_FOUND: No 
+e2e-agent-scope-add  MCP-only or answer shape; first difference: DENIAL: an agent with agent:permissions and without agent:permissions-add cannot add (403 SCOPE_ADDITION_REFUSED, REST and MCP): MCP: PARTLY
+e2e-ai-act-status  MCP-only or answer shape; first difference: 9. The operator's agent reads it over MCP; an owner's own scope is pointed to the company read: an owner is told where it is: VALIDATION_ERR
+e2e-ai-tools-inventory  MCP-only or answer shape; first difference: 1c. The operator's AI reads the same row over MCP, and the agent list is unchanged: the agent list: {"agents":[{"gaii":"shared#anonymous@aim
+e2e-anonymous  MCP-only or answer shape; first difference: An agent of a signed-in owner still lists the directory over MCP (positive control): Expected a list, got {"@context":{"aimeat":"https://aim
+e2e-anonymous-member-reads  MCP-only or answer shape; first difference: MCP aimeat_app_get of a community app: the minted anonymous token is answered as not found: minted token MCP app: NOT_FOUND: No app "members
+e2e-app-access-request  MCP-only or answer shape; first difference: 12. over MCP: the outsider's agent checks and asks, the owner's agent lists and approves, a member's agent is refused: owner agent review: {
+e2e-app-domains  MCP-only or answer shape; first difference: the seven MCP tools answer, and an owner's agent cannot decide: ACCESS_DENIED: Node operator required
+e2e-app-internet-opening  MCP-only or answer shape; first difference: over MCP the owner's agent withdraws a waiting request: the owner and the operators read it closed; another owner's agent is refused: ACCESS
+e2e-app-parties  MCP-only or answer shape; first difference: D4.3 over MCP: the operator lists the requests and decides one; an owner's agent is refused: an owner's agent lists: ACCESS_DENIED: Node ope
+e2e-app-source-access  MCP-only or answer shape; first difference: bob (a member) gets it: MCP aimeat_app_template_get: bob did not get it: {"template":{"id":"genre-srcaccess-15682","kind":"genre","title":"S
+e2e-audience-packages  MCP-only or answer shape; first difference: D13b. aimeat_datapackage_export format url says "no authentication" only for a public package, and the address behaves as the answer says: p
+e2e-build-with-you  MCP-only or answer shape; first difference: the owner's AI reads the status and the trail over MCP, and a second request is refused there too: the AI's own call: undefined
+e2e-calibrator-mcp  MCP-only or answer shape; first difference: 2a. With memory:read-as-owner only, the agent reads but a change is SCOPE_DENIED, and REST refuses it: write: ACCESS_DENIED: Requires role '
+e2e-classification-clearance  MCP-only or answer shape; first difference: An agent with agent:permissions lowers another agent's clearance over REST, and through aimeat_operator_agent_configure (propose, then confi
+e2e-consent-read-as-owner  MCP-only or answer shape; first difference: REFUSED: the agent without the word lists only its own consent on aimeat_consent_list: aimeat_consent_list: {"consents":[{"id":"f3f733bd-383
+e2e-contacts-invite-accept  MCP-only or answer shape; first difference: MCP: J's agent writes the person down and invites them; the returned accept_url works, and the agent reads the person back as the new accoun
+e2e-csm  MCP-only or answer shape; first difference: 7 MCP aimeat_csm: the agent with csm:write drafts, creates and reads; one without is refused the writes: create without the word: ACCESS_DEN
+e2e-data-share  MCP-only or answer shape; first difference: D3.4 aimeat_party "share" over MCP in one call, and aimeat_consent_grant with a party recipient: consent grant over MCP: {"id":"937698e8-9b0
+e2e-datapackage-trusted-reads  MCP-only or answer shape; first difference: C3. Usage: the owner in person and an agent with no clearance read every row, over REST, OData and MCP: format url: {"descriptor":{"name":"d
+e2e-directory-index  MCP-only or answer shape; first difference: a revoke through the MCP tool does the same: aimeat_consent_revoke: {"status":"revoked","consent_id":"c057a698-3b3e-465e-8ae9-07f924d7ee16",
+e2e-ecosystem-apps-mcp  MCP-only or answer shape; first difference: 1. The owner's agent with account:security lists the app over MCP and over REST: one app, got undefined
+e2e-exchange-datapackage  MCP-only or answer shape; first difference: D5.3 /v1/pub: the CSV address the export gives opens to B's agent, charged once; the descriptor is not charged: export url: {"descriptor":{"
+e2e-federation-home-move  MCP-only or answer shape; first difference: a refusal: her agent cannot confirm the move, on REST or on MCP, and it still waits after: MCP answers the page: ACCESS_DENIED: This changes
+e2e-federation-key-move  MCP-only or answer shape; first difference: on N, a wrong key and an agent of hers are refused, and her new account keeps its own identifier: nor over MCP: ACCESS_DENIED: This changes 
+e2e-federation-two-real-nodes  MCP-only or answer shape; first difference: the same work asked over MCP (aimeat_action_execute): the tool says B refused it, with B's status and B's answer: names B and B's status: PE
+e2e-help  MCP-only or answer shape; first difference: 13. switched off by the operator, nobody asks or reads and the skill is not taught; switched on again, it works: the handbook names the skil
+e2e-home-welcome  MCP-only or answer shape; first difference: 1. a new account's welcome is open, and its AI's handbook asks it to acknowledge it: the handbook carries the welcome section
+e2e-html-pages  MCP-only or answer shape; first difference: the run ended red without a test failure line (a crash or a timeout)
+e2e-mcp-admin-tools  MCP-only or answer shape; first difference: aimeat_admin_sso_list: refused to an ordinary owner's agent holding operator:admin; the operator's agent reads it: member sso_list: the refu
+e2e-mcp-admin-usage-reports  MCP-only or answer shape; first difference: The ordinary owner's agent holding operator:admin is refused, as the route refuses it: tool: ACCESS_DENIED: Node operator required
+e2e-mcp-agent-self-tools  MCP-only or answer shape; first difference: 2c. agent activity: the agent reads its own stats and a daily history: activity: {"activity_stats":{},"history":[],"scheduled_jobs":[],"reco
+e2e-mcp-ai-tools  MCP-only or answer shape; first difference: 1b. aimeat_ai_job_start is not offered to an agent without ai:use, and nothing starts: the agent without ai:use started a job: FORBIDDEN: AI
+e2e-mcp-compliance-tools  MCP-only or answer shape; first difference: scope "node": refused to the operator's agent with no word, with '*' only, and with the write word alone: node report, no word: the tool was
+e2e-mcp-crew-schedule-tools  MCP-only or answer shape; first difference: 2b. crew seed: a second first definition is refused (ALREADY_DEFINED), and so is another owner's agent: second seed: ALREADY_DEFINED: rno671
+e2e-mcp-gateway-egress  MCP-only or answer shape; first difference: 5f. The operator's AI narrows a registry server to bob over MCP: the list reads it, bob is answered, alice is not; an owner's agent is refus
+e2e-mcp-knowledge  MCP-only or answer shape; first difference: 19. An agent without memory:read-as-owner gets neither the owner's nor a sibling's private package: list.data.map is not a function
+e2e-mcp-memory-misc-tools  MCP-only or answer shape; first difference: aimeat_contact_remove: B's agent removes nothing from A's book; A's agent removes the contact: remove: {"removed":"mmbb68xxe@aimeat-local-00
+e2e-mcp-operator-site-tools  MCP-only or answer shape; first difference: aimeat_theme_save on an existing theme: refused to the ordinary owner's agent, the CSS unchanged; the operator's agent writes it: operator c
+e2e-mcp-organism-admin-tools  MCP-only or answer shape; first difference: aimeat_organism_invite: the creator's agent invites X, and the invitation is pending: Cannot read properties of undefined (reading 'startsWi
+e2e-mcp-owner-only-parity  MCP-only or answer shape; first difference: 2a. contact add: the agent holding messages:send saves into the OWNER's book on the node MCP and on REST: node MCP: {"contact_id":"boparo69v
+e2e-mcp-package-tools  MCP-only or answer shape; first difference: 4. The author composes the package the rest of the suite works on: group id: undefined
+e2e-mcp-proxy-tools  MCP-only or answer shape; first difference: 2d. aimeat_mcp_tools refuses another owner's server as if it did not exist: the refusal: NOT_FOUND: No such MCP server.
+e2e-mcp-proxy-update  MCP-only or answer shape; first difference: another owner's agent holding mcp:manage cannot switch it off; the server stays on and answers: another owner's agent was not refused: NOT_F
+e2e-mcp-v2-tools  MCP-only or answer shape; first difference: 3a. push set: the lead registers its own target; REST lists it for the account holder: push set: {"push_config":{"id":"1f7835eb-8660-4353-ab
+e2e-mcp-warn-only-scopes  MCP-only or answer shape; first difference: REFUSED: an agent on memory:read alone gets SCOPE_DENIED from the vault, access and owner-mailbox tools: aimeat_access_list answered on a wa
+e2e-mcp-workspace-content-tools  MCP-only or answer shape; first difference: aimeat_workspace_doc_append: the creator's agent appends, and the document in front stays byte-identical: append: {"key":"organism.6bde523c-
+e2e-moderation-mcp  MCP-only or answer shape; first difference: 1a. The operator's agent lists the active flags and decides one: the flags are listed: []
+e2e-operator-service-agents  MCP-only or answer shape; first difference: 9a. aimeat_admin_service_access: an operator:admin agent reads list and accounts; the credential, a non-operator and an agent without the wo
+e2e-package-account-sale  MCP-only or answer shape; first difference: 11. FAILURE: B's agent buys nothing without a daily limit, nor past it; within it, it buys over MCP: MCP checkout: {"session":{"id":"cs_8f55
+e2e-package-workspace-component  MCP-only or answer shape; first difference: 8. wrong input: an unknown set id is 404, set_id with no act is INVALID_INPUT: set_id alone With set_id, pass clear_examples: true or remove
+e2e-page-access  MCP-only or answer shape; first difference: anyone again: an agent without publish:public gets a request (REST and MCP), the owner's approval opens it: MCP {"saved":true,"publish_reque
+e2e-purpose-agent-work  MCP-only or answer shape; first difference: 5. DELEGATION: the chat AI gives the task runner a task over MCP; it starts on its own, the runner finds it and reports back: delegate: {"ta
+e2e-storage-upload-limits  MCP-only or answer shape; first difference: another account reading a file by reference gets one answer whether the file exists or not; the owner's own agent still hears which: the own
+e2e-team-setup  MCP-only or answer shape; first difference: t07 Aino's own AI is told about the team on connecting, reads it, and loads the team skill: the handbook carries the team line
+e2e-tool-route-parity  MCP-only or answer shape; first difference: DECIDED (developer, 2026-11-14): a private organism's member list is for its active members only; the operator's agent is refused on GET /v1
+e2e-workflow-integrity  MCP-only or answer shape; first difference: the health measures a while loop the review sent back: rounds, executions and a first-pass rate of one half, on REST and MCP: aimeat_workflo
+e2e-workflows-mcp-tools  MCP-only or answer shape; first difference: over MCP: versions, one run, preflight, cancel, rerun, restore, history, fold and delete answer as their REST routes do: a stale save: VERSI
+e2e-workflows-team  MCP-only or answer shape; first difference: a member's agent reads the workspace workflow, lists its owner's consents, and is refused a publish: the workflow the agent reads: {}
+e2e-workspace-grant-invite  MCP-only or answer shape; first difference: 8. The MCP grant tool gives the same answer and sends the invitation: answer: {"grantee":"wgidmxo6ztdk","role":"viewer","granted":1,"total":
+e2e-workspace-read-bounded  MCP-only or answer shape; first difference: The usage report names the tool with the size of its largest answer, and none over the budget: no row for aimeat_workspace_read: ["POST /v1/
