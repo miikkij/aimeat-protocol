@@ -19,6 +19,8 @@
  *   Part C the arms that generate nothing · Part D refusals
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=iam-generated-extension
  * @version-history
+ *   2026-12-15 — Rule 2b: D3 reads the extension after the refused install (404) and after the
+ *     owner's install (its three actions).
  *   v1.2.0 — 2026-10-17 — D2: a memory:read agent is offered aimeat_extension_install and
  *     aimeat_memory_write (permission ask, mcp/permission-ask-gate.ts), and each call is refused
  *     SCOPE_DENIED with the allow address.
@@ -482,6 +484,8 @@ await test('D3. REFUSAL: the REST door that installs what this tool designs is 4
         body: JSON.stringify({ manifest: rich.extension.manifest, scripts: rich.extension.scripts }),
     });
     assert(r.status === 401, `expected 401, got ${r.status}: ${JSON.stringify(r.body)}`);
+    const none = await json(`/v1/extensions/${EXT_NAME}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(none.status === 404, `the refused install stored the extension: ${none.status}`);
     // The same door with a credential accepts it, which is what makes the 401 a gate rather than a
     // rejection of the payload.
     const ok = await json('/v1/extensions', {
@@ -492,6 +496,9 @@ await test('D3. REFUSAL: the REST door that installs what this tool designs is 4
     assert(ok.body.data.extension.name === EXT_NAME, `installed under its own name: ${ok.body.data.extension?.name}`);
     const ids = ok.body.data.extension.actions.map((a: any) => a.id).sort();
     assert(ids.join(',') === 'check,commands,roles', `all three actions survived the manifest parse: ${ids}`);
+    const stored = await json(`/v1/extensions/${EXT_NAME}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const storedIds = ((stored.body.data?.extension?.actions ?? []) as any[]).map((a) => a.id).sort();
+    assert(stored.status === 200 && storedIds.join(',') === 'check,commands,roles', `the owner reads the installed extension: ${stored.status} ${storedIds}`);
 });
 
 await test('Cleanup: remove the generated extension and the owner', async () => {

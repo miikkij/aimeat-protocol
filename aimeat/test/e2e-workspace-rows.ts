@@ -11,6 +11,8 @@
  *   here is either "this works end to end" or "this is refused with a sentence naming the fix".
  *   There is deliberately no middle.
  * @version-history
+ *   2026-12-15 — Rule 2b: COL-09 reads the note and the row after the viewer's refusals and after
+ *     the contributor's note write and row delete.
  *   2026-12-13 — Six batches sent at once cannot push a workspace past its row quota together; the batches
  *     that fit are written whole. Red on PostgreSQL before the fix (F-167076e0a1).
  *   2026-10-20 — The COL-09 cases: a workspace role is the MEMBER's permission, so a plain member
@@ -718,6 +720,11 @@ await test('COL-09: a VIEWER is refused both, in person', async () => {
     assert(wr.status === 403, `a viewer wrote workspace content in person: ${wr.status} ${JSON.stringify(wr.body.data ?? wr.body.error)}`);
     const del = await logRowDelete(authB(), 'role-2');
     assert(del.status === 403, `a viewer deleted a row in person: ${del.status} ${JSON.stringify(del.body.data ?? del.body.error)}`);
+    // The note is filed under its writer, so B's own read is the one that would find it.
+    const note = await json(`/v1/memory/${encodeURIComponent(notesKey('n-viewer'))}`, { headers: authB() });
+    assert(note.status === 404, `the viewer's refused note is stored: ${note.status}`);
+    const row = await json(`/v1/organisms/${org2}/workspace/rows/log/role-2?ws=${WS2}`, { headers: authA() });
+    assert(row.status === 200, `the row the viewer was refused is gone: ${row.status}`);
 });
 
 await test('COL-09: a CONTRIBUTOR makes both, in person', async () => {
@@ -727,6 +734,10 @@ await test('COL-09: a CONTRIBUTOR makes both, in person', async () => {
     assert(wr.status === 200 || wr.status === 201, `a contributor was refused the content write: ${wr.status} ${JSON.stringify(wr.body.error)}`);
     const del = await logRowDelete(authB(), 'role-3');
     assert(del.status === 200, `a contributor was refused the row delete: ${del.status} ${JSON.stringify(del.body.error)}`);
+    const note = await json(`/v1/memory/${encodeURIComponent(notesKey('n-contrib'))}`, { headers: authB() });
+    assert(note.status === 200 && note.body.data?.value?.id === 'n-contrib', `the contributor's note read back: ${note.status} ${JSON.stringify(note.body).slice(0, 200)}`);
+    const row = await json(`/v1/organisms/${org2}/workspace/rows/log/role-3?ws=${WS2}`, { headers: authA() });
+    assert(row.status === 404, `the deleted row still reads: ${row.status}`);
 });
 
 await test('Cleanup', async () => {

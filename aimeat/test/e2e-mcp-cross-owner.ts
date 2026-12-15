@@ -27,6 +27,8 @@
  *   rather than only that it passes.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-cross-owner
  * @version-history
+ *   2026-12-15 — Rule 2b: the explicit-active capability reads back; the board is read after the
+ *     cross-owner and empty-title refused posts, and the memory key after the refused 3 MB write.
  *   2026-12-14 — aimeat_extension_delete and aimeat_cortex_delete by owner A's agent, read back gone on REST, on the
  *     agent's list, on the schedules (extension) and at the lib's served address (cortex).
  *   2026-12-14 — aimeat_cortex_deactivate by owner A's agent, read back inactive on GET /v1/cortex/:name and on
@@ -408,6 +410,8 @@ spec:
         });
         assert(!live.isError && JSON.parse(live.text).status === 'active',
             `an explicit active was not honoured: ${live.text.slice(0, 200)}`);
+        const liveBack = await callTool(A.session, 'aimeat_capabilities_get', { id: `${id}live` });
+        assert(/"status":\s*"active"/.test(liveBack.text), `the explicit active did not read back: ${liveBack.text.slice(0, 250)}`);
     });
 
     await test('owner B cannot post into owner A\'s PRIVATE board', async () => {
@@ -423,6 +427,8 @@ spec:
             board_id: boardId, title: 'intrusion', body: 'this should not land',
         });
         assert(r.isError, `owner B posted into owner A's private board: ${r.text.slice(0, 200)}`);
+        const board = await callTool(A.session, 'aimeat_board_read', { board_id: boardId });
+        assert(!board.isError && !/this should not land/.test(board.text), `the refused post is on the board: ${board.text.slice(0, 250)}`);
     });
 
     await test('owner A CAN post into their own private board', async () => {
@@ -454,6 +460,8 @@ spec:
         // The route validates 1-256; the tool took z.string(), so an empty post stored.
         const r = await callTool(A.session, 'aimeat_board_post', { board_id: boardId, title: '', body: 'no title' });
         assert(r.isError, `an empty title was accepted: ${r.text.slice(0, 200)}`);
+        const board = await callTool(A.session, 'aimeat_board_read', { board_id: boardId });
+        assert(!board.isError && !/no title/.test(board.text), `the refused post is on the board: ${board.text.slice(0, 250)}`);
     });
 
     // ── The memory ceiling ──────────────────────────────────────────────────────────────────
@@ -464,6 +472,8 @@ spec:
         const r = await callTool(A.session, 'aimeat_memory_write', { key: 'cross.owner.huge', value: huge });
         assert(r.isError, `a 3 MB value was accepted over MCP: ${r.text.slice(0, 200)}`);
         assert(/QUOTA_EXCEEDED/i.test(r.text), `refused, but not as a quota: ${r.text.slice(0, 200)}`);
+        const back = await callTool(A.session, 'aimeat_memory_read', { key: 'cross.owner.huge' });
+        assert(back.isError || !back.text.includes('xxxxxxxxxx'), `the refused value was stored: ${back.text.slice(0, 200)}`);
     });
 
     console.log(`\nMCP cross-owner gates: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);

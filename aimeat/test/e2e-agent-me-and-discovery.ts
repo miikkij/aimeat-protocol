@@ -15,6 +15,8 @@
 // asks the node the question directly, which is the only thing that would have caught it.
 //
 // Version history:
+//   2026-12-15 -- Rule 2b: 9c and 9e read the description back from the agent card after the
+//     agent's own write, the owner's clear and another owner's refused write.
 //   2026-10-27 -- Case 8b expects the directory's own interface (1.0 and 0.3 at /v1/a2a/directory)
 //     instead of an empty list, and no 0.3 top-level url; cases 8c and 8d call it.
 //   2026-10-16 -- Case 4 expects 403 ACCESS_DENIED. Its setup no longer matched the product: since
@@ -241,11 +243,15 @@ await test('9c. The agent may describe itself, and an empty string clears it', a
     body: JSON.stringify({ description: 'I read the web.' }),
   });
   assert(self.status === 200, `agent self-describe: ${self.status}`);
+  const described = await json(`/v1/a2a/${encodeURIComponent(ownerA)}/webresearcher/agent-card.json`);
+  assert(described.body.description === 'I read the web.', `the card carries the agent's own words: ${described.body.description}`);
   const cleared = await json('/v1/agents/webresearcher/description', {
     method: 'PATCH', headers: { Authorization: `Bearer ${tokA}` },
     body: JSON.stringify({ description: '' }),
   });
   assert(cleared.status === 200 && cleared.body.data.description === '', `cleared: ${JSON.stringify(cleared.body.data)}`);
+  const after = await json(`/v1/a2a/${encodeURIComponent(ownerA)}/webresearcher/agent-card.json`);
+  assert(after.body.description !== 'I read the web.', `the cleared words are still on the card: ${after.body.description}`);
 });
 
 await test('9d. The NAME is not editable, because it is part of the identity', async () => {
@@ -259,11 +265,14 @@ await test('9d. The NAME is not editable, because it is part of the identity', a
 });
 
 await test('9e. And another owner cannot describe your agent', async () => {
+  const before = (await json(`/v1/a2a/${encodeURIComponent(ownerA)}/webresearcher/agent-card.json`)).body.description;
   const r = await json(`/v1/agents/${encodeURIComponent(gaiiA)}/description`, {
     method: 'PATCH', headers: { Authorization: `Bearer ${tokB}` },
     body: JSON.stringify({ description: 'not yours to say' }),
   });
   assert(r.status === 403 || r.status === 404, `expected a refusal, got ${r.status}`);
+  const after = (await json(`/v1/a2a/${encodeURIComponent(ownerA)}/webresearcher/agent-card.json`)).body.description;
+  assert(after === before && after !== 'not yours to say', `the refused write changed the card: ${before} -> ${after}`);
 });
 
 
