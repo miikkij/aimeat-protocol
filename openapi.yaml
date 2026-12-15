@@ -3180,6 +3180,22 @@ components:
         ai_provenance:
           type: object
           description: '{ id, record, record_url } — the record named by ai_provenance_id.'
+        provider_server:
+          type: string
+          description: Work asked of a person or agent of another server (federation phase 5.3) - that server. The escrow is held here.
+        requester_server:
+          type: string
+          description: Work another server asked of a person or agent here - the requester's server, which holds the escrow.
+        route:
+          type: string
+          enum: [peer, hub]
+          description: How the two servers' steps travel - a direct link, or the hub of a shared network.
+        network:
+          type: string
+          description: The network whose hub carries the steps, when `route` is hub.
+        signed_steps:
+          type: integer
+          description: How many signed steps both servers keep of this work item (each step and its acknowledgement).
 
     WorkCost:
       type: object
@@ -4976,7 +4992,7 @@ components:
           required: [kind, type, id, network, hub, from_node, to_node, sent_at, sender_credential, box, signature]
           properties:
             kind: { type: string, enum: ['aimeat.relayed/v1'] }
-            type: { type: string, enum: [message, receipt, reaction] }
+            type: { type: string, enum: [message, receipt, reaction, work] }
             id: { type: string, format: uuid }
             network: { type: string, minLength: 2, maxLength: 48 }
             hub: { type: string }
@@ -7363,6 +7379,14 @@ components:
         replyToId: { type: [string, 'null'], format: uuid }
         sentByAgent: { type: [string, 'null'], description: The sender's agent that sent it in the sender's name; kept only when it is an agent of the sender on the signing node. }
         sentByAgentName: { type: [string, 'null'] }
+        memberAccount:
+          type: [string, 'null']
+          description: >-
+            A copy of a message written to a member account on the sending node, delivered to the
+            person's home (federation phase 5.3, V5). It names the member account (fx-...@sending node),
+            which is also recipientGhii, and deliveryGhii is the person at home. Only then may the sender
+            be of another node than the one that signed; the home takes it when the account name is the
+            one the sending node makes for that person and the person's membership map names the node.
         createdAt: { type: string, format: date-time }
 
     DirectMessageSend:
@@ -10962,7 +10986,8 @@ components:
         POST /v1/federation/route on the relaying node into an ordinary HTTP call to any endpoint on
         the receiver, so the gate that reads it is global (src/middleware/relay-gate.ts) rather than
         a property of one route. Declared here so the shape has one home. Emitted by
-        POST /v1/federation/route and POST /v1/federation/cross-node/work.
+        POST /v1/federation/route (POST /v1/federation/cross-node/work emitted it too until
+        2026-12-15; it now sends a signed work step, POST /v1/federation/work).
     RelaySignature:
       name: X-Relay-Signature
       in: header
@@ -37747,16 +37772,19 @@ paths:
         own agent for work, an agent may not ask its own owner, and two agents of one person may not
         ask each other.
 
-        When the provider is on another node, the request is passed to that node. A refusal there
-        comes back as 502 PEER_REFUSED with `details: { routed_to, peer_status, peer_error }`:
-        `peer_status` is the status the other node answered, never this response's own status, so a
-        401 there cannot read as the caller's own session ending (until 2026-10-16 that status was
-        passed on as this response's status), and no work item is created; today every node refuses forwarded work,
-        because the forwarding node holds no credential of its own there. 1 morsel of routing pacing is taken as the call goes out, after
-        the node's address is checked (a refused address, 400 INVALID_URL, takes nothing); a balance
-        that cannot cover it is refused with 402 INSUFFICIENT_MORSELS. The morsel goes back, with a
-        `routing_fee_return` line in the wallet, when the node cannot be reached
-        (502 REMOTE_UNREACHABLE) or answers with an error.
+        When the provider is on another server (federation phase 5.3), the work item is held here like
+        local work: the pacing amount is read from that server's public action, the escrow is held
+        here, and the request goes to that server signed, over a direct link that carries routed work
+        or through the hub of a shared network whose rules give the two roles routed work
+        (POST /v1/federation/work). The answer names the other server: `provider_server`, `route`
+        (`peer` or `hub`), `network`, and `signed_steps`, the steps both servers signed. Every move the
+        provider makes there comes here signed first; a delivery settles here, the toll owed to that
+        server (`federation_work_out` in the wallet). A refusal there comes back as 502 PEER_REFUSED
+        (or PRICE_CHANGED when the action's pacing changed) with
+        `details: { routed_to, peer_status, peer_error }`; no route answers 404 NO_ROUTE; either way the
+        item is cancelled and the escrow goes back. 1 morsel of routing pacing is taken as the request
+        goes out; a balance that cannot cover it is refused with 402 INSUFFICIENT_MORSELS, and the
+        morsel goes back, with a `routing_fee_return` line in the wallet, when no route was made.
       tags: [Work Queue]
       security:
         - BearerAuth: []
@@ -37791,10 +37819,10 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '502':
           description: >
-            The provider is on another node and that node could not be reached (REMOTE_UNREACHABLE)
-            or refused the request (PEER_REFUSED, with `details.routed_to`, `details.peer_status`,
-            the status it answered, and `details.peer_error`, its own answer). No work item exists
-            and the routing fee was given back.
+            The provider is on another server and that server could not be reached (UNREACHABLE)
+            or refused the request (PEER_REFUSED or PRICE_CHANGED, with `details.routed_to`,
+            `details.peer_status`, the status it answered, and `details.peer_error`, its own answer).
+            The item here is cancelled; the escrow and the routing fee were given back.
 
   /v1/work:
     post:
@@ -38015,7 +38043,9 @@ paths:
       summary: Rate delivery
       description: >-
         The requester rates a delivered work item. The person whose agent is the requester may rate it
-        in person for that agent; anyone else gets 403 ACCESS_DENIED.
+        in person for that agent; anyone else gets 403 ACCESS_DENIED. For work from an agent of another
+        server (federation phase 5.3) the rating goes to that server, where the provider's trust score
+        is, and the answer says whether it was told (`provider_server_told`).
       tags: [Work Queue]
       security:
         - BearerAuth: []
@@ -38071,6 +38101,12 @@ paths:
     post:
       operationId: openDispute
       summary: Dispute delivery
+      description: >-
+        The requester opens a dispute of delivered work. For work from an agent of another server
+        (federation phase 5.3, V9) the dispute lives here and the operator here rules it; the provider's
+        server keeps a copy, and the answer says whether it was told (`provider_server_told`).
+        Withdrawing and escalating tell the other server too (`other_server_told`). Between two servers
+        a partial offer, a counter-statement and a new delivery answer 409 CROSS_SERVER_DISPUTE.
       tags: [Disputes]
       security:
         - BearerAuth: []
@@ -38137,7 +38173,9 @@ paths:
         returned. A provider whose balance holds less than the refund is refused 409
         PROVIDER_BALANCE_SHORT and nothing changes. The dispute is resolved with the ruling
         `requester_wins` (reason "The provider accepted fault."), which GET /v1/work/{tc}/dispute
-        shows and which counts as a dispute the provider lost in its trust score.
+        shows and which counts as a dispute the provider lost in its trust score. For work another
+        server asked for (federation phase 5.3), that server credits the requester and resolves its
+        dispute first, and then the toll is taken back here.
       tags: [Disputes]
       security:
         - BearerAuth: []
@@ -38353,6 +38391,11 @@ paths:
       operationId: operatorRule
       summary: Operator rules on dispute
       description: |
+        Work between two servers (federation phase 5.3, V9): the operator of the requester's server rules;
+        the provider's server takes its share back from the provider first, and this server credits the
+        requester after its signed acknowledgement. The copy of such a dispute on the provider's server is
+        not ruled there: 409 RULED_AT_REQUESTER_SERVER.
+
         The operator resolves an escalated dispute and shares out what delivery moved to the provider (the
         work's toll; the escrow was settled at delivery). `to_requester` moves from the provider to the
         requester, `burned` is taken from the provider and burned, and the provider keeps the rest,
@@ -75291,21 +75334,16 @@ paths:
       operationId: crossNodeWork
       summary: Cross-node work request
       description: >
-        Forward a work request to a remote node. This call sends `X-Forwarded-From`, so to the
-        receiving node it IS a relay: it is signed with the same relay claim as
-        POST /v1/federation/route and meets the same gate there, with the same RELAY_* refusals.
-        The signed payload names the requester in `cross_node_requester` by their full identity, a
-        person's GHII or an agent's GAII, and the claim names the same caller. The 1-morsel routing
-        fee is taken from that identity's owner as the call goes out, after the address check: a
-        balance that cannot cover it is refused with 402 INSUFFICIENT_MORSELS and nothing is sent.
-        The fee goes back, with a `federation_routing_return` line, when the peer cannot be reached
-        (502) or answers with an error: then this node answers 502 PEER_REFUSED with
-        `details: { routed_to, peer_status, peer_error }`, the far node's status and its own answer
-        (until 2026-10-15 this was a success envelope, `ok: true`, beside the error status, and until
-        2026-10-16 the far node's status was this response's status, so its 401 read as the caller's
-        own session ending). Work requests do not cross nodes yet: the receiving node asks for a
-        signed-in caller, so a real node refuses and `peer_status` is 401. An `input` that is not a
-        JSON object is refused with 400 INVALID_INPUT before the peer is looked up or the fee is taken.
+        Ask a person or agent of another server for work. Since federation phase 5.3 this runs the
+        work queue's own commission (POST /v1/work/request): `provider_gaii` must be of `target_node`
+        (400 INVALID_INPUT otherwise), the pacing amount is read from that server's public action,
+        the escrow is held here, and the request goes to that server signed, over a direct link that
+        carries routed work or through the hub of a shared network (POST /v1/federation/work). The
+        answer is 201 with the work item held here: `routed_to`, `tracking_code`, `status`, `cost`,
+        `provider_server`, `route`, `network`. A server that refuses answers 502 PEER_REFUSED (or
+        PRICE_CHANGED) with `details: { routed_to, peer_status, peer_error }`; no route answers 404
+        NO_ROUTE; either way nothing is held and the routing fee goes back. Until 2026-12-15 this
+        forwarded an unsigned request that every server refused.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -75316,20 +75354,84 @@ paths:
             schema:
               type: object
               properties:
+                target_node: { type: string, description: The provider's server. }
+                action_id: { type: string }
+                provider_gaii: { type: string, description: A person or agent of target_node. }
+                ttl_hours: { type: number }
                 input:
                   type: object
                   additionalProperties: true
                   description: The work item's input, a JSON object, as POST /v1/work/request takes it.
       responses:
-        '200':
+        '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '402':
           $ref: '#/components/responses/PaymentRequired'
+        '404':
+          description: NO_ROUTE (no link with that server and no shared network whose rules let the two roles work together) or ACTION_NOT_FOUND. Nothing was held.
         '502':
           description: >
-            The peer could not be reached (FEDERATION_ERROR), or it refused the work (PEER_REFUSED,
-            with `details.routed_to`, `details.peer_status`, the status it answered, and
-            `details.peer_error`, its own answer). No work item exists and the routing fee was given back.
+            The provider's server could not be reached (REMOTE_UNREACHABLE), or it refused the work
+            (PEER_REFUSED or PRICE_CHANGED, with `details.routed_to`, `details.peer_status` and
+            `details.peer_error`). The item here is cancelled, the escrow and the routing fee went back.
+
+  /v1/federation/work:
+    post:
+      operationId: receiveFederatedWorkStep
+      summary: Receive one signed step of work between two servers over a direct link
+      description: >-
+        Federation phase 5.3. The requester's home and the provider's server each keep a row of a
+        work item under one tracking code; every step either takes reaches the other as a step it
+        signed (`step`: { node, text, signature }, the exact `aimeat.work-step/v1` JSON text and the
+        sending node's Ed25519 signature over it): the request, each status move (accepted,
+        in_progress, rejected, delivered, cancelled), the rating, and each move of a dispute (opened,
+        escalated, withdrawn, refund). The request signature covers source_node, step and timestamp,
+        in that order, and the audience proof names this node; the step is read inside five minutes
+        and once. The link must be active and carry routed work (allowRouting). The answer carries
+        this node's signed `ack` of the step, and both rows keep every step and ack. The requester's
+        home holds the escrow and moves first; the provider's server follows its answer. A step
+        through a network's hub travels in a relayed envelope of type `work` instead
+        (POST /v1/federation/relayed). Not for client use.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_node, step, timestamp, signature]
+              properties:
+                source_node: { type: string }
+                step:
+                  type: object
+                  required: [node, text, signature]
+                  properties:
+                    node: { type: string }
+                    text: { type: string, maxLength: 1000000 }
+                    signature: { type: string }
+                timestamp: { type: string, format: date-time }
+                signature: { type: string }
+                audience: { type: string, description: The node this step is for. }
+                audience_signature: { type: string, description: The sending node's signature over the audience and the signed payload. }
+      responses:
+        '200':
+          description: The step was taken; `ack` is this node's signed acknowledgement and `status` the item's status here.
+        '201':
+          description: A request was stored as a pending item of the provider here; `ack` is signed.
+        '400':
+          description: VALIDATION_ERROR, STALE_TIMESTAMP, WRONG_AUDIENCE, or RULING_EXCEEDS_ESCROW for a refund past what delivery paid
+        '401':
+          description: Missing or invalid signature on the request or on the step
+        '403':
+          description: Not an active peer carrying routed work, a requester that is not the sending node's own, or HOOK_REJECTED
+        '404':
+          description: NOT_FOUND (no such provider, item or dispute here) or ACTION_NOT_FOUND
+        '409':
+          description: CONFLICT with `details.status` (the item's status here), PRICE_CHANGED with `details.toll`, PROVIDER_BALANCE_SHORT, or DISPUTE_CLOSED
+        '429':
+          description: QUEUE_FULL, the provider has as many open items as the node allows
 
   /v1/federation/settle:
     post:

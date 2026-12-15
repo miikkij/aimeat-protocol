@@ -29,6 +29,8 @@
  *   const fake = await startFakePeer();
  *   await addPeer(A, 'aimeat-fake-001', fake.url, peerPublicKey);
  * @version-history
+ *   2026-12-15 — The fake peer answers a provider's action with pacing 0 and refuses a work step (401, or 500
+ *     with modes.work 'fail'), for work between two servers (federation phase 5.3).
  *   2026-12-03 — makeJson signs a request sent as a node of this process with that node's ML-DSA-65
  *     request signature, as the node's own peerFetch does (auth/pq-request.ts).
  *   2026-10-23 — setupOperator registers through owner-login.ts setupOperator (a password and the
@@ -250,6 +252,15 @@ export function startFakePeer(): Promise<{ server: Server; url: string }> {
                 // made cross-node work look built (feature-list audit 165).
                 if (!req.headers.authorization) { send(res, 401, { ok: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required' } }); return; }
                 send(res, 201, { ok: true, data: { tracking_code: 'tc-fake-001' } });
+                return;
+            }
+            // Work between two servers (federation phase 5.3): the provider's action is read for its
+            // pacing amount (0 here), and a step is refused as a real node refuses a step it cannot
+            // read: the fake signs no acknowledgement, so the asking node cancels and gives back.
+            if (path.startsWith('/v1/actions/')) { send(res, 200, { ok: true, data: { pricing: { toll_morsels: 0 } } }); return; }
+            if (path === '/v1/federation/work') {
+                if (modes.work === 'fail') { send(res, 500, { ok: false, error: { code: 'PEER_BROKEN' } }); return; }
+                send(res, 401, { ok: false, error: { code: 'INVALID_SIGNATURE', message: 'The work step is not signed with the key this node holds for its sender.' } });
                 return;
             }
             if (path.startsWith('/v1/agents/')) { send(res, 200, { ok: true, data: { agent: { gaii: decodeURIComponent(path.slice(11)) } } }); return; }

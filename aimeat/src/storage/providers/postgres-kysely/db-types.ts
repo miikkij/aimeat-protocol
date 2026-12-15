@@ -2831,6 +2831,8 @@ export interface Work {
   aiProvenanceId: string | null;
   /** What the provider adds about the delivery (WorkRecord.deliveryMetadata), migration 0165. */
   deliveryMetadata: Json | null;
+  /** Work between two servers (WorkRecord.federation), migration 0167. */
+  federation: Json | null;
 }
 
 export interface DB {

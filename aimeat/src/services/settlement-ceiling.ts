@@ -30,6 +30,8 @@
  * @usage const room = await settlementRoom(config, storage, from_node, amount);
  *        if (!room.ok) { await recordRefusedSettlement(config, storage, {...}); refuse(429); }
  * @version-history
+ *   2026-12-15 — The ceiling counts federation_work_earned beside federation_settlement (PEER_ADDED_TYPES): the toll
+ *     a provider here is credited for work another server asked for (federation phase 5.3).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10, W2-4,
@@ -38,6 +40,12 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { DAILY_ADDED_TYPES } from './mint-ceiling.js';
+
+/**
+ * What another server adds to balances here from nothing: its settlements, and the toll this server credits
+ * a provider for work that server asked for, until the two settle (federation phase 5.3).
+ */
+export const PEER_ADDED_TYPES = ['federation_settlement', 'federation_work_earned'] as const;
 import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from './security-incident.js';
 import { notify } from './notify.js';
 import { listOperatorGhiis } from './operators.js';
@@ -92,7 +100,7 @@ export async function peerSettlementCeiling(storage: Storage, nodeId: string): P
 
 /** Morsels the peer's settlements credited since the start of the UTC day. */
 async function creditedTodayBy(storage: Storage, nodeId: string): Promise<number> {
-  return storage.sumTransactionsSince(['federation_settlement'], utcDay().since, nodeId);
+  return storage.sumTransactionsSince(PEER_ADDED_TYPES, utcDay().since, nodeId);
 }
 
 /** One peer's ceiling as the peer list, the route and the tool show it. */
@@ -182,10 +190,10 @@ export async function settlementRoom(
   if (setting === 'none') return { ok: true };
   const { since } = utcDay();
   if (typeof setting === 'number') {
-    const used = await storage.sumTransactionsSince(['federation_settlement'], since, nodeId);
+    const used = await storage.sumTransactionsSince(PEER_ADDED_TYPES, since, nodeId);
     return used + amount > setting ? { ok: false, limit: setting, used, countsAgainst: 'peer' } : { ok: true };
   }
-  const used = await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, 'federation_settlement'], since);
+  const used = await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, ...PEER_ADDED_TYPES], since);
   const limit = config.maxOperatorMintPerDay;
   return used + amount > limit ? { ok: false, limit, used, countsAgainst: 'node' } : { ok: true };
 }

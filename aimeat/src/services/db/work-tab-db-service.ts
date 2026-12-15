@@ -12,6 +12,7 @@
  * @structure WorkTabService.overview(isOwnerSession, ownerName, caller) → { inbox, sent, delivered }
  * @usage const ov = await createWorkTabService(storage).overview(isOwner, ownerName, resolveIdentity(req.auth, nodeId));
  * @version-history
+ *   v1.5.0 — 2026-12-15 — Every list names the other server of work between two servers (workServerFields; federation phase 5.3).
  *   v1.4.0 — 2026-11-15 — `delivered`: the work the caller delivered as a provider (delivered, rated,
  *     disputed or settled), with its output and rating, so a delivered item no longer leaves the provider's view without a record. Read from the
  *     provider rows the inbox already reads; no new query.
@@ -25,6 +26,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
+import { workServerFields } from '../work/work-server.js';
 import { identitiesActingFor } from './owner-identity.js';
 
 const OPEN_INBOX_STATUSES = ['pending', 'accepted', 'in_progress'];
@@ -75,14 +77,17 @@ export class WorkTabService {
         inbox: pending.map(w => ({
           tracking_code: w.trackingCode, status: w.status, action_id: w.actionId,
           requester_gaii: w.requesterGaii, cost: w.cost, ttl_expires_at: w.ttlExpiresAt, created_at: w.createdAt,
+          ...workServerFields(w),
         })),
         sent: requesterItems.map(w => ({
           tracking_code: w.trackingCode, status: w.status, action_id: w.actionId,
           provider_gaii: w.providerGaii, cost: w.cost, rating: w.rating, output: w.output, ttl_expires_at: w.ttlExpiresAt, created_at: w.createdAt,
+          ...workServerFields(w),
         })),
         delivered: providerItems.filter(w => DELIVERED_STATUSES.includes(w.status)).map(w => ({
           tracking_code: w.trackingCode, status: w.status, action_id: w.actionId,
           requester_gaii: w.requesterGaii, cost: w.cost, rating: w.rating, output: w.output, created_at: w.createdAt, updated_at: w.updatedAt,
+          ...workServerFields(w),
         })),
       };
     });

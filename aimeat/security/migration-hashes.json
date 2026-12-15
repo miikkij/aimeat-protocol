@@ -167,6 +167,7 @@
     "0163_pat_approvals.sql": "efb9fc84f459d2fd8753c1f5bce8924e0d3deb0767f250287d3c912fd04a25a2",
     "0164_knowledge_review_subject.sql": "0057d9513af4efff74e42b36015a33c4f60f27408d12d6ea0197b4da6067ef44",
     "0165_work_delivery_metadata.sql": "0b6ed905acc235ba3843f070f1f73c3cfa81e8c52a5d54299888199457c00458",
-    "0166_settlement_out_code_once.sql": "1a226ee343e4160b3cf7a201cce1da3be46a3b482eab1f2fb191b998e6085c04"
+    "0166_settlement_out_code_once.sql": "1a226ee343e4160b3cf7a201cce1da3be46a3b482eab1f2fb191b998e6085c04",
+    "0167_work_federation.sql": "73083a8981a4efafc5b10e1ca089bb85c49df20592ef0714fa55088037a83b06"
   }
 }

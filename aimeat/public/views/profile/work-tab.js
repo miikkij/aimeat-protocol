@@ -8,6 +8,8 @@
  *   (.claude/rules/page-guidance.md): PageStart "work" under the head and the title's question mark
  *   concept.work_request.
  * @version-history
+ *   v1.24.0 -- 2026-12-15 -- A row of work with another server names that server and the network whose hub
+ *     carries it (federation phase 5.3).
  *   v1.23.0 -- 2026-11-27 -- One count for "to you": the strip's sub line counts the open requests as
  *     section 01 does and names the delivered work apart (it counted both, 3 against 2); each list
  *     has a head row; the title is the menu's word (profile.work.title).
@@ -84,6 +86,12 @@ import { deliveredText } from './work-delivered.js';
  * a flat `toll` / `base_price` and the offer-style fields pacingOf reads are the older shapes.
  */
 const num = (v) => (typeof v === 'number' ? v : undefined);
+/** Work with a person or agent of another server (federation phase 5.3): that server, and the network whose hub carries it. */
+const otherServer = (w) => {
+  const server = w.provider_server || w.requester_server;
+  if (!server) return '';
+  return w.network ? t('profile.work.otherServerVia', { server, network: w.network }) : t('profile.work.otherServer', { server });
+};
 const workToll = (w) => num(w.cost?.toll) ?? num(w.cost?.base_price) ?? num(w.cost?.basePrice) ?? num(w.toll) ?? num(w.base_price) ?? pacingOf(w);
 
 /**
@@ -253,6 +261,7 @@ export default function WorkTab({ session, showToast, onStats }) {
           <${Name}>${w.description || w.action_name || w.action_id || '-'}<//>
           <${Desc}>
             ${type === 'sent' ? t('profile.work.provider') + ': ' + (w.provider_gaii || '-') : t('profile.work.from') + ': ' + (w.requester_gaii || '-')}
+            ${otherServer(w) ? ' │ ' + otherServer(w) : ''}
             ${workToll(w) > 0 ? ' \u2502 ' + t('pacing.amount', { n: workToll(w) }) : ''}
             ${w.created_at ? ' \u2502 ' + timeAgo(w.created_at) : ''}
             ${said ? ' \u2502 ' + (said.empty ? t('profile.work.deliveredEmpty') : t('profile.work.deliveredText', { text: said.text })) : ''}

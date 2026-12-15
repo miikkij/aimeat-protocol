@@ -13,6 +13,7 @@
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
  *   2026-12-14 — One debit row per outbound settlement: settleOutOncePerTrackingCode (migration 0166).
+ *   2026-12-15 — work.federation, work between two servers (migration 0167).
  *   2026-12-14 — work.deliveryMetadata, what the provider adds about a delivery (migration 0165).
  *   2026-12-13 — knowledge_reviews.subjectGaii, with the stored reviews bound to their package once
  *     (schema-knowledge-reviews.ts, migration 0164).
@@ -800,6 +801,9 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('agent_v2_tasks', 'aiProvenanceId', 'TEXT');
   // What the provider adds about a delivery (JSON text); NULL when none was sent. Mirrors Postgres 0165.
   safeAddColumn('work', 'deliveryMetadata', 'TEXT');
+  // Work between two servers (JSON text): this side, the other server, the route, the signed steps.
+  // NULL when both parties are on this server. Mirrors Postgres 0167.
+  safeAddColumn('work', 'federation', 'TEXT');
   // How a voucher's money moved ('cash', 'card', 'transfer', 'other'); NULL when nobody recorded it. Mirrors Postgres 0133.
   safeAddColumn('finance_vouchers', 'paymentMethod', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_finance_vouchers_payment_method ON finance_vouchers(paymentMethod, date) WHERE paymentMethod IS NOT NULL;');

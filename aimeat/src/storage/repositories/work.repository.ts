@@ -10,11 +10,13 @@
  *   - WorkRepository: interface with createWork/getWork/updateWork plus provider/requester/all listings
  *
  * @version-history
+ *   v1.2.0 — 2026-12-15 — appendWorkStep: one signed step of work between two servers added to the row in one
+ *     write, so two steps arriving at once both stay (federation phase 5.3).
  *   v1.1.0 — 2026-10-25 — transitionWorkStatus: the conditional status move that settles or returns an
  *     escrow once under concurrent calls (secaudit2026oct22, work-status-transition-without-cas).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import type { WorkRecord } from '../interface.js';
+import type { SignedWorkStep, WorkFederation, WorkRecord } from '../interface.js';
 
 export interface WorkRepository {
   createWork(work: WorkRecord): Promise<WorkRecord>;
@@ -27,6 +29,12 @@ export interface WorkRepository {
    * same status gets false. Inside storage.transaction the row stays locked until commit.
    */
   transitionWorkStatus(trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean>;
+  /**
+   * Add one signed step to the `federation.steps` of a work item between two servers, in one write, so
+   * two steps stored at the same moment both stay. `route`, when given, sets how the steps travel in
+   * the same write. False when the item has no `federation`.
+   */
+  appendWorkStep(trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network'>): Promise<boolean>;
   listWorkByProvider(gaii: string): Promise<WorkRecord[]>;
   listWorkByRequester(gaii: string): Promise<WorkRecord[]>;
   listAllWork(limit?: number): Promise<WorkRecord[]>;

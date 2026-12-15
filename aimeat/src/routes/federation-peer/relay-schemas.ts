@@ -7,6 +7,7 @@
  *   hub to the partner hub of an agreement (agreements.ts; federation phase 5.2).
  * @structure HubIdSchema · SignedDocumentSchema · EnvelopeSchema
  * @version-history
+ *   v1.1.0 — 2026-12-15 — The envelope type `work`: a step of work between two servers (federation phase 5.3).
  *   v1.0.0 — 2026-12-15 — Moved from network.ts, with the partner network's fields (federation phase 5.2).
  */
 import { z } from 'zod';
@@ -19,7 +20,7 @@ const NetworkId = z.string().min(2).max(48);
 /** An envelope one member sends another through the hub, or through two hubs of an agreement. */
 export const EnvelopeSchema = z.object({
   kind: z.literal('aimeat.relayed/v1'),
-  type: z.enum(['message', 'receipt', 'reaction']),
+  type: z.enum(['message', 'receipt', 'reaction', 'work']),
   id: z.string().uuid(),
   network: NetworkId,
   hub: HubIdSchema,

@@ -27,6 +27,8 @@
  *   partner's partner (W9).
  * @structure activeAgreements() · lookupAcross() · answerPartnerLookup() · relayAcross() · relayFromPartner()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A work step passes to a member when the agreement's role map gives routed work
+ *     (allowRouting); a lookup answers for a member the asker may message or send work to (federation phase 5.3).
  *   v1.0.1 — 2026-12-15 — relayAcross passes an envelope only with a credential this hub holds for the sender
  *     now (relay-hub.ts carriesHeldCredential), so a member admitted again with another role cannot send under
  *     its withdrawn one (change-prover run of phase 5.2).
@@ -43,6 +45,7 @@ import { getHubNetwork, type HubMember, type HubNetwork } from './store.js';
 import { listAgreements, type AgreementRecord } from './agreement.js';
 import { carriesHeldCredential, countRelay, credentialOfMember, liveMember, postToMember, rulesOf } from './relay-hub.js';
 import { takeInboundMessage } from '../../message/inbound-limits.js';
+import { relayFlagOf } from './relay-envelope.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -77,10 +80,15 @@ async function partnerCredential(a: AgreementRecord, signed: unknown): Promise<{
   return { ok: true, credential: c };
 }
 
-/** Whether the agreement gives the partner role `partnerRole` messages with `target` in network `n`. */
-function messagesAcross(n: HubNetwork, a: AgreementRecord, partnerRole: string, target: HubMember): boolean {
+/**
+ * Whether the agreement gives the partner role `partnerRole` messages, or with `flag` routed work,
+ * with `target` in network `n`; 'reach' is either of the two, which a lookup answers for.
+ */
+function messagesAcross(n: HubNetwork, a: AgreementRecord, partnerRole: string, target: HubMember, flag: 'allowMessaging' | 'allowRouting' | 'reach' = 'allowMessaging'): boolean {
   const mapped = a.our_map[partnerRole];
-  return !!mapped && relationBetween(rulesOf(n), mapped, target.role)?.flags.allowMessaging === true;
+  if (!mapped) return false;
+  const flags = relationBetween(rulesOf(n), mapped, target.role)?.flags;
+  return flag === 'reach' ? flags?.allowMessaging === true || flags?.allowRouting === true : flags?.[flag] === true;
 }
 
 /**
@@ -113,7 +121,7 @@ export async function answerPartnerLookup(deps: Deps, a: AgreementRecord, body: 
   const asker = await partnerCredential(a, body.asker_credential);
   if (!asker.ok) return asker;
   const target = liveMember(n, typeof body.node_id === 'string' ? body.node_id : '', Date.now());
-  if (!target || !messagesAcross(n, a, asker.credential.role, target)) return notFound;
+  if (!target || !messagesAcross(n, a, asker.credential.role, target, 'reach')) return notFound;
   const credential = await credentialOfMember(deps.storage, deps.config, n, target);
   if (!credential) return refuse(503, 'NODE_KEY_MISSING', 'This node has no signing key yet.');
   return { ok: true, credential };
@@ -148,7 +156,7 @@ export async function relayAcross(
 /** Hub K2: the partner hub of agreement `a` passes an envelope for a member of this hub's network. */
 export async function relayFromPartner(deps: Deps, a: AgreementRecord, body: Record<string, unknown>): Promise<{ ok: true; status: number; json: unknown } | Refusal> {
   if (a.state !== 'active' || a.end || Date.parse(a.valid_until) <= Date.now()) return refuse(403, 'NO_AGREEMENT', 'The agreement does not hold.');
-  const e = body.envelope as { id?: unknown; network?: unknown; hub?: unknown; from_node?: unknown; to_node?: unknown; to_network?: unknown; to_hub?: unknown; sender_credential?: unknown } | null;
+  const e = body.envelope as { id?: unknown; type?: unknown; network?: unknown; hub?: unknown; from_node?: unknown; to_node?: unknown; to_network?: unknown; to_hub?: unknown; sender_credential?: unknown } | null;
   if (!e || typeof e.id !== 'string' || typeof e.to_node !== 'string') return refuse(400, 'VALIDATION_ERROR', 'A relay message carries an envelope.');
   if (e.network !== a.partner.network || e.hub !== a.partner.hub || e.to_network !== a.network || e.to_hub !== deps.config.nodeId) {
     return refuse(400, 'WRONG_NETWORK', 'The envelope is not from the partner network to this hub\'s network of that agreement.');
@@ -159,8 +167,9 @@ export async function relayFromPartner(deps: Deps, a: AgreementRecord, body: Rec
   const n = await getHubNetwork(deps.storage, a.network);
   if (!n) return refuse(404, 'NETWORK_NOT_FOUND', 'This node runs that network no more.');
   const target = liveMember(n, e.to_node, Date.now());
-  if (!target || !messagesAcross(n, a, sender.credential.role, target)) {
-    return refuse(404, 'MEMBER_NOT_FOUND', `No member ${e.to_node} that a member of ${a.partner.network} may message here.`);
+  // A work step needs routed work between the mapped role and the target's, everything else messages.
+  if (!target || !messagesAcross(n, a, sender.credential.role, target, relayFlagOf(e.type))) {
+    return refuse(404, 'MEMBER_NOT_FOUND', `No member ${e.to_node} that a member of ${a.partner.network} may ${e.type === 'work' ? 'send work to' : 'message'} here.`);
   }
   return postToMember(deps, n, target, body.envelope);
 }

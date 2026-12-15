@@ -29284,6 +29284,8 @@
       "delivered": "Trabajo entregado",
       "deliveredText": "Entregado: {text}",
       "deliveredEmpty": "Entregado sin texto",
+      "otherServer": "En el servidor {server}",
+      "otherServerVia": "En el servidor {server}, a través de la red {network}",
       "acceptBtn": "Aceptar",
       "declineBtn": "Rechazar",
       "acceptFailed": "No se pudo aceptar el trabajo.",

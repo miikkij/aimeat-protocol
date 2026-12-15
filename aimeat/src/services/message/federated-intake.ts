@@ -14,6 +14,9 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A message to a member account here sends the person's home a copy, and a home takes a
+ *     copy from the node of the person's member account whose sender is on a third node
+ *     (member-account/forward-home.ts; federation phase 5.3, V5).
  *   v1.0.0 — 2026-12-15 — Moved from routes/federation-sync/messaging.ts unchanged, the response
  *     written by the caller (federation phase 5.1).
  */
@@ -36,6 +39,7 @@ import { boundInboundConversationId } from './thread-binding.js';
 import { normalizeInboundAttachments } from './inbound-attachments.js';
 import { movedAddress } from '../identity/move-store.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
+import { forwardToHome, homeOfMemberAccount, memberAccountCopyAccepted } from '../federation/member-account/forward-home.js';
 
 /** The message as another node sends it (openapi DirectMessageWire); an optional field may come as null. */
 export interface FederatedWireMessage {
@@ -53,6 +57,8 @@ export interface FederatedWireMessage {
     replyToId?: string | null;
     sentByAgent?: string | null;
     sentByAgentName?: string | null;
+    /** A copy of a message to a member account, sent to the person's home (federation phase 5.3, V5). */
+    memberAccount?: string | null;
     createdAt?: string;
 }
 
@@ -75,7 +81,11 @@ export async function receiveFederatedMessage(
     // recipient's contact check took it as bob (incident federated-dm-a-linked-peer-can-name-any-
     // sender-also-a-user-o-muptii84).
     // A peer under this node's own id has no people of its own (secaudit2026oct26).
-    if (sourceNode === config.nodeId || parseGaiiLoose(String(message.senderGhii)).node !== sourceNode) {
+    // One exception: a copy of a message to this person's member account on the signing node, which
+    // the person's home trusts that node for (federation phase 5.3, V5; member-account/forward-home.ts).
+    const memberCopy = sourceNode !== config.nodeId && parseGaiiLoose(String(message.senderGhii)).node !== sourceNode
+        && await memberAccountCopyAccepted(storage, config.nodeId, sourceNode, message);
+    if (sourceNode === config.nodeId || (parseGaiiLoose(String(message.senderGhii)).node !== sourceNode && !memberCopy)) {
         return { status: 403, body: error(config.nodeId, 'SENDER_NOT_OF_PEER',
             `The sender ${String(message.senderGhii)} is not on ${String(sourceNode)}, the node that signed this message.`) };
     }
@@ -281,6 +291,14 @@ export async function receiveFederatedMessage(
             ],
         });
         emitChange('messages');
+        // A member account of this server: the person's home gets a copy (federation phase 5.3, V5).
+        const home = recipientGhii === deliveryGhii ? await homeOfMemberAccount(storage, deliveryGhii) : null;
+        if (home) {
+            void forwardToHome({ config, storage, peers }, deliveryGhii, home, {
+                id: message.id, senderGhii: message.senderGhii, subject: message.subject ?? undefined, body: message.body ?? '',
+                attachments: message.attachments ?? undefined, createdAt: message.createdAt ?? now,
+            });
+        }
 
         // Event-based push: if the actual recipient is an agent/eco hosted here, wake it over the
         // connect tunnel (mirrors task_assigned / workspace.record) so it acts on the DM without

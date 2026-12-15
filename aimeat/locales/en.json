@@ -28396,6 +28396,8 @@
       "delivered": "Work delivered",
       "deliveredText": "Delivered: {text}",
       "deliveredEmpty": "Delivered with no text",
+      "otherServer": "On server {server}",
+      "otherServerVia": "On server {server}, through network {network}",
       "acceptBtn": "Accept",
       "declineBtn": "Decline",
       "acceptFailed": "Could not accept the work.",

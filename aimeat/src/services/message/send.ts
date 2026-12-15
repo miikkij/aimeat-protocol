@@ -11,6 +11,7 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-15 -- A message to a member account of this node sends the person's home a copy (federation/member-account/forward-home.ts; federation phase 5.3, V5).
  *   2026-12-14 -- A recipient of this node who moved their home away: within 90 days the message goes to their new address, after it the sender is told it (identity/move-store.ts movedAddress; federation phase 4).
  *   v1.17.0 — 2026-12-12 — senderInPerson and senderScopes carry who sends to the question-thread check:
  *     only the helper in person answers there freely; an agent, an app or an automation answers only
@@ -99,6 +100,7 @@ import { checkSendLimit, type SendLimitMark } from './send-limit.js';
 import { boundConversationId } from './thread-binding.js';
 import { movedAddress } from '../identity/move-store.js';
 import { logger } from '../../utils/logger.js';
+import { forwardToHome, homeOfMemberAccount } from '../federation/member-account/forward-home.js';
 
 export interface SendMessageInput {
   senderGhii: string;
@@ -446,6 +448,12 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     // this call (content/risk-intake.ts; a message to one's own agent is not a shared write).
     contentRiskAfterWrite({ storage, config }, { kind: 'dm', owner: inboundOwner, id },
       { point: 'shared-write', writer: input.sentByAgent || senderGhii, text: contentRiskMessageText(subject, body) });
+    // A member account of this server: the person's home gets a copy (federation phase 5.3, V5). Not of
+    // what this server says to its own accounts (the welcome, an announcement, a notice of the node's
+    // own), which is about this server and would read wrong at home.
+    const home = !ownAgent && recipientGhii === deliveryGhii && !input.skipContactGate && !kind
+      ? await homeOfMemberAccount(storage, deliveryGhii) : null;
+    if (home) void forwardToHome(ctx, deliveryGhii, home, { id, senderGhii, subject, body, attachments, createdAt: now });
 
     // Duplicate attachments into the recipient's storage now (accepted contacts only; a pending request
     // keeps them as reference until accepted — DECISION #3). Own-agent shares the owner's storage, so the

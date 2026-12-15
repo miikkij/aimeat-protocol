@@ -37,6 +37,9 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-15 — Work another server asked for (federation phase 5.3): accepting and delivering tell the
+ *     requester's home first and follow its signed answer; a delivery asks the daily ceiling on morsels
+ *     another server adds, and credits the provider (creditDelivery) instead of settling an escrow here.
  *   2026-12-14 — deliverWork() takes the provider's `metadata` and stores it with the delivery
  *     (WorkRecord.deliveryMetadata), at most WORK_METADATA_MAX_BYTES, and the requester's callback
  *     carries it beside the output. Every surface took the field since 2026-02-25 and dropped it.
@@ -70,6 +73,7 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { provenanceForWrite } from '../ai/provenance.js';
 import { refreshTrustScore } from '../trust.js';
+import { creditDelivery, deliveryRoom, tellRequesterHome } from '../federation/work/provider.js';
 
 export interface WorkDeps {
     storage: Storage;
@@ -190,7 +194,7 @@ async function loadForProvider(
  * bridge failure must not undo an acceptance that already stored.
  */
 export async function acceptWork(
-    { storage }: WorkDeps,
+    { storage, config }: WorkDeps,
     providerGaii: string,
     trackingCode: string,
     actsFor?: ActsForParty,
@@ -198,6 +202,9 @@ export async function acceptWork(
     const loaded = await loadForProvider(storage, providerGaii, trackingCode, ['pending'], 'accept', actsFor);
     if (!loaded.ok) return loaded;
     const work = loaded.work;
+    // Work another server asked for: the requester's home, which holds the escrow, moves first.
+    const told = await tellRequesterHome({ storage, config }, work, { status: 'accepted' });
+    if (!told.ok) return told;
 
     // pending -> accepted in one conditional UPDATE: an accept whose read came before a reject, the
     // expiry job or a peer removal returned the escrow must not reopen the item for a paid delivery
@@ -241,6 +248,13 @@ export async function deliverWork(
     const loaded = await loadForProvider(storage, providerGaii, trackingCode, ['accepted', 'in_progress'], 'deliver', actsFor);
     if (!loaded.ok) return loaded;
     const work = loaded.work;
+    // Work another server asked for: the toll credited here comes from nothing until the two servers
+    // settle, so the daily ceiling on what another server adds is asked before anything moves.
+    const across = work.federation?.side === 'provider';
+    if (across) {
+        const room = await deliveryRoom({ storage, config }, work);
+        if (!room.ok) return room;
+    }
 
     // How the delivered output was made (aiprov D8). The requester acts on this output, and the
     // node stamped nothing, so a work item answered by a model read the same as one a person wrote.
@@ -267,9 +281,18 @@ export async function deliverWork(
     // settlement on PostgreSQL, where the read takes no lock: two concurrent delivers, or a deliver
     // and the expiry job, each read the open status and each paid or returned the escrow
     // (secaudit2026oct22, work-status-transition-without-cas).
+    // Work another server asked for: its home settles the escrow there first, with the output, and
+    // this node credits the provider after the home's signed ack (services/federation/work/provider.ts).
+    if (across) {
+        const told = await tellRequesterHome({ storage, config }, work, {
+            status: 'delivered', ...(output !== undefined ? { output } : {}), ...(metadata !== undefined ? { metadata } : {}),
+        });
+        if (!told.ok) return told;
+    }
     const settled = await storage.transaction(async () => {
         if (!await storage.transitionWorkStatus(trackingCode, ['accepted', 'in_progress'], 'delivered', new Date().toISOString())) return null;
-        await settlePayment(storage, config, work);
+        if (across) await creditDelivery(storage, work);
+        else await settlePayment(storage, config, work);
         return storage.updateWork(trackingCode, {
             status: 'delivered',
             output,
@@ -279,6 +302,7 @@ export async function deliverWork(
         });
     });
     if (!settled) {
+        if (across) logger.error('The requester\'s home settled a delivery this node could no longer store', { tracking_code: trackingCode, home: work.federation?.peerNode });
         return { ok: false, status: 409, code: 'INVALID_STATE', message: 'This work item is no longer waiting for delivery; it was delivered, cancelled or expired in the meantime.' };
     }
     const updated = settled;

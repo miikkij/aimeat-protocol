@@ -11,6 +11,9 @@
  * @structure listOperatorDisputes · getOperatorDispute · ruleDispute · DISPUTE_LIST_STATUSES
  * @usage const r = await ruleDispute(storage, me, id, { ruling, distribution, reason });
  * @version-history
+ *   v1.1.0 — 2026-12-15 — ruleDispute takes the node config: a dispute of work from an agent of another server
+ *     is ruled through that server (resolveAcross), and its copy on the provider's server is ruled at the
+ *     requester's server, so the operator here answers RULED_AT_REQUESTER_SERVER (federation phase 5.3, V9).
  *   v1.0.0 — 2026-11-15 — Initial (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida): the ruling
  *     moved here from its route unchanged, and the list is new; an operator told that a dispute waits
  *     could rule it only with a hand-written REST call.
@@ -19,6 +22,8 @@ import type { Storage, DisputeAuditEntry, DisputeRecord, WorkRecord } from '../.
 import { disputedAmount, takeBackFromProvider } from '../morsel.js';
 import { refreshTrustScore } from '../trust.js';
 import { appendAuditEntry, resolveDisputeOnce } from './audit.js';
+import type { AimeatConfig } from '../../config.js';
+import { resolveAcross } from '../federation/work/dispute.js';
 
 /** The list's three readings: what waits for the operator, also what the parties still settle, everything. */
 export const DISPUTE_LIST_STATUSES = ['escalated', 'open', 'all'] as const;
@@ -105,7 +110,7 @@ export type RulingOutcome =
  * the ruling operator's resolved identity, written to the audit trail. The checks run before anything
  * is written, and the claim on the dispute and the morsel move are one transaction (resolveDisputeOnce).
  */
-export async function ruleDispute(storage: Storage, me: string, disputeId: string, input: RulingInput): Promise<RulingOutcome> {
+export async function ruleDispute(storage: Storage, me: string, disputeId: string, input: RulingInput, config?: AimeatConfig): Promise<RulingOutcome> {
   const dispute = await storage.getDispute(disputeId);
   if (!dispute) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Dispute not found' };
   if (dispute.status === 'resolved') return { ok: false, status: 409, code: 'DISPUTE_CLOSED', message: 'Dispute already resolved' };
@@ -140,6 +145,19 @@ export async function ruleDispute(storage: Storage, me: string, disputeId: strin
         + `${to_requester + to_provider + burned} were named. Nothing was written.`,
       details: { paid_morsels: paid },
     };
+  }
+
+  // Work between two servers (federation phase 5.3, V9): the operator of the requester's server rules,
+  // and the provider's server takes the share back from the provider before the requester is credited.
+  if (work.federation) {
+    if (work.federation.side === 'provider') {
+      return { ok: false, status: 409, code: 'RULED_AT_REQUESTER_SERVER', message: `This dispute is about work ${work.federation.peerNode} asked for. Its operator rules it; this server takes the refund back when they do.` };
+    }
+    if (!config) return { ok: false, status: 503, code: 'NODE_CONFIG_MISSING', message: 'This ruling needs the node to reach the provider\'s server.' };
+    const across = await resolveAcross({ storage, config }, work, dispute, { toRequester: to_requester, burned, ruling, reason: reason ?? '', actor: me, event: 'operator_ruled' });
+    if (!across.ok) return { ok: false, status: across.status, code: across.code, message: across.message, ...(across.details ? { details: across.details as Record<string, unknown> } : {}) };
+    const kept = paid - to_requester - burned;
+    return { ok: true, data: { dispute_id: dispute.id, status: 'resolved', ruling: { ruling, distribution: { to_requester, to_provider: kept, burned }, reason } } };
   }
 
   // The requester's share and the burned share come back from the provider in one debit; the

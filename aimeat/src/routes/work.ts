@@ -12,6 +12,9 @@
  *   - Routes: POST /v1/work[/request|/batch], GET inbox/sent/:tc, POST :tc/{accept,progress,reject,deliver,rate}
  *
  * @version-history
+ *   2026-12-15 — Work with an agent of another server (federation phase 5.3): a request is held here and
+ *     sent there signed (no `forwarded` answer any more), start and reject go to the requester's home first,
+ *     a rating goes to the provider's server, and every answer names the other server (workServerFields).
  *   2026-12-14 — POST /v1/work/:tc/deliver hands `metadata` to deliverWork, which stores it; the deliver
  *     answer, GET /v1/work/:tc and the requester's list show it as `metadata`. It was read and dropped.
  *   2026-11-15 — actsFor and isParty take the caller's auth, not the request, so the accept and
@@ -101,6 +104,9 @@ import { refreshTrustScore } from '../services/trust.js';
 import { identitiesActingFor } from '../services/db/owner-identity.js';
 import { listPendingWork } from '../services/work/work-inbox.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';
+import { workServerFields } from '../services/work/work-server.js';
+import { tellRequesterHome } from '../services/federation/work/provider.js';
+import { tellProviderRating } from '../services/federation/work/requester.js';
 
 // The webhook log kept its address here when fireWebhook moved to the shared service.
 export { getWebhookLog } from '../services/work/lifecycle.js';
@@ -127,10 +133,6 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   // POST /v1/work/request — submit a work request (spec path)
   router.post('/v1/work/request', requireAuth(), requireExternalPrincipal(), requireScope('work:request'), validateBody(WorkRequestSchema, config.nodeId), async (req, res) => {
     const result = await createWorkItem(config, storage, resolveIdentity(req.auth!, config.nodeId), req.body ?? {}, peers, notificationService);
-    if ('forwarded' in result) {
-      res.status(result.remoteStatus as number).json(result.remoteResult);
-      return;
-    }
     if ('error' in result) {
       res.status(result.status!).json(error(config.nodeId, result.code!, result.error!, result.status, result.details));
       return;
@@ -145,6 +147,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       cost: presentWorkCost(work.cost, 'snake'),
       ttl_expires_at: work.ttlExpiresAt,
       created_at: work.createdAt,
+      ...workServerFields(work),
     }, [
       { description: 'Check work status', method: 'GET', url: `/v1/work/${work.trackingCode}` },
       { description: 'View your work inbox', method: 'GET', url: '/v1/work/inbox' },
@@ -155,10 +158,6 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
   // POST /v1/work — legacy submit path (alias)
   router.post('/v1/work', requireAuth(), requireExternalPrincipal(), requireScope('work:request'), validateBody(WorkRequestSchema, config.nodeId), async (req, res) => {
     const result = await createWorkItem(config, storage, resolveIdentity(req.auth!, config.nodeId), req.body ?? {}, peers, notificationService);
-    if ('forwarded' in result) {
-      res.status(result.remoteStatus as number).json(result.remoteResult);
-      return;
-    }
     if ('error' in result) {
       res.status(result.status!).json(error(config.nodeId, result.code!, result.error!, result.status, result.details));
       return;
@@ -173,6 +172,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       cost: presentWorkCost(work.cost, 'snake'),
       ttl_expires_at: work.ttlExpiresAt,
       created_at: work.createdAt,
+      ...workServerFields(work),
     }, [
       { description: 'Check work status', method: 'GET', url: `/v1/work/${work.trackingCode}` },
     ]));
@@ -187,9 +187,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
     const results = [];
     for (const r of requests) {
       const result = await createWorkItem(config, storage, requester, r, peers, notificationService);
-      if ('forwarded' in result) {
-        results.push({ forwarded: true, remote_result: result.remoteResult });
-      } else if ('error' in result) {
+      if ('error' in result) {
         results.push({ error: result.error, code: result.code });
       } else {
         results.push({
@@ -225,6 +223,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
         cost: presentWorkCost(w.cost, 'camel'),
         ttl_expires_at: w.ttlExpiresAt,
         created_at: w.createdAt,
+        ...workServerFields(w),
       })),
       total: pending.length,
     }));
@@ -262,6 +261,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
         ...(w.deliveryMetadata !== undefined ? { metadata: w.deliveryMetadata } : {}),
         ttl_expires_at: w.ttlExpiresAt,
         created_at: w.createdAt,
+        ...workServerFields(w),
       })),
       total: items.length,
     }));
@@ -308,6 +308,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       ttl_expires_at: work.ttlExpiresAt,
       created_at: work.createdAt,
       updated_at: work.updatedAt,
+      ...workServerFields(work),
       // How the output was made, with the record itself: it is private, and the requester could
       // not resolve the id at /v1/provenance/:id (aiprov D8).
       ...(await outputProvenance(work.aiProvenanceId)),
@@ -348,6 +349,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
       res.status(409).json(error(config.nodeId, 'CONFLICT', `This work is ${work.status}. It has to be accepted before it can start.`));
       return;
     }
+    // Work another server asked for: the requester's home, which holds the escrow, moves first.
+    const toldStart = await tellRequesterHome({ storage, config, peers }, work, { status: 'in_progress' });
+    if (!toldStart.ok) { res.status(toldStart.status).json(error(config.nodeId, toldStart.code, toldStart.message)); return; }
 
     // accepted -> in_progress in one conditional UPDATE: a call whose read came before a delivery
     // must not reopen the delivered item for a second payment (secaudit2026oct26).
@@ -395,6 +399,9 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
     }
 
     const { reason } = req.body ?? {};
+    // Work another server asked for: its home returns the escrow there first, and this row follows.
+    const toldReject = await tellRequesterHome({ storage, config, peers }, work, { status: 'rejected', ...(typeof reason === 'string' ? { reason: reason.slice(0, 2000) } : {}) });
+    if (!toldReject.ok) { res.status(toldReject.status).json(error(config.nodeId, toldReject.code, toldReject.message)); return; }
 
     // Return escrow to requester. The item moves pending → cancelled on its status in the same
     // transaction as the refund, and only the call that moved it refunds: the status was read, the
@@ -475,11 +482,16 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
     });
     // A rating changes the provider's score; the stored one follows now (feature-list audit #144).
     await refreshTrustScore(storage, work.providerGaii);
+    // Work from an agent of another server: the score is kept there, so the rating goes there too.
+    const providerTold = work.federation?.side === 'requester'
+      ? await tellProviderRating({ storage, config, peers }, work, rating === 'positive' ? 5 : 1, comment)
+      : undefined;
 
     res.json(success(config.nodeId, {
       tracking_code: updated!.trackingCode,
       status: updated!.status,
       rating: { rating, comment },
+      ...(providerTold !== undefined ? { provider_server_told: providerTold } : {}),
     }));
     emitChange('work');
   });

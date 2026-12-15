@@ -5,6 +5,9 @@
  * @description Cross-node query routing — multi-hop relay with signed route manifest + routing-fee debit,
  *   GAII→node resolution, and cross-node work submission. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — POST /v1/federation/cross-node/work runs createWorkItem, the work queue's own commission: the escrow is
+ *     held here and the request goes to the provider's server signed. It forwarded an unsigned request no server took
+ *     (federation phase 5.3, M3).
  *   2026-11-15 — POST /v1/federation/cross-node/work refuses an input that is not a JSON object before
  *     the peer lookup and the routing fee (services/work/work-payload.ts).
  *   2026-10-29 — GET /v1/federation/resolve/:gaii asks no peer for an identity that names this node or
@@ -63,11 +66,12 @@ import type { RouteHop, RouteManifest } from '../../types/route-manifest.js';
 import { buildHopSigningMessage } from '../../types/route-manifest.js';
 import { emitChange } from '../../services/event-bus.js';
 import { buildRelayClaim } from '../../services/relay-claim.js';
-import { resolveIdentity } from '../../utils/gaii.js';
-import { routingFee } from '../../services/morsel.js';
-import { gatePeer } from '../../services/federation/peer-gate.js';
-import { requireRestScope } from '../../auth/rest-scope-gate.js';
+import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
+import { createWorkItem } from '../../services/work/create-work-item.js';
 import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../../services/work/work-payload.js';
+import { workServerFields } from '../../services/work/work-server.js';
+import { presentWorkCost, routingFee } from '../../services/morsel.js';
+import { requireRestScope } from '../../auth/rest-scope-gate.js';
 
 /**
  * The HTTP status of every PEER_REFUSED answer. A gateway error, never the far node's own status: a
@@ -520,7 +524,10 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
         }
     }
 
-    // POST /v1/federation/cross-node/work — Submit cross-node work request
+    // POST /v1/federation/cross-node/work — Ask a person or agent of another server for work. Since
+    // federation phase 5.3 it runs the work queue's own commission (createWorkItem): the escrow is held
+    // here and the request goes to that server signed, over a direct link or a shared network's hub.
+    // Until then it forwarded an unsigned request that no server took (M3).
     router.post('/v1/federation/cross-node/work', requireAuth(), requireRestScope('work:request'), requireRole('agent'), async (req, res) => {
         const { target_node, action_id, provider_gaii, input, ttl_hours } = req.body ?? {};
 
@@ -529,102 +536,28 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
                 'target_node, action_id, provider_gaii, and input are required'));
             return;
         }
-        // Refused here, before the peer lookup and the routing fee: the receiving node refuses it too.
+        // Refused here, before anything is looked up or held: the provider's server refuses it too.
         if (!isWorkPayload(input)) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', WORK_INPUT_NOT_OBJECT));
             return;
         }
-
-        const peer = [...peers.values()].find(p => p.nodeId === target_node && p.status === 'active');
-        if (!peer) {
-            res.status(404).json(error(config.nodeId, 'FEDERATION_ERROR',
-                `No active peer for node ${target_node}`));
+        if (typeof provider_gaii !== 'string' || parseGaiiLoose(provider_gaii).node !== target_node) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'provider_gaii is a person or agent of target_node.'));
             return;
         }
-        // Work goes only to a peer this node routes to: a packages-only or contact peer has routing
-        // off, and any package author could add the former (secaudit 2026-10, PKG-8).
-        const gate = gatePeer(peers, target_node, 'allowRouting');
-        if (!gate.ok) { res.status(gate.status).json(error(config.nodeId, gate.code, gate.message)); return; }
-
-        // Who asked, by the full identity: a person's GHII, an agent's GAII. The peer reads it as the
-        // requester, and a bare account name names nobody there, or that node's namesake. The routing
-        // fee is taken from the same identity: as the call goes out, and back again when the peer
-        // cannot be reached or answers with an error (routingFee, services/morsel.ts).
-        const requester = resolveIdentity(req.auth!, config.nodeId);
-        const fee = routingFee(storage, requester, { type: 'federation_routing' });
-
-        try {
-            // SSRF validation: block requests to private/reserved IPs
-            const crossNodeUrlCheck = await validateOutboundUrl(peer.url);
-            if (!crossNodeUrlCheck.valid) {
-                res.status(400).json(error(config.nodeId, 'INVALID_URL', crossNodeUrlCheck.reason ?? 'URL validation failed'));
-                return;
-            }
-            if (!(await fee.take())) {
-                res.status(402).json(error(config.nodeId, 'INSUFFICIENT_MORSELS', 'Insufficient morsels for the routing fee (1 morsel)'));
-                return;
-            }
-
-            // P1-11: Sign outbound cross-node work request
-            const workPayload = {
-                action_id,
-                provider_gaii,
-                input,
-                ttl_hours: ttl_hours ?? 24,
-                cross_node_requester: requester,
-                origin_node: config.nodeId,
-                timestamp: new Date().toISOString(),
-            };
-            const nodeKey = await storage.getNodeKey();
-            let workSignature: string | undefined;
-            if (nodeKey?.privateKey) {
-                workSignature = await sign(nodeKey.privateKey, JSON.stringify(workPayload));
-            }
-
-            // This call carries X-Forwarded-From, so to the receiving node it IS a relay and its
-            // gate will ask for a claim. Signed here for the same reason and in the same shape.
-            const workClaim = await buildRelayClaim(storage, config, {
-                audience: target_node, method: 'POST', path: '/v1/work/request', caller: requester,
-            });
-            const response = await peerFetch(`${peer.url}/v1/work/request`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Forwarded-From': config.nodeId,
-                    'X-Requester-Node': config.nodeId,
-                    ...(workClaim ?? {}),
-                },
-                body: JSON.stringify({
-                    ...workPayload,
-                    signature: workSignature,
-                }),
-            }, { timeoutMs: 30_000 });
-            if (!response.ok) {
-                // The call failed, so the fee goes back.
-                await fee.giveBack();
-                res.status(502).json(error(config.nodeId, 'FEDERATION_ERROR',
-                    `Failed to submit cross-node work: ${response.message}`));
-                return;
-            }
-
-            const data = response.json ?? null;
-            // An error answer is no route made, so the fee goes back and the answer is an error.
-            if (response.status < 200 || response.status >= 300) {
-                await fee.giveBack();
-                res.status(PEER_REFUSED_STATUS).json(peerRefusal(config.nodeId, target_node, response.status, data));
-                return;
-            }
-
-            res.status(response.status).json(success(config.nodeId, {
-                routed_to: target_node,
-                response_data: data,
-            }));
-            emitChange('federation');
-        } catch (err) {
-            // The call failed, so the fee goes back.
-            await fee.giveBack();
-            res.status(502).json(error(config.nodeId, 'FEDERATION_ERROR',
-                `Failed to submit cross-node work: ${err instanceof Error ? err.message : 'unknown error'}`));
+        const result = await createWorkItem(config, storage, resolveIdentity(req.auth!, config.nodeId), { action_id, provider_gaii, input, ttl_hours }, peers);
+        if ('error' in result) {
+            res.status(result.status!).json(error(config.nodeId, result.code!, result.error!, result.status, result.details));
+            return;
         }
+        const { work } = result;
+        res.status(201).json(success(config.nodeId, {
+            routed_to: target_node,
+            tracking_code: work.trackingCode,
+            status: work.status,
+            cost: presentWorkCost(work.cost, 'snake'),
+            ...workServerFields(work),
+        }, [{ description: 'Check work status', method: 'GET', url: `/v1/work/${work.trackingCode}` }]));
+        emitChange('work');
     });
 }

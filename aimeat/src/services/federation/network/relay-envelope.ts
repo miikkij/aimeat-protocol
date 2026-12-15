@@ -17,8 +17,10 @@
  *
  *   THE INSIDE. Sealed for the receiver node (auth/node-enc-key.ts seal) with associated data naming
  *   the envelope's id, type, sender and receiver, so a sealed inside cannot be moved to another envelope.
- * @structure RELAY_KIND · RelayEnvelope · RelayType · buildEnvelope() · openEnvelope() · envelopeText()
+ * @structure RELAY_KIND · RelayEnvelope · RelayType · relayFlagOf() · buildEnvelope() · openEnvelope() · envelopeText()
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The type `work`: a step of work between two servers, held to the roles' routed work
+ *     (allowRouting) instead of messages (relayFlagOf; federation phase 5.3).
  *   v1.1.0 — 2026-12-15 — An envelope for a member of the partner network of an agreement names it (to_network,
  *     to_hub, agreement), signed; the receiver checks the sender's credential with the partner hub's key from
  *     the agreement, against the partner's withdrawals, and maps its role (federation phase 5.2).
@@ -37,9 +39,17 @@ import { partnerCredential, usableAgreements } from './agreement-member.js';
 
 export const RELAY_KIND = 'aimeat.relayed/v1';
 
-/** What an envelope carries: a direct message, a read receipt, or a reaction to a message. */
-export type RelayType = 'message' | 'receipt' | 'reaction';
-const TYPES: RelayType[] = ['message', 'receipt', 'reaction'];
+/** What an envelope carries: a direct message, a read receipt, a reaction to a message, or a step of work between two servers. */
+export type RelayType = 'message' | 'receipt' | 'reaction' | 'work';
+const TYPES: RelayType[] = ['message', 'receipt', 'reaction', 'work'];
+
+/**
+ * The flag of the two roles' relation an envelope of `type` needs: routed work for a work step
+ * (federation phase 5.3), messages for everything else. The hub and the receiver both ask it.
+ */
+export function relayFlagOf(type: unknown): 'allowRouting' | 'allowMessaging' {
+  return type === 'work' ? 'allowRouting' : 'allowMessaging';
+}
 
 export interface RelayEnvelope {
   kind: typeof RELAY_KIND;
@@ -148,7 +158,10 @@ export async function openEnvelope(
     return refuse(401, 'INVALID_SIGNATURE', 'The envelope is not signed with the key the sender\'s credential names.');
   }
   const relation = relationBetween(docs.rules, membership.role, senderRole);
-  if (!relation?.flags.allowMessaging) return refuse(403, 'POLICY_DENIED', `The network's rules give no messages between the roles ${membership.role} and ${senderRole}.`);
+  const flag = relayFlagOf(e.type);
+  if (!relation?.flags[flag]) {
+    return refuse(403, 'POLICY_DENIED', `The network's rules give no ${flag === 'allowRouting' ? 'routed work' : 'messages'} between the roles ${membership.role} and ${senderRole}.`);
+  }
   const replay = await signedMessageRefusalOnNode(e.from_node, e.sent_at, e.signature, now);
   if (replay) return replay;
   const key = await deps.storage.getNodeKey();

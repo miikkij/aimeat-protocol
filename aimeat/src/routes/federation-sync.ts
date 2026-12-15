@@ -12,6 +12,7 @@
  *   templates (templates/templates-sync/memory-list).
  *
  * @version-history
+ *   2026-12-15 — POST /v1/federation/work: a step of work between two servers over a direct link (federation phase 5.3).
  *   v1.0.0 — 2026-03-15 — Initial federation sync routes
  *   v1.1.0 — 2026-03-20 — Add federation template endpoints (GET /v1/federation/templates, POST /v1/federation/templates/sync)
  *   v1.2.0 — 2026-05-22 — Add POST /v1/federation/memory/list for peer-to-peer memory browsing
@@ -40,6 +41,7 @@ import { registerRoutingRoutes } from './federation-sync/routing.js';
 import { registerTemplatesRoutes } from './federation-sync/templates.js';
 import { registerFederationPackageRoutes } from './federation-sync/packages.js';
 import { registerMessageReactionFederationRoute } from './federation-sync/message-reactions.js';
+import { registerWorkFederationRoute } from './federation-sync/work.js';
 import { registerAccountNoticeRoute } from './federation-sync/account-notice.js';
 import { registerMemberActRoutes } from './federation-sync/member-act.js';
 
@@ -59,6 +61,8 @@ export function federationSyncRouter(config: AimeatConfig, storage: Storage, pee
     registerFederationPackageRoutes(router, config, storage, peers);
     // A mark on a direct message from another node (./federation-sync/message-reactions.ts).
     registerMessageReactionFederationRoute(router, config, storage, peers);
+    // A step of work between two servers over a direct link (./federation-sync/work.ts, federation phase 5.3).
+    registerWorkFederationRoute(router, config, storage, peers);
     // A peer's person changed, and their member account here follows (./federation-sync/account-notice.ts).
     registerAccountNoticeRoute(router, config, storage, peers);
     // A home node's forwarded tool call, and the membership map it routes by (./federation-sync/member-act.ts).

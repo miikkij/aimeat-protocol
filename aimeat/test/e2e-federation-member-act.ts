@@ -28,9 +28,15 @@
  *     - A member account made for a former holder of the home name runs nothing for the newcomer
  *       (FED-35; found by the change-prover run of 2026-12-13).
  *
+ *     - V5 (federation phase 5.3): a message to the person's member account on V reaches their home as
+ *       a copy, and V keeps its own; the home takes a copy whose sender is on a third node only for the
+ *       person's own member account on a node their membership map names, and refuses it otherwise.
+ *
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-act
  * @version-history
+ *   v1.3.0 — 2026-12-15 — V5: a message to the member account reaches the home as a copy, and the home's rule for a
+ *     copy whose sender is on a third node (federation phase 5.3).
  *   v1.2.0 — 2026-12-15 — The CLI dispatch handlers on H reach V's organism with no `node` named, as the node
  *     MCP does: list, write (read back by the reader over the node MCP), the reader's refused write that
  *     leaves nothing on V, and aimeat_discover with V's findings under `other_servers`.
@@ -53,6 +59,7 @@ import { actSignedFields, type ActBody } from '../src/services/federation/member
 import { homeLogOf } from '../src/services/identity/person-store.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { MEMBERSHIPS_KEY, organismsHash } from '../src/services/federation/member-act/memberships.js';
+import { homeOfMemberAccount } from '../src/services/federation/member-account/forward-home.js';
 import { onUsageRecorded } from '../src/services/usage/usage-buffer.js';
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
@@ -180,6 +187,99 @@ try {
         const grant = await callTool(vs, 'aimeat_workspace_member_grant', { organism_id: orgId, ws: WS, grantee: memberName, role: 'contributor' });
         assert(!grant.isError, `workspace grant: ${grant.text.slice(0, 300)}`);
         await eventually('the map names the organism on V', async () => !!(await membershipMap())?.nodes?.[V_ID]?.organisms?.some((o: any) => o.id === orgId));
+    });
+
+    await test('V5: a message to the person\'s member account on V reaches their home too, from V\'s writer; V keeps its own copy', async () => {
+        const text = `to your member account ${stamp}`;
+        const sent = await V.json('/v1/messages', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ to: `${memberName}@${V_ID}`, body: text }) });
+        assert(sent.status === 201, `V's admin writes: ${sent.status} ${JSON.stringify(sent.body?.error ?? sent.body).slice(0, 300)}`);
+        const onV = await V.storage.getDirectMessage(sent.body.data.message.id, `${memberName}@${V_ID}`);
+        assert(onV?.body === text, 'V keeps the member account\'s copy');
+        assert(await homeOfMemberAccount(V.storage, `${memberName}@${V_ID}`) === personGhii, 'V knows the member account\'s home');
+        let copy: any = null;
+        let seen: any = null;
+        for (let i = 0; i < 120 && !copy; i++) {
+            const asks = await H.json('/v1/messages/requests', { headers: auth(person.token) });
+            const inbox = await H.json('/v1/messages/inbox', { headers: auth(person.token) });
+            seen = { asks: asks.body?.data, inbox: inbox.body?.data };
+            copy = JSON.stringify(seen).includes(text) ? seen : null;
+            if (!copy) await sleep(50);
+        }
+        assert(!!copy, `the home holds the copy: ${JSON.stringify(seen).slice(0, 500)}`);
+        const from = `${V.ownerName}@${V_ID}`;
+        assert(JSON.stringify(copy).includes(from), `the copy names V's writer as its sender: ${JSON.stringify(copy).slice(0, 400)}`);
+    });
+
+    /** A copy V signs for `home`'s member account, as forward-home.ts sends it, posted to H. */
+    async function copyFromV(home: string, id: string, body: string): Promise<{ status: number; body: any }> {
+        const account = `${memberAccountName(home)}@${V_ID}`;
+        const message = {
+            // A sender on a third node: only a copy for the person's own member account may name one.
+            id, senderGhii: `mallory@aimeat-third-fa-${stamp}`, recipientGhii: account,
+            deliveryGhii: home, subject: null, body, attachments: null, memberAccount: account, createdAt: new Date().toISOString(),
+        };
+        const payload = { source_node: V_ID, message, timestamp: new Date().toISOString() };
+        const signed = JSON.stringify(payload);
+        const text = JSON.stringify({ ...payload, signature: await sign(V.nodeKey.privateKey, signed), ...await audienceProof(V.nodeKey.privateKey, signed, H_ID) });
+        return H.json('/v1/federation/message', { method: 'POST', body: text, headers: pqRequestHeaders(`${H.baseUrl}/v1/federation/message`, { method: 'POST', body: text }) });
+    }
+
+    await test('V5: a copy for the person\'s own member account whose sender is on a third node reaches their home', async () => {
+        const r = await copyFromV(personGhii, '00000000-0000-4000-8000-0000000000f4', `from a third node ${stamp}`);
+        assert(r.status === 200, `the copy: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
+        const asks = await H.json('/v1/messages/requests', { headers: auth(person.token) });
+        assert(JSON.stringify(asks.body).includes(`from a third node ${stamp}`) && JSON.stringify(asks.body).includes(`mallory@aimeat-third-fa-${stamp}`),
+            `the home holds it from the third node's sender: ${JSON.stringify(asks.body).slice(0, 400)}`);
+    });
+
+    await test('V5: the home refuses a copy for a person whose map does not name V, and nothing lands', async () => {
+        const other = await registerOwner(H.baseUrl, `faother${stamp}`);
+        const otherGhii = `${other.name}@${H_ID}`;
+        const forged = await copyFromV(otherGhii, '00000000-0000-4000-8000-0000000000f5', `forged copy ${stamp}`);
+        assert(forged.status === 403 && forged.body?.error?.code === 'SENDER_NOT_OF_PEER', `the forged copy: ${forged.status} ${JSON.stringify(forged.body?.error)}`);
+        const none = await H.json('/v1/messages/requests', { headers: auth(other.token) });
+        assert(!JSON.stringify(none.body).includes('forged copy'), 'nothing landed for the other person');
+    });
+
+    await test('V5: for the same person, a third node\'s sender with no member account named, or another account named, is refused', async () => {
+        const send = async (over: Record<string, unknown>, id: string) => {
+            const message = {
+                id, senderGhii: `mallory@aimeat-third-fa-${stamp}`, recipientGhii: personGhii, deliveryGhii: personGhii,
+                subject: null, body: `not a copy ${stamp}`, attachments: null, createdAt: new Date().toISOString(), ...over,
+            };
+            const payload = { source_node: V_ID, message, timestamp: new Date().toISOString() };
+            const signed = JSON.stringify(payload);
+            const text = JSON.stringify({ ...payload, signature: await sign(V.nodeKey.privateKey, signed), ...await audienceProof(V.nodeKey.privateKey, signed, H_ID) });
+            return H.json('/v1/federation/message', { method: 'POST', body: text, headers: pqRequestHeaders(`${H.baseUrl}/v1/federation/message`, { method: 'POST', body: text }) });
+        };
+        const plain = await send({}, '00000000-0000-4000-8000-0000000000f6');
+        assert(plain.status === 403 && plain.body?.error?.code === 'SENDER_NOT_OF_PEER', `no member account named: ${plain.status} ${JSON.stringify(plain.body?.error)}`);
+        const wrong = `fx-notthisone@${V_ID}`;
+        const other = await send({ recipientGhii: wrong, memberAccount: wrong }, '00000000-0000-4000-8000-0000000000f7');
+        assert(other.status === 403 && other.body?.error?.code === 'SENDER_NOT_OF_PEER', `another account named: ${other.status} ${JSON.stringify(other.body?.error)}`);
+        const asks = await H.json('/v1/messages/requests', { headers: auth(person.token) });
+        assert(!JSON.stringify(asks.body).includes(`not a copy ${stamp}`), 'nothing landed for the person');
+    });
+
+    await test('5.3 over a direct link: the person\'s agent on H asks an agent of V for work; V accepts and delivers, and H reads it delivered', async () => {
+        const asker = await makeAgent(H.baseUrl, person, ['*'], `faasker${stamp}`.slice(0, 30));
+        const doer = await makeAgent(V.baseUrl, { name: V.ownerName, token: V.ownerToken }, ['*'], `fadoer${stamp}`.slice(0, 30));
+        const act = await V.json('/v1/actions', { method: 'POST', headers: auth(doer.token), body: JSON.stringify({
+            id: 'direct-work', display_name: 'Direct work', description: 'Work over a direct link',
+            input_schema: { type: 'object' }, output_schema: { type: 'object' }, pricing: { toll_morsels: 3 },
+        }) });
+        assert(act.status === 201, `action: ${act.status} ${JSON.stringify(act.body?.error)}`);
+        const mint = await H.json('/v1/admin/mint', { method: 'POST', headers: auth(H.ownerToken), body: JSON.stringify({ gaii: asker.gaii, amount: 50 }) });
+        assert(mint.status === 200, `mint: ${mint.status} ${JSON.stringify(mint.body?.error)}`);
+        const asked = await H.json('/v1/work', { method: 'POST', headers: auth(asker.token), body: JSON.stringify({ action_id: 'direct-work', provider_gaii: doer.gaii, input: { n: 1 } }) });
+        assert(asked.status === 201 && asked.body.data.provider_server === V_ID && asked.body.data.route === 'peer', `ask: ${asked.status} ${JSON.stringify(asked.body?.data ?? asked.body?.error)}`);
+        const tc = asked.body.data.tracking_code;
+        for (const [verb, body] of [['accept', undefined], ['deliver', { output: { done: true } }]] as const) {
+            const r = await V.json(`/v1/work/${tc}/${verb}`, { method: 'POST', headers: auth(doer.token), ...(body ? { body: JSON.stringify(body) } : {}) });
+            assert(r.status === 200, `${verb}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        }
+        const onH = await H.json(`/v1/work/${tc}`, { headers: auth(asker.token) });
+        assert(onH.body?.data?.status === 'delivered' && onH.body.data.output?.done === true && onH.body.data.route === 'peer', `H's item: ${JSON.stringify(onH.body?.data).slice(0, 300)}`);
     });
 
     await test('without the person\'s leave, a forwarded call is refused with the address that allows it with one press', async () => {

@@ -17,6 +17,8 @@
  *   back refused, per network and day, for the Federation page; the count names no sender and no text.
  * @structure lookupMember() · relayEnvelope() · carriesHeldCredential() · postToMember() · credentialOfMember() · liveMember() · rulesOf() · relayCounts() · RELAY_PATH
  * @version-history
+ *   v1.3.0 — 2026-12-15 — A work step passes on when the two roles' relation gives routed work (allowRouting),
+ *     and a lookup answers for a member the asker may message or send work to (federation phase 5.3).
  *   v1.2.0 — 2026-12-15 — An envelope passes on only with a credential the hub holds for its sender now
  *     (carriesHeldCredential): a credential the hub withdrew, for one when it admitted the member again with
  *     another role, is refused here, since a receiver may hold withdrawals up to a day old.
@@ -34,7 +36,7 @@ import { logger } from '../../../utils/logger.js';
 import { takeInboundMessage } from '../../message/inbound-limits.js';
 import { MEMBERSHIP_KIND, readSignedDocument, relationBetween, signDocument, type MembershipCredential, type NetworkRules, type SignedDocument } from './documents.js';
 import { NETWORK_GAII, type HubMember, type HubNetwork } from './store.js';
-import { RELAY_KIND } from './relay-envelope.js';
+import { RELAY_KIND, relayFlagOf } from './relay-envelope.js';
 
 /** Where a member's node takes a relayed envelope. */
 export const RELAY_PATH = '/v1/federation/relayed';
@@ -70,9 +72,14 @@ export function rulesOf(network: HubNetwork): NetworkRules {
   return JSON.parse(network.rules.text) as NetworkRules;
 }
 
-/** Whether the rules give messages between the roles of `a` and `b`. */
-function messagesBetween(network: HubNetwork, a: HubMember, b: HubMember): boolean {
-  return relationBetween(rulesOf(network), a.role, b.role)?.flags.allowMessaging === true;
+/** Whether the rules give `flag` (messages, or routed work) between the roles of `a` and `b`. */
+function messagesBetween(network: HubNetwork, a: HubMember, b: HubMember, flag: 'allowMessaging' | 'allowRouting' = 'allowMessaging'): boolean {
+  return relationBetween(rulesOf(network), a.role, b.role)?.flags[flag] === true;
+}
+
+/** Whether the rules let `a` reach `b` at all: messages or routed work. A lookup answers for either. */
+function reachBetween(network: HubNetwork, a: HubMember, b: HubMember): boolean {
+  return messagesBetween(network, a, b, 'allowMessaging') || messagesBetween(network, a, b, 'allowRouting');
 }
 
 /** Member `asker` asks for member `nodeId`: its credential, signed now, when the rules give the two messages. */
@@ -82,8 +89,8 @@ export async function lookupMember(
   const now = Date.now();
   const target = liveMember(network, nodeId, now);
   // One answer for "not a member" and "the rules keep it from you": a lookup lists nobody.
-  if (!target || target.nodeId === asker.nodeId || !messagesBetween(network, asker, target)) {
-    return refuse(404, 'MEMBER_NOT_FOUND', `No member ${nodeId} that you may message in the network "${network.id}".`);
+  if (!target || target.nodeId === asker.nodeId || !reachBetween(network, asker, target)) {
+    return refuse(404, 'MEMBER_NOT_FOUND', `No member ${nodeId} that you may message or send work to in the network "${network.id}".`);
   }
   const credential = await credentialOfMember(storage, config, network, target);
   if (!credential) return refuse(503, 'NODE_KEY_MISSING', 'This node has no signing key yet.');
@@ -141,7 +148,7 @@ export async function relayEnvelope(
   deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'federationTimeoutMs'> },
   network: HubNetwork, sender: HubMember, envelope: unknown,
 ): Promise<{ ok: true; status: number; json: unknown } | Refusal> {
-  const e = envelope as { kind?: unknown; id?: unknown; network?: unknown; hub?: unknown; from_node?: unknown; to_node?: unknown; sender_credential?: unknown } | null;
+  const e = envelope as { kind?: unknown; type?: unknown; id?: unknown; network?: unknown; hub?: unknown; from_node?: unknown; to_node?: unknown; sender_credential?: unknown } | null;
   if (!e || e.kind !== RELAY_KIND || typeof e.id !== 'string' || typeof e.to_node !== 'string') {
     return refuse(400, 'VALIDATION_ERROR', `The body is { envelope } with an ${RELAY_KIND} envelope.`);
   }
@@ -152,8 +159,9 @@ export async function relayEnvelope(
     return refuse(403, 'CREDENTIAL_NOT_HELD', 'The credential in the envelope is not one this hub holds for the sender now.');
   }
   const target = liveMember(network, e.to_node, now);
-  if (!target || target.nodeId === sender.nodeId || !messagesBetween(network, sender, target)) {
-    return refuse(404, 'MEMBER_NOT_FOUND', `No member ${e.to_node} that ${sender.nodeId} may message in the network "${network.id}".`);
+  // A work step needs the roles' routed work, everything else their messages (relayFlagOf).
+  if (!target || target.nodeId === sender.nodeId || !messagesBetween(network, sender, target, relayFlagOf(e.type))) {
+    return refuse(404, 'MEMBER_NOT_FOUND', `No member ${e.to_node} that ${sender.nodeId} may ${e.type === 'work' ? 'send work to' : 'message'} in the network "${network.id}".`);
   }
   // The same count a direct peer's messages meet, per sending member.
   const counted = takeInboundMessage(`relay:${network.id}:${sender.nodeId}`);

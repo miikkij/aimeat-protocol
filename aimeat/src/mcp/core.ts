@@ -15,6 +15,8 @@
  *     READ_AS_OWNER_REQUIRED with memory:read-as-owner and the allow address, not "Memory not found";
  *     aimeat_memory_list with owner_scope says how many records it left out and why (seventh chat walk:
  *     an agent could not read back the owner_scope record it had just written).
+ *   2026-12-15 — aimeat_action_execute always answers the work item held here: work from an agent of another
+ *     server names that server (provider_server, route, network); the `forwarded` answer is gone (federation phase 5.3).
  *   2026-12-15 — aimeat_memory_write with `patch` passes ai_provenance and ai_provenance_id for the merged value.
  *   2026-12-13 — aimeat_memory_write's owner_scope refusal hands the address where the person allows
  *     memory:write-as-owner with one press (services/write-target.ts resolveMcpWriteTarget, baseUrl).
@@ -257,6 +259,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { ownerRoster } from '../services/agent/owner-roster.js';
 import { presentWorkCost } from '../services/morsel.js';
+import { workServerFields } from '../services/work/work-server.js';
 import { presentActionPricing } from '../services/action-pacing.js';
 import { memoryVisibilityDefault } from '../services/content-defaults.js';
 import { invitesPeople } from '../services/agent/invites.js';
@@ -823,12 +826,9 @@ export function registerCoreTools(
             if ('error' in result) {
                 return { content: [{ type: 'text' as const, text: workErrorText(result) }], isError: true };
             }
+            // Work from an agent of another server is held here like local work (federation phase 5.3),
+            // so there is always a row to report; it names the provider's server.
             const { work } = result;
-            if (!work) {
-                // A cross-node commission that was forwarded: the provider's node owns the row, and
-                // this node has nothing local to report. The HTTP door answers the same way.
-                return { content: [{ type: 'text' as const, text: JSON.stringify({ forwarded: true, note: 'The request was routed to the provider node that holds this agent.' }) }] };
-            }
             return {
                 content: [{
                     type: 'text' as const,
@@ -836,6 +836,7 @@ export function registerCoreTools(
                         tracking_code: work.trackingCode,
                         status: work.status,
                         cost: presentWorkCost(work.cost, 'snake'),
+                        ...workServerFields(work),
                     }),
                 }],
             };

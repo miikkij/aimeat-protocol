@@ -6,6 +6,8 @@
  *   inbox/sent + the owner delete/usage cascades. Translated 1:1 from the Prisma implementation; the
  *   flat cost columns fold back into the nested `cost` object. Replaces the listWorkBy* placeholders.
  * @version-history
+ *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
+ *     adds one signed step in one UPDATE (federation phase 5.3).
  *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
  *   v1.3.0 — 2026-10-25 — transitionWorkStatus: one conditional UPDATE on the status, so an escrow is
  *     settled or returned once under concurrent calls (secaudit2026oct22).
@@ -18,7 +20,7 @@
  */
 import { sql } from 'kysely';
 import type { Selectable } from 'kysely';
-import type { WorkRecord } from '../../../interface.js';
+import type { SignedWorkStep, WorkFederation, WorkRecord } from '../../../interface.js';
 import type { Work } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -36,6 +38,7 @@ function toWork(r: Selectable<Work>): WorkRecord {
     createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
     ...(r.aiProvenanceId ? { aiProvenanceId: r.aiProvenanceId } : {}),
     ...(r.deliveryMetadata != null ? { deliveryMetadata: r.deliveryMetadata as unknown } : {}),
+    ...(r.federation != null ? { federation: r.federation as unknown as WorkFederation } : {}),
   };
 }
 
@@ -47,6 +50,7 @@ export const workMethods = {
       ttlExpiresAt: new Date(w.ttlExpiresAt), callbackUrl: w.callbackUrl ?? null, createdAt: new Date(w.createdAt), updatedAt: new Date(w.updatedAt),
       aiProvenanceId: w.aiProvenanceId ?? null,
       deliveryMetadata: w.deliveryMetadata !== undefined ? jsonb(w.deliveryMetadata) : null,
+      federation: w.federation ? jsonb(w.federation) : null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();
     return toWork(row);
@@ -63,9 +67,21 @@ export const workMethods = {
     if (updates.rating) { data.ratingScore = updates.rating.score; data.ratingComment = updates.rating.comment ?? null; }
     if (updates.aiProvenanceId) data.aiProvenanceId = updates.aiProvenanceId;
     if (updates.deliveryMetadata !== undefined) data.deliveryMetadata = jsonb(updates.deliveryMetadata);
+    if (updates.federation) data.federation = jsonb(updates.federation);
     if (Object.keys(data).length === 0) return this.getWork(trackingCode);
     const rows = await this.db.updateTable('Work').set(data as never).where('trackingCode', '=', trackingCode).returningAll().execute();
     return rows[0] ? toWork(rows[0]) : null;
+  },
+  async appendWorkStep(this: PostgresKyselyStorage, trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network'>): Promise<boolean> {
+    // One UPDATE that appends to the stored array, so two steps written at once both stay; the route
+    // is set in the same write.
+    const appended = sql`jsonb_set("federation", '{steps}', COALESCE("federation"->'steps', '[]'::jsonb) || ${JSON.stringify([step])}::jsonb)`;
+    const value = route
+      ? sql`(${appended}) || ${JSON.stringify({ via: route.via, network: route.network ?? null })}::jsonb`
+      : appended;
+    const r = await this.db.updateTable('Work').set({ federation: value } as never)
+      .where('trackingCode', '=', trackingCode).where('federation', 'is not', null).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
   },
   async transitionWorkStatus(this: PostgresKyselyStorage, trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean> {
     if (from.length === 0) return false;

@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-15 — The dispute timeout leaves a copy of another server's dispute to that server, and resolves a
+ *     dispute of work from another server's agent through that server (resolveAcross; federation phase 5.3, V9).
  *   2026-12-14 — intake-thread-retention passes the node config, so a conversation past its keeping
  *     time also leaves the section index of a document space (secaudit 2026-12, portion 9, C2).
  *   2026-12-13 — gate-expiry also settles the expired grouped requests for changes to public items and
@@ -589,6 +591,8 @@ export async function runDisputeTimeoutJob(config: AimeatConfig, storage: Storag
   const allWork = await storage.listAllWork();
   for (const work of allWork) {
     if (work.status !== 'disputed' && work.status !== 'contested' && work.status !== 'escalated') continue;
+    // A copy of a dispute another server holds: that server's clock and operator decide (federation phase 5.3, V9).
+    if (work.federation?.side === 'provider') continue;
 
     const dispute = await storage.getDisputeByTrackingCode(work.trackingCode);
     if (!dispute) continue;
@@ -619,6 +623,20 @@ export async function runDisputeTimeoutJob(config: AimeatConfig, storage: Storag
       logger.info(`Dispute ${dispute.id} auto-escalated after 7 days`);
     }
 
+    if (dispute.status === 'escalated' && disputeAge > THIRTY_DAYS && work.federation?.side === 'requester') {
+      // Work from an agent of another server: that server takes the toll back first (dispute.ts).
+      const { disputedAmount } = await import('./morsel.js');
+      const { resolveAcross } = await import('./federation/work/dispute.js');
+      const toRequester = disputedAmount(work);
+      const across = await resolveAcross({ storage, config }, work, dispute, {
+        toRequester, burned: 0, ruling: 'timeout', reason: 'Auto-resolved: dispute timed out after 30 days', actor: 'system', event: 'timeout_resolved',
+      });
+      if (!across.ok) {
+        if (across.code === 'PROVIDER_BALANCE_SHORT') await tellOperatorsTimeoutWaits(config, storage, dispute.id, toRequester);
+        else logger.warn(`Dispute ${dispute.id} timed out, but the provider's server did not take the refund back: ${across.code}`);
+      }
+      continue;
+    }
     if (dispute.status === 'escalated' && disputeAge > THIRTY_DAYS) {
       const { takeBackFromProvider, disputedAmount } = await import('./morsel.js');
       // The refund, the dispute's resolution and the work's status in ONE transaction, with the

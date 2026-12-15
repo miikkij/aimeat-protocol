@@ -21,6 +21,9 @@
  *   - mintMorsels: operator mint against the daily cap, for every door that mints
  *
  * @version-history
+ *   2026-12-15 — settlePayment takes `providerElsewhere`: for work from an agent of another server it
+ *     credits nobody here and records the toll as `federation_work_out`; returnEscrow returns nothing on
+ *     the provider's server, whose row holds no escrow (federation phase 5.3).
  *   2026-11-09 — calculateEscrowMany: a person's and their agents' escrow from one read of their work
  *     (GET /v1/wallet and the Wallet tab read once per identity, 81 reads at 79 agents).
  *   2026-10-16 — disputedAmount() and takeBackFromProvider(): a dispute re-divides the toll delivery
@@ -133,6 +136,12 @@ export async function settlePayment(
     config: AimeatConfig,
     work: WorkRecord,
     relayPath: string[] = [],
+    /**
+     * `providerElsewhere`: the provider is on that other server (federation phase 5.3). Nobody is
+     * credited here; the toll leaves the requester's escrow as `federation_work_out`, owed to that
+     * server until the two servers settle, and the network fee is burned and shared as below.
+     */
+    opts: { providerElsewhere?: string } = {},
 ): Promise<SettlementResult> {
     // `toll` is the pacing amount held in escrow, not a price; it is released to the provider here.
     const { toll, networkFee } = work.cost;
@@ -147,8 +156,19 @@ export async function settlePayment(
     const relayShare = Math.floor(remainingFee * 0.2);
     const registryShare = remainingFee - providerNodeShare - requesterNodeShare - relayShare; // ~20%, absorbs rounding
 
+    if (opts.providerElsewhere) {
+        await storage.addTransaction({
+            id: `tx-${randomUUID()}`,
+            gaii: work.requesterGaii,
+            type: 'federation_work_out',
+            amount: -toll,
+            counterpartyGaii: work.providerGaii,
+            trackingCode: work.trackingCode,
+            timestamp: new Date().toISOString(),
+        });
+    }
     // Release the escrowed pacing amount to the provider (atomic credit prevents race conditions)
-    const credited = await storage.creditBalance(work.providerGaii, toll);
+    const credited = !opts.providerElsewhere && await storage.creditBalance(work.providerGaii, toll);
     if (credited) {
         await storage.addTransaction({
             id: `tx-${randomUUID()}`,
@@ -241,6 +261,9 @@ export async function returnEscrow(
     work: WorkRecord,
     amount?: number,
 ): Promise<void> {
+    // Work asked from another server: the escrow is held at the requester's home, which returns it
+    // there (services/federation/work/requester.ts). This server's row holds none.
+    if (work.federation?.side === 'provider') return;
     const returnAmount = amount ?? work.cost.total;
     const credited = await storage.creditBalance(work.requesterGaii, returnAmount);
     if (credited) {

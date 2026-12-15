@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — WorkRecord.federation, SignedWorkStep and WorkFederation: work between two servers (federation phase 5.3, migration 0167).
  *   2026-12-14 — WorkRecord.deliveryMetadata, what the provider adds about the delivery (migration 0165).
  *   v1.9.1 — 2026-12-13 — StorageFileBytesMove.content: an approved change to a public file replaces its
  *     bytes, type, provenance and tags in one conditional write (finding f-portionm2-public-bytes-replace).
@@ -186,6 +187,36 @@ export interface WorkRecord {
   updatedAt: string;
   /** The AI-provenance record of the delivered output. Absent is UNSTATED (migration 0098). */
   aiProvenanceId?: string;
+  /**
+   * Work between two servers (federation phase 5.3, migration 0167): which side of it this node is,
+   * the other server, how the steps travel, and every signed step of both servers. Absent on work
+   * whose two parties are on this node.
+   */
+  federation?: WorkFederation;
+}
+
+/** One step of work between two servers as its server signed it: the exact JSON text and the signature over it. */
+export interface SignedWorkStep {
+  /** The node that signed. */
+  node: string;
+  /** The step as JSON text (services/federation/work/wire.ts WorkStep). */
+  text: string;
+  /** The node's Ed25519 signature over `text`, base64. */
+  signature: string;
+}
+
+/** Work between two servers, as one of them records it (federation phase 5.3). */
+export interface WorkFederation {
+  /** 'requester': the requester is a person or agent of this node, which holds the escrow. 'provider': the provider is. */
+  side: 'requester' | 'provider';
+  /** The other server's node id. */
+  peerNode: string;
+  /** How the steps travel: a direct link, or the hub of a shared network. */
+  via: 'peer' | 'hub';
+  /** The network whose hub carries the steps, when `via` is 'hub'. */
+  network?: string;
+  /** Every step either server signed, oldest first. */
+  steps: SignedWorkStep[];
 }
 
 export interface WalletTransaction {

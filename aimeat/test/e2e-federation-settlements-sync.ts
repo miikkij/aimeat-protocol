@@ -45,6 +45,8 @@
  *   E2E_STACKS=1 adds the stack to every failure, for the ones that come from inside the node.
  * @version-history
  *   2026-12-15 — Rule 2b: the four 400 settlements read back on the owner's wallet as no credit.
+ *   2026-12-15 — Cross-node work runs since federation phase 5.3: the steps read the provider's action, see the
+ *     signed work step arrive at the fake peer, and hold that its refusal gives the fee and the escrow back.
  *   2026-12-14 — A peer that answers an outbound settlement with a 5xx is a 502 that keeps the morsels
  *     debited and says to send the same tracking code again (federation phase 5, M2).
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
@@ -599,23 +601,26 @@ async function run(): Promise<void> {
         assert(miss.status === 404 && miss.body.error?.code === 'NOT_FOUND', `miss: ${miss.status} ${JSON.stringify(miss.body)}`);
     });
 
-    // CROSS-NODE WORK IS NOT BUILT YET (feature-list audit 165). The far node's /v1/work/request asks
-    // for a signed-in caller and the forwarding node carries no credential of the far node's, so a real
-    // node refuses it. The fake peer answered 201 to anything until 2026-10-15, which made it look
-    // built; it now refuses as a real node does, and these tests hold what arrives and what is answered.
-    await test('an agent submits cross-node work: the request that arrives is signed, and the far node refuses it', async () => {
+    // CROSS-NODE WORK (federation phase 5.3). The asking node reads the provider's action from the
+    // provider's server, holds the escrow, and sends the request as a signed work step over the direct
+    // link (POST /v1/federation/work). The fake peer signs no acknowledgement, as a real node signs none
+    // for a step it cannot read, so the asking node cancels the item and gives everything back. The
+    // whole journey between real nodes is in e2e-federation-work-across.
+    const lastStep = () => seen.filter(x => x.path === '/v1/federation/work').pop()?.body as { source_node?: string; step?: { node?: string; text?: string; signature?: string }; signature?: string } | undefined;
+    await test('an agent submits cross-node work: the step that arrives is signed and names who asked, and a refusal is PEER_REFUSED', async () => {
         const { status, body } = await A.json('/v1/federation/cross-node/work', {
             method: 'POST', headers: auth(agentToken),
-            body: JSON.stringify({ target_node: FAKE_ID, action_id: 'act-1', provider_gaii: 'provider@elsewhere', input: { q: 'hello' } }),
+            body: JSON.stringify({ target_node: FAKE_ID, action_id: 'act-1', provider_gaii: `bot#someone@${FAKE_ID}`, input: { q: 'hello' } }),
         });
-        assert(status === 502 && body.error?.details?.peer_status === 401, `the far node's refusal is a 502 with its 401 in details: ${status} ${JSON.stringify(body)}`);
-        assert(body.ok === false && body.error?.code === 'PEER_REFUSED' && body.error?.details?.routed_to === FAKE_ID,
-            `a refusal is an error envelope naming the node, not ok: true: ${JSON.stringify(body)}`);
-        const arrived = seen.filter(s => s.path === '/v1/work/request').pop();
-        assert(arrived?.body?.origin_node === A_ID && arrived?.body?.cross_node_requester === agentGaii,
-            `the peer is told who asked: ${JSON.stringify(arrived?.body)}`);
-        assert(typeof arrived?.body?.signature === 'string' && arrived.body.signature.length > 0,
-            `cross-node work is signed with this node's key: ${JSON.stringify(arrived?.body)}`);
+        assert(status === 502 && body.ok === false && body.error?.code === 'PEER_REFUSED' && body.error?.details?.routed_to === FAKE_ID && body.error?.details?.peer_status === 401,
+            `the far node's refusal is a 502 naming it, with its 401 in details: ${status} ${JSON.stringify(body)}`);
+        assert(seen.some(x => x.path === `/v1/actions/${encodeURIComponent(`bot#someone@${FAKE_ID}`)}/act-1`), 'the action was read from the provider\'s server');
+        const arrived = lastStep();
+        const step = JSON.parse(arrived?.step?.text ?? '{}');
+        assert(arrived?.source_node === A_ID && step.from_node === A_ID && step.requester === agentGaii && step.step === 'request',
+            `the peer is told who asked: ${JSON.stringify(step)}`);
+        assert(typeof arrived?.signature === 'string' && typeof arrived?.step?.signature === 'string' && arrived.step.signature.length > 0,
+            `the request and the step are signed with this node's key: ${JSON.stringify(arrived)}`);
     });
 
     // A person asks in person. The peer is told who asked by their full identity: a bare account
@@ -624,35 +629,35 @@ async function run(): Promise<void> {
     await test('a person submits cross-node work in person, and the peer is told their full identity', async () => {
         const { status, body } = await A.json('/v1/federation/cross-node/work', {
             method: 'POST', headers: auth(A.ownerToken),
-            body: JSON.stringify({ target_node: FAKE_ID, action_id: 'act-2', provider_gaii: 'provider@elsewhere', input: { q: 'in person' } }),
+            body: JSON.stringify({ target_node: FAKE_ID, action_id: 'act-2', provider_gaii: `bot#someone@${FAKE_ID}`, input: { q: 'in person' } }),
         });
         assert(status === 502 && body.error?.details?.peer_status === 401, `the far node's refusal is a 502 with its 401 in details: ${status} ${JSON.stringify(body)}`);
-        const arrived = seen.filter(s => s.path === '/v1/work/request').pop();
-        assert(arrived?.body?.cross_node_requester === A.ownerGhii,
-            `the peer is told the person's full identity: ${JSON.stringify(arrived?.body?.cross_node_requester)}`);
-        // The cross-node work fee carries no tracking code; POST /v1/federation/route writes its own
-        // fee with a `relay:` one, and that door is not this test's.
-        const all = (await A.json('/v1/wallet/transactions?type=federation_routing', { headers: auth(A.ownerToken) })).body.data?.transactions ?? [];
-        const fees = all.filter((t: any) => !t.tracking_code);
-        assert(fees.some((t: any) => t.amount === -1 && (t.initiator_gaii ?? null) === null),
-            `the routing fee is filed under the person, with nobody else as the one who called: ${JSON.stringify(fees)}`);
-        assert(!fees.some((t: any) => t.initiator_gaii === A.ownerName),
-            `a routing fee names the bare account name as the one who called: ${JSON.stringify(fees)}`);
+        const step = JSON.parse(lastStep()?.step?.text ?? '{}');
+        assert(step.requester === A.ownerGhii, `the peer is told the person's full identity: ${JSON.stringify(step.requester)}`);
+        const fees = (await A.json(`/v1/wallet/transactions?type=routing_fee&per_page=200`, { headers: auth(A.ownerToken) })).body.data?.transactions ?? [];
+        const fee = fees.find((t: any) => t.tracking_code === step.tracking_code);
+        assert(fee && fee.amount === -1 && (fee.initiator_gaii ?? null) === null,
+            `the routing fee is filed under the person, with nobody else as the one who called: ${JSON.stringify(fee)}`);
     });
 
-    await test('cross-node work refuses a missing field and an unknown target', async () => {
+    await test('cross-node work refuses a missing field, a provider of another node, an unknown target and a blocked address', async () => {
         const missing = await A.json('/v1/federation/cross-node/work', {
             method: 'POST', headers: auth(agentToken), body: JSON.stringify({ target_node: FAKE_ID, action_id: 'act-1' }),
         });
         assert(missing.status === 400 && missing.body.error?.code === 'INVALID_INPUT', `missing input: ${missing.status}`);
+        const elsewhere = await A.json('/v1/federation/cross-node/work', {
+            method: 'POST', headers: auth(agentToken), body: JSON.stringify({ target_node: FAKE_ID, action_id: 'a', provider_gaii: 'p@q', input: {} }),
+        });
+        assert(elsewhere.status === 400 && elsewhere.body.error?.code === 'INVALID_INPUT', `provider of another node: ${elsewhere.status}`);
+        const nobody = `aimeat-nobody-${stamp}`;
         const unknown = await A.json('/v1/federation/cross-node/work', {
             method: 'POST', headers: auth(agentToken),
-            body: JSON.stringify({ target_node: `aimeat-nobody-${stamp}`, action_id: 'a', provider_gaii: 'p@q', input: {} }),
+            body: JSON.stringify({ target_node: nobody, action_id: 'a', provider_gaii: `bot#someone@${nobody}`, input: {} }),
         });
-        assert(unknown.status === 404, `unknown target: ${unknown.status}`);
+        assert(unknown.status === 404 && unknown.body.error?.code === 'NO_ROUTE', `unknown target: ${unknown.status} ${JSON.stringify(unknown.body?.error)}`);
         const blocked = await A.json('/v1/federation/cross-node/work', {
             method: 'POST', headers: auth(agentToken),
-            body: JSON.stringify({ target_node: SSRF_ID, action_id: 'a', provider_gaii: 'p@q', input: {} }),
+            body: JSON.stringify({ target_node: SSRF_ID, action_id: 'a', provider_gaii: `bot#someone@${SSRF_ID}`, input: {} }),
         });
         assert(blocked.status === 400 && blocked.body.error?.code === 'INVALID_URL', `ssrf target: ${blocked.status} ${JSON.stringify(blocked.body)}`);
     });
@@ -669,39 +674,33 @@ async function run(): Promise<void> {
 
     await test('work asked of a provider on a peer: a refused address and an unreachable node cost nothing', async () => {
         const before = await walletOf(A.ownerToken);
+        const feesBefore = (await linesOf(A.ownerToken, 'routing_fee')).length;
         const blocked = await A.json('/v1/work/request', {
             method: 'POST', headers: auth(A.ownerToken),
             body: JSON.stringify({ action_id: 'act-fee', provider_gaii: `bot#someone@${SSRF_ID}`, input: { q: 'blocked' } }),
         });
         assert(blocked.status === 400 && blocked.body.error?.code === 'INVALID_URL', `blocked: ${blocked.status} ${JSON.stringify(blocked.body)}`);
-        const afterBlocked = await walletOf(A.ownerToken);
-        assert(afterBlocked === before, `a refused address took the routing fee: ${before} → ${afterBlocked}`);
-        const blockedFees = (await linesOf(A.ownerToken, 'routing_fee')).filter((t: any) => t.tracking_code === `route:${SSRF_ID}`);
-        assert(blockedFees.length === 0, `a refused address wrote a routing fee line: ${JSON.stringify(blockedFees)}`);
-
         const dead = await A.json('/v1/work/request', {
             method: 'POST', headers: auth(A.ownerToken),
             body: JSON.stringify({ action_id: 'act-fee', provider_gaii: `bot#someone@${DEAD_ID}`, input: { q: 'dead' } }),
         });
         assert(dead.status === 502 && dead.body.error?.code === 'REMOTE_UNREACHABLE', `dead: ${dead.status} ${JSON.stringify(dead.body)}`);
-        const afterDead = await walletOf(A.ownerToken);
-        assert(afterDead === before, `an unreachable node kept the routing fee: ${before} → ${afterDead}`);
-        const back = (await linesOf(A.ownerToken, 'routing_fee_return')).filter((t: any) => t.tracking_code === `route:${DEAD_ID}`);
-        assert(back.length === 1 && back[0].amount === 1, `the fee went back with a line of its own: ${JSON.stringify(back)}`);
+        // The action is read before anything is held, so neither took a fee or an escrow.
+        assert(await walletOf(A.ownerToken) === before, 'a refused address or an unreachable node moved the wallet');
+        assert((await linesOf(A.ownerToken, 'routing_fee')).length === feesBefore, 'a routing fee was taken');
     });
 
-    await test('work asked of a provider on a peer: the far node refuses it, and the fee goes back on every error answer', async () => {
+    await test('work asked of a provider on a peer: the far node refuses it, and the fee and the escrow go back on every error answer', async () => {
         const before = await walletOf(A.ownerToken);
+        const feesBefore = (await linesOf(A.ownerToken, 'routing_fee')).length;
+        const backBefore = (await linesOf(A.ownerToken, 'routing_fee_return')).length;
         const made = await A.json('/v1/work/request', {
             method: 'POST', headers: auth(A.ownerToken),
             body: JSON.stringify({ action_id: 'act-fee', provider_gaii: `bot#someone@${FAKE_ID}`, input: { q: 'made' } }),
         });
         // Said as the far node's refusal, not as this node's own 401 (QA audit F14b-01, F18-01).
         assert(made.status === 502 && made.body.error?.code === 'PEER_REFUSED' && made.body.error?.details?.peer_status === 401,
-            `the far node refuses work without its credential: ${made.status} ${JSON.stringify(made.body)}`);
-        const afterMade = await walletOf(A.ownerToken);
-        assert(afterMade === before, `a refused route keeps no morsel: ${before} → ${afterMade}`);
-
+            `the far node refuses the step: ${made.status} ${JSON.stringify(made.body)}`);
         modes.work = 'fail';
         try {
             const refused = await A.json('/v1/work/request', {
@@ -710,17 +709,16 @@ async function run(): Promise<void> {
             });
             assert(refused.status === 502 && refused.body.error?.code === 'PEER_REFUSED' && refused.body.error?.details?.peer_status === 500, `the peer's 500 is in details: ${refused.status} ${JSON.stringify(refused.body)}`);
         } finally { modes.work = 'ok'; }
-        const afterRefused = await walletOf(A.ownerToken);
-        assert(afterRefused === afterMade, `an error answer kept the routing fee: ${afterMade} → ${afterRefused}`);
-        const fees = (await linesOf(A.ownerToken, 'routing_fee')).filter((t: any) => t.tracking_code === `route:${FAKE_ID}`);
-        const back = (await linesOf(A.ownerToken, 'routing_fee_return')).filter((t: any) => t.tracking_code === `route:${FAKE_ID}`);
-        assert(fees.length === 2 && back.length === 2 && back.every((t: any) => t.amount === 1),
-            `two fees taken and both given back: ${JSON.stringify({ fees, back })}`);
+        assert(await walletOf(A.ownerToken) === before, 'an error answer kept a morsel');
+        const fees = (await linesOf(A.ownerToken, 'routing_fee')).length - feesBefore;
+        const back = (await linesOf(A.ownerToken, 'routing_fee_return')).length - backBefore;
+        assert(fees === 2 && back === 2, `two fees taken and both given back: ${fees} / ${back}`);
     });
 
     await test('a route and cross-node work whose target answers with an error are not charged', async () => {
         const before = await walletOf(A.ownerToken);
         const returnsBefore = await linesOf(A.ownerToken, 'federation_routing_return');
+        const workBackBefore = (await linesOf(A.ownerToken, 'routing_fee_return')).length;
         modes.work = 'fail';
         try {
             const routed = await A.json('/v1/federation/route', {
@@ -742,10 +740,10 @@ async function run(): Promise<void> {
         assert(after === before, `an error answer was charged: ${before} → ${after}`);
         const fresh = (await linesOf(A.ownerToken, 'federation_routing_return'))
             .filter((t: any) => !returnsBefore.some((b: any) => b.id === t.id));
-        assert(fresh.length === 2 && fresh.every((t: any) => t.amount === 1)
-            && fresh.some((t: any) => t.tracking_code === `relay:${A_ID}` && (t.initiator_gaii ?? null) === null)
-            && fresh.some((t: any) => !t.tracking_code && t.initiator_gaii === agentGaii),
-            `one fee back for the route and one for the agent's cross-node work: ${JSON.stringify(fresh)}`);
+        assert(fresh.length === 1 && fresh[0].amount === 1 && fresh[0].tracking_code === `relay:${A_ID}` && (fresh[0].initiator_gaii ?? null) === null,
+            `one fee back for the route: ${JSON.stringify(fresh)}`);
+        const workBack = (await linesOf(A.ownerToken, 'routing_fee_return')).length - workBackBefore;
+        assert(workBack === 1, `one fee back for the agent's cross-node work: ${workBack}`);
     });
 
     await test('a person whose balance cannot cover the fee is not routed, and nothing reaches the target', async () => {

@@ -10,6 +10,9 @@
  * @structure workErrorText · createWorkItem
  * @usage const result = await createWorkItem(config, storage, requesterGaii, body, peers, notificationService);
  * @version-history
+ *   v1.2.0 — 2026-12-15 — Work for a person or agent of another server runs createRemoteWork: the escrow is held here and
+ *     the request goes to that server signed, over a direct link or a shared network's hub. The unsigned forward it
+ *     replaced was refused by every server (federation phase 5.3, M3).
  *   v1.1.0 — 2026-11-15 — createWorkItem refuses an input that is not a JSON object (work-payload.ts).
  *   v1.0.0 — 2026-11-13 — Moved out of routes/work.ts unchanged (structure programme unit 2).
  */
@@ -19,13 +22,13 @@ import type { MailboxNotificationService } from '../mailbox-notification.js';
 import { refuseWorkBetween } from './parties.js';
 import { isIdentityShaped } from '../local-identity.js';
 import { generateTrackingCode } from '../../utils/tracking-code.js';
-import { calculateWorkCost, holdEscrow, routingFee } from '../morsel.js';
+import { calculateWorkCost, holdEscrow } from '../morsel.js';
 import { logger } from '../../utils/logger.js';
 import { executeHooks } from '../hooks.js';
 import { resolveGaii } from '../federation.js';
+import { parseGaiiLoose } from '../../utils/gaii.js';
+import { createRemoteWork } from '../federation/work/requester.js';
 import type { PeerInfo } from '../federation.js';
-import { safeFetch, validateOutboundUrl } from '../../utils/url-validator.js';
-import { readJson, OUTBOUND_READ_MAX_BYTES } from '../../utils/read-capped.js';
 import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from './work-payload.js';
 
 /**
@@ -110,78 +113,23 @@ export async function createWorkItem(
     return { error: hookResult.reason ?? 'Work request denied by extension hook', status: 403, code: 'HOOK_REJECTED' };
   }
 
-  // Resolve provider location — local or remote?
-  const resolved = await resolveGaii(provider_gaii, config, storage, peers);
-
-  // Check if the resolved GAII is on a personal node anchored to this operator
+  // Where the provider is: this node, a personal node anchored to this operator, or another server.
+  // The node is the identity's own part (isIdentityShaped above), so no peer is asked who hosts it.
+  const providerNode = parseGaiiLoose(provider_gaii).node;
   let personalNodeTarget: string | null = null;
-  if (resolved && !resolved.local && resolved.nodeUrl === config.baseUrl) {
-    // This is a personal node agent — treat as local work, notify via tunnel/mailbox later
-    personalNodeTarget = resolved.nodeId;
-  } else if (resolved && !resolved.local) {
-    // Visiting-tier peers are not providers-of-record: never route work to them
-    // (allowRouting=false). This is the cap that makes the lightweight join safe.
-    const targetPeer = peers.get(resolved.nodeId) ?? [...peers.values()].find(p => p.nodeId === resolved.nodeId);
-    if (targetPeer && targetPeer.allowRouting === false) {
-      return { error: 'Target node does not accept routed work (visiting tier)', status: 403, code: 'POLICY_DENIED' };
-    }
-    // SSRF validation: block requests to private/reserved IPs. Checked before the routing fee is
-    // taken, so a refused address costs nothing.
-    const remoteUrlCheck = await validateOutboundUrl(resolved.nodeUrl);
-    if (!remoteUrlCheck.valid) {
-      logger.warn(`Blocked outbound work request to ${resolved.nodeUrl}: ${remoteUrlCheck.reason}`);
-      return { error: `Remote node URL blocked: ${remoteUrlCheck.reason}`, status: 400, code: 'INVALID_URL' };
-    }
-
-    // The 1-morsel cross-node routing fee (§15), taken as the call goes out. It goes back when no
-    // route is made: the node cannot be reached, or it answers with an error (services/morsel.ts).
-    const fee = routingFee(storage, requesterGaii, { type: 'routing_fee', trackingCode: `route:${resolved.nodeId}` });
-    if (!(await fee.take())) {
-      return { error: 'Insufficient morsels for cross-node routing fee (1 morsel)', status: 402, code: 'INSUFFICIENT_MORSELS' };
-    }
-
-    // Forward work request to the remote node
-    let resp: Response;
-    let remoteResult: Record<string, unknown>;
-    try {
-      // safeFetch, not fetch, even though the URL was just validated: the check above reads the
-      // FIRST hop only, and a host that passes it can answer 302 to loopback or to a metadata
-      // address. safeFetch re-runs the same validation on every hop and throws `Fetch blocked: …`,
-      // which the catch below turns into the same REMOTE_UNREACHABLE the network errors give. The
-      // pre-check stays because it is what produces the specific 400 a caller can act on.
-      resp = await safeFetch(`${resolved.nodeUrl}/v1/work/request`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-AIMEAT-Origin-Node': config.nodeId,
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(30_000),
+  if (providerNode !== config.nodeId) {
+    const resolved = await resolveGaii(provider_gaii, config, storage, new Map());
+    if (resolved && !resolved.local && resolved.nodeUrl === config.baseUrl) {
+      // This is a personal node agent — treat as local work, notify via tunnel/mailbox later
+      personalNodeTarget = resolved.nodeId;
+    } else {
+      // Another server: the escrow is held here and the request goes there signed, over a direct
+      // link that carries routed work or through a shared network's hub (federation phase 5.3).
+      // It replaced a forward no server took (M3).
+      return createRemoteWork({ config, storage, peers }, requesterGaii, providerNode, {
+        action_id, provider_gaii, input: input as Record<string, unknown>, ttl_hours, callback_url, priority,
       });
-      remoteResult = await readJson(resp, OUTBOUND_READ_MAX_BYTES) as Record<string, unknown>;
-    } catch (err) {
-      await fee.giveBack();
-      logger.warn('Failed to forward work request to remote node', { nodeUrl: resolved.nodeUrl, error: String(err) });
-      return { error: `Remote node ${resolved.nodeId} unreachable`, status: 502, code: 'REMOTE_UNREACHABLE' };
     }
-    if (!resp.ok) {
-      // REFUSED BY THE FAR NODE, SAID AS SUCH (QA audit F14b-01, F18-01). A node takes forwarded work
-      // only from a signed-in caller of its own, which a forwarding node is not, so today every real
-      // peer refuses this request (the feature list's "Cross-node work and settlement" row says so).
-      // The far node's own answer used to be passed through as this node's, and the MCP tool said
-      // "routed"; nothing on either node said why. The fee goes back, nothing was held here.
-      await fee.giveBack();
-      const peerError = (remoteResult && typeof remoteResult === 'object' && 'error' in remoteResult) ? remoteResult.error : remoteResult;
-      logger.warn('The provider node refused forwarded work', { node: resolved.nodeId, status: resp.status });
-      return {
-        error: 'The provider\'s node refused the work request, so nothing was created there and nothing was held here. Its own answer is in details; the routing fee was given back.',
-        // 502, never the far node's own status: a client that ends its session on any 401 read the
-        // far node's refusal as the end of its own (decision 2026-10-16). The far status is in details.
-        status: 502, code: 'PEER_REFUSED',
-        details: { routed_to: resolved.nodeId, peer_status: resp.status, peer_error: peerError ?? null },
-      };
-    }
-    return { forwarded: true, remoteStatus: resp.status, remoteResult };
   }
 
   const ttl = ttl_hours ?? 24;

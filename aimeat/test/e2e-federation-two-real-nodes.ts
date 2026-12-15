@@ -16,11 +16,10 @@
  *     - Settlement works: A's operator sends a signed settlement to B, B verifies A's signature and
  *       credits its owner with a ledger row naming A, and the same tracking code a second time is
  *       refused by B and reported by A with B's status.
- *     - Cross-node work is refused today, and says so: work asked on A of a provider on B (POST
- *       /v1/work/request by a person, POST /v1/federation/cross-node/work by an agent) reaches B, B
- *       refuses it because a forwarding node holds no credential of B's, A answers 502 PEER_REFUSED
- *       with B's status (401) in details.peer_status, the 1-morsel routing fee comes back with a ledger line, and B holds no work item.
- *       The feature list's "Cross-node work and settlement" row states this limit.
+ *     - Cross-node work asked of an action B does not publish (POST /v1/work/request by a person, POST
+ *       /v1/federation/cross-node/work by an agent, aimeat_action_execute over MCP): A reads B's public
+ *       action first and answers 404 ACTION_NOT_FOUND, takes no fee, and neither node holds an item.
+ *       The working path is in e2e-federation-work-across and e2e-federation-member-act (phase 5.3).
  *     - The three outbound senders are accepted by a real receiver: catalogue sync lands A's federable
  *       action in B's catalogue, memory replication lands a replica of A's record on B, and a
  *       heartbeat cycle (runHeartbeatCycle) is accepted by B, which stamps when it last saw A, while
@@ -35,6 +34,8 @@
  *   test is what crosses the wire, and the storage of both is the same code either way.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-two-real-nodes
  * @version-history
+ *   2026-12-15 — Cross-node work runs since federation phase 5.3, so the three steps that asserted the old
+ *     forward's refusal (502 PEER_REFUSED with B's 401) assert the new refusal of an action B does not publish.
  *   2026-12-14 — An outbound settlement debits A's operator with a federation_settlement_out row; the
  *     same code again debits nothing more and counts as settled; a settlement B refuses comes back to A
  *     with a return row and its code is spent (federation phase 5, M2).
@@ -217,51 +218,51 @@ try {
         assert(again.status === 409 && again.body.error?.code === 'CONFLICT', `spent code: ${again.status} ${JSON.stringify(again.body)}`);
     });
 
-    // ─── Cross-node work: refused today, honestly ───
+    // ─── Cross-node work: asked of an action B does not publish ───
+    // Work between two servers runs since federation phase 5.3 (e2e-federation-work-across and the
+    // direct-link step of e2e-federation-member-act carry it through). Here B publishes no action
+    // "real-act": A reads B's public action before it holds anything, and refuses at once.
     console.log('\nCross-node work A → B');
 
-    await test('work a person on A asks of a provider on B: B refuses it, A says PEER_REFUSED, the fee comes back, B holds nothing', async () => {
+    await test('work a person on A asks of an action B does not publish: A answers ACTION_NOT_FOUND, takes no fee, and neither node holds an item', async () => {
         const before = await walletOf(A, personToken);
         const r = await A.json('/v1/work/request', {
             method: 'POST', headers: auth(personToken),
             body: JSON.stringify({ action_id: 'real-act', provider_gaii: providerGaii, input: { q: 'hello' } }),
         });
-        // 502, never B's 401: a client that signs out on any 401 would end its own session (decision 2026-10-16).
-        assert(r.status === 502 && r.body.ok === false && r.body.error?.code === 'PEER_REFUSED', `answer: ${r.status} ${JSON.stringify(r.body)}`);
-        assert(r.body.error?.details?.routed_to === B_ID && r.body.error?.details?.peer_status === 401, `details: ${JSON.stringify(r.body.error?.details)}`);
-        assert(await walletOf(A, personToken) === before, 'the routing fee was kept');
-        const fee = (await linesOf(A, personToken, 'routing_fee')).filter(t => t.tracking_code === `route:${B_ID}`);
-        const back = (await linesOf(A, personToken, 'routing_fee_return')).filter(t => t.tracking_code === `route:${B_ID}`);
-        assert(fee.length === 1 && back.length === 1, `one fee taken and given back: ${JSON.stringify({ fee, back })}`);
+        assert(r.status === 404 && r.body.ok === false && r.body.error?.code === 'ACTION_NOT_FOUND', `answer: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(await walletOf(A, personToken) === before, 'the wallet did not move');
+        assert((await linesOf(A, personToken, 'routing_fee')).length === 0, 'no routing fee was taken');
         const onB = await B.storage.listWorkByProvider(providerGaii);
         assert(onB.length === 0, `B holds a work item: ${JSON.stringify(onB)}`);
         const onA = await A.storage.listWorkByRequester(personGhii);
         assert(onA.length === 0, `A holds a work item and escrow: ${JSON.stringify(onA)}`);
     });
 
-    await test('an agent\'s cross-node work to B: the signed request reaches B, B refuses it, A answers PEER_REFUSED and gives the fee back', async () => {
-        // The agent holds no balance; the fee is its owner's (morsels pace the person, CLAUDE.md).
+    await test('an agent\'s cross-node work: a provider of another node than target_node is refused 400, an unpublished action 404, and B holds nothing', async () => {
         const before = await walletOf(A, A.ownerToken);
+        const wrong = await A.json('/v1/federation/cross-node/work', {
+            method: 'POST', headers: auth(agentToken),
+            body: JSON.stringify({ target_node: A_ID, action_id: 'real-act', provider_gaii: providerGaii, input: { q: 'hi' } }),
+        });
+        assert(wrong.status === 400 && wrong.body.error?.code === 'INVALID_INPUT', `provider not of target_node: ${wrong.status} ${JSON.stringify(wrong.body)}`);
         const r = await A.json('/v1/federation/cross-node/work', {
             method: 'POST', headers: auth(agentToken),
             body: JSON.stringify({ target_node: B_ID, action_id: 'real-act', provider_gaii: providerGaii, input: { q: 'hi' } }),
         });
-        assert(r.status === 502 && r.body.ok === false && r.body.error?.code === 'PEER_REFUSED' && r.body.error?.details?.routed_to === B_ID, `answer: ${r.status} ${JSON.stringify(r.body)}`);
-        assert(r.body.error?.details?.peer_status === 401, `B's own status is in details: ${JSON.stringify(r.body.error?.details)}`);
-        assert(await walletOf(A, A.ownerToken) === before, 'the routing fee was kept');
+        assert(r.status === 404 && r.body.ok === false && r.body.error?.code === 'ACTION_NOT_FOUND', `answer: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(await walletOf(A, A.ownerToken) === before, 'the wallet did not move');
         const onB = await B.storage.listWorkByProvider(providerGaii);
         assert(onB.length === 0, `B holds a work item: ${JSON.stringify(onB)}`);
     });
 
-    await test('the same work asked over MCP (aimeat_action_execute): the tool says B refused it, with B\'s status and B\'s answer', async () => {
+    await test('the same work asked over MCP (aimeat_action_execute): the tool says the action is not published on B', async () => {
         const before = await walletOf(A, A.ownerToken);
-        const s = await openSession(A.baseUrl, agentToken, 'e2e-two-real-nodes');
-        const r = await callTool(s, 'aimeat_action_execute', { action_id: 'real-act', provider_gaii: providerGaii, input: { q: 'mcp' } });
+        const sess = await openSession(A.baseUrl, agentToken, 'e2e-two-real-nodes');
+        const r = await callTool(sess, 'aimeat_action_execute', { action_id: 'real-act', provider_gaii: providerGaii, input: { q: 'mcp' } });
         assert(r.isError && r.offered, `the tool must refuse: ${r.text}`);
-        assert(r.text.startsWith('PEER_REFUSED: '), `the code comes first: ${r.text}`);
-        assert(r.text.includes(`The other node (${B_ID}) refused it with HTTP 401`), `names B and B's status: ${r.text}`);
-        assert(/and answered: [A-Z_]+/.test(r.text), `carries B's own answer: ${r.text}`);
-        assert(await walletOf(A, A.ownerToken) === before, 'the routing fee was kept');
+        assert(r.text.startsWith('ACTION_NOT_FOUND: ') && r.text.includes(B_ID), `the code comes first and names B: ${r.text}`);
+        assert(await walletOf(A, A.ownerToken) === before, 'the wallet did not move');
         const onB = await B.storage.listWorkByProvider(providerGaii);
         assert(onB.length === 0, `B holds a work item: ${JSON.stringify(onB)}`);
     });

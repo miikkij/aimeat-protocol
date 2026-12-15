@@ -29287,6 +29287,8 @@
       "delivered": "Työ toimitettu",
       "deliveredText": "Toimitettu: {text}",
       "deliveredEmpty": "Toimitettu ilman tekstiä",
+      "otherServer": "Palvelimella {server}",
+      "otherServerVia": "Palvelimella {server}, verkoston {network} kautta",
       "acceptBtn": "Hyväksy",
       "declineBtn": "Hylkää",
       "acceptFailed": "Työtä ei voitu hyväksyä.",

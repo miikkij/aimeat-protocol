@@ -6,6 +6,8 @@
  *   to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype merge. The board
  *   history below now belongs to methods/boards.ts.
  * @version-history
+ *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
+ *     adds one signed step in one UPDATE (federation phase 5.3).
  *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
  *   v1.10.0 — 2026-10-25 — transitionWorkStatus: one conditional UPDATE on the status, so an escrow is
  *     settled or returned once under concurrent calls (secaudit2026oct22).
@@ -44,7 +46,7 @@
  *     moved the owner balance and left a row no wallet surface could see.
  *   v1.0.0 — 2026-07-13 — Extracted from providers/sqlite/index.ts (max-file-lines)
  */
-import type { WorkRecord } from '../../../interface.js';
+import type { SignedWorkStep, WorkFederation, WorkRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 
 /**
@@ -65,8 +67,8 @@ export const workMethods = {
 
   async createWork(this: SqliteStorage, work: WorkRecord): Promise<WorkRecord> {
     this.db.prepare(
-      `INSERT INTO work (trackingCode, status, actionId, providerGaii, requesterGaii, input, output, cost, ttlExpiresAt, callbackUrl, rating, createdAt, updatedAt, aiProvenanceId, deliveryMetadata)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO work (trackingCode, status, actionId, providerGaii, requesterGaii, input, output, cost, ttlExpiresAt, callbackUrl, rating, createdAt, updatedAt, aiProvenanceId, deliveryMetadata, federation)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       work.trackingCode, work.status, work.actionId,
       work.providerGaii, work.requesterGaii,
@@ -77,6 +79,7 @@ export const workMethods = {
       work.createdAt, work.updatedAt,
       work.aiProvenanceId ?? null,
       work.deliveryMetadata !== undefined ? JSON.stringify(work.deliveryMetadata) : null,
+      work.federation ? JSON.stringify(work.federation) : null,
     );
     return work;
   },
@@ -93,7 +96,7 @@ export const workMethods = {
     this.db.prepare(
       `UPDATE work SET status = ?, actionId = ?, providerGaii = ?, requesterGaii = ?,
        input = ?, output = ?, cost = ?, ttlExpiresAt = ?, callbackUrl = ?, rating = ?,
-       createdAt = ?, updatedAt = ?, aiProvenanceId = ?, deliveryMetadata = ? WHERE trackingCode = ?`
+       createdAt = ?, updatedAt = ?, aiProvenanceId = ?, deliveryMetadata = ?, federation = COALESCE(?, federation) WHERE trackingCode = ?`
     ).run(
       updated.status, updated.actionId, updated.providerGaii, updated.requesterGaii,
       JSON.stringify(updated.input), updated.output ? JSON.stringify(updated.output) : null,
@@ -103,9 +106,25 @@ export const workMethods = {
       updated.createdAt, updated.updatedAt,
       updated.aiProvenanceId ?? null,
       updated.deliveryMetadata !== undefined ? JSON.stringify(updated.deliveryMetadata) : null,
+      // Only a federation the caller gives is written: the stored one keeps the steps appendWorkStep added meanwhile.
+      updates.federation ? JSON.stringify(updates.federation) : null,
       trackingCode,
     );
     return updated;
+  },
+
+  async appendWorkStep(this: SqliteStorage, trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network'>): Promise<boolean> {
+    // One UPDATE that appends to the stored array, so two steps written at once both stay; the route
+    // is set in the same write.
+    const appended = `json_insert(federation, '$.steps[#]', json(?))`;
+    const result = route
+      ? this.db.prepare(
+        `UPDATE work SET federation = json_set(${appended}, '$.via', ?, '$.network', ?) WHERE trackingCode = ? AND federation IS NOT NULL`,
+      ).run(JSON.stringify(step), route.via, route.network ?? null, trackingCode)
+      : this.db.prepare(
+        `UPDATE work SET federation = ${appended} WHERE trackingCode = ? AND federation IS NOT NULL`,
+      ).run(JSON.stringify(step), trackingCode);
+    return result.changes > 0;
   },
 
   async transitionWorkStatus(this: SqliteStorage, trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean> {
@@ -172,6 +191,7 @@ export const workMethods = {
     if (row.rating) record.rating = JSON.parse(row.rating as string);
     if (row.aiProvenanceId) record.aiProvenanceId = row.aiProvenanceId as string;
     if (row.deliveryMetadata != null) record.deliveryMetadata = JSON.parse(row.deliveryMetadata as string);
+    if (row.federation != null) record.federation = JSON.parse(row.federation as string) as WorkFederation;
     return record;
   },
 };

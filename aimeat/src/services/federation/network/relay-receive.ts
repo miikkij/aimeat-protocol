@@ -21,6 +21,8 @@
  *   applyRemoteReaction. Nothing is written before every check of the envelope passed.
  * @structure relayRequestRefusal() · receiveRelayed() · RelayedFrom
  * @version-history
+ *   v1.3.0 — 2026-12-15 — An envelope of type `work` runs the step of work between two servers it carries
+ *     (services/federation/work/receive.ts); a direct link holds it to routed work (federation phase 5.3).
  *   v1.2.0 — 2026-12-15 — An envelope from a partner network comes from the hub of this node's own network,
  *     which it names as the receiver's (federation phase 5.2).
  *   v1.1.0 — 2026-12-15 — A sender this node also links to directly is held to that link and its pinned key (change-prover).
@@ -37,7 +39,8 @@ import { inboundMessageTooLarge, takeInboundMessage } from '../../message/inboun
 import { applyRemoteReaction } from '../../message/reactions.js';
 import { getMembership, type Membership } from './store.js';
 import { gatePeer } from '../peer-gate.js';
-import { openEnvelope } from './relay-envelope.js';
+import { openEnvelope, relayFlagOf } from './relay-envelope.js';
+import { receiveWorkStep } from '../work/receive.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -86,7 +89,8 @@ export async function receiveRelayed(
   // cannot vouch for it with a key other than the one pinned on the link (change-prover, phase 5.1).
   const direct = [...peers.values()].find(p => p.nodeId === from);
   if (direct) {
-    const gate = gatePeer(peers, from, 'allowMessaging');
+    // A work step is held to the link's routed work, everything else to its messages (relayFlagOf).
+    const gate = gatePeer(peers, from, relayFlagOf(opened.envelope.type));
     if (!gate.ok) return answer(refuse(gate.status, gate.code, gate.message));
     if (gate.peer.publicKey !== opened.sender.public_key) {
       return answer(refuse(403, 'KEY_MISMATCH', `${from} signs its direct link with another key than the one its network credential names.`));
@@ -94,6 +98,13 @@ export async function receiveRelayed(
   }
   const inside = opened.payload as Record<string, unknown> | null;
   if (!inside || typeof inside !== 'object') return answer(refuse(400, 'VALIDATION_ERROR', 'The envelope\'s inside is an object.'));
+
+  if (opened.envelope.type === 'work') {
+    // A step of work between two servers, read with the key the sender's credential names (federation phase 5.3).
+    return receiveWorkStep({ config, storage, peers }, {
+      node: from, publicKey: opened.sender.public_key, via: 'hub', network: opened.membership.network,
+    }, inside.step);
+  }
 
   if (opened.envelope.type === 'message') {
     const message = inside.message as FederatedWireMessage | undefined;
