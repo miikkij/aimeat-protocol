@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-15 -- manage-my-agents: a private record read without memory:read-as-owner answers
+ *     READ_AS_OWNER_REQUIRED, and a list says `omitted` (seventh chat walk).
  *   2026-12-13 -- manage-my-agents: an agent's identities in other systems and its capability map.
  *   2026-12-13 -- manage-my-agents: a change to a public record or file waits in one grouped request (public-update).
  *   2026-12-06 -- node-operations: the inventory's import, invite and ask actions and the approved-programs settings; manage-my-agents: stop with reach and dry_run, a managed agent's scopes_now and left-out refusals, and agent mandates (aimeat_mandate, mandate on aimeat_dm_send).
@@ -466,7 +468,9 @@ flowchart LR
   never starts. Tell the owner to give it ("Give the permission" on that agent's card); its next
   wake runs the task that waited. Reading with \`owner_scope\` reaches the records the owner and the
   other agents keep private only with memory:read-as-owner, which "Full access" does not carry, since
-  2026-10-15; without it an agent reads what they mark owner, members or public. An agent that
+  2026-10-15; without it an agent reads what they mark owner, members or public. A private record then
+  answers READ_AS_OWNER_REQUIRED with where the owner gives the permission, even one the agent wrote
+  itself with \`owner_scope\`, and a list says in \`omitted\` how many it left out. An agent that
   needs the owner's private records for its job asks the owner for that permission by name. The
   organism rule holds there too: a record under \`organism.<id>.\` comes back with \`owner_scope\` only
   when that organism gives the agent access. An organism that admits only the agents on its list leaves

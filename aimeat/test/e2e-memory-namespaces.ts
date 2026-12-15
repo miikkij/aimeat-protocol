@@ -20,8 +20,8 @@
  *   2026-12-15 — A same-owner record only its visibility hides answers 403 READ_AS_OWNER_REQUIRED (REST)
  *     and READ_AS_OWNER_REQUIRED (MCP) with the word and the address, and a list says `omitted`. The 404
  *     assertions asserted the defect: an agent holding memory:write-as-owner wrote its owner_scope record
- *     and was told it was not there (seventh chat walk). New: that walk's case, through MCP OAuth, to the
- *     read after the grant; another owner's agent still gets 404, and an absent key a plain miss.
+ *     and was told it was not there (seventh chat walk). Another owner's agent still gets 404. That walk's
+ *     own case is test/e2e-memory-read-back-as-owner.ts.
  *   2026-11-15 — Audit M215 (a non-operator's DELETE ?owner= stays in its own namespace) and L085
  *     (the reserved-key write is read back by the owner).
  *   2026-10-17 — The MCP client refreshes its token on 401 invalid_token and repeats the request, as a
@@ -339,51 +339,6 @@ async function main() {
         const starToken = await getToken(star.body.data.agent.gaii, star.body.data.private_key, true);
         const r = await json(`/v1/memory/${encodeURIComponent(SHARED_KEY)}?owner_scope=true`, asAgent(starToken));
         refusedAsOwner(r, '"*" agent');
-    });
-
-    // THE SEVENTH CHAT WALK: an agent holding full access and memory:write-as-owner (the token shape the
-    // walk used) writes the person's own record with owner_scope over the node MCP, reached through MCP
-    // OAuth as a Claude.ai connector is, and could not read it back: "Memory not found", and the list
-    // did not have it. Now both name the permission, and with it granted the read returns the value.
-    await test('an agent with memory:write-as-owner but not memory:read-as-owner is told why it cannot read back its own owner_scope record, and reads it once granted', async () => {
-        const reg = await json('/v1/agents', {
-            method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-            body: JSON.stringify({ name: 'nswriter', owner, capabilities: ['memory'], scopes: ['*', 'memory:write-as-owner'] }),
-        });
-        assert(reg.status === 201, `register: ${reg.status} ${JSON.stringify(reg.body)}`);
-        const writerGaii = reg.body.data.agent.gaii as string;
-        const writerPriv = reg.body.data.private_key as string;
-        const KEY = 'nstest.walk7.note';
-        await openMcpSession(writerGaii, writerPriv);
-        const w = await mcpWrite({ key: KEY, value: { note: 'written by the AI' }, owner_scope: true, visibility: 'private' });
-        assert(!w.isError && w.data.owner_gaii === ownerGhii(), `owner_scope write: ${JSON.stringify(w.data)}`);
-        const m = await mcpRead({ key: KEY, owner_scope: true });
-        assert(m.isError && m.text.startsWith('READ_AS_OWNER_REQUIRED'), `MCP read back: ${m.text}`);
-        // The word, and the agent's own page where the person ticks it (the word is not one-press).
-        assert(m.text.includes('memory:read-as-owner') && /https?:\/\/\S+/.test(m.text), `MCP read back names no permission or address: ${m.text}`);
-        assert(!m.text.includes('written by the AI'), `MCP refusal leaks the value: ${m.text}`);
-        const list = await rpc('tools/call', { name: 'aimeat_memory_list', arguments: { owner_scope: true, prefix: 'nstest.walk7.' } });
-        const listed = JSON.parse(list?.result?.content?.[0]?.text ?? '{}');
-        assert(!(listed.items ?? []).some((i: any) => i.key === KEY), `MCP list shows it: ${JSON.stringify(listed)}`);
-        assert(listed.omitted === 1 && String(listed.note).includes('memory:read-as-owner'), `MCP list does not say it left one out: ${JSON.stringify(listed)}`);
-        // REST answers the same, to the same agent.
-        const writerToken = await getToken(writerGaii, writerPriv, true);
-        refusedAsOwner(await json(`/v1/memory/${encodeURIComponent(KEY)}?owner_scope=true`, asAgent(writerToken)), 'REST read back');
-        // The refusal changed nothing: the owner reads the record as written.
-        const kept = await json(`/v1/memory/${encodeURIComponent(KEY)}`, asAgent(ownerToken));
-        assert(kept.status === 200 && kept.body.data.value.note === 'written by the AI' && kept.body.data.visibility === 'private', `owner read: ${kept.status} ${JSON.stringify(kept.body.data)}`);
-        // A key nobody holds is still a plain miss, so the refusal tells nothing about absent keys.
-        const none = await mcpRead({ key: 'nstest.walk7.nothing', owner_scope: true });
-        assert(none.isError && /^Memory not found/.test(none.text), `absent key: ${none.text}`);
-        // The owner grants the word: the agent reads its record back.
-        const p = await json('/v1/agents/nswriter/scopes', {
-            method: 'PATCH', headers: { Authorization: `Bearer ${ownerToken}` },
-            body: JSON.stringify({ scopes: ['*', 'memory:write-as-owner', 'memory:read-as-owner'] }),
-        });
-        assert(p.status === 200, `grant: ${p.status} ${JSON.stringify(p.body)}`);
-        await openMcpSession(writerGaii, writerPriv);
-        const back = await mcpRead({ key: KEY, owner_scope: true });
-        assert(!back.isError && back.text.includes('written by the AI'), `MCP read after the grant: ${back.text}`);
     });
 
     await test('the owner\'s app grant still reads everything with owner_scope (the rule is one direction)', async () => {

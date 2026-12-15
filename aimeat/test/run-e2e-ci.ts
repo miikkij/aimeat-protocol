@@ -180,6 +180,7 @@
  *   2026-11-20 -- e2e-ai-standing.ts joins the list (not the guard tier): the owner's "Allow always" setting
  *     (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  *   2026-11-19 -- `--retry-red`: a red suite runs once more, alone; one that passes alone is read as timing and printed with the [e2e-flaky] mark (test/run-e2e-retry.ts). pnpm ready's sweep passes it, the nightly does not.
+ *   2026-12-15 -- test/e2e-memory-read-back-as-owner.ts joins ALL_SUITES (not the guard tier): an agent reads back the person's memory it wrote, or is told it lacks memory:read-as-owner.
  *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
  *   2026-12-06 -- NextGen 2026-12 E2E coverage joins ALL_SUITES (not the guard tier): e2e-privacy-proof,
  *     e2e-ai-act-status, e2e-agent-mandate, e2e-siem-agent-events, e2e-handover,
@@ -2345,6 +2346,8 @@ const ALL_SUITES = [
     // hardcoding sqlite, so the both-backends claim is real.
     'test/e2e-sealed-config.ts',
     'test/e2e-memory-namespaces.ts',
+    // An agent reads back the person's memory it wrote, or is told which permission it lacks (seventh chat walk).
+    'test/e2e-memory-read-back-as-owner.ts',
     // An agent's write under an app's key prefix names the owner_scope fix; a bound skill is told at publish.
     'test/e2e-app-prefix-owner-scope.ts',
     // A new skill bound to an app, published with no visibility, is public; an explicit one wins.

@@ -1137,9 +1137,7 @@ const QUESTIONS = {
 
   await test('13a. control: the memory route hides the private record from the agent without memory:read-as-owner, and shows it to the one with it', async () => {
     const hidden = await json(`/v1/memory/${SECRET}?owner_scope=true`, { headers: auth(scoped) });
-    // 403 READ_AS_OWNER_REQUIRED names the permission and carries no value (it answered 404 until the seventh chat walk).
-    assert(hidden.status === 403 && hidden.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && !JSON.stringify(hidden.body).includes(SECRET_TEXT),
-      `scoped agent, got ${hidden.status} ${JSON.stringify(hidden.body?.error)}`);
+    assert(hidden.status === 403 && hidden.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && !JSON.stringify(hidden.body).includes(SECRET_TEXT), `scoped agent, got ${hidden.status}`);
     const shown = await json(`/v1/memory/${SECRET}?owner_scope=true`, { headers: auth(trusted) });
     assert(shown.status === 200 && shown.body.data?.value?.plan === SECRET_TEXT, `agent with memory:read-as-owner, got ${shown.status}`);
   });
