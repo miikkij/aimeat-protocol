@@ -10,7 +10,6 @@
     "api-full": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the Rule 2b remainder round; the rest are fixtures, reads the reader cannot see (a read two or more tests later, a later write that would fail, a helper that throws), POSTs that only read, or refusals with nothing to read (Platform Development Notes doc-mxn6c4i71pr1, Round 10).",
       "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1,
         "write-no-readback :: POST /v1/boards": 1,
         "write-no-readback :: POST /v1/consent": 1,
         "write-no-readback :: POST /v1/memory": 1,
@@ -61,12 +60,6 @@
       "rows": {
         "write-no-readback :: DELETE /v1/ghii": 2,
         "write-no-readback :: DELETE /v1/owners/{name}": 2
-      }
-    },
-    "e2e-admin-backup-reader": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: PUT /v1/admin/config": 1
       }
     },
     "e2e-admin-doors": {
@@ -126,15 +119,13 @@
     "e2e-admin-realtime-page": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1,
         "write-no-readback :: POST /v1/realtime/rooms": 1
       }
     },
     "e2e-admin-restore-trail": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: POST /v1/admin/restore": 1,
-        "write-no-readback :: PUT /v1/admin/config": 1
+        "refusal-no-read :: POST /v1/admin/restore": 1
       }
     },
     "e2e-admin-security-page": {
@@ -439,12 +430,6 @@
         "write-no-readback :: POST /v1/ai/transcribe": 2
       }
     },
-    "e2e-ai-usage-history": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 2
-      }
-    },
     "e2e-ai-visibility": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -454,8 +439,7 @@
     "e2e-allow-as-you-words": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: aimeat_memory_write": 1,
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
+        "refusal-no-read :: aimeat_memory_write": 1
       }
     },
     "e2e-anonymous": {
@@ -513,12 +497,6 @@
       "rows": {
         "write-no-readback :: POST /v1/apps": 2,
         "write-no-readback :: POST /v1/memory": 1
-      }
-    },
-    "e2e-app-ai-use": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },
     "e2e-app-config": {
@@ -615,7 +593,6 @@
     "e2e-app-news": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1,
         "write-no-readback :: POST /v1/apps": 1,
         "write-no-readback :: PUT /v1/apps/{owner}/{filename}/draft": 1
       }
@@ -698,8 +675,7 @@
     "e2e-app-screenshot-capture": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: POST /v1/apps/{owner}/{filename}/screenshot/capture": 3,
-        "write-no-readback :: DELETE /v1/apps/{filename}": 1
+        "refusal-no-read :: POST /v1/apps/{owner}/{filename}/screenshot/capture": 3
       }
     },
     "e2e-app-silent": {
@@ -715,12 +691,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/apps/{owner}/{filename}/rollback": 1
-      }
-    },
-    "e2e-app-source-access": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/apps/{filename}": 1
       }
     },
     "e2e-app-subscription-checkout": {
@@ -956,7 +926,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/capabilities/{id}/invoke": 2,
-        "write-no-readback :: DELETE /v1/extensions/{name}": 1,
         "write-no-readback :: POST /v1/capabilities": 2,
         "write-no-readback :: POST /v1/capabilities/{id}/invoke": 2,
         "write-no-readback :: POST /v1/extensions": 1,
@@ -1014,7 +983,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: aimeat_memory_write": 2,
-        "write-no-readback :: DELETE /v1/owners/{name}": 1,
         "write-no-readback :: PATCH /v1/agents/{name}/scopes": 1,
         "write-no-readback :: POST /v1/agents": 1
       }
@@ -1032,32 +1000,26 @@
         "write-no-readback :: POST /v1/classification/scan": 6,
         "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 3,
         "write-no-readback :: POST /v1/extensions": 1,
-        "write-no-readback :: POST /v1/extensions/{name}/activate": 1,
-        "write-no-readback :: PUT /v1/admin/config": 1,
-        "write-no-readback :: PUT /v1/classification/policy": 1
+        "write-no-readback :: POST /v1/extensions/{name}/activate": 1
       }
     },
     "e2e-classification-audience-cap": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "write-no-readback :: POST /v1/storage": 1,
-        "write-no-readback :: PUT /v1/admin/config": 1,
-        "write-no-readback :: PUT /v1/classification/label": 1,
-        "write-no-readback :: PUT /v1/classification/policy": 1
+        "write-no-readback :: PUT /v1/classification/label": 1
       }
     },
     "e2e-classification-clearance": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: POST /v1/schedules/{id}/trigger": 2,
-        "write-no-readback :: PUT /v1/admin/config": 2
+        "write-no-readback :: POST /v1/schedules/{id}/trigger": 2
       }
     },
     "e2e-classification-containers": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: aimeat_classification": 1,
-        "write-no-readback :: PUT /v1/admin/config": 1
+        "write-no-readback :: aimeat_classification": 1
       }
     },
     "e2e-code-key-first-sign-in": {
@@ -1094,12 +1056,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "write-no-readback :: PUT /v1/admin/compliance/usecases": 1
-      }
-    },
-    "e2e-compliance-lia": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: PUT /v1/admin/config": 1
       }
     },
     "e2e-component-namespaces": {
@@ -1208,12 +1164,6 @@
         "refusal-no-read :: aimeat_csm": 2
       }
     },
-    "e2e-data-wallet-agent-consents": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/consent/{id}": 1
-      }
-    },
     "e2e-data-wallet-page": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -1257,15 +1207,13 @@
     "e2e-designbook-grown-genre": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/apps/{filename}": 1,
-        "write-no-readback :: DELETE /v1/designbook/{id}": 1
+        "write-no-readback :: DELETE /v1/apps/{filename}": 1
       }
     },
     "e2e-designbook-kits": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: aimeat_designbook_kit_default": 1,
-        "refusal-no-read :: DELETE /v1/designbook/{id}": 1,
         "refusal-no-read :: POST /v1/designbook": 4,
         "refusal-no-read :: POST /v1/designbook/{id}/adopt": 1,
         "refusal-no-read :: PUT /v1/designbook/kits/default": 1
@@ -1442,7 +1390,6 @@
       "rows": {
         "refusal-no-read :: DELETE /v1/extensions/{name}": 1,
         "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 3,
-        "write-no-readback :: DELETE /v1/extensions/{name}": 1,
         "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 12
       }
     },
@@ -1503,15 +1450,13 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 1,
-        "write-no-readback :: DELETE /v1/extensions/{name}": 1,
         "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 2
       }
     },
     "e2e-extension-workspace-create": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 1,
-        "write-no-readback :: DELETE /v1/extensions/{name}": 1
+        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 1
       }
     },
     "e2e-extensions": {
@@ -1631,8 +1576,6 @@
     "e2e-federation-peer-proofs": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/federation/peers/{nodeId}": 1,
-        "write-no-readback :: DELETE /v1/owners/{name}": 1,
         "write-no-readback :: POST /v1/federation/key-exchange": 1
       }
     },
@@ -1722,12 +1665,6 @@
         "write-no-readback :: POST /v1/organisms/{id}/join": 1
       }
     },
-    "e2e-hook-when-missing": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/admin/hooks/{hookName}": 1
-      }
-    },
     "e2e-hooks": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -1743,13 +1680,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 6
-      }
-    },
-    "e2e-iam-generated-extension": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/extensions/{name}": 1,
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },
     "e2e-input-validation": {
@@ -2257,7 +2187,6 @@
     "e2e-mcp-workspaces": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 2,
         "write-no-readback :: POST /v1/organisms": 1
       }
     },
@@ -2404,18 +2333,6 @@
         "refusal-no-read :: PUT /v1/finance/reminders/{invoiceId}": 1
       }
     },
-    "e2e-no-silent-drops": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 2
-      }
-    },
-    "e2e-node-update": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/admin/config/{path}": 1
-      }
-    },
     "e2e-notebook-plan": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -2489,12 +2406,6 @@
         "write-no-readback :: POST /v1/organisms/{id}/comments": 2
       }
     },
-    "e2e-organism-delete-cascade": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
-      }
-    },
     "e2e-organism-member-visibility": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -2517,12 +2428,6 @@
         "write-no-readback :: PUT /v1/organisms/{id}": 1
       }
     },
-    "e2e-organism-overview": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 2
-      }
-    },
     "e2e-organism-provision": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -2537,12 +2442,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "write-no-readback :: DELETE /v1/owners/{name}": 1
-      }
-    },
-    "e2e-organism-structure": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 2
       }
     },
     "e2e-organism-workspace-access": {
@@ -2579,7 +2478,7 @@
       "rows": {
         "write-no-readback :: POST /v1/memory": 1,
         "write-no-readback :: POST /v1/organisms/{id}/approvals": 1,
-        "write-no-readback :: PUT /v1/admin/config": 2
+        "write-no-readback :: PUT /v1/admin/config": 1
       }
     },
     "e2e-owner-ai-removal": {
@@ -2624,7 +2523,7 @@
     "e2e-owner-usage": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 2
+        "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },
     "e2e-pacing-two-values": {
@@ -2649,9 +2548,7 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/packages": 2,
-        "refusal-no-read :: POST /v1/packages/{groupId}/install": 1,
-        "write-no-readback :: DELETE /v1/owners/{name}": 1,
-        "write-no-readback :: DELETE /v1/packages/{groupId}": 1
+        "refusal-no-read :: POST /v1/packages/{groupId}/install": 1
       }
     },
     "e2e-package-compose": {
@@ -2686,12 +2583,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/memory": 1
-      }
-    },
-    "e2e-package-install-requests": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },
     "e2e-package-managed": {
@@ -2820,12 +2711,6 @@
         "write-no-readback :: POST /v1/organisms/{id}/publish": 2
       }
     },
-    "e2e-prompt-doors": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
-      }
-    },
     "e2e-provenance-embed": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -2846,28 +2731,10 @@
         "write-no-readback :: POST /v1/organisms": 1
       }
     },
-    "e2e-publish-gate": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: PUT /v1/admin/config": 1
-      }
-    },
     "e2e-publish-gate-apps": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/publish-requests/{id}/decision": 1
-      }
-    },
-    "e2e-publish-gate-copy-roster": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: PUT /v1/classification/switch": 1
-      }
-    },
-    "e2e-publish-gate-files": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: PUT /v1/admin/config": 1
       }
     },
     "e2e-publish-gate-packages": {
@@ -2876,21 +2743,14 @@
         "refusal-no-read :: POST /v1/publish-requests/{id}/decision": 1,
         "write-no-readback :: aimeat_package_compose": 1,
         "write-no-readback :: POST /v1/packages/compose": 1,
-        "write-no-readback :: PUT /v1/admin/config": 2
+        "write-no-readback :: PUT /v1/admin/config": 1
       }
     },
     "e2e-publish-gate-shared": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/cortex/{name}/visibility": 1,
-        "refusal-no-read :: POST /v1/publish-requests/{id}/decision": 1,
-        "write-no-readback :: PUT /v1/admin/config": 1
-      }
-    },
-    "e2e-publish-gate-updates": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: PUT /v1/admin/config": 1
+        "refusal-no-read :: POST /v1/publish-requests/{id}/decision": 1
       }
     },
     "e2e-purpose-visitors": {
@@ -3042,7 +2902,6 @@
         "refusal-no-read :: POST /v1/push/subscribe": 1,
         "refusal-no-read :: POST /v1/work": 2,
         "refusal-no-read :: POST /v1/work/request": 2,
-        "write-no-readback :: DELETE /v1/owners/{name}": 1,
         "write-no-readback :: POST /v1/memory": 1
       }
     },
@@ -3246,12 +3105,6 @@
         "refusal-no-read :: POST /v1/work/request": 1
       }
     },
-    "e2e-workflow-events": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/workflows/{id}": 1
-      }
-    },
     "e2e-workflow-extension-step": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
@@ -3263,7 +3116,6 @@
     "e2e-workflow-parallel": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/workflows/{id}": 1,
         "write-no-readback :: POST /v1/workflows/{id}/run": 1
       }
     },
@@ -3316,23 +3168,10 @@
         "write-no-readback :: POST /v1/organisms/{id}/leave": 1
       }
     },
-    "e2e-workspace-fenced-space": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/apps/{filename}": 1,
-        "write-no-readback :: DELETE /v1/extensions/{name}": 2
-      }
-    },
     "e2e-workspace-grant-invite": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "write-no-readback :: aimeat_workspace_member_grant": 1
-      }
-    },
-    "e2e-workspace-member-changes": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },
     "e2e-workspace-member-records": {
@@ -3346,7 +3185,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: PUT /v1/organisms/{id}/workspace/share": 1,
-        "write-no-readback :: DELETE /v1/owners/{name}": 2,
         "write-no-readback :: POST /v1/memory": 1,
         "write-no-readback :: POST /v1/organisms": 1
       }
@@ -3355,15 +3193,8 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: PUT /v1/organisms/{id}/workspace/share": 1,
-        "write-no-readback :: DELETE /v1/owners/{name}": 2,
         "write-no-readback :: POST /v1/memory": 1,
         "write-no-readback :: POST /v1/organisms": 1
-      }
-    },
-    "e2e-workspace-publish-guard": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 3
       }
     },
     "e2e-workspace-read-bounded": {
@@ -3381,7 +3212,6 @@
     "e2e-workspace-retention": {
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 2,
         "write-no-readback :: POST /v1/admin/maintenance/compact-workspace-versions": 1
       }
     },
@@ -3389,12 +3219,6 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: POST /v1/organisms/{id}/revert": 2
-      }
-    },
-    "e2e-workspace-transfer-gates": {
-      "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
-      "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },
     "e2e-workspace-update": {

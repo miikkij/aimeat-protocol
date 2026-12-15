@@ -56,6 +56,7 @@ e2e-mcp-warn-only-scopes  MCP-only or answer shape; first difference: REFUSED: a
 e2e-mcp-workspace-content-tools  MCP-only or answer shape; first difference: aimeat_workspace_doc_append: the creator's agent appends, and the document in front stays byte-identical: append: {"key":"organism.6bde523c-
 e2e-moderation-mcp  MCP-only or answer shape; first difference: 1a. The operator's agent lists the active flags and decides one: the flags are listed: []
 e2e-operator-service-agents  MCP-only or answer shape; first difference: 9a. aimeat_admin_service_access: an operator:admin agent reads list and accounts; the credential, a non-operator and an agent without the wo
+e2e-organism-delete-tools  MCP-only or answer shape; first difference (2026-12-15): the node MCP delete answers name the organism and the workspace, the CLI handler answers the route's own body ({"deleted":true}); the suite's CLI tests read every delete back.
 e2e-package-account-sale  MCP-only or answer shape; first difference: 11. FAILURE: B's agent buys nothing without a daily limit, nor past it; within it, it buys over MCP: MCP checkout: {"session":{"id":"cs_8f55
 e2e-package-workspace-component  MCP-only or answer shape; first difference: 8. wrong input: an unknown set id is 404, set_id with no act is INVALID_INPUT: set_id alone With set_id, pass clear_examples: true or remove
 e2e-page-access  MCP-only or answer shape; first difference: anyone again: an agent without publish:public gets a request (REST and MCP), the owner's approval opens it: MCP {"saved":true,"publish_reque

@@ -181,7 +181,7 @@
         "aimeat/src/services/html-page.ts",
         "aimeat/src/services/visibility/analytics-tags.ts"
       ],
-      "digest": "sha256:36e5efc42100d77d64d681a3"
+      "digest": "sha256:df6937fc5c54c1220b4d4c62"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-15",
@@ -537,7 +537,7 @@
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
       "aimeat/src/services/content/risk-core.ts": "ba8e62f541b1f519",
-      "aimeat/src/services/content/risk-read.ts": "861385183255e81d",
+      "aimeat/src/services/content/risk-read.ts": "a54497e0a2a57e61",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7"

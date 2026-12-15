@@ -40,7 +40,8 @@
  *     itself, or, after a write done, a refused call of another write (the effect of the write: an
  *     opt-out followed by OPTED_OUT, a disable followed by 403);
  *   - `assert.equal(a, b)` and its kin are assertions;
- *   - a write in a test named `Setup…`, or outside every test block (a helper's own body), is no row:
+ *   - a write in a test named `Setup…`, `Cleanup…` or `Teardown…` (fixtures made or removed), or outside
+ *     every test block (a helper's own body), is no row:
  *     a fixture is not the subject, and a helper's write is counted where the helper is called.
  * @structure
  *   - CoverageLevel, ToolCoverage: one row per tool
@@ -48,6 +49,7 @@
  *   - analyzeSuite(): the hits of one suite's text
  *   - toolResultCoverage(): every catalog tool's level over every E2E suite
  * @version-history
+ *   v1.1.1 — 2026-12-15 — A test named `Cleanup…` or `Teardown…` is a fixture test, as `Setup…` is.
  *   v1.1.0 — 2026-12-15 — Rule 2b mode for check:test-readbacks (AnalyzeOptions); the tool mode reads
  *     as before.
  *   v1.0.0 — 2026-12-14 — From the analyzer of the 94-tool coverage round, made a gate library. Fixed
@@ -185,7 +187,7 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
             const callee = n.expression.getText(sf);
             if (/^(?:test|it|[A-Za-z_$][\w$]*\.test)$/.test(callee) && n.arguments.length >= 2 && isFn(n.arguments[1])) {
                 // A test whose name says it sets up (`Setup: …`) makes fixtures: its writes are not its subject.
-                blocks.push({ start: n.getStart(), end: n.getEnd(), setup: /^['"`]\s*(?:\d+\w?\.\s*)?setup\b/i.test(n.arguments[0]!.getText(sf)) });
+                blocks.push({ start: n.getStart(), end: n.getEnd(), setup: /^['"`]\s*(?:\d+\w?\.\s*)?(?:setup|cleanup|teardown)\b/i.test(n.arguments[0]!.getText(sf)) });
             }
             if (/^(?:assert|assert\.ok|expect)$/.test(callee) && n.arguments[0]) asserts.push({ cond: n.arguments[0].getText(sf), pos: n.getStart() });
             // node:assert's comparisons read both sides: `assert.equal(list.length, 2)`.

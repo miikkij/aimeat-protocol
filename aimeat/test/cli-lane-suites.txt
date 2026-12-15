@@ -34,6 +34,7 @@ e2e-app-versions-access
 e2e-appdev-overview
 e2e-approval-context
 e2e-approvals-export
+e2e-archived-count
 e2e-audience-memory-files
 e2e-booking
 e2e-broadcast
@@ -103,6 +104,7 @@ e2e-mcp-appdev-pitfalls
 e2e-mcp-crew
 e2e-mcp-ema
 e2e-mcp-grant-limits
+e2e-mcp-proxy-flatten-chain
 e2e-mcp-workspace-server
 e2e-memory-hands-readers
 e2e-memory-read-back-as-owner
@@ -158,6 +160,7 @@ e2e-workflow-loops
 e2e-workflow-run-log
 e2e-workflow-subflows
 e2e-workflows-team-mcp
+e2e-workspace-kpi
 e2e-workspace-publish-guard
 e2e-workspace-reserved-parts
 e2e-workspace-row-revisions

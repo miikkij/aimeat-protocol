@@ -15,6 +15,8 @@
  *   Not covered here: the KYC_RECORDS_RETAINED refusal, which needs customer due diligence records a
  *   test node does not hold.
  * @version-history
+ *   v1.0.1 — 2026-12-15 — The shared harness (helpers/harness.ts); the deleted workspace's index is 404 or
+ *     a 200 without a manifest, never another status; the MCP organism delete is read back inline.
  *   v1.0.0 — 2026-12-15 — Initial (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin, item 3).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-delete-tools
@@ -23,15 +25,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, mcpRpc, type McpSession } from './helpers/mcp-session.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
-
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { BASE, test, assert, finish } from './helpers/harness.js';
 
 async function json(path: string, token: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...opts.headers } });
@@ -107,7 +101,7 @@ async function workspaceGone(orgId: string, ws: { ws: string; key: string }, oth
     const rec = await json(`/v1/memory/${encodeURIComponent(ws.key)}`, alice.token);
     assert(rec.status === 404, `alice still reads the deleted workspace's record: ${rec.status}`);
     const idx = await json(`/v1/organisms/${orgId}/workspace/index?ws=${ws.ws}`, alice.token);
-    assert(idx.status !== 200 || !idx.body.data?.manifest, `the deleted workspace's index still answers a manifest: ${idx.status}`);
+    assert(idx.status === 404 || (idx.status === 200 && !idx.body.data?.manifest), `the deleted workspace's index still answers a manifest: ${idx.status}`);
     for (const [who, tok] of [['alice', alice.token], ['carol', carol.token]] as const) {
         const g = await json(`/v1/organisms/${orgId}`, tok);
         assert(g.status === 200, `the organism went for ${who} with the workspace: ${g.status}`);
@@ -259,6 +253,8 @@ await test('Node MCP: alice\'s agent deletes an organism; alice and carol no lon
     const r = await callTool(aliceMcp, 'aimeat_organism_delete', { organism_id: org });
     assert(!r.isError && r.data.deleted === true && r.data.organism_id === org, `delete: ${r.text.slice(0, 300)}`);
     await organismGone(org);
+    const back = await json(`/v1/organisms/${org}`, alice.token);
+    assert(back.status === 404, `alice still reads the deleted organism: ${back.status}`);
     const again = await callTool(aliceMcp, 'aimeat_organism_delete', { organism_id: org });
     assert(again.isError && /^NOT_FOUND/.test(again.text), `a second delete: ${again.text.slice(0, 200)}`);
 });
@@ -322,5 +318,4 @@ await test('Cleanup owners', async () => {
     }
 });
 
-console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

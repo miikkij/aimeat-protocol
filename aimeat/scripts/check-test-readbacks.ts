@@ -16,7 +16,7 @@
  *   WHAT IS A ROW. scripts/lib/tool-result-coverage.ts reads each suite's syntax tree in its Rule 2b mode.
  *   A write is a REST route that is not a GET and not a POST that only reads (READ_ONLY_POST), a suite
  *   helper that names one, or a catalog MCP tool not annotated read-only. A write in a test named
- *   `Setup…` is a fixture and never a row. A row is counted per suite, kind and write key, never per
+ *   `Setup…`, `Cleanup…` or `Teardown…` is a fixture and never a row. A row is counted per suite, kind and write key, never per
  *   line, so moving a test changes nothing.
  *
  *   WHAT FAILS (--strict, the gate):

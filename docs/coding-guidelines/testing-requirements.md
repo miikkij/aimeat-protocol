@@ -117,7 +117,7 @@ suite read back).
 a POST that only reads, a suite helper that names one, or a write tool) and asks for a later read in
 that test or the next one; a test that asserts a write refused needs a later read as well. Another
 write is no read, except a refusal that shows a done write took effect; a suite helper that asserts
-inside itself is one. A test named `Setup…` makes fixtures and is not read. The rows of the old
+inside itself is one. A test named `Setup…`, `Cleanup…` or `Teardown…` makes or removes fixtures and is not read. The rows of the old
 suites are listed per suite in `aimeat/security/test-readback-baseline.json`, and the list only
 shrinks (2026-12-15, after six agents read the old suites row by row and added 909 missing reads).
 

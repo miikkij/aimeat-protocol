@@ -164,6 +164,10 @@ describe('analyzeSuite in Rule 2b mode (check:test-readbacks)', () => {
             const r = await callTool(s, 'aimeat_thing_set', { name: 'x' });
             assert(!r.isError, r.text);
         });`)).toEqual([]);
+        expect(rows(`await test('Cleanup owners', async () => {
+            const r = await callTool(s, 'aimeat_thing_delete', { name: 'x' });
+            assert(!r.isError, r.text);
+        });`)).toEqual([]);
     });
     it('after a write done, a refused call of another write shows its effect', () => {
         expect(rows(`await test('t', async () => {
