@@ -12,6 +12,8 @@
  *   take contract:spend as well; an app without it is still refused at the open.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-checkout-scope
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner reads the completed, the cancelled and the own session back, and the
+ *     session count unchanged after the refused open.
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -57,12 +59,17 @@ await test('POSITIVE: an app with contract:spend opens, reads, lists and complet
     assert(list.status === 200 && list.body.data.sessions.some((s: any) => s.id === sid), `list ${list.status}: ${JSON.stringify(list.body.error)}`);
     const done = await json(`/v1/commerce/checkout-sessions/${sid}/complete`, { method: 'POST', headers: auth(spender), body: JSON.stringify({}) });
     assert(done.status === 200, `complete ${done.status}: ${JSON.stringify(done.body.error)}`);
+    const after = await json(`/v1/commerce/checkout-sessions/${sid}`, { headers: auth(buyer.token) });
+    assert(after.body.data?.session?.status === 'completed', `the owner reads the session completed: ${JSON.stringify(after.body.data?.session?.status ?? after.body.error)}`);
 });
 
 await test('REFUSAL: an app without contract:spend cannot open a checkout, and the refusal names both words', async () => {
     const narrow = await appToken('memory:read');
+    const count = async () => ((await json('/v1/commerce/checkout-sessions', { headers: auth(buyer.token) })).body.data?.sessions ?? []).length;
+    const before = await count();
     const r = await open(narrow);
     expectRefusal(r, 403, 'SCOPE_DENIED');
+    assert(await count() === before, 'the refused open made no session');
     const said = JSON.stringify(r.body.error);
     assert(said.includes('contract:spend') && said.includes('commerce:buy'), `the refusal names both words: ${said}`);
 });
@@ -75,6 +82,10 @@ await test('EDGE: an app with contract:spend cancels its own open session, and t
     assert(cancel.status === 200 && cancel.body.data.session.status !== 'open', `cancel ${cancel.status}: ${JSON.stringify(cancel.body.error ?? cancel.body.data?.session?.status)}`);
     const own = await open(buyer.token);
     assert(own.status === 201, `the owner's own open: ${own.status} ${JSON.stringify(own.body.error)}`);
+    const sessions = (await json('/v1/commerce/checkout-sessions', { headers: auth(buyer.token) })).body.data.sessions as any[];
+    const cancelled = await json(`/v1/commerce/checkout-sessions/${r.body.data.session.id}`, { headers: auth(buyer.token) });
+    assert(cancelled.status === 200 && cancelled.body.data.session.status !== 'open', `the owner reads the app's session cancelled: ${cancelled.status} ${cancelled.body.data?.session?.status}`);
+    assert(sessions.find(s => s.id === own.body.data.session.id)?.status === 'open', 'the owner reads their own session open');
 });
 
 finish();

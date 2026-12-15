@@ -3,6 +3,7 @@
  * @description E2E tests for presigned upload URL mechanism.
  *   Tests the full flow: request upload URL via REST, then PUT file to it.
  * @version-history
+ *   2026-12-15 — Rule 2b: the app posted as inline base64 is read back from its served address.
  *   v1.0.0 — 2026-05-02 — Initial creation
  *   v1.1.0 -- 2026-05-29 -- Add Phase 3.5 regression tests for inline-upload
  *     base64 validation (POST /v1/apps with raw HTML / malformed input must 400).
@@ -402,6 +403,8 @@ await test('POST /v1/apps with valid base64 content -> success, size matches raw
     }));
     assert(status === 200 || status === 201, `Expected 2xx success, got ${status}: ${JSON.stringify(body)}`);
     assert(body.data?.size === html.length, `Expected size ${html.length} (round-trip from base64), got ${body.data?.size}`);
+    const served = await (await fetch(`${BASE}/v1/apps/${ownerName}/valid-b64-test.html`)).text();
+    assert(served.includes('Inline base64 upload smoke test.'), `the decoded app is served: ${served.slice(0, 160)}`);
 });
 
 await test('POST /v1/apps with malformed base64 (random non-alphabet chars) -> 400', async () => {

@@ -9,6 +9,7 @@
  *   and nothing is written.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=provenance-embed
  * @version-history
+ *   2026-12-15 — Rule 2b: the composite page is read back from its output key in storage.
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-8).
  */
 import { deflateSync, crc32 } from 'node:zlib';
@@ -84,6 +85,8 @@ await test('A page combined from several records says composite, and an output k
   const r = await embed(alice.token, { storage_key: 'comic/ep3/001.png', provenance_ids: [aliceRecord, second], output_key: 'exports/ep3-page1.png' });
   assert(r.status === 200 && r.body.data.storage_key === 'exports/ep3-page1.png', `${r.status}: ${JSON.stringify(r.body)}`);
   assert(/compositeWithTrainedAlgorithmicMedia$/.test(r.body.data.digital_source_type), r.body.data.digital_source_type);
+  const out = await fetch(`${BASE}/v1/storage/exports/ep3-page1.png`, { headers: auth(alice.token) });
+  assert(out.status === 200 && (await out.arrayBuffer()).byteLength > 0, `the marked page is stored at the output key: ${out.status}`);
 });
 
 await test('Another person\'s private record is refused, and nothing is written', async () => {

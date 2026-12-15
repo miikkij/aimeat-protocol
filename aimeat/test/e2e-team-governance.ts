@@ -16,6 +16,7 @@
  * @structure t01..t15 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-governance
  * @version-history
+ *   2026-12-15 — Rule 2b: t22 reads the lead's onboarding count unchanged after both refusals.
  *   v1.2.0 — 2026-11-15 — On the shared harness (test/helpers/harness.ts) instead of its own copies.
  *   v1.1.0 — 2026-11-15 — T19 (t05..t09) and T7 (t10..t15); renamed from e2e-team-admin.ts.
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T16).
@@ -327,6 +328,8 @@ await test('t22 refusals: an outsider cannot record it, an agent without organis
     const reader = await makeAgent(BASE, member, ['organism:read']);
     const ro = await json(`/v1/teams/${teamId}/onboarding`, { method: 'POST', headers: auth(reader.token), body: '{}' });
     assert(ro.status === 403, `read-only agent ${ro.status}`);
+    const ob = (await json(`/v1/teams/status?organism_id=${teamId}`, { headers: auth(lead.token) })).body.data.teams[0].ai_onboarding;
+    assert(ob.done === 1 && !ob.who.some((w: any) => w.account === operator.name), `the refusals recorded nothing: ${JSON.stringify(ob)}`);
 });
 
 finish();

@@ -19,6 +19,8 @@
  *   answered SCOPE_DENIED at the scope gate.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-subscription-checkout
  * @version-history
+ *   2026-12-15 — Rule 2b: the buyer's session count is unchanged after the refused opens, and the buyer
+ *     reads the cancelled session.
  *   v1.0.0 — 2026-11-25 — Initial (wish-sovellus-saa-avata-oman-tilauksensa-maksun-commerce-buy-ei-o).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -127,11 +129,14 @@ await test('REFUSAL: completion with any other handler is CARD_PAGE_ONLY, and th
 });
 
 await test('REFUSAL: the same app opening a checkout for another app\'s plan is NOT_THIS_APPS_PRODUCT', async () => {
+  const count = async () => ((await json('/v1/commerce/checkout-sessions', { headers: auth(buyer.token) })).body.data?.sessions ?? []).length;
+  const before = await count();
   const r = await open(mine, [planLine(RIVAL_EXT)]);
   expectRefusal(r, 403, 'NOT_THIS_APPS_PRODUCT');
   assert(JSON.stringify(r.body.error).includes(RIVAL_EXT), `the refusal names the plan's extension: ${JSON.stringify(r.body.error)}`);
   const both = await open(mine, [planLine(EXT), planLine(RIVAL_EXT)]);
   expectRefusal(both, 403, 'NOT_THIS_APPS_PRODUCT');
+  assert(await count() === before, 'the refused opens made no session');
 });
 
 await test('REFUSAL: a line that is not a subscription, alone or beside its own plan, is SCOPE_DENIED', async () => {
@@ -153,6 +158,8 @@ await test('REFUSAL: the buyer\'s agent without commerce:buy still cannot open t
 await test('EDGE: the app cancels its open checkout and the renewal of its own plan; another app\'s renewal is NOT_THIS_APPS_PRODUCT', async () => {
   const cancel = await json(`/v1/commerce/checkout-sessions/${sid}`, { method: 'PATCH', headers: auth(mine), body: JSON.stringify({ cancel: true }) });
   assert(cancel.status === 200 && cancel.body.data.session.status !== 'open', `cancel ${cancel.status}: ${JSON.stringify(cancel.body.error ?? cancel.body.data?.session?.status)}`);
+  const read = await json(`/v1/commerce/checkout-sessions/${sid}`, { headers: auth(buyer.token) });
+  assert(read.status === 200 && read.body.data.session.status === cancel.body.data.session.status, `the buyer reads the session cancelled: ${read.status} ${read.body.data?.session?.status}`);
   const renewal = await json(`/v1/commerce/subscriptions/${EXT}/${PLAN}/cancel`, { method: 'POST', headers: auth(mine), body: '{}' });
   assert(renewal.status === 404 && renewal.body.error?.code === 'NOT_FOUND', `past the gate to "no such subscription": ${renewal.status} ${JSON.stringify(renewal.body.error)}`);
   expectRefusal(await json(`/v1/commerce/subscriptions/${RIVAL_EXT}/${PLAN}/cancel`, { method: 'POST', headers: auth(mine), body: '{}' }), 403, 'NOT_THIS_APPS_PRODUCT');

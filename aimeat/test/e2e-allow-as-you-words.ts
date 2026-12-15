@@ -26,6 +26,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-allow-as-you-words
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused owner-scope write reads 404 for the owner, the provenance write
+ *     reads back over aimeat_memory_read.
  *   v1.0.0 — 2026-12-13 — Initial (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -126,6 +128,8 @@ await test('1. aimeat_memory_write with owner_scope is refused with the address 
     const url = String(r.data?.allow_url ?? '');
     assert(url.includes(`agent=${AGENT}`) && url.includes(OWNER_NEED), `no allow_url: ${r.text.slice(0, 600)}`);
     assert(String(r.data?.how_to_fix).includes(url) && !String(r.data?.how_to_fix).includes('Settings & Controls'), `how_to_fix: ${r.data?.how_to_fix}`);
+    const none = await json(`/v1/memory/${ownerWrite().key}`, { headers: bearer(owner.token) });
+    assert(none.status === 404, `the refused owner-scope write stored nothing: ${none.status}`);
 });
 
 console.log('\nPhase 2: the REST refusals hand it too');
@@ -173,6 +177,8 @@ await test('4. aimeat_memory_write with ai_provenance works, and the record says
     const r = await callTool(chat, 'aimeat_memory_write', provWrite());
     assert(!r.isError, `refused: ${r.text.slice(0, 300)}`);
     assert(r.data?.ai_provenance?.record?.level === 'original', `level: ${r.text.slice(0, 300)}`);
+    const back = await callTool(chat, 'aimeat_memory_read', { key: provWrite().key });
+    assert(!back.isError && back.text.includes('Written by the person'), `the record reads back: ${back.text.slice(0, 300)}`);
 });
 
 await test('4. aimeat_workspace_write and aimeat_company_create with ai_provenance work', async () => {

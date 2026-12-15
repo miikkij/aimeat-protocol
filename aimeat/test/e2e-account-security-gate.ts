@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-account-security-gate
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's own identity-record delete reads back as 404 from GET /v1/ghii/me.
  *   2026-11-19 — POST /v1/ghii/verify/eudiw sends `state`, which the contract now requires; without it the
  *     request-body check answered 400 before the route's own answer.
  *   2026-11-15 — Audit finding M049 asked for the account:security word to be bounded; that premise is
@@ -596,6 +597,7 @@ async function main() {
     await test('the owner can delete their own identity record', async () => {
         const r = await req(ownerAToken, 'DELETE', '/v1/ghii');
         assert(r.status === 200, `expected 200, got ${r.status} ${JSON.stringify(r.body)}`);
+        expectAnswer(await req(ownerAToken, 'GET', '/v1/ghii/me'), 404, 'read the deleted record back', 'NOT_FOUND');
     });
 
     await test('the owner\'s agent holding account:security erases the account (cleanup)', async () => {

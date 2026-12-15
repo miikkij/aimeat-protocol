@@ -19,6 +19,7 @@
  *   uses the second loopback address when the node answers on both, to tell the two counts apart.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=secret-shares
  * @version-history
+ *   2026-12-15 — Rule 2b: test 11 reads alice's share unrevoked, no share X and no added device key.
  *   v1.2.0 — 2026-12-14 — 10b: the MCP request read back on bob's REST list; carol's agent can neither fill it nor
  *     pick it up (alice's read still waiting, carol's vault empty); the MCP revoke read back on alice's REST read.
  *   v1.1.1 — 2026-12-14 — 3: the code a new share answers has four words and four digits (F-0235b393a2).
@@ -424,6 +425,13 @@ await h.test('11. every signed-in route refuses an agent without secrets:share (
     assert(keysOf.status === 403, `GET device keys of ${err(keysOf)}`);
     const ownKeys = await json('/v1/vault/device-keys', { headers: w });
     assert(ownKeys.status === 403, `GET own device keys ${err(ownKeys)}`);
+    // Read-back of the refusals: alice's share is not revoked, no share named X was made, no device key was added.
+    const still = await get(alice.token, `${S}/${id}`);
+    assert(still.status === 200 && still.body.data.status !== 'revoked' && !(still.body.data.events ?? []).some((e: any) => e.kind === 'revoked'), `the share after the refused revokes ${err(still)}`);
+    const mine = await get(alice.token, S);
+    assert(mine.status === 200 && !JSON.stringify(mine.body.data).includes('"name":"X"'), `the refused create made no share ${err(mine)}`);
+    const keys = await get(alice.token, '/v1/vault/device-keys');
+    assert(keys.status === 200 && !JSON.stringify(keys.body.data).includes('a'.repeat(43)), `the refused device key was not added ${err(keys)}`);
 });
 
 h.finish();

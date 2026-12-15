@@ -5,6 +5,8 @@
  *   the words no wildcard carries, which is the half this file used to leave out.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-scopes
  * @version-history
+ *   2026-12-15 — Rule 2b: the capability create and update reach tests read the stored rows back, the
+ *     refused create and update shown to have stored nothing.
  *   2026-11-15 — Audit L079: the owner holds x first, and the refused MCP write leaves the owner's x unchanged.
  *   2026-10-17 — Permission ask (mcp/permission-ask-gate.ts): the narrow agent and the default agent
  *     are offered a tool whose missing words are all one-press, and each call is refused SCOPE_DENIED
@@ -528,6 +530,9 @@ await test("Capabilities: a public capability past the node's policy takes opera
         `an agent holding capability:write published past the node's policy: ${answerText(refused.body).slice(0, 200)}`);
     const done = await (await connectMcp(reachAdmin.gaii, reachAdmin.key)).call('aimeat_capabilities_create', { ...args, name: `${args.name}-admin` });
     assert(done.ok, `the operator's ticked agent was refused: ${answerText(done.body).slice(0, 200)}`);
+    const listed = await json(`/v1/capabilities?search=${encodeURIComponent(args.name)}`, { headers: { Authorization: `Bearer ${opToken}` } });
+    const names = ((listed.body.data?.capabilities ?? []) as Array<{ name: string }>).map(c => c.name);
+    assert(names.includes(`${args.name}-admin`) && !names.includes(args.name), `the operator's list holds the admin's capability and not the refused one: ${JSON.stringify(names)}`);
 });
 
 await test("Capabilities: changing another owner's capability takes operator:admin", async () => {
@@ -540,8 +545,11 @@ await test("Capabilities: changing another owner's capability takes operator:adm
 
     const refused = await (await connectMcp(reach.gaii, reach.key)).call('aimeat_capabilities_update', { id: capId, summary: 'rewritten by the operator\'s agent' });
     assert(!refused.ok, `an agent holding capability:write changed another owner's capability: ${answerText(refused.body).slice(0, 200)}`);
+    const readSummary = async () => (await json(`/v1/capabilities/${capId}`, { headers: { Authorization: `Bearer ${plainToken}` } })).body.data?.summary;
+    assert(await readSummary() === 'the plain owner\'s own', 'the refused update left the summary as it was');
     const done = await (await connectMcp(reachAdmin.gaii, reachAdmin.key)).call('aimeat_capabilities_update', { id: capId, summary: 'moderated by the operator' });
     assert(done.ok, `the operator's ticked agent was refused: ${answerText(done.body).slice(0, 200)}`);
+    assert(await readSummary() === 'moderated by the operator', 'the owner reads the operator\'s update');
 });
 
 await test("Cortex: another owner's namespace takes operator:admin, inline", async () => {

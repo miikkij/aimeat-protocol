@@ -10,6 +10,7 @@
  *   while one holding only memory:read is refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=access-token-presets
  * @version-history
+ *   2026-12-15 — Rule 2b: the published skill reads back, and the refused memory write stored nothing.
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -90,6 +91,8 @@ await test('The version read answers `catalog`, so the publisher reads back what
 await test('The publish key publishes a skill', async () => {
     const r = await json('/v1/skills', { method: 'POST', headers: auth(publishKey), body: JSON.stringify({ skill_md: skillMd(`atp-skill-${stamp}`), visibility: 'owner' }) });
     assert(r.status === 201, `skill: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const got = await json(`/v1/skills/atp-skill-${stamp}?scope=user&owner=${encodeURIComponent(owner.name)}`, { headers: auth(owner.token) });
+    assert(got.status === 200 && JSON.stringify(got.body.data).includes(`atp-skill-${stamp}`), `the owner reads the skill: ${got.status} ${JSON.stringify(got.body?.error)}`);
 });
 
 await test('The publish key is refused a memory read, a memory write and an install (403 SCOPE_DENIED)', async () => {
@@ -98,6 +101,8 @@ await test('The publish key is refused a memory read, a memory write and an inst
     assert(read.status === 403 && read.body.error?.code === 'SCOPE_DENIED', `memory read: ${read.status} ${JSON.stringify(read.body?.error)}`);
     const write = await json('/v1/memory', { method: 'POST', headers: auth(publishKey), body: JSON.stringify({ key: `atp.mine.${stamp}`, value: 'x' }) });
     assert(write.status === 403 && write.body.error?.code === 'SCOPE_DENIED', `memory write: ${write.status} ${JSON.stringify(write.body?.error)}`);
+    const none = await json(`/v1/memory/atp.mine.${stamp}`, { headers: auth(owner.token) });
+    assert(none.status === 404, `the refused write stored nothing: ${none.status}`);
     const install = await json(`/v1/packages/${encodeURIComponent(groupId)}/install`, { method: 'POST', headers: auth(publishKey), body: JSON.stringify({}) });
     assert(install.status === 403 && install.body.error?.code === 'SCOPE_DENIED', `install: ${install.status} ${JSON.stringify(install.body?.error)}`);
 });
