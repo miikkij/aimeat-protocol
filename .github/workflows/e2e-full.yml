@@ -231,6 +231,43 @@ jobs:
   # because the coverage preload delays every SIGTERM by its flush and the sweep measures the node as
   # it ships. Nodes start through tsx here, so the coverage maps onto src/ directly. A red suite here
   # decides nothing: the sweep above reports suites; this job reports only what they executed.
+  # The CLI surface lane: the MCP suites of aimeat/test/cli-lane-suites.txt run again with every tool
+  # call made through the tool's CLI dispatch handler instead of the node MCP (AIMEAT_E2E_TOOL_SURFACE=cli,
+  # aimeat/test/helpers/cli-surface.ts), so their setup, assertions and read-backs hold the third surface
+  # the connector and `aimeat connect call` run. A red suite here is a CLI handler doing something the MCP
+  # tool does not.
+  cli-lane:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare the E2E env file (from the committed example)
+        working-directory: aimeat
+        run: cp .env.test.sqlite.example .env.test.sqlite
+
+      - name: The CLI surface lane (SQLite)
+        working-directory: aimeat
+        env:
+          AIMEAT_E2E_NO_ANNOTATIONS: '1'
+        run: pnpm test:e2e:cli-lane:sqlite
+
   coverage-shard:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
