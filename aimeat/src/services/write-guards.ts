@@ -24,6 +24,8 @@
  *   2026-12-15 — A write of the organism's own manifest (organism.{id}.meta.manifest) that drops a space
  *     the stored record declares is refused (organism_manifest_spaces_kept), now that the organism
  *     manifest may hold objectives alone; a record with no spaces, and the patch form, write as before.
+ *     The refusal says to send the stored record whole, and that a patch keeps the spaces only for the
+ *     writer whose copy is the stored one (change-prover question 1).
  *   2026-12-13 — WriteGuardCtx.restoring: a memory import restores a whole history, so the
  *     history-number limit does not apply to it (change-prover).
  *   2026-12-13 — A direct write of a `.version.N` history row in a declared workspace space, or of an
@@ -317,7 +319,7 @@ async function organismManifestSpacesRefusal(key: string, value: unknown, storag
   const dropped = stored.filter((s) => !kept.has(s));
   if (dropped.length === 0) return null;
   return guardError('organism_manifest_spaces_kept',
-    `this organism manifest declares the spaces ${dropped.map((s) => `"${s}"`).join(', ')}, and the value sent drops them. Nothing was written. Send the record with its objectTypes, or send only the fields you change with patch (aimeat_memory_write patch, PATCH /v1/memory/{key}), which keeps them.`,
+    `this organism manifest declares the spaces ${dropped.map((s) => `"${s}"`).join(', ')}, and the value sent drops them. Nothing was written. Read the stored record (aimeat_organism_get, or aimeat_memory_read with owner_scope) and send it whole with its objectTypes. A patch (aimeat_memory_write patch, PATCH /v1/memory/{key}) keeps them only when your copy is the stored one: the person in person, or their agent with owner_scope true.`,
     { key, dropped_spaces: dropped, declared_spaces: stored });
 }
 
