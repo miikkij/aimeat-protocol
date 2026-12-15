@@ -25,6 +25,8 @@
  *     trusted package source (I18)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-set-grants
  * @version-history
+ *   2026-12-15 — Rule 2b: a registration refused from the isolated frame or under a reserved name is read
+ *     back as no account (its sign-in answers 401).
  *   v1.4.0 — 2026-12-13 — Phase 1: the owner's home state names the landing app as the package's start
  *     (`packageStarts`, services/home/package-starts.ts), and another account's names none.
  *   v1.3.2 — 2026-12-01 — openInBrowser comes from helpers/open-sign-in-link.ts and presses Sign in after the GET, which no longer spends the link.
@@ -325,6 +327,8 @@ await test('A password sign-in with an app Origin is refused before the password
 await test('From the isolated frame (Origin: null) registration and refresh are refused too', async () => {
     const reg = await json('/v1/ghii', { method: 'POST', headers: { Origin: 'null' }, body: JSON.stringify({ username: `x${ts}`, display_name: 'x', password: 'Strong-pass-1234' }) });
     assert(reg.status === 403 && reg.body.error?.code === 'APP_ORIGIN_SIGN_IN', `register: ${reg.status} ${JSON.stringify(reg.body)}`);
+    const signIn = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `x${ts}`, password: 'Strong-pass-1234' }) });
+    assert(signIn.status === 401, `the refused registration made no account: ${signIn.status}`);
     const ref = await json('/v1/auth/refresh', { method: 'POST', headers: { Origin: 'null', 'X-AIMEAT-Refresh': '1', Cookie: `aimeat_rt=${encodeURIComponent(acmeRt)}` } });
     assert(ref.status === 403 && ref.body.error?.code === 'APP_ORIGIN_SIGN_IN', `refresh: ${ref.status} ${JSON.stringify(ref.body)}`);
 });
@@ -507,6 +511,8 @@ await test('I17: a real apply refused as NOT_A_BUNDLE links no repository and pu
 await test('I18: an owner named "startup" cannot register', async () => {
     const reg = await json('/v1/admin/setup/register', { method: 'POST', headers: { 'X-Admin-Password': adminPw }, body: JSON.stringify({ name: 'startup', password: OWNER_PASSWORD }) });
     assert(reg.status === 400 && /reserved/.test(JSON.stringify(reg.body)), `expected 400 reserved: ${reg.status} ${JSON.stringify(reg.body)}`);
+    const signIn = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: 'startup', password: OWNER_PASSWORD }) });
+    assert(signIn.status === 401, `the refused registration made no account: ${signIn.status}`);
 });
 
 const OSCAR = `oscar${ts}`;

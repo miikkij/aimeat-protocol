@@ -15,6 +15,7 @@
  *   is unchanged; a manifest with another value of `decision` is refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-person-decision
  * @version-history
+ *   2026-12-15 — Rule 2b: test 1 reads the owner's extension list after the refused install.
  *   2026-11-21 — test, assert, json and finish come from test/helpers/harness.ts.
  *   v1.0.0 — 2026-11-21 — Initial (incident mwqdmtk8).
  */
@@ -81,6 +82,8 @@ await test('1. A manifest whose `decision` is anything but "person" is refused a
   const r = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: bad, scripts: SCRIPTS }) });
   assert(r.status === 400 && r.body.error?.code === 'INVALID_MANIFEST' && /decision must be "person"/.test(r.body.error.message),
     `expected 400 INVALID_MANIFEST, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+  const installed = JSON.stringify((await json('/v1/extensions', { headers: auth(owner.token) })).body ?? {});
+  assert(installed.includes(`"${EXT}"`) && !installed.includes(`"${EXT}x"`), 'the refused extension is not on the owner\'s list');
 });
 
 await test('2. The owner in person runs the marked action as before', async () => {

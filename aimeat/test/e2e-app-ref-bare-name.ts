@@ -27,6 +27,7 @@
  *     the code before the change: tests 15 to 21 failed, 22 failed on the named 404.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ref-bare-name
  * @version-history
+ *   2026-12-15 — Rule 2b: tests 5, 11, 12 and 13 read alice's own app list after the publish or refusal.
  *   v1.2.0 — 2026-12-07 — Phase 5 (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-12-03 — Phase 4 (wish-appin-nimi-selke-kuvaava-englanninkielinen-ja-aliverkkotunnu).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
@@ -96,12 +97,17 @@ await test('4. aimeat_app_tools_get reads the manifest by the bare name, and by 
     assert(prefixed.data.manifest?.tools?.[0]?.name === 'ping', `the public manifest comes back: ${prefixed.text.slice(0, 300)}`);
 });
 
+// Rule 2b read twin: the filenames on alice's own app list.
+const ownApps = async (): Promise<string[]> =>
+    ((await json('/v1/apps?own=true&limit=200', { headers: authed(alice.token) })).body.data?.apps ?? []).map((a: any) => a.filename as string);
 await test('5. POST /v1/apps under the bare name updates the .html app instead of starting a second one', async () => {
     const pub = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(APP, 'Bare two') });
     assert(pub.status === 200 || pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
     const data = pub.body.data ?? {};
     assert(data.filename === FILE, `the publish lands on ${FILE}: ${JSON.stringify(data).slice(0, 300)}`);
     assert(Number(data.version_number ?? data.versionNumber) === 2, `it is the app's second version: ${JSON.stringify(data).slice(0, 300)}`);
+    const own = await ownApps();
+    assert(own.filter(f => f === FILE).length === 1 && !own.includes(APP), `one app under ${FILE} on her list: ${own}`);
 });
 
 await test('6. A new HTML app published under a name with no extension is stored as name.html', async () => {
@@ -160,6 +166,8 @@ await test('11. A new app whose name cannot be a subdomain is refused with a nam
     expectRefusal(none, 404, 'NOT_FOUND');
     const ok = await json('/v1/apps', { method: 'POST', headers: authed(alice.token), body: publishBody(`${GOOD}.html`, 'Team calendar') });
     assert(ok.status === 200 || ok.status === 201, `the suggested name publishes: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    const own = await ownApps();
+    assert(own.includes(`${GOOD}.html`) && !own.includes(`${BAD}.html`), `the suggested name is stored, the refused one is not: ${own}`);
 });
 
 await test('12. The draft and the plan of a new app, and a fork, are refused the same way', async () => {
@@ -176,6 +184,7 @@ await test('12. The draft and the plan of a new app, and a fork, are refused the
         method: 'POST', headers: authed(alice.token), body: JSON.stringify({ new_filename: `${BAD}.html` }),
     });
     expectRefusal(fork, 400, 'APP_NAME_INVALID');
+    assert(!(await ownApps()).includes(`${BAD}.html`), 'no draft, plan or fork stored under the refused name');
 });
 
 await test('13. aimeat_app_publish refuses it too and says the name that passes', async () => {
@@ -185,6 +194,8 @@ await test('13. aimeat_app_publish refuses it too and says the name that passes'
         ai_provenance: { level: 'ai-generated', model: 'e2e-test-model' },
     });
     assert(out.isError && /APP_NAME_INVALID|cannot be this app's name/.test(out.text) && out.text.includes(GOOD), `expected the name refusal: ${out.text.slice(0, 400)}`);
+    const own = await ownApps();
+    assert(!own.includes(BAD) && !own.includes(`${BAD}.html`), `the tool stored nothing under the refused name: ${own}`);
 });
 
 await test('14. An app already published keeps publishing under its name (the rule is for new apps)', async () => {

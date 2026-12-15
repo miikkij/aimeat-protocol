@@ -10,6 +10,8 @@
  *   asserted in the same group, because that is the path every other app on the node still takes.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-dev-grant
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's draft is read after the drafter's write and refused publish, and
+ *     after the refused crafted-segment draft.
  *   v1.5.0 — 2026-10-25 — The consent request names the builder who published the live version
  *     (published_by_other), and the owner's own next version names nobody (secaudit2026oct22,
  *     own-app-silent-ignores-publisher-and-owner-narrowing).
@@ -344,6 +346,9 @@ await test('a drafter may write the draft and may not publish it', async () => {
     });
     assert(pub.status === 403, `expected 403 on publish-draft, got ${pub.status}`);
     assert(String(pub.body.error?.message).includes('drafter'), 'and the refusal names the rung they hold');
+    const draft = await json(`/v1/apps/${owner.name}/${APP}/draft`, { headers: auth(owner.token) });
+    const text = Buffer.from(String(draft.body.data?.content ?? ''), 'base64').toString('utf8');
+    assert(draft.status === 200 && text.includes('still allowed'), 'the drafter\'s write is in the draft, which the refused publish left in place');
 });
 
 // A6-6. Who may frame the app is the owner's call, and no rung carries it. The frame-token door let
@@ -489,6 +494,9 @@ await test('a crafted owner segment cannot make somebody else\'s app read as you
     });
     assert(draft.status !== 200 && draft.status !== 201,
         `the crafted segment wrote a draft onto ${owner.name}'s app: ${draft.status}`);
+    const ownerDraft = await json(`/v1/apps/${owner.name}/${APP}/draft`, { headers: auth(owner.token) });
+    const ownerText = Buffer.from(String(ownerDraft.body.data?.content ?? ''), 'base64').toString('utf8');
+    assert(!ownerText.includes('taken'), `the owner's draft does not hold the refused content: ${ownerDraft.status}`);
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

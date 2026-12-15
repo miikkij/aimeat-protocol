@@ -8,6 +8,7 @@
  *   cross-owner 403/404 isolation Rule 10 requires.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=commerce
  * @version-history
+ *   2026-12-15 — Rule 2b: 17 and 22 read the checkout session after the refused and the allowed complete.
  *   2026-11-28 — 10b and 10c moved to test/e2e-commerce-session-removal.ts, so this suite stays under
  *     its line baseline (secaudit2026nov26).
  *   2026-11-28 — 10b and 10c: the buyer removes an unfinished session (route and memory delete), a completed
@@ -427,6 +428,8 @@ await test('17. 402 responses carry the x402-style accepts block', async () => {
     const accepts = (r.body.accepts ?? []) as any[];
     assert(accepts.some((a: any) => a.scheme === 'aimeat-morsel-topup' && a.daily_allowance?.url?.endsWith('/v1/wallet/request')), `the 402 says how to get more morsels: ${JSON.stringify(accepts)}`);
     assert(!accepts.some((a: any) => a.handler === 'io.aimeat.morsels' || (a.currencies ?? []).includes('morsel')), `no morsel payment scheme: ${JSON.stringify(accepts)}`);
+    const s = await json(`/v1/commerce/checkout-sessions/${create.body.data.session.id}`, { headers: auth(buyer.token) });
+    assert(s.status === 200 && s.body.data.session.status !== 'completed', `the refused complete leaves the session open: ${s.body.data?.session?.status}`);
 });
 
 await test('18. Unknown item kinds and unpriced currencies are refused', async () => {
@@ -1156,6 +1159,8 @@ await test('33. Outbound UCP profile fetch carries a verifiable Web Bot Auth sig
             method: 'POST', headers: auth(buyer.token), body: JSON.stringify({}),
         });
         assert(r.status === 200, `owner complete must still work, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+        const s = await json(`/v1/commerce/checkout-sessions/${sid}`, { headers: auth(buyer.token) });
+        assert(s.body.data?.session?.status === 'completed', `the session reads completed: ${s.body.data?.session?.status}`);
     });
 }
 

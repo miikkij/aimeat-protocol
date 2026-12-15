@@ -14,6 +14,8 @@
  *   spec itself saying the block was "not currently validated".
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ontology
  * @version-history
+ *   2026-12-15 — Rule 2b: the key's schema after the anonymous refusal, and each CSM manifest (registered
+ *     or refused) on GET /v1/csm, are read back.
  *   v1.1.0 — 2026-09-08 — Search narrowed by what a record IS (`?type=`). The case that earns its
  *     keep is two Person records written with different spellings of the same type, found by one
  *     query: comparing the strings would have answered correctly only when both sides agreed.
@@ -258,6 +260,8 @@ await test('16. with no credential at all, the door does not open', async () => 
         body: JSON.stringify({ schema: SCHEMA, apply_to: 'exact', schema_mode: 'open' }),
     });
     assert(r.status === 401, `expected 401, got ${r.status}`);
+    const got = await json(`/v1/memory/${encodeURIComponent(KEY)}/schema`);
+    assert(got.body.data?.semantic_context?.['@type'] === 'schema:PropertyValue', `unchanged after the refusal: ${JSON.stringify(got.body.data?.semantic_context)}`);
 });
 
 await test('17. registering a CSM needs a credential too', async () => {
@@ -266,7 +270,12 @@ await test('17. registering a CSM needs a credential too', async () => {
         body: csmYaml(`onto-anon-${stamp}`, ''),
     });
     assert(res.status === 401, `expected 401, got ${res.status}`);
+    assert(!(await csmListed()).includes(`onto-anon-${stamp}`), 'the refused manifest is not listed');
 });
+// Rule 2b read twin: GET /v1/csm as the owner reads it, as text to search for a manifest name.
+async function csmListed(): Promise<string> {
+    return JSON.stringify((await json('/v1/csm', { headers: auth(token) })).body ?? {});
+}
 
 console.log('\nA CSM manifest\'s semantic block is checked too');
 
@@ -310,6 +319,7 @@ await test('18. a manifest naming a vocabulary nobody defined is refused', async
     const r = await postCsm(csmYaml(`onto-bad-${stamp}`, `  semantic:
     "@type": "shop:Directory"`));
     assert(r.status === 400, `expected 400, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(!(await csmListed()).includes(`onto-bad-${stamp}`), 'the refused manifest is not listed');
     assert(String(r.body.error?.message).includes('shop:'), `the message names the prefix: ${r.body.error?.message}`);
     assert(String(r.body.error?.message).includes('service.semantic'), `the message says where: ${r.body.error?.message}`);
 });
@@ -322,17 +332,20 @@ await test('19. the same manifest with the prefix declared registers', async () 
     "@type": "shop:Directory"
     "schema:about": "groceries"`));
     assert(r.status === 200 || r.status === 201, `expected 200/201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert((await csmListed()).includes(`onto-ok-${stamp}`), 'the registered manifest is listed');
 });
 
 await test('20. a manifest using a default prefix needs no @context of its own', async () => {
     const r = await postCsm(csmYaml(`onto-def-${stamp}`, `  semantic:
     "@type": "schema:DataCatalog"`));
     assert(r.status === 200 || r.status === 201, `expected 200/201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert((await csmListed()).includes(`onto-def-${stamp}`), 'the registered manifest is listed');
 });
 
 await test('21. a manifest with no semantic block at all is untouched', async () => {
     const r = await postCsm(csmYaml(`onto-none-${stamp}`, ''));
     assert(r.status === 200 || r.status === 201, `expected 200/201, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert((await csmListed()).includes(`onto-none-${stamp}`), 'the registered manifest is listed');
 });
 
 console.log(`\n=== Ontology E2E Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);

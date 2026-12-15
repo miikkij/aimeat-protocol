@@ -20,6 +20,7 @@
  *   "got past the gate" is proved by a connection failure rather than by reaching a real provider.
  * @usage cd aimeat && pnpm exec node --import tsx test/run-e2e-ci.ts --test=e2e-ai-provider-allowlist
  * @version-history
+ *   2026-12-15 -- Rule 2b: the provider saved inside the allowlist is read back on GET /v1/ai/providers.
  *   2026-10-16 -- The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
  *   v1.1.0 -- 2026-10-12 -- Node 4.0.0 removes /v1/openrouter/settings and /models (the 4.0.0 sweep).
  *     The write half saves through PUT /v1/ai/providers/:id, which asks the same allowlist, and
@@ -171,6 +172,9 @@ async function main() {
         await test('saving a provider inside the allowlist still works', async () => {
             const r = await saveProvider(token, ALLOWED_URL);
             assert(r.status === 200 || r.status === 201, `expected the save to succeed, got ${r.status} ${JSON.stringify(r.body)}`);
+            const list = await json('/v1/ai/providers', { headers: auth(token) });
+            const saved = (list.body.data.providers as any[]).find(p => p.id === OWN_PROVIDER);
+            assert(saved && JSON.stringify(saved).includes(ALLOWED_URL), `the saved provider reads back: ${JSON.stringify(saved)}`);
         });
 
         console.log('\nPhase 2: The read door refuses to send the key to a host the list excludes');

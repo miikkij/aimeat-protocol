@@ -22,6 +22,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=app-publish-provenance-doors
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused unknown-level publish reads back as not on the owner's app list.
  *   v1.4.0 — 2026-11-15 — The other owner's fork without the access code is refused 403 ACCESS_DENIED
  *     and leaves no fork behind.
  *   v1.3.2 — 2026-11-15 — The fork of another owner's app behind an access code sends that code: the
@@ -298,6 +299,8 @@ async function main() {
         assert(r.status === 400, `expected 400, got ${r.status} ${JSON.stringify(r.body)}`);
         const v = JSON.stringify(r.body.error?.details?.violations ?? r.body.error ?? {});
         assert(v.includes('level'), `the refusal must name the offending field, got: ${v}`);
+        const own = await json('/v1/apps?own=true&limit=200', { headers: auth(ownerToken) });
+        assert(!((own.body.data?.apps ?? []) as any[]).some(a => a.filename === 'door-bad.html'), 'the refused app is not stored');
     });
 
     await test('...and the refused publish did not create the app', async () => {

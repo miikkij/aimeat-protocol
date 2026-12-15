@@ -19,6 +19,7 @@
  *   reaction and the inbox settings stay as they were.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-account
  * @version-history
+ *   2026-12-15 — Rule 2b: test 16 reads alice's connections after the agent's refused attach.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, finish, test } from './helpers/harness.js';
@@ -303,6 +304,8 @@ await test('15. an agent\'s thread needs messages:read: the agent without it is 
 await test('16. outbound connections: the agent without connections:write or connections:use is refused', async () => {
     const attach = await call('POST', '/v1/connections/attach', agent.token, { provider: 'bluesky', fields: { identifier: 'x', password: 'y' } });
     assert(attach.status === 403 && attach.code === 'SCOPE_DENIED', `the agent attaches an account: ${show(attach)}`);
+    const conns = await call('GET', '/v1/connections', alice.token);
+    assert(conns.status === 200 && !JSON.stringify(conns.body.data ?? {}).includes('bluesky'), `the refused attach stored a connection: ${show(conns)}`);
     const deleg = await call('POST', `/v1/connections/conn-${stamp}/delegations`, agent.token, { app_id: 'x', action: 'post' });
     assert(deleg.status === 403 && deleg.code === 'SCOPE_DENIED', `the agent delegates a connection: ${show(deleg)}`);
     const replies = await call('POST', `/v1/connections/attempts/att-${stamp}/replies`, agent.token, {});

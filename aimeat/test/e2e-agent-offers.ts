@@ -5,6 +5,7 @@
  *   joins each agent's offers with its mode + online state. Covers the happy path + invalid-descriptor
  *   rejection + owner-scoping.
  * @version-history
+ *   2026-12-15 — Rule 2b: tests 4 and 5 read the stored offers after the republish and the refused one.
  *   v1.5.0 — 2026-10-12 — Test 11 publishes the summarize offer with tollMorsels: 25 instead of
  *     price.morsels, which node 4.0.0 refuses with MORSEL_PRICE_REMOVED (the morsel amount is pacing,
  *     not a price), and reads tollMorsels back. Tests 11c and 14 had failed only because that publish
@@ -108,12 +109,17 @@ await test('3. Owner aggregate GET /v1/offers joins offers + mode + online', asy
 await test('4. Re-publish bumps the version', async () => {
     const r = await json(`/v1/agents/${agentName}/offers`, { method: 'PUT', headers: auth(A.token), body: JSON.stringify(validOffers) });
     assert(r.status === 200 && r.body.data.version === 2, `version bump: ${JSON.stringify(r.body.data)}`);
+    const read = await json(`/v1/agents/${agentName}/offers`, { headers: auth(A.token) });
+    assert(read.body.data?.version === 2, `the stored offers read version 2: ${JSON.stringify(read.body.data?.version)}`);
 });
 
 await test('5. An invalid descriptor is rejected (400 INVALID_OFFERS)', async () => {
     const bad = { offers: [{ id: 'x', title: 'x', ask: 'x', verification: 'maybe', deliverable: { format: 'document' } }] };
     const r = await json(`/v1/agents/${agentName}/offers`, { method: 'PUT', headers: auth(A.token), body: JSON.stringify(bad) });
     assert(r.status === 400 && r.body.error?.code === 'INVALID_OFFERS', `expected 400 INVALID_OFFERS, got ${r.status} ${r.body.error?.code}`);
+    const read = await json(`/v1/agents/${agentName}/offers`, { headers: auth(A.token) });
+    const offers = read.body.data?.offers ?? [];
+    assert(read.body.data?.version === 2 && offers.length === 1 && offers[0].id === 'research-topic', `the refused publish leaves the offers: ${JSON.stringify(read.body.data).slice(0, 200)}`);
 });
 
 await test('6. Publishing for a non-existent agent → 404', async () => {

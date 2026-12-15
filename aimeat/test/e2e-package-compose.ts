@@ -14,6 +14,7 @@
  *   - Phase 7: the skills bound to the apps travel, install bound to the installed copy, never
  *     overwrite the installer's own skill, update, and leave with the uninstall
  * @version-history
+ *   2026-12-15 — Rule 2b: two composed packages are read back on GET /v1/packages/:groupId.
  *   v1.1.1 — 2026-10-13 — The shop's priced tool carries tollMorsels: from 4.0.0 POST /v1/memory refuses
  *     price.morsels on a tool manifest (MORSEL_PRICE_REMOVED).
  *   v1.1.0 — 2026-09-30 — Phase 7: a package carries the skills bound to its apps.
@@ -529,6 +530,8 @@ await test('allow_expectations composes it and records the requirement', async (
         `expects names it, got ${JSON.stringify(body.data?.expects)}`);
     const manifest = JSON.parse(body.data.manifest);
     assert(manifest.expects.extensions.includes('compose-missing-ext'), 'and it is on the record');
+    const stored = await json(`/v1/packages/${encodeURIComponent(body.data.packageGroupId)}`, { headers: authed(ownerToken) });
+    assert(stored.status === 200 && JSON.stringify(stored.body.data).includes('compose-missing-ext'), `the stored package records the requirement: ${stored.status}`);
 });
 
 await test("Composing from another owner's app answers 404", async () => {
@@ -645,6 +648,9 @@ await test('Compose carries each bound skill as a component that depends on its 
     assert(!(body.data.components ?? []).some((c: any) => c.id === `skill-${LOOSE}`), 'a skill bound to nothing stays behind');
     assert((body.data.notes ?? []).some((n: string) => n.includes(GUIDE) && n.includes(CLASH)),
         `the notes name what travelled, got ${JSON.stringify(body.data.notes)}`);
+    const stored = await json(`/v1/packages/${encodeURIComponent(skillGroupId)}`, { headers: authed(ownerToken) });
+    const ids = ((stored.body.data?.components ?? []) as any[]).map(c => c.id);
+    assert(ids.includes(`skill-${GUIDE}`) && !ids.includes(`skill-${LOOSE}`), `the stored package's components: ${ids.join(', ')}`);
 });
 
 await test('include_skills false leaves the bound skills behind', async () => {

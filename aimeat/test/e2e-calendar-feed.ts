@@ -14,6 +14,7 @@
  *   The last two tests hold the same key from the chat: aimeat_workspace_share with ics_key makes
  *   the key the feed opens with and ends it, and a plain member's agent is refused.
  * @version-history
+ *   2026-12-15 — Rule 2b: the share state is read after each refused feed-key request.
  *   v1.3.0 — 2026-11-19 — An agent of the creator without memory:read is refused the share state
  *     (GET .../workspace/share, 403 SCOPE_DENIED).
  *   v1.2.0 — 2026-11-19 — aimeat_workspace_share takes ics_key: the creator's agent makes and ends
@@ -150,6 +151,8 @@ async function run() {
   await test('a plain member cannot make a feed key', async () => {
     const r = await share(B, { ics_key: true });
     assert(r.status === 403, `expected 403, got ${r.status}: ${r.text}`);
+    const state = await call(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { headers: A });
+    assert(state.body.data?.share?.has_ics_key === false, `the refused key is not stored: ${state.text.slice(0, 200)}`);
   });
 
   await test('an agent of the creator without memory:read is refused the share state', async () => {
@@ -245,6 +248,8 @@ async function run() {
     assert((await call(feed(`&space=event&format=ics&key=${chatKey}`))).status === 401, 'the cleared key no longer opens the feed');
     const bad = await callTool(s, 'aimeat_workspace_share', { organism_id: orgId, ws: WS, space: 'event', shared: true, ics_key: 'yes' });
     assert(bad.isError, `a value that is neither new nor clear is refused: ${bad.text.slice(0, 200)}`);
+    const state = await call(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { headers: A });
+    assert(state.body.data?.share?.has_ics_key === false, `the refused value made no key: ${state.text.slice(0, 200)}`);
   });
 
   await test('from the chat: a plain member\'s agent cannot make a feed key', async () => {
@@ -253,6 +258,8 @@ async function run() {
     const r = await callTool(s, 'aimeat_workspace_share', { organism_id: orgId, ws: WS, space: 'event', shared: true, ics_key: 'new' });
     assert(r.isError && r.offered, `refused by the share rule: ${r.text.slice(0, 300)}`);
     assert(r.data?.ics_key === undefined && !/key=[A-Za-z0-9_-]{20,}/.test(r.text), 'and no key in the refusal');
+    const state = await call(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { headers: A });
+    assert(state.body.data?.share?.has_ics_key === false, `the refused request made no key: ${state.text.slice(0, 200)}`);
   });
 
   console.log(`\n${passed} passed, ${failed} failed\n`);
