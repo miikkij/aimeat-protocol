@@ -8,6 +8,8 @@
  * @structure uiLibraryTools
  * @usage import { uiLibraryTools } from './ui-library.js';
  * @version-history
+ *   2026-12-15 — aimeat_ui_component_list says an app is built with the Atelier kit and names `app_kit`
+ *     (ninth walk, 15.12: an AI building an app looked here for AIMEAT.atelier.i18n).
  *   2026-11-24 — Both tools on the `appdev` surface too: a v2 surface is a task, and building an app
  *     reads the component catalogue (decision of 2026-11-24, wish-v2-surfaces-kuntoon).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
@@ -23,7 +25,7 @@ import type { AimeatToolDefinition } from './types.js';
 export const uiLibraryTools = [
     {
         name: 'aimeat_ui_component_list',
-        description: "List the components this node's own web interface is built from: each one with a module (in /components/ with its own stylesheet, kind 'component') and each shape of the design language (a class in poster.css, kind 'shape'). Every row says what the component is, how it is called, and which pages draw it. `kind` narrows to 'component' or 'shape', `status` to 'active' or 'unused' (a component no page draws today), and `q` finds words in the name, summary, use or classes. Read one component whole with aimeat_ui_component_get before you change a page or build a new one: reuse the component that exists rather than writing a second copy.",
+        description: "List the components this node's own web interface is built from: each one with a module (in /components/ with its own stylesheet, kind 'component') and each shape of the design language (a class in poster.css, kind 'shape'). Every row says what the component is, how it is called, and which pages draw it. `kind` narrows to 'component' or 'shape', `status` to 'active' or 'unused' (a component no page draws today), and `q` finds words in the name, summary, use or classes. Read one component whole with aimeat_ui_component_get before you change a page of this node or build a new one: reuse the component that exists rather than writing a second copy. An app does not load these parts: it is built with the Atelier kit (AIMEAT.atelier, its words through AIMEAT.atelier.i18n), and `app_kit` in the answer says where the kit is described.",
         caller: 'agent',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Interface parts: list', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

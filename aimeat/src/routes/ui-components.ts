@@ -15,6 +15,7 @@
  * @structure uiComponentsRouter(config, storage) — GET /v1/ui/components, GET /v1/ui/components/:id
  * @usage app.use(uiComponentsRouter(config, storage));
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The list answers `app_kit`: where an app's own parts are (the Atelier kit).
  *   v1.1.0 — 2026-09-24 — One part names the themes that carry CSS for it (Themes & Styles, 07 S4).
  *   v1.0.0 — 2026-09-23 — Initial (UI consolidation phase 1).
  */
@@ -22,7 +23,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { success, error } from '../middleware/envelope.js';
 import {
-    getUiComponent, listUiComponents, UI_COMPONENT_KINDS, UI_COMPONENT_STATUSES,
+    getUiComponent, listUiComponents, UI_COMPONENT_KINDS, UI_COMPONENT_STATUSES, APP_KIT_POINTER,
 } from '../services/ui-library/catalogue.js';
 import type { UiEntryKind, UiEntryStatus } from '../services/ui-library/types.js';
 import type { Storage } from '../storage/interface.js';
@@ -46,7 +47,7 @@ export function uiComponentsRouter(config: AimeatConfig, storage: Storage): Rout
             return;
         }
         const components = listUiComponents({ kind: kind as UiEntryKind | undefined, status: status as UiEntryStatus | undefined, q });
-        res.json(success(config.nodeId, { components, total: components.length }));
+        res.json(success(config.nodeId, { components, total: components.length, app_kit: APP_KIT_POINTER }));
     });
 
     // GET /v1/ui/components/:id — one part, whole (public, read-only)

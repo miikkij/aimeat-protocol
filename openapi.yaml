@@ -50798,6 +50798,18 @@ paths:
                                 pages: { type: array, items: { type: string } }
                                 use: { type: array, items: { type: string }, description: "What a person does with the part, in fixed words." }
                           total: { type: integer }
+                          app_kit:
+                            type: object
+                            description: >-
+                              Where an app's own parts are: an app does not load these components, it is
+                              built with the Atelier kit (AIMEAT.atelier). `note`, `script` (the kit's
+                              address), `described_in` (the build specification's parts) and `languages`
+                              (the AIMEAT.atelier.i18n calls).
+                            properties:
+                              note: { type: string }
+                              script: { type: string }
+                              described_in: { type: string }
+                              languages: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
 

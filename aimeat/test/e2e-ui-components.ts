@@ -12,6 +12,8 @@
  *   and a signed-in one must read the same thing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ui-components
  * @version-history
+ *   2026-12-15 — The list answers `app_kit` over MCP and REST alike, and the kit and the specification
+ *     parts it names are served and name AIMEAT.atelier.i18n (ninth walk, 15.12).
  *   2026-12-14 — aimeat_ui_component_get by name answers the catalogue source's entry field for field
  *     (Rule 2b, stub scan batch A).
  *   v1.3.1 — 2026-10-19 — The build watch inside the boot script is the live stream's (46e6e52ee,
@@ -221,6 +223,16 @@ await test('Over MCP, the tools answer what the route answers', async () => {
     const overMcp = JSON.parse(list.result.content[0].text);
     const overHttp = (await json('/v1/ui/components?kind=component')).body.data;
     assert(JSON.stringify(overMcp.components) === JSON.stringify(overHttp.components), 'the same rows over both doors');
+    // An AI building an app looked here for AIMEAT.atelier.i18n (ninth walk, 15.12): the list says
+    // where an app's parts are, and what it names is served and holds the call.
+    assert(overMcp.app_kit?.script === '/v1/libs/aimeat-atelier.js' && JSON.stringify(overMcp.app_kit) === JSON.stringify(overHttp.app_kit)
+        && overMcp.app_kit.languages.includes('AIMEAT.atelier.i18n.use('), `app_kit: ${JSON.stringify(overMcp.app_kit)}`);
+    const kit = await fetch(`${BASE}${overMcp.app_kit.script}`);
+    assert(kit.status === 200 && /i18n/.test(await kit.text()), `the kit is served with its i18n: ${kit.status}`);
+    for (const part of ['libraries', 'genre']) {
+        const sec = await json(`/v1/prompts/build-app-atelier/sections/${part}`);
+        assert(sec.status === 200 && String(sec.body.data?.prompt).includes('AIMEAT.atelier.i18n'), `part ${part} names AIMEAT.atelier.i18n`);
+    }
 
     const one = await mcpRpc('tools/call', { name: 'aimeat_ui_component_get', arguments: { id: 'composer' } }, 4);
     const entry = JSON.parse(one.result.content[0].text);

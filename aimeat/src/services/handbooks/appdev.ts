@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-15 — An app's controls come from the Atelier kit (AIMEAT.atelier, its words through
+ *     AIMEAT.atelier.i18n); the interface component tools are the node's own pages (ninth walk, 15.12).
  *   2026-12-14 — The package line: a skill component may ask that its set's organism's members read it (meta.skill.visibility "organism").
  *   2026-12-13 — The workspace box an agent's writes appear in is named "Participants" (it was "Who works here").
  *   2026-12-12 — The app's feedback: the switch, the Feedback section and the tools that read and handle it.
@@ -254,8 +256,10 @@ or a public skill bound to it, the served app shows a round "Use with your AI" m
 a program uses them. Write the tool descriptions and the skill for that reader. The owner takes the
 mark off with \`aimeat_app_manage\` action \`marks\`, \`aiUse: false\`. \`aimeat_app_tools_publish\` replaces
 the whole list, so read it first with \`aimeat_app_tools_get\`, and try a published tool with
-\`aimeat_app_tool_invoke\`. Before you draw a control of your own, \`aimeat_ui_component_list\` and
-\`aimeat_ui_component_get\` say which component of the node's interface already does it.
+\`aimeat_app_tool_invoke\`. Before you draw a control of your own in an app, look in the Atelier kit
+(\`AIMEAT.atelier\`; \`aimeat_handbook_get { tier: "build-app-atelier" }\`, part \`libraries\`), which also
+carries the app's words in two languages (\`AIMEAT.atelier.i18n\`). \`aimeat_ui_component_list\` and
+\`aimeat_ui_component_get\` are the parts of this node's own pages, which an app does not load.
 
 **Component packages are a different thing** and have their own tools: \`aimeat_package_list\` ·
 \`aimeat_package_get\` · \`aimeat_package_compose\` · \`aimeat_package_status_set\` ·
