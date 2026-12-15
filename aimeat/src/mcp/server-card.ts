@@ -23,6 +23,7 @@
  * @structure SERVER_CARD_SCHEMA · SERVER_CARD_MEDIA_TYPE · mcpServerCard(config)
  * @usage res.type(SERVER_CARD_MEDIA_TYPE).send(JSON.stringify(mcpServerCard(config)));
  * @version-history
+ *   2026-12-15 — SERVER_CARD_SCHEMA is no longer exported; nothing outside this file used it (coherence R16).
  *   v1.0.0 — 2026-10-27 — Initial.
  */
 import type { AimeatConfig } from '../config.js';
@@ -30,7 +31,7 @@ import { getSoftwareVersion } from '../utils/version.js';
 import { MCP_SERVED_REVISIONS } from './protocol-version.js';
 
 /** The only `$schema` value the v1 card accepts. */
-export const SERVER_CARD_SCHEMA = 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json';
+const SERVER_CARD_SCHEMA = 'https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json';
 
 /** The media type SEP-2127 gives the card; the AI Catalog entry carries the same string as its type. */
 export const SERVER_CARD_MEDIA_TYPE = 'application/mcp-server-card+json';

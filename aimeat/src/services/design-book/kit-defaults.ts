@@ -24,6 +24,9 @@
  *   const kits = new DesignBookKits(storage, config);
  *   const out = await kits.inForce(callerGaii, organismId);
  * @version-history
+ *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') is refused the organism's
+ *     default and its kit in force with AGENT_NOT_ADMITTED, and defaults() leaves that organism out; a
+ *     kit is read as the caller, not as its owner (security review M15, F-eb86ccc3b2).
  *   v1.1.0 — 2026-10-30 — The node's default, chosen by the operator and answered last; defaults()
  *     answers every default the caller can see or choose, for Settings › Apps and the admin Apps tab.
  *   v1.0.0 — 2026-10-30 — Initial (wish-omat-tyylipohjat-yrityksen-ja-k-ytt-j-n-jaettavissa).
@@ -38,7 +41,8 @@ import { isOrganismOwner } from '../organism/ownership.js';
 import { updateMemoryRecord } from '../record-cas.js';
 import { DesignBookError } from './errors.js';
 import { DesignBookService, type DesignBookPart, type PartSummaryRow } from './service.js';
-import { isActiveMember, kitReach, kitSnippet, type KitBody } from './kit.js';
+import { agentBarred } from '../organism/agent-access.js';
+import { assertAgentAdmitted, isActiveMember, kitReach, kitSnippet, type KitBody } from './kit.js';
 
 const DEFAULT_PREFIX = 'atelier.book.kitdefault.';
 
@@ -102,9 +106,10 @@ export class DesignBookKits {
   }
 
   /** May this owner choose the organism's default? Its owners and its admins may. */
-  private async assertOrganismAdmin(organismId: string, ownerGhii: string): Promise<void> {
+  private async assertOrganismAdmin(organismId: string, ownerGhii: string, caller: string): Promise<void> {
     const org = await this.storage.getOrganism(organismId);
     if (!org) throw new DesignBookError('NOT_FOUND', `No organism "${organismId}".`, 404);
+    await assertAgentAdmitted(this.storage, organismId, caller);
     const name = localAccountName(ownerGhii);
     if (isOrganismOwner(org, name)) return;
     const m = await this.storage.getMembership(organismId, name);
@@ -126,7 +131,7 @@ export class DesignBookKits {
     if (opts.node && !isOperator) {
       throw new DesignBookError('NOT_ALLOWED', 'The node\'s default kit is chosen by its operator.', 403);
     }
-    if (opts.organism) await this.assertOrganismAdmin(opts.organism, ownerGhii);
+    if (opts.organism) await this.assertOrganismAdmin(opts.organism, ownerGhii, caller);
     const key = this.keyFor(opts.node ? { node: true } : opts.organism ? { organism: opts.organism } : { owner: localAccountName(ownerGhii) });
     const subject: DefaultSource = opts.node ? 'node' : opts.organism ? 'organism' : 'own';
     if (opts.kit === null) {
@@ -134,7 +139,7 @@ export class DesignBookKits {
       return { subject, ...(opts.organism ? { organism: opts.organism } : {}), kit: null };
     }
     // Read as the caller: a kit they cannot read answers as one that does not exist.
-    const { part } = await this.book.get(opts.kit, ownerGhii);
+    const { part } = await this.book.get(opts.kit, caller);
     if (part.kind !== 'kit') {
       throw new DesignBookError('NOT_A_KIT', `"${opts.kit}" is a ${part.kind} part, not a kit. Kits are listed with kind "kit".`, 422);
     }
@@ -163,6 +168,7 @@ export class DesignBookKits {
   /** The kit a new app of this caller starts from: the organism's, else their own, else the node's, else none. */
   async inForce(caller: string, organism?: string): Promise<KitInForce> {
     const ownerGhii = await this.ownerOf(caller);
+    if (organism) await assertAgentAdmitted(this.storage, organism, caller);
     if (organism && !(await isActiveMember(this.storage, organism, ownerGhii))) {
       throw new DesignBookError('NOT_A_MEMBER', `You are not an active member of organism "${organism}", so its kit is not yours to build with.`, 403);
     }
@@ -175,7 +181,7 @@ export class DesignBookKits {
     for (const c of candidates) {
       const id = await this.readDefault(c.key);
       if (!id) continue;
-      const found = await this.liveKit(id, ownerGhii);
+      const found = await this.liveKit(id, caller);
       if (typeof found === 'string') { passed.push({ source: c.source, kit: id, why: found }); continue; }
       const body = found.part.body as unknown as KitBody;
       return {
@@ -196,10 +202,10 @@ export class DesignBookKits {
     };
   }
 
-  /** The kit, or why it no longer answers. */
-  private async liveKit(id: string, ownerGhii: string): Promise<{ part: DesignBookPart; version: number } | string> {
+  /** The kit, or why it no longer answers, read as the caller (an agent reads what its organisms admit it to). */
+  private async liveKit(id: string, caller: string): Promise<{ part: DesignBookPart; version: number } | string> {
     try {
-      const { part, version } = await this.book.get(id, ownerGhii);
+      const { part, version } = await this.book.get(id, caller);
       if (part.kind !== 'kit') return 'it is no longer a kit';
       if (part.status !== 'published' && part.status !== 'aging') return `it is ${part.status}`;
       return { part, version };
@@ -219,14 +225,14 @@ export class DesignBookKits {
     const entry = async (key: string): Promise<KitDefaultEntry | null> => {
       const id = await this.readDefault(key);
       if (!id) return null;
-      const found = await this.liveKit(id, ownerGhii);
+      const found = await this.liveKit(id, caller);
       return typeof found === 'string' ? { kit: id, unavailable: found } : { kit: id, title: found.part.title };
     };
     const organisms: KitDefaultsView['organisms'] = [];
     for (const m of await this.storage.listMembershipsByGhii(name)) {
       if (m.status !== 'active') continue;
       const org = await this.storage.getOrganism(m.organismId);
-      if (!org || org.archived) continue;
+      if (!org || org.archived || agentBarred(org, caller)) continue;
       if (!(m.role === 'admin' || m.role === 'creator' || isOrganismOwner(org, name))) continue;
       organisms.push({ id: org.id, name: org.name, default: await entry(this.keyFor({ organism: org.id })) });
     }

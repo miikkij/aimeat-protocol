@@ -8,6 +8,7 @@
  * @structure oauthMethods
  * @usage Object.assign(SqliteStorage.prototype, oauthMethods) in ../index.ts
  * @version-history
+ *   2026-12-15 — grantId on refresh-token create and read; deleteOAuthRefreshTokensByGrant (migration 0168).
  *   2026-12-13 — listOAuthApprovalsByOwner, paged, for the account's data export.
  *   2026-12-13 — approvedByPat on refresh-token create and read; deleteOAuthRefreshTokensApprovedByPats
  *     (migration 0163; security review M3).
@@ -66,11 +67,11 @@ export const oauthMethods = {
 
   async createOAuthRefreshToken(this: SqliteStorage, token: OAuthRefreshTokenRecord): Promise<void> {
     this.db.prepare(
-      `INSERT INTO oauth_refresh_tokens (tokenHash, clientId, gaii, owner, roles, createdAt, approvedByPat)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO oauth_refresh_tokens (tokenHash, clientId, gaii, owner, roles, createdAt, approvedByPat, grantId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       token.tokenHash, token.clientId, token.gaii, token.owner,
-      JSON.stringify(token.roles), token.createdAt, token.approvedByPat ?? null,
+      JSON.stringify(token.roles), token.createdAt, token.approvedByPat ?? null, token.grantId ?? null,
     );
   },
 
@@ -85,6 +86,7 @@ export const oauthMethods = {
       roles: JSON.parse(row.roles as string),
       createdAt: row.createdAt as string,
       ...(row.approvedByPat ? { approvedByPat: row.approvedByPat as string } : {}),
+      ...(row.grantId ? { grantId: row.grantId as string } : {}),
     };
   },
 
@@ -103,6 +105,11 @@ export const oauthMethods = {
     const result = this.db.prepare(
       `DELETE FROM oauth_refresh_tokens WHERE owner = ? AND approvedByPat IN (${patIds.map(() => '?').join(', ')})`,
     ).run(owner, ...patIds);
+    return result.changes;
+  },
+
+  async deleteOAuthRefreshTokensByGrant(this: SqliteStorage, grantId: string): Promise<number> {
+    const result = this.db.prepare('DELETE FROM oauth_refresh_tokens WHERE grantId = ?').run(grantId);
     return result.changes;
   },
 

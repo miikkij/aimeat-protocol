@@ -14,6 +14,9 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-15 — aimeat_skill_get carries the last caught error on its failure (withCaughtError), so a
+ *     storage failure in the read answers INTERNAL_ERROR instead of the driver's text (security review
+ *     M15, open item u005).
  *   2026-12-14 — aimeat_skill_publish without skill_md mints its upload address in
  *     services/upload/skill-upload-mint.ts, which POST /v1/skills (mode presigned) calls too.
  *   2026-11-29 — The accessor moved to mcp/skill-accessor.ts unchanged, so the MCP Skills extension
@@ -259,17 +262,20 @@ export function registerSkillsTools(
                 return err('Provide ref or name');
             }
             let lastError = 'Skill not found';
+            let lastCaught: unknown;
             for (const candidate of candidates) {
                 try {
                     const skill = await resolveSkillRef(storage, config, candidate, acc, { manifestOnly: manifest_only ?? false, bodyOnly: body_only ?? false, path });
                     return ok({ skill });
                 } catch (e) {
                     lastError = (e as Error).message;
+                    lastCaught = e;
                     // The skill was found and holds no such file, as GET /v1/skills/:name stops there too.
                     if (e instanceof SkillAccessError && e.code === 'FILE_NOT_FOUND') return toolError('FILE_NOT_FOUND', lastError);
                 }
             }
-            return err(lastError);
+            // A storage or programming error is a fault (mcp/tool-fault.ts), never the driver's text.
+            return lastCaught === undefined ? err(lastError) : withCaughtError(err(lastError), lastCaught);
         },
     );
 

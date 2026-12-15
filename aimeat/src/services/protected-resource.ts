@@ -20,6 +20,7 @@
  *   - requestOrigin(req, config) — the origin the client used (app/portfolio host aware)
  *   - resourceMetadataUrl(req, config) — that origin's `/.well-known/oauth-protected-resource`
  *   - mcpResourceMetadata(config) — the `/v1/mcp` resource's own document (RFC 9728 §3.1 address)
+ *   - mcpResourceMetadataUrl(config) — that document's full address, for the MCP 401 challenge
  *   - buildProtectedResourceMetadata(req, config, storage) — the document to serve
  *   - parseAppScopes(html) — the app's declared scopes; DEFAULT_APP_SCOPES and appScopesOf(html), the
  *     same reading with the SDK's default when it declares none
@@ -27,6 +28,8 @@
  *   import { buildProtectedResourceMetadata } from '../services/protected-resource.js';
  *   res.json(await buildProtectedResourceMetadata(req, config, storage));
  * @version-history
+ *   2026-12-15 — mcpResourceMetadataUrl(config): the one place the MCP 401 hint's address is built,
+ *     where mcp/index.ts and mcp/unauthenticated-answer.ts wrote it out three times (coherence R6).
  *   v1.3.0 — 2026-12-01 — requestOrigin on an app's own address is that address (services/app-domains/),
  *     not the app's label on the app host.
  *   v1.2.0 — 2026-10-05 — DEFAULT_APP_SCOPES and appScopesOf: the package approval and the install
@@ -106,6 +109,11 @@ export function resourceMetadataUrl(req: Request, config: AimeatConfig): string 
  * has nothing to reject.
  */
 export const MCP_RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource/v1/mcp';
+
+/** The full address of the MCP endpoint's metadata, for the `resource_metadata` hint of an MCP 401. */
+export function mcpResourceMetadataUrl(config: Pick<AimeatConfig, 'baseUrl'>): string {
+  return `${config.baseUrl.replace(/\/+$/, '')}${MCP_RESOURCE_METADATA_PATH}`;
+}
 
 export function mcpResourceMetadata(config: AimeatConfig): ProtectedResourceMetadata {
   const apex = config.baseUrl.replace(/\/+$/, '');

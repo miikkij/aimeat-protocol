@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Auth, OAuth, device/eco authorization, consent, and identity-verification record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.6.0 — 2026-12-15 — OAuthRefreshTokenRecord.grantId: the MCP OAuth grant a refresh token belongs
+ *     to, so a revoke or a reused rotated token ends the whole grant (migration 0168).
  *   v1.5.0 — 2026-12-13 — AppGrantRecord.approvedByPat and OAuthRefreshTokenRecord.approvedByPat: the
  *     access token whose session approved, so revoking that token ends the grant (migration 0163).
  *   v1.4.0 — 2026-11-02 — VerificationNonceRecord type `two_step_setup`: the setup token of a required
@@ -52,6 +54,13 @@ export interface OAuthRefreshTokenRecord {
    * deletes the row (services/owner/pat-approvals.ts, migration 0163).
    */
   approvedByPat?: string | null;
+  /**
+   * The grant this refresh token belongs to: one id from the code exchange, kept by every rotated
+   * token of that sign-in and written on the access tokens they mint (`mcp_grant`). Absent on a row
+   * written before 2026-12-15, which gets one at its next rotation (services/mcp/oauth-grant-lineage.ts,
+   * migration 0168).
+   */
+  grantId?: string | null;
 }
 
 export interface OAuthApprovalRecord {

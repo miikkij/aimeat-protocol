@@ -33,6 +33,8 @@
  *   behind the server's back (helpers/seed-password.ts seedSignInLink).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-code-key-first-sign-in
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The first sign-in closes the open MCP stream of an agent key from before it,
+ *     and the holder's new agent key opens one that stays (coherence C4).
  *   v1.1.1 — 2026-12-01 — openLink presses Sign in after the GET, which no longer spends the link.
  *   v1.1.0 — 2026-11-08 — (3), secaudit2026nov08b round 15 (pre-first-sign-in-app-agent-key-survives-rotation).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14).
@@ -42,6 +44,7 @@ import { seedSignInLink } from './helpers/seed-password.js';
 import { seedEmailVerification } from './helpers/verified-email.js';
 import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { sign } from '../src/auth/keypair.js';
+import { openListenStream } from './helpers/mcp-listen.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = `${Date.now() % 1_000_000}${Math.floor(Math.random() * 100)}`;
@@ -211,6 +214,34 @@ await test('an agent key given out with the code before the holder\'s first sign
         assert(read.status === 401, `an agent token from before the first sign-in still reads: ${read.status}`);
     }
     assert(first.body.data.key_credentials.agent_keys_ended === 1, `the answer says an agent key stopped: ${JSON.stringify(first.body.data.key_credentials)}`);
+});
+
+// Coherence C4: the first sign-in closed the agent's tunnel and left its open MCP streams, which went on
+// hearing the agent's change events until they went idle.
+await test('the first sign-in closes the open MCP stream of an agent key from before it, and the holder\'s new agent connects', async () => {
+    const holder = `ckmcp${STAMP}`, code = 'McpStreamCode-1234';
+    await mintKey(alice.token, aliceOrg, holder, code);
+    const other = `minter-${holder}@example.test`;
+    const attach = await json('/v1/ghii/login/attach-email', { method: 'POST', body: JSON.stringify({ username: holder, password: code, email: other }) });
+    assert(attach.status === 200, `attach-email with the code ${attach.status}: ${JSON.stringify(attach.body?.error)}`);
+    const id = await seedEmailVerification(holder, other, '626262');
+    const proved = await json('/v1/ghii/verify-email', { method: 'POST', body: JSON.stringify({ verification_id: id, code: '626262' }) });
+    assert(proved.status === 200 && typeof proved.body.data?.token === 'string', `verify-email ${proved.status}: ${JSON.stringify(proved.body?.error)}`);
+    const stream = await openListenStream(BASE, proved.body.data.token as string);
+    try {
+        assert(!(await stream.ended(300)), 'the stream is open before the first sign-in');
+        const first = await login(holder, code);
+        assert(first.status === 200 && first.body.data.key_credentials?.agent_keys_ended === 1, `first sign-in ${first.status}: ${JSON.stringify(first.body?.data?.key_credentials ?? first.body?.error)}`);
+        assert(await stream.ended(3000), 'the agent\'s open MCP stream from before the first sign-in is still open');
+    } finally { await stream.cancel(); }
+    // Kept: the holder's agent key from a sign-in link after the first sign-in opens a stream that stays.
+    const link = await seedSignInLink(BASE, holder, other);
+    const entered = await json(`/v1/ghii/magic-link/verify?token=${encodeURIComponent(new URL(link).searchParams.get('token') ?? '')}`);
+    assert(entered.status === 200 && typeof entered.body.data?.agent_private_key === 'string', `magic-link/verify ${entered.status}: ${JSON.stringify(entered.body?.error)}`);
+    const minted = await agentTokenWith(entered.body.data.agent.gaii, entered.body.data.agent_private_key);
+    assert(minted.status === 200, `the new agent key mints a token: ${minted.status}`);
+    const again = await openListenStream(BASE, minted.body.data.token as string);
+    try { assert(!(await again.ended(1000)), 'the stream the new key opened stays open'); } finally { await again.cancel(); }
 });
 
 await test('kept: a holder with no agent key from before the first sign-in is told of none', async () => {

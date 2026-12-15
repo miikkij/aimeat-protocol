@@ -34,6 +34,9 @@
  *   const book = new DesignBookService(storage, config);
  *   const out = await book.propose(callerGaii, raw, provenance);
  * @version-history
+ *   2026-12-15 — propose(), get(), list() and adopt() hand the caller's principal to kitReadable and
+ *     kitPublishing, so an agent an organism does not admit reads, lists, takes and proposes no kit for
+ *     that organism (security review M15, F-eb86ccc3b2).
  *   v1.17.0 — 2026-12-04 — ADDITIVE: keep() ends its `next` with the offer of a harvest reading,
  *     because the owner saying an app turned out well is the moment a Cultivar part can be
  *     harvested from it (builder/atelier-cultivar.ts).
@@ -256,14 +259,14 @@ export class DesignBookService {
       }
     }
     const publishing = input.kind === 'component' ? await componentPublishing(this.storage, this.config, ownerGhii, input.body as unknown as ComponentBody)
-      : input.kind === 'kit' ? await kitPublishing(this.storage, this.config, ownerGhii, input.body as unknown as KitBody, (g) => this.grownGenre(g, callerGaii))
+      : input.kind === 'kit' ? await kitPublishing(this.storage, this.config, ownerGhii, input.body as unknown as KitBody, (g) => this.grownGenre(g, callerGaii), callerGaii)
         : grown ? await grownGenrePublishing(this.storage, this.config, ownerGhii, grown) : undefined;
 
     const existing = await this.findRecord(input.id);
     const prev = existing ? this.parsePart(existing) : null;
     if (prev && prev.proposed_by_owner !== ownerGhii) {
       // Whose a kit narrower than the node is stays inside its reach.
-      const whose = (await kitReadable(this.storage, this.config.nodeId, prev, ownerGhii)) ? ` proposed by ${prev.proposed_by_owner}` : '';
+      const whose = (await kitReadable(this.storage, this.config.nodeId, prev, ownerGhii, callerGaii)) ? ` proposed by ${prev.proposed_by_owner}` : '';
       throw new DesignBookError('ID_TAKEN',
         `The id "${input.id}" is already a part${whose}. A part id is a node-wide address — pick another.`, 409);
     }
@@ -358,7 +361,7 @@ export class DesignBookService {
     }
     let part = this.parsePart(record);
     // A kit narrower than the node answers only inside its reach, and like a missing part outside it.
-    if (!(await kitReadable(this.storage, this.config.nodeId, part, reader === null ? null : await this.ownerOrNull(reader)))) {
+    if (!(await kitReadable(this.storage, this.config.nodeId, part, reader === null ? null : await this.ownerOrNull(reader), reader))) {
       throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
     }
     // A genre that grew out of an app opened to some people only answers to those people.
@@ -429,7 +432,7 @@ export class DesignBookService {
         if (!hay.includes(q)) continue;
       }
       if (part.kind === 'component' && !withFailing && !componentBench(part.body).passes) continue;
-      if (!withFailing && !(await kitReadable(this.storage, this.config.nodeId, part, readerOwner))) continue;
+      if (!withFailing && !(await kitReadable(this.storage, this.config.nodeId, part, readerOwner, reader))) continue;
       if (!(await this.genreShown(part, genreReader))) continue;
       const gap = withFailing ? null : await this.previewGap(part, genreReader);
       rows.push({
@@ -542,8 +545,8 @@ export class DesignBookService {
     if (!record) throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
     const part = this.parsePart(record);
     const ownerGhii = await this.ownerOf(callerGaii);
-    if (!(await kitReadable(this.storage, this.config.nodeId, part, ownerGhii))
-      || !(await this.genreShown(part, await genreReaderOf(this.storage, this.config, callerGaii)))) {
+    if (!(await kitReadable(this.storage, this.config.nodeId, part, ownerGhii, callerGaii))
+      ||!(await this.genreShown(part, await genreReaderOf(this.storage, this.config, callerGaii)))) {
       throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
     }
     if (part.status !== 'published' && part.status !== 'aging' && part.proposed_by_owner !== ownerGhii) {

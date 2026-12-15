@@ -32,9 +32,13 @@
  *   purchase, because the client asks its person before every tool call already (decision
  *   decision-mcp-elicitation-only-for-a-missing-permission-no-confirmatio, 2026-11-29). An operator's
  *   permission, which no person's page offers, keeps the sentence.
- * @structure scopeDeniedText · clientOpensUrls · answerScopeDeniedTools(mcp, opts)
+ * @structure scopeDeniedText · clientOpensUrls · answerScopeDeniedTools(mcp, opts) · switchOffUncheckedTools(mcp, missingWords)
  * @usage answerScopeDeniedTools(mcp, { missingWords: (name) => [...], principal: () => agentGaii, baseUrl, storage });
  * @version-history
+ *   2026-12-15 — When the tools/call handler cannot be wrapped, every registered tool this token may not
+ *     call is switched off, and the server is not built when the registered tools cannot be read
+ *     either. A listed tool the person had not allowed ran unchecked on an SDK that moved its handler
+ *     map (F-471899bff2).
  *   2026-12-05 — An agent an organisation's identity provider connected is told that the organisation
  *     decides a permission its groups do not give; no allow address and no note for the owner
  *     (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
@@ -55,7 +59,7 @@ import { noteMcpScopeRefusal } from './tool-usage-wrap.js';
 import { toolError } from './tool-error.js';
 import { allowElicitation, permissionAskText, plainPermission } from '../services/permission-ask.js';
 import { logger } from '../utils/logger.js';
-import { wrapToolsCall } from './sdk-seams.js';
+import { wrapToolsCall, registeredTools, seamsPresent } from './sdk-seams.js';
 
 export interface ScopeDeniedOptions {
   /** The permission words tool `name` needs and this request's token lacks; empty when it may be called. */
@@ -149,5 +153,30 @@ export function answerScopeDeniedTools(mcp: McpServer, opts: ScopeDeniedOptions)
     }
     return { content: [{ type: 'text', text }], isError: true };
   });
-  if (!wrapped) logger.warn('scope-denied: the MCP server has no tools/call handler to wrap; a tool without permission answers "not found"');
+  if (!wrapped) switchOffUncheckedTools(mcp, opts.missingWords);
+}
+
+/**
+ * The tools/call handler could not be wrapped: no tool is registered, or an SDK release moved the
+ * handler map (mcp/sdk-seams.ts). The wrapper above is then the only permission check a listed tool
+ * has, because a tool the person can allow with one press is registered and enabled before it is
+ * allowed (mcp/permission-ask-gate.ts). So every registered tool this token may not call is switched
+ * off through the SDK's own disable(): such a call answers "not found" or "disabled", and the ask path
+ * is lost while the check holds. When the registered tools cannot be read either, nothing can be
+ * switched off, and the server is not built: no tool runs unchecked (F-471899bff2). Answers how many
+ * tools were switched off.
+ */
+export function switchOffUncheckedTools(mcp: McpServer, missingWords: (name: string) => string[]): number {
+  const seams = seamsPresent(mcp);
+  if (!seams.registeredTools) {
+    throw new Error('MCP: the SDK hides both its tools/call handler and its registered tools, so no permission check can run; the server is not built (mcp/sdk-seams.ts)');
+  }
+  let off = 0;
+  for (const [name, tool] of Object.entries(registeredTools(mcp))) {
+    if (!tool.enabled || missingWords(name).length === 0) continue;
+    tool.disable();
+    off++;
+  }
+  if (off > 0) logger.warn('scope-denied: the MCP server has no tools/call handler to wrap; the tools this token may not call were switched off', { tools: off });
+  return off;
 }

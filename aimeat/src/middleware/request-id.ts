@@ -22,6 +22,7 @@
  *   - requestIdMiddleware(): sets/generates the id, echoes the header, opens the log context
  *
  * @version-history
+ *   2026-12-15 — credentialIds carries the MCP OAuth grant id (`mcp_grant`) too (F-fedea8f2e4).
  *   2026-12-13 — The context carries credentialIds, a getter over req.auth like `gaii`: the session,
  *     app grant and personal access token ids a presigned upload URL minted in the request carries
  *     (services/upload/token.ts; f-portionm2-presign-after-revoke).
@@ -82,7 +83,7 @@ export function requestIdMiddleware() {
       // Read when a credential is minted in the request, for the same reason (services/upload/token.ts).
       get credentialIds() {
         const a = req.auth;
-        return a ? { sessionId: a.sessionId, app_grant: a.app_grant, pat: a.pat } : undefined;
+        return a ? { sessionId: a.sessionId, app_grant: a.app_grant, pat: a.pat, mcp_grant: a.mcp_grant } : undefined;
       },
       // A Link header may already carry other relations (discoveryLinkHeaders), so Link is appended.
       setHeader: (name, value) => {

@@ -34,6 +34,8 @@
  *     test/run-e2e-ci.ts --test=mcp-proxy
  *
  * @version-history
+ *   2026-12-15 — A flattened tool answers through the node's tool chain: its refusal carries the next step
+ *     aimeat_mcp_call's carries, and it still answers the far side's result (security review M15, coherence C3).
  *   2026-12-15 — Rule 2b: the refused personal PATCH of the house server is read back on the operator's
  *     node list (title unchanged); the refused direct call without mcp:use reached no far side.
  *   2026-12-14 — The node MCP session is opened with helpers/mcp-session.ts (mcpRpc, openSession) in
@@ -1294,6 +1296,42 @@ await test('a flattened tool honours a switch-off made while its session is open
     assert(after.isError && after.text.includes('switched off'), `still answered after switch-off: ${after.text}`);
   } finally {
     // As it was, for the phases after this one.
+    await json('/v1/mcp-servers/upstream', {
+      method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ enabled: true, exposure: 'gateway' }),
+    });
+  }
+});
+
+// Coherence C3 (security review M15): a flattened tool was registered outside the node's tool chain,
+// so its refusal carried no next step and a failure prepared on this node was not shaped or
+// reported, where the same call through aimeat_mcp_call was. Before the fix the refusal below held
+// one text part and no next step.
+await test('a flattened tool answers through the same tool chain as aimeat_mcp_call: its refusal carries the next step', async () => {
+  const flat = await json('/v1/mcp-servers/upstream', {
+    method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ exposure: 'flatten' }),
+  });
+  assert(flat.status === 200, `flatten: ${flat.status}`);
+  try {
+    const session = await openMcpSession(agentToken);
+    // The designed use: the flattened tool still answers with the far side's result.
+    const before = await mcpTool(session, 'upstream__echo', { text: 'chain' });
+    assert(!before.isError && before.text.includes('echo:chain'), `the flattened tool: ${before.text}`);
+
+    const off = await json('/v1/mcp-servers/upstream', {
+      method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ enabled: false }),
+    });
+    assert(off.status === 200, `switch off: ${off.status}`);
+    const parts = (body: any): string[] => (body?.result?.content ?? []).map((c: any) => String(c?.text ?? ''));
+    const flatBody = await mcpRpc(session, 'tools/call', { name: 'upstream__echo', arguments: { text: 'chain' } });
+    const gateBody = await mcpRpc(session, 'tools/call', { name: 'aimeat_mcp_call', arguments: { server: 'upstream', tool: 'echo', arguments: { text: 'chain' } } });
+    assert(flatBody?.result?.isError === true && parts(flatBody)[0].includes('switched off'), `the flattened refusal: ${JSON.stringify(flatBody).slice(0, 300)}`);
+    assert(parts(flatBody).some(t => t.includes('support@operators')), `the flattened refusal carries no next step: ${JSON.stringify(parts(flatBody))}`);
+    assert(parts(gateBody).some(t => t.includes('support@operators')), `the gateway refusal carries the next step: ${JSON.stringify(parts(gateBody))}`);
+    // Read back: the server is still attached and switched off, nothing else changed.
+    const listed = await json('/v1/mcp-servers', { headers: ownerAuth() });
+    const row = (listed.body?.data?.servers as any[] ?? []).find((s) => s.slug === 'upstream');
+    assert(row && row.enabled === false, `the server row: ${JSON.stringify(row).slice(0, 200)}`);
+  } finally {
     await json('/v1/mcp-servers/upstream', {
       method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ enabled: true, exposure: 'gateway' }),
     });

@@ -21,6 +21,8 @@
  *   import { nodeContext } from './context.js';
  *   nodeContext().scheduler?.removeJob(id);
  * @version-history
+ *   v1.1.0 — 2026-12-15 — mcpSessions: the closer of a principal's open MCP sessions, so a credential cut
+ *     made in a service closes them as the routes' cuts do (coherence C4).
  *   v1.0.0 — 2026-11-04 — Initial: the five service locators become fields of one context
  *     (codebase analysis 2026-11-03, item D-i).
  */
@@ -30,6 +32,11 @@ import type { AiJobService } from '../ai-jobs/service.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import type { ConnectTunnelManager } from '../connect-tunnel.js';
 
+/** The open MCP sessions and listen streams of this process (mcp/session-registry.ts), closed by principal. */
+export interface McpSessionCloser {
+  closeForGaii(principal: string): void;
+}
+
 /** The node's running services. A field is null when the node has not made that service. */
 export interface NodeContext {
   readonly scheduler: Scheduler | null;
@@ -37,11 +44,17 @@ export interface NodeContext {
   readonly aiJobs: AiJobService | null;
   readonly workflow: WorkflowEngine | null;
   readonly tunnel: ConnectTunnelManager | null;
+  /**
+   * Closes a principal's open MCP sessions. A service cannot import the MCP layer, so a credential cut
+   * made in a service (services/key-credentials.ts) closes them through this, as a route closes them
+   * through routes/agents/pat-approval-hooks.ts.
+   */
+  readonly mcpSessions: McpSessionCloser | null;
 }
 
 // process-local: the services this process runs. Each process makes its own at boot; a second process
-// has its own scheduler, mail transport, AI job queue, workflow engine and tunnel sockets.
-let context: NodeContext = { scheduler: null, email: null, aiJobs: null, workflow: null, tunnel: null };
+// has its own scheduler, mail transport, AI job queue, workflow engine, tunnel sockets and MCP sessions.
+let context: NodeContext = { scheduler: null, email: null, aiJobs: null, workflow: null, tunnel: null, mcpSessions: null };
 
 /** The node's running services. Read it at the moment of use; a field can be set after the caller loaded. */
 export function nodeContext(): NodeContext {

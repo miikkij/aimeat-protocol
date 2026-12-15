@@ -21,9 +21,17 @@
  *
  *   A call over the limit answers RATE_LIMITED with the same sentence the REST 429 gives, and the
  *   tool does not run.
- * @structure AREA_OF_TOOL · withAreaRateLimit(register, deps)
+ *
+ *   A RESOURCE READ COUNTS AS ITS READ TOOL. aimeat://memory/{key} reads what aimeat_memory_read
+ *   reads, and aimeat://storage/{key} what aimeat_storage_download reads (mcp/resource-gate.ts
+ *   RESOURCE_READ_TOOL), so the resource gate asks areaLimitRefusal() with that tool's name, once
+ *   per read.
+ * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-15 — The storage tools (aimeat_storage_upload, _download, _delete) are in the memory area,
+ *     as /v1/memory/files is; areaLimitRefusal() is the one count, which the resource gate asks too
+ *     (security review M15, F-93a447f2a2).
  *   v1.0.0 — 2026-12-14 — Initial (coherence C-7).
  */
 import { countAreaCall, type RateArea } from '../middleware/rate-limit.js';
@@ -34,9 +42,10 @@ import { toolError } from './tool-error.js';
 type AnyFn = (...args: unknown[]) => unknown;
 
 const AREAS: Record<RateArea, readonly string[]> = {
+  // The storage tools do what /v1/memory/files does (routes/memory/files.ts), which the memory limit counts.
   memory: ['aimeat_memory_delete', 'aimeat_memory_hands', 'aimeat_memory_history', 'aimeat_memory_list',
     'aimeat_memory_read', 'aimeat_memory_read_public', 'aimeat_memory_restore', 'aimeat_memory_search',
-    'aimeat_memory_write'],
+    'aimeat_memory_write', 'aimeat_storage_delete', 'aimeat_storage_download', 'aimeat_storage_upload'],
   work: ['aimeat_work_accept', 'aimeat_work_deliver', 'aimeat_work_inbox'],
   boards: ['aimeat_board_create', 'aimeat_board_delete', 'aimeat_board_list', 'aimeat_board_members',
     'aimeat_board_post', 'aimeat_board_react', 'aimeat_board_read', 'aimeat_board_reply',
@@ -49,7 +58,7 @@ const AREAS: Record<RateArea, readonly string[]> = {
 
 /** The area a tool's REST twin is limited in, by tool name. */
 // process-local: nothing breaks; a constant table built from the source, the same in every process.
-export const AREA_OF_TOOL: ReadonlyMap<string, RateArea> = new Map(
+const AREA_OF_TOOL: ReadonlyMap<string, RateArea> = new Map(
   (Object.entries(AREAS) as Array<[RateArea, readonly string[]]>).flatMap(([area, tools]) => tools.map(t => [t, area] as [string, RateArea])),
 );
 
@@ -65,24 +74,31 @@ function rolesByShape(principal: string): string[] {
   return parseGaiiLoose(principal).agent ? ['agent'] : ['owner'];
 }
 
+/**
+ * Count one call of the area `tool` belongs to, for this principal. The sentence the REST 429 gives
+ * when the call is over the limit; null when it is within it, or the tool is in no area.
+ */
+export function areaLimitRefusal(tool: string, deps: AreaRateLimitDeps): string | null {
+  const area = AREA_OF_TOOL.get(tool);
+  const sub = deps.principal();
+  if (!area || !sub || isAnonymousPrincipal({ sub })) return null;
+  const given = deps.roles?.() ?? [];
+  const counted = countAreaCall(area, { sub, roles: given.length ? given : rolesByShape(sub) });
+  if (!counted || counted.ok) return null;
+  return `Too many requests. Limit: ${counted.limit} per ${counted.windowMs / 1000}s. `
+    + `Try again at ${new Date(counted.resetAt).toISOString()}`;
+}
+
 /** Wrap a tool registrar so a tool of an area counts against that area's limit before it runs. */
 export function withAreaRateLimit(register: AnyFn, deps: AreaRateLimitDeps): AnyFn {
   return (...args: unknown[]) => {
     const name = args[0] as string;
     const last = args.length - 1;
     const handler = args[last];
-    const area = AREA_OF_TOOL.get(name);
-    if (typeof handler !== 'function' || !area) return register(...args);
+    if (typeof handler !== 'function' || !AREA_OF_TOOL.has(name)) return register(...args);
     const wrapped = (...handlerArgs: unknown[]): unknown => {
-      const sub = deps.principal();
-      const given = deps.roles?.() ?? [];
-      if (sub && !isAnonymousPrincipal({ sub })) {
-        const counted = countAreaCall(area, { sub, roles: given.length ? given : rolesByShape(sub) });
-        if (counted && !counted.ok) {
-          return toolError('RATE_LIMITED', `Too many requests. Limit: ${counted.limit} per ${counted.windowMs / 1000}s. `
-            + `Try again at ${new Date(counted.resetAt).toISOString()}`);
-        }
-      }
+      const over = areaLimitRefusal(name, deps);
+      if (over) return toolError('RATE_LIMITED', over);
       return (handler as AnyFn)(...handlerArgs);
     };
     const next = [...args];

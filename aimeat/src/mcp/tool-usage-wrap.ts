@@ -20,6 +20,8 @@
  * @usage
  *   patchable.tool = wrapToolHandler(gatedTool, () => agentGaii);
  * @version-history
+ *   2026-12-15 — `answerChars` is counted by answerTextChars (models/answer-budget.ts), the count the
+ *     remote tool rows use too; answerCharsOf is gone (coherence R7, R16). Same numbers.
  *   2026-11-24 — Every call records `answerChars`, the characters of text in its result. An answer
  *     that grows with the caller's data passed the limit a client accepts (a workspace index of
  *     1040 records was 375 kB) and nothing on the node had measured it.
@@ -48,6 +50,7 @@ import { requiredScopesForTool } from '../tool-catalog/scopes.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import type { UsageActorKind } from '../storage/interface.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
+import { answerTextChars } from '../models/answer-budget.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -75,19 +78,6 @@ export function noteMcpScopeRefusal(principal: string, words: string[], toolName
 function firstText(value: unknown): string {
   const content = (value as { content?: Array<{ text?: unknown }> }).content;
   return Array.isArray(content) && typeof content[0]?.text === 'string' ? content[0].text : '';
-}
-
-/**
- * The characters of text a tool result holds, over every text part. This is what a client counts
- * against its limit for one answer (models/answer-budget.ts); an image or a resource part is not text
- * and is not counted. 0 for a result with no content.
- */
-export function answerCharsOf(value: unknown): number {
-  const content = (value as { content?: Array<{ text?: unknown }> } | null | undefined)?.content;
-  if (!Array.isArray(content)) return 0;
-  let chars = 0;
-  for (const part of content) if (typeof part?.text === 'string') chars += part.text.length;
-  return chars;
 }
 
 /** The error code a failing tool result carries: `CODE: …` text, or a JSON object's `error` or `code`. */
@@ -141,7 +131,7 @@ export function wrapToolHandler(register: AnyFn, principal: () => string): AnyFn
       let answerChars = 0;
       try {
         const result = await (handler as AnyFn)(...handlerArgs);
-        answerChars = answerCharsOf(result);
+        answerChars = answerTextChars((result as { content?: unknown } | null | undefined)?.content);
         if (isErrorResult(result)) {
           // The code the result names is the reason, so a report can tell a refused input from a
           // fault. A refused input is the caller's to correct: `refused`, the way the metered gate

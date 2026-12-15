@@ -7,9 +7,13 @@
  *   the node's keys for the process: the Ed25519 pair and the ML-DSA-65 key derived from it. Issues credentials for every authenticated principal — owner (GHII), agent
  *   (GAII), and ecosystem app (GEAI). Optional claims (mcp_client, federated, eco_app, …) are threaded
  *   conditionally so tokens stay minimal.
- * @structure initNodeKeys / AccountDisabledError / issueJWT / verifyJWT (+ asVisitor) / generateSessionId / tokenIdOf / revokeToken / isRevoked
+ * @structure initNodeKeys / AccountDisabledError / issueJWT / verifyJWT (+ asVisitor) / generateSessionId / tokenIdOf / revokeToken / isRevoked / revokeTokenFamily / tokenFamilyRevoked
  * @usage import { issueJWT, verifyJWT } from '../auth/jwt.js';
  * @version-history
+ *   v1.17.0 — 2026-12-15 — The optional `mcp_grant` claim (the MCP OAuth grant an access token was minted
+ *     under), and revokeTokenFamily / tokenFamilyRevoked: every token of one grant is revoked under one
+ *     row of the revoked-token table, so revoking its refresh token ends its access tokens (RFC 7009
+ *     §2.1; F-fedea8f2e4, F-49be3b3e70).
  *   v1.16.0 — 2026-12-14 — A token revoked through one process is revoked on the node's other processes
  *     at once: revokeToken tells them on the event bus and each files it in its revocation cache, which
  *     held a "not revoked" answer for 60 seconds before (F-11e7b25b3c).
@@ -161,6 +165,10 @@ export interface JWTPayload {
    *  only by services/federation/member-act/act.ts on the short token it runs the call with. Grants
    *  nothing: classification reads it as a reader whose answer leaves this node for that one. */
   relay?: string;
+  /** The MCP OAuth grant this access token was minted under (services/mcp/oauth-grant-lineage.ts).
+   *  credentialRevoked refuses it once the grant is ended: its refresh token revoked, or a rotated
+   *  refresh token of the grant presented again. */
+  mcp_grant?: string;
 }
 
 /** Generate a unique session ID for JWT tracking. */
@@ -217,6 +225,7 @@ export async function issueJWT(payload: JWTPayload, ttlSeconds: number, sessionI
     ...(payload.app_space === 'draft' ? { app_space: 'draft' } : {}),
     ...(payload.via === 'pat' ? { via: 'pat' } : {}),
     ...(payload.pat ? { pat: payload.pat } : {}),
+    ...(payload.mcp_grant ? { mcp_grant: payload.mcp_grant } : {}),
     ...(typeof payload.auth_time === 'number' ? { auth_time: payload.auth_time } : {}),
     ...(payload.relay ? { relay: payload.relay } : {}),
     // `anonymous` is NOT written, on purpose (secaudit 2026-10, anonymous-claim-not-signed). The one
@@ -262,6 +271,7 @@ export interface VerifiedToken {
   via?: 'pat';          // made from a personal access token: set by the auth middleware on a raw PAT
                         //   and read from the `via` claim of a JWT minted from one
   pat?: string;         // `pat`: the id of the personal access token a JWT was minted from
+  mcp_grant?: string;   // `mcp_grant`: the MCP OAuth grant an access token was minted under
   authTime?: number;   // `auth_time`: when the owner approved this token's chain (ecosystem apps)
   aud?: string | string[]; // `aud`: the resource the token is for (MCP OAuth tokens name the MCP endpoint)
   relay?: string;       // `relay`: the home node a member account's forwarded call came through
@@ -345,6 +355,7 @@ export async function verifyJWT(token: string): Promise<VerifiedToken | null> {
       // Only the one known value is carried; anything else in the claim is not ours.
       ...(payload.via === 'pat' ? { via: 'pat' as const } : {}),
       ...(typeof payload.pat === 'string' && payload.pat ? { pat: payload.pat } : {}),
+      ...(typeof payload.mcp_grant === 'string' && payload.mcp_grant ? { mcp_grant: payload.mcp_grant } : {}),
       ...(typeof payload.auth_time === 'number' ? { authTime: payload.auth_time } : {}),
       // Carried as written; the MCP endpoint judges it (mcp/oauth-binding.ts mcpAudienceRefusal).
       ...(typeof payload.aud === 'string' || Array.isArray(payload.aud) ? { aud: payload.aud } : {}),
@@ -501,6 +512,29 @@ export async function revokeToken(token: string, expiresAt: number): Promise<voi
  */
 let _onTokenRevoked: ((token: string) => void) | null = null;
 export function setTokenRevokedHook(fn: ((token: string) => void) | null): void { _onTokenRevoked = fn; }
+
+/** The revoked-token table key of a token family (an MCP OAuth grant): no token id can equal it. */
+function familyKeyOf(family: string): string {
+  return createHash('sha256').update(`aimeat-token-family\u0000${family}`).digest('hex');
+}
+
+/**
+ * Revoke every token that names the family `family` (the `mcp_grant` claim of an MCP OAuth access
+ * token), until `expiresAt` in epoch seconds, the latest expiry a token of it can have. Filed in the
+ * revoked-token table under its own key, and told to the node's other processes as revokeToken tells them.
+ */
+export async function revokeTokenFamily(family: string, expiresAt: number): Promise<void> {
+  const key = familyKeyOf(family);
+  const storage = revocationStore.get();
+  if (storage) await storage.revokeToken(key, expiresAt);
+  revocationCache.set(cacheKey(key), { revoked: true, cachedAt: Date.now() });
+  emitTunnelControl(currentNodeId() ?? '', { op: 'token', tokenId: key });
+}
+
+/** Whether the token family `family` was revoked (revokeTokenFamily), with the cache isRevoked uses. */
+export async function tokenFamilyRevoked(family: string): Promise<boolean> {
+  return revokedUnder(familyKeyOf(family));
+}
 
 /**
  * Check if a token has been revoked: under its id, which every spelling of it shares, and under the

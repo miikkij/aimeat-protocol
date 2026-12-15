@@ -11,6 +11,10 @@
  *   module-private)
  * @usage import { credentialRevoked } from './credential-revoked.js';   // re-exported by ./middleware.ts
  * @version-history
+ *   2026-12-15 — standingIds asks a fourth id: the MCP OAuth grant (`mcp_grant`) an access token was
+ *     minted under counts only while the grant is not ended. Revoking the grant's refresh token, or a
+ *     rotated refresh token of it presented again, ends its access tokens at once (F-fedea8f2e4,
+ *     F-49be3b3e70). A presigned upload URL minted with such a token ends with it too.
  *   2026-12-13 — credentialIdsRevoked(ids): the three questions a credential's ids answer (its
  *     session, its app grant, its personal access token), moved unchanged out of credentialRevoked
  *     into standingIds, which credentialRevoked calls after its raw-token check. A presigned upload
@@ -37,7 +41,7 @@
  *   v1.0.0 — 2026-10-20 — Moved unchanged from auth/middleware.ts (max-file-lines): credentialRevoked
  *     and the four questions it asks of storage. Their history stays in that file's header.
  */
-import { isRevoked, type VerifiedToken } from './jwt.js';
+import { isRevoked, tokenFamilyRevoked, type VerifiedToken } from './jwt.js';
 import { isForeignPrincipal } from '../utils/gaii.js';
 import type { AppGrantRecord } from '../storage/interface.js';
 import { madeAfter, ownerRefuses, recordIssuedAt, tokenIssuedAt } from './credential-age.js';
@@ -142,6 +146,9 @@ async function standingIds(ids: CredentialIds): Promise<AppGrantRecord | null | 
   const grant = await standingAppGrant(ids);
   if (grant === false) return false;
   if (await patGone(ids)) return false;
+  // The MCP OAuth grant an access token was minted under, ended when its refresh token is revoked or a
+  // rotated one of it comes back (services/mcp/oauth-grant-lineage.ts). The revocation cache answers it.
+  if (ids.mcp_grant && await tokenFamilyRevoked(ids.mcp_grant)) return false;
   return grant;
 }
 

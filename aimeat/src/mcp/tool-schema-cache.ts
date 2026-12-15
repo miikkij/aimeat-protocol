@@ -27,6 +27,7 @@
  * @structure stableToolSchemas(register) · stableSchema(schema) · setToolSchemaCache(on)
  * @usage const register = stableToolSchemas(mcp.registerTool.bind(mcp));
  * @version-history
+ *   2026-12-15 — stableSchema is no longer exported; nothing outside this file used it (coherence R16).
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 11b of 2026-11-05).
  */
 import { z } from 'zod';
@@ -84,7 +85,7 @@ function memoizeJsonSchema(schema: z.ZodType): void {
  * the same schema with a memo. Anything else is returned as it came. Off, everything is returned as
  * it came, which is the code path before this module.
  */
-export function stableSchema(schema: unknown): unknown {
+function stableSchema(schema: unknown): unknown {
     if (!enabled || typeof schema !== 'object' || schema === null) return schema;
     if (isRawShape(schema)) {
         let object = objects.get(schema);

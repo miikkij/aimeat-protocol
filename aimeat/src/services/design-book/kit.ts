@@ -23,11 +23,14 @@
  *   TAKEN LIKE A COMPONENT. A kit lives in the app's own code, so taking one writes nothing and
  *   answers what to build with: the genre to fork, the head stylesheet with the tokens, the app()
  *   line with the look and the logo, and the ornamentSet() line.
- * @structure KIT_PROMPT_PARAGRAPH · KIT_REACHES · KitBody · isKitPart · kitReach · validateKitBody · kitReadable · kitVisibility · kitStatusOnPropose · kitPreviewHtml · kitSnippet
+ * @structure KIT_PROMPT_PARAGRAPH · KIT_REACHES · KitBody · isKitPart · kitReach · validateKitBody · kitReadable · isActiveMember · assertAgentAdmitted · kitVisibility · kitStatusOnPropose · kitPreviewHtml · kitSnippet
  * @usage
  *   const body = validateKitBody({ reach: 'own', look: 'editorial', tokens: { '--ak-accent': '#1d4ed8/#93c5fd' } });
  *   if (!(await kitReadable(storage, nodeId, part, readerOwnerGhii))) throw notFound;
  * @version-history
+ *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') reads no kit for that
+ *     organism: kitReadable and isActiveMember take the principal, and assertAgentAdmitted refuses it
+ *     with AGENT_NOT_ADMITTED (security review M15, F-eb86ccc3b2).
  *   v1.3.1 — 2026-11-20 — The from_app refusal names the app without `.html` (services/app/app-ref.ts).
  *   v1.3.0 — 2026-11-04 — A kit with no ornament set previews as a working screen in the real app shell,
  *     because what makes the office looks theirs (the tabs, the numbered contents, the bar in the
@@ -47,6 +50,7 @@ import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { validateSignatureTokens, AppUiError } from '../app-ui/validate.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { systemGhiiFor } from '../compliance/register.js';
+import { agentBarredMessage, barredAgentFor } from '../organism/agent-access.js';
 import { DesignBookError } from './errors.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 import { SET_STAGE, STAGE_CSS } from './ornament.js';
@@ -184,20 +188,32 @@ export function validateKitBody(o: Record<string, unknown>): KitBody {
  * organism kit an active member of that organism; the node's own identity reads every part, for
  * the aging round. A reader with no session is null and reads no narrower kit.
  */
-export async function kitReadable(storage: Storage, nodeId: string, part: KitPart, readerOwnerGhii: string | null): Promise<boolean> {
+export async function kitReadable(
+  storage: Storage, nodeId: string, part: KitPart, readerOwnerGhii: string | null, principal?: string | null,
+): Promise<boolean> {
   const reach = kitReach(part);
   if (reach === 'node') return true;
   if (!readerOwnerGhii) return false;
   if (readerOwnerGhii === systemGhiiFor(nodeId) || readerOwnerGhii === part.proposed_by_owner) return true;
   if (reach !== 'organism') return false;
   const org = (part.body as KitBody).organism;
-  return !!org && await isActiveMember(storage, org, readerOwnerGhii);
+  return !!org && await isActiveMember(storage, org, readerOwnerGhii, principal);
 }
 
-/** Whether this owner is an active member of this organism. */
-export async function isActiveMember(storage: Storage, organismId: string, ownerGhii: string): Promise<boolean> {
+/**
+ * Whether this owner is an active member of this organism. With `principal`, an agent acting for the
+ * owner counts only when the organism admits it (agentAccess 'listed', services/organism/agent-access.ts).
+ */
+export async function isActiveMember(storage: Storage, organismId: string, ownerGhii: string, principal?: string | null): Promise<boolean> {
+  if (principal && await barredAgentFor(storage, organismId, principal)) return false;
   const m = await storage.getMembership(organismId, localAccountName(ownerGhii));
   return !!m && m.status === 'active';
+}
+
+/** Refuse an agent the organism does not admit, with the code /v1/organisms/:id answers. */
+export async function assertAgentAdmitted(storage: Storage, organismId: string, principal: string): Promise<void> {
+  const barred = await barredAgentFor(storage, organismId, principal);
+  if (barred) throw new DesignBookError('AGENT_NOT_ADMITTED', agentBarredMessage(barred, principal), 403);
 }
 
 /** How the record is stored: a kit narrower than the node stays private; every other part is public once published. */

@@ -38,6 +38,9 @@
  *   const cred = await issueFirstLoginKeyCredentials(storage, config, ghiiRecord); // null if N/A
  *   await sendHeldKeyCredentials(storage, config, ghii);                           // after the address is proven
  * @version-history
+ *   v1.3.1 — 2026-12-15 — endPreSignInAgentKeys ends each key through the shared endAgentApproval
+ *     (services/owner/pat-approvals.ts): the agent's open MCP sessions close with its tunnel, and the
+ *     post-quantum key pinned with the old key is cleared. Both stayed (coherence C4).
  *   v1.3.0 — 2026-11-08 — secaudit2026nov08b round 15. An agent key a mailbox proof handed out before
  *     the first sign-in stops at that sign-in (notePreSignInAgentKey, endPreSignInAgentKeys); the
  *     credentials carry agent_keys_ended and agent_keys_note.
@@ -73,7 +76,7 @@ import { sendMail, type MailMessage } from './mail-gate.js';
 import { getEncryptionKey, encryptBound, decryptBound } from './encryption.js';
 import { provenOwnerAddress } from './owner/mail-address.js';
 import { logger } from '../utils/logger.js';
-import { generateKeyPair } from '../auth/keypair.js';
+import { endAgentApproval, type PatApprovalHooks } from './owner/pat-approvals.js';
 import { updateRecord } from './record-cas.js';
 import { randomBytes } from 'node:crypto';
 
@@ -149,7 +152,7 @@ export async function notePreSignInAgentKey(storage: Storage, ghii: string, gaii
  * At the first sign-in: every agent key recorded by notePreSignInAgentKey stops, as POST
  * /v1/agents/:gaii/rekey stops a key. The agent gets a new key nobody holds, every credential issued
  * to it before now is refused (credentialsValidAfter, auth/agent-alive.ts), its session rows and MCP
- * OAuth refresh tokens end, and its connector tunnel closes. The agent itself, its permissions and
+ * OAuth refresh tokens end, and its connector tunnel and open MCP sessions close. The agent itself, its permissions and
  * what it wrote stay; the holder gets a fresh key with a sign-in link or by rekeying it. An agent
  * whose key changed since, or that is not this account's, is left alone (a later account of the name
  * has keys of its own). Answers how many keys stopped.
@@ -162,16 +165,26 @@ async function endPreSignInAgentKeys(storage: Storage, ghii: GHIIRecord): Promis
   for (const { gaii, publicKey } of listed) {
     const agent = await storage.getAgent(gaii);
     if (!agent || agent.owner !== ghii.username || agent.publicKey !== publicKey) continue;
-    const nobodys = await generateKeyPair();
-    await storage.updateAgent(gaii, { publicKey: nobodys.publicKey, credentialsValidAfter: new Date().toISOString() });
-    await storage.revokeSessionsByGaii(gaii);
-    await storage.deleteOAuthRefreshTokensByGaii(gaii);
-    try { nodeContext().tunnel?.closeForGaii(gaii, 'rekeyed'); } catch (err) { logger.warn('First sign-in: the agent\'s tunnel did not close', { gaii, error: String(err) }); }
+    // The shared cut (services/owner/pat-approvals.ts endAgentApproval): a key nobody holds, the post-quantum
+    // pin cleared, the stamp, the session rows and MCP OAuth refresh tokens gone, and the tunnel and the
+    // open MCP sessions closed. The MCP sessions stayed open here, and heard the agent's change events
+    // until they went idle (coherence C4).
+    await endAgentApproval(storage, gaii, LIVE_CONNECTIONS);
     ended++;
   }
   await storage.deleteMemory(NS_HELD, preSignInAgentsKey(ghii.ghii));
   return ended;
 }
+
+/**
+ * The agent's live connections, closed through the node context: its connector tunnel and its open MCP
+ * sessions (services/node/context.ts), as routes/agents/pat-approval-hooks.ts closes them for a route.
+ */
+const LIVE_CONNECTIONS: PatApprovalHooks = {
+  closeConnections(principal: string): void {
+    try { nodeContext().tunnel?.closeForGaii(principal, 'rekeyed'); } finally { nodeContext().mcpSessions?.closeForGaii(principal); }
+  },
+};
 
 /** The two answer fields that say agent keys stopped; none when none did. */
 const agentKeysAnswer = (ended: number): Pick<IssuedKeyCredentials, 'agent_keys_ended' | 'agent_keys_note'> =>

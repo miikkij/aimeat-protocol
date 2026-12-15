@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-15 — oauth_refresh_tokens.grantId, indexed (migration 0168).
  *   2026-12-14 — One debit row per outbound settlement: settleOutOncePerTrackingCode (migration 0166).
  *   2026-12-15 — work.federation, work between two servers (migration 0167).
  *   2026-12-14 — work.deliveryMetadata, what the provider adds about a delivery (migration 0165).
@@ -182,6 +183,10 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('app_grants', 'approvedByPat', 'TEXT');
   // The same for an MCP client's refresh token, when a token's session gave the consent (0163).
   safeAddColumn('oauth_refresh_tokens', 'approvedByPat', 'TEXT');
+  // The MCP OAuth grant a refresh token belongs to, kept across its rotations, or NULL on a row from
+  // before it; indexed after the ALTER (0168; services/mcp/oauth-grant-lineage.ts).
+  safeAddColumn('oauth_refresh_tokens', 'grantId', 'TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_grantId ON oauth_refresh_tokens(grantId)');
 
   // Owner session refresh tokens — add columns to existing sessions tables, then
   // index the lookup columns (must run AFTER the ALTERs so the columns exist).

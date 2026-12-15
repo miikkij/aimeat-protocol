@@ -31,7 +31,11 @@
  *   and another owner's stream learned when this owner wrote. Every open
  *   listen stream is registered in mcp/session-registry.ts under its agent, so deleting the agent or
  *   rotating its key closes it, as it closes a 2025 session. Each open stream holds the McpServer its
- *   request built, so the streams are counted against three caps (mcp/listen-stream-caps.ts).
+ *   request built, so the streams are counted against three caps (mcp/listen-stream-caps.ts). The
+ *   stream's token is asked again every 30 s (auth/socket-credential-watch.ts): a revoked token (signed
+ *   out, its grant ended, its agent or account gone) or one past its expiry ends the stream with
+ *   `event: revoked` or `event: expired`, as the live event stream ends (routes/sse.ts). The SDK keeps
+ *   a listen stream open with no bound of its own.
  *
  *   TASKS. Each server the factory builds gets the MCP Tasks extension (mcp/tasks-extension.ts): a
  *   slow tools/call of a client that declares it answers with a task handle, and the client polls
@@ -45,6 +49,9 @@
  *   const modern = modernEndpoint({ config, storage, run, build });
  *   if (await isModernRequest(req)) return modern.serve(req, res, verified, token, role);
  * @version-history
+ *   v1.5.0 — 2026-12-15 — SECURITY: an open listen stream ends when its token is revoked or expires,
+ *     asked every 30 s with the shared recheck; it stayed open and heard the agent's change events after
+ *     the token was revoked (F-8f9b67d260).
  *   v1.4.0 — 2026-12-11 — SECURITY: open listen streams are capped per principal, per owner and on the
  *     node (mcp.listen_streams_*); one agent's streams had filled the process memory
  *     (secaudit2026nov23 round 1, mcp/modern-endpoint.ts:serve:listen-stre).
@@ -72,6 +79,8 @@ import { installSkillsExtension } from './skills-extension.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { PrincipalBus } from './principal-bus.js';
 import { listenStreamCaps } from './listen-stream-caps.js';
+import { watchSocketCredential } from '../auth/socket-credential-watch.js';
+import { streamCredentialEnd, type StreamCredentialEnd } from '../auth/stream-credential.js';
 
 /** Whether a POST speaks MCP 2026-07-28: the SDK's own classifier, so the two can never disagree. */
 export async function isModernRequest(req: Request): Promise<boolean> {
@@ -79,6 +88,26 @@ export async function isModernRequest(req: Request): Promise<boolean> {
     // Express's req.auth is the node's own type, not the SDK's AuthInfo; nothing here reads it.
     const probe = await toWebRequest(req as unknown as NodeIncomingMessageLike, req.body);
     return !(await isLegacyRequest(probe, req.body));
+}
+
+/**
+ * Ask the listen stream's token again on the shared timer, and end the stream when the token is revoked
+ * or past its own expiry: an `event: revoked` or `event: expired` frame, as the live event stream ends
+ * (auth/stream-credential.ts streamCredentialEnd), and then the end of the response. The SDK writes
+ * each frame whole, so the frame lands between two of its frames. Answers the stop of the watch.
+ */
+function watchListenCredential(
+    storage: Storage, nodeId: string, token: string, verified: VerifiedToken, res: Response, end: () => void,
+): () => void {
+    let why: StreamCredentialEnd | null = null;
+    return watchSocketCredential({
+        token, verified, nodeId,
+        revoked: async (t, v) => (why = await streamCredentialEnd(storage, { token: t, verified: v })) !== null,
+        onEnded: () => {
+            if (!res.writableEnded && why) res.write(`event: ${why}\ndata: {}\n\n`);
+            end();
+        },
+    });
 }
 
 /** The pass-through AuthInfo the handler hands the factory and the tools, from the verified token. */
@@ -154,7 +183,11 @@ export function modernEndpoint(deps: ModernEndpointDeps) {
             const id = listenId;
             const end = () => { if (!res.writableEnded) res.end(); };
             noteMcpSession(id, verified.sub, end);
-            res.on('close', () => { forgetMcpSession(id); listenCaps.forget(id); });
+            // The token is asked again every 30 s while the stream is open (auth/socket-credential-watch.ts):
+            // revoked or past its expiry, the stream ends with the event the live event stream sends
+            // (routes/sse.ts), and the client opens a new one with a token that holds (F-8f9b67d260).
+            const stopWatch = watchListenCredential(storage, config.nodeId, token, verified, res, end);
+            res.on('close', () => { stopWatch(); forgetMcpSession(id); listenCaps.forget(id); });
             // Counted per principal, per owner and on the node, the oldest past a cap closed
             // (mcp/listen-stream-caps.ts; secaudit2026nov23 round 1).
             listenCaps.open(id, verified.sub, verified.owner, end, {

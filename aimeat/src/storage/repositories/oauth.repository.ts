@@ -11,6 +11,8 @@
  *     approval (remembered-consent) create/get
  *
  * @version-history
+ *   2026-12-15 — A refresh token keeps grantId, and deleteOAuthRefreshTokensByGrant ends one MCP OAuth
+ *     grant (migration 0168).
  *   2026-12-13 — listOAuthApprovalsByOwner returns, paged: the account's data export is its caller.
  *   2026-12-13 — A refresh token keeps approvedByPat, and deleteOAuthRefreshTokensApprovedByPats ends
  *     the ones a revoked access token's session approved (migration 0163; security review M3).
@@ -43,6 +45,11 @@ export interface OAuthRepository {
    * `patIds` gave (services/owner/pat-approvals.ts). Returns how many went.
    */
   deleteOAuthRefreshTokensApprovedByPats(owner: string, patIds: readonly string[]): Promise<number>;
+  /**
+   * Delete every refresh token of the MCP OAuth grant `grantId` (services/mcp/oauth-grant-lineage.ts).
+   * Returns how many went.
+   */
+  deleteOAuthRefreshTokensByGrant(grantId: string): Promise<number>;
 
   // Approvals (remembered consent grants)
   createOAuthApproval(approval: OAuthApprovalRecord): Promise<void>;

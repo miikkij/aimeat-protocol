@@ -11,6 +11,8 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-15 — The node context's mcpSessions closer (mcp/session-registry.ts), so a credential cut made
+ *     in a service closes the agent's open MCP sessions (coherence C4).
  *   2026-12-14 — The hourly home-move round (services/identity/move-home.ts moveRound, federation phase 4).
  *   2026-12-13 — registerForwarding and registerMembershipNotices: forwarded tool calls and the membership
  *     map (federation phase 3).
@@ -229,6 +231,7 @@ import { syncAllNetworkGroups } from '../services/federation/network/distributio
 import { registerAccountNoticePeers } from '../services/federation/member-account/notice.js';
 import { registerForwarding } from '../services/federation/member-act/forward.js';
 import { registerMembershipNotices } from '../services/federation/member-act/memberships.js';
+import { closeMcpSessionsForGaii } from '../mcp/session-registry.js';
 
 export interface ServiceInitResult {
   maintenance: MaintenanceCache;
@@ -796,6 +799,10 @@ export async function initializeServices(
     tunnelManager.startHeartbeatMonitor();
     logger.info('Personal node support enabled', { maxSlots: config.personalNodeMaxSlots });
   }
+
+  // The open MCP sessions of this process, closed by principal from a service's credential cut
+  // (services/node/context.ts mcpSessions; services/key-credentials.ts).
+  provideNodeService('mcpSessions', { closeForGaii: (principal: string) => { closeMcpSessionsForGaii(principal); } });
 
   // Connector Forward Tunnel manager — one persistent WS per agent identity for
   // forward API calls + realtime reverse delivery. Decoupled from personal nodes.

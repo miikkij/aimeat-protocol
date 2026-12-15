@@ -572,7 +572,7 @@
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/services/mcp-client/grants.ts",
@@ -580,7 +580,7 @@
         "aimeat/src/services/mcp-client/invoke.ts",
         "aimeat/src/mcp/mcp-proxy.ts"
       ],
-      "digest": "sha256:d937d62c92d675af50b62af2"
+      "digest": "sha256:0d2d50c590f5dc561d944fa9"
     },
     "node:aimeat-workflow-decisions": {
       "reviewedOn": "2026-12-12",
@@ -1105,7 +1105,7 @@
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "99843829e2ac79e2",
       "aimeat/src/services/mcp-client/grants.ts": "1652c22f0c53e827",
       "aimeat/src/services/mcp-client/registry.ts": "3ee16d5d98457ae1",
-      "aimeat/src/services/mcp-client/invoke.ts": "04f20d84becea585",
+      "aimeat/src/services/mcp-client/invoke.ts": "14fe9546fbccae77",
       "aimeat/src/mcp/mcp-proxy.ts": "3de553efcf54353d"
     },
     "node:aimeat-workflow-decisions": {

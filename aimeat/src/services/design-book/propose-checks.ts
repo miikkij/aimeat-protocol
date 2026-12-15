@@ -8,9 +8,11 @@
  *
  *   And whether a proposal goes onto the shelf by itself: componentPublishing() moved here from
  *   service.ts unchanged (that file was at 792 lines), and kitPublishing() beside it.
- * @structure proposeChecksFor(input) · componentPublishing(storage, config, ownerGhii, body) · kitPublishing(storage, config, ownerGhii, body, grownGenre)
+ * @structure proposeChecksFor(input) · componentPublishing(storage, config, ownerGhii, body) · kitPublishing(storage, config, ownerGhii, body, grownGenre, principal?)
  * @usage bench: { checks: proposeChecksFor(input), passed_at: now }
  * @version-history
+ *   2026-12-15 — kitPublishing() takes the proposing principal and refuses an agent the organism does
+ *     not admit with AGENT_NOT_ADMITTED (security review M15, F-eb86ccc3b2).
  *   v1.2.0 — 2026-10-30 — `kit-valid` for the kit kind; componentPublishing() moved from service.ts
  *     (pure extraction); kitPublishing(), which also refuses a kit for an organism the proposer is not
  *     an active member of and a genre that is neither served nor standing.
@@ -25,7 +27,7 @@ import { isGrownGenreBody } from './grown-genre.js';
 import { DesignBookReasons } from './reasons.js';
 import { DesignBookError } from './errors.js';
 import type { ComponentBody } from './component.js';
-import { isActiveMember, type KitBody } from './kit.js';
+import { assertAgentAdmitted, isActiveMember, type KitBody } from './kit.js';
 
 /** What the propose-time bench actually proved, named by kind — the record says which bench ran. */
 export function proposeChecksFor(input: PartInput): string[] {
@@ -104,7 +106,10 @@ export async function componentPublishing(storage: Storage, config: AimeatConfig
 export async function kitPublishing(
   storage: Storage, config: AimeatConfig, ownerGhii: string, body: KitBody,
   grownGenre: (id: string) => Promise<unknown>,
+  /** Who proposes: an agent the organism does not admit is refused as the REST guard refuses it. */
+  principal?: string,
 ): Promise<{ earned: boolean; why: string }> {
+  if (body.reach === 'organism' && principal) await assertAgentAdmitted(storage, body.organism ?? '', principal);
   if (body.reach === 'organism' && !(await isActiveMember(storage, body.organism ?? '', ownerGhii))) {
     throw new DesignBookError('NOT_A_MEMBER', `You are not an active member of organism "${body.organism}", so you cannot give its members a kit.`, 403);
   }

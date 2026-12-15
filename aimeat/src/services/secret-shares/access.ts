@@ -14,15 +14,26 @@
  *   AN ORGANISM'S VAULT. A share that names an organism is managed by its maker and by that
  *   organism's creator and admins. Its members pick it up only when the maker chose
  *   `recipients.organism`.
- * @structure SECRETS_SHARE_SCOPE · ShareRole · shareRolesOf · scopeRefusal
+ *
+ *   AN ORGANISM THAT ADMITS ONLY LISTED AGENTS (agentAccess 'listed', services/organism/agent-access.ts)
+ *   treats every other agent as a non-member here too: it makes no share in the vault, gets no role
+ *   from its owner's membership and does not see the organism's shares in its list. The REST routes
+ *   are at /v1/secret-shares, outside the /v1/organisms/:id guard, and the MCP tools name the organism
+ *   `organism`, so this service is where both decide. The maker's own rights do not come from the
+ *   membership and stay.
+ * @structure SECRETS_SHARE_SCOPE · ShareRole · shareRolesOf · scopeRefusal · organismRefusal · admittedMemberships
  * @version-history
+ *   v1.1.0 — 2026-12-15 — An agent the organism does not admit has no organism role: organismRefusal()
+ *     for a share made in the vault, shareRolesOf and admittedMemberships for reading, managing and
+ *     picking up (security review M15, F-eb86ccc3b2).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, OrganismMembershipRecord } from '../../storage/interface.js';
 import type { SecretShareMember, SecretShareRecord } from '../../storage/types/secret-shares.js';
 import type { CallerContext } from '../caller-context.js';
 import { principalKindOf } from '../caller-facts.js';
 import { SECRETS_SHARE_SCOPE } from '../../utils/scope-coverage.js';
+import { agentBarredMessage, barredAgentFor } from '../organism/agent-access.js';
 import { refuse, type ShareRefusal } from './rules.js';
 
 export { SECRETS_SHARE_SCOPE };
@@ -53,7 +64,7 @@ export async function shareRolesOf(
   const owner = caller.ownerGhii;
   let manage = share.ownerGhii === owner;
   let organismRole: string | null = null;
-  if (share.organismId) {
+  if (share.organismId && !(await barredAgentFor(storage, share.organismId, caller.principal))) {
     const m = await storage.getMembership(share.organismId, caller.owner);
     organismRole = m && m.status === 'active' ? m.role : null;
     if (organismRole === 'creator' || organismRole === 'admin') manage = true;
@@ -67,4 +78,18 @@ export async function shareRolesOf(
   const deposit = share.kind === 'request' && share.status === 'waiting'
     && members.some(m => m.role === 'deposit' && m.ghii === owner);
   return { manage, pickup: via !== null, deposit, via, agent };
+}
+
+/** Refuse a share in the vault of an organism that does not admit this agent, as /v1/organisms/:id does. */
+export async function organismRefusal(storage: Storage, caller: CallerContext, organismId: string): Promise<ShareRefusal | null> {
+  const barred = await barredAgentFor(storage, organismId, caller.principal);
+  return barred ? refuse(403, 'AGENT_NOT_ADMITTED', agentBarredMessage(barred, caller.principal)) : null;
+}
+
+/** The caller's memberships, less the organisms that do not admit this agent. A person keeps every one. */
+export async function admittedMemberships<T extends Pick<OrganismMembershipRecord, 'organismId'>>(
+  storage: Storage, caller: CallerContext, memberships: T[],
+): Promise<T[]> {
+  const barred = await Promise.all(memberships.map(m => barredAgentFor(storage, m.organismId, caller.principal)));
+  return memberships.filter((_, i) => !barred[i]);
 }

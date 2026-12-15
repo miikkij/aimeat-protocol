@@ -168,6 +168,7 @@
     "0164_knowledge_review_subject.sql": "0057d9513af4efff74e42b36015a33c4f60f27408d12d6ea0197b4da6067ef44",
     "0165_work_delivery_metadata.sql": "0b6ed905acc235ba3843f070f1f73c3cfa81e8c52a5d54299888199457c00458",
     "0166_settlement_out_code_once.sql": "1a226ee343e4160b3cf7a201cce1da3be46a3b482eab1f2fb191b998e6085c04",
-    "0167_work_federation.sql": "73083a8981a4efafc5b10e1ca089bb85c49df20592ef0714fa55088037a83b06"
+    "0167_work_federation.sql": "73083a8981a4efafc5b10e1ca089bb85c49df20592ef0714fa55088037a83b06",
+    "0168_oauth_refresh_grant.sql": "5041c0566aaef5fc546431d6a4c183d40da357ff6857036d631b8bcfe0c38bdd"
   }
 }

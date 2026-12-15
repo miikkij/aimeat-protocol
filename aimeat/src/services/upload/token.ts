@@ -12,6 +12,8 @@
  * @usage
  *   import { generateUploadToken, verifyUploadToken } from './token.js';
  * @version-history
+ *   v1.16.2 — 2026-12-15 — `cred` carries the MCP OAuth grant id too (`mcp_grant`), so an upload URL an
+ *     MCP OAuth access token asked for ends with that token's grant (F-fedea8f2e4).
  *   v1.16.1 — 2026-12-13 — PRESIGNED_META_KEYS.storage carries `store_by_operator`: whether the writer
  *     who named the store was an operator at the mint, so the upload asks the store again with the
  *     writer's own rights (review in portions, unit M2, item M2-10).
@@ -394,6 +396,7 @@ function credentialOf(claim: unknown): CredentialIds | undefined {
         ...(typeof c.sessionId === 'string' && c.sessionId ? { sessionId: c.sessionId } : {}),
         ...(typeof c.app_grant === 'string' && c.app_grant ? { app_grant: c.app_grant } : {}),
         ...(typeof c.pat === 'string' && c.pat ? { pat: c.pat } : {}),
+        ...(typeof c.mcp_grant === 'string' && c.mcp_grant ? { mcp_grant: c.mcp_grant } : {}),
     };
     return Object.keys(out).length ? out : undefined;
 }

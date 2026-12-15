@@ -11,6 +11,12 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-15 — Flattened remote tools register through the tool chain (mcp/tool-registrar.ts), so a
+ *     failure prepared on this node answers INTERNAL_ERROR, is logged and reported, and every refusal
+ *     carries the next step, as on aimeat_mcp_call (coherence C3). A resource read counts against its
+ *     read tool's area rate limit (F-93a447f2a2), and in warn-only mode a resource refuses a word no
+ *     wildcard carries, as its read tool does (coherence R9). The resource metadata address is
+ *     mcpResourceMetadataUrl() (coherence R6).
  *   2026-12-14 — The tool chain gets the request token's roles, so a tool of a limited area counts
  *     against that area's rate limit with the role multiplier REST uses (mcp/area-rate-limit.ts, C-7).
  *   2026-12-13 — The build reader carries whether the agent holds memory:read-as-owner, so the context
@@ -178,7 +184,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/server';
-import { MCP_RESOURCE_METADATA_PATH } from '../services/protected-resource.js';
+import { mcpResourceMetadataUrl } from '../services/protected-resource.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
@@ -269,7 +275,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // credential here, and from 4.0.0 an MCP OAuth token must name this endpoint at all.
         const audienceRefusal = mcpAudienceRefusal(verified, config);
         if (audienceRefusal) {
-            const resourceMetadataUrl = `${config.baseUrl.replace(/\/+$/, '')}${MCP_RESOURCE_METADATA_PATH}`;
+            const resourceMetadataUrl = mcpResourceMetadataUrl(config);
             res.status(401)
                 .setHeader('WWW-Authenticate', `Bearer error="invalid_token", resource_metadata="${resourceMetadataUrl}"`)
                 .json({ jsonrpc: '2.0', error: { code: -32001, message: audienceRefusal }, id: req.body?.id ?? null });
@@ -279,7 +285,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // on in the same conversation (mcp/permission-ask-gate.ts).
         const stale = await staleGrantRefusal(verified, storage, config);
         if (stale) {
-            const resourceMetadataUrl = `${config.baseUrl.replace(/\/+$/, '')}${MCP_RESOURCE_METADATA_PATH}`;
+            const resourceMetadataUrl = mcpResourceMetadataUrl(config);
             res.status(401)
                 .setHeader('WWW-Authenticate', `Bearer error="invalid_token", error_description="permissions changed", resource_metadata="${resourceMetadataUrl}"`)
                 .json({ jsonrpc: '2.0', error: { code: -32001, message: stale }, id: req.body?.id ?? null });
@@ -395,7 +401,12 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // Resources answer under the tools' rules: the scope of the tool that reads the same thing,
         // from this request's token, and the organism agent gate (mcp/resource-gate.ts, AUTH-2).
         const originalRegisterResource = patchable.registerResource.bind(mcp) as ToolFn;
-        patchable.registerResource = withResourceGate(originalRegisterResource, { allows: liveGate, agentGaii: () => agentGaii, storage });
+        // Warn-only still refuses a word no wildcard carries, as the tools do (answerScopeDeniedTools
+        // below): a resource reads what its read tool reads, so it answers to the same words.
+        const resourceAllows = (tool: string) => liveGate(tool)
+            && !enforcedScopesForTool(tool).some((word) => isOutsideWildcard(word) && !scopeIsCovered(scopes, word));
+        // A read also counts against its read tool's area rate limit (mcp/area-rate-limit.ts).
+        patchable.registerResource = withResourceGate(originalRegisterResource, { allows: resourceAllows, agentGaii: () => agentGaii, storage, roles: authority.roles });
 
         // Every tool group, from the one list the schema audit registers against too
         // (mcp/register-all.ts). It used to stand here and the audit kept its own copy; the copies
@@ -456,8 +467,10 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // hold, while a remote tool is a runtime name that can never be in it. The gate is not
         // skipped, it is answered earlier — nothing is registered unless this session holds
         // mcp:use and the owner's grant allows the tool, and each call goes back through the
-        // same chokepoint the gateway uses.
-        patchable.registerTool = withRequestPermission(originalRegisterTool, () => scopeIsCovered(scopes, 'mcp:use'));
+        // same chokepoint the gateway uses. The catalogue gate is the only part skipped: the
+        // wrapper chain (mcp/tool-registrar.ts) asks no catalogue, so a flattened tool passes
+        // the same next step, fault answer, usage row and organism gate as aimeat_mcp_call.
+        patchable.registerTool = withRequestPermission(measuredRegisterTool, () => scopeIsCovered(scopes, 'mcp:use'));
         const remoteCount = await registerRemoteTools(mcp, {
             storage, config, scopes, agentGaii: () => agentGaii,
         });

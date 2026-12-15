@@ -25,6 +25,7 @@
  * @structure treatNullAsAbsent · nullPathsRefused · withoutKeys
  * @usage treatNullAsAbsent(mcp) right after `new McpServer(...)`, before any tool is called.
  * @version-history
+ *   2026-12-15 — nullPathsRefused and withoutKeys are no longer exported; nothing outside this file used them (coherence R16).
  *   v1.1.0 — 2026-10-20 — On MCP SDK v2: the repair parses with the registered Zod object's own
  *     safeParseAsync; the v1 zod-compat helpers are gone (SDK v2 migration step 4b).
  *   v1.0.1 — 2026-10-20 — validateToolInput is wrapped through mcp/sdk-seams.ts.
@@ -49,7 +50,7 @@ function valueAt(root: unknown, path: Path): unknown {
 }
 
 /** The paths in `args` that hold null and that one of the issues refused. Union branches included. */
-export function nullPathsRefused(issues: Issue[], args: unknown, prefix: Path = []): Path[] {
+function nullPathsRefused(issues: Issue[], args: unknown, prefix: Path = []): Path[] {
   const out: Path[] = [];
   for (const issue of issues) {
     const path = [...prefix, ...((issue.path ?? []).filter((k): k is string | number => typeof k !== 'symbol'))];
@@ -64,7 +65,7 @@ export function nullPathsRefused(issues: Issue[], args: unknown, prefix: Path = 
 }
 
 /** A copy of `args` without the keys at these paths. The caller's object is not changed. */
-export function withoutKeys(args: unknown, paths: Path[]): unknown {
+function withoutKeys(args: unknown, paths: Path[]): unknown {
   const copy = structuredClone(args);
   for (const path of paths) {
     const parent = valueAt(copy, path.slice(0, -1));

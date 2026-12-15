@@ -6,6 +6,8 @@
  *   and the REST side is the limiter server.ts mounts on /v1/memory. A call within the limit runs the
  *   tool (the designed use); a tool outside every area is not counted.
  * @version-history
+ *   2026-12-15 — The storage tools and the aimeat://memory and aimeat://storage resource reads count
+ *     against the memory limit (security review M15, F-93a447f2a2); both tests failed before the fix.
  *   v1.0.0 — 2026-12-14 — Initial.
  */
 import { EventEmitter } from 'node:events';
@@ -15,6 +17,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { rateLimit } from '../../src/middleware/rate-limit.js';
 import { toolRegistrar } from '../../src/mcp/tool-registrar.js';
+import { withResourceGate } from '../../src/mcp/resource-gate.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
@@ -100,5 +103,49 @@ describe('MCP area rate limit (coherence C-7)', () => {
         expect(((await handlers.get('aimeat_board_post')!({}, {})) as { isError?: boolean }).isError).toBe(true);
         for (let n = 0; n < 5; n++) await handlers.get('aimeat_overview')!({}, {});
         expect(other).toHaveBeenCalledTimes(5);
+    });
+
+    // F-93a447f2a2: the storage tools do what /v1/memory/files does, which the memory limit counts.
+    it('the storage tools count against the memory limit, once per call; a call within it runs', async () => {
+        const limiter = rateLimit({ max: 3, windowMs: 60_000 }, undefined, 'memory');
+        const agent = 'files#carol@area-test-node';
+        const { register, handlers } = capture();
+        const runs = { upload: vi.fn(async () => ({ content: [{ type: 'text', text: 'stored' }] })), download: vi.fn(async () => ({ content: [{ type: 'text', text: 'bytes' }] })) };
+        const reg = toolRegistrar(register, { scopes: () => ['*'], principal: () => agent, roles: () => ['agent'], storage, config, declareAnswerSize: false });
+        reg('aimeat_storage_upload', { description: 'upload' }, runs.upload);
+        reg('aimeat_storage_download', { description: 'download' }, runs.download);
+
+        expect(restCall(limiter, agent)).toBe(200);
+        expect(((await handlers.get('aimeat_storage_upload')!({ key: 'a.txt' }, {})) as { isError?: boolean }).isError).toBeFalsy();
+        expect(((await handlers.get('aimeat_storage_download')!({ key: 'a.txt' }, {})) as { isError?: boolean }).isError).toBeFalsy();
+        expect(runs.upload).toHaveBeenCalledTimes(1);
+        expect(runs.download).toHaveBeenCalledTimes(1);
+        // The fourth act is over the limit: the tool does not run, and REST sees the same count.
+        const over = await handlers.get('aimeat_storage_download')!({ key: 'a.txt' }, {}) as { isError?: boolean; content: Array<{ text: string }> };
+        expect(over.isError).toBe(true);
+        expect(over.content[0].text).toMatch(/^RATE_LIMITED: Too many requests\. Limit: 3 per 60s\./);
+        expect(runs.download).toHaveBeenCalledTimes(1);
+        expect(restCall(limiter, agent)).toBe(429);
+    });
+
+    it('a resource read of aimeat://memory or aimeat://storage counts as its read tool, once per read', async () => {
+        const limiter = rateLimit({ max: 3, windowMs: 60_000 }, undefined, 'memory');
+        const agent = 'reader#dave@area-test-node';
+        const reads = new Map<string, AnyFn>();
+        const registerResource = (...args: unknown[]) => { reads.set(args[0] as string, args[args.length - 1] as AnyFn); return {}; };
+        const gate = withResourceGate(registerResource, { allows: () => true, agentGaii: () => agent, storage: { getOrganism: async () => null }, roles: () => ['agent'] });
+        const read = vi.fn(async (uri: URL) => ({ contents: [{ uri: uri.toString(), text: 'the record' }] }));
+        gate('agent-memory', 'aimeat://memory/{key}', {}, read);
+        gate('agent-storage', 'aimeat://storage/{key}', {}, read);
+
+        const memory = await reads.get('agent-memory')!(new URL('aimeat://memory/notes'), { key: 'notes' }) as { contents: Array<{ text: string }> };
+        expect(memory.contents[0].text).toBe('the record');
+        await reads.get('agent-storage')!(new URL('aimeat://storage/a.txt'), { key: 'a.txt' });
+        expect(restCall(limiter, agent)).toBe(200);
+        expect(read).toHaveBeenCalledTimes(2);
+        // The fourth act, a resource read, is over the limit and reads nothing.
+        const over = await reads.get('agent-storage')!(new URL('aimeat://storage/a.txt'), { key: 'a.txt' }) as { contents: Array<{ text: string }> };
+        expect(over.contents[0].text).toMatch(/^RATE_LIMITED: Too many requests\./);
+        expect(read).toHaveBeenCalledTimes(2);
     });
 });

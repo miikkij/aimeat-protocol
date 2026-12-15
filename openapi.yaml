@@ -51002,7 +51002,8 @@ paths:
         style kit, the whole look of a new app: body `{ reach: own|organism|node, organism?, look,
         tokens?, genre?, ornament?: { set, palette?: set|look }, logo?, from_app? }`. Its tokens run
         the look bench. Reach `own` is read by its proposer alone and `organism` by the active members
-        of the organism it names (the proposer must be one, else 403 NOT_A_MEMBER); both are published
+        of the organism it names (the proposer must be one, else 403 NOT_A_MEMBER, and an agent the
+        organism does not admit is refused with 403 AGENT_NOT_ADMITTED); both are published
         at once inside their reach and stored private, and every Design Book read answers 404 outside
         it. Reach `node` is published by itself when `from_app` is an app the owner said turned out
         well, else it waits for the operator. A new part is stored as `proposed`; publishing
@@ -51073,7 +51074,7 @@ paths:
       responses:
         '200': { description: "{ kit: { id, title, summary, version, body } | null, source: organism|own|node|null, organism?, apply?: { look, genre?, fork?, css?, app, ornament?, use }, passed_over?: [{ source, kit, why }], note }" }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: NOT_A_MEMBER — the caller is not an active member of the organism }
+        '403': { description: "NOT_A_MEMBER — the caller is not an active member of the organism; AGENT_NOT_ADMITTED — an agent the organism does not admit (agent_access listed)" }
 
   /v1/designbook/kits/defaults:
     get:
@@ -51121,7 +51122,7 @@ paths:
         '200': { description: "{ subject: organism|own|node, organism?, kit }" }
         '400': { description: INVALID_INPUT }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "NOT_ALLOWED — not an owner or admin of the organism, or not the node's operator" }
+        '403': { description: "NOT_ALLOWED — not an owner or admin of the organism, or not the node's operator; AGENT_NOT_ADMITTED — an agent the organism does not admit (agent_access listed)" }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: "NOT_PUBLISHED, NOT_FOR_THIS_ORGANISM or NOT_FOR_THE_NODE" }
         '422': { description: NOT_A_KIT }
@@ -55983,7 +55984,7 @@ paths:
                     type: array
                     items: { type: string, enum: [authorization_code, refresh_token] }
         '400':
-          description: invalid_request (no client_name), invalid_client_metadata (a client_name that is not text or is too long) or invalid_redirect_uri (too many redirect_uris, or one that is not text or is too long), as a bare OAuth error object.
+          description: invalid_request (no client_name), invalid_client_metadata (a client_name that is not text or is too long) or invalid_redirect_uri (too many redirect_uris, one that is not text or is too long, or, since 2026-12-15, one with the javascript, data or vbscript scheme; https, loopback http and a native app's own scheme are taken), as a bare OAuth error object.
           content:
             application/json:
               schema:
@@ -56053,9 +56054,10 @@ paths:
           description: Redirect to callback with authorization code
         '400':
           description: >-
-            invalid_request (unsupported code_challenge_method, or from 4.0.0 no code_challenge),
-            invalid_target (from 4.0.0: no resource, or one that is not this node's MCP endpoint),
-            unsupported_response_type or invalid_client.
+            invalid_request (unsupported code_challenge_method, or from 4.0.0 no code_challenge; a
+            redirect_uri that is not registered, or since 2026-12-15 one with the javascript, data or
+            vbscript scheme), invalid_target (from 4.0.0: no resource, or one that is not this node's
+            MCP endpoint), unsupported_response_type or invalid_client.
           content:
             application/json:
               schema:
@@ -56078,6 +56080,16 @@ paths:
         `INVALID_TOKEN` (`WWW-Authenticate: Bearer error="invalid_token"`), and before 4.0.0 it is
         accepted with the Deprecation headers and counted (`deprecated_use_by_type.mcp_token_on_rest`).
         Errors are bare OAuth error objects, not the AIMEAT envelope.
+
+
+        One sign-in is one grant (since 2026-12-15): the code exchange starts it, every refresh token
+        replaces the one before it within the same grant, and every access token names it (`mcp_grant`)
+        and is refused once the grant ends. A refresh token presented again more than
+        `AIMEAT_REFRESH_GRACE_MS` (60 s) after a refresh replaced it ends the whole grant (RFC 9700
+        §4.14.2) and answers 400 `invalid_grant`, "This refresh token was already used, so the connection
+        was ended"; presented sooner, it is a refresh sent twice in a race and answers `invalid_grant`
+        "Invalid refresh token" with nothing ended. A refreshed access token names its client
+        (`mcp_client`) as the code exchange's does.
 
 
         The third grant, `urn:ietf:params:oauth:grant-type:jwt-bearer` (RFC 7523), is MCP
@@ -56189,6 +56201,11 @@ paths:
     post:
       operationId: mcpRevokeToken
       summary: Revoke MCP OAuth token
+      description: >-
+        RFC 7009 token revocation; answers 200 whether or not the token was known. An access token is
+        revoked by itself. A refresh token is deleted, and since 2026-12-15 every access token of its
+        grant is refused from the next request (RFC 7009 §2.1); a refresh token from before grants were
+        named ends alone.
       tags: [MCP]
       requestBody:
         required: true
@@ -58274,7 +58291,7 @@ paths:
             on this node), E2E_REQUEST_NO_CODE, INVALID_FORMAT, INVALID_CONTENT, INVALID_ENVELOPE,
             INVALID_E2E_KEYS, INVALID_CODE_VERIFIER or INVALID_REQUEST_DAYS. Nothing was written.
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: SCOPE_DENIED (an agent without secrets:share) or NOT_A_MEMBER (the maker is not an active member of `organism`) }
+        '403': { description: "SCOPE_DENIED (an agent without secrets:share), NOT_A_MEMBER (the maker is not an active member of `organism`) or AGENT_NOT_ADMITTED (an agent `organism` does not admit, agent_access listed)" }
         '409': { description: 'NO_DEVICE_KEY: a named recipient of an `e2e` share has no registered browser' }
         '413': { description: 'SECRET_TOO_LARGE: over the node''s limit (secrets.share_max_bytes, 1 MB by default)' }
         '503': { description: 'SECRET_STORE_UNAVAILABLE: this node has no encryption key, and nothing was written' }
@@ -110315,8 +110332,8 @@ paths:
               schema: { type: string }
         '400':
           description: >-
-            invalid_request (a required field is missing, the redirect URI is not registered or is
-            not a parseable URL, the agent does not exist, or from 4.0.0 the PKCE challenge is
+            invalid_request (a required field is missing, the redirect URI is not registered, is
+            not a parseable URL or, since 2026-12-15, has the javascript, data or vbscript scheme, the agent does not exist, or from 4.0.0 the PKCE challenge is
             missing), invalid_target (from 4.0.0: no resource, or one that is not this node's MCP
             endpoint) or invalid_client (the client_id is neither registered nor a usable metadata
             document URL).

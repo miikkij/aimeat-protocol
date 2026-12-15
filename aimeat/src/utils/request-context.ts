@@ -10,6 +10,8 @@
  *   onRequestPath() · currentCredentialIds() · noteHeldNotOnToken() · heldNotOnTokenFor()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-15 — CredentialIds.mcp_grant: the MCP OAuth grant an access token was minted under, so a
+ *     presigned upload URL minted with it ends when the grant ends (F-fedea8f2e4).
  *   2026-12-14 — RequestContext.heldNotOnToken: the permissions the request's agent holds and its token
  *     does not carry, so a refusal tells the agent to renew its token (services/permission-ask.ts).
  *   2026-12-13 — RequestContext.credentialIds and currentCredentialIds(): the session, app grant and
@@ -105,6 +107,8 @@ export interface CredentialIds {
   sessionId?: string;
   app_grant?: string;
   pat?: string;
+  /** The MCP OAuth grant an access token was minted under (services/mcp/oauth-grant-lineage.ts). */
+  mcp_grant?: string;
 }
 
 /** The parts of an arriving request a request signature covers (the same shape as auth/pq-request.ts PqSignedRequest). */
@@ -137,7 +141,7 @@ export function currentRequestId(): string | undefined {
 /**
  * The revocable ids of the credential the HTTP request this code runs under carries, with only the
  * ids it holds; undefined outside a request, or when the credential names none (an owner-key token
- * with no session, an MCP OAuth token, the anonymous identity).
+ * with no session, an MCP OAuth token minted before its grant was named, the anonymous identity).
  */
 export function currentCredentialIds(): CredentialIds | undefined {
   const ids = requestContext.getStore()?.credentialIds;
@@ -146,6 +150,7 @@ export function currentCredentialIds(): CredentialIds | undefined {
     ...(ids.sessionId ? { sessionId: ids.sessionId } : {}),
     ...(ids.app_grant ? { app_grant: ids.app_grant } : {}),
     ...(ids.pat ? { pat: ids.pat } : {}),
+    ...(ids.mcp_grant ? { mcp_grant: ids.mcp_grant } : {}),
   };
   return Object.keys(out).length ? out : undefined;
 }

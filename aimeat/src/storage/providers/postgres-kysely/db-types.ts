@@ -2256,6 +2256,7 @@ export interface OAuthRefreshToken {
   clientId: string;
   createdAt: Generated<Timestamp>;
   gaii: string;
+  grantId: string | null;
   id: Generated<string>;
   owner: string;
   roles: string[] | null;

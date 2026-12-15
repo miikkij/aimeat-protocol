@@ -7,6 +7,7 @@
  *   approvals, plus the bulk delete of refresh tokens by GAII. Approvals are keyed by the unique
  *   (clientId, gaii) pair. Translated 1:1 from the Prisma implementation.
  * @version-history
+ *   2026-12-15 — grantId on refresh-token create and read; deleteOAuthRefreshTokensByGrant (migration 0168).
  *   2026-12-13 — listOAuthApprovalsByOwner, paged, for the account's data export.
  *   2026-12-13 — approvedByPat on refresh-token create and read; deleteOAuthRefreshTokensApprovedByPats
  *     (migration 0163; security review M3).
@@ -36,6 +37,7 @@ function mapRefreshToken(r: Selectable<OAuthRefreshToken>): OAuthRefreshTokenRec
     tokenHash: r.tokenHash, clientId: r.clientId, gaii: r.gaii, owner: r.owner,
     roles: r.roles ?? [], createdAt: iso(r.createdAt),
     ...(r.approvedByPat ? { approvedByPat: r.approvedByPat } : {}),
+    ...(r.grantId ? { grantId: r.grantId } : {}),
   };
 }
 
@@ -76,6 +78,7 @@ export const oauthMethods = {
     await this.db.insertInto('OAuthRefreshToken').values({
       tokenHash: token.tokenHash, clientId: token.clientId, gaii: token.gaii, owner: token.owner,
       roles: token.roles, createdAt: new Date(token.createdAt), approvedByPat: token.approvedByPat ?? null,
+      grantId: token.grantId ?? null,
     }).execute();
   },
 
@@ -98,6 +101,11 @@ export const oauthMethods = {
     if (patIds.length === 0) return 0;
     const r = await this.db.deleteFrom('OAuthRefreshToken')
       .where('owner', '=', owner).where('approvedByPat', 'in', [...patIds]).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
+  },
+
+  async deleteOAuthRefreshTokensByGrant(this: PostgresKyselyStorage, grantId: string): Promise<number> {
+    const r = await this.db.deleteFrom('OAuthRefreshToken').where('grantId', '=', grantId).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
 

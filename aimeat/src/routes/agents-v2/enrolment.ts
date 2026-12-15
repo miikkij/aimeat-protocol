@@ -34,6 +34,8 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-15 — A move closes the agent's open MCP sessions and listen streams with the old connector's
+ *     socket, as an agent delete does; they verified the old credential once and stayed open (coherence C4).
  *   2026-12-13 — An agent whose approval a session on a now revoked or expired access token gave is
  *     refused as a card defect, and one whose token is revoked while its key is pinned gets no
  *     credential (`approval_ended`) and has the key ended (services/owner/pat-approvals.ts; security review M3).
@@ -73,6 +75,7 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
 import { patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
+import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 
 /**
  * More cards than any grant can legitimately carry. A bound, not a policy.
@@ -301,6 +304,10 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         try { tunnels.closeForGaii(gaii, 'moved'); } catch (err) {
           logger.warn('Agent move: the old connector\'s socket identity was not detached', { event: 'agent_v2.move_detach_failed', gaii, error: String(err) });
         }
+        // Its open MCP sessions and listen streams verified their bearer once too, and close here as an
+        // agent delete closes them (mcp/session-registry.ts; coherence C4). A client whose credential
+        // still holds opens a new one.
+        closeMcpSessionsForGaii(gaii);
       }
 
       const sessionId = generateSessionId();

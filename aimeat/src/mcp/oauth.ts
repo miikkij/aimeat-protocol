@@ -12,6 +12,16 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-15 — One grant from the code exchange to its last refresh (services/mcp/oauth-grant-lineage.ts):
+ *     the exchange gives it an id, every rotated refresh row keeps it and every access token names it
+ *     (`mcp_grant`). A refresh token the grant already rotated away, presented again past the race
+ *     window (config.refreshGraceMs), ends the whole grant (F-49be3b3e70). The code exchange writes its
+ *     refresh row through keepRefreshRow, which takes the row back when the agent's credentials were cut
+ *     while it was written, as the refresh grant did (coherence C1). A refreshed access token names its
+ *     client (`mcp_client`) as the code exchange's does (coherence C2). A redirect_uri with the
+ *     javascript:, data: or vbscript: scheme is refused at the authorize step and the consent (lead u003).
+ *     POST /v1/mcp/register moved to mcp/oauth-register.ts (max-file-lines); the token hash is the shared
+ *     one of services/owner/session.ts (coherence R5).
  *   2026-12-13 — A consent given by a session on a personal access token is part of that token: the code
  *     carries it, the access tokens minted from it carry its id (`pat`, refused per request once it is
  *     revoked), and the refresh token keeps it, renews only while it stands and is deleted when it is
@@ -100,18 +110,18 @@ import { issueJWT } from '../auth/jwt.js';
 import { credentialRevoked, isOwnerPrincipal } from '../auth/middleware.js';
 import { withCurrentScopes } from '../auth/effective-scopes.js';
 import { recordIssuedAt } from '../auth/credential-age.js';
-import { grantCutRefusal, agentCutMark, cutHappenedSince } from '../services/mcp/oauth-grant-cut.js';
+import { grantCutRefusal, agentCutMark } from '../services/mcp/oauth-grant-cut.js';
+import { keepRefreshRow, newGrantId, noteRotated, rotatedTokenPresented } from '../services/mcp/oauth-grant-lineage.js';
+import { hashToken } from '../services/owner/session.js';
 import { signatureTimestampFresh, spendSignature } from '../auth/signed-request.js';
 import { verify } from '../auth/keypair.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { registerOAuthMetadataRoutes } from './oauth-metadata.js';
 import { resolveClientIdMetadata, isClientIdUrl } from '../services/oauth/client-metadata.js';
-import { redirectUriRegistered } from './oauth-redirect.js';
+import { redirectUriRegistered, redirectSchemeRefused } from './oauth-redirect.js';
 import { registerOAuthConsentInfo } from './oauth-consent-info.js';
 import { statedClient, refuseUnapprovedClient, noteClient } from './oauth-approved-clients.js';
-import {
-    clientAuthFails, PUBLIC_CLIENT_SECRET_HASH, registeredAuthMethod, tokenClientCredentials, refuseClientCredentials, refuseInvalidClient,
-} from './oauth-client-auth.js';
+import { clientAuthFails, tokenClientCredentials, refuseClientCredentials, refuseInvalidClient } from './oauth-client-auth.js';
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore } from '../services/ephemeral-claims.js';
 import { serviceKeyRefusal } from '../services/operator-services/service-key.js';
@@ -120,6 +130,7 @@ import {
 } from './oauth-binding.js';
 import { approvingPat, patStillLive, PAT_GONE } from '../services/owner/pat-approvals.js';
 import { registerOAuthTokenRevokeRoute } from './oauth-token-revoke.js';
+import { registerOAuthRegisterRoute } from './oauth-register.js';
 
 // OAuth 2.1: an authorization code lives 10 minutes and is used once. Its row is kept a day past
 // that, so a late exchange still answers "expired" rather than "invalid", as the in-memory map did.
@@ -158,18 +169,6 @@ function noteIssuedCode(config: AimeatConfig, codeChallenge: string | undefined,
     if (hasUnknownResource(config, resources)) noteLaxUse('unknown_resource');
 }
 
-/** SHA-256 hash a raw token for storage lookup */
-function hashToken(raw: string): string {
-    return createHash('sha256').update(raw).digest('hex');
-}
-
-/** The longest client_name a registration may carry. */
-const DCR_MAX_NAME = 200;
-/** The most redirect_uris one registration may carry. */
-const DCR_MAX_REDIRECTS = 20;
-/** The longest one redirect URI may be. */
-const DCR_MAX_REDIRECT_LENGTH = 2048;
-
 /** Register the OAuth 2.1 endpoints on the MCP router. */
 export function registerOAuthRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
     // Authorization codes: one-time values in the node's storage, seen by every process.
@@ -177,57 +176,8 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
 
     // ── OAuth 2.1 Endpoints ──
 
-    // POST /v1/mcp/register — Dynamic Client Registration (RFC 7591)
-    router.post('/v1/mcp/register', async (req: Request, res: Response) => {
-        const { client_name, redirect_uris } = req.body ?? {};
-
-        if (!client_name) {
-            res.status(400).json({ error: 'invalid_request', error_description: 'client_name is required' });
-            return;
-        }
-        // Registration needs no credential and its rows stay, so each field has a ceiling no MCP
-        // client reaches (secaudit2026oct22, dcr-unbounded-client-records). Checked before the write.
-        if (typeof client_name !== 'string' || client_name.length > DCR_MAX_NAME) {
-            res.status(400).json({ error: 'invalid_client_metadata', error_description: `client_name must be text of at most ${DCR_MAX_NAME} characters.` });
-            return;
-        }
-
-        const redirectUris = Array.isArray(redirect_uris) ? redirect_uris : [];
-        if (redirectUris.length > DCR_MAX_REDIRECTS
-            || redirectUris.some(u => typeof u !== 'string' || u.length > DCR_MAX_REDIRECT_LENGTH)) {
-            res.status(400).json({
-                error: 'invalid_redirect_uri',
-                error_description: `redirect_uris may hold at most ${DCR_MAX_REDIRECTS} addresses, each text of at most ${DCR_MAX_REDIRECT_LENGTH} characters.`,
-            });
-            return;
-        }
-        // The operator's list of approved programs, asked before anything is stored (mcp/oauth-approved-clients.ts).
-        if (await refuseUnapprovedClient({ storage, config }, res, statedClient(client_name), 'registration')) return;
-        const clientId = `mcp-client-${randomBytes(16).toString('hex')}`;
-        // A client that registers as public gets no secret (mcp/oauth-client-auth.ts).
-        const authMethod = registeredAuthMethod(req.body?.token_endpoint_auth_method);
-        const clientSecret = authMethod === 'none' ? null : randomBytes(32).toString('hex');
-
-        await storage.createOAuthClient({
-            clientId,
-            clientSecret: clientSecret === null ? PUBLIC_CLIENT_SECRET_HASH : hashToken(clientSecret),
-            clientName: client_name,
-            redirectUris,
-            createdAt: new Date().toISOString(),
-        });
-        // The inventory of AI tools keeps the program this registration named, also after the unused
-        // registration itself is deleted (services/mcp-client/cleanup.ts).
-        await noteClient({ storage, config }, statedClient(client_name), 'registered');
-
-        res.status(201).json({
-            client_id: clientId,
-            ...(clientSecret === null ? {} : { client_secret: clientSecret }),
-            client_name,
-            redirect_uris: redirectUris,
-            token_endpoint_auth_method: authMethod,
-            grant_types: ['authorization_code', 'refresh_token'],
-        });
-    });
+    // POST /v1/mcp/register — Dynamic Client Registration (RFC 7591): mcp/oauth-register.ts.
+    registerOAuthRegisterRoute(router, config, storage);
 
     // GET /v1/mcp/consent-info — what the consent page shows, checked here (mcp/oauth-consent-info.ts).
     registerOAuthConsentInfo(router, storage);
@@ -302,6 +252,10 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         // all still works: that is the signature path below, which answers with the code as JSON.
         // A loopback redirect matches on any port (RFC 8252 §7.3, mcp/oauth-redirect.ts).
         const allowedRedirects = client ? client.redirectUris : viaUrl!.redirectUris;
+        if (redirectUri && redirectSchemeRefused(redirectUri)) {
+            res.status(400).json({ error: 'invalid_request', error_description: 'redirect_uri may not use the javascript:, data: or vbscript: scheme' });
+            return;
+        }
         if (redirectUri && !redirectUriRegistered(allowedRedirects, redirectUri)) {
             res.status(400).json({
                 error: 'invalid_request',
@@ -456,6 +410,11 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         // used — see the authorize step for why the `length > 0` escape that stood here was the
         // whole allowlist's off switch.
         const finalRedirect = redirect_uri ?? client?.redirectUris[0] ?? viaUrl?.redirectUris[0];
+        // The page sends the browser to the address this answers with, so a script scheme never gets here.
+        if (typeof finalRedirect === 'string' && redirectSchemeRefused(finalRedirect)) {
+            res.status(400).json({ error: 'invalid_request', error_description: 'redirect_uri may not use the javascript:, data: or vbscript: scheme' });
+            return;
+        }
         if (viaUrl && finalRedirect && !redirectUriRegistered(viaUrl.redirectUris, finalRedirect)) {
             res.status(400).json({ error: 'invalid_request', error_description: 'redirect_uri is not one this client\'s metadata document lists' });
             return;
@@ -730,6 +689,9 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
                 return;
             }
+            // This sign-in's grant: its refresh tokens keep the id and its access tokens name it, so a
+            // revoke or a reused rotated token ends all of it (services/mcp/oauth-grant-lineage.ts).
+            const grantId = newGrantId();
             const accessToken = await issueJWT({
                 sub: authCode.gaii,
                 owner: authCode.owner,
@@ -738,25 +700,25 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 scopes: codeAgent.defaultScopes ?? config.defaultAgentScopes,
                 mcp_client: authCode.clientName || client_id,
                 aud: audience,
+                mcp_grant: grantId,
                 ...(viaPat ? { pat: viaPat } : {}),
             }, config.jwtTtlSeconds);
 
             const refreshTok = randomBytes(32).toString('hex');
 
-            // Persist refresh token (hashed) to storage
-            await storage.createOAuthRefreshToken({
-                tokenHash: hashToken(refreshTok),
+            // The row, taken back when the consent's access token was revoked or the agent's credentials
+            // were cut while it was written, as the refresh grant does (coherence C1).
+            const notKept = await keepRefreshRow(storage, refreshTok, {
                 clientId: client_id,
                 gaii: authCode.gaii,
                 owner: authCode.owner,
                 roles: authCode.roles,
                 createdAt: new Date().toISOString(),
                 approvedByPat: viaPat,
-            });
-            // The token revoked while the row was written: the revoke may have read the rows before it.
-            if (viaPat && !await patStillLive(storage, viaPat)) {
-                await storage.deleteOAuthRefreshToken(hashToken(refreshTok));
-                res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
+                grantId,
+            }, agentCutMark(codeAgent));
+            if (notKept) {
+                res.status(400).json({ error: 'invalid_grant', error_description: notKept });
                 return;
             }
             // A person signed in with this program: the inventory of AI tools reads it connected.
@@ -786,15 +748,21 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
 
             const existing = await storage.getOAuthRefreshToken(hashToken(refresh_token));
             if (!existing || existing.clientId !== client_id) {
-                res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid refresh token' });
+                // A token this grant already rotated away, presented again past the race window, ends the
+                // whole grant: a copy is in other hands (RFC 9700 §4.14.2; services/mcp/oauth-grant-lineage.ts).
+                const reused = !existing && typeof refresh_token === 'string'
+                    && await rotatedTokenPresented(storage, config, refresh_token) === 'reused';
+                res.status(400).json({ error: 'invalid_grant', error_description: reused
+                    ? 'This refresh token was already used, so the connection was ended. Connect again and approve the connection once more.'
+                    : 'Invalid refresh token' });
                 return;
             }
-            // The operator's list of approved programs, asked before the rotation so a refusal spends nothing.
-            // A client that is a URL has no row: its document names it, read only while the list is on.
-            if (config.approvedClients) {
-                const refreshName = client?.clientName ?? (await resolveClientIdMetadata(client_id))?.clientName;
-                if (await refuseUnapprovedClient({ storage, config }, res, statedClient(refreshName), 'token')) return;
-            }
+            // The client's name: the registered one, or a URL client's own document's (cached). The
+            // access token names it as the code exchange's does (coherence C2), and the operator's list
+            // of approved programs is asked by it before the rotation, so a refusal spends nothing.
+            const refreshName = client?.clientName
+                ?? (isClientIdUrl(client_id) ? (await resolveClientIdMetadata(client_id))?.clientName : undefined);
+            if (config.approvedClients && await refuseUnapprovedClient({ storage, config }, res, statedClient(refreshName), 'token')) return;
 
             // Rotate: revoke old, issue new. Only the request whose delete removed the row goes on, so
             // two redemptions of one token mint once (secaudit2026oct26).
@@ -802,6 +770,10 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 res.status(400).json({ error: 'invalid_grant', error_description: 'Invalid refresh token' });
                 return;
             }
+            // The grant goes on under its id; a row from before grant ids gets one now. The spent token is
+            // known as rotated from here, so a copy of it presented later ends the grant.
+            const grantId = existing.grantId ?? newGrantId();
+            await noteRotated(refresh_token, grantId);
 
             // A refresh token made before the agent's credential cut mints nothing, and neither does one
             // for an agent or an account that is gone (services/mcp/oauth-grant-cut.ts; secaudit2026oct22, 2026oct26).
@@ -831,32 +803,28 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 node: config.nodeId,
                 roles: existing.roles,
                 scopes: refreshAgent.defaultScopes ?? config.defaultAgentScopes,
+                // The client the grant was made for, as the code exchange names it (coherence C2).
+                mcp_client: refreshName || client_id,
                 aud: audience,
+                mcp_grant: grantId,
                 ...(viaPat ? { pat: viaPat } : {}),
             }, config.jwtTtlSeconds);
 
             const newRefreshTok = randomBytes(32).toString('hex');
 
-            await storage.createOAuthRefreshToken({
-                tokenHash: hashToken(newRefreshTok),
+            // The approving access token revoked, or a cut run after the agent read above, while this row
+            // was written: the revoke or the cut deleted the rows present then, so the row is taken back.
+            const notKept = await keepRefreshRow(storage, newRefreshTok, {
                 clientId: client_id,
                 gaii: existing.gaii,
                 owner: existing.owner,
                 roles: existing.roles,
                 createdAt: new Date().toISOString(),
                 approvedByPat: viaPat,
-            });
-            // The approving access token revoked while this row was written: taken back, as below.
-            if (viaPat && !await patStillLive(storage, viaPat)) {
-                await storage.deleteOAuthRefreshToken(hashToken(newRefreshTok));
-                res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
-                return;
-            }
-            // A cut that ran after the agent read above deleted the rows present then, not this one:
-            // read again, and take this row back if one did.
-            if (await cutHappenedSince(storage, existing.gaii, agentCutMark(refreshAgent))) {
-                await storage.deleteOAuthRefreshToken(hashToken(newRefreshTok));
-                res.status(400).json({ error: 'invalid_grant', error_description: 'The connection was ended while it renewed. Connect again and approve the connection once more.' });
+                grantId,
+            }, agentCutMark(refreshAgent));
+            if (notKept) {
+                res.status(400).json({ error: 'invalid_grant', error_description: notKept });
                 return;
             }
 
@@ -874,7 +842,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
     });
 
     // POST /v1/mcp/token/revoke — Token revocation (RFC 7009): mcp/oauth-token-revoke.ts.
-    registerOAuthTokenRevokeRoute(router, storage);
+    registerOAuthTokenRevokeRoute(router, config, storage);
 
     // The discovery documents (RFC 9728, RFC 8414): mcp/oauth-metadata.ts.
     registerOAuthMetadataRoutes(router, config, storage);

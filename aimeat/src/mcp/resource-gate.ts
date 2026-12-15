@@ -13,9 +13,15 @@
  *   (RESOURCE_READ_TOOL), and the tool's catalogue scope decides, so the two cannot drift apart. A
  *   resource registered without an entry is refused at registration, which an author meets the first
  *   time the server starts.
+ *
+ *   ONE SOURCE FOR THE AREA LIMIT TOO. A read counts against the area rate limit of its read tool
+ *   (mcp/area-rate-limit.ts), once per read, so aimeat://memory and aimeat://storage count where
+ *   /v1/memory and /v1/memory/files count, and an agent does not read past the limit through a
+ *   resource. Over it, the read answers `RATE_LIMITED: ` with the REST 429's sentence.
  * @structure RESOURCE_READ_TOOL · withResourceGate(register, opts)
- * @usage patchable.registerResource = withResourceGate(originalRegisterResource, { allows, agentGaii, storage });
+ * @usage patchable.registerResource = withResourceGate(originalRegisterResource, { allows, agentGaii, storage, roles });
  * @version-history
+ *   2026-12-15 — A read counts against its read tool's area rate limit (security review M15, F-93a447f2a2).
  *   2026-11-01 — aimeat://datapackage/{owner}/{name} answers under aimeat_datapackage_export's scope (plan doc-mvwxcas3dom3, D1.6).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, AUTH-2).
@@ -23,6 +29,7 @@
 import { ResourceTemplate } from '@modelcontextprotocol/server';
 import type { Storage } from '../storage/interface.js';
 import { barredAgentFor, agentBarredMessage } from '../services/organism/agent-access.js';
+import { areaLimitRefusal } from './area-rate-limit.js';
 
 /** Each resource, and the tool that reads the same thing: its scope is the resource's scope. */
 export const RESOURCE_READ_TOOL: Readonly<Record<string, string>> = {
@@ -47,6 +54,8 @@ export function withResourceGate(register: AnyFn, opts: {
   allows: (tool: string) => boolean;
   agentGaii: () => string;
   storage: Pick<Storage, 'getOrganism'>;
+  /** The roles of this request's token, for the area rate limit's role multiplier (mcp/area-rate-limit.ts). */
+  roles?: () => readonly string[];
 }): AnyFn {
   return (...args: unknown[]) => {
     const name = args[0] as string;
@@ -71,6 +80,9 @@ export function withResourceGate(register: AnyFn, opts: {
     next[last] = async (...readArgs: unknown[]) => {
       const uri = readArgs[0] as URL;
       if (!opts.allows(tool)) return denied(uri);
+      // The read counts against the area its read tool counts against, as the tool call would.
+      const over = areaLimitRefusal(tool, { principal: opts.agentGaii, roles: opts.roles });
+      if (over) return { contents: [{ uri: uri.toString(), text: `RATE_LIMITED: ${over}` }] };
       if (name === 'organism-details') {
         const variables = readArgs[1] as { id?: unknown } | undefined;
         const id = typeof variables?.id === 'string' ? decodeURIComponent(variables.id) : '';

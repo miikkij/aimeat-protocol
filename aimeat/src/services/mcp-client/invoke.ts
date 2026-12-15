@@ -19,6 +19,8 @@
  * @structure RemoteCallResult · callRemoteTool · listRemoteTools · toolCacheHash
  * @usage const r = await callRemoteTool({ storage, config, server, tool, args, caller, scopes });
  * @version-history
+ *   2026-12-15 — The usage row's answerChars is counted by answerTextChars (models/answer-budget.ts), the
+ *     count node tools use; this file's own copy is gone (coherence R7). Same numbers.
  *   2026-12-05 — A call this node did not send emits the `mcp-servers` change for its account, so the
  *     account's pages show it without a reload; the usage row carries the label's and the rules' names
  *     and which rule of the classification kept the content.
@@ -81,6 +83,7 @@ import { describeUpstreamError } from './upstream-error.js';
 import { leaveToMcpServer } from '../classification/index.js';
 import { callDigestKey, digestOf } from './call-digest.js';
 import { registryOnlyCallRefusal } from './registry-only.js';
+import { answerTextChars } from '../../models/answer-budget.js';
 
 /**
  * How long a single tool call may take.
@@ -712,7 +715,7 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
       meta.resultDigest = d.digest;
       if (d.cut) meta.resultDigestCut = true;
     }
-    record(isError ? 'refused' : 'ok', isError ? 'TOOL_REFUSED' : '', textCharsOf(result.content));
+    record(isError ? 'refused' : 'ok', isError ? 'TOOL_REFUSED' : '', answerTextChars(result.content));
     return {
       ok: true,
       content: result.content,
@@ -738,17 +741,6 @@ async function digestKeyFor(storage: Storage, config: AimeatConfig): Promise<Buf
     logger.warn('mcp-client: the digest key could not be read; this call is recorded without digests', { error: String(err) });
     return null;
   }
-}
-
-/** The characters of text an answer holds, over its text parts: what the usage row's answerChars counts. */
-function textCharsOf(content: unknown): number {
-  if (!Array.isArray(content)) return 0;
-  let chars = 0;
-  for (const part of content) {
-    const text = (part as { text?: unknown } | null)?.text;
-    if (typeof text === 'string') chars += text.length;
-  }
-  return chars;
 }
 
 /**

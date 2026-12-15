@@ -10,6 +10,8 @@
  *   to decide what it registers was tried on 2026-08-16 and was wrong in both directions inside an
  *   hour.
  * @version-history
+ *   2026-12-15 — Through the node's tool chain a flattened tool answers a storage failure INTERNAL_ERROR
+ *     and a refusal with the next step (security review M15, coherence C3).
  *   2026-10-25 — A repeated upstream name and a throwing registration no longer fail the session (secaudit2026oct22).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.1.0 — 2026-09-24 — A flattened tool calls with the server row as it is at call time: a
@@ -27,6 +29,7 @@ import {
 } from '../../src/mcp/remote-tools.js';
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../../src/config.js';
+import { toolRegistrar } from '../../src/mcp/tool-registrar.js';
 
 const OWNER = 'alice@test-node-001';
 const AGENT = 'claude#alice@test-node-001';
@@ -286,6 +289,47 @@ describe('what must NOT reach the tool list', () => {
 
     expect(await registerRemoteTools(mcp, deps(storage))).toBe(1);
     expect(registered).toEqual(['jira__create_issue']);
+  });
+
+  // Coherence C3 (security review M15): mcp/index.ts registers flattened tools through the node's
+  // tool chain (mcp/tool-registrar.ts), as it registers aimeat_mcp_call. A storage failure while a
+  // call is prepared is answered INTERNAL_ERROR with the request id, never the driver's own text;
+  // a refusal keeps its words and gains the next step. The wiring itself is proven in
+  // test/e2e-mcp-proxy.ts, where the refusal carried no next step before the change.
+  it('through the tool chain, a storage failure answers INTERNAL_ERROR and a refusal keeps its words with a next step', async () => {
+    const storage = new SqliteStorage(':memory:');
+    const s = makeServer();
+    await storage.createMcpServer(s);
+    let broken = false;
+    const failing = new Proxy(storage, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (broken && (prop === 'findMcpServerBySlug' || prop === 'getMcpServer')) {
+          return () => Promise.reject(Object.assign(new Error('SQLITE_IOERR: disk I/O error reading /var/lib/aimeat/node.db'), { name: 'SqliteError', code: 'SQLITE_IOERR' }));
+        }
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    }) as unknown as SqliteStorage;
+    const handlers = new Map<string, (args: Record<string, unknown>, extra: unknown) => Promise<ToolAnswer>>();
+    const capture = (...args: unknown[]) => { handlers.set(args[0] as string, args[args.length - 1] as never); return {}; };
+    const chained = toolRegistrar(capture, {
+      scopes: () => ['mcp:use'], principal: () => AGENT, roles: () => ['agent'],
+      storage: failing as never, config: { ...config, mcp: {} } as AimeatConfig, declareAnswerSize: false,
+    });
+    await registerRemoteTools({ registerTool: chained } as unknown as McpServer, deps(failing));
+
+    // The designed refusal: a server switched off answers as before, with the next step after it.
+    await storage.updateMcpServer(s.id, { enabled: false });
+    const off = await handlers.get('jira__read_issue')!({ key: 'SUP-1' }, {});
+    expect(off.isError).toBe(true);
+    expect(off.content[0].text).toContain('switched off');
+    expect(off.content.some(c => c.text.includes('support@operators'))).toBe(true);
+
+    broken = true;
+    const fault = await handlers.get('jira__read_issue')!({ key: 'SUP-1' }, {});
+    expect(fault.isError).toBe(true);
+    expect(fault.content[0].text).toMatch(/^INTERNAL_ERROR: The server could not finish this request\./);
+    expect(JSON.stringify(fault)).not.toContain('/var/lib');
   });
 
   it('a storage failure leaves the session usable rather than breaking it', async () => {

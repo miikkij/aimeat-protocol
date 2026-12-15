@@ -17,6 +17,9 @@
  *   store exactly as the rekey route, the agent delete and the deactivation write it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-oauth-grant-cut.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-15 — Coherence C1: a key rotation inside a code exchange leaves no refresh row that
+ *     mints (red before the exchange read the cut again after its row write). Coherence C2: a refreshed
+ *     access token names the client the code exchange's names (red before: undefined).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -28,7 +31,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
-import { initNodeKeys, initRevocationStorage } from '../../src/auth/jwt.js';
+import { initNodeKeys, initRevocationStorage, verifyJWT } from '../../src/auth/jwt.js';
 import { initSessionAuth } from '../../src/auth/middleware.js';
 import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
@@ -199,6 +202,31 @@ describe('an authorization code issued before the cut', () => {
     it('usage: a code redeemed with no cut in between redeems', async () => {
         const r = await redeem(await code());
         expect(r.status, JSON.stringify(r.body)).toBe(200);
+    });
+
+    // Coherence C1: the refresh grant read the cut again after its row write, the code exchange did not.
+    it('a key rotation between the code exchange\'s agent read and its refresh row leaves no row that mints', async () => {
+        const c = await code();
+        hooks.afterGetAgent = async () => { await rotateKey(); await tick(); };
+        const r = await redeem(c);
+        const next = typeof r.body.refresh_token === 'string' ? await refresh(r.body.refresh_token) : r;
+        expect(next.status).toBe(400);
+        expect(next.body.error).toBe('invalid_grant');
+    });
+});
+
+// Coherence C2: a refreshed access token named no client, so the session's platform fell back to the
+// User-Agent and the person's chat list got a second instance.
+describe('the client an access token names', () => {
+    it('a refreshed access token names the same client as the code exchange\'s', async () => {
+        const first = await redeem(await code());
+        expect(first.status, JSON.stringify(first.body)).toBe(200);
+        const renewed = await refresh(first.body.refresh_token);
+        expect(renewed.status, JSON.stringify(renewed.body)).toBe(200);
+        const a = await verifyJWT(first.body.access_token);
+        const b = await verifyJWT(renewed.body.access_token);
+        expect(a?.mcp_client).toBe('grant-cut-test');
+        expect(b?.mcp_client).toBe('grant-cut-test');
     });
 });
 

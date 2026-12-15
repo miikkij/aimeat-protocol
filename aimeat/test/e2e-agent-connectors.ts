@@ -22,6 +22,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connectors
  * @version-history
+ *   v1.5.0 — 2026-12-15 — A move closes the agent's open MCP stream, and the agent connects again with
+ *     the key the connector made (coherence C4).
  *   v1.4.0 — 2026-12-13 — The kinds are gone (decision on the agent's identities and capability test,
  *     ruling 2): every worker carries run_mode, used_by_app, introduced and capability, and no kind.
  *   v1.3.0 — 2026-12-12 — The Agents page's read (GET /v1/home/agents?all=1): every worker with its
@@ -40,6 +42,7 @@ import { CompactSign, importJWK, exportJWK, generateKeyPair, calculateJwkThumbpr
 import * as ed from '@noble/ed25519';
 import { createHash, randomUUID } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { openListenStream } from './helpers/mcp-listen.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -695,6 +698,38 @@ async function run() {
         const back = await move(authA, 'stay-up', ALWAYS);
         assert(back.status === 200 && back.body.data.run_mode === 'spawn' && back.body.data.run_mode_corrected === null,
             `moving back changes nothing more: nobody asked for resident again, got ${JSON.stringify(back.body?.data)}`);
+    });
+
+    // Coherence C4: a move detached the old connector's socket and left the agent's open MCP streams,
+    // which verified the old credential once and went on hearing its change events.
+    await test('a move closes the agent\'s open MCP stream, and the agent connects again with its new key', async () => {
+        const oldKey = keysByAgent.get('stay-up')!;
+        const minted = await json('/v1/agents/v2/token', { method: 'POST', body: JSON.stringify({ grant_type: KEY_GRANT, assertion: await signAssertion(gaiiOf('stay-up'), oldKey) }) });
+        const oldToken = minted.body?.access_token ?? minted.body?.data?.access_token;
+        assert(minted.status === 200 && typeof oldToken === 'string', `token with the key before the move ${minted.status}: ${JSON.stringify(minted.body?.error)}`);
+        const stream = await openListenStream(BASE, oldToken);
+        let moved = false;
+        let backStatus = 0;
+        try {
+            assert(!(await stream.ended(300)), 'the stream is open before the move');
+            const r = await move(authA, 'stay-up', SPAWN_ONLY);
+            moved = r.status === 200;
+            assert(r.status === 200, `move ${r.status}: ${JSON.stringify(r.body?.error)}`);
+            assert(await stream.ended(3000), 'the agent\'s MCP stream opened before the move is still open');
+        } finally {
+            await stream.cancel();
+            // Back where the later tests expect it, whatever happened above.
+            if (moved) backStatus = (await move(authA, 'stay-up', ALWAYS)).status;
+        }
+        assert(backStatus === 200, `move back ${backStatus}`);
+        // Kept: the key the connector made for it mints a token, and a stream with it stays open.
+        const newKey = keysByAgent.get('stay-up')!;
+        assert(newKey.kid !== oldKey.kid, 'the connector made a key of its own');
+        const fresh = await json('/v1/agents/v2/token', { method: 'POST', body: JSON.stringify({ grant_type: KEY_GRANT, assertion: await signAssertion(gaiiOf('stay-up'), newKey) }) });
+        const freshToken = fresh.body?.access_token ?? fresh.body?.data?.access_token;
+        assert(fresh.status === 200 && typeof freshToken === 'string', `token with the new key ${fresh.status}: ${JSON.stringify(fresh.body?.error)}`);
+        const again = await openListenStream(BASE, freshToken);
+        try { assert(!(await again.ended(1000)), 'the stream the new key opened stays open'); } finally { await again.cancel(); }
     });
 
     // ── 6c. What a connector's runtime honours, said by the connector itself ──

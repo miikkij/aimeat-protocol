@@ -15,6 +15,8 @@
  * @structure ShareDeps · ShareResult · shareMaxBytes · createShare · verifyDepositToken · depositShare ·
  *   sweepExpired · listShares · getShare · revokeShare · shareCard · depositCard
  * @version-history
+ *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') makes no share in its vault
+ *     (403 AGENT_NOT_ADMITTED), and its list leaves that organism's shares out (access.ts; F-eb86ccc3b2).
  *   v1.1.0 — 2026-12-14 — The answer that made a share or a request says `notices_held` when the
  *     maker's notices for the day were used up and some named people were not told (security review
  *     M10, F-ee8adb0c93).
@@ -30,7 +32,7 @@ import {
   requestDeadline, secretHmac, hmacMatches, DEFAULT_SHARE_MAX_BYTES, SHARE_MAX_BYTES_CEILING, MAX_E2E_KEYS,
   SHARE_ID_RE, MAX_PEOPLE, type ShareRefusal, type ShareContent, type ShareDeps, type ShareResult,
 } from './rules.js';
-import { scopeRefusal, shareRolesOf } from './access.js';
+import { admittedMemberships, organismRefusal, scopeRefusal, shareRolesOf } from './access.js';
 import { recipeFor, runCheck } from './check.js';
 import { record } from './events.js';
 import { shareView, publicCard, type ShareView, type ShareCard } from './view.js';
@@ -127,6 +129,7 @@ export async function createShare(deps: ShareDeps, caller: CallerContext, body: 
   if (depositorsIn.length > MAX_PEOPLE) return refuse(400, 'TOO_MANY_PEOPLE', `A request asks at most ${MAX_PEOPLE} people to fill it.`);
   const depositors = await resolvePeople(deps, depositorsIn); if (!depositors.ok) return depositors;
   if (terms.organismId) {
+    const barred = await organismRefusal(deps.storage, caller, terms.organismId); if (barred) return barred;
     const m = await deps.storage.getMembership(terms.organismId, caller.owner);
     if (!m || m.status !== 'active') return refuse(403, 'NOT_A_MEMBER', 'A share is stored in an organism\'s vault only when its maker is an active member of that organism.');
   }
@@ -301,7 +304,8 @@ export async function listShares(deps: ShareDeps, caller: CallerContext): Promis
   const denied = scopeRefusal(caller); if (denied) return denied;
   await sweepExpired(deps);
   const owner = caller.ownerGhii;
-  const memberships = (await deps.storage.listMembershipsByGhii(caller.owner)).filter(m => m.status === 'active');
+  const memberships = await admittedMemberships(deps.storage, caller,
+    (await deps.storage.listMembershipsByGhii(caller.owner)).filter(m => m.status === 'active'));
   const [made, named, asked, inOrgs] = await Promise.all([
     deps.storage.listSecretSharesByOwner(owner),
     deps.storage.listSecretSharesForMember(owner, 'pickup'),

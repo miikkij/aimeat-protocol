@@ -24,12 +24,14 @@
  * @usage
  *   if (!verified) return answerWithoutToken(req, res, config, 'modern');
  * @version-history
+ *   2026-12-15 — The challenge's address comes from mcpResourceMetadataUrl() (services/protected-resource.ts),
+ *     the same text as before (coherence R6).
  *   v1.0.0 — 2026-10-20 — Moved out of the MCP session code, with the 2026-07-28 shape of the public
  *     catalogue (MCP SDK v2 migration step 5).
  */
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import { MCP_RESOURCE_METADATA_PATH } from '../services/protected-resource.js';
+import { mcpResourceMetadataUrl } from '../services/protected-resource.js';
 import { getSoftwareVersion } from '../utils/version.js';
 
 /** Answer a request without a token: the public catalogue for `tools/list`, else the OAuth challenge. */
@@ -52,7 +54,7 @@ export async function answerWithoutToken(req: Request, res: Response, config: Ai
     // metadata whose `resource` is not the resource it is talking to, and the bare
     // well-known URL describes the origin — so pointing a client that is protecting
     // `/v1/mcp` at it handed them a document they are entitled to throw away.
-    const resourceMetadataUrl = `${config.baseUrl.replace(/\/+$/, '')}${MCP_RESOURCE_METADATA_PATH}`;
+    const resourceMetadataUrl = mcpResourceMetadataUrl(config);
     res.status(401)
         .setHeader('WWW-Authenticate', `Bearer resource_metadata="${resourceMetadataUrl}"`)
         .json({

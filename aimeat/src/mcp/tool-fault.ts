@@ -33,6 +33,7 @@
  *   const faulted = withToolFault(withErrorNextStep(noticed), { storage, config, principal });
  *   } catch (err) { return withCaughtError(fail(`Failed to publish app: ${(err as Error).message}`), err); }
  * @version-history
+ *   2026-12-15 — isInternalException is no longer exported; nothing outside this file used it (coherence R16).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-16 — Initial (QA audit E1-01, D2-01, F5-02, E2-02, E5-01).
  */
@@ -68,7 +69,7 @@ const PROGRAMMING_ERRORS = new Set(['TypeError', 'RangeError', 'ReferenceError',
  * error (Postgres fields or a SQLite code), a Node system error (errno, syscall), or an error that
  * wraps another as its cause (the storage providers' `<method> failed: …`).
  */
-export function isInternalException(err: unknown): boolean {
+function isInternalException(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   if (PROGRAMMING_ERRORS.has(err.name) || PROGRAMMING_ERRORS.has(err.constructor?.name)) return true;
   const e = err as Error & { code?: unknown; severity?: unknown; errno?: unknown; syscall?: unknown; cause?: unknown };

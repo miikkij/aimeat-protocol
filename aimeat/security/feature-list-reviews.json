@@ -2,7 +2,7 @@
   "about": "When each section of docs/AIMEAT-Feature-List.md was last read against the code it describes, which files or folders that code is (a folder means every file git tracks under it), and which promises of a refusal or a limit a test holds. pnpm check:feature-list fails when a watched file changes after the review, so whoever changed the code re-reads the section; and when a promise's sentence, its test file or the string the test must contain is gone. The watches are the folders and files the section's rows describe: the routes, services and tool catalog entries behind them, chosen so that the code under one section changes on at most about four days a week (measured with git log over 30 days on 2026-11-19), with a specific subfolder or file preferred to a whole services folder. Re-stamp after reading with: pnpm check:feature-list --record \"<section heading>\". A promise no test holds is rewritten in the list to what the code does, never listed here. Reasoning: aimeat/scripts/check-feature-list.ts.",
   "sections": {
     "1. Connecting an AI": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/mcp/oauth.ts",
         "aimeat/src/mcp/oauth-consent-info.ts",
@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:c424bdff3506dede07b80c64"
+      "digest": "sha256:d7febe7aba8430d0e4bec421"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-15",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:4c82f97c8226b1dfb6f4d82f"
+      "digest": "sha256:5f2c186df4758c21f4f8c183"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-15",
@@ -823,7 +823,7 @@
   ],
   "fileDigests": {
     "1. Connecting an AI": {
-      "aimeat/src/mcp/oauth.ts": "83eafe789812b363",
+      "aimeat/src/mcp/oauth.ts": "c47ecede0e7563e8",
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "f57eb3836e14df1e",
       "aimeat/src/routes/bootstrap.ts": "329ddb96744c4f0d",
@@ -838,7 +838,7 @@
       "aimeat/src/services/mcp-client/gateway-view.ts": "d35dd7e4fb981090",
       "aimeat/src/services/mcp-client/grants.ts": "1652c22f0c53e827",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
-      "aimeat/src/services/mcp-client/invoke.ts": "04f20d84becea585",
+      "aimeat/src/services/mcp-client/invoke.ts": "14fe9546fbccae77",
       "aimeat/src/services/mcp-client/oauth.ts": "f86b643b3265fc8f",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/pool.ts": "bc8e7ff176cc1b3d",
@@ -941,14 +941,14 @@
       "aimeat/src/services/internet-opening/opening-types.ts": "667b49f6fc9658a9",
       "aimeat/src/services/internet-opening/opening-version.ts": "f776b44ff451ba78",
       "aimeat/src/services/internet-opening/opening-view.ts": "01cf201c7fc0e71c",
-      "aimeat/src/services/secret-shares/access.ts": "8e8d89c5ddbcc9da",
+      "aimeat/src/services/secret-shares/access.ts": "d9bb7fba9a6055e5",
       "aimeat/src/services/secret-shares/check.ts": "30d9801da619bafe",
       "aimeat/src/services/secret-shares/device-keys.ts": "714382e3799ae9a8",
       "aimeat/src/services/secret-shares/events.ts": "bcbba764e85621a4",
       "aimeat/src/services/secret-shares/notices.ts": "720278cd5cb0e668",
       "aimeat/src/services/secret-shares/pickup.ts": "b380716dd7cb0585",
       "aimeat/src/services/secret-shares/rules.ts": "d0302095c95ec1fe",
-      "aimeat/src/services/secret-shares/service.ts": "15b2ae9fe1d34609",
+      "aimeat/src/services/secret-shares/service.ts": "9425bcdf218e36cf",
       "aimeat/src/services/secret-shares/view.ts": "3ea341cd6da1c1c5",
       "aimeat/src/routes/secrets.ts": "d97badf3c10162f4",
       "aimeat/src/services/group-shares.ts": "ce429683ca7eb46f",
@@ -1151,7 +1151,7 @@
       "aimeat/src/data/library-packs/vendored.ts": "2e981cb05c8a9991",
       "aimeat/src/tool-catalog/definitions/designbook.ts": "a749a4a99ff66fbe",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
-      "aimeat/src/services/design-book/kit-defaults.ts": "65653540823c7163",
+      "aimeat/src/services/design-book/kit-defaults.ts": "e10d00f1e784914a",
       "aimeat/src/routes/themes.ts": "c8d53d1a264821ff",
       "aimeat/src/routes/ui-components.ts": "8ba4dc12f62fea0a"
     },

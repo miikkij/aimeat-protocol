@@ -20,17 +20,40 @@
  *   included, and a requested address carrying userinfo or a fragment never takes the exception.
  *   The code lands on the person's own machine only, which is why the port may vary there and
  *   nowhere else.
+ *
+ *   NO SCRIPT SCHEME. Registration took a redirect URI of any scheme, and the consent page sends the
+ *   browser to the address the consent answer names, so a client registered with `javascript:` was
+ *   stopped only by the page's Content-Security-Policy (security audit lead u003). redirectSchemeRefused
+ *   is asked at the registration, the authorize step and the consent.
  * @structure
  *   - redirectUriRegistered(registered, requested) — the allowlist check both MCP OAuth routes use
  *   - isLoopbackRedirect(uri) — the same loopback test, for GET /v1/mcp/consent-info
+ *   - redirectSchemeRefused(uri) — a javascript:, data: or vbscript: redirect, refused everywhere
  * @usage
  *   if (!redirectUriRegistered(client.redirectUris, redirectUri)) refuse();
  * @version-history
+ *   v1.2.0 — 2026-12-15 — redirectSchemeRefused: a script scheme is no redirect (lead u003).
  *   v1.1.0 — 2026-11-04 — isLoopbackRedirect, so the consent page can say the app runs on the person's computer.
  *   v1.0.0 — 2026-10-22 — Initial: the RFC 8252 §7.3 loopback port exception, for Claude Code.
  */
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** The schemes a browser runs or renders in place instead of opening an address: never a redirect. */
+const SCRIPT_SCHEMES = new Set(['javascript:', 'data:', 'vbscript:']);
+
+/**
+ * Is this redirect one no client may use, because the browser would run it on the node's own page
+ * instead of going to a program: `javascript:`, `data:` or `vbscript:`? Read as the browser reads it
+ * (case, leading spaces and control characters, a tab inside the scheme). Every other scheme stays:
+ * https, http, and the private-use schemes native clients register (RFC 8252 §7.1).
+ */
+export function redirectSchemeRefused(uri: string): boolean {
+    if (URL.canParse(uri)) return SCRIPT_SCHEMES.has(new URL(uri).protocol);
+    // Spaces and control characters (code point 0x20 and below) dropped, as the browser drops them.
+    const bare = [...uri].filter((ch) => ch.charCodeAt(0) > 0x20).join('').toLowerCase();
+    return [...SCRIPT_SCHEMES].some((scheme) => bare.startsWith(scheme));
+}
 
 /** The address as a loopback redirect, or null when it is not one (or does not parse). */
 function loopback(uri: string): URL | null {
