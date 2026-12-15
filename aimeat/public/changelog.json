@@ -4,6 +4,22 @@
     {
       "date": "2026-12-15",
       "kind": "feature",
+      "id": "2026-12-15-your-file-list-shows-which-files-you-marked-to-share-with-federated-nodes",
+      "highlight": false,
+      "audience": ["user", "agent"],
+      "title": { "en": "Your file list shows which files you marked to share with federated nodes", "fi": "Tiedostolistasi näyttää, mitkä tiedostot merkitsit jaettaviksi federoiduille palvelimille" },
+      "body": {
+        "en": "When you or your AI upload a file with the federate mark, the file list now shows that mark, so you can check later which files you marked. The mark only records your intent: this server sends no file to another server.",
+        "fi": "Kun sinä tai tekoälysi lataatte tiedoston federointimerkinnällä, tiedostolista näyttää nyt merkinnän, joten voit myöhemmin tarkistaa, mitkä tiedostot merkitsit. Merkintä vain kirjaa aikomuksesi: tämä palvelin ei lähetä tiedostoa toiselle palvelimelle."
+      },
+      "summary": {
+        "en": "Your file list shows which files you marked to share with federated nodes.",
+        "fi": "Tiedostolistasi näyttää, mitkä tiedostot merkitsit jaettaviksi federoiduille palvelimille."
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "kind": "feature",
       "id": "2026-12-15-publish-an-application-on-microservices-central-and-show-it-in-your-app",
       "highlight": false,
       "audience": ["user", "developer"],
