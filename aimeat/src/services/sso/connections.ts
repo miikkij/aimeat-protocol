@@ -12,6 +12,12 @@
  * @usage const r = await createSsoConnection(config, storage, input, 'operator-name');
  *        if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-15 — detachConnectionFromOrganism clears the binding with one conditional write
+ *     (storage.clearSsoConnectionOrganismIf), so an operator's move to another organism between its
+ *     read and its write is kept; the detach then answers 404 NOT_FOUND as for an unbound connection.
+ *   2026-12-15 — earlierConnectionLeft finds the earlier connection's accounts by its keys on the profiles
+ *     and by storage.listOwnersManagedBy, and its agents by storage.listAgentsManagedBy (whoever owns
+ *     them), in keyset pages, not the node's whole owner and agent tables.
  *   2026-12-15 — createSsoConnection refuses an id an earlier connection left accounts, links or managed
  *     agents under (409 RESTORE_REQUIRED) unless the input says `restore: true` (F-616fefa995).
  *     updateSsoConnectionAdmin no longer passes a caller to the MCP half: an agent that manages
@@ -125,6 +131,9 @@ export interface SsoConnectionInput extends McpAccessInput {
   restore?: unknown;
 }
 
+/** The page size of the managed-account and managed-agent reads (the storage maximum). */
+const PAGE = 500;
+
 /**
  * What an earlier connection under this id left on this server: the accounts that name it (managedBy,
  * or a sign-in or directory link under one of its keys) and the agents its identity provider made.
@@ -132,12 +141,28 @@ export interface SsoConnectionInput extends McpAccessInput {
  */
 async function earlierConnectionLeft(storage: Storage, id: string): Promise<{ accounts: number; agents: number }> {
   const keys = [samlKey(id), scimExternalKey(id), scimUserKey(id), adoptedMarkerKey(id)];
-  const accounts = new Set((await storage.listOwners()).filter(o => o.managedBy === id).map(o => o.name));
+  // An account is the earlier connection's when its profile carries one of the connection's keys (the
+  // SAML sign-in link, the directory's user id, the adoption marker) or the connection manages it
+  // (managedBy). The agents are the ones its identity provider connected (Agent.managedBy), whoever
+  // owns them: an agent can outlive its owner's link to the connection.
+  const accounts = new Set<string>();
   for (const g of await storage.listGHIIs()) {
     const ids = g.externalIdentities ?? {};
     if (keys.some(k => ids[k] !== undefined)) accounts.add(g.ownerName ?? g.username);
   }
-  const agents = (await storage.listAgents()).filter(a => a.managedBy === id).length;
+  for (let after: string | undefined; ;) {
+    const page = await storage.listOwnersManagedBy(id, { after, limit: PAGE });
+    for (const o of page) accounts.add(o.name);
+    if (page.length < PAGE) break;
+    after = page[page.length - 1].name;
+  }
+  let agents = 0;
+  for (let after: string | undefined; ;) {
+    const page = await storage.listAgentsManagedBy(id, { after, limit: PAGE });
+    agents += page.length;
+    if (page.length < PAGE) break;
+    after = page[page.length - 1].gaii;
+  }
   return { accounts: accounts.size, agents };
 }
 
@@ -273,10 +298,11 @@ export async function detachConnectionFromOrganism(
   const locked = lockedRefusal(config);
   if (locked) return locked;
   const conn = await storage.getSsoConnection(connectionId);
-  if (!conn || conn.organismId !== organismId) {
-    return refuse(404, 'NOT_FOUND', `No organisation sign-in "${connectionId}" is connected to this organism.`);
-  }
-  await storage.updateSsoConnection(connectionId, { organismId: null });
+  const notBound = () => refuse(404, 'NOT_FOUND', `No organisation sign-in "${connectionId}" is connected to this organism.`);
+  if (!conn || conn.organismId !== organismId) return notBound();
+  // Conditional write: an operator who moved the connection to another organism after the read above
+  // keeps that binding, and this detach answers as for a connection not bound here.
+  if (!await storage.clearSsoConnectionOrganismIf(connectionId, organismId)) return notBound();
   logger.warn('[sso-organism-binding] an organism owner removed a connection from their organism', { connection: connectionId, organism: organismId, by });
   emitChange('config');
   return { ok: true, connection: { id: conn.id, name: conn.name } };

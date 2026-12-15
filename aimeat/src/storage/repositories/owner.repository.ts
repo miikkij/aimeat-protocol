@@ -9,6 +9,7 @@
  *   - OwnerRepository: createOwner / getOwner / listOwners / updateOwner / deleteOwner
  *
  * @version-history
+ *   2026-12-15 — listOwnersManagedBy(connectionId, page): a keyset page of one SSO connection's managed accounts.
  *   2026-11-02 — listOperatorNames({ limit }): the active operator accounts without the whole table (services/sign-in-policy.ts).
  *   2026-10-26 — listDisabledOwnerNames({ limit }): the disabled accounts without the whole table (services/colleagues.ts).
  *   2026-10-16 — operatorAccountState({ claim: true }): the read inside a transaction is the single claim to
@@ -35,6 +36,13 @@ export interface OwnerRepository {
    * (services/sign-in-policy.ts), which asks whether any operator can sign in without a password.
    */
   listOperatorNames(opts: { limit: number }): Promise<string[]>;
+  /**
+   * One keyset page of the accounts whose lifecycle this SSO connection manages (`managedBy`), in
+   * byte order of the name, after `page.after` (exclusive), at most `page.limit` (1 to 500). One
+   * filtered query on the managedBy index, so the SCIM user list and a connection's re-creation check
+   * do not read the whole owner table.
+   */
+  listOwnersManagedBy(connectionId: string, page: { after?: string; limit: number }): Promise<OwnerRecord[]>;
   /**
    * Whether any account other than `anonymous` exists, and whether any account holds the operator
    * role. Two EXISTS queries: every registration and every sign-in of an account that is not an

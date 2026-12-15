@@ -6,9 +6,10 @@
  *   `sso_connections` with JSON serialization of domains and the saml block, plus the SCIM
  *   bearer-hash auth read (unique partial index).
  * @structure ssoConnectionMethods — create / get / list / listOfOrganism / update / delete /
- *   unlinkOfOrganism / getByScimTokenHash / getByMcpIssuer
+ *   unlinkOfOrganism / clearOrganismIf / getByScimTokenHash / getByMcpIssuer
  * @usage Object.assign(SqliteStorage.prototype, ssoConnectionMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-15 — clearSsoConnectionOrganismIf: one conditional UPDATE for an organism owner's detach.
  *   v1.3.0 — 2026-12-05 — mcpAccess on create, update and read, JSON in TEXT, and getSsoConnectionByMcpIssuer (migration 0150).
  *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the connections bound to one organism, without reading the whole table.
  *   v1.1.0 — 2026-11-11 — unlinkSsoConnectionsOfOrganism.
@@ -109,6 +110,11 @@ export const ssoConnectionMethods = {
   async unlinkSsoConnectionsOfOrganism(this: SqliteStorage, organismId: string): Promise<number> {
     return this.db.prepare('UPDATE sso_connections SET organismId = NULL, updatedAt = ? WHERE organismId = ?')
       .run(new Date().toISOString(), organismId).changes;
+  },
+
+  async clearSsoConnectionOrganismIf(this: SqliteStorage, id: string, expectedOrganismId: string): Promise<boolean> {
+    return this.db.prepare('UPDATE sso_connections SET organismId = NULL, updatedAt = ? WHERE id = ? AND organismId = ?')
+      .run(new Date().toISOString(), id, expectedOrganismId).changes > 0;
   },
 
   async getSsoConnectionByScimTokenHash(this: SqliteStorage, hash: string): Promise<SsoConnectionRecord | null> {

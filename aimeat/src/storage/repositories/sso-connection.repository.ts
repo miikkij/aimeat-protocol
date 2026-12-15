@@ -11,9 +11,12 @@
  *   that comparison read the stored record, never the request.
  * @structure createSsoConnection / getSsoConnection / listSsoConnections /
  *   listSsoConnectionsOfOrganism / updateSsoConnection / deleteSsoConnection /
- *   unlinkSsoConnectionsOfOrganism / getSsoConnectionByScimTokenHash / getSsoConnectionByMcpIssuer.
+ *   unlinkSsoConnectionsOfOrganism / clearSsoConnectionOrganismIf / getSsoConnectionByScimTokenHash /
+ *   getSsoConnectionByMcpIssuer.
  * @usage import type { SsoConnectionRepository } from './repositories/sso-connection.repository.js';
  * @version-history
+ *   v1.4.0 — 2026-12-15 — clearSsoConnectionOrganismIf: an organism owner's detach clears the binding
+ *     only while the connection still names that organism (F-dd4309bf83 race).
  *   v1.3.0 — 2026-12-05 — getSsoConnectionByMcpIssuer: the connection an identity assertion's issuer
  *     belongs to, read as one row (migration 0150).
  *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the directories that reach one organism's
@@ -39,6 +42,12 @@ export interface SsoConnectionRepository {
   /** Clear `organismId` on every connection that names this organism, in one statement, and return
    *  how many it changed. The connections stay: each is the node's sign-in, with no organism. */
   unlinkSsoConnectionsOfOrganism(organismId: string): Promise<number>;
+  /**
+   * Clear `organismId` on this connection only while it still names `expectedOrganismId`, in one
+   * statement, and return whether a row changed. An organism owner's detach reads the binding first;
+   * an operator who moves the connection to another organism in between keeps that new binding.
+   */
+  clearSsoConnectionOrganismIf(id: string, expectedOrganismId: string): Promise<boolean>;
   /** Resolve a presented SCIM bearer (as SHA-256 hex) to its connection — the auth read. */
   getSsoConnectionByScimTokenHash(hash: string): Promise<SsoConnectionRecord | null>;
   /**

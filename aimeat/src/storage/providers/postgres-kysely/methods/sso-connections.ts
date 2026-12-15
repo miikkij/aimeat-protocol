@@ -5,9 +5,10 @@
  * @description Postgres implementation of SsoConnectionRepository (BR-04): CRUD over
  *   "SsoConnection" plus the SCIM bearer-hash auth read (unique partial index).
  * @structure ssoConnectionMethods — create / get / list / listOfOrganism / update / delete /
- *   unlinkOfOrganism / getByScimTokenHash / getByMcpIssuer
+ *   unlinkOfOrganism / clearOrganismIf / getByScimTokenHash / getByMcpIssuer
  * @usage Object.assign(PostgresKyselyStorage.prototype, ssoConnectionMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-15 — clearSsoConnectionOrganismIf: one conditional UPDATE for an organism owner's detach.
  *   v1.3.0 — 2026-12-05 — mcpAccess on create, update and read, and getSsoConnectionByMcpIssuer (migration 0150).
  *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the connections bound to one organism, without reading the whole table.
  *   v1.1.0 — 2026-11-11 — unlinkSsoConnectionsOfOrganism.
@@ -111,6 +112,13 @@ export const ssoConnectionMethods = {
       .set({ organismId: null, updatedAt: new Date() })
       .where('organismId', '=', organismId).executeTakeFirst();
     return Number(result.numUpdatedRows ?? 0);
+  },
+
+  async clearSsoConnectionOrganismIf(this: PostgresKyselyStorage, id: string, expectedOrganismId: string): Promise<boolean> {
+    const result = await this.db.updateTable('SsoConnection')
+      .set({ organismId: null, updatedAt: new Date() })
+      .where('id', '=', id).where('organismId', '=', expectedOrganismId).executeTakeFirst();
+    return Number(result.numUpdatedRows ?? 0) > 0;
   },
 
   async getSsoConnectionByScimTokenHash(this: PostgresKyselyStorage, hash: string): Promise<SsoConnectionRecord | null> {

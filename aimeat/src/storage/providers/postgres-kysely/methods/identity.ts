@@ -7,6 +7,8 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-15 — listOwnersManagedBy and listAgentsManagedBy: keyset pages of one SSO connection's
+ *     managed accounts and agents, in byte order (COLLATE "C") of the name and the GAII.
  *   2026-12-13 — identities, helloFacts and capabilityMap on create, update and read, JSONB (migration 0161).
  *   2026-12-13 — deleteAgent clears the agent's Agent v2 tasks, turns and push targets
  *     (methods/agent-v2-erasure.ts).
@@ -160,6 +162,13 @@ export const identityMethods = {
   async listOwners(this: PostgresKyselyStorage): Promise<OwnerRecord[]> {
     return (await this.db.selectFrom('Owner').selectAll().execute()).map(toOwnerRecord);
   },
+  async listOwnersManagedBy(this: PostgresKyselyStorage, connectionId: string, page: { after?: string; limit: number }): Promise<OwnerRecord[]> {
+    const limit = Math.min(Math.max(Math.floor(page.limit) || 1, 1), 500);
+    // Byte order (COLLATE "C"), the order SQLite gives TEXT, so both twins draw the same page boundary.
+    let q = this.db.selectFrom('Owner').selectAll().where('managedBy', '=', connectionId);
+    if (page.after) q = q.where(sql<boolean>`"name" COLLATE "C" > ${page.after}`);
+    return (await q.orderBy(sql`"name" COLLATE "C"`).limit(limit).execute()).map(toOwnerRecord);
+  },
   async listDisabledOwnerNames(this: PostgresKyselyStorage, opts: { limit: number }): Promise<string[]> {
     const rows = await this.db.selectFrom('Owner').select('name').where('disabledAt', 'is not', null)
       .orderBy('disabledAt').limit(Math.max(0, Math.floor(opts.limit))).execute();
@@ -269,6 +278,12 @@ export const identityMethods = {
     // Byte order (COLLATE "C"), the order SQLite gives TEXT, so both twins draw the same page boundary.
     let q = this.db.selectFrom('Agent').selectAll();
     if (query.after) q = q.where(sql<boolean>`"gaii" COLLATE "C" > ${query.after}`);
+    return (await q.orderBy(sql`"gaii" COLLATE "C"`).limit(limit).execute()).map(toAgentRecord);
+  },
+  async listAgentsManagedBy(this: PostgresKyselyStorage, connectionId: string, page: { after?: string; limit: number }): Promise<AgentRecord[]> {
+    const limit = Math.min(Math.max(Math.floor(page.limit) || 1, 1), 500);
+    let q = this.db.selectFrom('Agent').selectAll().where('managedBy', '=', connectionId);
+    if (page.after) q = q.where(sql<boolean>`"gaii" COLLATE "C" > ${page.after}`);
     return (await q.orderBy(sql`"gaii" COLLATE "C"`).limit(limit).execute()).map(toAgentRecord);
   },
   async countAgents(this: PostgresKyselyStorage, seenAfterIso: string): Promise<{ total: number; seen: number }> {

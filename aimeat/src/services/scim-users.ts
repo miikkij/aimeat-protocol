@@ -30,6 +30,7 @@
  *     person's home node switched off stays off, and the answer says `active: false` (F-7d38c4ccf6).
  *     The adoption domain test is emailInConnectionDomains (coherence R4), and the key names come from
  *     services/sso/identity-keys.ts (coherence R11); neither changes what is answered.
+ *   2026-12-15 — managedOwnerRecords reads storage.listOwnersManagedBy in keyset pages, not the node's whole owner table.
  *   2026-12-06 — managedOwnerRecords: the connection's managed accounts, read in one place for the user and the agent list.
  *   2026-12-05 — The list handler applies the request's filter. It answered every managed account for any filter, so a "does this user exist" query matched another person's account when the connection managed several.
  *   2026-12-05 — declareScimResources declares the Group resource too (services/sso/scim-groups.ts); R8
@@ -90,7 +91,14 @@ function toScimUser(conn: SsoConnectionRecord, owner: OwnerRecord, ghii: GHIIRec
  * list (services/sso/scim-agents.ts) both keep, read in this one place.
  */
 export async function managedOwnerRecords(storage: ScimContext['storage'], connectionId: string): Promise<OwnerRecord[]> {
-  return (await storage.listOwners()).filter(o => o.managedBy === connectionId);
+  // Keyset pages of the managedBy index, not the node's whole owner table.
+  const out: OwnerRecord[] = [];
+  for (let after: string | undefined; ;) {
+    const page = await storage.listOwnersManagedBy(connectionId, { after, limit: 500 });
+    out.push(...page);
+    if (page.length < 500) return out;
+    after = page[page.length - 1].name;
+  }
 }
 
 /** Every account this connection manages, in SCIM shape. The list handler applies the request's filter; SCIMMY pages the answer. */

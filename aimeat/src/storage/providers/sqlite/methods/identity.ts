@@ -8,6 +8,8 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   v1.17.0 — 2026-12-15 — listOwnersManagedBy and listAgentsManagedBy: keyset pages of one SSO
+ *     connection's managed accounts and agents, by name and by GAII.
  *   v1.16.0 — 2026-12-13 — identities, helloFacts and capabilityMap on update and read, JSON in TEXT (migration 0161).
  *   2026-12-13 — deleteAgent clears the agent's Agent v2 tasks, turns and push targets
  *     (repos/agent-v2-erasure.ts).
@@ -96,6 +98,14 @@ export const identityMethods = {
 
   async listOwners(this: SqliteStorage): Promise<OwnerRecord[]> {
     const rows = this.db.prepare('SELECT * FROM owners').all() as Record<string, unknown>[];
+    return rows.map(r => this.deserializeOwner(r));
+  },
+
+  async listOwnersManagedBy(this: SqliteStorage, connectionId: string, page: { after?: string; limit: number }): Promise<OwnerRecord[]> {
+    const limit = Math.min(Math.max(Math.floor(page.limit) || 1, 1), 500);
+    const rows = (page.after
+      ? this.db.prepare('SELECT * FROM owners WHERE managedBy = ? AND name > ? ORDER BY name LIMIT ?').all(connectionId, page.after, limit)
+      : this.db.prepare('SELECT * FROM owners WHERE managedBy = ? ORDER BY name LIMIT ?').all(connectionId, limit)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeOwner(r));
   },
 
@@ -492,6 +502,14 @@ export const identityMethods = {
     const rows = (query.after
       ? this.db.prepare('SELECT * FROM agents WHERE gaii > ? ORDER BY gaii LIMIT ?').all(query.after, limit)
       : this.db.prepare('SELECT * FROM agents ORDER BY gaii LIMIT ?').all(limit)) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeAgent(r));
+  },
+
+  async listAgentsManagedBy(this: SqliteStorage, connectionId: string, page: { after?: string; limit: number }): Promise<AgentRecord[]> {
+    const limit = Math.min(Math.max(Math.floor(page.limit) || 1, 1), 500);
+    const rows = (page.after
+      ? this.db.prepare('SELECT * FROM agents WHERE managedBy = ? AND gaii > ? ORDER BY gaii LIMIT ?').all(connectionId, page.after, limit)
+      : this.db.prepare('SELECT * FROM agents WHERE managedBy = ? ORDER BY gaii LIMIT ?').all(connectionId, limit)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeAgent(r));
   },
 

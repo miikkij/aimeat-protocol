@@ -65472,7 +65472,7 @@ paths:
                 directory_mode: { type: string, enum: [manual, suggest, auto] }
                 dismiss_suggestion: { type: string, maxLength: 64 }
                 restore_suggestion: { type: string, maxLength: 64 }
-                detach_connection: { type: string, maxLength: 64, description: The id of an SSO connection bound to the organism, to remove from it. Send it alone. }
+                detach_connection: { type: string, maxLength: 64, description: "The id of an SSO connection bound to the organism, to remove from it. Send it alone." }
       responses:
         '200':
           description: '`data` is `{ organism_id, directory, linked, detached? }`: the directory part as GET answers it, how many groups mode `auto` made now, and with `detach_connection` the connection removed (`{ id, name }`).'
