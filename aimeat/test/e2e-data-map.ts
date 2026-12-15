@@ -11,6 +11,8 @@
  *   that guessing cannot come back without turning this suite red.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=data-map
  * @version-history
+ *   2026-12-15 — leaves, held, elsewhere or machinery sent as anything but a list is refused naming its
+ *     row, on REST and over MCP, and the stored map reads back unchanged (ninth walk, 15.12).
  *   2026-12-15 — Rule 2b: the contradicted map reads back with its finding on the owner's GET.
  *   2026-10-28 — A personal row says its regulated data in `domains`: without it the map has DATAMAP_PERSONAL_NO_DOMAIN, a stated domain clears it and is stored on the row, and an id the node does not know is DATAMAP_ROW_BAD_DOMAIN and still writes.
  *   2026-10-18 — An app that asks for organism:invite and does not say in its map that it invites people gets DATAMAP_INVITES_UNSTATED; the machinery word or the `invites` statement clears it, and a tie keeps the statement. An agent holding organism:invite is listed with `invites_people: true` on GET /v1/agents and aimeat_agents_list (wish-datakarttaan-ja-agentin-kuvaukseen-tieto-kutsuista-ja-tilien).
@@ -353,6 +355,25 @@ async function publish(o: Owner, filename: string, htmlText: string = APP_HTML):
         // And the good map is still there, untouched.
         const r = await json(`/v1/datamap/apps/${o.name}/probe-good.html`, { headers: auth(o.token) });
         assert(r.body.data.data_map?.what === GOOD_MAP.what, 'a refused write changes nothing');
+    });
+
+    // An AI sent `leaves` as one sentence and the map came back with leaves [] and no word (ninth walk,
+    // 15.12.2026). Each of the four lists sent as anything but a list is refused with the row it holds.
+    await test('a list sent as anything but a list is refused naming its row, on REST and over MCP, and the stored map stays', async () => {
+        const sentence = 'Nothing is sent outside the server or to an AI.';
+        const lists: Record<string, string> = { leaves: '"recallable"', held: '"holds"', elsewhere: '"controlledBy"', machinery: 'machinery words' };
+        for (const [field, names] of Object.entries(lists)) {
+            const w = await json(`/v1/datamap/apps/${o.name}/probe-good.html`, {
+                method: 'PUT', headers: auth(o.token), body: JSON.stringify({ ...GOOD_MAP, what: `changed by ${field}`, [field]: sentence }),
+            });
+            const msg = String(w.body.error?.message ?? '');
+            assert(w.status === 400 && w.body.error?.code === 'INVALID_INPUT' && msg.includes(`"${field}" is a list`) && msg.includes(names), `${field} as text: ${w.status} ${msg.slice(0, 200)}`);
+        }
+        const viaMcp = await mcpCall(await agentOf(o, ['memory:read', 'memory:write']), 'aimeat_datamap_set', { app: `${o.name}/probe-good.html`, data_map: { ...GOOD_MAP, what: 'changed over MCP', leaves: sentence } });
+        // The tool answers its refusals as plain sentences, the shape it had before 2026-09-19.
+        assert(viaMcp.isError && viaMcp.raw.includes('"leaves" is a list') && viaMcp.raw.includes('"to"') && viaMcp.raw.includes('"recallable"'), `MCP leaves as text: ${viaMcp.raw.slice(0, 200)}`);
+        const r = await json(`/v1/datamap/apps/${o.name}/probe-good.html`, { headers: auth(o.token) });
+        assert(r.body.data.data_map?.what === GOOD_MAP.what && Array.isArray(r.body.data.data_map.leaves) && r.body.data.data_map.held.length === 1, `the stored map changed: ${JSON.stringify(r.body.data.data_map).slice(0, 200)}`);
     });
 
     // The map of an app that is not public went to anyone who asked, signed out included: the read

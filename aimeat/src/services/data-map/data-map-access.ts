@@ -12,6 +12,8 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-15 — readMap refuses machinery, leaves, held or elsewhere sent as anything but a list,
+ *     naming the row it holds; it stored an empty list with no word (ninth walk, 15.12).
  *   2026-12-08 — readMap keeps `space.rows`, the row spaces the app's users append to, with their
  *     defaults, and refuses a malformed one with the reason (app-space-rows.ts).
  *   2026-12-08 — readMap keeps the app-level `space` field (who reads each part of the app's own space)
@@ -330,6 +332,14 @@ export function readAiAct(v: unknown): AiActStatement | null {
   return { answers, ...(Object.keys(notes).length ? { notes } : {}) };
 }
 
+/** The map's four lists and the row each one holds, as the refusal of a list that is not one names them. */
+const MAP_LISTS: ReadonlyArray<readonly ['machinery' | 'leaves' | 'held' | 'elsewhere', string]> = [
+  ['machinery', 'machinery words such as ["ai-generation", "scheduling"]'],
+  ['leaves', 'one row per thing the app sends out: [{ "what": "...", "to": "...", "recallable": false }]'],
+  ['held', 'one row per key family: [{ "what": "...", "holds": "...", "kind": "...", "usedFor": "...", "where": "...", "owner": "...", "readers": "...", "writers": [] }]'],
+  ['elsewhere', 'one row per copy kept outside this node: [{ "what": "...", "status": "...", "where": "...", "controlledBy": "...", "deletion": "..." }]'],
+];
+
 /** Everything a stated map must carry before it is worth storing. */
 function readMap(body: Partial<DataMap>, at: string): DataMap | string {
   // The refusal says what to send. Three measured cold builds in a row (2026-09-19) sent a map
@@ -343,6 +353,15 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
       + 'This write REPLACES the map, which is why a body without the spec is refused rather than half-stored: read the map first '
       + '(aimeat_datamap_get, or GET on this address) and send all of it back. The fields of a `held` row and every allowed value are in '
       + 'the build specification: aimeat_handbook_get { tier: "build-app-atelier/data-map" }, or GET /v1/prompts/build-app-atelier/sections/data-map.';
+  }
+  // A list sent as anything but a list is refused with its shape. It was stored as an empty list
+  // with no word: an AI wrote `leaves` as one sentence, and the map came back saying nothing leaves
+  // (ninth walk, 15.12.2026). Left out or null still means an empty list.
+  for (const [field, shape] of MAP_LISTS) {
+    const v = body[field];
+    if (v !== undefined && v !== null && !Array.isArray(v)) {
+      return `The data map's "${field}" is a list (an array), and this one is a ${typeof v}: send [] for none, or ${shape}. Nothing was stored.`;
+    }
   }
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   // Who reads each part of the app's own space: refused with the reason when malformed, because a
