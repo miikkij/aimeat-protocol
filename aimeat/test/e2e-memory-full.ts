@@ -5,6 +5,8 @@
  *   schema validation, quota enforcement, and edge cases.
  *   This test suite catches bugs like using PUT to create new keys (should 404).
  * @version-history
+ *   2026-12-15 — Rule 2b: bulk writes, the app's ordinary PATCH and the merged-size key read back;
+ *     refused foreign-agent bulk/import, reserved-key PATCH and oversized probe shown to store nothing.
  *   v1.0.0 — 2026-03-14 — Initial comprehensive memory E2E test suite
  *   v1.1.0 — 2026-05-28 — Expect missing memory reads to return 404 without auto-creating records
  *   v1.2.0 — 2026-05-31 — Add owner-session cross-agent DELETE coverage (owner can delete a key stored under their agent; truly-missing key still 404s)
@@ -1113,6 +1115,10 @@ await test('Bulk write refuses organism.* keys (workspace path) and reserved key
     });
     assert(body.data.created === 1, `expected 1 created, got ${body.data.created}`);
     assert(Array.isArray(body.data.failed) && body.data.failed.some((f: { key: string }) => f.key === 'organism.o1.w.ws.x'), 'organism.* key rejected into failed[]');
+    const okRead = await json('/v1/memory/ok.key', { headers: auth1() });
+    assert(okRead.status === 200 && okRead.body.data?.value?.a === 1, `ok.key reads back: ${okRead.status} ${JSON.stringify(okRead.body.data?.value)}`);
+    const orgRead = await json(`/v1/memory/${encodeURIComponent('organism.o1.w.ws.x')}`, { headers: auth1() });
+    assert(orgRead.status !== 200, `the refused organism.* key was not stored: ${orgRead.status}`);
 });
 
 await test('Bulk write rejects missing entries (400) and no auth (401)', async () => {
@@ -1132,6 +1138,10 @@ await test('Bulk write validates storage_ref integrity (dangling ref → failed,
     });
     assert(body.data.created === 1, `expected 1 created, got ${body.data.created}`);
     assert((body.data.failed || []).some((f: { key: string; reason: string }) => f.key === 'ref.bad' && /storage file not found/.test(f.reason)), 'dangling storage_ref rejected');
+    const okRead = await json('/v1/memory/ref.ok', { headers: auth1() });
+    assert(okRead.status === 200 && okRead.body.data?.value?.plain === true, `ref.ok reads back: ${okRead.status}`);
+    const badRead = await json('/v1/memory/ref.bad', { headers: auth1() });
+    assert(badRead.status === 404, `the dangling ref was not stored: ${badRead.status}`);
 });
 
 await test('Bulk and import refuse a foreign agent target, the same way the single write does', async () => {
@@ -1168,6 +1178,10 @@ await test('Bulk and import refuse a foreign agent target, the same way the sing
         body: JSON.stringify({ agent: foreign, entries: [{ key: 'import.foreign.probe', value: { x: 1 } }] }),
     });
     assert(imported.status === 403, `import wrote into a foreign agent namespace: ${imported.status} ${JSON.stringify(imported.body?.data ?? imported.body?.error)}`);
+    for (const k of ['bulk.foreign.probe', 'import.foreign.probe']) {
+        const seen = await json(`/v1/memory/${k}?agent=${encodeURIComponent(foreign)}`, { headers: { Authorization: `Bearer ${stok.body.data.token}` } });
+        assert(seen.status === 404, `the foreign agent's owner finds no ${k}: ${seen.status}`);
+    }
 
     // The control: the same two doors accept the owner's OWN agent, so the refusals are about whose
     // agent it is rather than about the parameter being rejected outright.
@@ -1177,6 +1191,8 @@ await test('Bulk and import refuse a foreign agent target, the same way the sing
     });
     assert(mineBulk.status === 200 || mineBulk.status === 201,
         `the owner cannot bulk-write into their own agent: ${mineBulk.status} ${JSON.stringify(mineBulk.body?.error)}`);
+    const ownRead = await json(`/v1/memory/bulk.own.probe?agent=${encodeURIComponent(agentGaii)}`, { headers: ownerAuth() });
+    assert(ownRead.status === 200 && ownRead.body.data?.value?.x === 1, `bulk.own.probe reads back: ${ownRead.status} ${JSON.stringify(ownRead.body.data?.value)}`);
 });
 
 // ═══════════════════════════════════════════════════════
@@ -1216,6 +1232,8 @@ await test('PATCH keeps visibility and tags when the caller omits them', async (
         body: JSON.stringify({ patch: { status: { writeA: 'running' } } }),
     });
     assert(body.data.visibility === 'owner', `visibility drifted to ${body.data.visibility}`);
+    const read = await json(`/v1/memory/${encodeURIComponent(PK)}`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(read.body.data?.visibility === 'owner' && read.body.data?.value?.status?.writeA === 'running', `stored after PATCH: ${JSON.stringify(read.body.data?.value)} ${read.body.data?.visibility}`);
 });
 
 await test('PATCH with null deletes a field (RFC 7386), leaving siblings alone', async () => {
@@ -1350,6 +1368,12 @@ await test('PATCH refuses a reserved key to a role-APP token, and allows an ordi
         body: JSON.stringify({ patch: { ok: true } }),
     });
     assert(ok.status === 200 || ok.status === 201, `the app cannot write anything at all: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    const okRead = await json(`/v1/memory/${encodeURIComponent('patch.app.ordinary')}`, { headers: { Authorization: `Bearer ${appToken}` } });
+    assert(okRead.body.data?.value?.ok === true, `the app's PATCH reads back: ${okRead.status} ${JSON.stringify(okRead.body.data?.value ?? okRead.body.error)}`);
+    for (const reserved of ['openrouter.settings', 'ai-usage.today', 'commerce.psp']) {
+        const seen = await json(`/v1/memory/${encodeURIComponent(reserved)}`, { headers: ownerAuth() });
+        assert(!JSON.stringify(seen.body).includes('attacker.example'), `the refused PATCH left ${reserved} as it was: ${JSON.stringify(seen.body).slice(0, 200)}`);
+    }
 });
 
 await test('PATCH refuses a merged value over the size cap (413), counting the MERGE not the patch', async () => {
@@ -1381,6 +1405,10 @@ await test('PATCH refuses a merged value over the size cap (413), counting the M
     });
     assert(status === 413, `second half should push it over: got ${status}`);
     assert(/Merged value size/.test(body.error?.message ?? ''), `message names the merged size: ${body.error?.message}`);
+    const stored = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(stored.body.data?.value?.a === half && stored.body.data?.value?.b === undefined, `the first half is stored and the refused second is not: ${stored.status}`);
+    const probeRead = await json(`/v1/memory/${encodeURIComponent(key)}.probe`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(probeRead.status === 404, `the refused probe stored nothing: ${probeRead.status}`);
 });
 
 // ═══════════════════════════════════════════════════════

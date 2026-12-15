@@ -30,6 +30,8 @@
  *            grants another party made to a deleted agent's exact GAII
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-account-doors
  * @version-history
+ *   2026-12-15 — Rule 2b: registered GHIIs read back from GET /v1/ghii/{ghii}, a login token used on
+ *     GET /v1/ghii/me, refused registrations, imports and agent creates shown to have made nothing.
  *   v1.14.0 — 2026-10-20 — Phase 14. 67: an erased account's organism membership and its entries in
  *     owners/admins/members go, so the name registered again is refused the workspace list and the
  *     creator/admin invitations list, with a non-member and a member who stayed as the two controls.
@@ -261,8 +263,7 @@ await test('2. Register with a REMOTE identity is refused (FEDERATION_REGISTER_U
     const r = await registerGhii({ username: `acctghii${Date.now().toString(36)}@some-other-node`, display_name: 'Remote' });
     assert(r.status === 400, `expected 400, got ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.error?.code === 'FEDERATION_REGISTER_UNSUPPORTED',
-        `expected FEDERATION_REGISTER_UNSUPPORTED, got ${r.body.error?.code}`);
-});
+        `expected FEDERATION_REGISTER_UNSUPPORTED, got ${r.body.error?.code}`);});
 
 await test('3. Register with THIS node\'s id in the username strips it and registers locally', async () => {
     const bare = `acctghii${Date.now().toString(36)}`;
@@ -270,6 +271,8 @@ await test('3. Register with THIS node\'s id in the username strips it and regis
     assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data.ghii.username === bare, `username stripped to the bare handle: ${r.body.data.ghii.username}`);
     assert(r.body.data.ghii.ghii === `${bare}@${NODE_ID}`, `ghii is local: ${r.body.data.ghii.ghii}`);
+    const read = await json(`/v1/ghii/${encodeURIComponent(`${bare}@${NODE_ID}`)}`);
+    assert(read.status === 200 && read.body.data?.display_name === 'Local Full GHII', `stored GHII reads back: ${read.status} ${JSON.stringify(read.body.data ?? read.body.error)}`);
 });
 
 await test('4. Register with a name the grammar refuses, and with a reserved one', async () => {
@@ -283,10 +286,13 @@ await test('4. Register with a name the grammar refuses, and with a reserved one
 });
 
 await test('5. Register with no display_name is refused (INVALID_INPUT)', async () => {
-    const r = await registerGhii({ username: `acctghii${Date.now().toString(36)}` });
+    const name = `acctghii${Date.now().toString(36)}`;
+    const r = await registerGhii({ username: name });
     assert(r.status === 400, `expected 400, got ${r.status}`);
     assert(r.body.error?.code === 'INVALID_INPUT', `expected INVALID_INPUT, got ${r.body.error?.code}`);
     assert(/display_name/.test(r.body.error?.message ?? ''), `message names display_name: ${r.body.error?.message}`);
+    const free = await json(`/v1/ghii/username-available?name=${encodeURIComponent(name)}`);
+    assert(free.body.data?.available === true, `a refused registration leaves the name free: ${JSON.stringify(free.body.data)}`);
 });
 
 await test('6. A display_name carrying an @ keeps only the part before it', async () => {
@@ -294,6 +300,8 @@ await test('6. A display_name carrying an @ keeps only the part before it', asyn
     const r = await registerGhii({ username: bare, display_name: `Bob@${NODE_ID}`, password: 'AcctDoor1234' });
     assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data.ghii.display_name === 'Bob', `display_name stripped at the @: ${r.body.data.ghii.display_name}`);
+    const read = await json(`/v1/ghii/${encodeURIComponent(`${bare}@${NODE_ID}`)}`);
+    assert(read.body.data?.display_name === 'Bob', `stored display_name: ${JSON.stringify(read.body.data ?? read.body.error)}`);
 });
 
 await test('7. A non-string password is refused, and a weak one answers WEAK_PASSWORD', async () => {
@@ -304,9 +312,12 @@ await test('7. A non-string password is refused, and a weak one answers WEAK_PAS
         `non-string password: ${notAString.status} ${notAString.body.error?.code}`);
     // The strength gate on the other side of the schema IS reachable, and is the reason the schema
     // deliberately carries no min(8): a short password must come back as WEAK_PASSWORD.
-    const weak = await registerGhii({ username: `acctghii${Date.now().toString(36)}`, display_name: 'X', password: 'short' });
+    const weakName = `acctghii${Date.now().toString(36)}`;
+    const weak = await registerGhii({ username: weakName, display_name: 'X', password: 'short' });
     assert(weak.status === 400 && weak.body.error?.code === 'WEAK_PASSWORD',
         `weak password: ${weak.status} ${weak.body.error?.code}`);
+    const free = await json(`/v1/ghii/username-available?name=${encodeURIComponent(weakName)}`);
+    assert(free.body.data?.available === true, `a WEAK_PASSWORD refusal leaves the name free: ${JSON.stringify(free.body.data)}`);
 });
 
 // ─── Phase 2 — POST /v1/ghii/login validators ───
@@ -324,6 +335,8 @@ await test('8. A password account can be created and signed in', async () => {
     });
     assert(login.status === 200, `login ${login.status}: ${JSON.stringify(login.body.error)}`);
     assert(typeof login.body.data?.token === 'string', 'login mints a token');
+    const me = await json('/v1/ghii/me', { headers: auth(login.body.data.token) });
+    assert(me.status === 200 && JSON.stringify(me.body.data ?? {}).includes(loginAccount), `the minted token reads the account: ${me.status} ${JSON.stringify(me.body.error)}`);
 });
 
 await test('9. Login with no username, and with no password, is refused', async () => {
@@ -402,6 +415,8 @@ await test('16. Import naming ANOTHER owner → 403 ACCESS_DENIED', async () => 
     const body = { ...exported, agent: { ...exported.agent, name: importedName, owner: B.name } };
     const r = await json('/v1/agents/import', { method: 'POST', headers: auth(A.token), body: JSON.stringify(body) });
     assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED', `expected 403 ACCESS_DENIED, got ${r.status} ${r.body.error?.code}`);
+    const underB = await json(`/v1/agents/${encodeURIComponent(`${importedName}#${B.name}@${NODE_ID}`)}`);
+    assert(underB.status === 404, `no agent was made under the other owner: ${underB.status}`);
 });
 
 await test('17. Import the export back under a fresh name → 201, fresh keys, trust capped at 65', async () => {
@@ -720,6 +735,8 @@ await test('29. An agent may not delete a SIBLING it did not register (403)', as
     const atDoor = await json(`/v1/agents/${sibling.name}`, { method: 'DELETE', headers: auth(scopeless.token) });
     assert(atDoor.status === 403, `no agent:delete must be 403, got ${atDoor.status}`);
     assert(/agent:delete/.test(atDoor.body.error?.message ?? ''), `the door names the scope it wanted: ${atDoor.body.error?.message}`);
+    const stillAfterDoor = await json(`/v1/agents/${encodeURIComponent(sibling.gaii)}`);
+    assert(stillAfterDoor.status === 200, `the sibling survives the scopeless attempt too, got ${stillAfterDoor.status}`);
 });
 
 await test('30. The OWNER deletes an agent: the record goes and its sessions are ended', async () => {
@@ -821,6 +838,8 @@ await test('38. Register an agent under ANOTHER owner → 403 ACCESS_DENIED', as
         body: JSON.stringify({ name: 'notmine', owner: B.name }),
     });
     assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED', `expected 403 ACCESS_DENIED, got ${r.status} ${r.body.error?.code}`);
+    const underB = await json(`/v1/agents/${encodeURIComponent(`notmine#${B.name}@${NODE_ID}`)}`);
+    assert(underB.status === 404, `no agent was made under the other owner: ${underB.status}`);
 });
 
 await test('39. Register an agent under a RESERVED name → 400 INVALID_INPUT', async () => {

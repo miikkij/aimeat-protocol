@@ -15,6 +15,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=extension-calendar
  * @version-history
+ *   2026-12-15 — Rule 2b: after owner B's refused DELETE, owner A's extension still answers a call.
  *   v1.1.0 — 2026-10-25 — Rules the recurrence engine could not finish answer with no occurrence,
  *     and the node keeps answering (secaudit2026oct22).
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, brief 11).
@@ -182,6 +183,8 @@ await test('Another owner calling the extension gets the same computation, and n
     assert(anonymous.status === 401, `no credential: ${anonymous.status}`);
     const remove = await json(`/v1/extensions/${EXT}`, { method: 'DELETE', headers: auth(B.token) });
     assert(remove.status === 403 || remove.status === 404, `owner B cannot remove A's extension: ${remove.status}`);
+    const still = await invoke('zone', A.token, { local: '2026-10-26T09:00:00', zone: 'Europe/Helsinki', other: 'UTC' });
+    assert(still.status === 200 && still.body.data.instant === '2026-10-26T07:00:00Z', `A's extension is still installed: ${still.status} ${JSON.stringify(still.body?.error)}`);
 });
 
 await test('Cleanup: the extension', async () => {

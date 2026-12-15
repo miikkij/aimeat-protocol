@@ -21,6 +21,8 @@
  *       anonymous caller, another owner and the owner's agent without storage:read, pinned or listed
  *       (secaudit 2026-10 v42).
  * @version-history
+ *   2026-12-15 — Rule 2b: P4 reads the patched description and the kept visibility back as the asker,
+ *     P5 reads both packages made public at once as an anonymous caller.
  *   2026-10-31 — K3b: catalog_listed 1 or "yes" on the sharing PATCH asks as true does (secaudit 2026-10-31 inv-09).
  *   v1.1.0 — 2026-10-20 — D5: approving version 2 public opens no earlier private version (secaudit 2026-10 v42).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4: packages, knowledge, data packages).
@@ -175,6 +177,8 @@ await test('P4. PATCH /v1/packages/:groupId asks: the description changes, the v
     assert(p.status === 202 && p.body.data.visibility === 'private' && p.body.data.description === 'patched' && p.body.data.publish_request?.kind === 'package', `patch: ${show(p)}`);
     const theirs = await call(`/v1/packages/${encodeURIComponent(group)}`, { token: outsider.token, method: 'PATCH', body: { visibility: 'public' } });
     assert(theirs.status === 403 && theirs.body.error?.code === 'FORBIDDEN', `another owner's agent: ${show(theirs)}`);
+    const read = await call(`/v1/packages/${encodeURIComponent(group)}`, { token: asker.token });
+    assert(read.status === 200 && read.body.data.description === 'patched' && read.body.data.visibility === 'private', `stored after the PATCH: ${show(read)}`);
     const d = await decide(p.body.data.publish_request.request_id, A.token, 'decline');
     assert(d.status === 200 && d.body.data.request.state === 'declined', `decline: ${show(d)}`);
     assert((await anonPkg(group)).status === 404, 'still private after the decline');
@@ -185,6 +189,7 @@ await test('P5. The publisher (publish:public) and the owner in person create a 
     assert(p.status === 201 && p.body.data.visibility === 'public' && !p.body.data.publish_request, `publisher: ${show(p)}`);
     const o = await createPkg(A.token, `pgpowner${short}`, 'public');
     assert(o.status === 201 && o.body.data.visibility === 'public', `owner: ${show(o)}`);
+    for (const made of [p, o]) assert((await anonPkg(made.body.data.packageGroupId)).status === 200, `an anonymous caller reads ${made.body.data.packageGroupId}`);
 });
 
 await test('P6. POST /v1/packages/compose asks the same way', async () => {

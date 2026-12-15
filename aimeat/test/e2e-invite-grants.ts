@@ -6,6 +6,8 @@
  *   roster. Covers the guardrails: non-admin edits → 403, unknown workspace → 404, direct add of
  *   an existing member → 409, and the plain no-fields invite regression.
  * @version-history
+ *   2026-12-15 — Rule 2b: the edited invite read from the invitation list, refused invites and adds
+ *     shown to leave the list and C's admin role as they were, minted keys read from the code list.
  *   2026-11-15 — Audit M148: test 6b has a plain member (B) try PATCH and DELETE on a pending
  *     invitation, which only the admin gate refuses (test 5's outsider is refused earlier).
  *   v1.0.0 — 2026-07-16 — Initial: invite-with-grants / direct-add / edit / cancel / all=1.
@@ -117,6 +119,8 @@ await test('3. Inviting with an unknown workspace is refused (404 WORKSPACE_NOT_
         body: JSON.stringify({ invitee: C.name, workspaces: [{ ws: 'no-such-ws', role: 'viewer' }] }),
     });
     assert(r.status === 404 && r.body.error?.code === 'WORKSPACE_NOT_FOUND', `expected 404 WORKSPACE_NOT_FOUND, got ${r.status} ${r.body.error?.code}`);
+    const list = await json(`/v1/organisms/${orgId}/invitations`, { headers: auth(A.token) });
+    assert(!(list.body.data.invitations || []).some((m: any) => m.ghii === C.name), `the refused invite left no row for C: ${JSON.stringify(list.body.data.invitations)}`);
 });
 
 // ── Edit a pending invitation ──
@@ -129,6 +133,9 @@ await test('4. A edits the pending invite → role member, WS1 viewer only', asy
     assert(r.status === 200, `patch ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data.invitation.role === 'member', 'role edited to member');
     assert((r.body.data.invitation.invitedWorkspaces || []).length === 1 && r.body.data.invitation.invitedWorkspaces[0].ws === WS1, 'grants replaced');
+    const list = await json(`/v1/organisms/${orgId}/invitations`, { headers: auth(A.token) });
+    const row = (list.body.data.invitations || []).find((m: any) => m.ghii === B.name);
+    assert(row && row.role === 'member' && (row.invitedWorkspaces || []).length === 1 && row.invitedWorkspaces[0].ws === WS1, `list row after the edit: ${JSON.stringify(row)}`);
 });
 
 await test('5. A non-admin cannot edit or cancel a pending invite (403)', async () => {
@@ -207,6 +214,9 @@ await test('8. A DIRECT-adds C as admin with WS2 contributor → active immediat
 await test('9. Direct-adding an existing member is refused (409 ALREADY_MEMBER)', async () => {
     const r = await json(`/v1/organisms/${orgId}/members`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ghii: C.name }) });
     assert(r.status === 409 && r.body.error?.code === 'ALREADY_MEMBER', `expected 409 ALREADY_MEMBER, got ${r.status} ${r.body.error?.code}`);
+    const members = await json(`/v1/organisms/${orgId}/members`, { headers: auth(A.token) });
+    const c = (members.body.data.members || []).find((m: any) => m.ghii === C.name);
+    assert(c?.role === 'admin', `C keeps the admin role after the refused add: ${JSON.stringify(c)}`);
 });
 
 await test('10. A member (B, non-admin) cannot direct-add (403)', async () => {
@@ -305,6 +315,8 @@ await test('19. A plain member cannot mint even an ordinary key (403), and the r
     const r = await mintKey(A.token, orgId, 'a');
     assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data.invitation.org_role === 'member', `key grants member, got ${r.body.data.invitation.org_role}`);
+    const codes = await json(`/v1/organisms/${orgId}/invitations/code`, { headers: auth(A.token) });
+    assert((codes.body.data.items || []).some((i: any) => i.id === r.body.data.invitation.id), `the minted key is listed: ${JSON.stringify(codes.body.data ?? codes.body.error)}`);
     await cancelKey(A.token, orgId, r.body.data.invitation.id);
 });
 
@@ -320,6 +332,8 @@ await test('20. An admin who is not an owner cannot mint; the owner grants a wor
     const r = await mintKey(A.token, orgId, 'b', { workspaces: [{ ws: bWs, role: 'contributor' }] });
     assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert((r.body.data.workspaces || []).includes(bWs), `the grant was applied: ${JSON.stringify(r.body.data.workspaces)}`);
+    const codes = await json(`/v1/organisms/${orgId}/invitations/code`, { headers: auth(A.token) });
+    assert((codes.body.data.items || []).some((i: any) => i.id === r.body.data.invitation.id), `the minted key is listed: ${JSON.stringify(codes.body.data ?? codes.body.error)}`);
     await cancelKey(A.token, orgId, r.body.data.invitation.id);
 });
 
@@ -328,6 +342,8 @@ await test('21. The creator still mints an admin key with a workspace grant (reg
     assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(r.body.data.invitation.org_role === 'admin', `key grants admin, got ${r.body.data.invitation.org_role}`);
     assert((r.body.data.workspaces || []).includes(WS1), `WS1 granted: ${JSON.stringify(r.body.data.workspaces)}`);
+    const codes = await json(`/v1/organisms/${orgId}/invitations/code`, { headers: auth(A.token) });
+    assert((codes.body.data.items || []).some((i: any) => i.id === r.body.data.invitation.id), `the minted key is listed: ${JSON.stringify(codes.body.data ?? codes.body.error)}`);
     await cancelKey(A.token, orgId, r.body.data.invitation.id);
 });
 

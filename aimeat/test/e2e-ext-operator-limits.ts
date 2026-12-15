@@ -16,6 +16,8 @@
  *   FIRST FAIL: before the change, PUT /v1/admin/config answers 400 for every path (unknown setting).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ext-operator-limits
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused and the admitted small.new read through the get action, the
+ *     copy list read after each copy and each refusal, and a non-operator PUT shown to leave run_slots.
  *   2026-11-19 — The far side listens on a port the OS picks (FAR_PORT was the node's port + 247, which met another suite's far side on the next CI lane).
  *   v1.1.0 — 2026-10-25 — The run slots (secaudit2026oct22, lead 817).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, leads 750).
@@ -110,6 +112,8 @@ await test('FAILURE: past the total, a NEW key is refused with a sentence that n
   assert(r.status !== 200, `a new key past the total was written: ${JSON.stringify(r.body)}`);
   const msg = String(r.body?.error?.message ?? '');
   assert(msg.includes('extensions.namespace_max_mb'), `the refusal names the setting: ${msg}`);
+  const g = await call('POST', `/v1/ext/${EXT}/get`, op.token, { key: 'small.new' });
+  assert(g.status === 200 && g.body.data.length === -1, `the refused key was not stored: ${JSON.stringify(g.body?.data ?? g.body?.error)}`);
 });
 
 await test('Past the total, an existing key is still updated and read', async () => {
@@ -124,6 +128,8 @@ await test('extensions.namespace_max_mb 0 is no limit: the new key is written', 
   assert(s.status === 200, `PUT ${s.status}: ${JSON.stringify(s.body?.error)}`);
   const r = await put('small.new', 1);
   assert(r.status === 200, `${r.status}: ${JSON.stringify(r.body?.error)}`);
+  const g = await call('POST', `/v1/ext/${EXT}/get`, op.token, { key: 'small.new' });
+  assert(g.status === 200 && g.body.data.length === 1024, `small.new reads back: ${JSON.stringify(g.body?.data ?? g.body?.error)}`);
 });
 
 await test('By default an extension may run as several copies', async () => {
@@ -139,6 +145,8 @@ await test('FAILURE: with extensions.max_instances 1, a second copy is refused 4
   assert(b.body?.error?.code === 'LIMIT_EXCEEDED', `code ${b.body?.error?.code}`);
   assert(String(b.body?.error?.message ?? '').includes('Copies per extension'), `names the setting: ${b.body?.error?.message}`);
   assert(b.body?.error?.details?.setting === 'extensions.max_instances', `details name the path: ${JSON.stringify(b.body?.error?.details)}`);
+  const list = await call('GET', `/v1/extensions/${EXT}/instances`, op.token);
+  assert(!list.body.data.instances.some((i: any) => i.id === 'copy-two'), `the refused copy was not made: ${JSON.stringify(list.body.data.instances.map((i: any) => i.id))}`);
   const run = await put('copy.key', 1, 'copy-one');
   assert(run.status === 200, `the existing copy still runs: ${run.status} ${JSON.stringify(run.body?.error)}`);
 });
@@ -148,6 +156,9 @@ await test('extensions.max_instances 0 is no limit: the second copy is made', as
   assert(s.status === 200, `PUT ${s.status}: ${JSON.stringify(s.body?.error)}`);
   const b = await call('POST', `/v1/extensions/${EXT}/instances`, op.token, { id: 'copy-two' });
   assert(b.status === 201, `${b.status}: ${JSON.stringify(b.body?.error)}`);
+  const list = await call('GET', `/v1/extensions/${EXT}/instances`, op.token);
+  const ids = list.body.data.instances.map((i: any) => i.id);
+  assert(ids.includes('copy-one') && ids.includes('copy-two'), `both copies are listed: ${JSON.stringify(ids)}`);
 });
 
 // ── Request-driven runs: the node's pool and one account's share (lead 817) ──
@@ -213,6 +224,10 @@ await test('FAILURE: another account changes none of these settings and makes no
   assert(put.status === 403, `a non-operator PUT /v1/admin/config: expected 403, got ${put.status}`);
   const inst = await call('POST', `/v1/extensions/${EXT}/instances`, other.token, { id: 'not-theirs' });
   assert(inst.status === 403, `another account's copy: expected 403, got ${inst.status} ${JSON.stringify(inst.body?.error)}`);
+  const cfg = await call('GET', '/v1/admin/config', op.token);
+  assert(cfg.body.data.schema['extensions.run_slots'].value === 0, `run_slots stays 0: ${JSON.stringify(cfg.body.data.schema['extensions.run_slots'])}`);
+  const list = await call('GET', `/v1/extensions/${EXT}/instances`, op.token);
+  assert(!list.body.data.instances.some((i: any) => i.id === 'not-theirs'), 'no copy was made for the other account');
 });
 
 await test('Cleanup: the settings go back to their defaults and the extension is removed', async () => {
