@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:b5a958bf34cdc8e700a113dd"
+      "digest": "sha256:e55c6fb85f7764df2b6b4bbf"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-13",
