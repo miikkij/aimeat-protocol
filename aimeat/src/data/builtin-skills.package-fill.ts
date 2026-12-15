@@ -17,6 +17,8 @@
  * @structure PACKAGE_FILL_SKILL_ENTRY
  * @usage import { PACKAGE_FILL_SKILL_ENTRY } from './builtin-skills.package-fill.js';
  * @version-history
+ *   v1.0.2 — 2026-12-15 — `fill: none` with nothing written is a place to fill, not one to leave: ask for
+ *     the person's details and write them (the next step now says so; ninth walk, 15.12).
  *   v1.0.1 — 2026-12-06 — The permissions: clear_examples takes packages:write, a removal that deletes rows, a
  *     workspace or a place also organism:write and memory:purge (services/install/set-remove.ts DELETE_WORDS).
  *   v1.0.0 — 2026-12-05 — Initial.
@@ -59,8 +61,11 @@ organism; a workspace is one part of it; a space is one list in the workspace.
   brought no examples);
 - \`next_step\`: what to do now.
 
-With more than one entry, ask the person which one they mean. With \`fill\` at \`filled\` or \`none\`
-there is nothing to replace: say so, and ask what they want to add or change.
+With more than one entry, ask the person which one they mean. With \`fill\` at \`filled\` there is
+nothing to replace: say so, and ask what they want to add or change. With \`none\` the package brought
+no examples: when \`own_rows\` and \`own_records\` are 0 nothing is written yet, so ask for the person's
+details and write them into the spaces (sections 3 and 4, with no examples to replace); otherwise ask
+what they want to add or change.
 
 ## 2. Read the examples before you ask anything
 
