@@ -6,11 +6,13 @@
  *   routes on a SQLite store with a mail service that records what it sends:
  *   - the reset code is not built with Math.random (it comes from crypto.randomInt), and the mailed
  *     code is the code the reset accepts;
- *   - a new reset request keeps the failed attempts of the live code it replaces, so asking again
- *     does not reset the five-guess cap.
+ *   - a new reset request expires the live code it replaces, and the new code starts at zero failed
+ *     tries (F-36d5e168fb; before 2026-12-15 it took over the old code's tries).
  *   The shared per-address limit is asserted over HTTP in e2e-email-delivery.
  * @usage cd aimeat && pnpm exec vitest run test/unit/password-reset-code.test.ts
  * @version-history
+ *   2026-12-15 — The second test asserts that a new code starts at zero failed tries, on the
+ *     developer's decision of that day (F-36d5e168fb).
  *   2026-10-16 — Initial (QA audit F02a-02).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -79,7 +81,7 @@ describe('the password reset code (F02a-02)', () => {
     expect(reset.status).toBe(200);
   });
 
-  it('keeps the failed attempts of the code it replaces, so asking again does not reset the cap', async () => {
+  it('expires the code it replaces, and the new code starts at zero failed tries', async () => {
     await ghii('resettwo');
     const now = Date.now();
     await storage.createEmailVerification({
@@ -92,14 +94,14 @@ describe('the password reset code (F02a-02)', () => {
     expect(ask.status).toBe(200);
     const fresh = await storage.getActiveEmailVerification('resettwo', 'password_reset');
     expect(fresh?.id).not.toBe('old-code');
-    expect(fresh?.attempts).toBe(4);
+    // Assertion changed on the developer's decision of 2026-12-15 (F-36d5e168fb): each reset code starts at 0
+    expect(fresh?.attempts).toBe(0);
 
     const code = /\b(\d{6})\b/.exec(sent.join('\n'))?.[1];
     const wrong = await post('/v1/ghii/password/reset', { username: 'resettwo', code: code === '222222' ? '333333' : '222222', newPassword: 'Str0ng-Reset-Pw' });
     expect(wrong.status).toBe(400);
-    // The fifth failure across both codes: even the right code is now refused.
+    // One failure on the new code: the right code still works.
     const right = await post('/v1/ghii/password/reset', { username: 'resettwo', code, newPassword: 'Str0ng-Reset-Pw' });
-    expect(right.status).toBe(429);
-    expect(right.body.error?.code).toBe('TOO_MANY_ATTEMPTS');
+    expect(right.status).toBe(200);
   });
 });

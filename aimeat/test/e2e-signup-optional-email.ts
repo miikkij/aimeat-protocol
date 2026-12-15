@@ -10,14 +10,17 @@
  *     registration code), the person signs in before confirming it ("Confirm later"), the address
  *     waits unconfirmed, a wrong code is refused, and the right one confirms it;
  *   - without an address the account is made exactly as before;
- *   - a malformed address and an address another account has verified are refused before any account
- *     exists, so a second press with a corrected form is a fresh sign-up;
+ *   - a malformed address is refused before any account exists, so a second press with a corrected
+ *     form is a fresh sign-up; an address another account has verified gets the answer a fresh one
+ *     gets, and the account is made without it (F-fb2e87eb74);
  *   - the served dialog carries the optional field and its words in en, fi and es.
  *
  *   The mailed code cannot be read here (no SMTP on the runner's server), so the right-code leg
  *   confirms a code the suite writes the way the node writes one (helpers/verified-email.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=signup-optional-email
  * @version-history
+ *   2026-12-15 — Test 4: a taken address is answered as a fresh one, on the developer's decision of
+ *     that day (F-fb2e87eb74).
  *   v1.0.1 — 2026-11-28 — On the shared harness (helpers/harness.ts), as check:suite-hygiene asks.
  *   v1.0.0 — 2026-11-28 — Initial.
  */
@@ -86,7 +89,7 @@ const me = async (token: string) => (await json('/v1/ghii/me', { headers: { Auth
     assert(again.status === 201, `the same name without the address: ${again.status} ${JSON.stringify(again.body?.error)}`);
   });
 
-  await test('4. an address another account has verified is refused, and no account is made', async () => {
+  await test('4. an address another account has verified gets the answer a fresh one gets, and the account is made without it', async () => {
     const owner = `hasmail${stamp()}`;
     const email = `${owner}@example.test`;
     const first = await register(owner);
@@ -94,9 +97,12 @@ const me = async (token: string) => (await json('/v1/ghii/me', { headers: { Auth
     await markEmailVerified(owner, email);
     const name = `dupmail${stamp()}`;
     const reg = await register(name, { email: email.toUpperCase() });
-    assert(reg.status === 409 && reg.body.error?.code === 'EMAIL_TAKEN', `taken: ${reg.status} ${JSON.stringify(reg.body?.error)}`);
+    // Assertion changed on the developer's decision of 2026-12-15 (F-fb2e87eb74): registration does not tell whether an address has an account
+    assert(reg.status === 201 && typeof reg.body.data?.verification_id === 'string', `answered as a fresh address: ${reg.status} ${JSON.stringify(reg.body?.error)}`);
     const login = await ownerSignIn(BASE, name, PASSWORD);
-    assert(login.status === 401, `no account behind the refusal: ${login.status}`);
+    assert(login.status === 200, `the new account signs in: ${login.status}`);
+    const made = await me(login.body.data.token);
+    assert(!made.notification_email, `the new account does not have the address: ${JSON.stringify(made.notification_email)}`);
   });
 
   await test('5. the served sign-up dialog offers the optional field, with its words in en, fi and es', async () => {

@@ -10,6 +10,8 @@
  *   the page may run with the owner's session (isRunnableActionEndpoint).
  * @usage import * as notif from '/js/services/notifications.js';
  * @version-history
+ *   2026-12-15 — The notice of what keeps working after a password reset, in its two longer forms
+ *     (owner_tokens_kept_more, owner_tokens_kept_others), shares the explanation of owner_tokens_kept (HELP_ALIAS).
  *   2026-12-08 — A fan-out step's consent request (approval_workflow_step_*_each) shares the explanation of the
  *     step's consent request (HELP_ALIAS).
  *   2026-11-27 — storedI18n: a join request stored with only its English title is said in the
@@ -245,7 +247,7 @@ function readerVars(key, vars) {
 export function actionTextOf(a) { return (a?.i18n?.key && said(`notiftext.${a.i18n.key}`, a.i18n.vars || {})) || null; }
 
 /** Notices that share one explanation with another key. */
-const HELP_ALIAS = { agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai' };
+const HELP_ALIAS = { agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai', owner_tokens_kept_more: 'owner_tokens_kept', owner_tokens_kept_others: 'owner_tokens_kept' };
 /**
  * The explanation term of a notice (`explain.notice.<key>.*`, components/ExplainDialog.js), or null
  * when its kind has none. The bell and the Notifications page draw a question mark for it.

@@ -15,6 +15,8 @@
  *   - POST   /v1/admin/security/incidents/:id/resolve   (with { name, resolution }: decide one case)
  *   - DELETE /v1/admin/security/incidents/:id
  * @version-history
+ *   2026-12-15 -- An entry's action can be "retry" (a username an erasure keeps reserved,
+ *     services/owner/erasure-retry.ts); the refusal of a malformed decision names it (F-2eeac82ed3).
  *   v1.11.1 -- 2026-12-06 -- The quarantine download is named through attachmentDisposition.
  *   v1.11.0 -- 2026-12-05 -- GET /v1/admin/workspaces/lost and POST /v1/admin/workspaces/lost/report:
  *     the workspaces whose manifest went with their creator's account, and the incident that offers
@@ -119,7 +121,7 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
     const body = (req.body ?? {}) as { name?: unknown; resolution?: unknown };
     if (body.name !== undefined || body.resolution !== undefined) {
       if (typeof body.name !== 'string' || body.name === '' || typeof body.resolution !== 'string') {
-        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Deciding a case takes "name" and "resolution": "holder" or "previous" for a held name, "apply" or "keep" for an offered cap, the entry\'s action ("clear", "delete", "app_only", "uncount", "pseudonymise" or "enforce") or "keep" for an entry.'));
+        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Deciding a case takes "name" and "resolution": "holder" or "previous" for a held name, "apply" or "keep" for an offered cap, the entry\'s action ("clear", "delete", "app_only", "uncount", "pseudonymise", "enforce" or "retry") or "keep" for an entry.'));
         return;
       }
       // An agent or an ecosystem app decides as an AI, anyone else as a person (the policy history says which).

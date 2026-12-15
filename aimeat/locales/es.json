@@ -3558,6 +3558,7 @@
           "stray_agent_faces": "Copias de descripciones de aplicaciones en la memoria de visitantes",
           "workflow_run_move_left": "Ejecuciones de flujos de trabajo que quedaron en la memoria",
           "erasure_leftover_schedules": "Programaciones que quedaron de cuentas eliminadas",
+          "erasure_name_reserved": "Nombres de usuario que quedan reservados después de eliminar una cuenta",
           "erased_lock_holders": "Bloqueos que pueden ser de una cuenta eliminada",
           "lost_workspaces": "Espacios de trabajo que nadie puede abrir tras eliminarse una cuenta",
           "workspace_write_role": "Espacios restringidos en los que han escrito miembros",
@@ -3609,6 +3610,7 @@
             "stray_agent_faces": "Una aplicación puede publicar una descripción pública de sí misma para agentes de IA. El servidor muestra esa descripción solo desde la memoria del propietario de la aplicación. Antes del 26 de noviembre de 2026, una aplicación que la publicaba cuando alguien iniciaba sesión también guardaba una copia pública en la memoria de cada visitante con sesión iniciada. Nada usa estas copias, pero cualquiera puede leerlas: una copia muestra que la cuenta abrió la aplicación y contiene lo que la aplicación escribió en su descripción. Si eliges Eliminar, las copias van a la papelera de cada cuenta. La descripción del propietario se conserva. Nada cambia hasta que elijas.",
             "workflow_run_move_left": "Hasta el 8 de diciembre de 2026, el servidor guardaba cada ejecución de un flujo de trabajo en la memoria de la cuenta que lo ejecutó. Ahora las ejecuciones tienen su propia tabla, así que ya no llenan la memoria de la cuenta. Al iniciarse, el servidor movió cada ejecución que pudo reconocer. Las claves de memoria de abajo se quedaron donde estaban, por uno de estos motivos: el contenido no es una ejecución, pertenece a otra ejecución, la clave está archivada u otra cuenta ya tiene una ejecución con el mismo identificador. Una clave que contiene una ejecución sigue funcionando como antes. Si eliges Eliminar, la clave va a la papelera de su cuenta, y la cuenta puede restaurarla hasta que se vacíe la papelera. Nada cambia hasta que elijas.",
             "erasure_leftover_schedules": "Estas programaciones son de cuentas que se eliminaron antes del 25 de octubre de 2026. En ese entonces, eliminar una cuenta quitaba las programaciones de la persona, pero no las que habían hecho sus agentes y sus aplicaciones. Si otra persona registra el mismo nombre de usuario, o ya lo registró, ve estas programaciones, y pueden ejecutarse a su nombre. Elimina cada programación que nadie necesite. Nada cambia hasta que elijas.",
+            "erasure_name_reserved": "Eliminar una cuenta quita todo lo que está guardado bajo su nombre de usuario. Aquí fallaron algunos pasos de esa eliminación, así que parte de los datos de la cuenta puede seguir guardada bajo el nombre de usuario. La cuenta ya está eliminada. Hasta que los pasos funcionen, el nombre de usuario queda reservado: nadie puede registrarlo, así que nadie recibe lo que quedó. Ejecutar de nuevo: el servidor vuelve a quitar lo que quedó. Cuando todos los pasos funcionan, el nombre de usuario queda libre. Mantener reservado: no se ejecuta nada y el nombre de usuario sigue reservado.",
             "lost_workspaces": "Hasta el 5 de diciembre de 2026, la configuración de un espacio de trabajo se guardaba en la cuenta de quien lo creó. Al eliminarse esa cuenta, la configuración se fue con ella y el espacio de trabajo dejó de abrirse para todos. Lo que escribieron los miembros sigue guardado. Reconstruir: el servidor escribe una configuración nueva a partir de lo que muestran los documentos y registros guardados, y desde ahora la guarda el propio lugar compartido. El nombre del espacio de trabajo, su descripción, las reglas de sus espacios y los roles de los miembros se han perdido para siempre. Por eso, tras reconstruirlo, los propietarios y administradores del lugar compartido abren el espacio de trabajo, le ponen nombre y vuelven a dar los roles. Dejar como está: no cambia nada y el espacio de trabajo sigue cerrado. Un espacio de trabajo creado después de la actualización no puede perderse así.",
             "workspace_write_role": "Cada espacio de un espacio de trabajo dice quién puede escribir en él: cada miembro, solo el creador del espacio de trabajo y los administradores del organismo, o solo los administradores del organismo. Hasta el 21 de noviembre de 2026 el servidor aplicaba esta regla solo en los espacios de filas. Ahora la aplica en todos los espacios. Los miembros ya escribieron en los espacios de abajo, así que funcionan como antes hasta que elijas. Aplicar la regla: esos miembros ya no pueden escribir en el espacio. Dejar escribir a los miembros: el espacio cambia para que cada miembro pueda escribir en él.",
             "erased_lock_holders": "Estos bloqueos se crearon antes de que se registrara la cuenta que hoy tiene ese nombre de usuario. Un bloqueo decide qué puede escribir cada cuenta bajo su clave, y la cuenta que lo tiene puede cambiarlo o quitarlo. Antes del 8 de noviembre de 2026, eliminar una cuenta no separaba sus bloqueos del nombre de usuario. Por eso un bloqueo de esta lista puede ser de una cuenta eliminada, aunque ahora lo tenga la cuenta que registró el mismo nombre después. Elige de quién es cada bloqueo. Nada cambia hasta que elijas. Al iniciar, el servidor ya separó de todas las cuentas los bloqueos cuyo nombre de usuario hoy no usa ninguna cuenta.",
@@ -3627,14 +3629,16 @@
             "platform_fee": "Dejar fuera",
             "schema_lock": "Separar de la cuenta",
             "lost_workspace": "Reconstruir",
-            "space_write_role": "Aplicar la regla"
+            "space_write_role": "Aplicar la regla",
+            "erasure_reserved_name": "Ejecutar de nuevo"
           },
           "keepAction": {
             "subdomain": "Mantener ambas direcciones",
             "platform_fee": "Contar",
             "schema_lock": "Dejar en esta cuenta",
             "lost_workspace": "Dejar como está",
-            "space_write_role": "Dejar escribir a los miembros"
+            "space_write_role": "Dejar escribir a los miembros",
+            "erasure_reserved_name": "Mantener reservado"
           },
           "confirm": {
             "subdomain": "¿Dejar esta dirección solo para la aplicación? {line} Quien la abra en tu dominio irá a la dirección propia de la aplicación, donde la aplicación funciona como antes.",
@@ -3642,7 +3646,8 @@
             "schema_lock": "¿Separar este bloqueo de la cuenta? {line} El bloqueo sigue vigente, pero ninguna cuenta lo tiene. Aún puedes cambiarlo o quitarlo.",
             "lost_workspace": "¿Reconstruir este espacio de trabajo? {line} El servidor escribe una configuración nueva a partir de los documentos y registros guardados. No se elimina nada. Después, los propietarios y administradores del lugar compartido pueden abrirlo.",
             "space_write_role": "¿Aplicar la regla a este espacio? {line} Después, un miembro que la regla no nombra ya no puede escribir en él.",
-            "agent_face_copies": "¿Mover estas copias a la papelera? {line} Cada copia va a la papelera de su propia cuenta. La descripción del propietario se conserva."
+            "agent_face_copies": "¿Mover estas copias a la papelera? {line} Cada copia va a la papelera de su propia cuenta. La descripción del propietario se conserva.",
+            "erasure_reserved_name": "¿Ejecutar la eliminación de nuevo? {line} El servidor quita lo que quedó bajo el nombre de usuario. Si todos los pasos funcionan, otra persona puede registrar ese nombre de usuario."
           },
           "rowResolved": "Todos los registros están decididos.",
           "clear": "Vaciar",
@@ -3666,7 +3671,8 @@
             "lost_workspace": "El espacio de trabajo {ws} de {organism}: {records} elementos guardados, en los espacios {spaces}",
             "space_write_role": "El espacio {space} del espacio de trabajo {workspace}, en {organism}. Solo su creador o los administradores pueden escribir en él. Estos miembros han escrito en él: {writers}.",
             "agent_face_copies": "Copias de la descripción de {app} en la memoria de cuentas que no son dueñas de la aplicación: {copies}",
-            "workflow_run_record": "La clave de memoria {key} de {owner}"
+            "workflow_run_record": "La clave de memoria {key} de {owner}",
+            "erasure_reserved_name": "El nombre de usuario {name}. Estos pasos no terminaron: {steps}"
           }
         },
         "source": {
@@ -3678,7 +3684,8 @@
           "app_backup": "copia de seguridad de una app",
           "full_identity_move": "actualización al iniciar",
           "workspace_schema_relock": "revisión de los bloqueos de los espacios de trabajo al iniciar",
-          "lost_workspace_check": "revisión de espacios de trabajo que nadie puede abrir"
+          "lost_workspace_check": "revisión de espacios de trabajo que nadie puede abrir",
+          "erasure": "eliminación de una cuenta"
         },
         "kept": "{size} guardados",
         "notKept": "no guardado, demasiado grande",
@@ -16945,6 +16952,12 @@
   "notiftext.owner_tokens_kept.title": "Tus tokens de acceso siguen funcionando",
   "notiftext.owner_tokens_kept.body": "Tus tokens de acceso siguen funcionando cuando cierras sesión o cambias tu contraseña. Estos tokens todavía pueden actuar como tú: {names}. Si no reconoces alguno, elimínalo en tu página Acceso.",
   "notiftext.owner_tokens_kept.open": "Abrir la página Acceso",
+  "notiftext.owner_tokens_kept.agents": "Abrir la página Agentes",
+  "notiftext.owner_tokens_kept.outside": "Abrir la página Aplicaciones externas",
+  "notiftext.owner_tokens_kept_more.title": "Tus tokens de acceso, aplicaciones y agentes siguen funcionando",
+  "notiftext.owner_tokens_kept_more.body": "Tus tokens de acceso siguen funcionando cuando cierras sesión o cambias tu contraseña. Estos tokens todavía pueden actuar como tú: {names}. También siguen funcionando: tokens de acceso limitados ({limited}), aplicaciones ({apps}), aplicaciones externas ({outside}) y agentes ({agents}). Si no reconoces alguno, elimínalo: los tokens y las aplicaciones en tu página Acceso, las aplicaciones externas en tu página Aplicaciones externas y los agentes en tu página Agentes.",
+  "notiftext.owner_tokens_kept_others.title": "Tus tokens de acceso, aplicaciones y agentes siguen funcionando",
+  "notiftext.owner_tokens_kept_others.body": "Esto sigue funcionando cuando cierras sesión o cambias tu contraseña: tokens de acceso limitados ({limited}), aplicaciones ({apps}), aplicaciones externas ({outside}) y agentes ({agents}). Si no reconoces alguno, elimínalo: los tokens y las aplicaciones en tu página Acceso, las aplicaciones externas en tu página Aplicaciones externas y los agentes en tu página Agentes.",
   "notiftext.sso_signed_in_past_code.title": "Alguien inició sesión en tu cuenta mediante {organisation}, y no se pidió ningún código",
   "notiftext.sso_signed_in_past_code.body": "{organisation} administra tu cuenta, así que basta con su propio inicio de sesión, y AIMEAT no te pide tu código. Si no fuiste tú, cambia tu contraseña en tu página Acceso y avisa a {organisation}.",
   "notiftext.sso_signed_in_past_code.open": "Abrir la página Acceso",
@@ -21302,6 +21315,8 @@
     "cfgDesc_rate_limits_sign_in_link_recipient": "Enlaces de acceso enviados a una misma dirección de correo en una hora, los pida quien los pida y desde cualquier dirección de red. Evita que el buzón de una persona se llene de enlaces (predeterminado 10).",
     "cfg_rate_limits_account_recovery": "Restablecimientos de contraseña en 10 minutos",
     "cfgDesc_rate_limits_account_recovery": "Solicitudes de restablecimiento de contraseña, restablecimientos y recuperaciones de cuenta en 10 minutos desde una misma dirección de red, cada uno por separado. Mantén el límite bajo: estas rutas protegen una cuenta (predeterminado 3).",
+    "cfg_rate_limits_extension_ai_call": "Llamadas de IA de una extensión por minuto para una cuenta",
+    "cfgDesc_rate_limits_extension_ai_call": "Llamadas de IA que una extensión puede iniciar en un minuto para una cuenta que la llama. Las sigue pagando quien la instaló, pero no consumen su propio límite de llamadas de IA (rate_limits.openrouter), así que otra cuenta que usa la extensión no puede detener el chat de quien la instaló (predeterminado 30).",
     "cfg_rate_limits_workspace_writes": "Escrituras en espacios de trabajo por minuto",
     "cfgDesc_rate_limits_workspace_writes": "Escrituras en espacios de trabajo que una persona o un agente puede hacer por minuto mediante REST: agregados y secciones de documentos, filas, listas de secciones, sugerencias y borradores. Súbelo para un agente que importa en bloque. Los marcos de página y las marcas de apertura permiten el doble; un espacio nuevo, una extensión de espacio y una restauración de fila, la mitad; una solicitud de acceso a un espacio de trabajo, la cuarta parte (predeterminado 120).",
     "cfg_push_vapid_public_key": "Clave pública VAPID",
@@ -25189,6 +25204,7 @@
     "registerEmailOptionalHint": "Una contraseña olvidada solo se puede restablecer por correo. Te enviamos aquí un código para confirmar la dirección.",
     "errEmailTaken": "Ese correo ya está en uso en otra cuenta. Escribe otra dirección.",
     "enterCodeDescOptional": "Enviamos un código de 6 dígitos a tu correo. Escríbelo aquí para confirmar la dirección, o confírmala después en tu configuración.",
+    "registerCodeOrLink": "Si la dirección ya tiene una cuenta aquí, el correo trae un enlace de acceso a esa cuenta en lugar de un código.",
     "confirmLater": "Confirmar después",
     "displayNameOptional": "opcional",
     "errIdentifierRequired": "Escribe tu nombre de usuario o tu correo.",

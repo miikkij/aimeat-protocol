@@ -19,8 +19,11 @@
  *   the REST path limiter had). Node-internal AI work (a schedule, a workflow step, a refinery batch,
  *   a classifier, a background job's run, a provider test's inner call) passes `limit: 'exempt'`,
  *   because it is not one request per call and the limit would break a batch. An extension's
- *   `ctx.ai.start` is counted against its installer (an action is a request anyone the extension
- *   admits can make); only a chain's continuation is exempt, its first start having been counted.
+ *   `ctx.ai.start` and `ctx.ai.fn` are paid by its installer and counted in a bucket of their own, per
+ *   extension and calling account (rate_limits.extension_ai_call, takeExtensionAiCallOnNode): an action
+ *   is a request anyone the extension admits can make, and counted against the installer's own
+ *   allowance it let another account use up the installer's chat (Jouni, 2026-12-15; u005 lead). Only a
+ *   chain's continuation is exempt, its first start having been counted.
  *   ACROSS PROCESSES. Each limiter has an `OnNode` form that counts in the node's storage
  *   (services/ephemeral-claims.ts) and a synchronous form that counts in this process (takeMailSend,
  *   takeInviteEmail, takeAiCall, requireAiCallTurn), with the same window, limit and answer; with no
@@ -30,12 +33,15 @@
  * @structure AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
  *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSend · takeMailSendOnNode ·
  *   takeInviteEmail · takeInviteEmailOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
- *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · retryAfterOf
+ *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · takeExtensionAiCallOnNode · retryAfterOf
  * @usage
  *   const turn = await takeMailSendOnNode(senderGhii);
  *   if (!turn.ok) return refuse(429, turn.code, turn.message);
  *   await requireAiCallTurnOnNode(config, gaii, opts.limit);   // throws AiCompletionError RATE_LIMITED 429
  * @version-history
+ *   2026-12-15 — An extension's AI calls count in a bucket per extension and calling account
+ *     (takeExtensionAiCallOnNode, rate_limits.extension_ai_call), no longer in the installer's own
+ *     allowance; the installer still pays. accountLimiter takes what its count is keyed on (u005 lead).
  *   v1.3.0 — 2026-12-10 — The mail send and emailed-invitation limits are settings
  *     (rate_limits.mail_send, rate_limits.invite_email; config/usage-limits.ts), read on every call.
  *     MAIL_SEND_LIMIT and INVITE_EMAIL_LIMIT are their defaults.
@@ -83,6 +89,8 @@ export function accountLimiter(
   kind: string,
   limitOrRead: { windowMs: number; max: number } | (() => { windowMs: number; max: number }),
   sentence: (max: number, retryAfterSec: number) => string,
+  /** What the count is keyed on: the principal's account, unless a limiter keys a bucket of its own. */
+  accountOf: (principal: string) => string = ownerGhiiOf,
 ): AccountLimiter {
   const counter = windowCounter(kind);
   // Read on every call, so a limit the operator saves takes effect on the next one.
@@ -92,14 +100,14 @@ export function accountLimiter(
   const answer = (account: string, c: { count: number; expiresAt: number }, now: number, max: number): AccountTurn =>
     turnOf(account, rateTakeOf(c.count, c.expiresAt, max, now), max, sentence);
   const onNode = async (principal: string): Promise<AccountTurn> => {
-    const account = ownerGhiiOf(principal);
+    const account = accountOf(principal);
     const limit = read();
     const now = Date.now();
     return answer(account, await counter.bump(keyOf(account, limit), { windowMs: limit.windowMs, now, staleBefore: now }), now, limit.max);
   };
   return Object.assign(onNode, {
     here(principal: string): AccountTurn {
-      const account = ownerGhiiOf(principal);
+      const account = accountOf(principal);
       const limit = read();
       const now = Date.now();
       return answer(account, counter.here.bump(keyOf(account, limit), { windowMs: limit.windowMs, now, staleBefore: now }), now, limit.max);
@@ -205,6 +213,22 @@ export async function requireAiCallTurnOnNode(
   if (mark === 'exempt') return;
   const turn = await takeAiCallOnNode(config, principal);
   if (!turn.ok) throw aiCallRefusal(turn);
+}
+
+const extensionAiSentence = (m: number, s: number): string =>
+  `This extension has started ${m} AI calls for your account in the last minute, which is the most it may start for one account. Try again in ${s} seconds. The node's operator sets this number (rate_limits.extension_ai_call).`;
+
+const extensionAiLimiter = accountLimiter('limit:ai-call-extension', () => usageLimit('extensionAiCall'), extensionAiSentence, key => key);
+
+/**
+ * Count one AI call an extension starts, in the bucket of that extension and the calling account
+ * (rate_limits.extension_ai_call), never in the installer's own allowance: the installer still pays,
+ * but a caller cannot use up the installer's chat (Jouni, 2026-12-15). `installerGhii` is whose
+ * extension it is, `caller` the principal that invoked the action; the caller's account is the key, so
+ * an account's agents share one bucket per extension.
+ */
+export function takeExtensionAiCallOnNode(installerGhii: string, extName: string, caller: string): Promise<AccountTurn> {
+  return extensionAiLimiter(`${ownerGhiiOf(installerGhii)}\u0000${extName}\u0000${ownerGhiiOf(caller)}`);
 }
 
 /** The Retry-After seconds of an AI call refusal, for the route that answers it; undefined otherwise. */

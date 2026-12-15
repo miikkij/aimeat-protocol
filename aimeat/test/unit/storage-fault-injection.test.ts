@@ -14,6 +14,8 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-fault-injection.test.ts
  *        DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-fault-injection.test.ts
  * @version-history
+ *   2026-12-15 — E6-01: after a failed step the owner record stays as the name's reservation and the
+ *     profile is gone (F-2eeac82ed3, the developer's decision of 2026-12-15).
  *   2026-12-14 — E6-07 asserts no millisecond bound; the statement-timeout error proves the limit ended it.
  *   2026-11-19 — eraseOwner takes the node's config (the app sweep and the log pseudonym read it).
  *   2026-10-16 — A run that asks for PostgreSQL without DATABASE_URL fails here (postgres-arm.ts, QA audit P4-02).
@@ -28,6 +30,7 @@ import type { Storage, OrganismRecord, WorkRecord } from '../../src/storage/inte
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { deactivateOwner } from '../../src/services/owner/lifecycle.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
+import { isErasureReservation } from '../../src/services/owner/erasure-pending.js';
 import { createAccountRows } from '../../src/services/owner/provisioning.js';
 import { deliverWork } from '../../src/services/work/lifecycle.js';
 import { recordAppAudit, readAppAudit } from '../../src/services/app/audit.js';
@@ -111,7 +114,11 @@ describe('E6-01: a step that fails inside the deactivation transaction', () => {
     await seedAccount(p.storage, name);
     const s = injected(p.storage, { deleteAllMemory: (() => rejectByDatabase(p)) as never });
     await eraseOwner(s, NODE, name, { nodeId: NODE } as AimeatConfig);
-    expect(await p.storage.getOwner(name), 'one broken step must not block the erasure').toBeNull();
+    // Assertion changed on the developer's decision of 2026-12-15 (F-2eeac82ed3): the erasure still goes
+    // through, and the owner record stays as the name's reservation (no roles, no key) until the failed
+    // step succeeds, so the next person to register the name does not receive what that step left.
+    expect(isErasureReservation(await p.storage.getOwner(name)), 'one broken step must not block the erasure').toBe(true);
+    expect(await p.storage.getGHII(`${name}@${NODE}`), 'the person\'s profile is gone').toBeNull();
   });
 });
 

@@ -22,6 +22,8 @@
  *   const service = new AiJobService(config, storage);
  *   await service.startJob({ prompt, result_key }, { ownerGhii, createdBy });
  * @version-history
+ *   2026-12-15 -- A start from an extension (ctx.ai.start) counts in the bucket of the extension and the
+ *     calling account, not in the installer's own AI call allowance; the installer still pays (u005 lead).
  *   v1.22.0 -- 2026-12-12 -- A job may run an AI function (`function: { id, version?, input }`): the
  *     start checks the function is callable by the job's principal, pins its version and checks the
  *     input, and the job assembles no prompt (AI functions phase 1).
@@ -139,7 +141,7 @@ import { runJobOp, assertAudioInReach, type JobOpOutcome } from './run-op.js';
 import { startFunctionJob } from '../ai-functions/job.js';
 import { FunctionRunError } from '../ai-functions/run.js';
 import { fileJobPictureRequest } from './picture-request.js';
-import { takeAiCallOnNode } from '../account/limits.js';
+import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
 import { emitAiJobFinished } from './finished-listeners.js';
 import { findExtension, namespacedName } from '../component/address.js';
 import { markStopped } from './restart.js';
@@ -276,7 +278,11 @@ export class AiJobService implements AiJobStarter {
         // ctx.ai.start in an extension. Only a chain's continuation is 'exempt' (its first start was
         // counted); the run itself is not counted again (run-op.ts).
         if (ctx.limit !== 'exempt') {
-            const turn = await takeAiCallOnNode(this.config, ownerGhii);
+            // An extension's start is paid by the installer and counted in the bucket of the extension and
+            // the calling account, never in the installer's own allowance (takeExtensionAiCallOnNode).
+            const turn = ctx.extension
+                ? await takeExtensionAiCallOnNode(ownerGhii, ctx.extension, ctx.createdBy)
+                : await takeAiCallOnNode(this.config, ownerGhii);
             if (!turn.ok) throw new AiJobError(turn.code, 429, turn.message, turn.retryAfterSec);
         }
 

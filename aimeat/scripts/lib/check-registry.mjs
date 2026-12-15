@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-15: check:mail-mint-routes (slow), a route a caller with no credential reaches that sends mail or mints a credential or a session asks three questions (deactivated, two-step, a limiter), or the skip is listed in security/mail-mint-routes.json.
  *  - 2026-12-15: check:test-readbacks, Rule 2b in the registered E2E suites: no new write asserted done without a read-back, and no new refused write without a later read (security/test-readback-baseline.json).
  *  - 2026-12-14: check:mcp-test-calls asks a second question: every tool run to a successful result in an E2E test, and a write tool read back (security/tool-result-exemptions.json).
  *  - 2026-12-14: check:load-dependent-timing, no production code under src/ inflates in 16 KB steps, reads a ZIP entry through yauzl's own inflate, charges a work budget with the wall clock, or runs a synchronous loop until a wall-clock deadline.
@@ -227,6 +228,8 @@ export const FAST_CHECKS = [
     // agent's company update dropped organism_id in silence: REST took the field and MCP did not.
     { script: 'check:field-reach', label: 'A record field REST can set, an agent can set too, and a tool parameter is read by its route', slow: true, githubOnly: true },
     { script: 'check:liaison-surface', label: 'Published surfaces match, and neither needs a release' },
+    // About 85 s: it builds the compiler's call graph of src/ to follow each public route's handler.
+    { script: 'check:mail-mint-routes', label: 'A route without a credential that mails or mints asks whether the account is deactivated, whether two-step sign-in covers it and a rate limiter, or the skip is listed with its reason', slow: true },
     // The whole-tree silent-exception pass, which until 2026-09-13 ran nowhere: the hook sees only
     // staged files and nothing else called it, so the three cleaned shapes were held at zero by
     // eslint alone and the fourth had no keeper at all.

@@ -1,0 +1,91 @@
+{
+  "note": "check:mail-mint-routes (scripts/check-mail-mint-routes.ts). The routes a caller with no credential reaches that send mail or mint a credential or a session, and the questions each one skips of three: deactivated (the owner record's disabledAt), two-step (twoStepCovers, twoStepArmed), limiter (a rate limiter on the route or in what it calls). Each entry is an ANSWER, a sentence saying why the route needs no such question, or the placeholder the seeding of 2026-12-15 wrote: 'QUESTION — not yet read'. Triage replaces the placeholder with the answer, or fixes the route and deletes the entry. An entry the code no longer needs fails until it is deleted. Re-seeding forgives the list and is a decision for the developer. This repository is public: an entry names the route and the question, never what a caller could gain where it is missing.",
+  "skips": {
+    "GET /v1/auth/app-grant-silent": {
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/admin/setup/register": {
+      "deactivated": "QUESTION — not yet read",
+      "two-step": "QUESTION — not yet read"
+    },
+    "POST /v1/agents/device-authorize": {
+      "two-step": "ANSWER — An agent starts its device authorization here, and the person approves it in a signed-in session; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts).",
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/agents/v2/token": {
+      "two-step": "ANSWER — An agent signs its own key assertion here; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts)."
+    },
+    "POST /v1/agents/verify": {
+      "two-step": "QUESTION — not yet read",
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/app-grants/token": {
+      "two-step": "ANSWER — A hosted app exchanges an authorization code or a refresh token that the person's own approval produced; the app is not a person, and the two-step policy covers a person's sign-in (services/sign-in-policy.ts).",
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/apps/:owner/:filename/membership/guest/complete": {
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
+    "POST /v1/apps/:owner/:filename/parties/signin": {
+      "deactivated": "ANSWER — A party is a person registered to one app without an account on this node, so there is no owner record to deactivate; the app's owner stops a party with POST /v1/apps/:owner/:filename/parties/:name/stop.",
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover.",
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/apps/:owner/:filename/parties/signup": {
+      "deactivated": "ANSWER — A party is a person registered to one app without an account on this node, so there is no owner record to deactivate; the app's owner stops a party with POST /v1/apps/:owner/:filename/parties/:name/stop.",
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
+    "POST /v1/auth/anonymous": {
+      "two-step": "ANSWER — Mints only the token of the shared anonymous identity, while anonymous mode is on; it signs no account in, so the two-step policy has nothing to cover.",
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/auth/refresh": {
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/auth/token": {
+      "limiter": "QUESTION — not yet read"
+    },
+    "POST /v1/auth/token/exchange": {
+      "two-step": "QUESTION — not yet read"
+    },
+    "POST /v1/commerce/webhooks/stripe/:owner": {
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
+    "POST /v1/ghii": {
+      "two-step": "QUESTION — not yet read"
+    },
+    "POST /v1/ghii/account/recover": {
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
+    "POST /v1/ghii/login/saml/:id/finalize": {
+      "two-step": "ANSWER — A sign-in through the organisation's identity provider satisfies the two-step policy with the provider's own MFA (services/sign-in-policy.ts), so the route asks nothing more."
+    },
+    "POST /v1/ghii/magic-link": {
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover; the link is opened at POST /v1/ghii/magic-link/open, which asks it."
+    },
+    "POST /v1/ghii/password/reset": {
+      "two-step": "QUESTION — not yet read"
+    },
+    "POST /v1/ghii/password/reset-request": {
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
+    "POST /v1/ghii/register-web": {
+      "two-step": "QUESTION — not yet read"
+    },
+    "POST /v1/owners": {
+      "two-step": "QUESTION — not yet read"
+    },
+    "POST /v1/public/companies/:slug/bookings": {
+      "deactivated": "QUESTION — not yet read",
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
+    "POST /v1/registration-invites": {
+      "deactivated": "QUESTION — not yet read",
+      "two-step": "ANSWER — Sends mail and mints no credential or session, so there is no sign-in here for the two-step policy to cover."
+    },
+    "POST /v1/setup/init": {
+      "two-step": "QUESTION — not yet read",
+      "limiter": "QUESTION — not yet read"
+    }
+  }
+}

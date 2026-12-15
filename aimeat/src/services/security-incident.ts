@@ -23,6 +23,8 @@
  *   undecidedCases · undecidedMessage · securityIncidentsOfType · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-15 -- An entry's action can be 'retry': the erasure of a name an erasure keeps reserved runs
+ *     again (services/owner/erasure-retry.ts; F-2eeac82ed3).
  *   v1.15.0 -- 2026-12-08 -- securityIncidentsOfType: the records of one type, for the erasure step that takes
  *     a person's identity out of the run move's incident (services/workflow/run-table-move.ts).
  *   v1.14.0 -- 2026-12-05 -- An entry's action can be 'rebuild': a workspace whose manifest was lost
@@ -158,8 +160,9 @@ export interface IncidentEntry {
   /** The action offered besides 'keep'. 'app_only' serves a subdomain address only at its app address;
    *  'uncount' leaves a platform-fee record out of the dashboard's money fees (commerce/platform-fee-writers.ts);
    *  'pseudonymise' gives a schema lock the erasure pseudonym, so no account holds it (services/csm/erased-lock-holders.ts);
-   *  'enforce' applies a workspace space's writeRole to the members who wrote it (services/workspace/write-role-hold.ts). */
-  action: 'clear' | 'delete' | 'app_only' | 'uncount' | 'pseudonymise' | 'enforce' | 'rebuild';
+   *  'enforce' applies a workspace space's writeRole to the members who wrote it (services/workspace/write-role-hold.ts);
+   *  'retry' runs the erasure of a name an erasure keeps reserved again (services/owner/erasure-retry.ts). */
+  action: 'clear' | 'delete' | 'app_only' | 'uncount' | 'pseudonymise' | 'enforce' | 'rebuild' | 'retry';
   status: 'open' | 'done' | 'kept';
   decidedAt?: string;
   decidedBy?: string;

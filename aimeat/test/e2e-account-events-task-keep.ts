@@ -21,6 +21,9 @@
  *   sibling agent made before the step is not kept (the ruling covers apps only).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-account-events-task-keep
  * @version-history
+ *   2026-12-15 — The archive test fills the window with six apps' rows, each writing its share, in
+ *     place of one app's burst: one app now holds at most a fifth of the window (F-6b7b3042ff). Its
+ *     assertions are unchanged.
  *   v1.0.1 — 2026-10-22 — The sibling agent and the app grant are refused the worker's task decline,
  *     with a 403 each (check:denial-coverage).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v89; the developer's ruling of 2026-10-22).
@@ -233,10 +236,16 @@ await test('not kept: a grant made after the step without task:read gets the row
 });
 
 await test('kept: the earlier grant gets them on the archive too', async () => {
+    // Setup changed on the developer's decision of 2026-12-15 (F-6b7b3042ff): one app holds at most a
+    // fifth of the window, so the window is filled by six apps, each writing its full share.
     const window = Number((await json(WINDOW, { headers: bearer(ownerTok) })).body.data.window);
-    for (let i = 0; i < window; i++) {
-        const r = await json(WINDOW, { method: 'POST', headers: bearer(early.access), body: JSON.stringify({ kind: 'filler', data: { n: String(i) } }) });
-        assert(r.status === 201, `filler ${i}: ${r.status}`);
+    const share = Math.ceil(window / 5);
+    for (let k = 0; k < 6; k++) {
+        const writer = await publishAndGrant(ownerTok, ownerName, `tkfill${k}${TAG}.html`, ['memory:write']);
+        for (let i = 0; i < share; i++) {
+            const r = await json(WINDOW, { method: 'POST', headers: bearer(writer.access), body: JSON.stringify({ kind: 'filler', data: { n: String(i) } }) });
+            assert(r.status === 201, `filler ${k}/${i}: ${r.status}`);
+        }
     }
     let moved = false;
     for (let i = 0; i < 40 && !moved; i++) {

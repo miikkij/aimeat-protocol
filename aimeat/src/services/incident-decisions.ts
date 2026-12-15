@@ -13,6 +13,8 @@
  * @structure IncidentCaseResult · decideIncidentCase()
  * @usage const r = await decideIncidentCase(config, storage, { incidentId, name, resolution, by });
  * @version-history
+ *   2026-12-15 -- And of the incident of a name an erasure keeps reserved: 'retry' runs the erasure of
+ *     the name again (services/owner/erasure-retry.ts; F-2eeac82ed3).
  *   v1.11.0 -- 2026-12-08 -- And of the incident of workflow run keys the move to the run table left in
  *     memory: 'delete' moves the key to its account's bin (services/workflow/run-table-move.ts).
  *   v1.10.0 -- 2026-12-05 -- And of the incident of workspaces whose manifest was lost with their
@@ -55,6 +57,8 @@ import { WRITE_ROLE_INCIDENT_TYPE, enforceHeldSpace, letMembersWriteHeldSpace } 
 import { STRAY_AGENT_FACES_INCIDENT_TYPE, deleteStrayAgentFaceCopies } from './app/stray-agent-faces.js';
 import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace/lost-workspaces.js';
 import { RUN_MOVE_INCIDENT_TYPE, deleteLeftRunRecord } from './workflow/run-table-move.js';
+import { ERASURE_NAME_INCIDENT_TYPE } from './owner/erasure-pending.js';
+import { retryReservedName } from './owner/erasure-retry.js';
 
 export type IncidentCaseResult =
   | { ok: true; data: Record<string, unknown> }
@@ -75,7 +79,8 @@ export async function decideIncidentCase(
     : type === ERASED_LOCK_INCIDENT_TYPE ? pseudonymiseLockEntry
     : type === STRAY_AGENT_FACES_INCIDENT_TYPE ? deleteStrayAgentFaceCopies
     : type === LOST_WORKSPACES_INCIDENT_TYPE ? rebuildLostWorkspace
-    : type === RUN_MOVE_INCIDENT_TYPE ? deleteLeftRunRecord : null;
+    : type === RUN_MOVE_INCIDENT_TYPE ? deleteLeftRunRecord
+    : type === ERASURE_NAME_INCIDENT_TYPE ? retryReservedName : null;
   if (actor) return decideIncidentEntry(config, storage, input, actor);
   // A workspace space members wrote before its writeRole held: 'enforce' applies it, 'keep' sets the
   // writeRole to "member" so the members keep writing (services/workspace/write-role-hold.ts).

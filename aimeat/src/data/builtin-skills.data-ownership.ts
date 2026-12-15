@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-15 — Section 6: a failed clean-up step keeps the name reserved until it runs again and
+ *     succeeds (services/owner/erasure-pending.ts; F-2eeac82ed3).
  *   v1.3.23 — 2026-12-15 — Erasure: work with another server, the other server told and the signed steps gone (federation phase 5.3).
  *   v1.3.22 — 2026-12-15 — Section 6: a group the person alone owns goes to the first admin or member with
  *     an active account here (services/owner/erasure-organisms.ts), and a record a session of theirs wrote
@@ -539,7 +541,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   member accounts. A record that a session of theirs wrote while the erasure ran goes too: after the
   erasure, while nobody holds the name, the node deletes their memory and their agents' memory once
   more. Their name becomes free for
-  someone else. If that person later publishes an app at one of their old app addresses, or a
+  someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,
+  and their name stays reserved until the step runs again and succeeds, so nobody who registers it gets
+  what the step left; the operator runs it again from the Security page. If that person later publishes an app at one of their old app addresses, or a
   portfolio at their old portfolio address, a visitor's browser clears what the old page stored there
   on its first visit, so the new page never sees it.
 - **A group they alone own** cannot be left without an owner, and an erasure cannot ask. It goes to

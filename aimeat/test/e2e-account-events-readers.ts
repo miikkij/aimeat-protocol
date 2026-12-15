@@ -24,6 +24,9 @@
  *   - an app's own rows (POST /v1/account/events) come back to it unchanged.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=account-events-readers
  * @version-history
+ *   2026-12-15 — Test 9 fills the window with six apps' rows, each app writing its share, in place of
+ *     one app's burst: one app now holds at most a fifth of the window (F-6b7b3042ff). Its assertions
+ *     are unchanged.
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v89).
  */
 import * as ed from '@noble/ed25519';
@@ -235,11 +238,23 @@ await test('8. An app\'s own rows come back to it unchanged, and other kinds pas
 });
 
 await test('9. The archive projects the same way: the sibling gets the rows without content, the owner and the own agent with it', async () => {
-    // Push the task rows out of the window with the app's own rows.
+    // Push the task rows out of the window with several apps' own rows. Setup changed on the
+    // developer's decision of 2026-12-15 (F-6b7b3042ff): one app holds at most a fifth of the window,
+    // so one app's burst no longer moves other rows; six apps, each writing its full share, do.
     const { window } = await windowRows(O.token);
-    for (let i = 0; i < window; i++) {
-        const r = await json('/v1/account/events', { method: 'POST', headers: bearer(appMemory), body: JSON.stringify({ kind: 'filler', data: { n: String(i) } }) });
-        assert(r.status === 201, `filler ${i}: ${r.status}`);
+    const share = Math.ceil(window / 5);
+    for (let k = 0; k < 6; k++) {
+        const filename = `evfill${k}${TAG}.html`;
+        const pub = await json('/v1/apps', {
+            method: 'POST', headers: bearer(O.token),
+            body: JSON.stringify({ filename, content: Buffer.from('<!DOCTYPE html><html><body>filler</body></html>').toString('base64'), name: `Filler ${k}`, description: 'fills the window', category: 'utility' }),
+        });
+        assert(pub.status === 201, `publish filler ${k}: ${pub.status}`);
+        const writer = await grantApp(`${O.name}/${filename}`, O.token, ['memory:write']);
+        for (let i = 0; i < share; i++) {
+            const r = await json('/v1/account/events', { method: 'POST', headers: bearer(writer), body: JSON.stringify({ kind: 'filler', data: { n: String(i) } }) });
+            assert(r.status === 201, `filler ${k}/${i}: ${r.status}`);
+        }
     }
     let moved = false;
     for (let i = 0; i < 40 && !moved; i++) {

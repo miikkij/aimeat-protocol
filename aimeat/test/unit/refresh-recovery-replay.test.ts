@@ -10,6 +10,8 @@
  *   the designed use a fix must keep: the browser that lost the answer of its last refresh recovers.
  * @usage cd aimeat && pnpm exec vitest run test/unit/refresh-recovery-replay.test.ts
  * @version-history
+ *   2026-12-15 — The first test is a plain `it`: the recovery window closes the replay (F-52ee9b52d7).
+ *     The second test's session ended its grace 2 minutes ago, inside the window.
  *   2026-12-15 — Initial (F-52ee9b52d7).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -63,8 +65,8 @@ async function refresh(rawToken: string, ip: string): Promise<{ status: number; 
   return { status: out.ok ? 200 : out.status, code: out.ok ? 'ok' : out.code };
 }
 
-/** A session signed in from UA and rotated an hour ago: rt0 is the previous token, long past its grace. */
-async function rotatedSession(): Promise<{ rt0: string; rt1: string }> {
+/** A session signed in from UA whose grace for rt0 ended `pastGraceMs` ago (59 minutes unless given). */
+async function rotatedSession(pastGraceMs = 3_540_000): Promise<{ rt0: string; rt1: string }> {
   const rt0 = randomBytes(32).toString('hex');
   const rt1 = randomBytes(32).toString('hex');
   const sessionId = randomUUID();
@@ -77,23 +79,24 @@ async function rotatedSession(): Promise<{ rt0: string; rt1: string }> {
   });
   await storage.rotateSessionRefresh(sessionId, {
     refreshTokenHash: hashToken(rt1), prevTokenHash: hashToken(rt0),
-    prevValidUntil: new Date(now - 3_540_000).toISOString(),
+    prevValidUntil: new Date(now - pastGraceMs).toISOString(),
     idleExpiresAt: new Date(now + DAY).toISOString(), expiresAt: new Date(now + DAY).toISOString(),
-    lastUsedAt: new Date(now - 3_600_000).toISOString(),
+    lastUsedAt: new Date(now - pastGraceMs - 60_000).toISOString(),
   });
   return { rt0, rt1 };
 }
 
 describe('a refresh token rotated away an hour ago, presented with the copied User-Agent (F-52ee9b52d7)', () => {
-  // Marked `fails`: the code gives the copy the session today. A fix (a short recovery window, or a
-  // value only the browser holds) makes this pass, and then the mark comes off.
-  it.fails('is refused as reuse when it comes from another address', async () => {
+  // The recovery holds only inside SAME_BROWSER_RECOVERY_MS after the grace window (2026-12-15), so a
+  // token rotated away an hour ago is reuse.
+  it('is refused as reuse when it comes from another address', async () => {
     const { rt0 } = await rotatedSession();
     expect(await refresh(rt0, '203.0.113.9')).toEqual({ status: 401, code: 'SESSION_REVOKED' });
   });
 
   it('the browser that lost its last refresh answer recovers (the designed use)', async () => {
-    const { rt0 } = await rotatedSession();
+    // Fixture moved inside the recovery window on the developer's decision of 2026-12-15 (F-52ee9b52d7): recovery holds only minutes after the grace window
+    const { rt0 } = await rotatedSession(120_000);
     expect(await refresh(rt0, '127.0.0.1')).toEqual({ status: 200, code: 'ok' });
   });
 });

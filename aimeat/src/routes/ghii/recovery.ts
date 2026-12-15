@@ -6,6 +6,9 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — Each new reset code starts at zero failed tries; it took over the failed tries of the
+ *     code it replaced, so anyone who knew the account name could keep the person's reset refused
+ *     (F-36d5e168fb). The five reset mails an address gets in an hour still bound a guesser.
  *   2026-12-15 — /email/confirm and /password/reset count a guess before they compare it, with the one
  *     check every emailed code takes (services/email/code-check.ts; F-497afad884, R5), and /email/confirm
  *     has a limiter of its own (N2). A deactivated account is mailed no reset code and no username, and
@@ -199,14 +202,14 @@ async function mailResetCode(storage: Storage, config: AimeatConfig, emailServic
     // the newest mail was refused as INVALID_CODE (found on a sold customer node,
     // 2026-09-29). Earlier codes expire here, so the answer is the same on both backends.
     //
-    // THE FAILED GUESSES STAY WITH THE ACCOUNT. The new code starts with the failed attempts
-    // of the codes it replaces while they were still live (ten minutes), so asking again does
-    // not reset the five-guess cap. It reset to zero with every request (QA audit F02a-02).
-    let carriedAttempts = 0;
+    // EACH NEW CODE STARTS AT ZERO FAILED TRIES (Jouni, 2026-12-15; F-36d5e168fb). The new code
+    // used to take over the failed tries of the code it replaced, so anyone who knew the account
+    // name could ask a code, guess wrong five times and keep the person's own reset refused. A
+    // guesser is bounded by the five tries each code allows and by the five reset mails an address
+    // gets in an hour (SIGN_IN_MAIL_LIMIT above): at most 25 guesses an hour against 900 000 codes.
     for (let i = 0; i < 20; i++) {
         const older = await storage.getActiveEmailVerification(username, 'password_reset');
         if (!older) break;
-        carriedAttempts = Math.max(carriedAttempts, older.attempts ?? 0);
         await storage.updateEmailVerification(older.id, { status: 'expired' });
     }
 
@@ -218,7 +221,7 @@ async function mailResetCode(storage: Storage, config: AimeatConfig, emailServic
         code: codeHash,
         purpose: 'password_reset',
         status: 'pending',
-        attempts: carriedAttempts,
+        attempts: 0,
         expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(), // 10 min
         createdAt: now,
         verifiedAt: null,

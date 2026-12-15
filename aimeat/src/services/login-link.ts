@@ -30,8 +30,12 @@
  *   mailed, and when it is opened, because a link in a mailbox can be edited. Anything that fails
  *   either check goes to the front page.
  * @structure LOGIN_LINK_TTL_MS · WELCOME_LINK_TTL_MS · loginReturnTarget() · issueLoginLink() ·
- *   sendLoginLink() · sendWelcomeLink() · checkLoginLink() · redeemLoginLink()
+ *   sendLoginLink() · sendWelcomeLink() · sendRegistrationAttemptNotice() · checkLoginLink() ·
+ *   redeemLoginLink()
  * @version-history
+ *   2026-12-15 — sendRegistrationAttemptNotice(): the holder of an address someone registered with
+ *     is told so, with a sign-in link, in place of the registration answering EMAIL_TAKEN
+ *     (F-fb2e87eb74, F-a06623db56).
  *   2026-12-15 — The check before the spend is given the link's row id, so the program endpoint counts a
  *     wrong second-factor code against the link and ends the link after five (F-d09e526393).
  *     sendLoginLink() mails one address at most rate_limits.sign_in_link_recipient links an hour (default
@@ -74,6 +78,7 @@ import { nodeContext } from './node/context.js';
 import { sendMail } from './mail-gate.js';
 import { appendMailLog } from './notifications/settings.js';
 import { welcomeEmail } from './email/template-welcome.js';
+import { registrationAttemptEmail } from './email/template-registration-attempt.js';
 import { resolveAppOriginTarget } from './app/origin-target.js';
 import { isSameOriginPath } from '../utils/same-origin-path.js';
 import { takeSignInLinkMail } from './email/sign-in-mail-limit.js';
@@ -229,6 +234,32 @@ export async function sendWelcomeLink(
     const m = welcomeEmail({ site, username: ghii.ownerName, loginUrl }, ghii.locale);
     const sent = await sendMail(mail, { kind: 'sign-in', to: email, why: LINK_ADDRESS }, { form: 'html', subject: m.subject, html: m.html, text: m.text }) === 'sent';
     if (sent) await appendMailLog(storage, ghii.ghii, { kind: 'magic_link', subject: 'welcome sign-in link' });
+    return sent;
+}
+
+/**
+ * Tell the holder of `email` that someone gave their address when registering a new account, with a
+ * sign-in link (LOGIN_LINK_TTL_MS) when the account takes links (F-fb2e87eb74, F-a06623db56). The
+ * registration routes answer the same whether or not this is sent, so the answer does not tell whether
+ * the address has an account. Nothing is sent to a deactivated account, past the sign-in links the
+ * address may get this hour (takeSignInLinkMail, the count sendLoginLink() uses), or when this node
+ * sends no mail. The mail is in the holder's language: the stranger's page language would tell the
+ * holder nothing.
+ */
+export async function sendRegistrationAttemptNotice(
+    storage: Storage, config: AimeatConfig, holder: GHIIRecord, email: string,
+    mail: EmailService | null | undefined = nodeContext().email,
+): Promise<boolean> {
+    if (!mail?.enabled) return false;
+    const owner = await storage.getOwner(holder.ownerName);
+    if (!owner || owner.disabledAt) return false;
+    if (!takeSignInLinkMail(email).ok) return false;
+    const loginUrl = holder.magicLinkEnabled ? await issueLoginLink(storage, config, holder, email, LOGIN_LINK_TTL_MS) : null;
+    const site = config.baseUrl.replace(/^https?:\/\//, '');
+    const m = registrationAttemptEmail({ site, username: holder.ownerName, loginUrl }, holder.locale);
+    const sent = await sendMail(mail, { kind: 'sign-in', to: email, why: 'The address a registration gave, which the account it belongs to proved (its email hash).' },
+        { form: 'html', subject: m.subject, html: m.html, text: m.text }) === 'sent';
+    if (sent) await appendMailLog(storage, holder.ghii, { kind: 'magic_link', subject: 'registration attempt with your address' });
     return sent;
 }
 

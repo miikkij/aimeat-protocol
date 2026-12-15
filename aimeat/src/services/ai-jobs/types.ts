@@ -14,6 +14,7 @@
  *   StartAiJobInput · AiJobError · AiJobResultRead · AiJobStarter
  * @usage import type { AiJobRecord } from './types.js';
  * @version-history
+ *   2026-12-15 -- StartAiJobContext.limit says an extension's start counts in the extension's own bucket (u005 lead).
  *   v1.15.0 -- 2026-12-12 -- `function` on the record and the start input: an AI function run as the job (AI functions phase 1).
  *   v1.14.0 -- 2026-11-08 -- `waiting`: a queued job of a deactivated account says why it does not run
  *     (secaudit2026nov08 round 14, reclaimJobs:restarts-deactivated-account-job).
@@ -307,7 +308,8 @@ export interface StartAiJobContext {
     chainDepth?: number;
     onRefused?: (reason: AiJobChainStop) => void;
     /** 'exempt' for a start that continues a chain (ctx.ai.start in an on_done callback), whose first
-     *  start was counted; absent, the start counts against the account's AI call limit
+     *  start was counted; absent, the start counts against the account's AI call limit, or, with
+     *  `extension`, against the bucket of the extension and `createdBy`'s account
      *  (services/account/limits.ts). */
     limit?: AiCallLimitMark;
 }

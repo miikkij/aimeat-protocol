@@ -6,6 +6,10 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — POST /v1/ghii/register-web with an address another account proved answers 201 as a
+ *     fresh registration does, in place of 409 EMAIL_TAKEN, which told anyone whether the address has
+ *     an account. The account is made without the address, and the address holder is mailed a sign-in
+ *     link (services/email/verification-start.ts startRegistrationAddress; F-a06623db56).
  *   2026-12-15 — GET /v1/ghii/magic-link/verify has the sign-in limiter per network address, and a
  *     second-factor code sent with a link counts against that link: after five codes the link ends
  *     (429 TOO_MANY_ATTEMPTS), whatever the account's own lock says (F-d09e526393). An account that the
@@ -131,7 +135,7 @@ import { checkSecondFactor } from '../../services/password-check.js';
 import { recoveryAddressIs, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { checkEmailCode } from '../../services/email/code-check.js';
-import { startRegistrationEmailVerification } from '../../services/email/verification-start.js';
+import { startRegistrationAddress } from '../../services/email/verification-start.js';
 import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
 import { evenAnswer } from '../../utils/even-answer.js';
@@ -300,14 +304,13 @@ export function registerWebVerifyRoutes(
         const emailHash = (typeof email === 'string' && email.length > 0)
             ? createHash('sha256').update(email.toLowerCase().trim()).digest('hex')
             : undefined;
-        // One verified email per account per node: refuse up front if it is already verified elsewhere.
-        if (emailHash) {
-            const emailOwner = await storage.getGHIIByEmailHash(emailHash);
-            if (emailOwner) {
-                res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email is already associated with another account.'));
-                return;
-            }
-        }
+        // One verified email per account per node, without telling whether an address has an account:
+        // an address another account proved is not refused here (a 409 answered that question for
+        // anyone). The account is made without it, the answer is the one a fresh address gets, and
+        // the holder is mailed a sign-in link (startRegistrationAddress below; F-a06623db56).
+        // verify-email still refuses to bind it (EMAIL_TAKEN there, after a right code).
+        const addressHolder = emailHash ? await storage.getGHIIByEmailHash(emailHash) : null;
+        const accountEmail = emailHash && !addressHolder ? (email as string).toLowerCase().trim() : undefined;
 
         // Generate keypair for the owner account
         // The operator's registration gate, before any row exists (feature-list audit 89).
@@ -347,7 +350,7 @@ export function registerWebVerifyRoutes(
                 verificationLevel: 0,
                 totpEnabled: false,
                 // emailHash + magicLinkEnabled are set by /v1/ghii/verify-email once the email is proven.
-                notificationEmail: (typeof email === 'string' && email.length > 0) ? email.toLowerCase().trim() : undefined,
+                notificationEmail: accountEmail,
                 morselBalance: config.welcomeBonus,
                 loginCount: 0,
                 createdAt: now,
@@ -383,8 +386,8 @@ export function registerWebVerifyRoutes(
         // no row is written and verification_id is null, as before.
         let verificationId: string | undefined;
         if (typeof email === 'string' && email.length > 0 && emailService?.enabled) {
-            ({ verificationId } = await startRegistrationEmailVerification(
-                storage, emailService, username, email, typeof locale === 'string' ? locale : undefined));
+            ({ verificationId } = await startRegistrationAddress(
+                storage, config, emailService, username, email, addressHolder, typeof locale === 'string' ? locale : undefined));
         }
 
         // Which onboarding path this account was created on (05-mittaus.md). This door is the SPA's

@@ -3559,6 +3559,7 @@
           "stray_agent_faces": "Kopiot sovellusten kuvauksista kävijöiden muistissa",
           "workflow_run_move_left": "Työnkulkujen ajot, jotka jäivät muistiin",
           "erasure_leftover_schedules": "Poistetuilta tileiltä jääneet ajastukset",
+          "erasure_name_reserved": "Käyttäjänimet, jotka pysyvät varattuina tilin poiston jälkeen",
           "erased_lock_holders": "Lukitukset, jotka voivat olla poistetun tilin",
           "lost_workspaces": "Työtilat, joita kukaan ei saa auki tilin poistamisen jälkeen",
           "workspace_write_role": "Rajatut tilat, joihin jäsenet ovat kirjoittaneet",
@@ -3610,6 +3611,7 @@
             "stray_agent_faces": "Sovellus voi julkaista itsestään julkisen kuvauksen tekoälyagenteille. Palvelin näyttää kuvauksen vain sovelluksen omistajan muistista. Ennen 26.11.2026 sovellus, joka julkaisi kuvauksen ihmisen kirjautuessa, tallensi siitä myös julkisen kopion jokaisen kirjautuneen kävijän muistiin. Mikään ei käytä näitä kopioita, mutta kuka tahansa voi lukea ne. Kopio kertoo, että tili avasi sovelluksen, ja siinä on se, mitä sovellus kirjoitti kuvaukseensa. Kun valitset Poista, kopiot siirtyvät kunkin tilin roskakoriin. Omistajan oma kuvaus säilyy. Mikään ei muutu, ennen kuin valitset.",
             "workflow_run_move_left": "Palvelin säilytti 8.12.2026 asti jokaisen työnkulun ajon sen tilin muistissa, joka ajoi työnkulun. Nyt ajoilla on oma taulu, joten ne eivät enää täytä tilin muistia. Käynnistyessään palvelin siirsi jokaisen ajon, jonka se tunnisti. Alla olevat muistiavaimet jäivät paikalleen. Syy on jokin näistä: sisältö ei ole ajo, sisältö kuuluu toiseen ajoon, avain on arkistoitu tai toisella tilillä on jo ajo samalla tunnisteella. Jos avaimessa on ajo, se toimii kuten ennenkin. Kun valitset Poista, avain siirtyy tilinsä roskakoriin, ja tili voi palauttaa sen, kunnes roskakori tyhjennetään. Mikään ei muutu, ennen kuin valitset.",
             "erasure_leftover_schedules": "Nämä ajastukset kuuluvat tileille, jotka poistettiin ennen 25.10.2026. Siihen aikaan tilin poistaminen vei vain henkilön omat ajastukset, ei hänen agenttiensa ja sovellustensa tekemiä. Jos joku muu rekisteröi saman käyttäjänimen tai on jo rekisteröinyt sen, hän näkee nämä ajastukset, ja ne voivat käynnistyä hänen nimissään. Poista jokainen ajastus, jota kukaan ei tarvitse. Mikään ei muutu, ennen kuin valitset.",
+            "erasure_name_reserved": "Tilin poisto poistaa kaiken, mitä sen käyttäjänimen alle on tallennettu. Tässä osa poiston vaiheista epäonnistui, joten osa tilin tiedoista voi yhä olla käyttäjänimen alla. Itse tili on poistettu. Käyttäjänimi pysyy varattuna, kunnes vaiheet onnistuvat: kukaan ei voi rekisteröidä sitä, joten kukaan ei saa jäljelle jääneitä tietoja. Aja uudelleen: palvelin poistaa jäljelle jääneet tiedot uudelleen. Kun jokainen vaihe onnistuu, käyttäjänimi vapautuu. Pidä varattuna: mitään ei ajeta, ja käyttäjänimi pysyy varattuna.",
             "lost_workspaces": "5.12.2026 asti työtilan asetukset olivat työtilan tekijän tilillä. Kun tili poistettiin, asetukset poistuivat sen mukana, eikä työtila enää auennut kenellekään. Jäsenten kirjoittama sisältö on yhä tallessa. Rakenna uudelleen: palvelin kirjoittaa uudet asetukset sen perusteella, mitä tallessa olevat dokumentit ja tietueet näyttävät, ja tästä lähtien asetukset ovat yhteisen paikan omia. Työtilan nimi, kuvaus, tilojen säännöt ja jäsenten roolit ovat kadonneet pysyvästi. Siksi uudelleenrakentamisen jälkeen yhteisen paikan omistajat ja ylläpitäjät avaavat työtilan, nimeävät sen ja antavat roolit uudelleen. Jätä ennalleen: mikään ei muutu, ja työtila pysyy kiinni. Päivityksen jälkeen tehtyä työtilaa ei voi menettää näin.",
             "workspace_write_role": "Työtilan tila kertoo, kuka saa kirjoittaa siihen: jokainen jäsen, vain työtilan luoja ja organismin ylläpitäjät tai vain organismin ylläpitäjät. Ennen 21.11.2026 palvelin noudatti tätä sääntöä vain rivitiloissa. Nyt se noudattaa sitä kaikissa tiloissa. Jäsenet ovat jo kirjoittaneet alla oleviin tiloihin, joten tilat toimivat kuten ennen, kunnes valitset. Ota sääntö käyttöön: nämä jäsenet eivät enää voi kirjoittaa tilaan. Anna jäsenten kirjoittaa: tila muuttuu niin, että jokainen jäsen saa kirjoittaa siihen.",
             "erased_lock_holders": "Nämä lukitukset tehtiin, ennen kuin käyttäjänimen nykyinen tili rekisteröitiin. Lukitus määrää, mitä jokainen tili saa kirjoittaa sen avaimen alle, ja lukituksen haltija voi muuttaa tai poistaa sen. Ennen 8.11.2026 tilin poistaminen ei irrottanut sen lukituksia käyttäjänimestä. Siksi alla oleva lukitus voi olla poistetun tilin, vaikka sen haltija on nyt tili, joka rekisteröi saman nimen myöhemmin. Valitse jokaisesta lukituksesta, kenen se on. Mikään ei muutu, ennen kuin valitset. Palvelin irrotti jo käynnistyessään kaikista tileistä ne lukitukset, joiden käyttäjänimellä ei nyt ole tiliä.",
@@ -3628,14 +3630,16 @@
             "platform_fee": "Jätä pois",
             "schema_lock": "Irrota tilistä",
             "lost_workspace": "Rakenna uudelleen",
-            "space_write_role": "Ota sääntö käyttöön"
+            "space_write_role": "Ota sääntö käyttöön",
+            "erasure_reserved_name": "Aja uudelleen"
           },
           "keepAction": {
             "subdomain": "Pidä molemmat osoitteet",
             "platform_fee": "Laske",
             "schema_lock": "Jätä tälle tilille",
             "lost_workspace": "Jätä ennalleen",
-            "space_write_role": "Anna jäsenten kirjoittaa"
+            "space_write_role": "Anna jäsenten kirjoittaa",
+            "erasure_reserved_name": "Pidä varattuna"
           },
           "confirm": {
             "subdomain": "Tehdäänkö tästä pelkkä sovellusosoite? {line} Kun joku avaa osoitteen omassa verkkotunnuksessasi, hänet ohjataan sovelluksen omaan osoitteeseen. Siellä sovellus toimii kuten ennenkin.",
@@ -3643,7 +3647,8 @@
             "schema_lock": "Irrotetaanko lukitus tilistä? {line} Lukitus pysyy voimassa, mutta millään tilillä ei ole sitä. Voit yhä muuttaa tai poistaa sen.",
             "lost_workspace": "Rakennetaanko tämä työtila uudelleen? {line} Palvelin kirjoittaa uudet asetukset tallessa olevien dokumenttien ja tietueiden perusteella. Mitään ei poisteta. Sen jälkeen yhteisen paikan omistajat ja ylläpitäjät saavat työtilan auki.",
             "space_write_role": "Otetaanko sääntö käyttöön tässä tilassa? {line} Sen jälkeen jäsen, jota sääntö ei nimeä, ei enää voi kirjoittaa tilaan.",
-            "agent_face_copies": "Siirretäänkö nämä kopiot roskakoriin? {line} Jokainen kopio siirtyy oman tilinsä roskakoriin. Omistajan oma kuvaus säilyy."
+            "agent_face_copies": "Siirretäänkö nämä kopiot roskakoriin? {line} Jokainen kopio siirtyy oman tilinsä roskakoriin. Omistajan oma kuvaus säilyy.",
+            "erasure_reserved_name": "Ajetaanko poisto uudelleen? {line} Palvelin poistaa käyttäjänimen alle jääneet tiedot. Jos jokainen vaihe onnistuu, joku muu voi rekisteröidä käyttäjänimen."
           },
           "rowResolved": "Olet päättänyt jokaisesta tietueesta.",
           "clear": "Tyhjennä",
@@ -3667,7 +3672,8 @@
             "lost_workspace": "Työtila {ws} paikassa {organism}: tallessa {records} kohdetta, tiloissa {spaces}",
             "space_write_role": "Tila {space} työtilassa {workspace}, organismi {organism}. Siihen saavat kirjoittaa vain luoja tai ylläpitäjät. Nämä jäsenet ovat kirjoittaneet siihen: {writers}.",
             "agent_face_copies": "Kopiot sovelluksen {app} kuvauksesta niiden tilien muistissa, jotka eivät omista sovellusta: {copies}",
-            "workflow_run_record": "Tilin {owner} muistiavain {key}"
+            "workflow_run_record": "Tilin {owner} muistiavain {key}",
+            "erasure_reserved_name": "Käyttäjänimi {name}. Nämä vaiheet jäivät kesken: {steps}"
           }
         },
         "source": {
@@ -3679,7 +3685,8 @@
           "app_backup": "sovelluksen varmuuskopio",
           "full_identity_move": "päivitys käynnistyksessä",
           "workspace_schema_relock": "työtilojen lukitusten tarkistus käynnistyksessä",
-          "lost_workspace_check": "tarkistus: työtilat, joita kukaan ei saa auki"
+          "lost_workspace_check": "tarkistus: työtilat, joita kukaan ei saa auki",
+          "erasure": "tilin poisto"
         },
         "kept": "{size} säilytetty",
         "notKept": "ei säilytetty, liian suuri",
@@ -16948,6 +16955,12 @@
   "notiftext.owner_tokens_kept.title": "Käyttöavaimesi toimivat yhä",
   "notiftext.owner_tokens_kept.body": "Käyttöavaimesi toimivat, vaikka kirjaudut ulos tai vaihdat salasanan. Nämä avaimet voivat yhä toimia nimissäsi: {names}. Jos et tunnista jotakin niistä, poista se Pääsy-sivulla.",
   "notiftext.owner_tokens_kept.open": "Avaa Pääsy-sivu",
+  "notiftext.owner_tokens_kept.agents": "Avaa Agentit-sivu",
+  "notiftext.owner_tokens_kept.outside": "Avaa Ulkoiset sovellukset -sivu",
+  "notiftext.owner_tokens_kept_more.title": "Käyttöavaimesi, sovelluksesi ja agenttisi toimivat yhä",
+  "notiftext.owner_tokens_kept_more.body": "Käyttöavaimesi toimivat, vaikka kirjaudut ulos tai vaihdat salasanan. Nämä avaimet voivat yhä toimia nimissäsi: {names}. Myös nämä toimivat yhä: rajatut käyttöavaimet ({limited}), sovellukset ({apps}), ulkoiset sovellukset ({outside}) ja agentit ({agents}). Jos et tunnista jotakin niistä, poista se: avaimet ja sovellukset Pääsy-sivulla, ulkoiset sovellukset Ulkoiset sovellukset -sivulla ja agentit Agentit-sivulla.",
+  "notiftext.owner_tokens_kept_others.title": "Käyttöavaimesi, sovelluksesi ja agenttisi toimivat yhä",
+  "notiftext.owner_tokens_kept_others.body": "Nämä toimivat, vaikka kirjaudut ulos tai vaihdat salasanan: rajatut käyttöavaimet ({limited}), sovellukset ({apps}), ulkoiset sovellukset ({outside}) ja agentit ({agents}). Jos et tunnista jotakin niistä, poista se: avaimet ja sovellukset Pääsy-sivulla, ulkoiset sovellukset Ulkoiset sovellukset -sivulla ja agentit Agentit-sivulla.",
   "notiftext.sso_signed_in_past_code.title": "Tilillesi kirjauduttiin organisaation {organisation} kautta ilman kirjautumiskoodia",
   "notiftext.sso_signed_in_past_code.body": "Tiliäsi hallitsee {organisation}, joten sen oma kirjautuminen riittää, eikä AIMEAT kysy koodiasi. Jos et kirjautunut itse, vaihda salasanasi Pääsy-sivulla ja kerro asiasta organisaatiollesi.",
   "notiftext.sso_signed_in_past_code.open": "Avaa Pääsy-sivu",
@@ -21305,6 +21318,8 @@
     "cfgDesc_rate_limits_sign_in_link_recipient": "Kuinka monta kirjautumislinkkiä palvelin lähettää yhteen sähköpostiosoitteeseen tunnissa. Raja koskee kaikkia pyytäjiä ja kaikkia verkko-osoitteita. Näin kenenkään postilaatikko ei täyty linkeistä (oletus 10).",
     "cfg_rate_limits_account_recovery": "Salasanan palautukset 10 minuutissa",
     "cfgDesc_rate_limits_account_recovery": "Salasanan palautuspyynnöt, salasanan palautukset ja tilin palautukset 10 minuutissa samasta verkko-osoitteesta, kukin erikseen laskettuna. Pidä raja pienenä, koska nämä reitit suojaavat tiliä (oletus 3).",
+    "cfg_rate_limits_extension_ai_call": "Laajennuksen tekoälykutsut minuutissa yhdelle tilille",
+    "cfgDesc_rate_limits_extension_ai_call": "Tekoälykutsut, jotka yksi laajennus voi aloittaa minuutissa yhden kutsuvan tilin puolesta. Asentaja maksaa ne yhä, mutta ne eivät kuluta asentajan omaa tekoälykutsujen rajaa (rate_limits.openrouter). Näin toinen tili ei voi laajennusta käyttämällä pysäyttää asentajan omaa keskustelua (oletus 30).",
     "cfg_rate_limits_workspace_writes": "Työtilan kirjoitukset minuutissa",
     "cfgDesc_rate_limits_workspace_writes": "Työtilan kirjoitukset, jotka yksi ihminen tai agentti voi tehdä minuutissa REST-rajapinnan kautta: dokumenttien lisäykset ja osiot, rivit, osioluettelot, ehdotukset ja luonnokset. Nosta rajaa agentille, joka tuo paljon tietoa kerralla. Sivukehykset ja avausmerkinnät sallivat kaksi kertaa näin monta; uusi tila, tilan laajennus ja rivin palautus puolet; työtilan pääsypyyntö neljäsosan (oletus 120).",
     "cfg_push_vapid_public_key": "VAPIDin julkinen avain",
@@ -25192,6 +25207,7 @@
     "registerEmailOptionalHint": "Unohtuneen salasanan voi palauttaa vain sähköpostin kautta. Lähetämme tähän osoitteeseen koodin, jolla vahvistat sen.",
     "errEmailTaken": "Tämä sähköpostiosoite on jo toisen tilin käytössä. Anna toinen osoite.",
     "enterCodeDescOptional": "Lähetimme kuusinumeroisen koodin sähköpostiisi. Kirjoita koodi tähän, niin osoite vahvistuu. Voit vahvistaa sen myös myöhemmin asetuksissasi.",
+    "registerCodeOrLink": "Jos osoitteella on jo tili täällä, viestissä on koodin sijaan kirjautumislinkki siihen tiliin.",
     "confirmLater": "Vahvistan myöhemmin",
     "displayNameOptional": "valinnainen",
     "errIdentifierRequired": "Kirjoita käyttäjätunnuksesi tai sähköpostiosoitteesi.",

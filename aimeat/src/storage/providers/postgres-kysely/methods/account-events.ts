@@ -6,6 +6,8 @@
  * @structure accountEventMethods — append / list / listArchive / countArchive / trim
  * @usage Object.assign(PostgresKyselyStorage.prototype, accountEventMethods) in ../index.ts
  * @version-history
+ *   2026-12-15 — trimAccountEvents takes `kindPrefix`: one app's rows past its share of the window
+ *     (F-6b7b3042ff).
  *   v1.0.0 — 2026-08-17 — Initial.
  */
 import { sql } from 'kysely';
@@ -79,14 +81,15 @@ export const accountEventMethods = {
   },
 
   async trimAccountEvents(
-    this: PostgresKyselyStorage, ownerGhii: string, keep: number,
+    this: PostgresKyselyStorage, ownerGhii: string, keep: number, kindPrefix?: string,
   ): Promise<AccountEventTrimResult> {
     // One transaction: a row is never in both tables or in neither. `ON CONFLICT DO NOTHING` makes a
     // replayed trim idempotent, since the id carries across.
     return this.transaction(async () => {
-      const overflow = await this.db.selectFrom('AccountEvent').select('id')
-        .where('ownerGhii', '=', ownerGhii)
-        .orderBy('at', 'desc').offset(Math.max(keep, 0)).limit(500).execute();
+      let q = this.db.selectFrom('AccountEvent').select('id').where('ownerGhii', '=', ownerGhii);
+      // One app's rows only: the prefix compared exactly, not as a LIKE pattern.
+      if (kindPrefix) q = q.where(sql<boolean>`left("kind", ${kindPrefix.length}) = ${kindPrefix}`);
+      const overflow = await q.orderBy('at', 'desc').offset(Math.max(keep, 0)).limit(500).execute();
       const ids = overflow.map(r => r.id);
       if (!ids.length) return { archived: 0 };
 

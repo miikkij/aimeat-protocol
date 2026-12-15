@@ -4,6 +4,8 @@
  *   session that the refresh and the app-grant silent bridge share (secaudit 2026-10, AUTH-1). The
  *   bridge's own copy checked revocation and expiry only; these are the cases it let through.
  * @version-history
+ *   2026-12-15 — The recovery that holds is given a grace that ended 2 minutes ago, inside
+ *     SAME_BROWSER_RECOVERY_MS, on the developer's decision of that day (F-52ee9b52d7).
  *   2026-12-12 — The same-browser recovery of a previous token past its grace window, and the cases
  *     it refuses (another User-Agent, a second recovery, the skipped token later, the bridge).
  *   2026-11-02 — The required two-step policy, which the check reads when the config is passed
@@ -97,7 +99,9 @@ describe('checkRefreshSession: the same-browser recovery of a previous token pas
     };
 
     it('holds as a recovery for the browser the session signed in with', async () => {
-        expect(await checkRefreshSession(storageWith(rotated, owner), 'previous', NOW, undefined, { userAgent: UA }))
+        // Fixture moved inside the recovery window on the developer's decision of 2026-12-15 (F-52ee9b52d7): recovery holds only minutes after the grace window
+        const recent = { ...rotated, lastUsedAt: iso(NOW - 180_000), prevValidUntil: iso(NOW - 120_000) };
+        expect(await checkRefreshSession(storageWith(recent, owner), 'previous', NOW, undefined, { userAgent: UA }))
             .toMatchObject({ ok: true, previous: false, recovery: true });
     });
 

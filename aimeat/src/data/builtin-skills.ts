@@ -11,6 +11,9 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-15 -- aimeat-node-guide, register: an email another account confirmed is answered as a new
+ *     one, the account is made without it and the address's own account gets a sign-in link
+ *     (routes/ghii/register-login.ts; F-fb2e87eb74).
  *   2026-12-15 -- aimeat-node-guide, device authorization step 2: an agent or ecosystem app holding
  *     account:security may approve at POST /v1/agents/verify (routes/agents/device-auth.ts).
  *   2026-12-14 -- manage-my-profile-data: an agent's memory call reads and writes its own records by
@@ -422,7 +425,11 @@ Fetch these in order of depth; each is self-describing:
   \`SETUP_CODE_REQUIRED\` says so. Only a request made on the node's own machine, to a node whose
   address is localhost, goes without it; a node in Docker asks for it from outside its container,
   and so does a request that a proxy or tunnel on the same machine passes on.
-  Once it has an operator, no account needs it.
+  Once it has an operator, no account needs it. An \`email\` another account already confirmed is
+  answered as a new one (201 and a \`verification_id\`), so the answer does not tell whether the
+  address has an account: the account is made without it, no code goes out, and that address's own
+  account gets a sign-in link instead. When the code never arrives, sign in to the existing account
+  or give another address.
 - Log in (web/API): \`POST /v1/ghii/login\` with \`{ username, password }\` → a session JWT.
 - A person whose account is on another node (\`name@their-node\`) signs in at home and their home node
   vouches for them here; the password never comes here. Signed in at home, \`POST

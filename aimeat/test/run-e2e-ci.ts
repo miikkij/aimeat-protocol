@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-15 -- e2e-https-sign-in.ts joins the list (not the guard tier): a sign-in over plain http on an
+ *     https node is refused, and the proxy, loopback and http-node sign-ins keep working (security audit lead u008).
  *   2026-12-15 -- e2e-app-silent-session.ts joins the list (not the guard tier), beside e2e-app-silent.ts,
  *     whose app sign-in steps it took so that suite stays under its line baseline (F-231e46f9b2).
  *   2026-12-15 -- e2e-cli-handlers.ts joins the list (not the guard tier): five CLI handlers answer as their node MCP tool.
@@ -828,6 +830,9 @@ const ALL_SUITES = [
     'test/e2e-auth-tarpit.ts',
     'test/e2e-oauth-login.ts',
     'test/e2e-session-refresh.ts',
+    // On an https node a sign-in over plain http is refused; through a proxy that says https, from the
+    // node's own machine and on an http node it works as before (security audit lead u008).
+    'test/e2e-https-sign-in.ts',
     'test/e2e-access-tokens.ts',
     'test/e2e-access-token-approvals.ts',   // what a token's session approves ends with the token (security review M3)
     // The owner's secrets vault. Starts a real receiver on 127.0.0.1:28672 (E2E_SECRETS_PORT),

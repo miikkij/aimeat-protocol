@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-15 -- The incidents with entries name the usernames an erasure keeps reserved
+ *     (erasure_name_reserved, "retry" or "keep"; F-2eeac82ed3).
  *   v1.58.0 -- 2026-12-15 -- The federation paragraph says that the name on a relay without a claim is
  *     not verified (not_ready_note, last_unclaimed_note; F-29cf179106).
  *   v1.57.0 -- 2026-12-14 -- Merging two networks: aimeat_network_agreement hand_over and retire (federation phase 4, 4.5).
@@ -612,7 +614,11 @@ leaves them), and the memory keys under \`workflows.run.\` that the move of work
 left in place at start because they hold no run, a run of other ids, are archived, or name a run id another
 account holds (type \`workflow_run_move_left\`, one entry per key, the entry id is \`<account>/<key>\`:
 "delete" moves the key to its account's bin, "keep" leaves it; a key that holds a run of the ids its name gives,
-which no other account holds, still works, and no memory route writes or restores a \`workflows.\` key). Read them with
+which no other account holds, still works, and no memory route writes or restores a \`workflows.\` key), and the
+usernames an account erasure keeps reserved because one of its clean-up steps failed, so rows may still be
+stored under the name (type \`erasure_name_reserved\`, one entry per name, the entry id is the username:
+"retry" runs the erasure of what is left again and frees the name when every step succeeds, "keep" leaves it
+reserved; while reserved, registering the name answers that it is taken). Read them with
 \`aimeat_admin_security_overview\`, tell the operator what each one is, and decide each with
 \`aimeat_admin_incident_resolve\` (\`name\`: the entry id, \`resolution\`: its action or "keep") only as
 the operator says. The incident is resolved with the last entry.

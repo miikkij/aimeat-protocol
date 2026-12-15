@@ -12408,7 +12408,9 @@ paths:
           * **Owner session (cookie):** send the httpOnly refresh cookie (set at login) plus the
             `X-AIMEAT-Refresh: 1` header (CSRF guard). On an https node the cookie is
             `__Host-aimeat_rt` (Secure, Path=/, host-only); a plain-http node keeps `aimeat_rt`
-            (Path=/v1/auth). An https node still reads `aimeat_rt` until the day the setting
+            (Path=/v1/auth). On a node whose base URL is https, a refresh over plain http (not
+            through a proxy that says https, not from the node's own machine) answers
+            `403 HTTPS_REQUIRED` and rotates nothing. An https node still reads `aimeat_rt` until the day the setting
             `auth.refresh_cookie_legacy_until` names, and then sets `__Host-aimeat_rt` and clears
             the old name; a personal access token under the old name is not read on https, and a
             request with two `aimeat_rt` values is read as having none. The refresh token is
@@ -22244,6 +22246,10 @@ paths:
         THE NAMESPACE IS THE SERVER'S. Whatever `kind` is sent arrives as `app:{appId}:{kind}`,
         stamped from the grant and never from the body, so an app cannot claim a node kind and
         cannot write in another app's name.
+
+        ONE APP HOLDS AT MOST A FIFTH OF THE WINDOW. Every write is recorded and answers 201; past
+        its share, the app's own oldest rows move to the archive first, so an app that writes many
+        rows does not push the node's own rows (sign-ins, approvals, payments) out of the window.
 
         `kind` is a key, not a sentence: the app renders the wording itself, in the language the
         person reads. `data` holds what that line interpolates and is reduced on arrival to at
@@ -59146,8 +59152,12 @@ paths:
         GHII, and profile. No authentication required. If email is provided,
         a verification code is sent and the response includes a verification_id.
         When the node's email gate is on (`AIMEAT_EMAIL_CONFIRMATION_REQUIRED`),
-        an email is REQUIRED (missing → `400 EMAIL_REQUIRED`); an email already
-        verified on another account → `409 EMAIL_TAKEN`.
+        an email is REQUIRED (missing → `400 EMAIL_REQUIRED`). An email already
+        verified on another account gets the same `201` answer, so the answer does
+        not tell whether the address has an account: the account is made without the
+        address, no code goes to it, and the account that holds the address is mailed
+        that someone tried to register with it, with a sign-in link when that account
+        takes sign-in links.
       tags: [GHII-Web]
       requestBody:
         required: true
@@ -95418,7 +95428,12 @@ paths:
         manifest with its creator's account; the entry id is `<organism>/<workspace>`: `rebuild`
         writes a manifest that declares the spaces the records show, held by the organism, and
         registers the workspace there (the name, each space's rules and the members' roles were lost
-        and are not invented), `keep` leaves it as it is. With
+        and are not invented), `keep` leaves it as it is. An account erasure of which a clean-up step
+        failed opens an incident of type `erasure_name_reserved`: the erasure finished, and the
+        username stays reserved, so registering it answers that the name is taken, because rows may
+        still be stored under it; the entry id is the username: `retry` runs the erasure of what is
+        left again and frees the name when every step succeeds (a step that fails again opens a new
+        incident), `keep` leaves it reserved. With
         `{ name: <entry id>, resolution }` this endpoint decides one
         entry: its `action`, `clear` (the shared agent's webhook, tags or capabilities are set back to
         none), `delete` (the skill or the data package is deleted with its files, the schedule is
@@ -95444,7 +95459,7 @@ paths:
               type: object
               properties:
                 name: { type: string, description: 'An account name from the incident''s `names`, a classification id from the incident''s `caps`, or an entry id from the incident''s `entries`.' }
-                resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce, rebuild], description: 'For a name: holder (the rows, cortexes, ecosystem apps, app grants and access tokens are the account''s that holds the name now) or previous (they were a previous holder''s). For an offered cap: apply (the classification gets the limit) or keep (it stays without one). For an entry: its action, clear, delete, app_only, uncount, pseudonymise or enforce, or keep (for a workspace_write_role entry, keep sets the space''s writeRole to member).' }
+                resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce, rebuild, retry], description: 'For a name: holder (the rows, cortexes, ecosystem apps, app grants and access tokens are the account''s that holds the name now) or previous (they were a previous holder''s). For an offered cap: apply (the classification gets the limit) or keep (it stays without one). For an entry: its action, clear, delete, app_only, uncount, pseudonymise, enforce or retry, or keep (for a workspace_write_role entry, keep sets the space''s writeRole to member).' }
       responses:
         '200':
           description: Incident resolved, or one case of it decided
@@ -95462,7 +95477,7 @@ paths:
                           id: { type: string }
                           resolved_at: { type: string, format: date-time, description: Without a body. }
                           name: { type: string, description: With a name. }
-                          resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce, rebuild], description: With a name. }
+                          resolution: { type: string, enum: [holder, previous, apply, keep, clear, delete, app_only, uncount, pseudonymise, enforce, rebuild, retry], description: With a name. }
                           entry_done: { type: string, description: 'With an entry: what the decision did, in one line.' }
                           done:
                             type: object
@@ -99467,7 +99482,11 @@ paths:
         `POST /v1/ghii/verify-email`); a `verification_id` is returned. When the node runs with the
         email gate on (`AIMEAT_EMAIL_CONFIRMATION_REQUIRED`), an email is REQUIRED — registering
         without one → `400 EMAIL_REQUIRED` (OAuth sign-in satisfies the gate, its IdP email being
-        verified at that instant). An email already verified on another account → `409 EMAIL_TAKEN`.
+        verified at that instant). An email already verified on another account gets the same `201`
+        answer, with a `verification_id`, so the answer does not tell whether the address has an
+        account: the account is made without the address, no code goes to it, and the account that
+        holds the address is mailed that someone tried to register with it, with a sign-in link when
+        that account takes sign-in links. The new account can add an address later.
       requestBody:
         required: true
         content:
@@ -99529,7 +99548,7 @@ paths:
             its first owner, or by the no-operator self-heal), which needs `setupCode`: the one-time code
             the node printed in its start log. Once the node has an operator, registration needs no code.
         '409':
-          description: NAME_TAKEN, or EMAIL_TAKEN when the email is already verified on another account
+          description: NAME_TAKEN. An email verified on another account is not refused (see the description).
     put:
       operationId: updateGhii
       tags: [GHII]
@@ -99642,6 +99661,11 @@ paths:
         `Sec-Fetch-Site` that is not the node's own) sets the refresh cookie only when the request
         carries no session the node accepts; with one, the answer carries the new session and the
         browser's session on the node stays. The same holds for every route that signs a person in.
+        On a node whose base URL is https, this route and every other route that sets the refresh
+        cookie (`/v1/ghii/login/*`, `POST /v1/ghii/magic-link/open`, `/v1/ghii/magic-link/second-factor`,
+        `POST /v1/invitations/{token}/accept`, `POST /v1/auth/refresh`) answer a request that came over
+        plain http, not through a proxy that says https (`X-Forwarded-Proto`) and not from the node's
+        own machine, with `403 HTTPS_REQUIRED` and the https address to use, before anything is read.
         A fresh owner signing key is minted only when the owner has none or the
         client sets `request_owner_key`. When the operator requires email confirmation and
         the account is unverified, responds 403 `EMAIL_NOT_VERIFIED` with `email_required`.

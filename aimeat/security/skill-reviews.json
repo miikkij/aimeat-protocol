@@ -379,7 +379,7 @@
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:66a0fed0d5557463a4b6ff48"
+      "digest": "sha256:e4f9503de14fc92e386447c1"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-13",
@@ -597,7 +597,7 @@
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/services/ai/capabilities.ts",
         "aimeat/src/services/ai/embed.ts",
@@ -605,7 +605,7 @@
         "aimeat/src/static/sdk-libs/ai/index.js",
         "aimeat/src/services/ai-jobs/ext-capability.ts"
       ],
-      "digest": "sha256:398eb989f46272d97aa5f718"
+      "digest": "sha256:d211a72d42a975ec371f42f4"
     },
     "node:use-app-bound-skills": {
       "reviewedOn": "2026-12-14",
@@ -915,7 +915,7 @@
     },
     "node:aimeat-node-guide": {
       "aimeat/src/routes/agents/device-auth.ts": "a55bdaf37207b85e",
-      "aimeat/src/routes/ghii/register-login.ts": "c8ad9af254745cf5",
+      "aimeat/src/routes/ghii/register-login.ts": "ac01b759e8708745",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
     "node:ai-transparency": {
@@ -1043,7 +1043,7 @@
       "aimeat/src/services/ai/embed.ts": "c0558e625ad1e0ae",
       "aimeat/src/services/app/ai-capability-hints.ts": "aa0f2394b2b3d4e2",
       "aimeat/src/static/sdk-libs/ai/index.js": "1f2f80b1094f530c",
-      "aimeat/src/services/ai-jobs/ext-capability.ts": "5160116944d221c5"
+      "aimeat/src/services/ai-jobs/ext-capability.ts": "0787d7e1517a6537"
     },
     "node:aimeat-refinery": {
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",

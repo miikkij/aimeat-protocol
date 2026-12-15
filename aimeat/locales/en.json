@@ -3514,6 +3514,7 @@
           "stray_agent_faces": "Copies of apps' descriptions in visitors' memory",
           "workflow_run_move_left": "Workflow runs that stayed in memory",
           "erasure_leftover_schedules": "Scheduled tasks that deleted accounts left behind",
+          "erasure_name_reserved": "Usernames kept reserved after an account was deleted",
           "erased_lock_holders": "Locks that may be a deleted account's",
           "lost_workspaces": "Workspaces that nobody can open after an account was deleted",
           "workspace_write_role": "Restricted spaces that members have written in",
@@ -3565,6 +3566,7 @@
             "stray_agent_faces": "An app can publish a public description of itself for AI agents. The server shows that description only from the memory of the app's owner. Before 26 November 2026, an app that published it when a person signed in also saved a public copy in the memory of each signed-in visitor. Nothing uses these copies, but anyone can read them: a copy shows that the account opened the app, and it holds what the app wrote into its description. When you choose Delete, the copies go to the bin of each account. The owner's own description stays. Nothing changes until you choose.",
             "workflow_run_move_left": "Until 8 December 2026, the server kept each workflow run in the memory of the account that ran it. Now the runs have a table of their own, so they no longer fill the account's memory. At start, the server moved every run it could recognise. The memory keys below stayed where they were, for one of these reasons: the content is not a run, it belongs to another run, the key is archived, or another account already has a run with the same identifier. A key that holds a run still works as before. When you choose Delete, the key goes to the bin of its account, and the account can restore it until the bin is emptied. Nothing changes until you choose.",
             "erasure_leftover_schedules": "These scheduled tasks belong to accounts that were deleted before 25 October 2026. Deleting an account then removed the person's own scheduled tasks, but not the ones their agents and apps had made. If someone else registers the same username, or already has, they see these tasks, and the tasks can run in their name. Delete each task that nobody needs. Nothing changes until you choose.",
+            "erasure_name_reserved": "Deleting an account removes everything stored under its username. Here some of those removal steps failed, so parts of the account's data may still be stored under the username. The account itself is deleted. Until the steps succeed, the username stays reserved: nobody can register it, so nobody gets what was left. Run again: the server runs the removal of what is left again. When every step succeeds, the username is free. Keep reserved: nothing runs, and the username stays reserved.",
             "lost_workspaces": "Until 5 December 2026, a workspace's settings were kept in the account of the person who made it. When that account was deleted, the settings went with it, and the workspace stopped opening for everyone. What the members wrote is still stored. Rebuild: the server writes new settings from what the stored documents and records show, and the shared place itself holds them from now on. The workspace's name, its description, the rules of its spaces and the members' roles are lost for good. So after a rebuild, the owners and admins of the shared place open the workspace, rename it and give the roles again. Leave as it is: nothing changes, and the workspace stays closed. A workspace made after the update cannot be lost this way.",
             "workspace_write_role": "A space in a workspace says who may write in it: every member, only the workspace's creator and the organism's admins, or only the organism's admins. Until 21 November 2026 the server kept that rule only in row spaces. Now it keeps it in every space. Members have already written in the spaces below, so these work as before until you choose. Apply the rule: those members can no longer write in the space. Let members write: the space changes so that every member may write in it.",
             "erased_lock_holders": "These locks were set before the account that holds the username now was registered. A lock decides what every account may write under its key, and the account that holds it can change or remove it. Before 8 November 2026, deleting an account did not take its locks from the username. So a lock below may be a deleted account's, and the account that registered the same name later holds it now. For each lock, choose whose it is. Nothing changes until you choose. At start, the server already took from every account the locks whose username no account uses now.",
@@ -3583,14 +3585,16 @@
             "platform_fee": "Leave out",
             "schema_lock": "Detach from the account",
             "lost_workspace": "Rebuild",
-            "space_write_role": "Apply the rule"
+            "space_write_role": "Apply the rule",
+            "erasure_reserved_name": "Run again"
           },
           "keepAction": {
             "subdomain": "Keep both addresses",
             "platform_fee": "Count",
             "schema_lock": "Keep with this account",
             "lost_workspace": "Leave as it is",
-            "space_write_role": "Let members write"
+            "space_write_role": "Let members write",
+            "erasure_reserved_name": "Keep reserved"
           },
           "confirm": {
             "subdomain": "Make this an app address only? {line} A visitor who opens it at your own domain is taken to the app's own address, where the app works as before.",
@@ -3598,7 +3602,8 @@
             "schema_lock": "Take this lock from the account? {line} The lock stays in force, but no account holds it. You can still change or remove it.",
             "lost_workspace": "Rebuild this workspace? {line} The server writes new settings from the stored documents and records. Nothing is deleted. Afterwards the owners and admins of the shared place can open it.",
             "space_write_role": "Apply the rule to this space? {line} After this, a member the rule does not name can no longer write in it.",
-            "agent_face_copies": "Move these copies to the bin? {line} Each copy goes to the bin of its own account. The owner's own description stays."
+            "agent_face_copies": "Move these copies to the bin? {line} Each copy goes to the bin of its own account. The owner's own description stays.",
+            "erasure_reserved_name": "Run the removal again? {line} The server removes what is left under the username. If every step succeeds, someone else can register the username."
           },
           "rowResolved": "Every record is decided.",
           "clear": "Clear",
@@ -3622,7 +3627,8 @@
             "lost_workspace": "The workspace {ws} in {organism}: {records} stored items, in the spaces {spaces}",
             "space_write_role": "The space {space} in the workspace {workspace} of {organism}. Only its creator or admins may write in it. These members have written there: {writers}.",
             "agent_face_copies": "Copies of the description of {app} in the memory of accounts that do not own the app: {copies}",
-            "workflow_run_record": "The memory key {key} of {owner}"
+            "workflow_run_record": "The memory key {key} of {owner}",
+            "erasure_reserved_name": "The username {name}. These steps did not finish: {steps}"
           }
         },
         "source": {
@@ -3634,7 +3640,8 @@
           "app_backup": "app backup",
           "full_identity_move": "update at start",
           "workspace_schema_relock": "check of workspace locks at start",
-          "lost_workspace_check": "check for workspaces that nobody can open"
+          "lost_workspace_check": "check for workspaces that nobody can open",
+          "erasure": "account deletion"
         },
         "kept": "{size} kept",
         "notKept": "not kept, too large",
@@ -16181,6 +16188,12 @@
   "notiftext.owner_tokens_kept.title": "Your access tokens still work",
   "notiftext.owner_tokens_kept.body": "Your access tokens keep working when you sign out or change your password. These tokens can still act as you: {names}. If you do not recognise one, remove it on your Access page.",
   "notiftext.owner_tokens_kept.open": "Open the Access page",
+  "notiftext.owner_tokens_kept.agents": "Open the Agents page",
+  "notiftext.owner_tokens_kept.outside": "Open the Outside apps page",
+  "notiftext.owner_tokens_kept_more.title": "Your access tokens, apps and agents still work",
+  "notiftext.owner_tokens_kept_more.body": "Your access tokens keep working when you sign out or change your password. These tokens can still act as you: {names}. These also keep working: limited access tokens ({limited}), apps ({apps}), outside apps ({outside}) and agents ({agents}). If you do not recognise one, remove it: tokens and apps on your Access page, outside apps on your Outside apps page, agents on your Agents page.",
+  "notiftext.owner_tokens_kept_others.title": "Your access tokens, apps and agents still work",
+  "notiftext.owner_tokens_kept_others.body": "These keep working when you sign out or change your password: limited access tokens ({limited}), apps ({apps}), outside apps ({outside}) and agents ({agents}). If you do not recognise one, remove it: tokens and apps on your Access page, outside apps on your Outside apps page, agents on your Agents page.",
   "notiftext.sso_signed_in_past_code.title": "Someone signed in to your account through {organisation}, and no code was asked",
   "notiftext.sso_signed_in_past_code.body": "{organisation} manages your account, so its own sign-in is enough, and AIMEAT does not ask for your code. If this was not you, change your password on your Access page and tell {organisation}.",
   "notiftext.sso_signed_in_past_code.open": "Open the Access page",
@@ -20538,6 +20551,8 @@
     "cfgDesc_rate_limits_sign_in_link_recipient": "Sign-in links mailed to one email address in an hour, whoever asks for them and from whichever network address. It keeps a person's mailbox from being flooded with links (default 10).",
     "cfg_rate_limits_account_recovery": "Password resets in 10 minutes",
     "cfgDesc_rate_limits_account_recovery": "Password reset requests, password resets and account recoveries in 10 minutes from one network address, each counted on its own. Keep it small: these routes guard an account (default 3).",
+    "cfg_rate_limits_extension_ai_call": "An extension's AI calls per minute for one account",
+    "cfgDesc_rate_limits_extension_ai_call": "AI calls one extension may start in a minute for one calling account. The installer still pays, but these calls do not count toward the installer's own AI call limit (rate_limits.openrouter), so another account that uses the extension cannot stop the installer's own chat (default 30).",
     "cfg_rate_limits_workspace_writes": "Workspace writes per minute",
     "cfgDesc_rate_limits_workspace_writes": "Workspace writes one person or agent may make in a minute over REST: document appends and sections, rows, section lists, suggestions and drafts. Raise it for an agent that imports in bulk. Page frames and opened marks allow twice this many; a new space, a space extension and a row restore half; a request for access to a workspace a quarter (default 120).",
     "cfg_push_vapid_public_key": "VAPID public key",
@@ -24301,6 +24316,7 @@
     "registerEmailOptionalHint": "A forgotten password can be reset only through an email. We send a code here to confirm the address.",
     "errEmailTaken": "That email is already in use on another account. Give another address.",
     "enterCodeDescOptional": "We sent a 6-digit code to your email. Enter it to confirm the address, or confirm it later in your settings.",
+    "registerCodeOrLink": "If the address already has an account here, the mail has a sign-in link to that account instead of a code.",
     "confirmLater": "Confirm later",
     "displayNameOptional": "optional",
     "errIdentifierRequired": "Enter your username or email.",

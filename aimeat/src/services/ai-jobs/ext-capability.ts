@@ -34,6 +34,7 @@
  *   const ctx = buildExtensionCtx({ …, ai: buildExtensionAi({ service, extName: ext.name,
  *       ownerGhii, nodeId }) });
  * @version-history
+ *   2026-12-15 -- The comment on the start's count names the extension's own bucket (u005 lead).
  *   v1.6.0 -- 2026-10-22 -- `readAs`: the jobs an extension starts read the owner scope as the run
  *     reads, when the owner narrowed it to the code's writer or the writer invokes its own extension;
  *     everyone else's jobs read with the owner's reach as before (secaudit 2026-10, v75).
@@ -185,9 +186,10 @@ export function buildExtensionAi(deps: ExtensionAiDeps): NonNullable<ExtensionCt
                     // Narrower than the owner only where the owner chose it or the code's writer
                     // runs it (readAs above); a refused input comes back as a decision, below.
                     ...(readAs ? { readAs } : {}),
-                    // The installer's AI call limit (services/account/limits.ts), the allowance
-                    // POST /v1/ai/jobs draws on: an action is a request anyone the extension admits
-                    // can make, so its start is counted. A refusal comes back as a decision the
+                    // Counted in the bucket of this extension and the calling account
+                    // (services/account/limits.ts takeExtensionAiCallOnNode), paid by the installer:
+                    // an action is a request anyone the extension admits can make, so its start is
+                    // counted, but never in the installer's own allowance. A refusal comes back as a decision the
                     // extension can degrade on. The start that continues a chain is exempt: the chain's
                     // first start was counted, as a job's run is not counted again (run-op.ts). Every
                     // start in a callback stays in the chain, so the depth bound holds for all of them.

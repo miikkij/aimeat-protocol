@@ -5,13 +5,15 @@
  *   with the gate OFF and seeds accounts that PREDATE the gate (a no-email legacy account; a verified-email
  *   account via code-invite), then RESTARTS the same DB with the gate ON. It exercises: registration
  *   enforcement under the gate (no email → EMAIL_REQUIRED on both /v1/ghii and register-web; a fresh email →
- *   verification_id; a taken verified email → EMAIL_TAKEN), the login gate returning email_required/has_email
+ *   verification_id; a taken verified email → the same answer, F-fb2e87eb74), the login gate returning email_required/has_email
  *   details, the no-auth POST /v1/ghii/login/attach-email endpoint (password re-verification, validation,
  *   email uniqueness, federation rejection), and its wiring into POST /v1/ghii/verify-email. The final
  *   "correct code → verificationLevel 1 → login succeeds" leg needs the plaintext code, which is only
  *   delivered over SMTP (absent here), so it is covered by the unchanged verify-email path + the wrong-code
  *   assertion below.
  * @version-history
+ *   2026-12-15 — Registration with a taken verified address is answered as a fresh one (201 and a
+ *     verification id), on the developer's decision of that day (F-fb2e87eb74).
  *   2026-11-15 — Audit M105, L069: with the lockout on, attach-email locks an account and then refuses
  *     the right password; a missing account gets the same 401 as a wrong password.
  *   2026-11-06 — A code key's holder who confirms the address before the first sign-in still gets the
@@ -207,12 +209,13 @@ async function main() {
             assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
             assert(typeof body.data.verification_id === 'string' && body.data.verification_id.length > 0, 'verification_id present');
         });
-        await test('register WITH an already-verified email under the gate → 409 EMAIL_TAKEN', async () => {
+        await test('register WITH an already-verified email under the gate → 201 + verification_id, as a fresh email', async () => {
             const { status, body } = await json('/v1/ghii', {
                 method: 'POST', body: JSON.stringify({ username: `dupmail${Date.now() % 1000000}`, display_name: 'Dup', password, email: takenEmail }),
             });
-            assert(status === 409, `expected 409, got ${status}`);
-            assert(body.error?.code === 'EMAIL_TAKEN', `code ${body.error?.code}`);
+            // Assertion changed on the developer's decision of 2026-12-15 (F-fb2e87eb74): registration does not tell whether an address has an account
+            assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
+            assert(typeof body.data.verification_id === 'string' && body.data.verification_id.length > 0, 'verification_id present');
         });
 
         console.log('\nPhase 1 — login is gated and tells the client an email is required');

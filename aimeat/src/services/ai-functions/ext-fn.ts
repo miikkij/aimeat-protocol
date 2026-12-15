@@ -9,8 +9,9 @@
  *   an extension's model calls are its installer's, never its caller's. The code's writer invoking its
  *   own extension runs it as itself, as its ctx.ai.start reads as itself. The installer allowed model
  *   calls by installing an extension that declares the capability `ai` (the ctx has no `ai` otherwise),
- *   and the call takes one turn of the installer's AI call limit, as ctx.ai.start does. The spend is
- *   counted per app as `ext:<name>`.
+ *   and the call takes one turn of the extension's AI call bucket for the calling account, as
+ *   ctx.ai.start does, never of the installer's own allowance (services/account/limits.ts
+ *   takeExtensionAiCallOnNode; Jouni, 2026-12-15). The spend is counted per app as `ext:<name>`.
  *
  *   INSIDE A FUNCTION'S BODY the run's chain comes with the call (invoke.ts functionChain), so the
  *   call must be one the function declares and runs its locked version.
@@ -20,6 +21,8 @@
  *   A WORKFLOW OR EXTENSION BODY runs only for a caller on the owner's side, as that caller; a call
  *   another account, a visitor or a party started runs a prompt body only (secreview phase 2, finding 2).
  * @version-history
+ *   2026-12-15 — The call counts in the extension's bucket for the calling account, not in the
+ *     installer's own AI call allowance; the installer still pays (u005 lead).
  *   v1.0.2 — 2026-12-12 — A hosted app or an ecosystem app is not the owner's side (change-prover phase 2).
  *   v1.0.1 — 2026-12-12 — A caller outside the owner's side runs prompt bodies only (secreview phase 2, finding 2).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
@@ -55,6 +58,8 @@ export function buildExtensionFnCall(deps: { storage: Storage; config: AimeatCon
       const run = await runAiFunction(deps, { session, ai: aiCallerOfPrincipal(principal), aiAllowed: true, appId: `ext:${extName}`, bodiesAllowed: onOwnersSide || !!asPrincipal }, rec, input, {
         ...(typeof opts?.version === 'string' ? { version: opts.version } : {}),
         ...(isChain(chain) ? { chain } : {}),
+        // The turn is the extension's, for the calling account, paid by the installer (limits.ts).
+        extension: { name: extName, installerGhii, caller: caller?.gaii ?? installerGhii },
       });
       return { ok: true, output: run.output, function: run.function, version: run.version, model: run.model, cached: run.cached, cost_usd: run.costUsd };
     } catch (err) {

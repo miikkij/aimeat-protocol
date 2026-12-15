@@ -35,7 +35,7 @@ Faults: an MCP tool that failed inside the node logs `[mcp-fault]`, a REST reque
 | Refusal log | rotates at 5 MiB and keeps one older generation | `AIMEAT_AUTH_LOG_MAX_BYTES` | `aimeat/src/config/security.ts` |
 | Consent audit | 365 days | `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS` (1 to 3650) | `aimeat/src/config/data-access.ts` |
 | Classification audit | 365 days, or none (keep all) | the classification policy's audit retention | `aimeat/src/services/core-jobs.ts` |
-| Account events | the newest 100 per account in the live window; older ones are archived, not deleted | `AIMEAT_ACCOUNT_EVENT_WINDOW` | `aimeat/src/services/account/events.ts` |
+| Account events | the newest 100 per account in the live window, of which one app's own events hold at most a fifth; older ones are archived, not deleted | `AIMEAT_ACCOUNT_EVENT_WINDOW` | `aimeat/src/services/account/events.ts` |
 | Usage rows (trail, AI usage, operator actions) | 90 days in the report tables, then moved to the archive. No scheduled job deletes them; an operator deletes archived rows before a chosen date with `POST /v1/admin/usage/archive/prune`. Hourly figures are kept 30 days | `AIMEAT_USAGE_HOT_DAYS`, `AIMEAT_USAGE_HOUR_ROLLUP_DAYS` | `aimeat/.env.example`, `aimeat/src/services/config/schema-runtime.ts`, `aimeat/src/routes/admin/usage.ts` |
 | AI job logs | 30 days | `AIMEAT_AI_JOB_LOG_RETENTION_DAYS` | `aimeat/.env.example` |
 | Workflow and action run log | 30 days | `AIMEAT_EXECUTION_LOG_RETENTION_DAYS` | `aimeat/src/config/data-access.ts` |

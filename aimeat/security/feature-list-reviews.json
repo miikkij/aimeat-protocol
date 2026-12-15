@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:58da738dca407f1a7daeff04"
+      "digest": "sha256:e5873988b24323bcaf6b2c5c"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-15",
@@ -363,7 +363,7 @@
       "digest": "sha256:89dbc335cd265d7de63285aa"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-07",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:d0cd216a0ad355e078fc8a98"
+      "digest": "sha256:631ee8764fb863688a2883b1"
     },
     "20. Security": {
       "reviewedOn": "2026-12-15",
@@ -853,7 +853,7 @@
       "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
-      "aimeat/src/services/login-link.ts": "3b1fb91ae1c5d3f3",
+      "aimeat/src/services/login-link.ts": "2db45b5eb3359797",
       "aimeat/src/services/totp.ts": "9a92ca37a4cb195c",
       "aimeat/src/services/saml-sp.ts": "b8b94ea66b49b52a",
       "aimeat/src/services/scim-users.ts": "eb7ece200af846e2",
@@ -1347,7 +1347,7 @@
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
       "aimeat/src/services/node-admin/siem-export.ts": "676f0dee8355dbad",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
-      "aimeat/src/routes/admin/security.ts": "bd0e5394fa7f4e84",
+      "aimeat/src/routes/admin/security.ts": "c7692cb11c0e09c3",
       "aimeat/src/routes/health.ts": "446cf4b85eb807bf",
       "aimeat/src/routes/admin/config.ts": "431c581284872904",
       "aimeat/src/routes/admin/key-reencrypt.ts": "1bfbc050258279cf",

@@ -5,6 +5,7 @@
  * @description SQLite implementation of the per-owner event window and its archive.
  * @structure append / list / listArchive / countArchive / trim
  * @version-history
+ *   2026-12-15 — trim takes `kindPrefix`: one app's rows past its share of the window (F-6b7b3042ff).
  *   v1.0.0 — 2026-08-17 — Initial.
  */
 import type Database from 'better-sqlite3';
@@ -85,15 +86,22 @@ export function countAccountEventArchive(db: Database.Database, ownerGhii: strin
   return Number(row?.n ?? 0);
 }
 
-/** Move everything past the newest `keep` into the archive, atomically. Nothing is deleted. */
+/**
+ * Move everything past the newest `keep` into the archive, atomically. Nothing is deleted. With
+ * `kindPrefix`, only the rows whose kind starts with it (compared exactly, not as a LIKE pattern).
+ */
 export function trimAccountEvents(
-  db: Database.Database, ownerGhii: string, keep: number,
+  db: Database.Database, ownerGhii: string, keep: number, kindPrefix?: string,
 ): AccountEventTrimResult {
   const COLS = 'id, ownerGhii, at, kind, actorGaii, data, link, subject';
   const run = db.transaction(() => {
-    const ids = (db.prepare(
-      'SELECT id FROM account_events WHERE ownerGhii = ? ORDER BY at DESC LIMIT 500 OFFSET ?'
-    ).all(ownerGhii, Math.max(keep, 0)) as Array<{ id: string }>).map(r => r.id);
+    const ids = (kindPrefix
+      ? db.prepare(
+        'SELECT id FROM account_events WHERE ownerGhii = ? AND substr(kind, 1, ?) = ? ORDER BY at DESC LIMIT 500 OFFSET ?'
+      ).all(ownerGhii, kindPrefix.length, kindPrefix, Math.max(keep, 0)) as Array<{ id: string }>
+      : db.prepare(
+        'SELECT id FROM account_events WHERE ownerGhii = ? ORDER BY at DESC LIMIT 500 OFFSET ?'
+      ).all(ownerGhii, Math.max(keep, 0)) as Array<{ id: string }>).map(r => r.id);
     if (!ids.length) return { archived: 0 };
 
     const holes = ids.map(() => '?').join(',');

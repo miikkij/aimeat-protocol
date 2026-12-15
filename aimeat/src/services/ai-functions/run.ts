@@ -29,6 +29,8 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   2026-12-15 — `extension` in the options: ctx.ai.fn takes its turn in the bucket of the extension and
+ *     the calling account, not in the installer's own AI call allowance (u005 lead).
  *   v3.3.0 — 2026-12-13 — A sold function is bought only by a door that passes the session (`spend`), not in a
  *     dry run or a version comparison (`comparing`), and an agent needs exchange:invoke (sale.ts assertMayBuy).
  *   v3.2.0 — 2026-12-13 — Phase 5: a sold function (payers buyer) is charged to its caller's contract
@@ -51,7 +53,7 @@ import { logger } from '../../utils/logger.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { functionRef, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './cache.js';
-import { takeAiCallOnNode } from '../account/limits.js';
+import { takeAiCallOnNode, takeExtensionAiCallOnNode } from '../account/limits.js';
 import { FunctionRunError } from './run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
 import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js';
@@ -126,6 +128,9 @@ export interface RunOptions {
   noCache?: boolean;
   /** An AI job's run, whose start took the AI call turn. */
   limit?: 'exempt';
+  /** ctx.ai.fn in an extension: the turn is taken in the bucket of the extension and the calling account
+   *  (services/account/limits.ts takeExtensionAiCallOnNode), never in the installer's own allowance. */
+  extension?: { name: string; installerGhii: string; caller: string };
   /** The chain this call is part of: absent for a call from outside any function. */
   chain?: RunChain;
   /** At the top: a dry run (no cache, a sandbox workflow run, the prompts kept in the trace). */
@@ -420,7 +425,9 @@ export async function runAiFunction(
     // as POST /v1/ai/complete takes one; the functions it calls are part of the same call. A cache hit
     // asks nothing and takes none, and an AI job's run was counted when the job started.
     if (opts.limit !== 'exempt' && chain.depth === 0) {
-      const turn = await takeAiCallOnNode(config, session.principal);
+      const turn = opts.extension
+        ? await takeExtensionAiCallOnNode(opts.extension.installerGhii, opts.extension.name, opts.extension.caller)
+        : await takeAiCallOnNode(config, session.principal);
       if (!turn.ok) throw new FunctionRunError(turn.code, 429, turn.message, { retry_after_seconds: turn.retryAfterSec });
     }
     // The quota per caller of a function someone else pays for (quota.ts); the owner's own side is not counted.

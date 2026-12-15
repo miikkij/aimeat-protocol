@@ -3443,6 +3443,9 @@
       var codeDesc = document.querySelector("#aimeat-em-step2 p");
       if (codeDesc) {
         codeDesc.textContent = pendingEmailLogin.optional ? i.enterCodeDescOptional || "We sent a 6-digit code to your email. Enter it to confirm the address, or confirm it later in your settings." : i.enterCodeDesc || "We sent a 6-digit code to your email. Enter it below to finish and sign in.";
+        if (pendingEmailLogin.mode === "register") {
+          codeDesc.textContent += " " + (i.registerCodeOrLink || "If the address already has an account here, the mail has a sign-in link to that account instead of a code.");
+        }
       }
       var emailInput = (
         /** @type {any} */

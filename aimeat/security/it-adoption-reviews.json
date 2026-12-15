@@ -663,7 +663,7 @@
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/middleware/rate-limit.ts": "f390fcad07363a23",
-      "aimeat/src/services/ai-jobs/service.ts": "43cd39674fdb95f1",
+      "aimeat/src/services/ai-jobs/service.ts": "41f763a75666368e",
       "aimeat/src/services/config/apply.ts": "a50009bed31d0cf1",
       "aimeat/src/services/operator/access-audit.ts": "0706dd521e11a994",
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",

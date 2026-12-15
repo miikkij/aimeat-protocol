@@ -31,6 +31,9 @@
  *   router.post('/v1/ghii/magic-link', rateLimit(usageLimitOptions(config, 'signInLink', { keyBy: 'ip' })), …);
  *   const { max, windowMs } = usageLimit('emailLookup');
  * @version-history
+ *   2026-12-15 — rate_limits.extension_ai_call: the AI calls one extension starts for one calling account
+ *     in a minute (default 30, the default of the account's own allowance), counted apart from the
+ *     installer's own allowance, which the installer still pays (u005 lead).
  *   v1.1.0 — 2026-12-15 — rate_limits.sign_in_link_recipient: sign-in links mailed to one address in an
  *     hour, whoever asks (default 10); the per-address limit alone let a client with many addresses
  *     flood one mailbox (security audit lead u004).
@@ -71,6 +74,8 @@ export const USAGE_LIMIT_DEFAULTS = {
   accountRecovery: { windowMs: 10 * 60_000, max: 3 },
   /** Workspace document, row, page and member writes over REST, per caller. */
   workspaceWrites: { windowMs: 60_000, max: 120 },
+  /** AI calls an extension starts, per extension and calling account, apart from the installer's own allowance. */
+  extensionAiCall: { windowMs: 60_000, max: 30 },
 } as const satisfies Record<string, RateLimitTier>;
 
 export type UsageLimitName = keyof typeof USAGE_LIMIT_DEFAULTS;
@@ -109,6 +114,8 @@ export const USAGE_LIMIT_SETTINGS = [
     description: 'Password reset requests, password resets and account recoveries in 10 minutes from one network address, each counted on its own. Keep it small: these routes guard an account (default 3)' },
   { key: 'rlWorkspaceWrites', tier: 'workspaceWrites', envVar: 'AIMEAT_RL_WORKSPACE_WRITES', dotPath: 'rate_limits.workspace_writes',
     description: 'Workspace writes one person or agent may make in a minute over REST: document appends and sections, rows, section lists, suggestions and drafts. Raise it for an agent that imports in bulk. Page frames and opened marks allow twice this many; a new space, a space extension and a row restore half; a request for access to a workspace a quarter (default 120)' },
+  { key: 'rlExtensionAiCall', tier: 'extensionAiCall', envVar: 'AIMEAT_RL_EXTENSION_AI_CALL', dotPath: 'rate_limits.extension_ai_call',
+    description: 'AI calls one extension may start in a minute for one calling account. The installer still pays, but these calls do not count toward the installer\'s own AI call limit (rate_limits.openrouter), so another account that uses the extension cannot stop the installer\'s own chat (default 30)' },
 ] as const satisfies ReadonlyArray<{ key: string; tier: UsageLimitName; envVar: string; dotPath: string; description: string }>;
 
 export type UsageLimitSettingKey = typeof USAGE_LIMIT_SETTINGS[number]['key'];

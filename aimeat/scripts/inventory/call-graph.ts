@@ -27,7 +27,10 @@
  *   - FnNode: one function, keyed `file#name`
  *   - buildCallGraph(): nodes, edges, and the unresolved count
  *   - reachable(): forward closure from a set of roots
+ *   - calleeFnId() / enclosingFnId(): one call's target and one node's function, keyed as the graph keys them
  * @version-history
+ *   2026-12-15 — calleeFnId and enclosingFnId, for check:mail-mint-routes, which roots a walk at one
+ *     route handler.
  *   v1.0.0 — 2026-09-04 — Initial. Phase 1 of the wish measured that its last question (what a
  *     publish exposes) could not be answered from mentions and needed this.
  */
@@ -192,6 +195,28 @@ export function buildCallGraph(program: ts.Program, files: ts.SourceFile[], root
     }
 
     return { nodes, edges, unresolved, external, unresolvedBy };
+}
+
+/**
+ * The id of the function one call resolves to, or undefined when it does not resolve to a named
+ * function inside `inScope`. For a gate that roots a walk at one route handler, whose anonymous arrow
+ * the graph attributes to the router function around it.
+ */
+export function calleeFnId(checker: ts.TypeChecker, call: ts.CallExpression, root: string, inScope: ReadonlySet<string>): FnId | undefined {
+    const decl = resolveCallee(checker, call.expression);
+    if (!decl || !inScope.has(decl.getSourceFile().fileName)) return undefined;
+    const fn = functionOf(decl);
+    const name = fn ? declName(fn) : undefined;
+    return fn && name ? `${rel(fn.getSourceFile(), root)}#${name}` : undefined;
+}
+
+/** The id of the nearest named function around a node, as buildCallGraph keys it; undefined at top level. */
+export function enclosingFnId(node: ts.Node, root: string): FnId | undefined {
+    for (let p: ts.Node | undefined = node; p; p = p.parent) {
+        const name = isFunctionLike(p) ? declName(p) : undefined;
+        if (name) return `${rel(p.getSourceFile(), root)}#${name}`;
+    }
+    return undefined;
 }
 
 /** Everything reachable from these roots, by following edges forward. */

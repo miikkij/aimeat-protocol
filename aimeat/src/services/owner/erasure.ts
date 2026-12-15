@@ -17,12 +17,25 @@
  *   is reported back in `deletionLog` rather than hidden. The transaction is for the other failure —
  *   a throw or a crash between steps, which used to leave the account half-erased.
  *
+ *   A FAILED STEP KEEPS THE NAME RESERVED. Every clean-up step removes rows stored under the account
+ *   name or the GHII it gives, and the next person to register a released name would receive what a
+ *   failed step left. So the erasure still finishes for the person, and the name stays reserved until
+ *   the failed steps run again and succeed; the operator sees it as an incident on the Security page
+ *   and runs it again there (services/owner/erasure-pending.ts, erasure-retry.ts). An erasure with every
+ *   step done releases the name at once (Jouni, 2026-12-15; F-2eeac82ed3).
+ *
  *   NOT COVERED BY THE ROLLBACK: `evictAgentTelemetry` drops an in-process cache. If the transaction
  *   rolls back, that cache stays dropped; it refills from storage, so the cost is a cold read.
  *
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-15 — A clean-up step that fails, an app not removed whole, or a sweep after the commit that
+ *     fails keeps the account name reserved: the owner record is written again as a reservation in the
+ *     same transaction, the steps are recorded, and the Security page gets an incident whose "retry"
+ *     runs the erasure of the name again (erasure-pending.ts, erasure-retry.ts). A run on a reserved
+ *     name is that retry: it takes the recorded agents and pseudonym, and logs no second request and
+ *     tells no peer again (F-2eeac82ed3).
  *   2026-12-15 — After the commit, while no new account holds the name, the memory of the account, its
  *     service namespace and its agents is deleted once more: a write of the account's own live
  *     credentials that committed on another connection during the erasure stayed under the released
@@ -271,16 +284,19 @@ import { dropHeldContentOfOwner } from '../publish-requests/public-update-conten
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
+import { forgetPendingErasure, isErasureReservation, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
   deletionLog: string[];
+  /** The clean-up steps that failed, when there were some: the name stays reserved (erasure-pending.ts). */
+  nameReservedFor?: string[];
 }
 
 /** Run one clean-up step, recording what it cleared and never letting a broken subsystem block the
  *  erasure. A step that throws is logged and skipped; the label stays out of the log so the caller
  *  can see what did NOT happen. */
-async function step(label: string, fn: () => Promise<string | null>, log: string[], storage: Storage): Promise<void> {
+async function step(label: string, fn: () => Promise<string | null>, log: string[], storage: Storage, failed: string[]): Promise<void> {
   try {
     // A savepoint per step: on PostgreSQL a statement the database rejects would otherwise mark the
     // whole transaction failed, and deleteOwner at the end would throw, so one broken step blocked
@@ -288,6 +304,9 @@ async function step(label: string, fn: () => Promise<string | null>, log: string
     const entry = await inSavepoint(storage, fn);
     if (entry) log.push(entry);
   } catch (err) {
+    // Every step removes rows stored under the name or the GHII it gives, so a failed one keeps the
+    // name reserved (erasure-pending.ts; F-2eeac82ed3).
+    failed.push(label);
     logger.warn('eraseOwner: step failed, continuing', { step: label, error: String(err) });
   }
 }
@@ -305,13 +324,19 @@ export async function eraseOwner(
    */
   opts: { apps?: Record<string, ErasureChoice>; legalConsent?: LegalConsent | null } = {},
 ): Promise<OwnerErasureResult> {
-  const agents = await storage.getAgentsByOwner(name);
+  const liveAgents = await storage.getAgentsByOwner(name);
+  // A name an earlier erasure keeps reserved (erasure-pending.ts): this run is its retry. The agents that
+  // erasure recorded are gone from storage, and rows keyed by their GAIIs are what is still to find.
+  const pending = await readPendingErasure(storage, nodeId, name);
+  const agents: Array<{ gaii: string }> = [...liveAgents, ...(pending?.agents ?? []).filter(g => !liveAgents.some(a => a.gaii === g)).map(gaii => ({ gaii }))];
   const ghii = `${name}@${nodeId}`;
   const deletionLog: string[] = [];
+  // The clean-up steps that failed: any one keeps the name reserved (F-2eeac82ed3).
+  const failed: string[] = [];
   // Read before the account goes: a member account of another node's person is not announced (notice.ts).
   const managedBy = (await storage.getOwner(name))?.managedBy ?? null;
   // One pseudonym for the held app addresses and the logs that name the person, so they name one party.
-  const logPseudonym = erasedPartyPseudonym();
+  const logPseudonym = pending?.pseudonym || erasedPartyPseudonym();
   // Open work with another server, read before the cascade cancels it here: the other server is told
   // after the commit (federation phase 5.3).
   const acrossOpen = await openAcrossOf(storage, [ghii, ...agents.map(a => a.gaii)]);
@@ -357,15 +382,15 @@ export async function eraseOwner(
     await step('publish_pending_updates', async () => {
       const n = await dropHeldContentOfOwner({ storage, config: { nodeId } }, ghii, PUBLISH_REQUEST_PREFIX);
       return n > 0 ? `publish_pending_updates:${n}` : null;
-    }, deletionLog, storage);
-    await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage);
+    }, deletionLog, storage, failed);
+    await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage, failed);
     // The records this node's services keep for the person in their service namespace
     // (services/service-records.ts). Named in the log only when there were some.
     await step('service_records', async () => {
       if (!isValidGHII(ghii)) return null;
       const removed = await storage.deleteAllMemory(serviceNamespaceOf(ghii));
       return removed ? `service_records:${removed}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
     // The person's persistent identifier and its log (federation phase 4): a new person under the freed
     // name gets a new identifier, so the former person's member accounts elsewhere never open for them.
     await step('person_log', async () => {
@@ -373,31 +398,31 @@ export async function eraseOwner(
       const copyId = (await storage.getGHII(ghii))?.externalIdentities?.person;
       const copy = copyId ? await forgetRemoteLog(storage, copyId) : false;
       return (await forgetHomeLog(storage, ghii)) || copy ? 'person_log' : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
     // The person's classification exceptions are records of system@<node>, keyed by their GHII.
     await step('classification_exceptions', async () => {
       await purgeExceptions(storage, nodeId, { owner: ghii });
       return 'classification_exceptions';
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
     // The content risk marks of what they wrote into other people's places name them as the writer:
     // those entries get the pseudonym. Before the memberships go, which say where to look.
     await step('content_risk', async () => {
       const n = await eraseContentRiskOf(storage, nodeId, name, [name, ghii, ...agents.map(a => a.gaii)], logPseudonym);
       return n ? `content_risk:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The person's line in every operator service's ledger, records of system@<node> keyed by their
     // account name (services/operator-services/ledger.ts): the next holder of the name starts with none.
     await step('operator_service_lines', async () => {
       const n = await forgetPerson(storage, nodeId, name);
       return n ? `operator_service_lines:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     await step('consents', async () => {
       const consents = await storage.listConsents(ghii, {});
       for (const c of consents) await storage.deleteConsent(c.id);
       return consents.length ? `consents:${consents.length}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The person's name in the groups of the organisms they were in and in every directory group a
     // connection pushed (services/organism/groups-erasure.ts), before the memberships that find the
@@ -407,7 +432,7 @@ export async function eraseOwner(
       for (const spelling of [name, ghii]) for (const o of await storage.listOrganisms({ member: spelling })) ids.add(o.id);
       const n = await forgetAccountInGroups(storage, nodeId, name, ids);
       return n ? `organism_groups:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Organism membership. The row names a person by the BARE account name on create, on open join
     // and on a direct add (organism-lifecycle.ts, invitations.ts), and this step read it by GHII
@@ -445,7 +470,7 @@ export async function eraseOwner(
         counts.orphaned ? `organisms_orphaned:${counts.orphaned}` : null,
       ].filter(Boolean).join(',');
       return entry || null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Join requests. A request names its person by the account name, as a membership row does, so a
     // request left open would make the next holder of the released name a member the moment an
@@ -454,7 +479,7 @@ export async function eraseOwner(
     await step('join_requests', async () => {
       const n = await storage.eraseJoinRequestsOfAccount([name, ghii]);
       return n ? `join_requests:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Grants other parties made TO this account, which no owner column can find: a consent whose
     // recipient is this person (`alice@node`, and the `ghii:alice@node` form a workspace-role grant
@@ -467,7 +492,7 @@ export async function eraseOwner(
         n += c.consents + c.organisms + c.boards + c.sharingGroups + c.registrations;
       }
       return n ? `grants_to_account:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The same sweep per agent. storage.deleteAgent runs it, but the account deletion below takes
     // the agents through deleteOwner's cascade instead, which never calls that method.
@@ -478,15 +503,15 @@ export async function eraseOwner(
         n += c.consents + c.organisms + c.boards + c.sharingGroups + c.registrations;
       }
       return n ? `grants_to_agents:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
-    await step('sessions', async () => { await storage.revokeAllSessions(name); return 'sessions'; }, deletionLog, storage);
+    await step('sessions', async () => { await storage.revokeAllSessions(name); return 'sessions'; }, deletionLog, storage, failed);
 
     await step('capabilities', async () => {
       const caps = await storage.listCapabilitiesByOwner(ghii);
       for (const c of caps) await storage.deleteCapability(c.id);
       return caps.length ? `capabilities:${caps.length}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     await step('scheduled_jobs', async () => {
       const jobs = await storage.listScheduledJobs({});
@@ -497,16 +522,16 @@ export async function eraseOwner(
         || j.ownerScope === ghii || j.ownerScope === name);
       for (const j of ownerJobs) await storage.deleteScheduledJob(j.id);
       return ownerJobs.length ? `scheduled_jobs:${ownerJobs.length}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
-    await step('device_auth', async () => { await storage.deleteDeviceAuthByOwner(name); return 'device_auth'; }, deletionLog, storage);
+    await step('device_auth', async () => { await storage.deleteDeviceAuthByOwner(name); return 'device_auth'; }, deletionLog, storage, failed);
 
     // Agent v2 enrolment grants: an unspent grant names agents under a username that is released for
     // reuse, so a surviving row would let a daemon enrol into the NEXT person to register that name.
     await step('agent_enrolment_grants', async () => {
       const n = await storage.deleteAgentEnrolmentGrantsByOwner(name);
       return n ? `agent_enrolment_grants:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Agent v2 messaging. The turns are this person's own content, and a delivery target is worse
     // than stale: it holds a URL and a secret this node would keep POSTing to, addressed by a
@@ -514,15 +539,15 @@ export async function eraseOwner(
     await step('agent_v2_messages', async () => {
       const n = await storage.deleteAgentV2MessagesByOwner(name);
       return n ? `agent_v2_messages:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
     await step('agent_v2_push_configs', async () => {
       const n = await storage.deleteAgentV2PushConfigsByOwner(name);
       return n ? `agent_v2_push_configs:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
     await step('agent_v2_tasks', async () => {
       const n = await storage.deleteAgentV2TasksByOwner(name);
       return n ? `agent_v2_tasks:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Outside accounts. Each row holds a SEALED credential to somebody's own Gmail, Outlook or
     // publishing account, addressed by the GHII string, and a deleted username is released for
@@ -533,7 +558,7 @@ export async function eraseOwner(
       let n = await storage.deleteConnectionsByPrincipal(ghii);
       for (const agent of agents) n += await storage.deleteConnectionsByPrincipal(agent.gaii);
       return n ? `connections:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Remote MCP servers. Same argument as connections, and it has to be made separately because
     // check-storage-parity cannot see this table: its owner column is `ownerGhii`, which is
@@ -545,7 +570,7 @@ export async function eraseOwner(
     await step('mcp_servers', async () => {
       const n = await storage.deleteMcpServersByOwner(ghii);
       return n ? `mcp_servers:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The person's own file stores: the record with the sealed access key, and the operator's
     // answer. Both are keyed by the account name, which erasure releases for reuse. An answer the
@@ -553,14 +578,14 @@ export async function eraseOwner(
     await step('own_file_stores', async () => {
       const n = await eraseOwnerFileStores({ storage, config }, name, logPseudonym);
       return n ? `own_file_stores:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // This person's own sign-ins on shared servers (auth per-user-oauth). The server stays, because
     // it is the node's or the organism's; the token to this person's account at the far side goes.
     await step('mcp_user_credentials', async () => {
       const n = await storage.deleteMcpUserCredentialsByOwner(ghii);
       return n ? `mcp_user_credentials:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The secret shares and requests this person made, with their content, events and named people,
     // and this person's place as a recipient or depositor on others' shares. A copy someone already
@@ -568,7 +593,7 @@ export async function eraseOwner(
     await step('secret_shares', async () => {
       const n = await storage.deleteSecretSharesByOwner(ghii);
       return n ? `secret_shares:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Ask someone who knows: the questions this person asked and where they were sent, the questions
     // sent to this person, and their choices (topics, status, what their AI may do). The direct
@@ -576,13 +601,13 @@ export async function eraseOwner(
     await step('help_questions', async () => {
       const n = await storage.deleteHelpDataByOwner(ghii);
       return n ? `help_questions:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The public keys of this person's browsers for end-to-end shares.
     await step('vault_device_keys', async () => {
       const n = await storage.deleteVaultDeviceKeysByOwner(ghii);
       return n ? `vault_device_keys:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The client registrations a person brought themselves (their own Entra app, their own X app),
     // and those each of their agents brought under its own GAII. They carry a client secret, so the
@@ -595,7 +620,7 @@ export async function eraseOwner(
         n += clients.length;
       }
       return n ? `provider_clients:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Each app goes the way the owner's own delete removes it (services/app/lifecycle.ts
     // removeWholeApp): every version in every bucket, and everything the app alone used, including
@@ -613,11 +638,15 @@ export async function eraseOwner(
         for (const filename of next) {
           done.add(filename);
           await inSavepoint(storage, () => removeWholeApp(storage, config, { ownerName: name, ownerGhii: ghii, filename }))
-            .catch(err => logger.warn('eraseOwner: an app was not removed whole; the cascade takes its rows', { filename, error: String(err) }));
+            .catch(err => {
+              // What the app's sweep removes outside the namespace is keyed by `<name>/<filename>`: the name stays reserved.
+              failed.push('apps');
+              logger.warn('eraseOwner: an app was not removed whole; the cascade takes its rows', { filename, error: String(err) });
+            });
         }
       }
       return done.size ? `apps:${done.size}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The stable ids of this person's apps (storage AppIdentity). The apps step took the id of every
     // published app; a draft never published has an id and no app row, so the list above never names it.
@@ -631,7 +660,7 @@ export async function eraseOwner(
       }
       const n = await storage.deleteAppIdentitiesByOwner(ghii);
       return n ? `app_identities:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The rows this person appended to any app's row space, in their own name or through their agents
     // and the apps they used (storage/types/app-rows.ts): the author is always the person's GHII.
@@ -641,19 +670,19 @@ export async function eraseOwner(
     await step('app_former_names', async () => {
       const n = await storage.deleteAppFormerNamesOf(ghii);
       return n ? `app_former_names:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     await step('app_rows', async () => {
       const n = await storage.deleteAppRowsByAuthor(ghii);
       return n ? `app_rows:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The held addresses of those apps: held for nobody, so the next holder of the released name does
     // not get an erased person's app origin back (services/held-app-labels.ts).
     await step('app_addresses', async () => {
       const n = await holdAppLabelsOfErasedAccount(storage, name, logPseudonym);
       return n ? `app_addresses:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The node's logs that name the person, under the pseudonym the held addresses took
     // (storage/erased-logs.ts): the site change log keeps its lines and names the pseudonym; the
@@ -666,16 +695,16 @@ export async function eraseOwner(
     const identities = [name, ghii, ...agents.map(a => a.gaii)];    await step('site_change_log', async () => {
       const n = await storage.pseudonymiseSiteChangeLog(name, identities, logPseudonym);
       return n ? `site_change_log:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
     await step('moderation', async () => {
       const r = await storage.eraseModerationParty(identities, logPseudonym);
       const n = r.flagsRemoved + r.appealsRemoved + r.reviewsRenamed;
       return n ? `moderation:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
     await step('public_activity', async () => {
       const r = await erasePublicActivityOf(storage, config, name, logPseudonym);
       return r.removed + r.renamed ? `public_activity:${r.removed + r.renamed}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The people who registered to this person's apps without an account, and what they kept in
     // them: rows keyed by the app owner's GHII (storage AppParty, AppPartyData). Their signup
@@ -683,7 +712,7 @@ export async function eraseOwner(
     await step('app_parties', async () => {
       const n = await storage.deleteAppPartiesByOwner(ghii);
       return n ? `app_parties:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The person's workflow runs and their run logs: rows keyed by the GHII that holds them (storage
     // WorkflowRun, WorkflowRunEvent). A run not moved from memory yet went with ghii_memory.
@@ -693,7 +722,7 @@ export async function eraseOwner(
       // GHII: their lines go, their entries take the erasure's pseudonym and the open ones close.
       const cases = await forgetRunMoveCasesOf(storage, config, ghii, logPseudonym);
       return n || cases ? `workflow_runs:${n}${cases ? `,run_move_cases:${cases}` : ''}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The addresses of the person's apps (storage AppDomain, services/app-domains/). Each app's own
     // sweep above removes its addresses; this takes any left by an app whose record was already gone,
@@ -701,7 +730,7 @@ export async function eraseOwner(
     await step('app_domains', async () => {
       const n = await removeDomainsOfOwner({ storage, config }, name);
       return n ? `app_domains:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The compliance documents of this person's apps (registers, requests, breaches, impact
     // assessments; plan doc-mvlftkh9zmc9) are records of system@<node> keyed by the bare account
@@ -709,7 +738,7 @@ export async function eraseOwner(
     await step('compliance_docs', async () => {
       const n = await removeAppDocsOfOwner(storage, nodeId, name);
       return n ? `compliance_docs:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // App rosters, right after the apps: the roster of an app goes with the app. The records live in
     // platform namespaces keyed by the bare account name, which the cascade never sees and which is
@@ -720,7 +749,7 @@ export async function eraseOwner(
       const c = await eraseAppMembership(storage, name);
       const n = c.members + c.requests + c.visits + c.plans + c.blanketGrants + c.invites;
       return n ? `app_membership:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The design specs and roadmaps of this person's apps: records in platform namespaces keyed by the
     // app id `<name>/<filename>`, which the cascade never sees and the next holder of the name reuses
@@ -733,14 +762,14 @@ export async function eraseOwner(
         // The feedback people gave on this person's apps (services/app/feedback.ts).
         + await eraseAppFeedbackOf(storage, name);
       return n ? `app_builder_records:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The feedback this person gave on other people's apps: their words, kept in each app's record,
     // which the cascade never sees. The Messages threads go with the person's mailbox.
     await step('app_feedback_given', async () => {
       const n = await eraseFeedbackGivenBy(storage, ghii);
       return n ? `app_feedback_given:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Exchange contracts and grants (services/entitlement/erasure.ts). Keyed by a hash of the
     // consumer's owner GHII, which a new holder of the name gets back unchanged, so an active record
@@ -750,7 +779,7 @@ export async function eraseOwner(
       const c = await revokeEntitlementsOfAccount(storage, name, nodeId);
       const n = c.asConsumer + c.asProvider;
       return n ? `entitlements:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The package sale records that name the person by the released name: their sales and purchases
     // take the pseudonym, their seller list and node subscriptions go (services/packages/sale/
@@ -759,7 +788,7 @@ export async function eraseOwner(
       const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agents.map(a => a.gaii)] }, logPseudonym);
       const n = c.sales + c.purchases + c.sellerLists + c.subscriptions + c.holders + c.requests;
       return n ? `package_records:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The operator's beneficiary approval, the accountant grants other owners gave the person, and the
     // agreements naming the account as the counterparty's: kept by others, keyed by the released name
@@ -768,7 +797,7 @@ export async function eraseOwner(
       const c = await eraseNameBoundGrants(storage, nodeId, name);
       const n = c.approvals + c.accountantLists + c.agreements + c.functions;
       return n ? `name_bound_grants:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // The code key that provisioned this account, while it is still pending. It names the account by
     // its bare name, which is released for reuse, so a pending key would list, cancel and rotate the
@@ -780,7 +809,7 @@ export async function eraseOwner(
       if (!inv || inv.status !== 'pending') return null;
       await storage.updateInvitation(inv.id, { status: 'cancelled' });
       return 'code_invitation';
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Passkeys. The row is found by credential id and names the account by its bare name, which is
     // released for reuse, so a surviving row signed the previous holder's device in to the next
@@ -788,7 +817,7 @@ export async function eraseOwner(
     await step('passkeys', async () => {
       const n = await storage.deletePasskeysByOwner(name);
       return n ? `passkeys:${n}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // Extensions this person or their agents installed. The installer is who may upload new code to
     // an extension, and its stored secrets are carried across an update, so a surviving row made the
@@ -799,14 +828,14 @@ export async function eraseOwner(
       const mine = (await storage.listExtensions({ lean: true })).filter(e => installers.has(e.installedBy));
       for (const e of mine) await uninstallExtension({ storage }, e.name);
       return mine.length ? `extensions:${mine.length}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     await step('ext_instances', async () => {
       // Some instances record the bare owner name as createdBy rather than the GHII.
       const count = await storage.deleteExtensionInstancesByOwner(ghii);
       const count2 = await storage.deleteExtensionInstancesByOwner(name);
       return count + count2 ? `ext_instances:${count + count2}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     await step('knowledge_links', async () => {
       // The links this person contributed. Written with the GHII since 2026-10-22; a row written
@@ -815,7 +844,7 @@ export async function eraseOwner(
       const count = await storage.deleteLinksByContributor(ghii);
       const count2 = await storage.deleteLinksByContributor(name);
       return count + count2 ? `knowledge_links:${count + count2}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     await step('knowledge_reviews', async () => {
       const count = await storage.deleteReviewsByOperator(ghii);
@@ -823,10 +852,17 @@ export async function eraseOwner(
       // bound by name, they would pass to the next holder of the released name (security review M4).
       const unbound = await storage.unbindReviewsOfSubjects([ghii, ...agents.map(a => a.gaii)]);
       return count + unbound ? `knowledge_reviews:${count}${unbound ? `,unbound:${unbound}` : ''}` : null;
-    }, deletionLog, storage);
+    }, deletionLog, storage, failed);
 
     // 3. The per-identity cascade, agents, GHIIs and the owner record.
     await storage.deleteOwner(name);
+    // 3a. A step that failed left rows under the name: the erasure finishes for the person, and the name
+    // stays reserved until the steps run again and succeed (erasure-pending.ts; Jouni, 2026-12-15).
+    if (failed.length) {
+      await reserveErasedName(storage, nodeId, { name, agents: agents.map(a => a.gaii), pseudonym: logPseudonym, steps: [...new Set(failed)], at: new Date().toISOString() });
+    } else if (pending) {
+      await forgetPendingErasure(storage, nodeId, name);
+    }
   });
   // The write buffers that take a row on a request and write it later hold the account for the length
   // of the erasure: its waiting rows are dropped, a write in progress answers first so the cascade
@@ -868,6 +904,8 @@ export async function eraseOwner(
   } finally {
     for (const release of releases) release();
   }
+  // Whether step 3a reserved the name in the transaction; a sweep below that fails reserves it after.
+  const reservedInCascade = failed.length > 0;
 
   //    The visit and behaviour counters of ANOTHER process on the same database: its holds are its own,
   //    so a merge there can write the person's month or app record after the cascade deleted the rows
@@ -876,7 +914,7 @@ export async function eraseOwner(
   //    gone and takes its own record back (visibility-counter.ts, behaviour-counter.ts; F-6ead598f33).
   for (const base of ['signals.visibility.month', 'signals.behaviour.app']) {
     await storage.deleteMemorySubtree(ghii, base)
-      .catch(err => logger.warn('owner-erasure: the counters were not swept after the commit', { name, base, error: String(err) }));
+      .catch(err => { failed.push('counters_after_commit'); logger.warn('owner-erasure: the counters were not swept after the commit', { name, base, error: String(err) }); });
   }
   //    The same race for every memory write of the account's own live credentials. On PostgreSQL the
   //    owner row stays visible, and its sessions and agents authenticate, to the other connections
@@ -888,14 +926,24 @@ export async function eraseOwner(
   // A failed read sweeps nothing: it cannot tell the next holder's records from the erased person's.
   const holder = await storage.getOwner(name)
     .catch(err => { logger.warn('owner-erasure: the name\'s holder was not read; no sweep after the commit', { name, error: String(err) }); return 'unknown' as const; });
-  if (!holder) {
+  // The name's reservation (step 3a) is no new holder.
+  if (!holder || (holder !== 'unknown' && isErasureReservation(holder))) {
     const namespaces = [ghii, ...(isValidGHII(ghii) ? [serviceNamespaceOf(ghii)] : []), ...agents.map(a => a.gaii)];
     for (const ns of namespaces) {
       const n = await storage.deleteAllMemory(ns)
-        .catch(err => { logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
+        .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
       if (n) deletionLog.push(`memory_after_commit:${n}`);
     }
   }
+  // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
+  // now, unless someone registered it in between, which the reservation cannot undo.
+  if (failed.length && !reservedInCascade) {
+    await reserveErasedName(storage, nodeId, { name, agents: agents.map(a => a.gaii), pseudonym: logPseudonym, steps: [...new Set(failed)], at: new Date().toISOString() })
+      .catch(err => logger.warn('owner-erasure: the name was not reserved after a failed sweep', { name, error: String(err) }));
+  }
+  const left = await readPendingErasure(storage, nodeId, name)
+    .catch(err => { logger.warn('owner-erasure: the record of the reserved name was not read; no incident', { name, error: String(err) }); return null; });
+  if (failed.length && left) await reportReservedName(storage, config, left);
 
   //    The other server of each open work item with one is told it is cancelled, after the commit:
   //    a home returns the requester's escrow there, a provider's server cancels its row.
@@ -939,14 +987,18 @@ export async function eraseOwner(
   // The erasure is a data subject request the node carried out (GDPR art. 17): it logs itself in the
   // node's request list, so the operator can show it was done and when (plan doc-mvlftkh9zmc9, C4.3).
   // The account name is kept there as the proof of the request, and nothing else about the person.
-  const at = new Date().toISOString();
-  await appendRequest(storage, nodeId, { kind: 'node' }, {
-    kind: 'erasure', subject: name, receivedAt: at, status: 'done', closedAt: at, channel: 'node', auto: true,
-  }).catch(err => logger.warn('owner-erasure: the erasure was not logged as a data subject request', { name, error: String(err) }));
+  // A retry of a reserved name's erasure (erasure-pending.ts) logs nothing again and tells no peer
+  // again: the first run did both.
+  if (!pending) {
+    const at = new Date().toISOString();
+    await appendRequest(storage, nodeId, { kind: 'node' }, {
+      kind: 'erasure', subject: name, receivedAt: at, status: 'done', closedAt: at, channel: 'node', auto: true,
+    }).catch(err => logger.warn('owner-erasure: the erasure was not logged as a data subject request', { name, error: String(err) }));
 
-  // The peers that may hold this person's member account erase it too (federation phase 2). Not
-  // awaited: an erasure here never waits on another node.
-  void tellPeersAboutAccount(nodeId, name, 'erased', managedBy);
+    // The peers that may hold this person's member account erase it too (federation phase 2). Not
+    // awaited: an erasure here never waits on another node.
+    void tellPeersAboutAccount(nodeId, name, 'erased', managedBy);
+  }
 
-  return { agentsDeleted: agents.length, deletionLog };
+  return { agentsDeleted: liveAgents.length, deletionLog, ...(failed.length ? { nameReservedFor: [...new Set(failed)] } : {}) };
 }

@@ -11,6 +11,10 @@
  * @structure wireEmailStep(ctx) → { open(user, pass, hasEmail, mode, displayName, prefillEmail, optional), keep(), resume(state) }
  * @usage import { wireEmailStep } from './modal-email-step.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-15 -- A new account's code step adds that an address which already has an account
+ *     gets a sign-in link to it in place of the code: registration no longer refuses such an address
+ *     with EMAIL_TAKEN, so the answer does not tell whether it has an account (F-fb2e87eb74). The
+ *     EMAIL_TAKEN branch stays for attach-email, which still answers it to a signed-in password.
  *   v1.1.0 -- 2026-11-28 -- `optional`: an address given at sign-up on a node without the email gate. The
  *     code step offers "Confirm later", which signs the person in with the address unconfirmed, and a
  *     malformed or taken address (VALIDATION_ERROR, EMAIL_TAKEN) goes back to the form through
@@ -58,6 +62,11 @@ export function wireEmailStep(ctx) {
       codeDesc.textContent = pendingEmailLogin.optional
         ? (i.enterCodeDescOptional || 'We sent a 6-digit code to your email. Enter it to confirm the address, or confirm it later in your settings.')
         : (i.enterCodeDesc || 'We sent a 6-digit code to your email. Enter it below to finish and sign in.');
+      // A new account: when the address already belongs to an account here, the node mails that
+      // account a sign-in link in place of the code, and answers the same either way (F-fb2e87eb74).
+      if (pendingEmailLogin.mode === 'register') {
+        codeDesc.textContent += ' ' + (i.registerCodeOrLink || 'If the address already has an account here, the mail has a sign-in link to that account instead of a code.');
+      }
     }
     var emailInput = /** @type {any} */ (document.getElementById('aimeat-em-email'));
     emailInput.value = prefillEmail || '';

@@ -9,11 +9,14 @@
  *   - the sole owner's organism goes to the first admin or member with an active account here, never to
  *     a name the lists kept after its account went, nor to a deactivated account (open item
  *     erasure.ts:328);
- *   - F-2eeac82ed3, an open question for the owner: a name-bound clean-up step that fails does not stop
- *     the erasure (the designed use, kept) and the name is released all the same. The test that states
- *     the reservation a fix would give is marked `fails`.
+ *   - F-2eeac82ed3, the developer's decision of 2026-12-15: a name-bound clean-up step that fails does not
+ *     stop the erasure (the designed use, kept), and the name stays reserved until the step runs again
+ *     and succeeds; the operator sees an incident on the Security page whose "retry" runs it again. An
+ *     erasure with every step done releases the name at once.
  * @usage cd aimeat && pnpm exec vitest run test/unit/erasure-name-release.test.ts
  * @version-history
+ *   2026-12-15 — F-2eeac82ed3 decided: the `fails` mark is off, one assertion of the designed-use test
+ *     changed (marked in place), and the release, the incident, the retry and its refusal are tested.
  *   2026-12-15 — Initial (F-1d2631d8c2, F-2eeac82ed3, the successor open item).
  */
 import { describe, it, expect } from 'vitest';
@@ -22,6 +25,10 @@ import { eraseOwner } from '../../src/services/owner/erasure.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { twoProviders, people, NODE, now } from './erasure-test-kit.js';
+import { isErasureReservation, readPendingErasure, ERASURE_NAME_INCIDENT_TYPE } from '../../src/services/owner/erasure-pending.js';
+import { retryReservedName } from '../../src/services/owner/erasure-retry.js';
+import { securityIncidentsOfType, type SecurityIncidentValue } from '../../src/services/security-incident.js';
+import { decideIncidentCase } from '../../src/services/incident-decisions.js';
 
 requirePostgresWhenAsked('erasure-name-release');
 
@@ -123,16 +130,62 @@ describe.each(names)('%s', (backend) => {
     const out = await withCall(s, 'deletePasskeysByOwner', async () => { throw new Error('passkey store down'); },
       () => eraseOwner(s, NODE, p.alice, config));
     expect(out.deletionLog.some(l => l.startsWith('passkeys'))).toBe(false);
-    expect(await s.getOwner(p.alice)).toBeNull();
+    // Assertion changed on the developer's decision of 2026-12-15 (F-2eeac82ed3): the owner record stays
+    // as the name's reservation, with no roles and no key, while the person's account and agents are gone.
+    expect(isErasureReservation(await s.getOwner(p.alice))).toBe(true);
+    expect(await s.getGHII(p.aliceGhii)).toBeNull();
+    expect(await s.getAgentsByOwner(p.alice)).toHaveLength(0);
   });
 
-  // Marked `fails`: the name is released today although the passkey step failed (F-2eeac82ed3, the
-  // owner's decision). A fix that keeps the name reserved until the step succeeds makes this pass.
-  it.fails('a failing name-bound step keeps the name from being registered again', async () => {
+  // Was `fails` until the developer's decision of 2026-12-15 (F-2eeac82ed3): the name stays reserved
+  // until the failed step runs again and succeeds.
+  it('a failing name-bound step keeps the name from being registered again', async () => {
     const s = storageOf(backend);
     const p = await people(s);
     await withCall(s, 'deletePasskeysByOwner', async () => { throw new Error('passkey store down'); },
       () => eraseOwner(s, NODE, p.alice, config));
     expect(await s.getOwner(p.alice)).not.toBeNull();
+  });
+
+  it('an erasure with every step done releases the name at once (the designed use)', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const out = await eraseOwner(s, NODE, p.alice, config);
+    expect(out.nameReservedFor).toBeUndefined();
+    expect(await s.getOwner(p.alice)).toBeNull();
+    expect(await readPendingErasure(s, NODE, p.alice)).toBeNull();
+  });
+
+  it('the operator sees the reserved name on the Security page, and "retry" frees it once the step succeeds', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const out = await withCall(s, 'deletePasskeysByOwner', async () => { throw new Error('passkey store down'); },
+      () => eraseOwner(s, NODE, p.alice, config));
+    expect(out.nameReservedFor).toEqual(['passkeys']);
+    expect(await readPendingErasure(s, NODE, p.alice)).toMatchObject({ steps: ['passkeys'], agents: expect.arrayContaining([p.star, p.scout]) });
+    const incident = (await securityIncidentsOfType(s, config, ERASURE_NAME_INCIDENT_TYPE))
+      .map(r => r.value as SecurityIncidentValue).find(v => v.entries?.[0]?.id === p.alice);
+    expect(incident?.entries?.[0]).toMatchObject({ action: 'retry', status: 'open', params: { name: p.alice, steps: 'passkeys' } });
+    const r = await decideIncidentCase(config, s, { incidentId: incident!.id, name: p.alice, resolution: 'retry', by: { principal: `op@${NODE}`, kind: 'human' } });
+    expect(r.ok).toBe(true);
+    expect(await s.getOwner(p.alice)).toBeNull();
+    expect(await readPendingErasure(s, NODE, p.alice)).toBeNull();
+    // The name is free again: the next person registers it.
+    await account(s, p.alice);
+    expect((await s.getOwner(p.alice))?.roles).toEqual(['owner']);
+  });
+
+  it('a retry whose step fails again keeps the name reserved, and the retry never erases an account', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const fail = async () => { throw new Error('passkey store down'); };
+    await withCall(s, 'deletePasskeysByOwner', fail, () => eraseOwner(s, NODE, p.alice, config));
+    const entry = { id: p.alice, kind: 'erasure_reserved_name', where: '', what: '', action: 'retry' as const, status: 'open' as const };
+    const again = await withCall(s, 'deletePasskeysByOwner', fail, () => retryReservedName(s, config, entry));
+    expect(again).toContain('failed again');
+    expect(isErasureReservation(await s.getOwner(p.alice))).toBe(true);
+    // Bob is an account, not a reservation: the retry runs nothing.
+    expect(await retryReservedName(s, config, { ...entry, id: p.bob })).toContain('nothing was run');
+    expect((await s.getOwner(p.bob))?.roles).toEqual(['owner']);
   });
 });

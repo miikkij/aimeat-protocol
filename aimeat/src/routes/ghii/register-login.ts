@@ -6,6 +6,10 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — POST /v1/ghii with an address another account proved answers 201 as a fresh
+ *     registration does, in place of 409 EMAIL_TAKEN, which told anyone whether the address has an
+ *     account. The account is made without the address, and the address holder is mailed a sign-in
+ *     link (services/email/verification-start.ts startRegistrationAddress; F-fb2e87eb74).
  *   2026-12-13 — A federated sign-in sends the password to the home node only inside the window
  *     config/federation.ts names (passwordRelayAllowed): with a home peer on 4.7.0 or newer, and
  *     with every peer from 4.8.0, POST /v1/ghii/login answers 409 FEDERATED_SIGN_IN_AT_HOME with
@@ -97,7 +101,6 @@ import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import { validateOwnerName } from '../../utils/gaii.js';
 import { issueJWT } from '../../auth/jwt.js';
-import { createHash } from 'node:crypto';
 import { hashPassword } from '../../services/password.js';
 import { checkPassword, checkSecondFactor } from '../../services/password-check.js';
 import { federationAuthPayload } from '../../services/federation/auth-payload.js';
@@ -112,7 +115,7 @@ import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { GhiiRegistrationSchema, GhiiLoginSchema, validateBody } from '../../models/schemas.js';
 import { resolveOwnerByVerifiedEmail } from '../../services/contacts.js';
 import { parseLoginIdentifier } from '../../utils/login-identifier.js';
-import { startRegistrationEmailVerification } from '../../services/email/verification-start.js';
+import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
 import { passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal, twoStepCovers } from '../../services/sign-in-policy.js';
@@ -268,10 +271,12 @@ export function registerRegisterLoginRoutes(
                 'This node requires a verified email to register. Provide an "email" (a code will be sent to confirm it) or sign in with Google/Microsoft/Casdoor.'));
             return;
         }
-        if (cleanEmail && await storage.getGHIIByEmailHash(createHash('sha256').update(cleanEmail).digest('hex'))) {
-            res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email is already associated with another account.'));
-            return;
-        }
+        // An address another account proved is not refused here: a 409 told anyone whether an
+        // address has an account on this node, which the recovery routes are written not to tell.
+        // The account is made without the address, the answer is the one a fresh address gets, and
+        // the holder is mailed a sign-in link (startRegistrationAddress below; F-fb2e87eb74).
+        const addressHolder = cleanEmail ? await registrationAddressHolder(storage, cleanEmail) : null;
+        const accountEmail = addressHolder ? '' : cleanEmail;
 
         // The operator's registration gate, before any row exists (feature-list audit 89).
         const hookRefusal = await ownerRegistrationRefusal(storage, config, { name: username, displayName: display_name, via: 'direct' });
@@ -309,8 +314,8 @@ export function registerRegisterLoginRoutes(
             passwordHash,
             verificationLevel: 0,
             totpEnabled: false,
-            notificationEmail: cleanEmail || undefined,  // unverified — does NOT reserve the emailHash
-            magicLinkEnabled: cleanEmail ? true : undefined,
+            notificationEmail: accountEmail || undefined,  // unverified — does NOT reserve the emailHash
+            magicLinkEnabled: accountEmail ? true : undefined,
             morselBalance: config.welcomeBonus,
             createdAt: now,
             updatedAt: now,
@@ -351,8 +356,8 @@ export function registerRegisterLoginRoutes(
         let verificationId: string | null = null;
         let emailSent = false;
         if (cleanEmail) {
-            ({ verificationId, emailSent } = await startRegistrationEmailVerification(
-                storage, emailService, username, cleanEmail, typeof locale === 'string' ? locale : undefined));
+            ({ verificationId, emailSent } = await startRegistrationAddress(
+                storage, config, emailService, username, cleanEmail, addressHolder, typeof locale === 'string' ? locale : undefined));
         }
 
         // SECURITY: Prevent caching of response containing private key

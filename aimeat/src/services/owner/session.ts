@@ -12,6 +12,13 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-15 — The same-browser recovery holds only inside SAME_BROWSER_RECOVERY_MS (five minutes)
+ *     after the grace window; later the previous token is reuse, the session ends and the theft alert
+ *     is raised, as without the recovery. A copied User-Agent recovered a token rotated away at any
+ *     earlier time (F-52ee9b52d7).
+ *   2026-12-15 — setRefreshCookie sets nothing over plain http on a node whose base URL is https, the
+ *     backstop of middleware/https-sign-in.ts, which refuses every sign-in route there (security audit
+ *     lead u008: an unmarked token from such an answer could be planted under the old cookie name).
  *   2026-12-15 — endPersonSessions(storage, owner, { keep, liveOnly }): the one home of ending a person's
  *     own sign-in sessions; the password change and reset, DELETE /v1/auth/sessions and /others call it
  *     instead of their own copies (coherence R15). Nothing they do changes.
@@ -84,6 +91,7 @@ import { twoStepCovers, hasStrongWayIn, TWO_STEP_SETUP_REQUIRED } from '../sign-
 import { cookieSecure } from '../../utils/cookies.js';
 import { requestFromApp } from '../../middleware/app-origin-sign-in.js';
 import { requestMadeByThisOrigin } from '../../middleware/own-origin-request.js';
+import { plainHttpSignInRefusal } from '../../middleware/https-sign-in.js';
 
 /**
  * Name of the httpOnly refresh-token cookie on an https node. The `__Host-` prefix makes the browser
@@ -198,6 +206,13 @@ function newRefreshToken(req: Request): string {
 /** Set the httpOnly refresh cookie. maxAge defaults to the absolute cap. On https the old name is
  *  cleared in the same answer, so a browser moves to the new name on its next refresh. */
 export function setRefreshCookie(req: Request, res: Response, config: AimeatConfig, token: string): void {
+  // On an https node no refresh cookie goes out over plain http: such a token carries no `__Host-` mark
+  // and a same-site app origin could plant it (middleware/https-sign-in.ts). The middleware refuses
+  // every sign-in route before it reads anything; this is the backstop for a route missing from its list.
+  if (plainHttpSignInRefusal(req, config)) {
+    logger.warn('owner-session: no refresh cookie set over plain http on an https node; add the route to SIGN_IN_PATHS', { path: req.path });
+    return;
+  }
   const maxAge = config.refreshAbsoluteDays * DAY_MS;
   // The hint beside it: no secret, readable by the page, so a browser that holds no refresh cookie
   // asks no refresh at boot (a signed-out visitor's page logged a 401 on every load).
@@ -457,15 +472,31 @@ async function checkSessionHolds(
   if (session.prevTokenHash && presentedHash === session.prevTokenHash) {
     const graceUntil = session.prevValidUntil ? Date.parse(session.prevValidUntil) : 0;
     if (graceUntil && now < graceUntil) return { ok: true, session, previous: true };
-    if (recovery && sameBrowserMayRecover(session, recovery.userAgent)) return { ok: true, session, previous: false, recovery: true };
+    if (recovery && graceUntil && now < graceUntil + SAME_BROWSER_RECOVERY_MS && sameBrowserMayRecover(session, recovery.userAgent)) {
+      return { ok: true, session, previous: false, recovery: true };
+    }
     return { ok: false, session, reason: 'reused' };
   }
   return { ok: true, session, previous: false };
 }
 
 /**
- * Whether a previous token presented past its grace window is the signed-in browser that lost the
- * answer of its last refresh (the tab closed or the network dropped while the new cookie was on its
+ * How long after the grace window ends a previous token may still recover the session
+ * (sameBrowserMayRecover). The recovery reads only the User-Agent, which anyone can copy, so with no
+ * end a refresh token rotated away at any time earlier gave the session to whoever presented it with
+ * that text (F-52ee9b52d7). Five minutes is the smallest window that keeps the lost answer
+ * recoverable without the person doing anything: the browser renews five minutes before its access
+ * token expires and asks again every 30 seconds while that token is valid (sdk-libs/auth/session.js
+ * scheduleAutoRefresh, RENEW_RETRY_MS), so every renewal it makes on its own after a lost answer comes
+ * within five minutes of that answer, inside this window. A browser that comes back later (a tab
+ * closed during the answer and opened again) is refused as reuse, and the person signs in again
+ * (Jouni, 2026-12-15).
+ */
+export const SAME_BROWSER_RECOVERY_MS = 5 * 60_000;
+
+/**
+ * Whether a previous token presented past its grace window, and inside SAME_BROWSER_RECOVERY_MS after
+ * it, is the signed-in browser that lost the answer of its last refresh (the tab closed or the network dropped while the new cookie was on its
  * way), rather than a copy in someone else's hands. Three tests, all needed:
  *
  * - The newer token was never used: true whenever this code path runs, because a refresh with the

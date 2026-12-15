@@ -22,6 +22,7 @@
  *   failure is logged, because an operator seeing it knows the feed is lying by omission.
  * @structure
  *   - KEEP_HOT / windowSize(config) -- how many stay in the window; the operator decides
+ *   - appShare(config) / appKindPrefix(kind) -- one app's share of the window, a fifth
  *   - recordAccountEvent(...)      -- record one, then trim
  *   - recordFirstUse(...)          -- record only the first time, for high-frequency subjects
  *   - readAccountEvents(...)       -- the window
@@ -29,6 +30,9 @@
  * @usage
  *   void recordAccountEvent(storage, { ownerGhii, kind: 'app_published', data: { name } });
  * @version-history
+ *   2026-12-15 — One app holds at most a fifth of the window (appShare): its own oldest rows go to the
+ *     archive first, so a burst of an app's events no longer pushes the node's sign-in and approval
+ *     rows out of the window. Every write is still recorded (F-6b7b3042ff).
  *   v1.1.0 — 2026-10-11 — windowSize() keeps the minimum of 10 and drops the maximum of 10000: the
  *     setting's range is a recommendation (Jouni, 2026-10-11).
  *   v1.0.0 — 2026-08-17 — Initial: account events as their own system.
@@ -64,6 +68,22 @@ export function windowSize(config?: Pick<AimeatConfig, 'accountEventWindow'>): n
 }
 
 /**
+ * How many rows one app may hold in the window: a fifth of it, at least one (Jouni, 2026-12-15;
+ * F-6b7b3042ff). An app that writes more keeps its newest rows there, and its older ones are in the
+ * archive; every write is still recorded.
+ */
+export function appShare(config?: Pick<AimeatConfig, 'accountEventWindow'>): number {
+  return Math.max(1, Math.floor(windowSize(config) / 5));
+}
+
+/** The kind prefix `app:<appId>:` of an app's own row, or null for a row the node wrote. */
+export function appKindPrefix(kind: string): string | null {
+  if (!kind.startsWith('app:')) return null;
+  const end = kind.lastIndexOf(':');
+  return end > 'app:'.length ? kind.slice(0, end + 1) : null;
+}
+
+/**
  * Record one event and keep the window at KEEP_HOT. Never throws: the caller's own work has already
  * succeeded by the time this runs, and a feed row is not worth failing it for.
  */
@@ -96,6 +116,10 @@ export async function recordAccountEvent(
   // The window is trimmed AFTER the append rather than before, so an event is never lost to make
   // room for itself. Trimming is best-effort: an over-long window is a cosmetic problem.
   try {
+    // An app's own row (`app:<appId>:<kind>`, POST /v1/account/events): the app's oldest rows past its
+    // share go to the archive first, so a burst of one app cannot push the node's own rows out.
+    const prefix = appKindPrefix(event.kind);
+    if (prefix) await storage.trimAccountEvents(event.ownerGhii, appShare(config), prefix);
     await storage.trimAccountEvents(event.ownerGhii, windowSize(config));
   } catch (err) {
     logger.warn('account-events: trim failed, window may exceed the cap', {

@@ -7,6 +7,7 @@
  * @structure accountEventMethods
  * @usage Object.assign(SqliteStorage.prototype, accountEventMethods) in ../index.ts
  * @version-history
+ *   2026-12-15 — trimAccountEvents passes `kindPrefix` on (F-6b7b3042ff).
  *   v1.0.0 — 2026-08-17 — Initial.
  */
 import type { SqliteStorage } from '../index.js';
@@ -30,7 +31,7 @@ export const accountEventMethods = {
   async countAccountEventArchive(this: SqliteStorage, ownerGhii: string): Promise<number> {
     return repo.countAccountEventArchive(this.db, ownerGhii);
   },
-  async trimAccountEvents(this: SqliteStorage, ownerGhii: string, keep: number): Promise<AccountEventTrimResult> {
-    return repo.trimAccountEvents(this.db, ownerGhii, keep);
+  async trimAccountEvents(this: SqliteStorage, ownerGhii: string, keep: number, kindPrefix?: string): Promise<AccountEventTrimResult> {
+    return repo.trimAccountEvents(this.db, ownerGhii, keep, kindPrefix);
   },
 };

@@ -13,6 +13,8 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-15 — httpsSignInOnly(): on a node whose base URL is https, a sign-in over plain http is
+ *     refused with 403 HTTPS_REQUIRED (middleware/https-sign-in.ts; security audit lead u008).
  *   2026-12-14 — The memory, work, boards, flags, appeals and catalogue limiters are built with their
  *     area, so the MCP tools of each area count against the same limit (mcp/area-rate-limit.ts, C-7).
  *   2026-12-03 — A request carrying an ML-DSA-65 signature header keeps its raw body (req.rawBody),
@@ -95,6 +97,7 @@ import { cookieConsentMiddleware } from './middleware/cookie-consent.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
 import { trailRecorder } from './middleware/trail-recorder.js';
 import { refusalRecorder } from './middleware/refusal-recorder.js';
+import { httpsSignInOnly } from './middleware/https-sign-in.js';
 import { subdomainMiddleware } from './middleware/subdomain.js';
 import { appDomainRedirect } from './middleware/app-domain-redirect.js';
 import { pageHostOnly } from './middleware/page-host-only.js';
@@ -315,6 +318,10 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // Every 401 and 403 reaches the refusal log, whichever code path answered it (QA audit S1-02,
   // E2-07). Before optionalAuth, so a refusal that middleware answers is seen as well.
   app.use(refusalRecorder());
+
+  // On an https node a sign-in that arrives over plain http is refused before its route reads
+  // anything (middleware/https-sign-in.ts). After the refusal recorder, so the refusal is logged.
+  app.use(httpsSignInOnly(config));
 
   // optionalAuth() runs before CORS so req.auth is available for per-entity origin resolution.
   // A credential it refuses is answered there, before the limiters below, so its refusals are

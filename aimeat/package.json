@@ -273,6 +273,8 @@
     "check:version-drift": "node scripts/check-version-drift.mjs",
     "audit:cycles": "tsx scripts/inventory/build-cycles.ts",
     "audit:call-graph": "tsx scripts/inventory/build-call-graph.ts",
+    "check:mail-mint-routes": "tsx scripts/check-mail-mint-routes.ts --strict",
+    "check:mail-mint-routes:report": "tsx scripts/check-mail-mint-routes.ts --list",
     "check:open-writes": "tsx scripts/check-open-writes.ts --strict",
     "check:open-writes:report": "tsx scripts/check-open-writes.ts",
     "check:open-writes:seed": "tsx scripts/check-open-writes.ts --seed",
