@@ -55,6 +55,9 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-15 — recordPackageAudience takes `expectCurrent`: an approved publish request writes only
+ *     while the package still stands on the version it decided on, asked inside the compare-and-swap,
+ *     so an owner's newer version is never moved back by an approval (change-prover, secaudit m13).
  *   2026-12-14 — recordVersionFactsOnce: the once-only start step ./catalogue-address-keep.ts writes the
  *     address and the tables onto a record written before 2026-12-14 (decision 5 of 2026-12-14).
  *   2026-12-14 — recordPackageAudience asks the withdrawal inside its compare-and-swap (`restore`) and
@@ -180,12 +183,17 @@ function parseRecord(v: unknown): AudienceRecord | null {
  */
 export async function recordPackageAudience(
     storage: Storage, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    confirmed: PublicConfirmation | undefined, facts: RecordedVersionFacts | undefined, opts: { restore: boolean },
-): Promise<{ ok: true } | { ok: false; withdrawnAt: string }> {
+    confirmed: PublicConfirmation | undefined, facts: RecordedVersionFacts | undefined, opts: { restore: boolean; expectCurrent?: string },
+): Promise<{ ok: true } | { ok: false; withdrawnAt: string; movedTo?: undefined } | { ok: false; movedTo: string; withdrawnAt?: undefined }> {
     let refused: string | undefined;
+    let movedTo: string | undefined;
     await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
-        if (cur?.withdrawnAt && !opts.restore) { refused = cur.withdrawnAt; return UNCHANGED; }
+        if (cur?.withdrawnAt && !opts.restore) { refused = cur.withdrawnAt; movedTo = undefined; return UNCHANGED; }
         refused = undefined;
+        // An approval decided on the version the package stood on when it read it: a version the owner
+        // published since then stays the current one, and the approval writes nothing.
+        if (opts.expectCurrent && bare(cur?.current ?? '') !== bare(opts.expectCurrent)) { movedTo = cur?.current ?? ''; return UNCHANGED; }
+        movedTo = undefined;
         const keep = confirmed ?? cur?.personalPublicConfirmed;
         return {
             name,
@@ -196,7 +204,9 @@ export async function recordPackageAudience(
             ...(facts ? { descriptorUrl: facts.descriptorUrl, resources: facts.resources } : {}),
         };
     }, { tag: 'datapackage-audience', ttlHours: null });
-    return refused ? { ok: false, withdrawnAt: refused } : { ok: true };
+    if (refused) return { ok: false, withdrawnAt: refused };
+    if (movedTo !== undefined) return { ok: false, movedTo };
+    return { ok: true };
 }
 
 /**

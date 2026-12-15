@@ -28,6 +28,8 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-15 — writeLatest's refusal can also name a newer version (an approval's `expectCurrent`); a
+ *     publish passes none, so its refusal is still the withdrawal.
  *   2026-12-15 — A public package from personal data that an app, an extension or an unattended run
  *     confirms on its own is published at the audience it had (a first version private) and answers
  *     `personalAsk`, so the caller files one publish request; the owner's approval records the
@@ -521,7 +523,7 @@ export async function publishPackage(
         // deleted too, so the refusal leaves no bytes at their addresses.
         for (const b of bodies) await storage.deleteStorageFile(ownerGhii, resourceKey(input.name, contentHash, b.name));
         await storage.deleteStorageFile(ownerGhii, dKey);
-        return { ok: false, code: PACKAGE_WITHDRAWN, issues: [], message: withdrawnPublishMessage(packageId(ownerName, input.name), pointed.withdrawnAt) };
+        return { ok: false, code: PACKAGE_WITHDRAWN, issues: [], message: withdrawnPublishMessage(packageId(ownerName, input.name), pointed.withdrawnAt ?? '') };
     }
     // Retention, if the owner asked for any. AFTER the new version is live and the pointer moves,
     // never before: pruning first would leave a window where the newest version is gone and the new

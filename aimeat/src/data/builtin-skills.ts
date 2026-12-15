@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-15 -- aimeat-node-guide, device authorization step 2: an agent or ecosystem app holding
+ *     account:security may approve at POST /v1/agents/verify (routes/agents/device-auth.ts).
  *   2026-12-14 -- manage-my-profile-data: an agent's memory call reads and writes its own records by
  *     default; the owner's own records take owner_scope true.
  *   2026-12-13 -- aimeat-node-guide: a person from another node signs in at home and hands the home
@@ -452,7 +454,10 @@ request for its name from anyone else, the person and their other agents include
    \`display_name\` is text of at most 256 characters and \`description\` text of at most 25 000; a
    longer value, or one that is not text, answers 400 \`INVALID_INPUT\` and nothing is stored. The
    owner's AI reads both texts as words from outside the account, with the content risk marks.
-2. The owner approves it in the portal (profile → Agents), selecting least-privilege scopes.
+2. The owner approves it in the portal (profile → Agents), selecting least-privilege scopes. An
+   agent or ecosystem app the owner gave \`account:security\` may approve it too, at
+   \`POST /v1/agents/verify\` with its own token, as on the MCP sign-in consent; that permission is
+   read as it is at that moment. No other agent approves there.
 3. The agent polls \`POST /v1/agents/device-token\` and receives its access token, its GAII and
    its Ed25519 key. The token works at once, with the full approved scope.
 4. To renew without a new approval, the agent signs \`gaii + timestamp\` with its key and calls

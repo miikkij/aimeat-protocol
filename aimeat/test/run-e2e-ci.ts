@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-15 -- e2e-app-silent-session.ts joins the list (not the guard tier), beside e2e-app-silent.ts,
+ *     whose app sign-in steps it took so that suite stays under its line baseline (F-231e46f9b2).
  *   2026-12-15 -- e2e-cli-handlers.ts joins the list (not the guard tier): five CLI handlers answer as their node MCP tool.
  *   2026-12-15 -- e2e-cli-routes.ts joins the list (not the guard tier): four CLI handlers answer as their node MCP
  *     tools through shared routes.
@@ -985,6 +987,9 @@ const ALL_SUITES = [
     // Self-spawns on suitePort(30300): a rollback through another author's app grant asks again at the
     // silent sign-in; the owner's own rollback stays silent (secaudit2026nov26).
     'test/e2e-app-silent-rollback.ts',
+    // Self-spawns on suitePort(31300): an app's sign-in leaves the browser's session on the node in
+    // place (F-231e46f9b2).
+    'test/e2e-app-silent-session.ts',
     // Self-spawns with the portfolio origin ON (28461): the owner's welcome page reads their memory only
     // when its writer may read memory or the owner allowed it (audit H-9).
     'test/e2e-portfolio-read-hold.ts',

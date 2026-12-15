@@ -27,6 +27,9 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.22 — 2026-12-15 — Section 6: a group the person alone owns goes to the first admin or member with
+ *     an active account here (services/owner/erasure-organisms.ts), and a record a session of theirs wrote
+ *     during the erasure is deleted after it (services/owner/erasure.ts; F-1d2631d8c2).
  *   v1.3.21 — 2026-12-14 — Section 6: moving with the move key when the old server is gone (4.3).
  *   v1.3.20 — 2026-12-14 — Section 6: moving the home to another server, keeping the account and its
  *     identifier (federation phase 4, 4.2).
@@ -530,13 +533,16 @@ let knowledge age, and you should offer them, not wait to be asked:
   this server tells those servers once, and each erases that account as it erases its own; a server
   that was down at that moment keeps it until its operator removes it. Their persistent identifier
   and its log go too, so whoever takes the name next gets a new identifier and never opens those
-  member accounts. Their name becomes free for
+  member accounts. A record that a session of theirs wrote while the erasure ran goes too: after the
+  erasure, while nobody holds the name, the node deletes their memory and their agents' memory once
+  more. Their name becomes free for
   someone else. If that person later publishes an app at one of their old app addresses, or a
   portfolio at their old portfolio address, a visitor's browser clears what the old page stored there
   on its first visit, so the new page never sees it.
 - **A group they alone own** cannot be left without an owner, and an erasure cannot ask. It goes to
-  the first admin, or else to the first member, and that person becomes its creator. When nobody at
-  all is left, nobody holds it and the people who run the node appoint a new owner. Tell the person
+  the first admin, or else to the first member, who has an active account on this node, and that
+  person becomes its creator. A name whose account is gone, a deactivated account, an agent and a
+  person from another node are passed over. When nobody at all is left, nobody holds it and the people who run the node appoint a new owner. Tell the person
   which groups this will happen to before they erase, and say they can transfer a group first
   (\`POST /v1/organisms/{id}/transfer\`) if they want to choose who gets it.
 - **What they wrote into a group's workspaces stays with the group.** A document, a record or a

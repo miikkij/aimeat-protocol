@@ -12,8 +12,9 @@
  *   node-wide limiter allowed while its two siblings allowed five a minute (F-1996b0b73e). The limiter
  *   is made once per node config, so the three routes, mounted by two routers, share it.
  * @structure registrationLimit(config)
- * @usage router.post('/v1/owners', registrationLimit(config), ...)
+ * @usage const limit = registrationLimit(config);  // the first handler of each registration route
  * @version-history
+ *   2026-12-15 — The usage line names no route mount: check:route-scopes read it as a second POST /v1/owners.
  *   2026-12-15 — Initial: the limiter routes/ghii.ts built for its two routes, shared with POST /v1/owners (F-1996b0b73e).
  */
 import type { RequestHandler } from 'express';

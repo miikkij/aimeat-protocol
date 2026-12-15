@@ -12,6 +12,8 @@
  * @structure CREW_AGENT_SKILL_ENTRY
  * @usage import { CREW_AGENT_SKILL_ENTRY } from './builtin-skills.crew-agent.js';
  * @version-history
+ *   2026-12-15 -- Section 2 and Principles: an agent or ecosystem app holding account:security may approve
+ *     a device code at POST /v1/agents/verify, read from its current scopes (routes/agents/device-auth.ts).
  *   2026-12-02 -- Step 4: the proposal's page lists every permission the agent will hold (`holds`), the
  *     place's default included on a store place.
  *   2026-12-02 -- Step 4: the owner's press is their OK, so the agent's first run and scheduled runs
@@ -305,7 +307,10 @@ call; one that names none gets the node's default set, which cannot take work. I
 is text of at most 256 characters and its \`description\` text of at most 25 000; anything else
 answers 400 \`INVALID_INPUT\` and nothing is stored. The owner approves in
 profile → Agents and chooses the scopes, and the agent's card keeps what was asked for beside what
-was granted. A runtime reconnecting an agent that already exists signs the call with the key its
+was granted. An agent or ecosystem app the owner gave \`account:security\` may also approve the code,
+at \`POST /v1/agents/verify\` with its own token, as it may on the MCP sign-in consent; the node reads
+that permission as it is at that moment, so when the owner takes it back, such approvals stop at once.
+No other agent approves there. A runtime reconnecting an agent that already exists signs the call with the key its
 last approval gave it (\`proof\`, which the connect CLI sends); without it the owner is shown a new
 device taking the agent over, and may sign the agent out everywhere else when approving.
 
@@ -370,7 +375,8 @@ it is written to YOUR namespace, where neither the runtime nor the Crew tab look
   CALLING agent only, so neither one can answer for the agent you just added.
 
 ## Principles
-- Never mint or paste credentials yourself; approval is the owner's own action.
+- Never mint or paste credentials yourself; approval is the owner's own action, or the action of an
+  agent the owner gave \`account:security\` (section 2).
 - One agent per purpose beats one agent with every scope.
 - The definition is the agent. Propose the two together.
 - Build on what the person keeps here. An outside tool or product is never the answer to a

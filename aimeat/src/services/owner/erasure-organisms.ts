@@ -9,12 +9,15 @@
  *   nextPersonOf(storage, candidates, erased, nodeId)
  * @usage counts[await removeAccountFromOrganism(storage, organism, name, ghii)]++;
  * @version-history
+ *   2026-12-15 — nextPersonOf cuts a candidate to its account name with localAccountOf (utils/gaii.ts),
+ *     not by hand (check:identity-shortening).
  *   2026-12-15 — Moved from erasure.ts. The successor of a sole owner is the first admin or member with an
  *     active account of this node (nextPersonOf): a name the lists kept after its account went was seated
  *     as owner, and the next person to register that name held the organism (open item erasure.ts:328).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
+import { localAccountOf } from '../../utils/gaii.js';
 
 /** What taking the erased account off one organism came to. */
 export type OrganismOutcome = 'none' | 'removed' | 'handed-on' | 'orphaned';
@@ -86,9 +89,11 @@ export async function nextPersonOf(
 ): Promise<string | undefined> {
   for (const c of candidates) {
     if (erased.has(c) || c.startsWith(ERASED_PARTY_PREFIX) || c.includes('#')) continue;
-    const at = c.lastIndexOf('@');
-    if (at >= 0 && c.slice(at + 1) !== nodeId) continue;
-    const account = await storage.getOwner(at >= 0 ? c.slice(0, at) : c);
+    if (c.includes('@') && !c.endsWith(`@${nodeId}`)) continue;
+    // localAccountOf, because the answer decides who holds the organism (security.md, identity in code).
+    const local = localAccountOf(c);
+    if (!local) continue;
+    const account = await storage.getOwner(local);
     if (account && !account.disabledAt) return c;
   }
   return undefined;

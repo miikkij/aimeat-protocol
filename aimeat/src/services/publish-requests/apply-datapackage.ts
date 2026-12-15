@@ -13,6 +13,9 @@
  * @structure applyDatapackagePublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.datapackage (appliers.ts)
  * @version-history
+ *   v1.2.1 — 2026-12-15 — The version the approval checked is asked again inside the record's
+ *     compare-and-swap (`expectCurrent`): an owner's version published during the approval stays
+ *     `latest`, and the approval answers that the package got a new version (change-prover, secaudit m13).
  *   v1.2.0 — 2026-12-15 — An approved request for a package made from personal data (`personal_data`)
  *     records the owner's confirmation (personalPublicConfirmed) on the service's record with the
  *     version it makes public, so the package's later public versions are not asked again (finding
@@ -56,7 +59,9 @@ export async function applyDatapackagePublish(ctx: PublishStoreCtx, ownerGhii: s
   const confirmed = request.target.personal_data === 'yes'
     ? { at: new Date().toISOString(), by: decided?.by ?? ownerGhii }
     : undefined;
-  const out = await setVersionAudience(ctx, ownerGhii, name, previous ? asked : current, 'public', { catalogue: true, ...(confirmed ? { personalPublicConfirmed: confirmed } : {}) });
+  // `expectCurrent`: the version checked above is asked again inside the record's compare-and-swap, so a
+  // version the owner publishes while the files are re-tiered stays the current one (change-prover m13).
+  const out = await setVersionAudience(ctx, ownerGhii, name, previous ? asked : current, 'public', { catalogue: true, expectCurrent: current, ...(confirmed ? { personalPublicConfirmed: confirmed } : {}) });
   if (!out.ok) return { ok: false, reason: out.message };
   return { ok: true, url: out.descriptorUrl };
 }

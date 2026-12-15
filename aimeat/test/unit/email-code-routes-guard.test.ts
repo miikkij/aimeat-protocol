@@ -15,15 +15,18 @@
  *     through an identity provider is left as it was.
  *   - F-41c0b50763, F-8e53b7f33a: one address gets at most five reset mails and five username reminders
  *     an hour, whoever asks; attach-email takes at most five codes an hour from one account.
- *   - F-bc4892b134: the reset request answers after the same time for an account with an address and
- *     for a name nobody has, while the mail is slow.
+ *   - F-bc4892b134: the reset request answers after the same even wait (utils/even-answer.ts, recorded
+ *     by a wrapper, not timed) for an account with an address and for a name nobody has, while the
+ *     mail server has not answered.
  *   - The uses that stay: the right code after a wrong one confirms an address; a reset with the right
  *     code sets the password; a live account gets its reset code and its username.
  * @usage cd aimeat && pnpm exec vitest run test/unit/email-code-routes-guard.test.ts
  * @version-history
+ *   2026-12-15 — The even-answer test records each evenAnswer call and holds the mail, instead of
+ *     comparing elapsed milliseconds (check:unit-clock-bounds).
  *   2026-12-15 — Initial (F-497afad884, F-44abedb2b6, F-41c0b50763, F-8e53b7f33a, F-bc4892b134; coherence C2, C3, N2).
  */
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import express, { type RequestHandler } from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -45,8 +48,27 @@ const hashOf = (s: string) => createHash('sha256').update(s.toLowerCase().trim()
 
 interface Mail { to: string; kind: 'code' | 'reset' | 'username'; code?: string }
 let mails: Mail[] = [];
-let mailDelayMs = 0;
-const slow = async () => { if (mailDelayMs) await new Promise(r => setTimeout(r, mailDelayMs)); };
+/** While set, every mail send waits for it: a mail server that has not answered yet. */
+let mailGate: Promise<void> | null = null;
+const slow = async () => { if (mailGate) await mailGate; };
+
+/**
+ * Every evenAnswer call the routes make, and whether its wait had ended. The real function runs; the
+ * record says how each answer was delayed without measuring the machine's clock.
+ */
+const evenCalls = vi.hoisted(() => [] as Array<{ what: string; ms: number | undefined; done: boolean }>);
+vi.mock('../../src/utils/even-answer.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/utils/even-answer.js')>();
+  return {
+    ...real,
+    evenAnswer: async (work: () => Promise<void>, what: string, ms?: number) => {
+      const call = { what, ms, done: false };
+      evenCalls.push(call);
+      await real.evenAnswer(work, what, ms);
+      call.done = true;
+    },
+  };
+});
 
 const mailer = {
   enabled: true,
@@ -149,7 +171,7 @@ beforeAll(async () => {
   await person('guardop');
 });
 afterAll(async () => { await new Promise<void>(r => server.close(() => r())); });
-beforeEach(() => { mails = []; mailDelayMs = 0; slowReads = false; });
+beforeEach(() => { mails = []; mailGate = null; slowReads = false; });
 
 describe('an emailed code is counted before it is compared (F-497afad884, F-44abedb2b6)', () => {
   it('/email/confirm: twelve overlapping wrong guesses, at most five compared, then the right code is refused', async () => {
@@ -304,18 +326,26 @@ describe('sign-in mail per recipient (F-41c0b50763, F-8e53b7f33a)', () => {
 describe('the reset request answers after the same time either way (F-bc4892b134)', () => {
   it('an account with an address and a name nobody has answer alike while the mail is slow', async () => {
     const email = await person('timed');
-    mailDelayMs = 1500;
-    const time = async (username: string) => {
-      const t0 = Date.now();
+    let release!: () => void;
+    mailGate = new Promise<void>(r => { release = r; });
+    const ask = async (username: string) => {
+      const before = evenCalls.length;
       const r = await post('/v1/ghii/password/reset-request', { username });
       expect(r.status).toBe(200);
-      return Date.now() - t0;
+      return evenCalls.slice(before);
     };
-    const existing = await time('timed');
-    const nobody = await time('nobody-has-this-name');
-    expect(Math.abs(existing - nobody)).toBeLessThan(400);
+    // The mail is held until both have answered: a route that waits for the mail never answers here.
+    const existing = await ask('timed');
+    const nobody = await ask('nobody-has-this-name');
+    // Each answer came after one even wait of the same length, which had ended when it answered.
+    for (const calls of [existing, nobody]) {
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ what: 'password reset request', done: true });
+    }
+    expect(existing[0].ms).toBe(nobody[0].ms);
+    expect(mails.filter(m => m.to === email && m.kind === 'reset')).toHaveLength(0);
     // The code still goes out, after the answer.
-    await new Promise(r => setTimeout(r, 1800));
-    expect(mails.filter(m => m.to === email && m.kind === 'reset')).toHaveLength(1);
+    release();
+    await vi.waitFor(() => expect(mails.filter(m => m.to === email && m.kind === 'reset')).toHaveLength(1));
   });
 });

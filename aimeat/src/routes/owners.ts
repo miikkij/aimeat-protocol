@@ -11,6 +11,8 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-15 — The EMAIL_REQUIRED message is a plain sentence; the route and field to use are in
+ *     `details` and a hint (check:plain-language).
  *   2026-12-15 — POST /v1/owners counts against the registration limiter its two sibling routes share,
  *     answers 400 EMAIL_REQUIRED when the node requires a confirmed email (it takes no address), and
  *     asks the pre_owner_registration hook after the name checks, as they do (F-1996b0b73e, coherence
@@ -120,8 +122,12 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     // account cannot be created without an address to confirm, and this route takes none, so it
     // sends the caller to the route that does (F-1996b0b73e).
     if (config.emailConfirmationRequired) {
+      // The sentence is for the person; the route and the field to use are in details and the hint.
       res.status(400).json(error(config.nodeId, 'EMAIL_REQUIRED',
-        'This node requires a verified email to register. Register at POST /v1/ghii with an "email" (a code will be sent to confirm it), or sign in with Google/Microsoft/Casdoor.'));
+        'To make an account here, you need an email address we can confirm. Register with your email address instead, or sign in with Google, Microsoft or Casdoor.',
+        400,
+        { register_at: 'POST /v1/ghii', field: 'email' },
+        [{ description: 'Register with an email address', method: 'POST', url: '/v1/ghii' }]));
       return;
     }
 

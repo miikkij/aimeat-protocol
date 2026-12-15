@@ -13,7 +13,7 @@
  * @version-history
  *   2026-12-15 — Phase 10: an agent holding '*' without secrets:share does not hear a secret-shares
  *     change, an agent holding the word and the owner do, and the '*' agent still hears memory
- *     (F-9e539bd7bc).
+ *     (F-9e539bd7bc). The agents connect through test/helpers/agent-device.ts.
  *   v1.6.0 — 2026-12-11 — Phase 9: a visitor's ticket may follow public workspaces; the stream hears a
  *     published record of a space the share opens to anyone and its delete, and no draft, no closed space, no share
  *     behind a password, and nothing on a ticket that names no workspace.
@@ -39,6 +39,7 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 
 const PORT = process.env.E2E_SSE_PORT ?? '28268';
 const BASE = `http://localhost:${PORT}`;
@@ -105,18 +106,7 @@ async function appToken(origin: string, scope: string, cookie: string): Promise<
 /** An agent of `owner` connected by device authorization with exactly `scopes`; its access token. */
 async function deviceAgent(owner: string, ownerToken: string, scopes: string[]): Promise<string> {
     const name = `ssebot${Math.random().toString(36).slice(2, 8)}`;
-    const da = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: name, owner }) });
-    assert(da.status === 200, `device-authorize: ${da.status} ${JSON.stringify(da.body)}`);
-    const v = await json('/v1/agents/verify', {
-        method: 'POST', body: JSON.stringify({ user_code: da.body.data.user_code, action: 'approve', scopes, owner_token: ownerToken }),
-    });
-    assert(v.status === 200, `verify: ${v.status} ${JSON.stringify(v.body)}`);
-    const t = await json('/v1/agents/device-token', {
-        method: 'POST', body: JSON.stringify({ device_code: da.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
-    });
-    const token = t.body.access_token ?? t.body.token;
-    assert(typeof token === 'string', `device-token: ${t.status} ${JSON.stringify(t.body)}`);
-    return token as string;
+    return (await connectAgentByDevice(BASE, { owner, ownerToken, name, scopes })).token;
 }
 
 /** An open SSE stream we can read incrementally and close deterministically. */

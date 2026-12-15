@@ -15,7 +15,8 @@
  *     made many accounts multiplied its limit by their number. Ten times, so an office whose people
  *     share one address is not refused. The 429 is the same envelope with Retry-After (security
  *     review 2026-12, the open item on rate-limit.ts). A caller without a credential and a limiter
- *     keyed by address are counted as before.
+ *     keyed by address are counted as before. A request the node sends to itself in process is not
+ *     counted by address: it carries the node's loopback address, which every forwarded caller shares.
  *   2026-12-14 — The 429 is the node's error envelope, with `node` and `request_id` (coherence C-1).
  *     A limiter built for an area (memory, work, boards, flags, appeals, catalogue) answers
  *     countAreaCall too, so an MCP tool call of that area counts against the same limit as its REST
@@ -42,6 +43,7 @@ import type { RateLimitTier, RoleMultipliers } from '../config.js';
 import { getStats } from '../services/stats.js';
 import { rateBuckets, type RateTake } from '../services/rate-buckets.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
+import { isInjectedRequest } from '../auth/injected-request.js';
 import { error } from './envelope.js';
 import { currentNodeId } from '../utils/gaii.js';
 
@@ -173,8 +175,10 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
         const own = take(key, max);
         // A signed-in request also counts against its address, with ten times this caller's limit:
         // one address that made many accounts had a count per account and so multiplied its limit.
-        // A caller without a credential is already counted by its address above.
-        const shared = keyBy === 'auto' && identified
+        // A caller without a credential is already counted by its address above. A request the node
+        // sends to itself in process (a connector tunnel forward, an app tool call) carries the node's
+        // own loopback address, not the caller's, so it is counted by the caller's identity alone.
+        const shared = keyBy === 'auto' && identified && !isInjectedRequest(req)
             ? takeAddress(ipRateKey(rawIp), max * ADDRESS_LIMIT_MULTIPLIER) : null;
         // The answer the caller gets: its own count, or the address count when that one refuses.
         const counted = shared && !shared.ok && own.ok ? shared : own;

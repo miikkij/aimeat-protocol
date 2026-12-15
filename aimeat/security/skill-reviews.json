@@ -373,13 +373,13 @@
       "digest": "sha256:ac375af4fb29457f95272fa8"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:d9c1edac603b9db7fcf044eb"
+      "digest": "sha256:66a0fed0d5557463a4b6ff48"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-13",
@@ -412,7 +412,7 @@
       "digest": "sha256:4c41735e286441cee00507fc"
     },
     "node:add-a-crew-agent": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/tool-catalog/scopes.ts",
@@ -420,7 +420,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:387d9c8e236e0e073aec357c"
+      "digest": "sha256:5c6c3f70fcbebad5ce68223a"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-12",
@@ -553,6 +553,7 @@
         "aimeat/src/routes/memory-hands.ts",
         "aimeat/src/routes/owners/export.ts",
         "aimeat/src/services/owner/erasure.ts",
+        "aimeat/src/services/owner/erasure-organisms.ts",
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
@@ -913,7 +914,7 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "1c77515a5cc53f0f",
+      "aimeat/src/routes/agents/device-auth.ts": "a55bdaf37207b85e",
       "aimeat/src/routes/ghii/register-login.ts": "c8ad9af254745cf5",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
@@ -932,7 +933,7 @@
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "1c77515a5cc53f0f",
+      "aimeat/src/routes/agents/device-auth.ts": "a55bdaf37207b85e",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "956f60cf71d13bbe",
@@ -1084,7 +1085,8 @@
       "aimeat/src/services/memory/bin.ts": "7c9b93b188e714c0",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "2a881c03efdf979f",
+      "aimeat/src/services/owner/erasure.ts": "21ffddc54efbbb95",
+      "aimeat/src/services/owner/erasure-organisms.ts": "2d9214a4d94807c6",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
       "aimeat/src/mcp/organisms.ts": "cd09b99325c755df"
     },

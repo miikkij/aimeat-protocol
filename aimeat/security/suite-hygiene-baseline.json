@@ -968,9 +968,6 @@
   "test/e2e-datapackage-label-sources.ts": {
    "ownHarness": 1
   },
-  "test/e2e-datapackage-odata.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-datapackage-pointer-forgery.ts": {
    "ownHarness": 1
   },

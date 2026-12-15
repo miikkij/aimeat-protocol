@@ -16,6 +16,9 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-15 — setVersionAudience and writeLatest take `expectCurrent`: an approval moves nothing when
+ *     the package got a newer version after it was read, and the re-tiered files go back as on a
+ *     withdrawal (change-prover, secaudit m13).
  *   2026-12-14 — writeLatest takes `restore` and moves no pointer when the record refuses a publish of a
  *     package withdrawn while its files were written; setVersionAudience then puts the files' tier and
  *     the descriptor's tag back (change-prover, secaudit m11).
@@ -133,8 +136,8 @@ export function versionFactsOf(descriptor: Pick<Descriptor, 'resources'>, descri
  *  by the time the record is written, nothing is written and the answer names the withdrawal. */
 export async function writeLatest(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, descriptorUrl: string, at: string,
-    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean },
-): Promise<{ ok: true } | { ok: false; withdrawnAt: string }> {
+    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string },
+): Promise<Awaited<ReturnType<typeof recordPackageAudience>>> {
     // The owner's confirmation of a public package from personal data stays with the package
     // (./personal-guard.ts): the one this publish carried, else the one the service recorded
     // (./audience-record.ts), never the earlier pointer's word. Every other field of the earlier
@@ -156,7 +159,7 @@ export async function writeLatest(
     // The version's address and tables go on the record too, which the catalogue listing reads them from.
     // The withdrawal is asked again inside the record's compare-and-swap: the owner may have withdrawn
     // the package while this publish wrote its files. Refused, the pointer does not move.
-    const recorded = await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts, { restore: opts.restore });
+    const recorded = await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts, { restore: opts.restore, ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}) });
     if (!recorded.ok) return recorded;
     await writeStorageFile(deps, ownerGhii, {
         key: latestKey(name),
@@ -309,7 +312,7 @@ export function licenseOf(descriptor: Descriptor): string | undefined {
  */
 export async function setVersionAudience(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean },
+    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string },
 ): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN; withdrawnAt?: string }> {
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);
@@ -345,12 +348,14 @@ export async function setVersionAudience(
         ...(opts.personalPublicConfirmed ? { personalPublicConfirmed: opts.personalPublicConfirmed } : {}),
         facts: versionFactsOf(descriptor, descriptorUrl),
         restore: !!opts.restore,
+        ...(opts.expectCurrent ? { expectCurrent: opts.expectCurrent } : {}),
     });
     if (!pointed.ok) {
-        // Withdrawn while the files were re-tiered: they go back to the tier and the tag they had, so the
-        // refused publish changes nothing (change-prover, secaudit m11).
+        // Withdrawn, or moved to a newer version, while the files were re-tiered: they go back to the tier
+        // and the tag they had, so the refused publish changes nothing (change-prover, secaudit m11, m13).
         for (const { file } of retiered) await putAt(file, file.visibility);
         await deps.storage.updateFileTagsByKey(ownerGhii, dKey, descriptorFile.tags ?? []);
+        if (pointed.movedTo !== undefined) return { ok: false, message: 'the data package got a new version after the request was made' };
         return { ok: false, code: PACKAGE_WITHDRAWN, withdrawnAt: pointed.withdrawnAt, message: `the data package was withdrawn on ${pointed.withdrawnAt}; its owner restores it by publishing it again` };
     }
     if (opts.catalogue) await upsertCatalogueEntry(deps, ownerGhii, descriptor, descriptorUrl, visibility);

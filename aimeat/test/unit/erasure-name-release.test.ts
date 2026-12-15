@@ -17,10 +17,13 @@
  *   2026-12-15 — Initial (F-1d2631d8c2, F-2eeac82ed3, the successor open item).
  */
 import { describe, it, expect } from 'vitest';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { twoProviders, people, NODE, now } from './erasure-test-kit.js';
+
+requirePostgresWhenAsked('erasure-name-release');
 
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const config = { nodeId: NODE } as AimeatConfig;

@@ -48,6 +48,8 @@
  *   endApprovalsOfPats
  * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/agents/pat-approval-hooks.ts
  * @version-history
+ *   2026-12-15 — agentApprovalPat asks credentialKind (services/caller-facts.ts) whether the session is
+ *     an agent's, not the role list by hand (check:single-entry, agent-role).
  *   2026-12-15 — approvingPat also answers the token behind an agent's own session (the token the agent
  *     was approved under) and behind an MCP OAuth access token a token's session consented to (its `pat`
  *     claim). What such a session approves records that token, so revoking it ends the agents, app
@@ -61,6 +63,7 @@ import type { Storage } from '../../storage/interface.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
+import { credentialKind } from '../caller-facts.js';
 
 /**
  * What closes a principal's live connections: its connector tunnel and its open MCP sessions, which
@@ -93,7 +96,7 @@ function closeConnections(hooks: PatApprovalHooks, principal: string): void {
  */
 export async function approvingPat(
   storage: Storage,
-  auth: { via?: string; pat?: string; owner?: string; sub?: string; roles?: readonly string[] } | null | undefined,
+  auth: { via?: string; pat?: string; owner?: string; sub?: string; roles?: readonly string[]; anonymous?: boolean; federated?: boolean } | null | undefined,
 ): Promise<string | null | false> {
   if (!auth) return null;
   if (auth.pat) {
@@ -107,9 +110,10 @@ export async function approvingPat(
 
 /** The token the approving agent itself was approved under, read from its record; null when none. */
 async function agentApprovalPat(
-  storage: Storage, auth: { owner?: string; sub?: string; roles?: readonly string[] },
+  storage: Storage, auth: { owner?: string; sub?: string; roles?: readonly string[]; anonymous?: boolean; federated?: boolean },
 ): Promise<string | null | false> {
-  if (!auth.sub || !auth.sub.includes('#') || !auth.roles?.includes('agent')) return null;
+  // The caller's kind is the CallerContext's answer (services/caller-facts.ts credentialKind).
+  if (!auth.sub || !auth.sub.includes('#') || credentialKind(auth) !== 'agent') return null;
   const agent = await storage.getAgent(auth.sub);
   if (!agent?.approvedByPat || agent.owner !== auth.owner) return null;
   return await patStillLive(storage, agent.approvedByPat) ? agent.approvedByPat : false;
