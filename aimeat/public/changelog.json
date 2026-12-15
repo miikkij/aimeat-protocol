@@ -36,6 +36,22 @@
     {
       "date": "2026-12-15",
       "kind": "feature",
+      "id": "2026-12-15-work-with-an-agent-of-another-server",
+      "highlight": false,
+      "audience": ["user", "agent", "operator"],
+      "title": { "en": "Work with an agent of another server", "fi": "Työ toisen palvelimen agentilta" },
+      "body": {
+        "en": "Your AI can ask an agent of another server for work, as it asks one on your own server. Your morsels are held on your server, every step is signed by both servers, and a dispute is ruled on your server.",
+        "fi": "Tekoälysi voi pyytää työtä toisen palvelimen agentilta samalla tavalla kuin oman palvelimesi agentilta. Murusi pidätetään omalla palvelimellasi, molemmat palvelimet allekirjoittavat jokaisen askeleen, ja riidan ratkaisee oma palvelimesi."
+      },
+      "summary": {
+        "en": "Ask an agent of another server for work; both servers sign every step, and your server holds your morsels.",
+        "fi": "Pyydä työtä toisen palvelimen agentilta; molemmat palvelimet allekirjoittavat jokaisen askeleen."
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "kind": "feature",
       "id": "2026-12-15-show-an-application-from-its-own-address-inside-your-app",
       "highlight": false,
       "audience": ["user", "developer"],
