@@ -224,6 +224,8 @@ try {
 
     const straight = await B.json('/v1/federation/work', { method: 'POST', body: JSON.stringify({ source_node: H_ID, step: { node: H_ID, text: '{}', signature: 'x' }, timestamp: new Date().toISOString(), signature: 'x' }) });
     assert(straight.status === 403, `a step with no link: ${straight.status} ${JSON.stringify(straight.body?.error)}`);
+    const afterStraight = await B.json('/v1/work/inbox', { headers: auth(doer.token) });
+    assert((afterStraight.body?.data?.items ?? []).length === (inbox.body?.data?.items ?? []).length, 'the refused step left B\'s agent\'s inbox as it was');
 
     const other = await registerOwner(H.baseUrl, `waother${stamp}`);
     const peek = await H.json(`/v1/work/${tc}`, { headers: auth(other.token) });
