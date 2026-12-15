@@ -1118,7 +1118,7 @@ await test('Bulk write refuses organism.* keys (workspace path) and reserved key
     const okRead = await json('/v1/memory/ok.key', { headers: auth1() });
     assert(okRead.status === 200 && okRead.body.data?.value?.a === 1, `ok.key reads back: ${okRead.status} ${JSON.stringify(okRead.body.data?.value)}`);
     const orgRead = await json(`/v1/memory/${encodeURIComponent('organism.o1.w.ws.x')}`, { headers: auth1() });
-    assert(orgRead.status !== 200, `the refused organism.* key was not stored: ${orgRead.status}`);
+    assert(orgRead.status === 404, `the refused organism.* key was not stored: ${orgRead.status}`);
 });
 
 await test('Bulk write rejects missing entries (400) and no auth (401)', async () => {

@@ -221,8 +221,7 @@ await test('the list shows the name, the times and no value', async () => {
 });
 
 /** The names in the owner's vault, read the way the owner reads it. */
-const storedNames = async (): Promise<string[]> =>
-    ((await json('/v1/secrets', { headers: auth(owner.token) })).body.data.secrets as any[]).map((s: any) => s.name);
+const storedNames = async (): Promise<string[]> => ((await json('/v1/secrets', { headers: auth(owner.token) })).body.data.secrets as any[]).map((s: any) => s.name);
 
 await test('a name the header syntax could not carry is refused, by rule and not by luck', async () => {
     const before = JSON.stringify(await storedNames());

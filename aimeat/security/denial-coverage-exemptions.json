@@ -78,16 +78,16 @@
       "sha": "55380193f3086751"
     },
     "test/e2e-scope-ceiling.ts": {
-      "reason": "ANSWERED 2026-10-16 (QA audit F03a-01). The refusal under test is the operator's scope ceiling, which every route answers with 400 INVALID_SCOPES by design (the request names a permission the node does not grant, it is not a second principal reaching for the first one's data). Each of the six routes and the ecosystem approval is asserted to refuse with that code and to leave nothing behind. Re-stamped 2026-11-15 after audit part E (M055): the edit adds the scopes_within_ceiling validation check, no second principal; the reason holds. RE-STAMPED 2026-11-21: the only edit waits for the suite's own node with helpers/wait-for-server.ts, which keeps the node's output for a failed start; no principal and no assertion changed, and the reason above was re-read and still holds.",
-      "sha": "618cf1a281b38b44"
+      "reason": "ANSWERED 2026-10-16 (QA audit F03a-01). The refusal under test is the operator's scope ceiling, which every route answers with 400 INVALID_SCOPES by design (the request names a permission the node does not grant, it is not a second principal reaching for the first one's data). Each of the six routes and the ecosystem approval is asserted to refuse with that code and to leave nothing behind. Re-stamped 2026-11-15 after audit part E (M055): the edit adds the scopes_within_ceiling validation check, no second principal; the reason holds. RE-STAMPED 2026-11-21: the only edit waits for the suite's own node with helpers/wait-for-server.ts, which keeps the node's output for a failed start; no principal and no assertion changed, and the reason above was re-read and still holds. RE-STAMPED 2026-12-15 (Rule 2b round): the edit reads back the agent's scopes after the allowed PATCH and the owner's tokens after the issued and refused ones; no principal was added and the reason holds.",
+      "sha": "58444c324ce8a779"
     },
     "test/e2e-memory-bin-purge.ts": {
       "reason": "ANSWERED 2026-10-16 (QA audit F05a-02). The refusal under test is the closed grace window: a restore after seven days answers 404 NOT_RESTORABLE and the purge removes only binned rows older than the window. Cross-owner reads of the bin are held by e2e-memory-bin and the memory suites.",
       "sha": "9f68fca9e888fc99"
     },
     "test/e2e-stripe-testmode.ts": {
-      "reason": "REVIEWED 2026-10-16 — the suite proves that a card sale settles on Stripe test mode (QA audit W30) and runs only with STRIPE_TEST_SECRET_KEY. Who may set a payout key, read it and complete a checkout is refused in test/e2e-commerce.ts (tests 34-36) and test/e2e-agent-checkout.ts on every run; repeating those here would put access-control cases in a suite most runs skip.",
-      "sha": "8ac1677f64b2d9b4"
+      "reason": "REVIEWED 2026-10-16 — the suite proves that a card sale settles on Stripe test mode (QA audit W30) and runs only with STRIPE_TEST_SECRET_KEY. Who may set a payout key, read it and complete a checkout is refused in test/e2e-commerce.ts (tests 34-36) and test/e2e-agent-checkout.ts on every run; repeating those here would put access-control cases in a suite most runs skip. RE-STAMPED 2026-12-15 (Rule 2b round): the edit reads the declined checkout's session back as the buyer; no principal was added and the reason holds.",
+      "sha": "604a1dbbdcc54220"
     }
   },
   "anonymous_only": {
@@ -98,14 +98,6 @@
     "test/e2e-commerce-own-tools.ts": {
       "reason": "Reviewed 2026-12-14 (cc-jouni-owntools, when the suite gained the 601-tool case). GET /v1/commerce/tools?include=own refuses a second principal by leaving its entries out, never by a status: the own half is read only under the caller's own owner (ownPublicManifests reads the records stored under that GHII), and another owner's read answers 200 without them. The SECURITY test asserts that absence both ways: A's agent and A in person never get B's unpriced tool, and B's own entries are B's tool only. The listed invoke URL is not a second-principal surface either: an unpriced tool with no pacing is open to every signed-in caller by design (paceFreeToolUse), so its only refusal is the anonymous 401 the suite asserts. A missing entry is no 403 and no isError, which is all this detector reads.",
       "sha": "8a24bf0b0541c25a"
-    },
-    "test/e2e-app-tool-money-prices.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
-      "sha": "19d6f996cb4ff8ae"
-    },
-    "test/e2e-sse.ts": {
-      "reason": "Reviewed 2026-10-18. The stream refuses a second principal by silence, not by a status: every signed-in account gets a ticket and its own stream, and the stream then leaves out what that account may not hear. The suite asserts that silence for each kind: an app grant without organism:read never hears `organisms`, and one without social:read never hears `realtime-rooms` (Phase 3), another owner never hears a private record or file (Phase 6), and an account outside an organism never hears that organism's workspace domain until it joins (Phase 7). A frame that does not arrive is no 403 and no isError, which is all this detector reads. Re-stamped 2026-10-25 (cc-jouni-inbox-speed): the one test added asserts the 15 s `event: alive` keepalive, which every stream carries whoever opened it, so it adds no surface a second principal could be refused on. RE-STAMPED 2026-10-27 (cc-jouni-ports): the only change was its fixed ports moving from 40000-41999 to 28000-29999 with every suite's, out of the range the claims board hands out; the reason above was re-read and still holds. RE-STAMPED 2026-11-09 (cc-jouni-kirjanpito): Phase 8 adds an extension's own domain, sent by its ctx.changed to named owners. The refusal is the same silence, asserted twice more: an owner nobody named never hears the domain, and an app grant without ext:invoke never hears any `ext:` domain. Re-stamped 2026-11-15 after audit part E (M016 bounds the first bytes); no second principal was added and the reason holds. RE-STAMPED 2026-12-11 (cc-jouni-ec-live): Phase 9 adds a visitor's stream that follows a public workspace. Its refusals are the same silence, asserted four times (no draft, no record of a space the share keeps closed, nothing behind a password share, nothing on a ticket that names no workspace), plus a 400 INVALID_INPUT for a malformed or too long workspace list on both ticket routes.",
-      "sha": "5e388045894b0ff8"
     },
     "test/e2e-mcp-sse-parity.ts": {
       "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
@@ -124,8 +116,8 @@
       "sha": "e251ffb924c6cb27"
     },
     "test/e2e-outbound-organism-sender.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
-      "sha": "344eb68170784656"
+      "reason": "Reviewed 2026-12-15 (Rule 2b round, when the suite gained its reads). The suite does refuse second principals, with 404 by design: a stranger to the organism cannot send as the company (test 9), naming a company you may not speak for is refused (test 10), and a stranger's ?company= log read answers 404 (test 6c), as everywhere else in the registry, so a company's existence does not leak. Each refused send is followed by a read of the send log that shows no row was added. A 404 is no 403 and no isError, which is all this detector reads.",
+      "sha": "81100534ffd0311e"
     },
     "test/e2e-anonymous-identity-leaks.ts": {
       "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",

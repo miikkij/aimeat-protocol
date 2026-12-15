@@ -8,6 +8,8 @@
  *   second currency of a tool sold in two could not be bought at all.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-tool-money-prices
  * @version-history
+ *   2026-12-15 — An agent of the seller without commerce:sell is refused aimeat_app_tools_publish, and the
+ *     owner reads the stored tools unchanged; a JSON-RPC error counts as a refused call in mcpCall.
  *   2026-12-15 — Rule 2b: opened checkout sessions and published tools are read back.
  *   v1.0.0 — 2026-10-07 — Initial.
  */
@@ -167,7 +169,7 @@ async function mcpCall(token: string, name: string, args: Record<string, unknown
     const res = await fetch(`${BASE}/v1/mcp`, { method: 'POST', headers: headers(sid), body: JSON.stringify({
         jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }) });
     const body = await read(res, 2);
-    return { isError: !!body.result?.isError, text: String(body.result?.content?.[0]?.text ?? body.error?.message ?? '') };
+    return { isError: !!body.result?.isError || !!body.error, text: String(body.result?.content?.[0]?.text ?? body.error?.message ?? '') };
 }
 
 await test('aimeat_app_tools_publish reports a tool sold only through pricesMoney as priced', async () => {
@@ -184,6 +186,17 @@ await test('aimeat_app_tools_publish reports a tool sold only through pricesMone
     assert(priced.usdonly === true && priced.free === false, `priced flags: ${JSON.stringify(priced)}`);
     const back = await mcpCall(agent, 'aimeat_app_tools_get', { app_id: 'money-mcp.html' });
     assert(!back.isError && back.text.includes('usdonly') && back.text.includes('250000'), `the published tools do not read back: ${back.text.slice(0, 300)}`);
+});
+
+await test('an agent of the seller without commerce:sell is refused, and the published tools stay as they were', async () => {
+    const writer = await agentOf(seller, ['memory:write']);
+    const r = await mcpCall(writer, 'aimeat_app_tools_publish', { app_id: 'money-mcp.html', tools: [
+        { name: 'free', description: 'no price', action_id: 'ext:mpnone:run', inputSchema: schema },
+    ] });
+    assert(r.isError, `published without commerce:sell: ${r.text.slice(0, 300)}`);
+    const stored = await json(`/v1/memory/${encodeURIComponent('apps.money-mcp.html.tools')}`, { headers: auth(seller.token) });
+    const names = ((stored.body?.data?.value?.tools ?? []) as any[]).map(t => t.name).sort();
+    assert(stored.status === 200 && JSON.stringify(names) === JSON.stringify(['free', 'usdonly']), `the refused publish changed the tools: ${stored.status} ${JSON.stringify(names)}`);
 });
 
 console.log(`\napp tool money prices E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
