@@ -11,6 +11,8 @@
  *   Starts its OWN server, like e2e-app-silent: the shared runner pins AIMEAT_APP_HOST to '' (the
  *   app origin family off), and every assertion here is about which app an origin resolves to.
  * @version-history
+ *   2026-12-15 — Rule 2b: each refused spend reads the owner's send log unchanged; the removed contact
+ *     reads back gone from the address book.
  *   2026-10-16 — The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
  *   v1.0.0 — 2026-08-17 — Initial.
  */
@@ -125,6 +127,9 @@ async function savePerson(token: string, name: string, email: string): Promise<s
 const mint = (token: string, contactId: string, origin: string) =>
     json('/v1/contacts/handles', { method: 'POST', headers: auth(token), body: JSON.stringify({ contact_id: contactId, app_origin: origin }) });
 
+/** How many rows the owner's send log holds: a refused spend adds none. */
+const sentRows = async (owner: string): Promise<number> => (await json('/v1/outbound/log', { headers: auth(owner) })).body.data.messages.length;
+
 const spend = (token: string, handle: string, extra: Record<string, unknown> = {}) =>
     json('/v1/contacts/handle/send', {
         method: 'POST', headers: auth(token),
@@ -230,23 +235,29 @@ async function main() {
 
     await test('7. ANOTHER app cannot spend this handle, even for the same owner (403)', async () => {
         otherAppToken = await appToken(A, otherTarget, `${otherOrigin}/cb`, 'outbound:send');
+        const before = await sentRows(A);
         const r = await spend(otherAppToken, handle);
         assert(r.status === 403 && r.body.error?.code === 'INVALID_HANDLE', `expected 403 INVALID_HANDLE, got ${r.status} ${r.body.error?.code}`);
+        assert(await sentRows(A) === before, 'the refused spend added a send-log row');
     });
 
     await test('8. An unknown handle, and an owner session with no app, are both refused (403)', async () => {
+        const before = await sentRows(A);
         const unknown = await spend(aToken, randomBytes(24).toString('base64url'));
         assert(unknown.status === 403, `unknown handle expected 403, got ${unknown.status}`);
         // An owner token carries no app, so it can never be the principal a handle was minted for —
         // even though an owner session sails past requireScope.
         const asOwner = await spend(A, handle);
         assert(asOwner.status === 403, `owner session expected 403, got ${asOwner.status}`);
+        assert(await sentRows(A) === before, 'a refused spend added a send-log row');
     });
 
     await test('9. An app without outbound:send cannot spend anything (403 on the scope)', async () => {
         const readOnly = await appToken(A, appTarget, `${appOrigin}/cb`, 'memory:read');
+        const before = await sentRows(A);
         const r = await spend(readOnly, handle);
         assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+        assert(await sentRows(A) === before, 'the refused spend added a send-log row');
     });
 
     await test('10. The app still cannot read the address book with the token it holds (403)', async () => {
@@ -259,8 +270,12 @@ async function main() {
     await test('11. Removing the contact cancels the handle immediately', async () => {
         const del = await json(`/v1/contacts/${encodeURIComponent(contactId)}`, { method: 'DELETE', headers: auth(A) });
         assert(del.status === 200, `delete ${del.status}: ${JSON.stringify(del.body.error)}`);
+        const before = await sentRows(A);
         const r = await spend(aToken, handle);
         assert(r.status === 403, `spend after removal expected 403, got ${r.status}`);
+        assert(await sentRows(A) === before, 'the spend after removal added a send-log row');
+        const book = await json('/v1/contacts', { headers: auth(A) });
+        assert(book.status === 200 && !JSON.stringify(book.body.data).includes(contactId), `the removed contact is still in the address book: ${book.status}`);
     });
     } finally {
         server.kill('SIGKILL');

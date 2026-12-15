@@ -24,6 +24,9 @@
  *   It runs its own node, on the run's backend (test/helpers/own-node-db.ts), on port 28479.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-production-posture
  * @version-history
+ *   2026-12-15 — Rule 2b: the default agent scopes read back on the owner's agent list; refused
+ *     installs read 404; the refused script writes leave the code as it was; the narrowed reader, the
+ *     switch-off and the removal read back.
  *   2026-10-25 — With install role operator, an agent of another account installs nothing (REST,
  *     upload URL, MCP) and is told the setting and the operator; the operator and the operator's
  *     agent install as before (secaudit2026oct22 lead 128).
@@ -165,6 +168,8 @@ try {
         assert(r.status === 201, `register agent: ${r.status} ${short(r.body)}`);
         const scopes = [...(r.body.data.agent.scopes ?? [])].sort().join(',');
         assert(scopes === SHIPPED_DEFAULT_AGENT_SCOPES.split(',').sort().join(','), `scopes: ${scopes}`);
+        const listed = (await json('/v1/agents', { headers: { Authorization: `Bearer ${operator.token}` } })).body.data?.agents?.find((a: any) => a.name === 'postureagent');
+        assert([...(listed?.default_scopes ?? [])].sort().join(',') === scopes, `the owner's list reads other scopes: ${JSON.stringify(listed?.default_scopes)}`);
     });
 
     await test('a plain-http peer address is refused on a public node', async () => {
@@ -214,6 +219,10 @@ try {
         assert(viaMcp.isError && viaMcp.text.includes('AIMEAT_EXT_INSTALL_ROLE'), `MCP install: ${viaMcp.text.slice(0, 300)}`);
         const mcpUpload = await callTool(session, 'aimeat_extension_install', {});
         assert(mcpUpload.isError && mcpUpload.text.includes('AIMEAT_EXT_INSTALL_ROLE'), `MCP upload URL: ${mcpUpload.text.slice(0, 300)}`);
+        for (const name of [`postexta${STAMP}`, `postextb${STAMP}`]) {
+            const read = await json(`/v1/extensions/${name}`, { headers: { Authorization: `Bearer ${member.token}` } });
+            assert(read.status === 404, `the refused install of ${name} is stored: ${read.status}`);
+        }
     });
 
     await test('with install role operator, the operator and the operator\'s agent install as before', async () => {
@@ -253,12 +262,23 @@ try {
         assert(agentScript.status === 403 && String(agentScript.body.error?.message ?? '').includes('AIMEAT_EXT_INSTALL_ROLE'),
             `the agent changes no script either, and is told why: ${agentScript.status} ${short(agentScript.body)}`);
 
+        const source = await json(`/v1/extensions/${extName}?full=true`, { headers: asMember });
+        const code = JSON.stringify(source.body.data?.extension ?? {});
+        assert(source.status === 200 && code.includes('ok: true') && !code.includes('ok: 2') && !code.includes('ok: 3'),
+            `the refused script writes changed the code: ${source.status} ${short(source.body)}`);
+
         const narrow = await json(`/v1/extensions/${extName}/unattended-reader`, { method: 'PATCH', headers: asMember, body: JSON.stringify({ authority: 'installer' }) });
         assert(narrow.status === 200, `the member narrows the unattended reader: ${narrow.status} ${short(narrow.body)}`);
+        const reader = await json(`/v1/extensions/${extName}/unattended-reader`, { headers: asMember });
+        assert(reader.status === 200 && reader.body.data?.authority === 'installer', `the narrowing reads back: ${reader.status} ${short(reader.body)}`);
         const off = await json(`/v1/extensions/${extName}/deactivate`, { method: 'POST', headers: asMember });
         assert(off.status === 200, `the member switches it off: ${off.status} ${short(off.body)}`);
+        const offRead = await json(`/v1/extensions/${extName}`, { headers: asMember });
+        assert(offRead.body.data?.extension?.status === 'inactive', `the switch-off reads back: ${short(offRead.body)}`);
         const gone = await json(`/v1/extensions/${extName}`, { method: 'DELETE', headers: asMember });
         assert(gone.status === 200, `the member removes it: ${gone.status} ${short(gone.body)}`);
+        const goneRead = await json(`/v1/extensions/${extName}`, { headers: asMember });
+        assert(goneRead.status === 404, `the removed extension still reads: ${goneRead.status}`);
     });
 } finally {
     await stopNode();

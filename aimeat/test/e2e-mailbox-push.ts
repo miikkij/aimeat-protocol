@@ -45,6 +45,7 @@
  * @usage
  *   cd aimeat && pnpm exec node --import tsx test/e2e-mailbox-push.ts
  * @version-history
+ *   2026-12-15 -- Rule 2b: the bell notification created through the public route reads back on the owner's list.
  *   2026-12-04 -- The quiet hours window ends two minutes ahead: one minute failed when the PATCH and the check straddled a minute boundary.
  *   v1.2.0 -- 2026-10-18 -- A third, older notification of type direct_message: the digest prints it first under "Messages", said from its locale key, before the two held ones under "Everything else".
  *   2026-10-16 -- The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -321,6 +322,8 @@ async function run(): Promise<void> {
         });
         assert(r.status === 201, `create notification ${r.status}: ${short(r.body)}`);
         assert(r.body.data.created === true, `stored: ${short(r.body.data)}`);
+        const bell = await json('/v1/notifications?limit=200', { headers: bearer(sweepToken) });
+        assert((bell.body.data?.notifications ?? []).some((n: any) => n.title === 'Fresh, and too young for the digest'), `the owner's bell does not list it: ${short(bell.body)}`);
     });
 
     await test('the sweep owner registers the device the held-push sweep will reach', async () => {

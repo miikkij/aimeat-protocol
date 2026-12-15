@@ -10,6 +10,9 @@
  *   cancel (C3), the per-inviter quota caps a plain member at 3 (C4), cancelling an un-activated key
  *   deletes the account + frees a slot (C5), input validation (C6), and non-members are refused (C7).
  * @version-history
+ *   2026-12-15 — Rule 2b: the accepted invitation reads back on the roster; refused email and code
+ *     invitations read back as no new item on the owner's lists; the refused cancel of an activated
+ *     key reads it still activated.
  *   v1.0.0 — 2026-07-04 — Initial (email invitations for unregistered users).
  *   v1.1.0 — 2026-07-05 — Add provisioned-code invitation ("key") coverage (C1–C7).
  *   v1.2.0 — 2026-07-07 — Cover first-login durable credentials (C2 + C2b): the response issues a
@@ -323,7 +326,13 @@ await test('10e. Part C — an allowlisted return_url round-trips to the accept 
     const acc = await json(`/v1/invitations/${t}/accept`, { method: 'POST', body: JSON.stringify({ username: uname, password: 'RetPass1234' }) });
     assert(acc.status === 200, `accept ${acc.status}: ${JSON.stringify(acc.body.error)}`);
     assert(acc.body.data.redirect === ret, `redirect should be the return target, got ${acc.body.data.redirect}`);
+    const roster = await json(`/v1/organisms/${orgId}/members`, { headers: auth(A.token) });
+    assert((roster.body.data.members || []).some((m: any) => m.ghii === uname), `the accepted invitee is on the roster: ${JSON.stringify((roster.body.data.members || []).map((m: any) => m.ghii))}`);
 });
+
+/** The owner's email-invitation and code-key lists, as A reads them. */
+const emailInvites = async (): Promise<any[]> => (await json(`/v1/organisms/${orgId}/invitations/email`, { headers: auth(A.token) })).body.data.invitations || [];
+const codeKeys = async (): Promise<any[]> => (await json(`/v1/organisms/${orgId}/invitations/code`, { headers: auth(A.token) })).body.data.items || [];
 
 await test('10f. Part C — a non-allowlisted return_url is dropped (no open redirect)', async () => {
     const eEmail = `evil.${Date.now()}@example.com`;
@@ -351,11 +360,13 @@ await test('10g. A direct-adds B as a plain member (code-key quota tests below m
 await test('11. Non-admin cannot invite (403)', async () => {
     const r = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ email: `d${Date.now()}@example.com` }) });
     assert(r.status === 403, `expected 403, got ${r.status}`);
+    assert(!(await emailInvites()).some((i) => /^d\d+@example\.com$/.test(i.email)), 'the refused invitation is listed');
 });
 
 await test('12. Invalid email is rejected (400)', async () => {
     const r = await json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ email: 'not-an-email' }) });
     assert(r.status === 400, `expected 400, got ${r.status}`);
+    assert(!(await emailInvites()).some((i) => i.email === 'not-an-email'), 'the refused address is listed');
 });
 
 await test('13. Bogus token GET → 404', async () => {
@@ -427,6 +438,8 @@ await test('C3. After activation the key shows activated and cannot be cancelled
     assert(it && it.activated === true, `key is activated after login (got ${JSON.stringify(it)})`);
     const cancel = await json(`/v1/organisms/${orgId}/invitations/code/${codeInvId1}/cancel`, { method: 'POST', headers: auth(A.token), body: '{}' });
     assert(cancel.status === 409, `activated cancel expected 409, got ${cancel.status}`);
+    const kept = (await codeKeys()).find((x) => x.id === codeInvId1);
+    assert(kept?.activated === true && kept.status !== 'cancelled', `the refused cancel changed the key: ${JSON.stringify(kept)}`);
 });
 
 const bMints: { u: string; c: string; id: string }[] = [];
@@ -440,6 +453,7 @@ await test('C4b. A plain member cannot mint a key that joins somebody as an ORG 
         body: JSON.stringify({ email: `adm.${Date.now()}@example.com`, username: `e2eadm${Date.now()}`, code: 'EXC91-ABCD-EFGH-JKLM', org_role: 'admin' }),
     });
     assert(r.status === 403, `a plain member minted an ADMIN key: ${r.status} ${JSON.stringify(r.body?.data?.invitation ?? r.body?.error)}`);
+    assert(!(await codeKeys()).some((x) => String(x.email).startsWith('adm.')), 'the refused ADMIN key is listed');
 
     // The creator may, because they are unlimited — so the refusal is about standing, not about the
     // parameter being rejected outright.
@@ -465,6 +479,7 @@ await test('C4c. A plain member cannot grant a workspace they do not manage', as
         }),
     });
     assert(r.status === 403, `a plain member granted a workspace they do not manage: ${r.status} ${JSON.stringify(r.body?.data?.invitation ?? r.body?.error)}`);
+    assert(!(await codeKeys()).some((x) => String(x.email).startsWith('wsg.')), 'the refused workspace key is listed');
 });
 
 await test('C4. A plain member cannot mint a key at all (403), and the refusal made no account', async () => {
@@ -561,6 +576,7 @@ await test('C6. Mint validates: bad email → 400, short code → 400', async ()
     assert(bad1.status === 400, `bad email expected 400, got ${bad1.status}`);
     const bad2 = await json(`/v1/organisms/${orgId}/invitations/code`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ email: `ok.${Date.now()}@example.com`, username: `e2ebad2${Date.now()}`, code: 'short' }) });
     assert(bad2.status === 400, `short code expected 400, got ${bad2.status}`);
+    assert(!(await codeKeys()).some((x) => x.email === 'nope' || /^ok\.\d+@example\.com$/.test(String(x.email))), 'a refused key is listed');
 });
 
 await test('C6b. Mint with a username that is already registered → 409 NAME_TAKEN, and that account is untouched (audit M134)', async () => {

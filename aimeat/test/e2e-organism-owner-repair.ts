@@ -18,6 +18,8 @@
  * @usage cd aimeat && rm -f test/.ownerrepair.db* && AIMEAT_PORT=28432 AIMEAT_DB_PATH=test/.ownerrepair.db \
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-organism-owner-repair
  * @version-history
+ *   2026-12-15 — Rule 2b: every refused removal, transfer and repair reads the organism's creator,
+ *     owners or roster unchanged; the member removal reads back off the roster.
  *   v1.0.0 — 2026-08-15 — Initial, with the operator break-glass it was written to hold in place.
  */
 import * as ed from '@noble/ed25519';
@@ -169,6 +171,7 @@ async function main() {
         const r = await json(`/v1/organisms/${orgId}/members/${TAKER}`, { method: 'DELETE', headers: auth(founderToken) });
         assert(r.status === 400, `expected 400, got ${r.status}`);
         assert(r.body.error?.code === 'CANNOT_REMOVE_CREATOR', `expected CANNOT_REMOVE_CREATOR, got ${r.body.error?.code}`);
+        assert((await roster(orgId, founderToken)).some(m => m.ghii === TAKER), 'the refused removal took the creator off the roster');
     });
 
     await test('the founder cannot transfer it back either', async () => {
@@ -176,6 +179,7 @@ async function main() {
             method: 'POST', headers: auth(founderToken), body: JSON.stringify({ to: FOUNDER }),
         });
         assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
+        assert((await orgRecord(orgId, founderToken)).creatorGhii === TAKER, 'the refused transfer moved the creator');
     });
 
     console.log('\nPhase 2: The refusals — who does NOT get the break-glass');
@@ -185,6 +189,8 @@ async function main() {
             method: 'POST', headers: auth(outsiderToken), body: JSON.stringify({ ghii: OUTSIDER }),
         });
         assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
+        const rec = await orgRecord(orgId, founderToken);
+        assert(rec.creatorGhii === TAKER && !(rec.owners as string[]).includes(OUTSIDER), `the refused repair changed the owners: ${JSON.stringify(rec.owners)}`);
     });
 
     await test("the organism's own creator is refused it too — this is not a member route", async () => {
@@ -192,6 +198,7 @@ async function main() {
             method: 'POST', headers: auth(takerToken), body: JSON.stringify({ ghii: TAKER }),
         });
         assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
+        assert((await orgRecord(orgId, founderToken)).creatorGhii === TAKER, 'the refused repair moved the creator');
     });
 
     await test("an operator's agent holding '*' is refused: no wildcard carries this word", async () => {
@@ -202,6 +209,7 @@ async function main() {
         });
         assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
         assert(r.body.error?.code === 'SCOPE_DENIED', `expected SCOPE_DENIED, got ${r.body.error?.code}`);
+        assert((await orgRecord(orgId, founderToken)).creatorGhii === TAKER, "the operator agent's refused repair moved the creator");
     });
 
     await test("a non-operator's agent holding the exact word is still refused", async () => {
@@ -274,6 +282,7 @@ async function main() {
 
         const gone = await json(`/v1/organisms/${orgId}/members/${TAKER}`, { method: 'DELETE', headers: auth(founderToken) });
         assert(gone.body.ok === true, `remove member: ${gone.status} ${JSON.stringify(gone.body)}`);
+        assert(!(await roster(orgId, founderToken)).some(m => m.ghii === TAKER && m.status === 'active'), 'the removed member is still an active row');
     });
 
     await test('the last owner cannot step down — an ownerless organism is the unrepairable state', async () => {
@@ -309,6 +318,7 @@ async function main() {
         });
         assert(r.status === 400, `expected 400, got ${r.status} ${JSON.stringify(r.body)}`);
         assert(r.body.error?.code === 'MEMBER_BANNED', `expected MEMBER_BANNED, got ${r.body.error?.code}`);
+        assert(!((await orgRecord(orgId, outsiderToken)).owners as string[]).includes(BLOCKED), 'the refused repair seated the banned owner');
     });
 
     await test('an owner name nobody registered is refused', async () => {
@@ -316,6 +326,7 @@ async function main() {
             method: 'POST', headers: auth(opToken), body: JSON.stringify({ ghii: `${tag}ghost` }),
         });
         assert(r.status === 404, `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
+        assert(!((await orgRecord(orgId, outsiderToken)).owners as string[]).includes(`${tag}ghost`), 'the refused repair seated a name nobody holds');
     });
 
     console.log(`\n${'='.repeat(60)}\nPassed: ${passed}  Failed: ${failed}\n${'='.repeat(60)}\n`);

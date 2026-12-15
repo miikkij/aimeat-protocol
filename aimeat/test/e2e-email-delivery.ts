@@ -41,6 +41,7 @@
  *   cd aimeat && pnpm exec node --import tsx test/e2e-email-delivery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-delivery
  * @version-history
+ *   2026-12-15 — Rule 2b: the confirmed invitee address reads back verified on GET /v1/ghii/me.
  *   2026-12-11 — An access key's mail takes a turn of rate_limits.invite_email: past it the key is
  *     refused with 429 and no account is made (F-30ce4964ae). The setting changes go through putConfig.
  *   2026-12-11 — An access key's button goes to the node or one of its apps: a foreign landing_url gives
@@ -662,6 +663,8 @@ async function run(): Promise<void> {
             body: JSON.stringify({ verification_id: accept.body.data.email_verification.verification_id, code }),
         });
         assert(confirm.status === 200 && confirm.body.data.verified === true, `email/confirm ${confirm.status}: ${short(confirm.body)}`);
+        const me = (await json('/v1/ghii/me', { headers: bearer(accept.body.data.token) })).body.data;
+        assert(typeof me?.email_verified_at === 'string' && me.email_verified_at.length > 0, `the confirmed address reads back unverified: ${short(me)}`);
     });
 
     await test('an access key mails a code that is the password the account signs in with', async () => {

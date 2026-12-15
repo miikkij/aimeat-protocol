@@ -31,6 +31,8 @@
  *   because the runner pins AIMEAT_ALLOW_PRIVATE_EGRESS=true (run-e2e-server.ts) — the same flag
  *   e2e-connections and e2e-ai-jobs use to put a real counterparty on the machine.
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused DELETE send and the rate-limited send read the receiver's
+ *     deliveries as unchanged.
  *   v1.3.0 — 2026-10-27 — An agent of the same owner without ext:invoke is refused at the action
  *     route with a 403 naming the word, and nothing reaches the receiver: the suite's first refusal
  *     of a second signed-in principal at HTTP (the extension's own refusals answer inside the body).
@@ -255,6 +257,7 @@ await test('PUT is a method too, and anything else is refused', async () => {
     assert(deliveries[0].method === 'PUT', `arrived as ${deliveries[0].method}`);
     const del = await call('send', owner.token, { url: `${RECEIVER}/hook`, method: 'DELETE', body: { a: 1 } });
     assert(del.error?.code === 'INVALID_INPUT', `DELETE was allowed: ${JSON.stringify(del.data)}`);
+    assert(deliveries.length === 1 && !deliveries.some((d) => d.method === 'DELETE'), `the refused DELETE reached the receiver: ${deliveries.map((d) => d.method).join(',')}`);
 });
 
 await test("a receiver that answers 500 is UPSTREAM_FAILED, carrying the receiver's status", async () => {
@@ -475,6 +478,7 @@ await test('the minute ceiling trips, and the receiver stops seeing calls', asyn
     // And it stays refused for the rest of the minute.
     const again = await call('send', owner.token, { url: `${RECEIVER}/hook`, body: { after: true } });
     assert(again.error?.code === 'RATE_LIMITED', `the ceiling let one through: ${JSON.stringify(again.data)}`);
+    assert(deliveries.length === refusedAt - 1, `the refused send reached the receiver: ${deliveries.length} arrived`);
 });
 
 await test('a paced-out sender can still read: the two ceilings are apart', async () => {

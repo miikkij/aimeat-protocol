@@ -20,6 +20,8 @@
  *   deterministically — otherwise every timing assertion here would be a race.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-jobs.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: refused cancels read the finished job still done; refused starts (reserved
+ *     key, foreign namespace, prompt cap) read the owner's job list with no job for that result_key.
  *   v1.14.0 — 2026-11-08 — 25d-25g: a deactivated account erased while its job waits lets the job go with
  *     nothing paid and leaves no job to the next holder of the name; an agent the owner took ai:use from
  *     and an app whose grant was revoked have their queued jobs end before the provider is called; an app
@@ -316,6 +318,9 @@ const getJob = (owner: Owner, id: string) => json(`/v1/ai/jobs/${id}`, { headers
 const cancelJob = (owner: Owner, id: string) =>
     json(`/v1/ai/jobs/${id}/cancel`, { method: 'POST', headers: auth(owner.token) });
 const listJobs = (owner: Owner, q = '') => json(`/v1/ai/jobs${q}`, { headers: auth(owner.token) });
+/** True when no job of the owner's, in any state, names this result_key: a refused start queued nothing. */
+const noJobFor = async (owner: Owner, resultKey: string): Promise<boolean> =>
+    !((await listJobs(owner, '?state=all')).body.data.jobs as any[]).some((j) => j.result_key === resultKey);
 
 async function waitForState(owner: Owner, id: string, states: string[], ms = 20_000): Promise<any> {
     const began = Date.now();
@@ -615,6 +620,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         const r = await cancelJob(a, happyId);
         assert(r.status === 409, `expected 409, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
         assert(r.body.error.code === 'AI_JOB_ALREADY_TERMINAL', `code ${r.body.error.code}`);
+        assert((await getJob(a, happyId)).body.data.state === 'done', 'the refused cancel changed the finished job');
     });
 
     // ── 12. Another owner's job ──
@@ -623,6 +629,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         assert(read.status === 404, `read ${read.status}`);
         const stop = await cancelJob(b, happyId);
         assert(stop.status === 404, `cancel ${stop.status}`);
+        assert((await getJob(a, happyId)).body.data.state === 'done', "another owner's refused cancel changed the job");
     });
 
     // Let the rest of the queue drain before the callback cases, so the single slot is free.
@@ -650,6 +657,9 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         }
         const r2 = await startJob(a, { prompt: 'x', result_key: `${b.gaii}::stolen` });
         assert(r2.status === 400, `a key naming another namespace: expected 400, got ${r2.status}`);
+        for (const key of ['ai-usage.today', 'openrouter.apikey', 'notif.aijob', `${b.gaii}::stolen`]) {
+            assert(await noJobFor(a, key), `${key}: a refused start queued a job`);
+        }
     });
 
     // ── 13b. Inputs the node keeps for itself ──
@@ -682,6 +692,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         const r = await startJob(a, { prompt: big, result_key: 'aijob.big' });
         assert(r.status === 413, `expected 413, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
         assert(r.body.error.code === 'AI_JOB_PROMPT_TOO_LARGE', `code ${r.body.error.code}`);
+        assert(await noJobFor(a, 'aijob.big'), 'the refused prompt queued a job');
     });
 
     await test('14b. The cap counts what input_keys ADD, not only what was typed', async () => {
@@ -692,6 +703,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         assert(seed.status === 201 || seed.status === 200, `seed ${seed.status}`);
         const r = await startJob(a, { prompt: 'short', input_keys: ['aijob.fat'], result_key: 'aijob.fat.out' });
         assert(r.status === 413, `expected 413, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(await noJobFor(a, 'aijob.fat.out'), 'the refused start queued a job');
     });
 
     // ── 7. A callback naming another owner's extension ──
