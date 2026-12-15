@@ -17,6 +17,12 @@
  *     5. aimeat_privacy_proof: read without an id and an action outside the four are refused INVALID_INPUT.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-handlers
  * @version-history
+ *   2026-12-15 — 8: a value the catalog schema refuses (granularity weekly, per_page 150) is refused
+ *     INVALID_INPUT by the CLI dispatch, as on the node MCP (the developer's decision of 2026-12-15).
+ *   2026-12-15 — 7: workspace_transfer exports in the owner's name over the CLI, so its ZIP imports (the
+ *     developer's decision of 2026-12-15); the import refused it before.
+ *   2026-12-15 — 6: memory_read_public answers the public record and refuses the members one (the developer's
+ *     decision of 2026-12-15: the CLI works like the node MCP tool).
  *   2026-12-15 — 2: POST /v1/ai/config refuses the agent with memory:read alone with 403, as its handler does.
  *   2026-12-15 — Initial, with the fixes of the five handlers.
  */
@@ -147,6 +153,48 @@ await test('5. privacy_proof: read without an id and an unknown action are refus
     assert(list.ok === true && Array.isArray(list.data?.proofs), `list: ${short(list)}`);
     const missing = await cli('aimeat_privacy_proof', other.token, { action: 'read', id: `nope-${STAMP}` });
     assert(missing.ok === false && missing.error?.code === 'NOT_FOUND', `read of an unknown id: ${short(missing)}`);
+});
+
+await test('6. memory_read_public: another owner\'s agent reads the public record and is refused the members one, as on the node MCP tool', async () => {
+    const pub = `clh.pub.${STAMP}`, mem = `clh.members.${STAMP}`;
+    for (const [key, visibility] of [[pub, 'public'], [mem, 'members']] as const) {
+        const w = await json('/v1/memory', auth(op.token, { method: 'POST', body: JSON.stringify({ key, value: { note: key }, visibility }) }));
+        assert(w.status === 201 || w.status === 200, `write ${key}: ${w.status} ${short(w.body.error)}`);
+    }
+    const reader = await connectAgentByDevice(BASE, { owner: other.name, ownerToken: other.token, name: `clhpr${STAMP}`, scopes: ['memory:read'] });
+    const open = await cli('aimeat_memory_read_public', reader.token, { gaii: op.ghii, key: pub });
+    assert(open.ok === true && open.data?.value?.note === pub, `the public record: ${short(open)}`);
+    const members = await cli('aimeat_memory_read_public', reader.token, { gaii: op.ghii, key: mem });
+    assert(members.ok === false && members.error?.code === 'ACCESS_DENIED' && !JSON.stringify(members).includes(`"note":"${mem}"`), `the members record: ${short(members)}`);
+    for (const key of [pub, mem]) await json(`/v1/memory/${encodeURIComponent(key)}`, auth(op.token, { method: 'DELETE' }));
+});
+
+await test('7. workspace_transfer: the owner\'s agent exports over the CLI, the ZIP imports, and the organism lists one more workspace', async () => {
+    const o = await json('/v1/organisms', auth(op.token, { method: 'POST', body: JSON.stringify({ name: `CLI transfer ${STAMP}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' }) }));
+    assert(o.status === 201, `organism: ${o.status} ${short(o.body.error)}`);
+    const orgId = o.body.data.organism.id as string;
+    const w = await json(`/v1/organisms/${orgId}/workspaces`, auth(op.token, { method: 'POST', body: JSON.stringify({ name: 'Notes', manifest: { objectTypes: [
+        { name: 'note', namespace: `clh${STAMP}.notes`, mode: 'document', backing: 'memory', writeRole: 'member', schemaRef: 'schema:note@1' },
+    ] } }) }));
+    assert(w.status === 201, `workspace: ${w.status} ${short(w.body.error)}`);
+    const agent = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clhw${STAMP}`, scopes: ['organism:read', 'organism:write', 'memory:read', 'memory:write'] });
+    const exported = await cli('aimeat_workspace_transfer', agent.token, { organism_id: orgId, direction: 'export', ws: w.body.data.ws });
+    assert(exported.ok === true && typeof exported.data?.zip_base64 === 'string', `export: ${short(exported)}`);
+    const count = async () => ((await json(`/v1/organisms/${orgId}/workspaces`, auth(op.token))).body.data?.workspaces ?? []).length as number;
+    const before = await count();
+    const imported = await cli('aimeat_workspace_transfer', agent.token, { organism_id: orgId, direction: 'import', zip_base64: exported.data.zip_base64 });
+    assert(imported.ok === true, `the import of the CLI's export: ${short(imported)}`);
+    assert(await count() === before + 1, 'the organism does not list the imported workspace');
+});
+
+await test('8. a value the catalog schema refuses is refused INVALID_INPUT on the CLI, naming the field, as on the node MCP; a valid value passes the check', async () => {
+    const agent = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clhv${STAMP}`, scopes: ['agent:read', 'memory:read', 'message:read'] });
+    const weekly = await cli('aimeat_agent_activity', agent.token, { granularity: 'weekly' }, { agent: agent.name, owner: op.name });
+    assert(weekly.ok === false && weekly.error?.code === 'INVALID_INPUT' && (weekly.error?.issues ?? []).some((i: any) => i.field === 'granularity'), `granularity weekly: ${short(weekly)}`);
+    const daily = await cli('aimeat_agent_activity', agent.token, { granularity: 'daily' }, { agent: agent.name, owner: op.name });
+    assert(daily.error?.code !== 'INVALID_INPUT', `granularity daily was refused by the value check: ${short(daily)}`);
+    const tooMany = await cli('aimeat_message_history', agent.token, { per_page: 150 }, { agent: agent.name, owner: op.name });
+    assert(tooMany.ok === false && tooMany.error?.code === 'INVALID_INPUT' && (tooMany.error?.issues ?? []).some((i: any) => i.field === 'per_page'), `per_page 150: ${short(tooMany)}`);
 });
 
 finish();

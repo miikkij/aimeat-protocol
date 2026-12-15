@@ -11,6 +11,8 @@
  *   import { registerOrganismWorkspaceTransferRoutes } from './organisms/workspace-transfer.js';
  *   registerOrganismWorkspaceTransferRoutes(router, config, storage, H);
  * @version-history
+ *   2026-12-15 -- GET .../workspace/export makes the export in the owner's name, as aimeat_workspace_transfer does
+ *     on the node MCP: an agent's own identity left the manifest out, and the import refused that ZIP.
  *   2026-12-13 -- POST .../workspace/import answers a limit the restore refused with its own status and
  *     code (413 QUOTA_EXCEEDED, 413 ROW_TOO_LARGE, 400 INVALID_INPUT), as a direct write of the same
  *     item does, instead of 400 IMPORT_FAILED (security audit 2026-12-13).
@@ -41,6 +43,7 @@ import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import type { VerifiedToken } from '../../auth/jwt.js';
 import { resolveIdentity } from '../../utils/gaii.js';
+import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import { exportWorkspace } from '../../services/workspace/export.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -85,8 +88,11 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
     if (createdBy !== (req.auth!.owner as string) && role !== 'creator' && role !== 'admin') {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the workspace creator or an org admin can export')); return;
     }
+    // The export is made in the owner's name, as the node MCP tool makes it: an agent's own identity
+    // left the workspace's manifest out, so the import refused the CLI's ZIP (the developer's decision of
+    // 2026-12-15). Who called is kept as callerSub.
     const { buffer, filename, leftOut, truncated } = await exportWorkspace(storage, config, {
-      orgId: id, ws, exporterGaii: resolveIdentity(req.auth!, config.nodeId),
+      orgId: id, ws, exporterGaii: callerOf(req, config.nodeId, storage).ownerGhii,
       callerSub: resolveIdentity(req.auth!, config.nodeId), exportedAt: new Date().toISOString(),
       isOrgManager: role === 'creator' || role === 'admin',
       reader: readerFor({ storage, config }, req.auth),

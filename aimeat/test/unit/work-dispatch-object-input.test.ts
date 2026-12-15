@@ -9,6 +9,9 @@
  *   answered that input was missing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/work-dispatch-object-input.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A value that is not an object is refused by the dispatch INVALID_INPUT, naming the
+ *     field, before anything is sent: the dispatch checks the given values against the catalog schema as
+ *     the node MCP does (the developer's decision of 2026-12-15). It went to the route before.
  *   v1.0.0 — 2026-11-15 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -23,10 +26,15 @@ function client(sent: Sent[]) {
 }
 
 async function run(name: string, input: JsonObject): Promise<Sent[]> {
+    return (await answer(name, input)).sent;
+}
+
+/** What the dispatch answered, and what it sent. */
+async function answer(name: string, input: JsonObject): Promise<{ sent: Sent[]; r: any }> {
     const tool = CONNECT_CLI_TOOLS.find(t => t.name === name)!;
     const sent: Sent[] = [];
-    await tool.handler({ client: client(sent), config: { agent: 'a', owner: 'o', node_url: 'http://n' }, agentPath: 'a' } as never, input);
-    return sent;
+    const r = await tool.handler({ client: client(sent), config: { agent: 'a', owner: 'o', node_url: 'http://n' }, agentPath: 'a' } as never, input);
+    return { sent, r };
 }
 
 describe('aimeat_action_execute on the CLI dispatch', () => {
@@ -35,11 +43,16 @@ describe('aimeat_action_execute on the CLI dispatch', () => {
         expect(sent).toEqual([{ method: 'POST', path: '/v1/work/request', body: { action_id: 'translate', input: { text: 'hi' }, provider_gaii: 'bot#bob@n' } }]);
     });
 
-    it('sends a string, an array, a number or null input to the route, which refuses it, instead of dropping it', async () => {
+    // Since 2026-12-15 the dispatch checks the given values against the catalog schema, as the node MCP
+    // does (the developer's decision): a non-object input is refused INVALID_INPUT naming the field, and
+    // nothing is sent. Before, it went to the route, which refused it with the same field named.
+    it('refuses a string, an array, a number or null input INVALID_INPUT, naming the field, and sends nothing', async () => {
         for (const input of ['translate this', ['a'], 3, null]) {
-            const sent = await run('aimeat_action_execute', { action_id: 'translate', provider_gaii: 'bot#bob@n', input });
-            expect(sent[0]?.path).toBe('/v1/work/request');
-            expect((sent[0]?.body as JsonObject).input).toEqual(input);
+            const { sent, r } = await answer('aimeat_action_execute', { action_id: 'translate', provider_gaii: 'bot#bob@n', input });
+            expect(sent).toEqual([]);
+            expect(r.ok).toBe(false);
+            expect(r.error.code).toBe('INVALID_INPUT');
+            expect(r.error.issues.some((i: { field: string }) => i.field === 'input')).toBe(true);
         }
     });
 
@@ -50,10 +63,11 @@ describe('aimeat_action_execute on the CLI dispatch', () => {
 });
 
 describe('aimeat_work_deliver on the CLI dispatch', () => {
-    it('sends the output as given, object or not, so the route decides', async () => {
-        for (const output of [{ text: 'done' }, 'done']) {
-            const sent = await run('aimeat_work_deliver', { tracking_code: 'tc-1', output });
-            expect(sent).toEqual([{ method: 'POST', path: '/v1/work/tc-1/deliver', body: { output } }]);
-        }
+    it('sends an object output as given, and refuses one that is not an object INVALID_INPUT, sending nothing', async () => {
+        const sent = await run('aimeat_work_deliver', { tracking_code: 'tc-1', output: { text: 'done' } });
+        expect(sent).toEqual([{ method: 'POST', path: '/v1/work/tc-1/deliver', body: { output: { text: 'done' } } }]);
+        const { sent: none, r } = await answer('aimeat_work_deliver', { tracking_code: 'tc-1', output: 'done' });
+        expect(none).toEqual([]);
+        expect(r.ok === false && r.error.code === 'INVALID_INPUT').toBe(true);
     });
 });

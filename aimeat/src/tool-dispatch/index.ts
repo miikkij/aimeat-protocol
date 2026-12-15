@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-15 -- withDeclaredInputOnly checks the values of the given fields against zodShapeFor(name), the
+ *     schema the node MCP registers, and refuses INVALID_INPUT with each field and reason; it checked names only.
  *   v1.41.0 -- 2026-12-13 -- withMemberNodeForwarding: a forwarded tool that names `node` goes to POST
  *     /v1/federation/forward (federation phase 3).
  *   v1.40.0 -- 2026-12-08 -- appOrganismCliTools: an organism's app (one tool).
@@ -62,8 +64,12 @@
  *   v1.1.0 -- 2026-09-27 -- Integrate the published app-manage tool into the shared dispatch table.
  *   v1.0.0 -- 2026-09-27 -- Extracted unchanged from the CLI shell adapter.
  */
+import { z } from 'zod';
 import { getAimeatToolDefinition } from '../tool-catalog/definitions.js';
+import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { patchOf } from '../utils/zod-patch.js';
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
+import type { ApiResponse } from './api-client.js';
 
 import { agentTools } from './tool-call-defs-agent.js';
 import { coreTools } from './tool-call-defs-core.js';
@@ -278,7 +284,41 @@ function withDeclaredInputOnly(tool: ConnectCliToolDefinition): ConnectCliToolDe
                     accepted_parameters: accepted,
                 } });
             }
+            const invalid = catalogValueRefusal(tool.name, input ?? {});
+            if (invalid) return Promise.resolve(invalid);
             return tool.handler(ctx, input);
         },
     };
+}
+
+/**
+ * CHECK THE VALUES OF THE GIVEN FIELDS AGAINST THE SCHEMA THE NODE MCP REGISTERS, not only the names.
+ *
+ * Both MCP surfaces register `zodShapeFor(name)`, so a value outside an enum, a number over its maximum
+ * or a string of the wrong form is refused there before the tool runs. This dispatch checked names only,
+ * so the same input ran here: `granularity: "weekly"` answered, `per_page: 150` was clamped by the route
+ * (the developer's decision of 2026-12-15: the CLI refuses those values as MCP does). The check reads
+ * the fields the caller gave: a field the catalog requires and the caller left out, and a CLI-only
+ * spelling the catalog does not name (`body` for `content`), are the handler's to decide as before, so
+ * no call that worked with valid values stops working. The handler gets the caller's input unchanged:
+ * the parse decides only whether the call runs. A tool with no catalog entry runs as before.
+ */
+const valueSchemas = new Map<string, z.ZodType | null>();
+
+function catalogValueRefusal(name: string, input: Record<string, unknown>): ApiResponse | null {
+    let schema = valueSchemas.get(name);
+    if (schema === undefined) {
+        schema = getAimeatToolDefinition(name) ? patchOf(z.object(zodShapeFor(name))) : null;
+        valueSchemas.set(name, schema);
+    }
+    if (!schema) return null;
+    const parsed = schema.safeParse(input);
+    if (parsed.success) return null;
+    const issues = parsed.error.issues.map(issue => ({
+        field: issue.path.map(String).join('.') || '(input)',
+        reason: issue.message,
+    }));
+    // `issues` names each field and its reason beside the message a person reads.
+    const refusal = { ok: false as const, error: { code: 'INVALID_INPUT', message: `${name}: ${issues.map(i => `${i.field}: ${i.reason}`).join('; ')}`, issues } };
+    return refusal as ApiResponse;
 }

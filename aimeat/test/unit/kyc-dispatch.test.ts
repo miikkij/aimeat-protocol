@@ -11,6 +11,8 @@
  *   parameter is filed there as unmeasured, not as forwarded. Measured here, one case per action.
  * @usage cd aimeat && pnpm exec vitest run test/unit/kyc-dispatch.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-15 — An action outside the catalog's list is refused INVALID_INPUT by the dispatch, as on
+ *     the node MCP, and nothing is sent; the handler's own check threw before.
  *   v1.1.0 — 2026-11-19 — aimeat_kyc_settings risk_assessment and dpia_draft.
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
@@ -112,6 +114,10 @@ describe('aimeat_kyc_suspicion_mark and aimeat_kyc_settings', () => {
   it('the two drafts are GETs of their own routes; recording the assessment is not offered', async () => {
     expect((await run('aimeat_kyc_settings', { organism: ORG, action: 'risk_assessment' })).sent).toEqual([{ method: 'GET', path: `/v1/kyc/${ORG}/risk-assessment`, body: undefined }]);
     expect((await run('aimeat_kyc_settings', { organism: ORG, action: 'dpia_draft' })).sent).toEqual([{ method: 'GET', path: `/v1/kyc/${ORG}/dpia-draft`, body: undefined }]);
-    await expect(run('aimeat_kyc_settings', { organism: ORG, action: 'record_risk_assessment' })).rejects.toThrow(/action is one of/);
+    // Refused by the catalog schema's action list in the dispatch since 2026-12-15 (as the node MCP refuses
+    // it), before the handler's own check threw; either way nothing is sent.
+    const refused = await run('aimeat_kyc_settings', { organism: ORG, action: 'record_risk_assessment' });
+    expect(refused.sent).toEqual([]);
+    expect((refused.result as { ok?: boolean; error?: { code?: string } }).error?.code).toBe('INVALID_INPUT');
   });
 });

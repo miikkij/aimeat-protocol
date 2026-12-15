@@ -99,7 +99,8 @@ describe('aimeat_finance_invoice reaches the node from /local/call', () => {
     it('every action has a route here and a permission word in the action table', async () => {
         for (const action of FINANCE_INVOICE_ACTION_NAMES) {
             // `message` is what a reminder says; remind refuses without it.
-            const sent = await invoice({ action, id: 'inv1', lines: LINES, ...(action === 'remind' ? { message: 'Muistutus' } : {}) });
+            // At least ten characters, as the catalog schema asks of a reminder (checked by the dispatch since 2026-12-15).
+            const sent = await invoice({ action, id: 'inv1', lines: LINES, ...(action === 'remind' ? { message: 'Muistutus laskusta' } : {}) });
             expect(sent.length, action).toBe(1);
             expect(requiredScopeForAction('aimeat_finance_invoice', action), action).toBe(FINANCE_INVOICE_ACTIONS[action]);
             // A read is a GET, except the delivery status, whose route is a POST that asks finance:read.

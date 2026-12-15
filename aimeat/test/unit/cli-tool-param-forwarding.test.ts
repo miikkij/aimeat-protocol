@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-15 — The dispatch checks values against zodShapeFor(name): 28 tools get a PROBE_SETUP value the
+ *     schema takes (a word of its set, an object of its form, a pattern), each still tagged zqx.
  *   2026-12-14 — aimeat_network_agreement is probed on "propose"; aimeat_federation_network's `agreement` rides on "connect".
  *   2026-12-14 — aimeat_account_move: log and agents ride on "with_key", measured in account-move-dispatch.test.ts.
  *   2026-12-14 — aimeat_account_move is probed on "confirm", the action that carries request_id and move_key.
@@ -269,6 +271,78 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // `decision` is one of three routes, and a value outside them is refused before the wire, so the
     // required-field sentinel a probe of proposal_id would send beside it must be a real decision.
     aimeat_exchange_proposal_decide: { always: { decision: 'accept' } },
+
+    // ── The dispatch checks VALUES against zodShapeFor(name) since 2026-12-15, as the node MCP does
+    //    (withDeclaredInputOnly, src/tool-dispatch/index.ts). A generic zqx sentinel where the schema
+    //    asks for one of a set of words, an object of a given form or a pattern is refused before the
+    //    handler runs, so each entry below holds a value the schema takes. Every string value keeps the
+    //    zqx tag of its parameter, so "did it leave the process" is still the question being asked. ──
+    // Both fields are required by the schema; the handler's own input map does not mark them.
+    aimeat_agent_tags_set: { always: { target_agent_name: 'zqxtarget_agent_namezqx', tags: ['zqxtagszqx'] } },
+    aimeat_agent_console_set: { always: { target_agent_name: 'zqxtarget_agent_namezqx', console_url: 'https://zqxconsole_urlzqx.example/' } },
+    // One of four statuses, one of two decisions, one of the event types.
+    aimeat_v2_task_status: { shaped: { status: 'completed' }, always: { status: 'completed' } },
+    aimeat_connector_program_set: { shaped: { decision: 'deny' }, always: { decision: 'deny' } },
+    aimeat_task_event: { shaped: { type: 'message' }, always: { type: 'message' } },
+    // A question is { id, header, prompt, options: [{ id, label }] }.
+    aimeat_dm_ask: (() => {
+        const questions = [{ id: 'q1', header: 'zqxquestionszqx', prompt: 'zqxquestionszqx', options: [{ id: 'a', label: 'zqxquestionszqx' }] }];
+        return { shaped: { questions }, always: { to: 'zqxtozqx', questions } };
+    })(),
+    // `output` is a record; both fields are required by the schema.
+    aimeat_work_deliver: { always: { tracking_code: 'zqxtracking_codezqx', output: { title: 'zqxoutputzqx' } } },
+    // A resource is { name, rows: [ {…} ] }.
+    aimeat_datapackage_publish: (() => {
+        const resources = [{ name: 'zqxresourceszqx', rows: [{ zqxresourceszqx: 1 }] }];
+        return { shaped: { resources }, always: { name: 'zqxnamezqx', changes: 'zqxchangeszqx', resources } };
+    })(),
+    // A change is { path, value }.
+    aimeat_admin_config_set: { shaped: { changes: [{ path: 'zqxchangeszqx', value: 1 }] } },
+    aimeat_flag_report: { shaped: { target_type: 'app', reason: 'other' }, always: { target_type: 'app', reason: 'other' } },
+    // A package is { name, content_type, entries: [{ key }] }.
+    aimeat_knowledge_create: { shaped: { package: { name: 'zqxpackagezqx', content_type: 'idea', entries: [{ key: 'zqxpackagezqx' }] } } },
+    // The rules object takes posting, categories, default_ttl_hours and post_cost only.
+    aimeat_board_rules_set: { shaped: { rules: { posting: 'anyone', categories: ['zqxruleszqx'] } }, always: { rules: { posting: 'anyone', categories: ['zqxruleszqx'] } } },
+    // owner, members, public or organism:<id>.
+    aimeat_skill_update: { shaped: { visibility: 'members' }, always: { visibility: 'members' } },
+    aimeat_organism_archive: { shaped: { action: 'archive', level: 'record' }, always: { action: 'archive', level: 'record' } },
+    // derived_from is { owner, filename }.
+    aimeat_app_template_propose: (() => {
+        const derived = { owner: 'zqxderived_fromzqx', filename: 'zqxderived_fromzqx.html' };
+        return { shaped: { derived_from: derived }, always: { derived_from: derived } };
+    })(),
+    // A component is { id, type, content? }.
+    aimeat_package_publish: (() => {
+        const components = [{ id: 'zqxcomponentszqx', type: 'app', content: 'zqxcomponentszqx' }];
+        return { shaped: { components }, always: { name: 'zqxnamezqx', components } };
+    })(),
+    aimeat_workflow_run: { shaped: { mode: 'full' }, always: { mode: 'full' } },
+    // workflow_id is NOT held: the handler prefers it to `id`, its older spelling, so holding it would
+    // hide `id`. The schema requires workflow_id, so a probe without it is refused and not measured.
+    aimeat_workflow_answer: { always: { run_id: 'zqxrun_idzqx', step_id: 'zqxstep_idzqx', picks: ['zqxpickszqx'] } },
+    aimeat_workflow_consent_set: { shaped: { decision: 'allow' }, always: { decision: 'allow' } },
+    aimeat_decision_review: { shaped: { outcome: 'overridden' }, always: { outcome: 'overridden' } },
+    // 'resume' is the branch the generic sentinel took before the value check, and it carries run_id;
+    // the fields of 'start' are refused at the generic sentinel by the schema and stay unmeasured here.
+    aimeat_decide_run: { shaped: { action: 'start' }, always: { action: 'resume' } },
+    // A message is { role, content }.
+    aimeat_voice_reply: (() => {
+        const messages = [{ role: 'user', content: 'zqxmessageszqx' }];
+        return { shaped: { messages }, always: { app_id: 'zqxapp_idzqx', messages } };
+    })(),
+    // `what` is in the path of the read and the write; the body carries the rest.
+    aimeat_files_browse: { shaped: { what: 'search' }, always: { connection_id: 'zqxconnection_idzqx', what: 'search' } },
+    aimeat_files_get: { shaped: { as: 'store' }, always: { as: 'store' } },
+    aimeat_files_write: { shaped: { what: 'upload' }, always: { connection_id: 'zqxconnection_idzqx', what: 'upload' } },
+    // Digits, "none" or "node".
+    aimeat_admin_federation_settlement_ceiling_set: { shaped: { settlement_ceiling: '1234' }, always: { settlement_ceiling: '1234' } },
+    // 64 hexadecimal characters.
+    aimeat_docsign_lookup: { shaped: { sha256: 'ab'.repeat(32) } },
+    // A row is { body: {…} }.
+    aimeat_app_space_rows_append: (() => {
+        const rows = [{ body: { zqxrowszqx: 'zqxrowszqx' } }];
+        return { shaped: { rows }, always: { app_id: 'zqxapp_idzqx', space: 'zqxspacezqx', rows } };
+    })(),
 };
 
 /**

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — aimeat_memory_read_public answers a public record only, as the node MCP tool; a members record
+ *     the general read admits is refused ACCESS_DENIED (the developer's decision of 2026-12-15).
  *   2026-12-15 — aimeat_schedule_create: an agent_task runs as target_agent, else as the calling agent, as
  *     on the node MCP tool; without agent_name the route answered AGENT_REQUIRED.
  *   2026-12-14 (round 2) — aimeat_schedule_report_internal calls PUT /v1/schedules/self-report, the node
@@ -74,7 +76,17 @@ function copyOrganismPlaceAndRoster(input: JsonObject, body: JsonObject): void {
 export const organismTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_memory_read_public',
-        handler: ({ client }, input) => client.get(`/v1/memory/${encodeURIComponent(requiredString(input, 'gaii'))}/${encodeURIComponent(requiredString(input, 'key'))}`),
+        // A PUBLIC record only, as the node MCP tool and its description say: the general read answers a
+        // `members` record to anyone it admits, and this handler gave that out under the public name
+        // (the developer's decision of 2026-12-15). aimeat_memory_read still reads what the reader may.
+        handler: async ({ client }, input) => {
+            const r = await client.get(`/v1/memory/${encodeURIComponent(requiredString(input, 'gaii'))}/${encodeURIComponent(requiredString(input, 'key'))}`);
+            const visibility = (r.data as { visibility?: unknown } | undefined)?.visibility;
+            if (r.ok !== false && visibility !== undefined && visibility !== 'public') {
+                return { ok: false as const, error: { code: 'ACCESS_DENIED', message: 'Access denied: entry is not public' } };
+            }
+            return r;
+        },
     },
     {
         name: 'aimeat_organism_list',

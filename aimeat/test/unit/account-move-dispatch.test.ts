@@ -45,7 +45,8 @@ describe('aimeat_account_move on the CLI dispatch', () => {
   });
 
   it('with_key carries move_key, log and agents', async () => {
-    const log = { id: 'ap1-zqxlogzqx', entries: [] };
+    // A log the catalog schema takes (one signed entry): the dispatch refuses an empty one since 2026-12-15.
+    const log = { id: 'ap1-zqxlogzqx', entries: [{ text: 'zqxtextzqx', signature: 'zqxsigzqx', signer: 'home' }] };
     const agents = [{ gaii: 'bot#a@b', public_key: 'zqxpubzqx' }];
     const [sent] = await run({ action: 'with_key', move_key: 'zqxkeyzqx', log, agents });
     expect(sent).toEqual({ method: 'POST', path: '/v1/identity/move/with-key', body: { move_key: 'zqxkeyzqx', log, agents } });

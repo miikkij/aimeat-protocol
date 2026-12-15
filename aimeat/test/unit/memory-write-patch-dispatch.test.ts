@@ -4,6 +4,8 @@
  *   connector MCP call): it goes to PATCH /v1/memory/:key with every parameter it publishes, under
  *   the route's names, and value-or-patch is decided as on the node MCP (utils/memory-write-mode.ts).
  * @version-history
+ *   v1.2.0 — 2026-12-15 — A patch that is not an object is refused by the dispatch INVALID_INPUT before
+ *     anything is sent (the dispatch checks given values against the catalog schema, as the node MCP does).
  *   v1.1.0 — 2026-12-15 — A patch's ai_provenance and ai_provenance_id reach PATCH /v1/memory/:key.
  *   v1.0.0 — 2026-11-09 — Initial.
  */
@@ -20,11 +22,11 @@ function client(sent: Sent[]) {
 }
 
 const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_memory_write')!;
-async function run(input: JsonObject): Promise<{ sent: Sent[]; error?: string }> {
+async function run(input: JsonObject): Promise<{ sent: Sent[]; error?: string; answered?: any }> {
     const sent: Sent[] = [];
     try {
-        await tool.handler({ client: client(sent), config: { agent: 'a', owner: 'o', node_url: 'http://n' }, agentPath: 'a' } as never, input);
-        return { sent };
+        const answered = await tool.handler({ client: client(sent), config: { agent: 'a', owner: 'o', node_url: 'http://n' }, agentPath: 'a' } as never, input);
+        return { sent, answered };
     } catch (e) {
         return { sent, error: String((e as Error).message) };
     }
@@ -47,9 +49,14 @@ describe('aimeat_memory_write patch on the CLI dispatch', () => {
         expect(sent).toEqual([{ method: 'PATCH', path: '/v1/memory/k', body: { patch: { a: 1 } } }]);
     });
 
-    it('passes a patch that is not an object to the route, which refuses it, rather than writing it as a value', async () => {
-        const { sent } = await run({ key: 'k', patch: ['x'] });
-        expect(sent[0]?.method).toBe('PATCH');
+    // Since 2026-12-15 the dispatch checks the given values against the catalog schema, as the node MCP does
+    // (the developer's decision): a patch that is not an object is refused there. It went to the route before,
+    // which refused it; either way it is never written as a value.
+    it('refuses a patch that is not an object INVALID_INPUT, before sending anything, rather than writing it as a value', async () => {
+        const { sent, answered } = await run({ key: 'k', patch: ['x'] });
+        expect(sent).toEqual([]);
+        expect(answered?.ok).toBe(false);
+        expect(answered?.error?.code).toBe('INVALID_INPUT');
     });
 
     // Since 2026-12-15 a patch takes a provenance declaration (sixth chat walk), so the two provenance
