@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:167155e603626b44e3895d03"
+      "digest": "sha256:19ee3401558aee6f7ea0d964"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -396,7 +396,7 @@
       "digest": "sha256:d9940707538f0e645e1cc586"
     },
     "21. Standards the node speaks": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/security/protocol-versions.json",
         "aimeat/src/routes/wellknown.ts",
@@ -407,7 +407,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:1f9a4046be4b95dbd85792d0"
+      "digest": "sha256:0b816b1d710b8e444c40912d"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-12-13",
@@ -1302,7 +1302,7 @@
       "aimeat/src/routes/federation-peer/introduce.ts": "ca744c687d7f8d89",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
       "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
-      "aimeat/src/routes/federation-peer/network.ts": "3c633d73195f3734",
+      "aimeat/src/routes/federation-peer/network.ts": "1ddd5d5e5ef8907f",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
       "aimeat/src/routes/federation-peer/peers.ts": "79c8419781d785ba",
       "aimeat/src/routes/federation-peer/policy-book.ts": "1c97de6cc38d4d22",
@@ -1322,8 +1322,13 @@
       "aimeat/src/services/federation/network/links.ts": "c9b5446bbafde090",
       "aimeat/src/services/federation/network/member-status.ts": "51fc9f8ee264fc37",
       "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
-      "aimeat/src/services/federation/network/operations.ts": "353e07db1489714b",
+      "aimeat/src/services/federation/network/operations.ts": "dfc569ef5a6d3b31",
       "aimeat/src/services/federation/network/relations.ts": "53d39999c8a66af9",
+      "aimeat/src/services/federation/network/relay-attachments.ts": "6f2aefcda8e3d80b",
+      "aimeat/src/services/federation/network/relay-envelope.ts": "400ba236bc8a0978",
+      "aimeat/src/services/federation/network/relay-hub.ts": "729c5d2143dcd6f9",
+      "aimeat/src/services/federation/network/relay-receive.ts": "ff8f6903d85443c6",
+      "aimeat/src/services/federation/network/relay-send.ts": "3dfd92858ae9157d",
       "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",
       "aimeat/src/services/federation/network/store.ts": "87abc1fe3a023ea8",
       "aimeat/src/tool-catalog/definitions/federation-network.ts": "67cad7e2f1fc3a10"
@@ -1365,7 +1370,7 @@
     },
     "21. Standards the node speaks": {
       "aimeat/security/protocol-versions.json": "674a0bab946fce8c",
-      "aimeat/src/routes/wellknown.ts": "468537046b0e265d",
+      "aimeat/src/routes/wellknown.ts": "7afad90f324116d4",
       "aimeat/src/routes/a2a.ts": "76914839c2692535",
       "aimeat/src/routes/agui.ts": "2331f91b0ce3eb0b",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",
