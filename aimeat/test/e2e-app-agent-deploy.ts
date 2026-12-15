@@ -9,6 +9,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-app-agent-deploy
  * @version-history
+ *   2026-12-15 — Rule 2b: a refused publish or mint is absent from GET /v1/apps; a device-authorize
+ *     that is not auto-approved polls as authorization_pending.
  *   v1.6.0 — 2026-11-11 — Phase 7: a publish with no cortex field reads the page's aimeat-crews block
  *     (an unreadable block and a definition with tools and no permissions are named in app_hints);
  *     the approval path for an app whose derived agent name is over 40 characters: status none,
@@ -115,6 +117,13 @@ async function storedScopes(ownerToken: string, name: string): Promise<string[]>
     return (a.default_scopes ?? []) as string[];
 }
 
+/** Rule 2b: whether the owner's app list (GET /v1/apps) holds this filename. */
+async function appListed(ownerToken: string, filename: string): Promise<boolean> {
+    const r = await json('/v1/apps', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(r.status === 200, `list apps: ${r.status}`);
+    return (r.body.data.apps ?? []).some((a: any) => a.filename === filename);
+}
+
 /** One device-token poll, as the unauthenticated client of RFC 8628 makes it. */
 async function poll(deviceCode: string) {
     return json('/v1/agents/device-token', {
@@ -196,6 +205,7 @@ async function main() {
         assert(r.status === 400, `expected 400, got ${r.status}`);
         assert(r.body.error?.code === 'INVALID_CREW_DEF', `code: ${r.body.error?.code}`);
         assert(String(r.body.error?.message).includes('ctx.prompt'), 'error names the missing injection');
+        assert(!(await appListed(owner1Token, 'bad1.html')), 'a refused publish stored bad1.html');
     });
 
     await test('REJECT: task referencing an unknown agent role → 400', async () => {
@@ -206,6 +216,7 @@ async function main() {
         });
         assert(r.status === 400 && r.body.error?.code === 'INVALID_CREW_DEF', `${r.status} ${r.body.error?.code}`);
         assert(String(r.body.error?.message).includes('Ghost'), 'error names the unknown role');
+        assert(!(await appListed(owner1Token, 'bad2.html')), 'a refused publish stored bad2.html');
     });
 
     await test('REJECT: malformed tool name (shape violation) → 400', async () => {
@@ -215,6 +226,7 @@ async function main() {
             body: publishBody({ filename: 'bad3.html', cortex: { agents: [bad] } }),
         });
         assert(r.status === 400 && r.body.error?.code === 'INVALID_CREW_DEF', `${r.status} ${r.body.error?.code}`);
+        assert(!(await appListed(owner1Token, 'bad3.html')), 'a refused publish stored bad3.html');
     });
 
     await test('REJECT: duplicate agent_name across cortex.agents → 400', async () => {
@@ -255,6 +267,7 @@ async function main() {
         });
         assert(r.status === 400 && r.body.error?.code === 'INVALID_CREW_DEF', `${r.status} ${JSON.stringify(r.body)}`);
         assert(!JSON.stringify(r.body).includes('/v1/upload/'), 'a refused mint still handed out an upload URL');
+        assert(!(await appListed(owner1Token, 'bad-presigned.html')), 'a refused mint stored bad-presigned.html');
     });
 
     console.log('\nPhase 2: Deploy — pointer task on the OWNER\'S OWN fleet only');
@@ -468,6 +481,8 @@ async function main() {
         assert(r.body.data.auto_approved !== true, 'an agent with no agent:write must not auto-approve');
         assert(String(r.body.data.user_instructions ?? '').includes('agent:write'),
             `the note names the missing permission: ${JSON.stringify(r.body.data.user_instructions ?? '').slice(0, 160)}`);
+        const p = await poll(r.body.data.device_code);
+        assert(p.status === 400 && p.body.error === 'authorization_pending', `poll: ${p.status} ${p.body.error}`);
     });
 
     await test('SAME-OWNER AGENT holding agent:write auto-registers the deployed sibling within its own scopes', async () => {
@@ -493,6 +508,8 @@ async function main() {
         });
         assert(r.status === 200, `authorize: ${r.status}`);
         assert(r.body.data.auto_approved !== true, 'escalation must NOT auto-approve');
+        const p = await poll(r.body.data.device_code);
+        assert(p.status === 400 && p.body.error === 'authorization_pending', `poll: ${p.status} ${p.body.error}`);
     });
 
     await test('CROSS-OWNER authenticated device-authorize stays pending (never auto-approved)', async () => {

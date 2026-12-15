@@ -8,6 +8,9 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=profile-tabs
  * @version-history
+ *   2026-12-15 — Rule 2b: the memory update and delete, the knowledge import and clones (entries),
+ *     the consent revoke, the app delete, the board subscription, the cortex lifecycle and the
+ *     portfolio config are read back after each write.
  *   2026-11-15 — Audit M200: the allow_clone=false case imports its own catalogue-listed package and
  *     a second owner's clone must answer exactly 403 CLONE_DISABLED (no silent skip, no 404 accepted).
  *   v1.2.2 — 2026-10-16 — Deleting a board post: the author deletes and the post is gone on read,
@@ -177,11 +180,15 @@ await test('PUT /v1/memory/test-entry — update entry', async () => {
         body: JSON.stringify({ value: { hello: 'updated' }, version: 1 }),
     });
     assert(body.ok === true, `update: ${JSON.stringify(body.error)}`);
+    const back = await authJson('/v1/memory/test-entry', agentToken);
+    assert(back.body.data?.value?.hello === 'updated', `read back: ${JSON.stringify(back.body.data?.value)}`);
 });
 
 await test('DELETE /v1/memory/test-entry — delete entry', async () => {
     const { body } = await authJson('/v1/memory/test-entry', agentToken, { method: 'DELETE' });
     assert(body.ok === true, `delete: ${JSON.stringify(body.error)}`);
+    const gone = await authJson('/v1/memory/test-entry', agentToken);
+    assert(gone.status === 404, `a deleted entry still reads: ${gone.status}`);
 });
 
 const fileContent = 'Hello file content';
@@ -538,6 +545,9 @@ await test('POST /v1/knowledge/import — import AI chat format package', async 
     assert(body.ok === true, `import: ${JSON.stringify(body.error)}`);
     assert(body.data?.package_id, 'has package_id');
     assert(body.data?.entries_created === 2, `expected 2 entries, got ${body.data?.entries_created}`);
+    const read = await authJson(`/v1/knowledge/${encodeURIComponent(body.data.package_id)}/entries`, agentToken);
+    const values = (read.body.data?.entries ?? []).map((e: any) => e.value);
+    assert(values.length === 2 && values.includes('First finding content here'), `entries read back: ${JSON.stringify(values)}`);
 });
 
 await test('POST /v1/knowledge/import — full manifest format', async () => {
@@ -623,6 +633,8 @@ await test('POST /v1/knowledge/:id/clone — clone package (allow_clone=true)', 
     });
     assert(body.ok === true, `clone: ${JSON.stringify(body.error)}`);
     assert(body.data?.cloned_package_id, 'got cloned_package_id');
+    const read = await authJson(`/v1/knowledge/${encodeURIComponent(body.data.cloned_package_id)}/entries`, agentToken);
+    assert(read.status === 200 && (read.body.data?.entries ?? []).length > 0, `clone read back: ${read.status} ${JSON.stringify(read.body.data?.entries)}`);
 });
 
 await test('POST /v1/knowledge/:id/clone — clone with allow_clone=false should 403', async () => {
@@ -677,6 +689,8 @@ await test('POST /v1/knowledge/:id/clone — clone catalog-listed package (defau
     });
     assert(body.ok === true, `clone default: ${JSON.stringify(body.error)}`);
     assert(body.data?.cloned_package_id, 'got cloned_package_id');
+    const read = await authJson(`/v1/knowledge/${encodeURIComponent(body.data.cloned_package_id)}/entries`, agentToken);
+    assert(read.status === 200 && (read.body.data?.entries ?? []).length > 0, `clone read back: ${read.status} ${JSON.stringify(read.body.data?.entries)}`);
     // Clean up
     const manifestKey = `packages/${defaultClonePackageId}/manifest`;
     await authJson(`/v1/memory/${encodeURIComponent(manifestKey)}`, agentToken, { method: 'DELETE' });
@@ -703,6 +717,8 @@ await test('POST /v1/knowledge/import — import with owner token (regression: w
         }),
     });
     assert(body.ok === true, `owner import: ${JSON.stringify(body.error)}`);
+    const read = await authJson(`/v1/knowledge/${encodeURIComponent(body.data.package_id)}/entries`, ownerToken);
+    assert((read.body.data?.entries ?? []).some((e: any) => e.value === 'Imported via owner token'), `owner import read back: ${read.status} ${JSON.stringify(read.body.data?.entries)}`);
 });
 
 // Delete a knowledge package (via memory API — delete manifest + entries)
@@ -859,6 +875,9 @@ await test('DELETE /v1/consent/:id — revoke consent', async () => {
     if (!consentId) { assert(false, 'no consent id'); return; }
     const { body } = await authJson(`/v1/consent/${encodeURIComponent(consentId)}`, agentToken, { method: 'DELETE' });
     assert(body.ok === true, `revoke: ${JSON.stringify(body.error)}`);
+    const list = await authJson('/v1/consent', agentToken);
+    const row = (list.body.data?.consents ?? []).find((c: any) => c.id === consentId);
+    assert(!row || row.status === 'revoked', `a revoked consent reads as ${row?.status}`);
 });
 
 // Bulk revoke test: grant 2 consents then revoke both
@@ -972,6 +991,8 @@ await test('PATCH /v1/apps/:filename — remove access code', async () => {
 await test('DELETE /v1/apps/:filename — delete app', async () => {
     const { body } = await authJson('/v1/apps/e2e-test.html', agentToken, { method: 'DELETE' });
     assert(body.ok === true, `delete app: ${JSON.stringify(body.error)}`);
+    const gone = await json(`/v1/apps/${ownerName}/e2e-test.html`);
+    assert(gone.status === 404, `a deleted app still serves: ${gone.status}`);
 });
 
 await test('DELETE /v1/apps/:filename — delete non-existent app (404)', async () => {
@@ -1032,6 +1053,8 @@ await test('POST /v1/boards/:id/subscribe — subscribe', async () => {
     if (!boardId) { assert(false, 'no board id'); return; }
     const { body } = await authJson(`/v1/boards/${boardId}/subscribe`, agentToken, { method: 'POST' });
     assert(body.ok === true, `subscribe: ${JSON.stringify(body.error)}`);
+    const subs = await authJson('/v1/boards/subscriptions', agentToken);
+    assert(JSON.stringify(subs.body.data ?? {}).includes(boardId), `subscription read back: ${JSON.stringify(subs.body.data)}`);
 });
 
 await test('POST /v1/boards/:id/posts — create post', async () => {
@@ -1407,14 +1430,20 @@ await test('GET /v1/cortex/e2e-test-ext — get extension detail', async () => {
     assert(body.ok === true, `ext detail: ${JSON.stringify(body.error)}`);
 });
 
+/** Rule 2b: the owner's GET /v1/cortex row for e2e-test-ext. */
+const testCortexRow = async () => ((await authJson('/v1/cortex', ownerToken)).body.data?.extensions ?? [])
+    .find((e: any) => e.name === 'e2e-test-ext' || e.short_name === 'e2e-test-ext');
+
 await test('POST /v1/cortex/e2e-test-ext/activate — activate', async () => {
     const { body } = await authJson('/v1/cortex/e2e-test-ext/activate', ownerToken, { method: 'POST' });
     assert(body.ok === true, `activate: ${JSON.stringify(body.error)}`);
+    assert((await testCortexRow())?.status === 'active', 'the cortex does not read as active');
 });
 
 await test('POST /v1/cortex/e2e-test-ext/deactivate — deactivate', async () => {
     const { body } = await authJson('/v1/cortex/e2e-test-ext/deactivate', ownerToken, { method: 'POST' });
     assert(body.ok === true, `deactivate: ${JSON.stringify(body.error)}`);
+    assert((await testCortexRow())?.status === 'inactive', 'the cortex does not read as inactive');
 });
 
 await test('POST /v1/cortex/:name/visibility — toggle visibility', async () => {
@@ -1423,6 +1452,7 @@ await test('POST /v1/cortex/:name/visibility — toggle visibility', async () =>
         body: JSON.stringify({ visibility: 'public' }),
     });
     assert(body.ok === true, `visibility: ${JSON.stringify(body.error)}`);
+    assert((await testCortexRow())?.visibility === 'public', 'the cortex does not read as public');
 });
 
 await test('POST /v1/cortex/:name/visibility — toggle back to private', async () => {
@@ -1431,11 +1461,14 @@ await test('POST /v1/cortex/:name/visibility — toggle back to private', async 
         body: JSON.stringify({ visibility: 'private' }),
     });
     assert(body.ok === true, `visibility private: ${JSON.stringify(body.error)}`);
+    assert((await testCortexRow())?.visibility === 'private', 'the cortex does not read as private');
 });
 
 await test('DELETE /v1/cortex/e2e-test-ext — uninstall', async () => {
     const { body } = await authJson('/v1/cortex/e2e-test-ext', ownerToken, { method: 'DELETE' });
     assert(body.ok === true, `uninstall: ${JSON.stringify(body.error)}`);
+    const gone = await authJson('/v1/cortex/e2e-test-ext', ownerToken);
+    assert(gone.status === 404 && !(await testCortexRow()), `an uninstalled cortex still reads: ${gone.status}`);
 });
 
 // ══════════════════════════════════════════════════════════════════
@@ -1504,6 +1537,9 @@ await test('PUT /v1/portfolio/config — save portfolio config', async () => {
         }),
     });
     assert(body.ok === true, `save config: ${JSON.stringify(body.error)}`);
+    const back = await authJson('/v1/portfolio/config', agentToken);
+    assert(back.body.data?.config?.portfolioType === 'dev' && back.body.data?.config?.designStyle === 'dark',
+        `config read back: ${JSON.stringify(back.body.data?.config)}`);
 });
 
 await test('PUT /v1/portfolio/upload — upload portfolio HTML', async () => {
