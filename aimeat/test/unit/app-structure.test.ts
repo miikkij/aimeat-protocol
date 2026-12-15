@@ -4,6 +4,7 @@
  *   accepts and refuses (services/app/plan.ts readPlanPatch, held to the node's own registries), and
  *   how the eight steps read a plan, a draft and a published app (services/app/structure.ts).
  * @version-history
+ *   v1.4.0 — 2026-12-15 — The kit's nav values ("side", "bottom") are refused with their match in the plan.
  *   v1.3.0 — 2026-11-27 — The `frame` and `moments` choices: closed lists from the registry, moments as a
  *     sorted, deduplicated list (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.2.0 — 2026-10-30 — Layouts the AI drew (proposals); a layout or nav id is held to them where the plan is written.
@@ -36,6 +37,14 @@ describe('what a plan write accepts', () => {
     expect(!r.ok && r.message).toContain('flat');
     // A layout or nav value in the id form may name an option the AI drew, so the plan as written decides.
     expect(strayChoice(plan({ choices: { nav: { value: 'teleport', by: 'ai', state: 'done', at: '' } } }))).toContain('bottom-bar');
+  });
+  it('names the plan\'s match for the kit\'s own nav values, which the kit handbook writes', () => {
+    const side = strayChoice(plan({ choices: { nav: { value: 'side', by: 'ai', state: 'done', at: '' } } }));
+    expect(side).toMatch(/^"side" is the Atelier kit's AIMEAT\.atelier\.app\(\{ nav: 'side' \}\), not a nav mode of the plan\. In the plan it is frame "tool" with nav "rail"\./);
+    expect(strayChoice(plan({ choices: { nav: { value: 'bottom', by: 'ai', state: 'done', at: '' } } }))).toContain('In the plan it is nav "bottom-bar".');
+    expect(strayChoice(plan({ choices: { nav: { value: 'teleport', by: 'ai', state: 'done', at: '' } } }))).not.toContain('Atelier kit');
+    // The match it names is accepted.
+    expect(strayChoice(plan({ choices: { nav: { value: 'rail', by: 'ai', state: 'done', at: '' }, frame: { value: 'tool', by: 'ai', state: 'done', at: '' } } }))).toBeNull();
   });
   it('refuses a choice key that does not exist and a state that is neither waiting nor done', () => {
     expect(readPlanPatch({ choices: { colour: { value: 'red' } } }).ok).toBe(false);

@@ -20,12 +20,14 @@
  *   APPEND-ONLY FROM THE FIRST STORED LAYOUT (decided 2026-08-27): a component's props may only
  *   gain entries; a breaking change is a NEW component id. Stored layouts outlive every runtime
  *   version.
- * @structure AppUiPropDef / AppUiComponentDef · NAV_MODES · APP_FRAMES · APP_MOMENTS · CHOREOGRAPHIES ·
+ * @structure AppUiPropDef / AppUiComponentDef · NAV_MODES · APP_FRAMES · KIT_NAV_MATCH · APP_MOMENTS · CHOREOGRAPHIES ·
  *   BLOCK_SPANS · LOOKS · UI_COMPONENTS · SIGNATURE_TOKENS (re-exported) · componentById()
  * @usage
  *   import { UI_COMPONENTS, componentById } from './registry.js';
  *   import { buildUiCatalogue } from './catalogue.js';   // the catalogue reads this registry
  * @version-history
+ *   v1.27.0 — 2026-12-15 — KIT_NAV_MATCH: the kit's AIMEAT.atelier.app({ nav }) values as the app plan
+ *     records them; the APP_FRAMES comment says the kit's nav option is not a nav mode.
  *   v1.26.0 — 2026-11-27 — APP_FRAMES and APP_MOMENTS, the closed lists the app plan's `frame` and
  *     `moments` choices take (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.25.0 — 2026-10-02 — The types and prop helpers move to registry-defs.ts and the
@@ -138,8 +140,18 @@ export const NAV_MODES = ['tabs', 'bottom-bar', 'canvas', 'deck', 'flow', 'rail'
 
 /** The page frame an app is built in with the Atelier kit: `pages` is the default page,
  *  `tool` is `AIMEAT.atelier.app({ nav: 'side' })`, and `stage` and `reading` are
- *  `AIMEAT.atelier.app({ frame })`. The app plan's `frame` choice takes one of these. */
+ *  `AIMEAT.atelier.app({ frame })`. The app plan's `frame` choice takes one of these. The kit's
+ *  own `nav` option ('side' or 'bottom') is a call option, not one of NAV_MODES: KIT_NAV_MATCH
+ *  says what each one is in the plan. */
 export const APP_FRAMES = ['pages', 'tool', 'stage', 'reading'] as const;
+
+/** The kit's `AIMEAT.atelier.app({ nav })` values as the app plan records them: `side` is the
+ *  `tool` frame, whose pages stand in a left column, the column the `rail` nav mode draws; `bottom`
+ *  is the `bottom-bar` nav mode. A plan's nav choice of a kit value is refused with this match. */
+export const KIT_NAV_MATCH: Readonly<Record<string, { frame?: (typeof APP_FRAMES)[number]; nav: (typeof NAV_MODES)[number] }>> = {
+  side: { frame: 'tool', nav: 'rail' },
+  bottom: { nav: 'bottom-bar' },
+};
 
 /** The moments where an app asks something of a person, as the Atelier kit builds them: the part
  *  before the colon is the call (`ask` through `AIMEAT.atelier.requires` / `ask`, `propose`,

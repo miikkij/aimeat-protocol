@@ -8,6 +8,8 @@
  *   node's MCP server.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-structure
  * @version-history
+ *   2026-12-15 — structure_set with the kit's nav "side" is refused naming frame "tool" with nav "rail",
+ *     stores nothing, and that match is accepted and read back (ninth walk, 15.12).
  *   2026-12-15 — Rule 2b: after the stranger's and the read-only agent's refused writes, the owner
  *     reads the plan's look and now as they were.
  *   v1.5.0 — 2026-12-14 — A plan started under the bare name is the published app's: one row in the
@@ -302,6 +304,13 @@ await test('through aimeat_app_manage: structure, structure_set and plans answer
     assert(!plans.isError && plans.data.plans.some((p: any) => p.filename === APP), `plans: ${plans.text.slice(0, 200)}`);
     const bad = await callTool(ai, 'aimeat_app_manage', { action: 'structure_set', filename: APP, choices: { look: { value: 'no-such-look' } } });
     assert(bad.isError && bad.text.includes('INVALID_INPUT'), `a bad look is refused: ${bad.text.slice(0, 200)}`);
+    // The kit's own nav value names its match in the plan; the AI follows it, and the plan reads it back.
+    const side = await callTool(ai, 'aimeat_app_manage', { action: 'structure_set', filename: APP, choices: { nav: { value: 'side' } } });
+    assert(side.isError && side.text.includes('INVALID_INPUT') && side.text.includes('frame "tool" with nav "rail"'), `nav side: ${side.text.slice(0, 300)}`);
+    assert((await callTool(ai, 'aimeat_app_manage', { action: 'structure', filename: APP })).data.plan.choices?.nav?.value !== 'side', 'the refused nav was stored');
+    const tool = await callTool(ai, 'aimeat_app_manage', { action: 'structure_set', filename: APP, choices: { frame: { value: 'tool' }, nav: { value: 'rail' } } });
+    const after = await callTool(ai, 'aimeat_app_manage', { action: 'structure', filename: APP });
+    assert(!tool.isError && after.data.plan.choices.frame.value === 'tool' && after.data.plan.choices.nav.value === 'rail', `the match: ${tool.text.slice(0, 200)}`);
 });
 
 await test('after the first publish the steps read the app itself', async () => {

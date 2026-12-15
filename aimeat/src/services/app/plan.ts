@@ -44,6 +44,8 @@
  *   const plan = await readAppPlan(storage, 'alice/talkoot.html');
  *   const out = await writeAppPlan(storage, { appId, patch, by, principal, actor: 'owner' });
  * @version-history
+ *   2026-12-15 — A nav choice of the kit's own value ("side", "bottom") is refused with what it is in
+ *     the plan (KIT_NAV_MATCH): "side" is frame "tool" with nav "rail" (ninth walk, 15.12).
  *   2026-12-14 — adoptBarePlan: a plan started under the app's name without `.html` becomes the
  *     published app's plan (wish-sovelluskatalogin-aloitettujen-lista-ei-n-yt-julkaistuja-sov).
  *   2026-12-13 — appPlanRecordsOf: what eraseAppPlansOf deletes, for the account's data export.
@@ -62,7 +64,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId, canonicalAppId, listAppRecords } from './record-keys.js';
 import { appDisplayName, isHtmlAppFile } from './app-ref.js';
 import { UI_LAYOUT_PRESETS } from '../app-ui/layouts.js';
-import { NAV_MODES, LOOKS, APP_FRAMES, APP_MOMENTS } from '../app-ui/registry.js';
+import { NAV_MODES, LOOKS, APP_FRAMES, APP_MOMENTS, KIT_NAV_MATCH } from '../app-ui/registry.js';
 
 export const APP_PLAN_SPEC = 'aimeat.appplan/1' as const;
 
@@ -274,7 +276,13 @@ export function strayChoice(plan: Pick<AppPlan, 'choices' | 'proposals'>): strin
     if (!c || allowedChoiceValues(k)!.includes(c.value)) continue;
     const ids = (plan.proposals?.[k] ?? []).map((p) => p.id);
     if (ids.includes(c.value)) continue;
-    return `The ${k} chosen is "${c.value}", which is neither a ${k} preset nor one of this plan's ${k} proposals (${ids.join(', ') || 'none'}). `
+    // A kit call value ('side', 'bottom') is what the kit's own handbook writes, so name its match.
+    const kit = k === 'nav' && Object.hasOwn(KIT_NAV_MATCH, c.value) ? KIT_NAV_MATCH[c.value] : null;
+    const match = kit
+      ? `"${c.value}" is the Atelier kit's AIMEAT.atelier.app({ nav: '${c.value}' }), not a nav mode of the plan. In the plan it is `
+        + (kit.frame ? `frame "${kit.frame}" with nav "${kit.nav}"` : `nav "${kit.nav}"`) + '. '
+      : '';
+    return match + `The ${k} chosen is "${c.value}", which is neither a ${k} preset nor one of this plan's ${k} proposals (${ids.join(', ') || 'none'}). `
       + `The ${k} values on this node are: ${allowedChoiceValues(k)!.join(', ')}. Draw the option in "proposals" in the same call, or write "${CUSTOM_CHOICE}" with a note of one sentence that describes it. While nobody has chosen, leave it unset: the page then says the AI decides.`;
   }
   return null;
