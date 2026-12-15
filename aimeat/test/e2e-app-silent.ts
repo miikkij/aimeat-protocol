@@ -8,6 +8,7 @@
  *   subdomain-served app HTML and the bridge page is framable only by app origins.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-app-silent.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: the app token's stored file and the operator's subdomain list are read back.
  *   2026-12-15 — The app's sign-in and the node's session (F-231e46f9b2) are in
  *     test/e2e-app-silent-session.ts, so this suite stays under its line baseline.
  *   2026-12-08 — The erased-author cases choose delete: an app with a grant goes to custody by default.
@@ -222,6 +223,8 @@ async function main() {
                 body: JSON.stringify({ key: 'shot.png', mime_type: 'image/png', visibility: 'private', data: b64('PNGBYTES') }),
             });
             assert(up.status === 200 || up.status === 201, `app token storage write should pass, got ${up.status} ${JSON.stringify(up.body)}`);
+            const back = await fetch(`${BASE}/v1/storage/shot.png`, { headers: { Authorization: `Bearer ${A.token}` } });
+            assert(back.status === 200 && (await back.text()) === 'PNGBYTES', `the owner reads the app's file back: ${back.status}`);
         });
         await test('app token WITHOUT storage scope is refused at /v1/storage (scope still enforced)', async () => {
             const r0 = await silent(ORIGIN_A, 'memory:read', A.rt); // memory-only token
@@ -333,6 +336,8 @@ async function main() {
                 body: JSON.stringify({ subdomain: 'ddd', kind: 'app', target: `${a}/app-a.html` }),
             });
             assert(theirs.status === 403, `a plain owner pointed a subdomain at ANOTHER owner's app: ${theirs.status}`);
+            const sites = ((await json('/v1/admin/subdomains', { headers: { Authorization: `Bearer ${A.token}` } })).body.data?.sites ?? []) as any[];
+            assert(sites.find(s => s.subdomain === 'ccc')?.target === `${bn}/app-c.html` && !sites.some(s => s.subdomain === 'ddd'), `the operator's list changed: ${JSON.stringify(sites.map(s => [s.subdomain, s.target]))}`);
 
             // And nothing was created, so no origin now resolves to a binding nobody approved.
             const ddd = await silent(`https://ddd.${APP_HOST}`, 'memory:read', B.rt);

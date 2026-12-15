@@ -6,6 +6,7 @@
  * @structure Phases 1-11, each a numbered `test()` against a live node on E2E_BASE.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=storage-visibility
  * @version-history
+ *   2026-12-15 — Rule 2b: test 31d reads the completed chunked file back (the uploader's bytes only).
  *   2026-11-15 — Audit L118: test 54b takes storage:write back mid-upload and the next chunk is refused.
  *   2026-11-04 — Tests 40e-40k: a group file with no group id is refused on every upload route and on
  *     both visibility routes, and a file that has a group goes private and back with it. 40e-40j are
@@ -804,6 +805,8 @@ await test('31d. Another person, a sibling agent and the owner may not PUT, comp
     assert((await putChunk(agentAToken, id, 0, Buffer.alloc(20, 0x4d))).status === 200, 'the uploader still sends');
     const done = await completeUpload(agentAToken, id);
     assert(done.status === 201 && done.body.data.size === 20, `the uploader completes: ${done.status} ${JSON.stringify(done.body.data ?? done.body.error)}`);
+    const back = await rawFetch('/v1/storage/chunked-mine.bin', { headers: { Authorization: `Bearer ${agentAToken}` } });
+    assert(back.status === 200 && Buffer.from(await back.arrayBuffer()).equals(Buffer.alloc(20, 0x4d)), `the stored file is the uploader's 20 bytes: ${back.status}`);
 });
 
 await test('31e. A chunk index past total_chunks → 400, a chunk larger than chunk_size → 413 CHUNK_TOO_LARGE', async () => {

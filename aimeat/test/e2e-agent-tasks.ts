@@ -3,6 +3,8 @@
  * @description E2E for the agent task surface: create, list, detail, start, complete, fail, todos,
  *   triage, buckets, search, and the live-trace reclaim that runs on completion.
  * @version-history
+ *   2026-12-15 — Rule 2b: the dedupe and idempotency tests read the owner's task list (one task per
+ *     job, the reordered one beside the finished one); 9b reads the task's todo back.
  *   v1.3.0 — 2026-10-16 — 10g: owner B naming A's agent by its whole identity can neither queue a
  *     task on it nor list its tasks; the second-owner tests sent a bare name, which resolves under the
  *     caller's own account and cannot reach the handler's check (QA audit S2-03).
@@ -280,6 +282,8 @@ await test('9b. Update single todo via /todos/:todoId endpoint', async () => {
     assert(typeof updatedTodo.completedAt === 'string', 'auto-set completedAt');
     // Verify full task returned too
     assert(body.data.task.todos.every((t: any) => t.status === 'done'), 'all todos now done');
+    const back = await json(`/v1/agents/${agentName}/tasks/${queuedTaskId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(back.body.data?.task?.todos?.find((t: any) => t.id === 'qt-2')?.status === 'done', 'the stored task has qt-2 done');
 });
 
 await test('9c. Individual todo update rejects non-active tasks', async () => {
@@ -1058,6 +1062,7 @@ const dedupeBody = {
     status: 'queued' as const,
 };
 let firstDedupeId = '';
+const listed = async (q: string) => ((await json(`/v1/agents/${agentName}/tasks?per_page=100&q=${encodeURIComponent(q)}`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data?.tasks ?? []) as any[];
 
 await test('34. First commission is created (201)', async () => {
     const { status, body } = await json(`/v1/agents/${agentName}/tasks`, {
@@ -1100,6 +1105,7 @@ await test('37. Five rapid identical commissions produce ONE task', async () => 
     assert(ids.size === 1, `expected 1 task from 5 clicks, got ${ids.size}: ${[...ids].join(', ')}`);
     const created = results.filter(r => r.status === 201).length;
     assert(created === 1, `exactly one 201, got ${created}`);
+    assert((await listed('race the guard')).length === 1, 'the owner\'s list holds one task for the five clicks');
 });
 
 await test('38. A different job is not blocked', async () => {
@@ -1132,6 +1138,7 @@ await test('40. idempotency_key names the job even when the text differs', async
     });
     assert(second.status === 200, `expected 200, got ${second.status}`);
     assert(second.body.data.task.id === first.body.data.task.id, 'same key, same task');
+    assert(((rows) => rows.length === 1 && rows[0].title === 'Order 1')(await listed('order 1')), 'the owner\'s list holds the first order only');
 });
 
 await test('41. The platform Idempotency-Key header still replays (no second task)', async () => {
@@ -1146,6 +1153,7 @@ await test('41. The platform Idempotency-Key header still replays (no second tas
         method: 'POST', headers: h, body: JSON.stringify({ title: 'Header order', description: 'two' }),
     });
     assert(second.body.data.task.id === first.body.data.task.id, 'replayed the first response');
+    assert(((rows) => rows.length === 1 && rows[0].description === 'one')(await listed('header order')), 'the owner\'s list holds the first header order only');
 });
 
 await test('41b. A non-UUID Idempotency-Key is rejected (400), unchanged', async () => {
@@ -1175,6 +1183,7 @@ await test('42. Once the run is finished, the same job can be ordered again', as
     });
     assert(again.status === 201, `expected a fresh 201, got ${again.status}: ${JSON.stringify(again.body)}`);
     assert(again.body.data.task.id !== firstDedupeId, 'a new run, not the finished one');
+    assert(((rows) => rows.find(t => t.id === again.body.data.task.id)?.status === 'queued' && rows.find(t => t.id === firstDedupeId)?.status === 'done')(await listed('summarise the week')), 'the list holds the new run queued beside the finished one');
 });
 
 // ─── Phase 11: draft is not a dead end ───

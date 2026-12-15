@@ -20,6 +20,7 @@
  *   2026-10-31 -- Test 40: three more people report after the five reports of two people, because one
  *     person and their own agents count once toward the hide (secaudit2026oct31w2 round 10, W2-8).
  *     The assertions are unchanged.
+ *   2026-12-15 -- Rule 2b: tests 6 and 7 read each post back and its stored ttl_expires_at.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=board-ttl
 
@@ -254,6 +255,8 @@ await test('6. Post with default TTL (168h)', async () => {
     const expectedMs = Date.now() + 168 * 3600_000;
     const diff = Math.abs(expiresAt - expectedMs);
     assert(diff < 10_000, `ttl_expires_at off by ${diff}ms`);
+    const back = await json(`/v1/boards/${privateBoardId}/posts/${defaultTtlPostId}`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(new Date(back.body.data?.ttl_expires_at).getTime() === expiresAt, `stored ttl_expires_at: ${back.status} ${back.body.data?.ttl_expires_at}`);
 });
 
 await test('7. Post with custom TTL (24h)', async () => {
@@ -268,6 +271,8 @@ await test('7. Post with custom TTL (24h)', async () => {
     const expectedMs = Date.now() + 24 * 3600_000;
     const diff = Math.abs(expiresAt - expectedMs);
     assert(diff < 10_000, `ttl_expires_at off by ${diff}ms`);
+    const back = await json(`/v1/boards/${privateBoardId}/posts/${customTtlPostId}`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(new Date(back.body.data?.ttl_expires_at).getTime() === expiresAt, `stored ttl_expires_at: ${back.status} ${back.body.data?.ttl_expires_at}`);
 });
 
 // ─── Phase 2: Reactions & Replies ───

@@ -7,6 +7,7 @@
  *   behind. A 200 proved none of them.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-members
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner reads the carry plan after a stranger's refused PUT (still none).
  *   2026-11-15 — Audit M042: a stranger is refused DELETE /members/seen/{account} and the guest stays listed.
  *   v1.2.3 — 2026-10-13 — The priced capabilities' manifests carry tollMorsels: from 4.0.0 POST
  *     /v1/memory refuses price.morsels on a tool manifest (MORSEL_PRICE_REMOVED).
@@ -728,6 +729,8 @@ await test('the carry plan is the APP OWNER\'s declaration — a stranger can ne
         body: JSON.stringify({ roles: { member: [] }, access: 'free' }),
     });
     assert(write.status === 403, `a stranger rewrote the carry plan: ${write.status} ${JSON.stringify(write.body?.error)}`);
+    const kept = await json(`/v1/apps/${owner.name}/${APP}/members/plan`, { headers: auth(owner.token) });
+    assert(kept.status === 200 && kept.body.data?.plan == null, `the owner still has no plan after the refused PUT: ${kept.status} ${JSON.stringify(kept.body.data?.plan)}`);
 
     const read = await json(`/v1/apps/${owner.name}/${APP}/members/plan`, { headers: auth(stranger.token) });
     assert(read.status === 403, `a stranger read the carry plan: ${read.status}`);

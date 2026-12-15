@@ -7,6 +7,8 @@
  * @version-history
  *   2026-12-15 — Rule 2b: the refused minted-token writes on an existing record read it back
  *     unchanged: the docsign request, the Design Book part, the knowledge entry and the company.
+ *   2026-12-15 — Rule 2b: each refused minted-token create or change reads where it would have landed:
+ *     the owner's lists and parts, the minted token's own config and records, the public card, the backup.
  */
 
 import { registerOwner } from './helpers/owner-login.js';
@@ -427,6 +429,7 @@ await test('POST /v1/docsign/requests: the minted token is 403, the owner create
     assert(dirOwner !== null, 'owner fixture failed');
     const anon = await json('/v1/docsign/requests', anonAuth({ method: 'POST', body: JSON.stringify({ title: 'anon', document: docBody, parties: [ANON_GAII, dirOwner!.ghii] }) }));
     assert(anon.status === 403 && anon.body.error?.code === 'FORBIDDEN', `minted token create: ${anon.status} ${JSON.stringify(anon.body.error ?? anon.body.data).slice(0, 200)}`);
+    assert(!((await json('/v1/docsign/requests', ownerAuth())).body.data?.requests ?? [{ title: 'anon' }]).some((r: any) => r.title === 'anon'), 'the refused create is on the named party\'s list');
     const own = await json('/v1/docsign/requests', ownerAuth({ method: 'POST', body: JSON.stringify({ title: 'own', document: docBody, parties: [dirOwner!.ghii] }) }));
     assert(own.status === 201, `owner create: ${own.status} ${JSON.stringify(own.body.error)}`);
     await json(`/v1/docsign/requests/${own.body.data.request.id}`, ownerAuth({ method: 'DELETE' }));
@@ -458,6 +461,7 @@ await test('POST /v1/designbook: the minted token is 401, the owner proposes (20
     assert(dirOwner !== null, 'owner fixture failed');
     const anon = await json('/v1/designbook', anonAuth({ method: 'POST', body: JSON.stringify(partOf(`anon-guard-anon-${s3c}`)) }));
     assert(anon.status === 401 && anon.body.error?.code === 'AUTH_REQUIRED', `minted token propose: ${anon.status} ${JSON.stringify(anon.body.error ?? anon.body.data).slice(0, 200)}`);
+    assert((await json(`/v1/designbook/anon-guard-anon-${s3c}`, ownerAuth())).status === 404, 'the refused propose stored a part');
     const own = await json('/v1/designbook', ownerAuth({ method: 'POST', body: JSON.stringify(partOf(ownPart)) }));
     assert(own.status === 201, `owner propose: ${own.status} ${JSON.stringify(own.body.error)}`);
 });
@@ -476,6 +480,7 @@ await test('MCP aimeat_designbook_propose: the minted token is AUTH_REQUIRED, an
     const anonSession = await openSession(BASE, anonToken, 'e2e-anonymous-designbook');
     const anon = await callTool(anonSession, 'aimeat_designbook_propose', partOf(`anon-guard-mcp-${s3c}`));
     assert(anon.offered && anon.isError && /^AUTH_REQUIRED: /.test(anon.text), `minted token over MCP: ${anon.text.slice(0, 200)}`);
+    assert((await json(`/v1/designbook/anon-guard-mcp-${s3c}`, ownerAuth())).status === 404, 'the refused MCP propose stored a part');
     const agent = await makeAgent(BASE, dirOwner!, ['memory:read', 'memory:write']);
     const session = await openSession(BASE, agent.token, 'e2e-anonymous-designbook-member');
     const agentPart = `anon-guard-agent-${s3c}`;
@@ -489,6 +494,7 @@ await test('PUT /v1/portfolio/upload: the minted token is 401, the owner uploads
     const page = JSON.stringify({ html: '<!doctype html><title>x</title><p>x</p>', enable: true });
     const anon = await json('/v1/portfolio/upload', anonAuth({ method: 'PUT', body: page }));
     assert(anon.status === 401 && anon.body.error?.code === 'AUTH_REQUIRED', `minted token upload: ${anon.status} ${JSON.stringify(anon.body.error ?? anon.body.data).slice(0, 200)}`);
+    assert((await json('/v1/portfolio/config', anonAuth())).body.data?.html === null, 'the refused upload stored a page for the minted token');
     const own = await json('/v1/portfolio/upload', ownerAuth({ method: 'PUT', body: page }));
     assert(own.status === 200, `owner upload: ${own.status} ${JSON.stringify(own.body.error)}`);
 });
@@ -499,6 +505,7 @@ await test('PUT /v1/portfolio/config and MCP aimeat_portfolio_publish: the minte
     const session = await openSession(BASE, anonToken, 'e2e-anonymous-portfolio');
     const r = await callTool(session, 'aimeat_portfolio_publish', { html: '<p>x</p>', enable: true });
     assert(r.offered && r.isError && /^AUTH_REQUIRED: /.test(r.text), `minted token over MCP: ${r.text.slice(0, 200)}`);
+    assert(((d) => d?.html === null && d?.config?.enabled !== true)((await json('/v1/portfolio/config', anonAuth())).body.data), 'the refused config or publish took');
 });
 
 await test('POST /v1/knowledge/import: the minted token is 401, the owner imports (201)', async () => {
@@ -506,11 +513,14 @@ await test('POST /v1/knowledge/import: the minted token is 401, the owner import
     const pkg = (name: string) => ({ package: { name, content_type: 'document', entries: [{ key: 'facts', title: 'Facts', visibility: 'owner', value: { text: 'A fact.' } }] } });
     const anon = await json('/v1/knowledge/import', anonAuth({ method: 'POST', body: JSON.stringify({ ...pkg(`anon-pack-${s3c}`), overrides: { catalog_listed: true } }) }));
     assert(anon.status === 401 && anon.body.error?.code === 'AUTH_REQUIRED', `minted token import: ${anon.status} ${JSON.stringify(anon.body.error ?? anon.body.data).slice(0, 200)}`);
+    const anonPacks = async () => (await json('/v1/memory?prefix=packages/', anonAuth())).body.data?.items?.length ?? -1;
+    assert(await anonPacks() === 0, 'the refused import stored a package for the minted token');
     const own = await json('/v1/knowledge/import', ownerAuth({ method: 'POST', body: JSON.stringify(pkg(`own-pack-${s3c}`)) }));
     assert(own.status === 201, `owner import: ${own.status} ${JSON.stringify(own.body.error)}`);
     const id = own.body.data.package_id;
     const clone = await json(`/v1/knowledge/${id}/clone`, anonAuth({ method: 'POST', body: '{}' }));
     assert(clone.status === 401, `minted token clone: ${clone.status} ${JSON.stringify(clone.body.error)}`);
+    assert(await anonPacks() === 0, 'the refused clone stored a package for the minted token');
     const sharing = await json(`/v1/knowledge/${id}/sharing`, anonAuth({ method: 'PATCH', body: JSON.stringify({ catalog_listed: true }) }));
     assert(sharing.status === 401, `minted token sharing: ${sharing.status} ${JSON.stringify(sharing.body.error)}`);
     const entry = await json(`/v1/knowledge/${id}/entries/facts/visibility`, anonAuth({ method: 'PATCH', body: JSON.stringify({ visibility: 'public' }) }));
@@ -562,6 +572,7 @@ await test('Company page: the minted token is refused on REST and MCP, the owner
     assert(dirOwner !== null, 'owner fixture failed');
     const anon = await json('/v1/companies', anonAuth({ method: 'POST', body: JSON.stringify({ name: `Anon Co ${s3e}` }) }));
     assert(anon.status === 403, `minted token company create: ${shown(anon)}`);
+    assert((await json(`/v1/companies/available?name=${encodeURIComponent(`Anon Co ${s3e}`)}`, ownerAuth())).body.data?.available === true, 'the refused create took the address');
     const r = await callTool(anonMcp, 'aimeat_company_portfolio_publish', { company_id: 'x', html: '<p>x</p>' });
     assert(r.isError, `minted token over MCP: ${r.text.slice(0, 200)}`);
     const made = await json('/v1/companies', ownerAuth({ method: 'POST', body: JSON.stringify({ name: `Owner Co ${s3e}` }) }));
@@ -571,6 +582,7 @@ await test('Company page: the minted token is refused on REST and MCP, the owner
     const anonDelete = await json(`/v1/companies/${id}`, anonAuth({ method: 'DELETE' }));
     assert(anonPage.status === 403 && anonDelete.status === 403, `minted token company page ${shown(anonPage)}; delete ${shown(anonDelete)}`);
     assert((await json(`/v1/companies/${id}`, ownerAuth())).body.data?.company?.id === id, 'the refused delete removed the company');
+    assert((await json(`/v1/companies/${id}/portfolio`, ownerAuth())).body.data?.portfolio?.published === false, 'the refused page PUT stored a page');
     const page = await json(`/v1/companies/${id}/portfolio`, ownerAuth({ method: 'PUT', body: JSON.stringify({ html: '<!doctype html><title>x</title><p>x</p>' }) }));
     assert(page.status === 200 || page.status === 202, `owner company page: ${shown(page)}`);
     await json(`/v1/companies/${id}`, ownerAuth({ method: 'DELETE' }));
@@ -592,6 +604,7 @@ await test('MCP aimeat_datapackage_publish: the minted token is AUTH_REQUIRED, a
     assert(agentMcp !== null, 'agent fixture failed');
     const anon = await callTool(anonMcp, 'aimeat_datapackage_publish', pkgBody(`anon-mcp-pkg-${s3e}`));
     assert(anon.offered && anon.isError && /AUTH_REQUIRED/.test(anon.text), `minted token over MCP: ${anon.text.slice(0, 200)}`);
+    assert((await json(`/v1/datapackages/anonymous/anon-mcp-pkg-${s3e}`, ownerAuth())).status === 404, 'the refused MCP publish stored a package');
     const own = await callTool(agentMcp!, 'aimeat_datapackage_publish', pkgBody(`agent-mcp-pkg-${s3e}`));
     assert(!own.isError && typeof own.data?.package_id === 'string', `agent over MCP: ${own.text.slice(0, 200)}`);
 });
@@ -608,6 +621,7 @@ await test('POST /v1/memory/copy: the minted token copies only into anonymous.*,
     const copy = (key: string) => JSON.stringify({ source_gaii: dirOwner!.ghii, key });
     const outside = await json('/v1/memory/copy', anonAuth({ method: 'POST', body: copy(plainKey) }));
     assert(outside.status === 403, `minted token copy outside anonymous.*: ${shown(outside)}`);
+    assert((await json(`/v1/memory/${encodeURIComponent(plainKey)}`, anonAuth())).status === 404, 'the refused copy stored the record for the minted token');
     const inside = await json('/v1/memory/copy', anonAuth({ method: 'POST', body: copy(anonKey) }));
     assert(inside.status === 200 || inside.status === 202, `minted token copy into anonymous.*: ${shown(inside)}`);
     await json(`/v1/memory/${encodeURIComponent(anonKey)}`, anonAuth({ method: 'DELETE' }));
@@ -638,6 +652,7 @@ await test('The shared agent\'s public card: the minted token is refused on tags
     const mcpCaps = await callTool(anonMcp, 'aimeat_agent_capabilities_report', { domain: ['anon-guard'] });
     assert(mcpTags.isError && /AUTH_REQUIRED/.test(mcpTags.text) && mcpCaps.isError && /AUTH_REQUIRED/.test(mcpCaps.text),
         `minted token MCP: tags ${mcpTags.text.slice(0, 160)}; capabilities ${mcpCaps.text.slice(0, 160)}`);
+    assert(((c) => Array.isArray(c?.tags) && !JSON.stringify([c.tags, c.capabilities]).includes('anon-guard'))((await json(`/v1/agents/${encodeURIComponent(ANON_GAII)}`)).body.data), 'a refused write reached the shared agent\'s card');
     const ownCaps = await json(`/v1/agents/${ownerAgent!.name}/capabilities`, agentAuth({ method: 'PUT', body: caps }));
     const ownTags = await json(`/v1/agents/${ownerAgent!.name}/tags`, agentAuth({ method: 'PATCH', body: tags }));
     assert(ownCaps.status === 200 && ownTags.status === 200, `agent own: capabilities ${shown(ownCaps)}; tags ${shown(ownTags)}`);
@@ -654,6 +669,7 @@ await test('The shared agent\'s runtime report: the minted token is refused (RES
     assert(isAuthRequired(rest), `minted token REST runtime-source: ${shown(rest)}`);
     const viaMcp = await callTool(anonMcp, 'aimeat_agent_runtime_report', { target_agent_name: 'shared', kind: 'python', llm: 'local' });
     assert(viaMcp.isError && /AUTH_REQUIRED/.test(viaMcp.text), `minted token MCP runtime report: ${viaMcp.text.slice(0, 200)}`);
+    assert(((await json('/v1/admin/backup', ownerAuth())).body.data?.agents ?? []).some((a: any) => a.gaii === ANON_GAII && a.runtimeSource?.llm !== 'local'), 'the refused report reached the shared agent (operator backup)');
     const basic = await makeAgent(BASE, dirOwner!, ['memory:read']);
     const own = await json(`/v1/agents/${basic.name}/runtime-source`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${basic.token}` }, body });
     assert(own.status === 200 && own.body.data?.runtime_source?.llm === 'local', `an agent reports its own runtime: ${shown(own)}`);
@@ -667,6 +683,7 @@ await test('MCP aimeat_skill_publish and aimeat_skill_update: the minted token i
     assert(anon.isError && /AUTH_REQUIRED/.test(anon.text), `minted token publish: ${anon.text.slice(0, 200)}`);
     const upd = await callTool(anonMcp, 'aimeat_skill_update', { name, visibility: 'members' });
     assert(upd.isError && /AUTH_REQUIRED/.test(upd.text), `minted token update: ${upd.text.slice(0, 200)}`);
+    assert((await json(`/v1/skills/${name}?scope=user&owner=anonymous`, ownerAuth())).status === 404, 'the refused publish stored a skill');
     const own = await callTool(agentMcp!, 'aimeat_skill_publish', { skill_md: skillMd(`own-${name}`), visibility: 'members' });
     assert(!own.isError, `agent publish: ${own.text.slice(0, 200)}`);
     await json(`/v1/skills/own-${name}`, ownerAuth({ method: 'DELETE' }));

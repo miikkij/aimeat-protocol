@@ -30,6 +30,7 @@
  * @structure stub AI provider · owner/agent setup · one describe-ish block per acceptance item
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-provenance
  * @version-history
+ *   2026-12-15 — Rule 2b: the private and public declarations and the https-source mint resolve back.
  *   v1.6.2 — 2026-11-28 — The 25-call step below moved to test/e2e-ai-transparency-pool.ts, so this
  *     suite stays under its line baseline (secaudit2026nov26).
  *   v1.6.1 — 2026-11-28 — FAILURE step: 25 calls at once to GET /v1/ai-transparency/mine all answer
@@ -647,6 +648,8 @@ async function startStub(): Promise<void> {
         assert(r.status === 201, `declare ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const d = r.body.data.provenance.disclosure;
         assert(d.required === false, `a private item must owe no visible label, got reason=${d.reason}`);
+        const back = await json(`/v1/provenance/${r.body.data.id}`, { headers: auth(a.token) });
+        assert(back.body.data?.provenance?.disclosure?.required === false && (await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(a.token) })).body.data?.ai_provenance_id === r.body.data.id, `the stored record or its attachment: ${back.status}`);
     });
 
     await test('The same declaration on PUBLIC content is labelled by node policy, not by law', async () => {
@@ -674,6 +677,8 @@ async function startStub(): Promise<void> {
         // ...and it must not claim nobody reviewed it, because somebody did.
         assert(!JSON.stringify(d.long).includes('without human editorial review'),
             'a policy label must not assert the "no human review" statement');
+        const back = (await json(`/v1/provenance/${r.body.data.id}`)).body.data?.provenance?.disclosure;
+        assert(back?.required === true && back?.reason === 'policy', `the public record resolves with the policy label: ${JSON.stringify(back)}`);
     });
 
     await test('A required label keeps its reason — policy never overwrites it', async () => {
@@ -758,6 +763,8 @@ async function startStub(): Promise<void> {
             }),
         });
         assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        const back = await json(`/v1/provenance/${r.body.data.id}`, { headers: auth(a.token) });
+        assert(back.body.data?.provenance?.sources?.[0]?.url === 'https://example.com/story', `the stored source: ${back.status} ${JSON.stringify(back.body.data?.provenance?.sources)}`);
     });
 
     await test('...and Vary: Accept is set, so a cache cannot serve one format for the other', async () => {
