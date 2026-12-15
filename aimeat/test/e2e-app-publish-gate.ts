@@ -27,6 +27,7 @@
  *   visible afterwards) · blocking artifacts on all three REST doors · the warnings · next_steps
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-publish-gate
  * @version-history
+ *   (2026-12-15) Rule 2b: an app that publishes with a warning, and a Classic app with no register, is read back from the owner's catalogue.
  *   (2026-11-28) A spec part is held to 50 000 characters, the hard limit; 24 000 is the recommended size.
  *   (2026-11-19) One track: build-app hands out the Atelier token, a new non-Atelier page is warned
  *     whatever token it carried, and an update of a Classic app stays quiet.
@@ -298,6 +299,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
             name: 'New on Classic', description: 'A new app built on the Classic track.', spec_token: specToken,
         });
         assert(r.status === 201, `a warning must never refuse: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(!!await appRow(o.name, driftName, o.token), 'the warned app is not in the owner\'s catalogue');
         const d = drift(r);
         assert(d.length === 1, `expected one track-drift hint, got ${JSON.stringify(r.body.data.app_hints)}`);
         assert(/new app/i.test(d[0].message) && d[0].message.includes('build-app-atelier'), `the hint must name the Atelier specification: ${d[0].message}`);
@@ -585,6 +587,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
             name: 'Classic', description: 'Classic track, no register line.', spec_token: specToken,
         });
         assert(r.status === 201, `a Classic app must be untouched by the register gate — got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(!!await appRow(o.name, f, o.token), 'the Classic app is not in the owner\'s catalogue');
         assert(!(r.body.data.app_hints ?? []).some((h: any) => h.pitfall === 'atelier-register'),
             `no register finding on a Classic app: ${JSON.stringify(r.body.data.app_hints)}`);
         // And it is told nothing about genres: the acceptance question belongs to the track that
@@ -790,6 +793,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
             name: 'Own colours', description: 'Paints its own light and dark.', spec_token: specToken,
         });
         assert(r.status === 201, `a warning must never refuse — got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(!!await appRow(o.name, f, o.token), 'the warned app is not in the owner\'s catalogue');
         const hints = r.body.data.app_hints ?? [];
         const hit = hints.find((h: any) => h.pitfall === 'hardcoded-theme-colors');
         assert(!!hit, `expected the hardcoded-theme-colors finding: ${JSON.stringify(hints)}`);
@@ -808,6 +812,7 @@ const publish = (token: string, body: Record<string, unknown>) =>
             name: 'Unscoped', description: 'Reads what the agents wrote, without saying whose.', spec_token: specToken,
         });
         assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(!!await appRow(o.name, f, o.token), 'the warned app is not in the owner\'s catalogue');
         assert((r.body.data.app_hints ?? []).some((h: any) => h.pitfall === 'namespace-rule'),
             `expected the namespace-rule finding: ${JSON.stringify(r.body.data.app_hints)}`);
     });

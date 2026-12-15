@@ -28,6 +28,7 @@
  *     node that is not a seller, an agent without operator:admin and a replayed signature are refused
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-sets
  * @version-history
+ *   2026-12-15 — Rule 2b: after a replayed seller signature is refused as a grant, the vendor's entitlement list has no grant for the seller.
  *   2026-12-13 — Phase 7: once D is marked sold, GET /v1/site/header-nav names the place its start-up set
  *     made, by its name after a rename, and to an account only when the node is signed-in only. The
  *     nodes boot through test/helpers/boot-node.ts (off security/boot-node-baseline.json).
@@ -922,6 +923,8 @@ await test('A seller\'s signature taken for reading the questions does not grant
         method: 'PUT', headers, body: JSON.stringify({ note: 'replayed' }),
     });
     assert(replay.status === 401, `the replay as a grant is refused: ${replay.status} ${JSON.stringify(replay.body)}`);
+    const ents = await R.json(`/v1/packages/${encodeURIComponent(setupOnR)}/entitlements`, { headers: auth(vendorToken) });
+    assert(!(ents.body.data.entitlements as any[]).some((e) => e.nodeId === sellerId), 'the refused replay made a grant');
 });
 
 console.log('\nCleanup');

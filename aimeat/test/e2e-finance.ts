@@ -9,6 +9,8 @@
  *   per-seller Stripe webhook (signature check, idempotent redelivery, invoice
  *   matching via metadata.aimeat_reference, payout as a transfer voucher).
  * @version-history
+ *   2026-12-15 — Rule 2b: the stored invoice is read back after an edit, each send, a delivery and a reversal, and
+ *     the invoice count and the draft are read after the refused writes (3, 18, 29).
  *   2026-12-05 — Case 29: an e-invoice send without the buyer's address is refused while the invoice is
  *     still a draft, and goes out once the address is added with PATCH. The case asserted that the
  *     invoice stayed 'sent': the source was wrong (NextGen 2026-12 #5).
@@ -155,12 +157,15 @@ await test('2. vat-codes endpoint serves the registry valid today (13.5 % in, 14
 });
 
 await test('3. amounts are computed server-side, never trusted from the caller', async () => {
+  const before = (await json('/v1/finance/invoices', { headers: authed(A.token) })).body.data.total;
   const r = await json('/v1/finance/invoices', {
     method: 'POST', headers: authed(A.token),
     body: JSON.stringify(draftBody({ lines: [{ description: 'x', quantityMilli: 1000, unit: 'kpl', unitPriceMinor: 100, vatCodeId: 'fi-std-2550', netMinor: 999999 }] })),
   });
   // The strict schema rejects computed fields in the input.
   assert(r.status === 400, `expected 400 for client-supplied amounts, got ${r.status}`);
+  const after = (await json('/v1/finance/invoices', { headers: authed(A.token) })).body.data.total;
+  assert(after === before, `the refused draft was stored: ${before} -> ${after}`);
 });
 
 await test('4. draft edit recomputes totals', async () => {
@@ -170,6 +175,8 @@ await test('4. draft edit recomputes totals', async () => {
   const r = await json(`/v1/finance/invoices/${invoiceId}`, { method: 'PUT', headers: authed(A.token), body: JSON.stringify(body) });
   assert(r.status === 200, `expected 200, got ${r.status} ${JSON.stringify(r.body)}`);
   assert(r.body.data.invoice.totalNetMinor === 20000, 'net should be 20000 after edit');
+  const stored = await json(`/v1/finance/invoices/${invoiceId}`, { headers: authed(A.token) });
+  assert(stored.body.data.invoice.totalNetMinor === 20000, `stored net after the edit: ${stored.body.data?.invoice?.totalNetMinor}`);
 });
 
 await test('5. send assigns number 1, a valid viite, dates and fiscal year', async () => {
@@ -184,6 +191,9 @@ await test('5. send assigns number 1, a valid viite, dates and fiscal year', asy
   assert(/^[0-9]{8}$/.test(inv.referenceNumber), `viite malformed: ${inv.referenceNumber}`);
   assert(inv.invoiceDate && inv.dueDate && inv.dueDate > inv.invoiceDate, 'dates missing');
   assert(inv.fiscalYearId, 'fiscal year should be auto-resolved');
+  const stored = (await json(`/v1/finance/invoices/${invoiceId}`, { headers: authed(A.token) })).body.data.invoice;
+  assert(stored.status === 'sent' && stored.invoiceNumber === inv.invoiceNumber && stored.referenceNumber === inv.referenceNumber,
+    `stored after the send: ${JSON.stringify(stored).slice(0, 300)}`);
 });
 
 await test('6. a sent invoice is immutable (edit 409, delete 409)', async () => {
@@ -234,6 +244,8 @@ await test('10. a deleted draft never consumes a number (gapless sequence)', asy
   const d2 = await json('/v1/finance/invoices', { method: 'POST', headers: authed(A.token), body: JSON.stringify(draftBody()) });
   const sent = await json(`/v1/finance/invoices/${d2.body.data.invoice.id}/send`, { method: 'POST', headers: authed(A.token), body: JSON.stringify({ delivery_method: 'manual' }) });
   assert(sent.body.data.invoice.numberSeq === 3, `expected seq 3 (no gap), got ${sent.body.data.invoice.numberSeq}`);
+  const stored = await json(`/v1/finance/invoices/${d2.body.data.invoice.id}`, { headers: authed(A.token) });
+  assert(stored.body.data.invoice.numberSeq === 3 && stored.body.data.invoice.status === 'sent', `stored: ${JSON.stringify(stored.body.data?.invoice).slice(0, 200)}`);
 });
 
 console.log('\nPhase 2 — vouchers, VAT report, fiscal year lock, exports');
@@ -272,6 +284,9 @@ await test('13. voucher reversal books the opposite direction and links back', a
   assert(r.status === 201, `expected 201, got ${r.status} ${JSON.stringify(r.body)}`);
   assert(r.body.data.voucher.direction === 'income', 'reversal of expense should be income');
   assert(r.body.data.voucher.reversesVoucherId === manualVoucherId, 'reversal link missing');
+  const stored = await json(`/v1/finance/vouchers/${r.body.data.voucher.id}`, { headers: authed(A.token) });
+  assert(stored.status === 200 && stored.body.data.voucher.reversesVoucherId === manualVoucherId && stored.body.data.voucher.direction === 'income',
+    `stored reversal: ${stored.status} ${JSON.stringify(stored.body.data?.voucher).slice(0, 200)}`);
 });
 
 await test('14. attachments append to a booked voucher', async () => {
@@ -326,8 +341,11 @@ await test('17. another owner cannot see or touch the invoices (404, empty list)
 await test('18. an agent without finance scopes gets 403 SCOPE_DENIED', async () => {
   const r = await json('/v1/finance/invoices', { headers: authed(narrowAgentToken) });
   assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
+  const before = (await json('/v1/finance/invoices', { headers: authed(A.token) })).body.data.total;
   const w = await json('/v1/finance/invoices', { method: 'POST', headers: authed(narrowAgentToken), body: JSON.stringify(draftBody()) });
   assert(w.status === 403, `write should be 403, got ${w.status}`);
+  const after = (await json('/v1/finance/invoices', { headers: authed(A.token) })).body.data.total;
+  assert(after === before, `the refused agent write stored an invoice: ${before} -> ${after}`);
 });
 
 await test('19. unauthenticated requests get 401', async () => {
@@ -470,6 +488,9 @@ await test('27. finvoice delivery submits to the operator and the status loop cl
   const refreshed = await json(`/v1/finance/invoices/${inv.id}/refresh-delivery`, { method: 'POST', headers: authed(A.token) });
   assert(refreshed.status === 200 && refreshed.body.data.invoice.deliveryStatus === 'delivered',
     `expected delivered after refresh, got ${refreshed.status} ${refreshed.body.data?.invoice?.deliveryStatus}`);
+  const stored = (await json(`/v1/finance/invoices/${inv.id}`, { headers: authed(A.token) })).body.data.invoice;
+  assert(stored.deliveryStatus === 'delivered' && stored.operatorMessageId === inv.operatorMessageId && stored.status === 'sent',
+    `stored after the delivery: ${JSON.stringify(stored).slice(0, 300)}`);
 });
 
 await test('28. the operator rejection flows back as deliveryStatus rejected', async () => {
@@ -502,6 +523,8 @@ await test('29. finvoice delivery without an e-invoice address is refused (422)'
   assert(inv.body.data.invoice.status === 'draft' && inv.body.data.invoice.invoiceNumber === null, 'the refused invoice should still be a draft with no number');
   const retry = await json(`/v1/finance/invoices/${draft.body.data.invoice.id}/deliver-finvoice`, { method: 'POST', headers: authed(A.token) });
   assert(retry.status === 409 && retry.body.error?.code === 'NOT_SENT', `delivering a draft should be 409 NOT_SENT, got ${retry.status}`);
+  const kept = (await json(`/v1/finance/invoices/${draft.body.data.invoice.id}`, { headers: authed(A.token) })).body.data.invoice;
+  assert(kept.status === 'draft' && !kept.operatorMessageId, `the refused delivery changed the draft: ${JSON.stringify(kept).slice(0, 200)}`);
   // With the address on the draft, the same send goes out.
   const fixed = await json(`/v1/finance/invoices/${draft.body.data.invoice.id}`, {
     method: 'PATCH', headers: authed(A.token), body: JSON.stringify({ buyer: { name: 'Ostaja Oy', einvoiceAddress: '003776543219' } }),
@@ -511,6 +534,8 @@ await test('29. finvoice delivery without an e-invoice address is refused (422)'
     method: 'POST', headers: authed(A.token), body: JSON.stringify({ delivery_method: 'finvoice' }),
   });
   assert(again.status === 200 && again.body.data.invoice.operatorMessageId, `the send after the address was added failed: ${again.status}`);
+  const sentRead = (await json(`/v1/finance/invoices/${draft.body.data.invoice.id}`, { headers: authed(A.token) })).body.data.invoice;
+  assert(sentRead.status === 'sent' && sentRead.buyer.einvoiceAddress === '003776543219', `stored after the send: ${JSON.stringify(sentRead).slice(0, 300)}`);
 });
 
 console.log('\nPhase 6 — accountant role (read-only cross-owner grant)');

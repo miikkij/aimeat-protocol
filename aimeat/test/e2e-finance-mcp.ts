@@ -17,6 +17,8 @@
  *   without finance:read. The finance permission does not open the address book: a buyer who is only
  *   a contact is found with contacts:read and not without it.
  * @version-history
+ *   2026-12-15 — Rule 2b: the stored invoice is read back after each send and company move, the
+ *     list count after each refused draft, and the company after a refused and a cleared Peppol id.
  *   v1.1.1 — 2026-12-06 — Test 8: the P&L income is the invoice's net, the source was broken (it
  *     counted the VAT as income).
  *   v1.1.0 — 2026-12-06 — 22: the owner chooses to approve each send (send_waits_for_owner): an
@@ -191,13 +193,18 @@ await test('10. a buyer with no e-invoice address: the draft says so, and the se
   assert(!fixed.isError && fixed.data.delivery.finvoice.ready === true, fixed.text.slice(0, 300));
   const again = await callTool(full, 'aimeat_finance_invoice', { action: 'send', id, delivery_method: 'finvoice' });
   assert(!again.isError && again.data.invoice.status === 'sent' && again.data.invoice.operatorMessageId, again.text.slice(0, 300));
+  const stored = await callTool(readOnly, 'aimeat_finance_invoice', { action: 'get', id });
+  assert(stored.data.invoice.status === 'sent' && stored.data.invoice.buyer.peppolId === '0216:003734782098', `stored: ${stored.text.slice(0, 300)}`);
 });
 
 await test('11. a malformed Peppol id is refused before anything is stored', async () => {
+  const count = async () => (await callTool(readOnly, 'aimeat_finance_invoice', { action: 'list' })).data.total as number;
+  const before = await count();
   const r = await callTool(full, 'aimeat_finance_invoice', {
     action: 'draft', seller: SELLER, buyer: { name: 'Carol Paperilasku Tmi', peppolId: '0216:12345' }, lines: [HOURS(1)],
   });
   assert(r.isError && r.text.startsWith('INVALID_PEPPOL_ID'), r.text.slice(0, 200));
+  assert(await count() === before, 'a refused draft stored an invoice');
 });
 
 await test('12. a sent invoice refuses a change and a delete; the correction is a credit note', async () => {
@@ -217,17 +224,23 @@ await test('12. a sent invoice refuses a change and a delete; the correction is 
 });
 
 await test('13. an unknown buyer name and an ambiguous one are refused with what to do', async () => {
+  const count = async () => (await callTool(readOnly, 'aimeat_finance_invoice', { action: 'list' })).data.total as number;
+  const before = await count();
   const none = await callTool(full, 'aimeat_finance_invoice', { action: 'draft', seller: SELLER, buyer_name: 'Nobodyhere', lines: [HOURS(1)] });
   assert(none.isError && none.text.startsWith('BUYER_NOT_FOUND'), none.text.slice(0, 200));
+  assert(await count() === before, 'a refused draft for an unknown buyer stored an invoice');
   const second = await callTool(full, 'aimeat_finance_invoice', {
     action: 'draft', seller: SELLER, buyer: { name: 'Virtanen Sähkö Oy', businessId: '2345678-0' }, lines: [HOURS(1)],
   });
   assert(!second.isError, second.text.slice(0, 200));
   const many = await callTool(full, 'aimeat_finance_invoice', { action: 'draft', seller: SELLER, buyer_name: 'Virtanen', lines: [HOURS(1)] });
   assert(many.isError && many.text.startsWith('BUYER_AMBIGUOUS') && many.text.includes('Virtanen Sähkö Oy') && many.text.includes('Virtanen Rakennus Oy'), many.text.slice(0, 300));
+  assert(await count() === before + 1, 'a refused ambiguous draft stored an invoice');
   // The exact name of one of them is not ambiguous.
   const exact = await callTool(full, 'aimeat_finance_invoice', { action: 'draft', seller: SELLER, buyer_name: 'virtanen sähkö oy', lines: [HOURS(1)] });
   assert(!exact.isError && exact.data.invoice.buyer.businessId === '2345678-0', exact.text.slice(0, 300));
+  const stored = await callTool(readOnly, 'aimeat_finance_invoice', { action: 'get', id: exact.data.invoice.id });
+  assert(stored.data.invoice.buyer.businessId === '2345678-0' && stored.data.invoice.status === 'draft', `stored: ${stored.text.slice(0, 300)}`);
 });
 
 await test('14. send_now sends in the same call only when asked, and a draft that cannot go as an e-invoice is not stored', async () => {
@@ -243,6 +256,8 @@ await test('14. send_now sends in the same call only when asked, and a draft tha
     action: 'draft', seller: SELLER, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(2)], send_now: true, delivery_method: 'finvoice',
   });
   assert(!sent.isError && sent.data.sent === true && sent.data.invoice.status === 'sent' && sent.data.invoice.operatorMessageId, sent.text.slice(0, 300));
+  const stored = await callTool(readOnly, 'aimeat_finance_invoice', { action: 'get', id: sent.data.invoice.id });
+  assert(stored.data.invoice.status === 'sent' && stored.data.invoice.invoiceNumber === sent.data.invoice.invoiceNumber, `stored: ${stored.text.slice(0, 300)}`);
 });
 
 console.log('\nWho may');
@@ -341,15 +356,23 @@ await test('20. a company keeps its Peppol id and its invoices carry it; a malfo
   const moved = await callTool(s, 'aimeat_finance_invoice', { action: 'update', id: draft.data.invoice.id, company_id: other.data.company.id });
   assert(!moved.isError && moved.data.invoice.seller.name === `Alice Toinen ${stamp}` && moved.data.invoice.organismId === `org-books-${stamp}`,
     `moved to the other company: ${moved.text.slice(0, 300)}`);
+  const movedRead = await callTool(s, 'aimeat_finance_invoice', { action: 'get', id: draft.data.invoice.id });
+  assert(movedRead.data.invoice.organismId === `org-books-${stamp}`, `stored after the move: ${movedRead.text.slice(0, 300)}`);
   const notes = await callTool(s, 'aimeat_finance_invoice', { action: 'update', id: draft.data.invoice.id, notes: 'x' });
   assert(!notes.isError && notes.data.invoice.organismId === `org-books-${stamp}`, 'a change of another field keeps the books');
   const back = await callTool(s, 'aimeat_finance_invoice', { action: 'update', id: draft.data.invoice.id, company_id: id });
   assert(!back.isError && back.data.invoice.seller.name === name && back.data.invoice.organismId === null, `moved back: ${back.text.slice(0, 300)}`);
+  const backRead = await callTool(s, 'aimeat_finance_invoice', { action: 'get', id: draft.data.invoice.id });
+  assert(backRead.data.invoice.seller.name === name && backRead.data.invoice.organismId === null && backRead.data.invoice.notes === 'x',
+    `stored after the move back: ${backRead.text.slice(0, 300)}`);
 
+  const peppolOf = async () => ((await callTool(s, 'aimeat_company_list', {})).data.companies as Body[]).find(c => c.id === id)?.peppolId;
   const refused = await callTool(s, 'aimeat_company_update', { company_id: id, peppol_id: 'not an id' });
   assert(refused.isError && refused.text.startsWith('INVALID_PEPPOL_ID'), refused.text.slice(0, 200));
+  assert(await peppolOf() === '0216:003712345671', 'a refused Peppol id changed the stored company');
   const cleared = await callTool(s, 'aimeat_company_update', { company_id: id, peppol_id: '' });
   assert(!cleared.isError && cleared.data.company.peppolId === null, `an empty string clears it: ${cleared.text.slice(0, 200)}`);
+  assert(await peppolOf() === null, 'the cleared Peppol id is still stored');
 });
 
 await test('21. over REST the buyer lookup and the draft PATCH refuse an agent without the permission, and another owner', async () => {
@@ -397,6 +420,8 @@ await test('22. the owner chooses to approve each send: an agent\'s send then wa
   const draft = await callTool(full, 'aimeat_finance_invoice', { action: 'draft', seller: SELLER, buyer_name: 'Virtanen Rakennus Oy', lines: [HOURS(1)] });
   const sent = await callTool(full, 'aimeat_finance_invoice', { action: 'send', id: draft.data.invoice.id, delivery_method: 'manual' });
   assert(!sent.isError && !sent.data.waiting_for_owner && sent.data.invoice.status === 'sent', `off again, the send goes out at once: ${sent.text.slice(0, 300)}`);
+  const stored = await callTool(readOnly, 'aimeat_finance_invoice', { action: 'get', id: draft.data.invoice.id });
+  assert(stored.data.invoice.status === 'sent', `stored: ${stored.text.slice(0, 200)}`);
 });
 
 finish();

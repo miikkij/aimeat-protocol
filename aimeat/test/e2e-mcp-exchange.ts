@@ -27,6 +27,7 @@
  *   - Phase 5: the provider side (consumers) and the refusals
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-exchange
  * @version-history
+ *   2026-12-15 — Rule 2b: 14 reads the legacy contract back from GET /v1/exchange/entitlements.
  *   2026-12-14 — 17-18: aimeat_exchange_contract_off refused to the provider's agent with the contract unchanged, and the
  *     revoke read back on REST and on aimeat_exchange_contracts.
  *   2026-11-21 — Phase 7 (31-34): a bound skill's call with a refused field is named at publish; the
@@ -466,6 +467,10 @@ await test('14. aimeat_exchange_accept on the legacy ext+action branch mints its
     assert(String(e.contract_ref).startsWith('mcp:'),
         `a contract with no offering behind it gets an mcp: reference, got ${e.contract_ref}`);
     assert(e.provider === `${provider.owner}@${NODE_ID}`, `the provider is the extension's installer: ${e.provider}`);
+    const list = await json('/v1/exchange/entitlements', { headers: authed(consumerAgent) });
+    const stored = (list.body.data?.entitlements ?? []).find((x: any) => x.action === 'legacy');
+    assert(list.status === 200 && !!stored && String(stored.contract_ref ?? stored.contractRef).startsWith('mcp:'),
+        `REST must show the legacy contract MCP minted: ${JSON.stringify(list.body.data?.entitlements)}`);
 });
 
 await test('15. Accept refuses what it cannot price: no coordinate, an unknown offering, a budget under the price', async () => {

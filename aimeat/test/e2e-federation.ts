@@ -4,6 +4,8 @@
  *   trust advisories and the node's own federation surface.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=federation
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator's peer list is read after the peer update and both de-peerings, the replica
+ *     after a replicate and a refused one, and the requests and advisories after a plain owner's refusals (23c).
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   2026-11-15 — 18c registers and key-exchanges a generated Ed25519 key (kxPub) instead of the text
  *     'deadbeef1234567890abcdef'. Its assertion that this text was accepted as a peer key encoded the
@@ -319,6 +321,9 @@ await test('10. Update peer info', async () => {
     assert(body.ok === true, `update: ${JSON.stringify(body.error)}`);
     assert(body.data.updated === true, 'updated flag');
     assert(body.data.status === 'active', `status: ${body.data.status}`);
+    const peers = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const stored = (peers.body.data.peers as any[]).find(p => p.node_id === directPeerNodeId);
+    assert(stored?.url === 'http://localhost:9997' && stored?.status === 'active', `the operator's peer list: ${JSON.stringify(stored)}`);
 });
 
 // ─── F1: key-exchange hardening (peer-key continuity + no body-based auto-admission) ───
@@ -453,6 +458,7 @@ await test('12. Replicate memory entry', async () => {
     assert(body.data.key.startsWith('replica:'), `key prefix: ${body.data.key}`);
     assert(body.data.source_node === directPeerNodeId, 'source matches');
     assert(body.data.version === 1, 'version matches');
+    assert(await replicaExists('shared-pref'), 'the replica is not in the agent\'s memory');
 });
 
 await test('13. Catalogue sync (full)', async () => {
@@ -487,6 +493,8 @@ await test('13. Catalogue sync (full)', async () => {
     assert(body.data.source_node === directPeerNodeId, 'source ok');
     assert(body.data.total_received === 2, `total_received: ${body.data.total_received}`);
     assert(body.data.incremental === false, 'full sync');
+    const row = ((await json('/v1/catalogue?search=Remote%20Summarize&per_page=50')).body.data?.actions as any[] ?? []).find(a => a.id === `${directPeerNodeId}:remote-action-1`);
+    assert(row?.display_name === `[${directPeerNodeId}] Remote Summarize`, `stored action after the full sync: ${JSON.stringify(row)}`);
 });
 
 await test('14. Catalogue sync (incremental)', async () => {
@@ -686,6 +694,7 @@ await test('12g. The pin holds after the operator saves the peer again, and cove
         method: 'POST', body: JSON.stringify({ ...again, signature: await signMsg(directPeerPrivKeyB64, JSON.stringify(again)) }),
     });
     assert(r.status === 401 && r.body.error?.code === 'AUDIENCE_REQUIRED', `replicate after the PUT: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
+    assert(!await replicaExists('stripped-after-put'), 'the refused replicate wrote a replica');
 });
 
 // ─── Phase 3d: the pin on the older-format messages (secaudit 2026-10-10 I21, second half) ───
@@ -837,6 +846,9 @@ await test('15. Normal de-peering (grace period)', async () => {
     assert(body.data.status === 'depeering', `status: ${body.data.status}`);
     assert(typeof body.data.grace_period_hours === 'number', 'has grace_period_hours');
     assert(typeof body.data.grace_period_ends === 'string', 'has grace_period_ends');
+    const peers = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const stored = (peers.body.data.peers as any[]).find(p => p.node_id === directPeerNodeId);
+    assert(stored?.status === 'depeering', `the operator's peer list: ${JSON.stringify(stored)}`);
 });
 
 await test('16. Emergency de-peering', async () => {
@@ -848,6 +860,8 @@ await test('16. Emergency de-peering', async () => {
     assert(body.data.emergency === true, 'emergency flag');
     assert(body.data.deleted === true, 'deleted flag');
     assert(typeof body.data.cancelled_work_items === 'number', 'has cancelled count');
+    const peers = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(!(peers.body.data.peers as any[]).some(p => p.node_id === emergencyPeerId), 'the emergency de-peered node is still in the operator\'s peer list');
 });
 
 // ─── Phase 5: Federation Ping & Trust Advisory ───
@@ -1177,6 +1191,12 @@ await test('23c. A plain owner cannot decide a peering request or file a trust a
         body: JSON.stringify({ subject_gaii: agentGaii, severity: 'ban', reason: 'because I said so' }),
     });
     assert(advisory.status === 403, `trust advisory expected 403, got ${advisory.status}: ${JSON.stringify(advisory.body.error)}`);
+    // Read back as the operator: neither refused call stored a request or an advisory.
+    const op = { Authorization: `Bearer ${ownerToken}` };
+    const reqs = await json('/v1/admin/peering/requests', { headers: op });
+    assert(reqs.status === 200 && !JSON.stringify(reqs.body.data.requests).includes('let me in'), 'the refused peer request was stored');
+    const advs = await json('/v1/admin/federation/trust-advisories', { headers: op });
+    assert(advs.status === 200 && !JSON.stringify(advs.body.data?.advisories ?? []).includes('because I said so'), 'the refused advisory was stored');
 });
 
 // ─── Phase 7: the genesis memory-read door ───

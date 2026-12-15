@@ -6,6 +6,7 @@
  *   steps via simulated task completion (the onTaskTerminal hook). Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows
  * @version-history
+ *   2026-12-15 — Rule 2b: the run an agent with workflow:write starts is read back from the owner's run list.
  *   2026-12-15 — The memory route refuses the owner's private record to memory:read alone with 403
  *     READ_AS_OWNER_REQUIRED and no value, not 404 (seventh chat walk).
  *   2026-12-08 — The three records of an "older save" (a run, two definitions) are put straight into the server's
@@ -1183,6 +1184,8 @@ async function run() {
     const started = await json('/v1/workflows/agent-run-wf/run', { method: 'POST', headers: withWrite.headers, body: JSON.stringify({ mode: 'signals-only' }) });
     assert(started.status === 200 && typeof started.body.data?.runId === 'string',
       `a run with workflow:write: expected 200 with a runId, got ${started.status} ${JSON.stringify(started.body.error)}`);
+    const runsAfter = await json('/v1/workflows/agent-run-wf/runs?include=checks', { headers: auth });
+    assert(runsAfter.status === 200 && runsAfter.body.data?.count === 1, `the owner reads the one started run: ${JSON.stringify(runsAfter.body.data)}`);
     await json('/v1/workflows/agent-run-wf', { method: 'DELETE', headers: auth });
   });
 
