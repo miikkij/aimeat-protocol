@@ -8,6 +8,7 @@
  *   the node MCP and the CLI dispatch. Each who-may rule is asserted from the refused side too.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-feedback
  * @version-history
+ *   2026-12-15 — Rule 2b: the three refused sends are absent from the owner's feedback read.
  *   2026-12-14 — aimeat_app_feedback_withdraw read back on the owner's and the giver's lists (CLI handler and
  *     node MCP), and refused to another account's agent with the item still listed.
  *   2026-12-14 — The giver reads the reply line of an item answered over aimeat_app_feedback_update (node
@@ -70,6 +71,8 @@ await test('feedback is off by default: the read says so and a send is refused w
     assert(r.status === 200 && r.body.data.mode === 'off' && r.body.data.takes_feedback === false, `read ${show(r)}`);
     const s = await json(`/v1/apps/${owner.name}/${APP}/feedback`, { method: 'POST', headers: auth(giver.token), body: JSON.stringify({ text: 'The save button does nothing.' }) });
     expectRefusal(s, 403, 'FEEDBACK_OFF');
+    const after = await read(owner.token);
+    assert(after.status === 200 && !JSON.stringify(after.body.data).includes('The save button does nothing.'), `a refused send is listed: ${show(after)}`);
 });
 
 await test('a mode that is not one is refused, and another owner cannot set it', async () => {
@@ -104,11 +107,15 @@ await test('hidden: no mark on the served app, and feedback is still taken', asy
 await test('a visitor who is not signed in cannot give feedback', async () => {
     const s = await json(`/v1/apps/${owner.name}/${APP}/feedback`, { method: 'POST', body: JSON.stringify({ text: 'Anonymous words.' }) });
     assert(s.status === 401, `signed out ${show(s)}`);
+    const after = await read(owner.token);
+    assert(after.status === 200 && !JSON.stringify(after.body.data).includes('Anonymous words.'), `a refused send is listed: ${show(after)}`);
 });
 
 await test('the owner cannot give feedback on their own app', async () => {
     const s = await give(owner.token, 'My own words.');
     expectRefusal(s, 400, 'OWN_APP');
+    const after = await read(owner.token);
+    assert(after.status === 200 && !JSON.stringify(after.body.data).includes('My own words.'), `a refused send is listed: ${show(after)}`);
 });
 
 await test('a bad kind and too short a text are refused before anything is written', async () => {

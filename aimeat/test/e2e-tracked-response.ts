@@ -5,6 +5,7 @@
 //   involvement), and the owner's send of the draft as it stands carries it.
 // v1.2.0 -- 2026-11-15 -- Audit M151: another owner's list, read, draft read and cancel of Alice's
 //   contracts answer 404, and Alice reads both back unchanged (12b).
+// 2026-12-15 -- Rule 2b: after the agent's and the anonymous refused create, Alice's list holds neither.
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -142,6 +143,9 @@ await test('2b. An agent of the owner, and an anonymous caller, cannot create on
 
     const anon = await json('/v1/tracked-responses', { method: 'POST', body });
     assert(anon.status === 401, `an anonymous caller must be refused, got ${anon.status}`);
+    // Rule 2b: the owner's list holds no record from either refused create.
+    const list = await json('/v1/tracked-responses', { headers: { Authorization: `Bearer ${alice.token}` } });
+    assert(list.status === 200 && !JSON.stringify(list.body.data).includes('agent-made'), `a refused create is listed: ${list.status}`);
 });
 
 await test('3. Binding a message id that exists for NOBODY is rejected', async () => {

@@ -45,6 +45,7 @@
  * @usage
  *   cd aimeat && pnpm exec node --import tsx test/e2e-core-jobs.ts
  * @version-history
+ *   2026-12-15 -- Rule 2b: a refused trigger leaves the daily-allowance job's lastRunAt as it was.
  *   2026-11-19 -- Comment: EUDIW no longer refuses to boot; FTN stays the flow this suite turns on.
  *   2026-11-15 -- Audit M121: an archive prune before 2019 deletes none of today's archived rows.
  *   2026-10-25 -- core:held-label-release is seeded and fires (app-label-recycled-after-delete).
@@ -837,18 +838,28 @@ async function run(): Promise<void> {
 
     // ── Phase 8 ───────────────────────────────────────────────────────────────
     console.log('\nPhase 8 — the refusals');
+    /** Rule 2b: the daily-allowance job's lastRunAt on the operator's job list. */
+    const allowanceLastRun = async () => {
+        const row = ((await json('/v1/admin/scheduler/jobs', { headers: bearer(opToken) })).body.data.jobs as any[]).find(j => j.id === 'core:daily-allowance');
+        assert(!!row, 'core:daily-allowance is not on the job list');
+        return String(row.lastRunAt ?? 'never');
+    };
 
     await test('a plain owner cannot fire a core job (403)', async () => {
         const plain = await registerOwner(plainName);
+        const before = await allowanceLastRun();
         const r = await json('/v1/admin/scheduler/jobs/core:daily-allowance/trigger', {
             method: 'POST', headers: bearer(plain.token),
         });
         assert(r.status === 403, `a non-operator triggering a core job must get 403, got ${r.status} ${short(r.body)}`);
+        assert(await allowanceLastRun() === before, 'a refused trigger ran the job');
     });
 
     await test('an unauthenticated caller cannot fire a core job (401)', async () => {
+        const before = await allowanceLastRun();
         const r = await json('/v1/admin/scheduler/jobs/core:daily-allowance/trigger', { method: 'POST' });
         assert(r.status === 401, `an anonymous trigger must get 401, got ${r.status} ${short(r.body)}`);
+        assert(await allowanceLastRun() === before, 'a refused trigger ran the job');
     });
 
     await test('a job id nothing seeded is a 404, not a silent no-op', async () => {

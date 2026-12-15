@@ -18,6 +18,7 @@
  *     share once the organism exists, and the owner's later choice kept
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sets
  * @version-history
+ *   2026-12-15 — Rule 2b: the three refused publishes leave the filename off the author's app list.
  *   v1.2.0 — 2026-12-14 — Phase 7: a skill component's `meta.skill.visibility: "organism"` (fourth chat walk C5).
  *   v1.1.0 — 2026-10-10 — Phase 4: a refusal only the write found (an invalid visibility) is refused
  *     before any app package gets a version (secaudit 2026-10-10, I20).
@@ -113,6 +114,8 @@ await test('A declaration that is not usable is refused at publish, naming why',
     const twice = await publish(authorToken, `sets-bad-${stamp}.html`, page('Bad', [block('aimeat-workspace', { workspaces: [WORKSPACE('order').workspaces[0], WORKSPACE('order').workspaces[0]] })]));
     assert(twice.status === 422 && /declared twice/.test(twice.body.error?.message), `a contract twice: ${twice.status} ${JSON.stringify(twice.body)}`);
     const noTypes = await publish(authorToken, `sets-bad-${stamp}.html`, page('Bad', [block('aimeat-workspace', { workspaces: [{ contract: CONTRACT, name: 'Orders', manifest: { objectTypes: [] } }] })]));
+    const listed = await json('/v1/apps', { headers: authed(authorToken) });
+    assert(listed.status === 200 && !(listed.body.data.apps ?? []).some((a: any) => a.filename === `sets-bad-${stamp}.html`), 'a refused publish is listed');
     assert(noTypes.status === 422 && noTypes.body.error?.code === 'APP_WORKSPACE_INVALID', `a manifest provisioning refuses: ${noTypes.status} ${JSON.stringify(noTypes.body)}`);
 });
 
