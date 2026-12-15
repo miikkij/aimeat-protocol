@@ -128,14 +128,14 @@ export const workMethods = {
     return result.changes > 0;
   },
 
-  async listUnsettledFederatedWork(this: SqliteStorage, statuses: readonly string[], peerNode?: string): Promise<WorkRecord[]> {
+  async listUnsettledFederatedWork(this: SqliteStorage, statuses: readonly string[], peerNode?: string, limit = 5000): Promise<WorkRecord[]> {
     if (statuses.length === 0) return [];
     const p = statuses.map(() => '?').join(',');
     const rows = this.db.prepare(
       `SELECT * FROM work WHERE federation IS NOT NULL AND json_extract(federation, '$.settlement') IS NULL
          AND status IN (${p})${peerNode ? " AND json_extract(federation, '$.peerNode') = ?" : ''}
-       ORDER BY createdAt ASC LIMIT 5000`,
-    ).all(...statuses, ...(peerNode ? [peerNode] : [])) as Record<string, unknown>[];
+       ORDER BY createdAt ASC LIMIT ?`,
+    ).all(...statuses, ...(peerNode ? [peerNode] : []), Math.max(1, Math.min(limit, 5000))) as Record<string, unknown>[];
     return rows.map(r => this.deserializeWork(r));
   },
 

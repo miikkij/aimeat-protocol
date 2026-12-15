@@ -2802,6 +2802,25 @@
       },
       "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the person's membership map (federation.memberships), which peer node each of their organisms is on, read to route a forwarded call; organism ids and names the peer sent, never content, and nothing of it is shown to another principal."
     },
+    "src/services/federation/work/outbox.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet. Nothing is shown to anyone; each step goes only to the server it was made for."
+    },
+    "src/services/federation/work/requester.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the person's daily limit on work from other servers (federation.work_budget), read to allow or refuse a request. No content."
+    },
+    "src/services/federation/work/settlement.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the settlements of work with other servers in the system namespace federation-settlement (the month records and the proposal waiting), read to propose, to acknowledge again and to show the operator. Tracking codes, pacing amounts and node ids; no content."
+    },
     "src/services/federation/network/roles-organism.ts": {
       "reads": {
         "listWorkspaceRows": 1

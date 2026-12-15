@@ -84,14 +84,14 @@ export const workMethods = {
       .where('trackingCode', '=', trackingCode).where('federation', 'is not', null).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
-  async listUnsettledFederatedWork(this: PostgresKyselyStorage, statuses: readonly string[], peerNode?: string): Promise<WorkRecord[]> {
+  async listUnsettledFederatedWork(this: PostgresKyselyStorage, statuses: readonly string[], peerNode?: string, limit = 5000): Promise<WorkRecord[]> {
     if (statuses.length === 0) return [];
     let q = this.db.selectFrom('Work').selectAll()
       .where('federation', 'is not', null)
       .where(sql`"federation"->>'settlement'`, 'is', null)
       .where('status', 'in', [...statuses]);
     if (peerNode) q = q.where(sql`"federation"->>'peerNode'`, '=', peerNode);
-    const rows = await q.orderBy('createdAt', 'asc').limit(5000).execute();
+    const rows = await q.orderBy('createdAt', 'asc').limit(Math.max(1, Math.min(limit, 5000))).execute();
     return rows.map(toWork);
   },
   async markWorkSettled(this: PostgresKyselyStorage, trackingCode: string, settlementId: string): Promise<boolean> {

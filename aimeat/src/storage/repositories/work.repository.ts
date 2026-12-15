@@ -40,7 +40,7 @@ export interface WorkRepository {
    * Work with another server in one of `statuses` that no daily settlement took in yet, with
    * `peerNode` when given (federation phase 5.4). At most 5000 rows, oldest first.
    */
-  listUnsettledFederatedWork(statuses: readonly string[], peerNode?: string): Promise<WorkRecord[]>;
+  listUnsettledFederatedWork(statuses: readonly string[], peerNode?: string, limit?: number): Promise<WorkRecord[]>;
   /** Mark work with another server as taken in by settlement `settlementId`, once: false when it was already. */
   markWorkSettled(trackingCode: string, settlementId: string): Promise<boolean>;
   listWorkByProvider(gaii: string): Promise<WorkRecord[]>;
