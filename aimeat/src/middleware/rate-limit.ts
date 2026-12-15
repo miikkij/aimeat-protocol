@@ -5,9 +5,17 @@
  * @description Per-instance, in-memory request rate limiter. Keys by GAII when
  *   authenticated, else by client IP (IPv6 aggregated to /64 so host-bit rotation
  *   can't mint fresh buckets). Role-based multipliers widen limits for owners/operators.
+ *   The signed-in requests of one address also count against a shared limit of
+ *   ADDRESS_LIMIT_MULTIPLIER times one caller's limit.
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-15 — Every signed-in request also counts against its address (IPv6 by its /64), with a
+ *     limit ten times the caller's own. Each identity had only its own count, so one address that
+ *     made many accounts multiplied its limit by their number. Ten times, so an office whose people
+ *     share one address is not refused. The 429 is the same envelope with Retry-After (security
+ *     review 2026-12, the open item on rate-limit.ts). A caller without a credential and a limiter
+ *     keyed by address are counted as before.
  *   2026-12-14 — The 429 is the node's error envelope, with `node` and `request_id` (coherence C-1).
  *     A limiter built for an area (memory, work, boards, flags, appeals, catalogue) answers
  *     countAreaCall too, so an MCP tool call of that area counts against the same limit as its REST
@@ -62,6 +70,13 @@ export function ipRateKey(ip: string | undefined): string {
     return full.slice(0, 4).map(g => g || '0').join(':') + '::/64';
 }
 
+/**
+ * How many times one caller's limit the signed-in requests of one address may make together. One
+ * address can create several accounts, and each account had a count of its own; ten, because the
+ * people of an office often share one address. The tier settings (AIMEAT_RL_*) move it with them.
+ */
+export const ADDRESS_LIMIT_MULTIPLIER = 10;
+
 /** What a limiter is built from: the window, the most requests in it, and what a request is keyed by. */
 export type RateLimitOptions = Partial<RateLimitTier> & { keyBy?: 'auto' | 'ip' };
 
@@ -101,6 +116,8 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
     // changed window starts a new store; the old one is dropped with its counts.
     let windowMs = read().windowMs ?? 60_000;
     let take = rateBuckets(windowMs);
+    // The signed-in requests of each address, counted together (ADDRESS_LIMIT_MULTIPLIER).
+    let takeAddress = rateBuckets(windowMs);
 
     /** The live numbers: a changed window starts a new store. */
     const live = (): { baseMax: number } => {
@@ -109,6 +126,7 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
         if (liveWindowMs !== windowMs) {
             windowMs = liveWindowMs;
             take = rateBuckets(windowMs);
+            takeAddress = rateBuckets(windowMs);
         }
         return { baseMax: now.max ?? 100 };
     };
@@ -152,9 +170,16 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
         const max = Math.ceil(baseMax * multiplierFor(identified?.roles, !!identified));
 
         // Counts this request, and counts a refusal in the hit metrics (services/rate-buckets.ts).
-        const counted = take(key, max);
+        const own = take(key, max);
+        // A signed-in request also counts against its address, with ten times this caller's limit:
+        // one address that made many accounts had a count per account and so multiplied its limit.
+        // A caller without a credential is already counted by its address above.
+        const shared = keyBy === 'auto' && identified
+            ? takeAddress(ipRateKey(rawIp), max * ADDRESS_LIMIT_MULTIPLIER) : null;
+        // The answer the caller gets: its own count, or the address count when that one refuses.
+        const counted = shared && !shared.ok && own.ok ? shared : own;
 
-        res.setHeader('X-RateLimit-Limit', max);
+        res.setHeader('X-RateLimit-Limit', counted.limit);
         res.setHeader('X-RateLimit-Remaining', counted.remaining);
         res.setHeader('X-RateLimit-Reset', Math.ceil(counted.resetAt / 1000));
 
@@ -163,7 +188,7 @@ export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}
             // The node's error envelope, with `node` and `request_id` as Core HTTP-01 and the contract's
             // RateLimited response require (coherence C-1); code, message and next step as before.
             res.status(429).json(error(currentNodeId() ?? '', 'RATE_LIMITED',
-                `Too many requests. Limit: ${max} per ${windowMs / 1000}s. Try again at ${new Date(counted.resetAt).toISOString()}`,
+                `Too many requests. Limit: ${counted.limit} per ${windowMs / 1000}s. Try again at ${new Date(counted.resetAt).toISOString()}`,
                 429, undefined, [{ description: 'Wait and retry', method: 'GET', url: '/' }]));
             return;
         }

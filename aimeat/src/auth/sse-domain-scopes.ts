@@ -22,6 +22,10 @@
  *   const allow = allowedDomains(req.auth!.scopes);        // Set<string> | null (null = all)
  *   const visible = filterDomains(['memory', 'wallet'], allow);
  * @version-history
+ *   2026-12-15 — A '*' principal hears `secrets`, `secret-shares`, `help` and `kyc` only while it holds
+ *     the word REST asks for them (secrets:manage, secrets:share, help:answer, compliance:read), as it
+ *     already did for `operator-services`: WILDCARD_NEVER_OPENS is every domain whose word no wildcard
+ *     carries. The owner in person hears them as before (F-9e539bd7bc).
  *   2026-12-14 — isOwnerPrincipal is marked deprecated: routes/sse.ts asks isOwnerInPerson, and the
  *     name is shared with the wider test in auth/account-security.ts (R7). Its answer is unchanged.
  *   v1.19.0 — 2026-12-12 — `app-feedback` → app:write: feedback on one of the owner's apps came in or changed.
@@ -73,7 +77,7 @@
  * federation, disputes, appeals, verification, totp, passkeys, ghii, owners, consent, flags,
  * instances, extensions, cortex, skills, portfolio, ecosystem-apps, presence, realtime).
  */
-import { scopeIsCovered } from '../utils/scope-coverage.js';
+import { scopeIsCovered, isOutsideWildcard } from '../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../utils/gaii.js';
 import { EXTENSION_DOMAIN_PREFIX, WORKSPACE_DOMAIN_PREFIX } from '../services/event-bus.js';
 
@@ -216,11 +220,15 @@ export function isOwnerPrincipal(auth: { roles?: string[] }): boolean {
 
 /**
  * The domains a wildcard scope ('*') never opens: a '*' principal hears one of these only while it
- * also holds the domain's own word (DOMAIN_SCOPE) exactly. One member, the operator services' domain,
- * whose word is outside every wildcard. The other domains fenced by such a word keep the '*'
- * behaviour they had; whether they belong here is a question of its own.
+ * also holds the domain's own word (DOMAIN_SCOPE) exactly. Every domain whose word is outside every
+ * wildcard (utils/scope-coverage.ts SCOPES_OUTSIDE_WILDCARD), as on REST, where requireScope refuses
+ * such a word to a '*' principal: today `operator-services`, `secrets`, `secret-shares`, `help` and
+ * `kyc`. Built from the map, so a new domain on such a word is fenced the same way.
  */
-export const WILDCARD_NEVER_OPENS: ReadonlySet<string> = new Set(['operator-services']);
+// process-local: a constant set built from DOMAIN_SCOPE at load, the same in every process; nothing breaks with a second process.
+export const WILDCARD_NEVER_OPENS: ReadonlySet<string> = new Set(
+  Object.entries(DOMAIN_SCOPE).filter(([, word]) => isOutsideWildcard(word)).map(([domain]) => domain),
+);
 
 /** The entry of an allow-set that passes every domain except the ones written `-<domain>` beside it. */
 const ALL_EXCEPT = '*';

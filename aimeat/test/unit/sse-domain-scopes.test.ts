@@ -6,6 +6,9 @@
  *   so a newly added domain elsewhere in the node cannot silently start leaking to apps.
  * @usage cd aimeat && pnpm test -- sse-domain-scopes
  * @version-history
+ *   2026-12-15 — secrets, secret-shares, help and kyc reach a '*' principal only with their own word,
+ *     as on REST; the two assertions of the wildcard case changed on the developer's decision
+ *     (F-9e539bd7bc).
  *   v1.1.0 — 2026-11-26 — operator-services reaches only operator:service-provision, a '*' principal
  *     included (WILDCARD_NEVER_OPENS); every other domain is answered for '*' as before.
  *   v1.0.0 — 2026-07-25 — Initial, with the SSE scope gate.
@@ -73,10 +76,23 @@ describe('allowedDomains', () => {
     });
 
     it('disables filtering for the wildcard scope', () => {
-        expect(allowedDomains(['*', 'operator:service-provision'])).toBeNull();
-        // The existing domains fenced by a word outside the wildcard reach a '*' principal as before.
+        // Assertion changed on the developer's decision of 2026-12-15 (F-9e539bd7bc): these domains need their own word, as on REST
+        expect(allowedDomains(['*', 'operator:service-provision', 'secrets:manage', 'secrets:share', 'help:answer', 'compliance:read'])).toBeNull();
+        // Assertion changed on the developer's decision of 2026-12-15 (F-9e539bd7bc): these domains need their own word, as on REST
         expect(filterDomains(['memory', 'config', 'secrets', 'secret-shares', 'help', 'kyc'], allowedDomains(['*'])))
-            .toEqual(['memory', 'config', 'secrets', 'secret-shares', 'help', 'kyc']);
+            .toEqual(['memory', 'config']);
+    });
+
+    it('a wildcard opens secrets, secret-shares, help and kyc only with the word REST asks for each', () => {
+        const all = ['memory', 'secrets', 'secret-shares', 'help', 'kyc'];
+        expect(filterDomains(all, allowedDomains(['*', 'secrets:manage']))).toEqual(['memory', 'secrets']);
+        expect(filterDomains(all, allowedDomains(['*', 'secrets:share']))).toEqual(['memory', 'secret-shares']);
+        expect(filterDomains(all, allowedDomains(['*', 'help:answer']))).toEqual(['memory', 'help']);
+        expect(filterDomains(all, allowedDomains(['*', 'compliance:read']))).toEqual(['memory', 'kyc']);
+        // A domain wildcard is no stand-in either: secrets:* is not secrets:manage on REST.
+        expect(filterDomains(all, allowedDomains(['*', 'secrets:*']))).toEqual(['memory']);
+        // The owner in person is not filtered at all (routes/sse.ts passes null for that session).
+        expect(filterDomains(all, null)).toEqual(all);
     });
 
     it('a wildcard never opens operator-services without its own word', () => {

@@ -11,6 +11,9 @@
  *     3. An app-grant stream does NOT mark the owner present. Only a real owner session may.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sse.ts
  * @version-history
+ *   2026-12-15 — Phase 10: an agent holding '*' without secrets:share does not hear a secret-shares
+ *     change, an agent holding the word and the owner do, and the '*' agent still hears memory
+ *     (F-9e539bd7bc).
  *   v1.6.0 — 2026-12-11 — Phase 9: a visitor's ticket may follow public workspaces; the stream hears a
  *     published record of a space the share opens to anyone and its delete, and no draft, no closed space, no share
  *     behind a password, and nothing on a ticket that names no workspace.
@@ -30,6 +33,7 @@
  *   v1.0.0 — 2026-07-25 — Initial, with the SSE open-immediately fix + scope gate.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -96,6 +100,23 @@ async function appToken(origin: string, scope: string, cookie: string): Promise<
     const d = body.data;
     assert(!!d && d.ok === true && !!d.access_token, `app token for ${scope}: ${JSON.stringify(d)}`);
     return d.access_token as string;
+}
+
+/** An agent of `owner` connected by device authorization with exactly `scopes`; its access token. */
+async function deviceAgent(owner: string, ownerToken: string, scopes: string[]): Promise<string> {
+    const name = `ssebot${Math.random().toString(36).slice(2, 8)}`;
+    const da = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: name, owner }) });
+    assert(da.status === 200, `device-authorize: ${da.status} ${JSON.stringify(da.body)}`);
+    const v = await json('/v1/agents/verify', {
+        method: 'POST', body: JSON.stringify({ user_code: da.body.data.user_code, action: 'approve', scopes, owner_token: ownerToken }),
+    });
+    assert(v.status === 200, `verify: ${v.status} ${JSON.stringify(v.body)}`);
+    const t = await json('/v1/agents/device-token', {
+        method: 'POST', body: JSON.stringify({ device_code: da.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
+    });
+    const token = t.body.access_token ?? t.body.token;
+    assert(typeof token === 'string', `device-token: ${t.status} ${JSON.stringify(t.body)}`);
+    return token as string;
 }
 
 /** An open SSE stream we can read incrementally and close deterministically. */
@@ -613,6 +634,47 @@ async function main() {
             plain.close();
         });
         visitor?.close();
+
+        // F-9e539bd7bc (2026-12-15): `*` is no stand-in for a word outside every wildcard. REST refuses
+        // secrets:share to an agent holding `*`, and the stream told the same agent that a secret share
+        // changed. On the old source the first test below failed at "the '*' agent heard secret-shares".
+        console.log('\nPhase 10: A word outside the wildcard fences its domain for a \'*\' agent, as on REST');
+        let wild: Stream | null = null;
+        let worded: Stream | null = null;
+        let ownerAgain: Stream | null = null;
+        await test('an agent holding * without secrets:share does not hear a secret-shares change; the owner does', async () => {
+            const wildToken = await deviceAgent(user, A.token, ['*']);
+            const wordedToken = await deviceAgent(user, A.token, ['*', 'secrets:share']);
+            wild = await openStream(wildToken);
+            worded = await openStream(wordedToken);
+            ownerAgain = await openStream(A.token);
+            for (const s of [wild, worded, ownerAgain]) await s.waitFor(t => t.includes(':open'), 3_000, 'the :open comment');
+            // REST: the same '*' agent is refused the word's own read.
+            const rest = await json('/v1/vault/device-keys', { headers: { Authorization: `Bearer ${wildToken}` } });
+            assert(rest.status === 403, `REST lets the '*' agent read device keys: ${rest.status}`);
+            const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey.export({ format: 'jwk' });
+            const reg = await json('/v1/vault/device-keys', {
+                method: 'POST', headers: { Authorization: `Bearer ${A.token}` },
+                body: JSON.stringify({ public_key: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, label: 'SSE probe' }),
+            });
+            assert(reg.status === 201, `device key: ${reg.status} ${JSON.stringify(reg.body)}`);
+            await ownerAgain.waitFor(t => domainsSeen(t).includes('secret-shares'), 6_000, 'secret-shares on the owner stream');
+            await worded.waitFor(t => domainsSeen(t).includes('secret-shares'), 6_000, 'secret-shares on the agent holding the word');
+            await new Promise(r => setTimeout(r, 300));
+            assert(!domainsSeen(wild.text()).includes('secret-shares'),
+                `the '*' agent heard secret-shares: ${JSON.stringify(domainsSeen(wild.text()))}`);
+        });
+        await test('the * agent still hears every other domain (a memory write)', async () => {
+            const w = await json('/v1/memory', {
+                method: 'POST', headers: { Authorization: `Bearer ${A.token}` },
+                body: JSON.stringify({ key: 'sse.probe.wild', value: { at: 10 }, visibility: 'private' }),
+            });
+            assert(w.status === 201, `a new record: ${w.status}`);
+            await wild!.waitFor(t => domainsSeen(t).includes('memory'), 6_000, 'memory on the * agent stream');
+        });
+        (wild as Stream | null)?.close();
+        (worded as Stream | null)?.close();
+        (ownerAgain as Stream | null)?.close();
 
         other?.close();
         mine?.close();

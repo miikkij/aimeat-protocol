@@ -8,8 +8,9 @@
  *     1. POST /v1/mcp/authorize-consent refuses one owner approving an OAuth connection for ANOTHER
  *        owner's agent (403, no authorization code), and refuses a redirect_uri the client did not
  *        register, including on a client that registered none.
- *     2. POST /v1/agents/verify refuses a device authorization approved with an agent token or an
- *        app-grant token of the same owner (401), and the request stays pending for the owner.
+ *     2. POST /v1/agents/verify refuses a device authorization approved with an agent token without
+ *        account:security or an app-grant token of the same owner (401), and the request stays
+ *        pending for the owner; an agent holding account:security approves, as on the MCP consent.
  *     3. The app half of OAuth (GET /v1/app-grants/authorize, POST /v1/app-grants/token) refuses an
  *        authorize without a PKCE challenge, a token request with a wrong or a missing verifier, and
  *        a token request with another redirect_uri. A refused code is spent.
@@ -30,6 +31,10 @@
  *   - Phase 3: app-grant PKCE and redirect_uri refusals at authorize and token
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-oauth-consent-refusals
  * @version-history
+ *   2026-12-15 — Phase 2b: an agent of the owner holding account:security approves a device code at
+ *     POST /v1/agents/verify and the new agent's token works, as on the MCP consent; an agent without
+ *     the word (401) and another owner's agent with it (403) leave the code pending; the owner in
+ *     person approves as before (coherence C-2).
  *   v1.3.0 — 2026-11-04 — Phase 4: redirect_local, which makes the consent page say that the app runs
  *     on the person's own computer instead of showing a loopback address.
  *   v1.2.0 — 2026-10-25 — Phase 4: GET /v1/mcp/consent-info, what the consent page shows as the server
@@ -281,6 +286,80 @@ await test('The request is still pending: owner A approves it with memory:read, 
     assert(typeof token === 'string', `no token in the poll: ${short(poll.body)}`);
     const scopes = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).scopes as string[];
     assert(JSON.stringify(scopes) === JSON.stringify(['memory:read']), `the credential carries ${JSON.stringify(scopes)}, not what the owner chose`);
+});
+
+// ─── Phase 2b ───
+// Coherence C-2 (2026-12-15): device authorization asks the same rule as MCP OAuth consent. An agent
+// or ecosystem app the owner gave account:security may approve, because that word already controls
+// the whole account; every other machine principal is refused as before. On the old source the first
+// test failed at "the account:security agent approves": 401 AUTH_REQUIRED.
+console.log('\nPhase 2b — POST /v1/agents/verify: an agent holding account:security approves, as on the MCP consent');
+
+/** A new pending device authorization for `owner`: its user code and device code. */
+async function pendingCode(owner: string, name: string): Promise<{ user: string; device: string }> {
+    const r = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: name, owner }) });
+    assert(r.status === 200 && r.body.data?.status === 'pending', `device-authorize: ${r.status} ${short(r.body)}`);
+    return { user: r.body.data.user_code, device: r.body.data.device_code };
+}
+/** The state of a device authorization as the consent page reads it. */
+async function codeState(userCode: string): Promise<string> {
+    const r = await json(`/v1/agents/verify/info/${encodeURIComponent(userCode)}`);
+    assert(r.status === 200, `verify/info: ${r.status} ${short(r.body)}`);
+    return r.body.data.status as string;
+}
+
+let securityAgent: McpAgent;
+let bobSecurityAgent: McpAgent;
+
+await test('An agent of A holding account:security approves a device code, and the new agent\'s token works', async () => {
+    securityAgent = await makeAgent(BASE, alice, ['memory:read', 'account:security']);
+    const code = await pendingCode(alice.name, `sec${stamp}`);
+    const r = await json('/v1/agents/verify', {
+        method: 'POST',
+        body: JSON.stringify({ user_code: code.user, action: 'approve', scopes: ['memory:read'], owner_token: securityAgent.token }),
+    });
+    assert(r.status === 200 && r.body.data?.status === 'approved', `the account:security agent approves: ${r.status} ${short(r.body)}`);
+    assert(await codeState(code.user) === 'approved', 'the device code reads approved');
+    const poll = await json('/v1/agents/device-token', {
+        method: 'POST', body: JSON.stringify({ device_code: code.device, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
+    });
+    const token = poll.body.access_token ?? poll.body.token;
+    assert(poll.status === 200 && typeof token === 'string', `poll: ${poll.status} ${short(poll.body)}`);
+    const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    assert(claims.owner === alice.name && JSON.stringify(claims.scopes) === JSON.stringify(['memory:read']), `the new agent's token: ${short(claims)}`);
+    const read = await json('/v1/memory?limit=1', { headers: { Authorization: `Bearer ${token}` } });
+    assert(read.status === 200, `the new agent reads memory with its token: ${read.status} ${short(read.body)}`);
+});
+
+await test('An agent of A without account:security is still refused 401, and the code stays pending', async () => {
+    const code = await pendingCode(alice.name, `nosec${stamp}`);
+    const r = await json('/v1/agents/verify', {
+        method: 'POST',
+        body: JSON.stringify({ user_code: code.user, action: 'approve', scopes: ['memory:read'], owner_token: aliceAgent.token }),
+    });
+    assert(r.status === 401 && r.body.error?.code === 'AUTH_REQUIRED', `refused: ${r.status} ${short(r.body)}`);
+    assert(await codeState(code.user) === 'pending', 'the device code is still pending');
+});
+
+await test('Another owner\'s agent holding account:security is refused 403, and the code stays pending', async () => {
+    bobSecurityAgent = await makeAgent(BASE, bob, ['memory:read', 'account:security']);
+    const code = await pendingCode(alice.name, `cross${stamp}`);
+    const r = await json('/v1/agents/verify', {
+        method: 'POST',
+        body: JSON.stringify({ user_code: code.user, action: 'approve', scopes: ['memory:read'], owner_token: bobSecurityAgent.token }),
+    });
+    assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED', `refused: ${r.status} ${short(r.body)}`);
+    assert(await codeState(code.user) === 'pending', 'the device code is still pending');
+});
+
+await test('Owner A in person still approves a device code', async () => {
+    const code = await pendingCode(alice.name, `own${stamp}`);
+    const r = await json('/v1/agents/verify', {
+        method: 'POST',
+        body: JSON.stringify({ user_code: code.user, action: 'approve', scopes: ['memory:read'], owner_token: alice.token }),
+    });
+    assert(r.status === 200 && r.body.data?.status === 'approved', `owner approval: ${r.status} ${short(r.body)}`);
+    assert(await codeState(code.user) === 'approved', 'the device code reads approved');
 });
 
 // ─── Phase 3 ───

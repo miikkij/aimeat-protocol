@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-15 — POST /v1/agents/verify admits an agent or ecosystem app holding account:security as
+ *     approver, read from its current scopes, as the MCP OAuth consent does (isOwnerPrincipal); the
+ *     agent record names that principal as the one that approved. Every other machine principal is
+ *     refused 401 as before (coherence C-2).
  *   2026-12-13 — An approval given by a session on a personal access token (POST /v1/agents/verify, or
  *     the same-owner approval of device-authorize) records that token on the agent, and revoking the
  *     token ends the agent's credentials; a token revoked while the approval is written answers 401
@@ -157,6 +161,8 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { validateAgentName, buildGAII, generateUserCode, localAccountName, isOwnerInPerson, mayActOnAgent } from '../../utils/gaii.js';
 import { verifyJWT } from '../../auth/jwt.js';
 import { credentialRevoked, optionalAuth } from '../../auth/middleware.js';
+import { isOwnerPrincipal } from '../../auth/account-security.js';
+import { withCurrentScopes } from '../../auth/effective-scopes.js';
 import { rateLimit, ipRateKey } from '../../middleware/rate-limit.js';
 import { rateBuckets } from '../../services/rate-buckets.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -745,14 +751,22 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     // takes here the credential check every authenticated route takes (credentialRevoked): a revoked
     // token, a signed-out session, and a token of an account that no longer holds the owner name are
     // refused.
-    // Approving an agent is the account holder's act in person: isOwnerInPerson, the one test, also
-    // refuses a token that carries the owner role beside an agent, ecosystem or app role, or that a
-    // visitor from another node holds (secaudit 2026-10, C4).
+    // Approving an agent asks the rule the MCP OAuth consent asks (mcp/oauth.ts, isOwnerPrincipal from
+    // auth/account-security.ts): the account holder in person, or an agent or ecosystem app the owner
+    // gave account:security, the word that already controls the whole account (Jouni, 2026-12-15;
+    // coherence C-2). It still refuses an app grant, a visitor from another node, a token that carries
+    // the owner role beside an agent, ecosystem or app role (secaudit 2026-10, C4), and every agent
+    // without that word. The scopes it reads are the current ones, not the token's: an agent whose
+    // owner took the word back stops approving at once, as on the MCP consent.
     const ownerPayload = await verifyJWT(owner_token);
-    if (!ownerPayload || !isOwnerInPerson(ownerPayload) || await credentialRevoked(owner_token, ownerPayload)) {
+    const approver = ownerPayload ? await withCurrentScopes(storage, ownerPayload) : null;
+    if (!ownerPayload || !approver || !isOwnerPrincipal(approver) || await credentialRevoked(owner_token, ownerPayload)) {
       res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid or expired owner token'));
       return;
     }
+    // Who approved, as the agent records name it: the account for the owner in person, the machine
+    // principal's own identity otherwise (as the same-owner auto-approval of device-authorize does).
+    const approvedBy = isOwnerInPerson(ownerPayload) ? ownerPayload.owner : ownerPayload.sub;
 
     const request = await storage.getDeviceAuthByUserCode(user_code);
     if (!request) {
@@ -822,7 +836,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       return;
     }
     const result = await approveDeviceAuth(
-      config, storage, request, ownerPayload.owner, finalScopes,
+      config, storage, request, approvedBy, finalScopes,
       req.headers['user-agent'] as string | undefined,
       Array.isArray(scopes), undefined,
       { takeover, endOtherSessions: req.body?.end_other_sessions === true, approvedByPat: viaPat },

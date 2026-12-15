@@ -8,6 +8,9 @@
  *   subdomain-served app HTML and the bridge page is framable only by app origins.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-app-silent.ts
  * @version-history
+ *   2026-12-15 — Phase 11: an app's sign-in leaves a session the browser holds on the node in place and
+ *     answers with its own session; with no session, or one the node refuses, it sets the cookie and
+ *     the bridge reads it; the node's own sign-in replaces the session as before (F-231e46f9b2).
  *   2026-12-08 — The erased-author cases choose delete: an app with a grant goes to custody by default.
  *   2026-11-28 — The rollback step below moved to test/e2e-app-silent-rollback.ts, so this suite stays
  *     under its line baseline (secaudit2026nov26).
@@ -107,6 +110,8 @@ async function startServer(): Promise<ChildProcess> {
         ...process.env, ...db.env, AIMEAT_PORT: PORT, AIMEAT_BASE_URL: BASE, AIMEAT_NODE_ID: NODE_ID,
         AIMEAT_APP_HOST: APP_HOST, AIMEAT_APP_ORIGIN_ENABLED: 'true',
         AIMEAT_RL_GLOBAL: '10000', AIMEAT_RL_AUTH: '1000', AIMEAT_DEFAULT_AGENT_SCOPES: '*',
+        // Phase 11 signs in five more times; the runner's own node raises the same limit.
+        AIMEAT_LOGIN_RATE_LIMIT_MAX: '1000',
         // A short refresh grace, so a replayed previous token can be tested without a minute's wait.
         AIMEAT_REFRESH_GRACE_MS: '1500',
     };
@@ -920,6 +925,67 @@ async function main() {
             const r = await json('/v1/admin/subdomains', { method: 'POST', headers: { Authorization: `Bearer ${A.token}` },
                 body: JSON.stringify({ subdomain: 'bbb--draft', kind: 'app', target: `${a}/app-a.html` }) });
             assert(r.status === 400 && r.body?.error?.code === 'RESERVED_SUBDOMAIN', `registered a draft label: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        });
+
+        // F-231e46f9b2 (2026-12-15): a sign-in an app composed sets the node's session cookie only when
+        // the browser holds no session the node's own check accepts. A browser sends the app's request
+        // with Origin and Sec-Fetch-Site: same-site; X-Forwarded-Proto: https makes the node answer as
+        // behind nginx, with the __Host- cookie (Path=/), which is the one a browser sends to the sign-in.
+        // On the old source the first test failed at "the app's sign-in set the node's cookie".
+        console.log('\nPhase 11: An app\'s sign-in leaves the browser\'s session on the node in place');
+        const PW = 'SilentPw#2026';
+        const hostCookie = (res: Response): string | null => {
+            for (const c of setCookieHeaders(res)) { const m = /^__Host-aimeat_rt=([^;]*)/.exec(c); if (m && m[1]) return decodeURIComponent(m[1]); }
+            return null;
+        };
+        /** POST /v1/ghii/login over https, from `origin` (null: the node's own page) with `cookie` in the jar. */
+        const httpsLogin = async (username: string, origin: string | null, cookie: string | null) => {
+            const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https' };
+            if (origin) { headers.Origin = origin; headers['Sec-Fetch-Site'] = 'same-site'; } else headers['Sec-Fetch-Site'] = 'same-origin';
+            if (cookie) headers.Cookie = `__Host-aimeat_rt=${encodeURIComponent(cookie)}`;
+            const res = await fetch(`${BASE}/v1/ghii/login`, { method: 'POST', headers, body: JSON.stringify({ username, password: PW }) });
+            const body = await res.json() as any;
+            return { status: res.status, body, cookie: hostCookie(res), setCookies: setCookieHeaders(res) };
+        };
+        /** Who the node's refresh says the cookie signs in. */
+        const refreshOwner = async (cookie: string): Promise<string | null> => {
+            const res = await fetch(`${BASE}/v1/auth/refresh`, { method: 'POST', headers: {
+                'X-Forwarded-Proto': 'https', 'X-AIMEAT-Refresh': '1', Cookie: `__Host-aimeat_rt=${encodeURIComponent(cookie)}` } });
+            const body = await res.json() as any;
+            return res.status === 200 ? (JSON.parse(Buffer.from(String(body.data.token).split('.')[1], 'base64url').toString('utf8')).owner as string) : null;
+        };
+        const tokenOwner = (t: string) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString('utf8')).owner as string;
+
+        await test('with A signed in on the node, an app\'s sign-in as B answers with B\'s session and leaves A\'s cookie', async () => {
+            const own = await httpsLogin(a, null, null);
+            assert(own.status === 200 && !!own.cookie, `A's sign-in on the node: ${own.status} ${JSON.stringify(own.setCookies)}`);
+            const fromApp = await httpsLogin(bn, ORIGIN_B, own.cookie);
+            assert(fromApp.status === 200 && tokenOwner(fromApp.body.data.token) === bn, `the app gets B's session: ${fromApp.status} ${JSON.stringify(fromApp.body?.error)}`);
+            assert(!fromApp.setCookies.some(c => /^(__Host-)?aimeat_rt=[^;]+/.test(c)), `the app's sign-in set the node's cookie: ${JSON.stringify(fromApp.setCookies)}`);
+            // Read back: the browser's cookie still signs A in, and the silent bridge still answers for A.
+            const bridge = await silent(ORIGIN_A, 'memory:read', null, { Cookie: `__Host-aimeat_rt=${encodeURIComponent(own.cookie!)}` });
+            assert(bridge.ok === true && !!bridge.access_token && tokenOwner(bridge.access_token) === a, `the bridge after the app's sign-in: ${JSON.stringify({ ...bridge, access_token: !!bridge.access_token })}`);
+            assert(await refreshOwner(own.cookie!) === a, 'the node\'s session is still A');
+        });
+
+        await test('with no session on the node, an app\'s sign-in sets the cookie as before, and the silent bridge reads it', async () => {
+            const fromApp = await httpsLogin(a, ORIGIN_A, null);
+            assert(fromApp.status === 200 && !!fromApp.cookie, `the app's sign-in sets the cookie: ${fromApp.status} ${JSON.stringify(fromApp.setCookies)}`);
+            const bridge = await silent(ORIGIN_A, 'memory:read', null, { Cookie: `__Host-aimeat_rt=${encodeURIComponent(fromApp.cookie!)}` });
+            assert(bridge.ok === true && !!bridge.access_token && tokenOwner(bridge.access_token) === a, `the bridge: ${JSON.stringify({ ...bridge, access_token: !!bridge.access_token })}`);
+        });
+
+        await test('a cookie the node\'s check refuses counts as no session: the app\'s sign-in sets the cookie', async () => {
+            const fromApp = await httpsLogin(a, ORIGIN_A, 'h1.not-a-session-of-this-node');
+            assert(fromApp.status === 200 && !!fromApp.cookie, `the app's sign-in over a dead cookie: ${fromApp.status} ${JSON.stringify(fromApp.setCookies)}`);
+            assert(await refreshOwner(fromApp.cookie!) === a, 'the new cookie signs A in');
+        });
+
+        await test('a sign-in on the node\'s own page replaces the session as before', async () => {
+            const own = await httpsLogin(a, null, null);
+            const again = await httpsLogin(bn, null, own.cookie);
+            assert(again.status === 200 && !!again.cookie && again.cookie !== own.cookie, `the node's own sign-in sets a new cookie: ${JSON.stringify(again.setCookies)}`);
+            assert(await refreshOwner(again.cookie!) === bn, 'the new cookie signs B in');
         });
 
         console.log('\n─────────────────────────────────────');

@@ -12,6 +12,10 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-15 — A sign-in from another page (an app, a portfolio or company page, or an Origin or
+ *     Sec-Fetch-Site that is not the node's own) sets the refresh cookie only when the browser holds
+ *     no session the node's own check accepts. With one, the sign-in still answers with its session
+ *     for that page, and the browser's session on the node stays (F-231e46f9b2).
  *   2026-12-14 — cookieSecure is the shared one in utils/cookies.ts, moved with no change (coherence R4).
  *   2026-12-12 — Same-browser recovery: a refresh token past its grace window, from the browser the
  *     session signed in with (same User-Agent), whose newer token was never used, rotates instead of
@@ -75,6 +79,8 @@ import { logger } from '../../utils/logger.js';
 import { isExternalPrincipal } from '../../utils/gaii.js';
 import { twoStepCovers, hasStrongWayIn, TWO_STEP_SETUP_REQUIRED } from '../sign-in-policy.js';
 import { cookieSecure } from '../../utils/cookies.js';
+import { requestFromApp } from '../../middleware/app-origin-sign-in.js';
+import { requestMadeByThisOrigin } from '../../middleware/own-origin-request.js';
 
 /**
  * Name of the httpOnly refresh-token cookie on an https node. The `__Host-` prefix makes the browser
@@ -321,7 +327,9 @@ export async function establishOwnerSession(
     userAgent: (req.headers['user-agent'] ?? null) as string | null,
   });
 
-  setRefreshCookie(req, res, config, rawToken);
+  // A sign-in another page composed (an app, a portfolio or company page) answers with its session
+  // for that page, and leaves a session this browser already holds on the node in place.
+  if (!await keepsSignedInSession(storage, config, req)) setRefreshCookie(req, res, config, rawToken);
 
   const token = await issueJWT(
     { sub: identity.owner, owner: identity.owner, node: config.nodeId, roles: identity.roles },
@@ -330,6 +338,24 @@ export async function establishOwnerSession(
   );
 
   return { token, sessionId, expiresIn: config.accessTtlSeconds, ...keyStep };
+}
+
+/**
+ * Whether this sign-in leaves the browser's session on the node as it is: the request comes from a
+ * page that is not the node's own and carries a refresh cookie the node's own session check accepts.
+ * An app, a portfolio page and a company page serve author script same-site with the node, so their
+ * credentialed sign-in carried and replaced the node's refresh cookie: an app could sign its visitor
+ * in to an account the app controls (login CSRF, F-231e46f9b2). With no such session the cookie is
+ * set as before, which the app's silent sign-in reads; a session the check refuses (revoked, expired,
+ * an unknown value) counts as none. "Another page" is either signal the browser sets: an Origin or a
+ * request host in the app, portfolio or company family (middleware/app-origin-sign-in.ts), or an
+ * Origin or Sec-Fetch-Site that is not the node's own (middleware/own-origin-request.ts).
+ */
+async function keepsSignedInSession(storage: Storage, config: AimeatConfig, req: Request): Promise<boolean> {
+  if (!requestFromApp(req, config) && requestMadeByThisOrigin(req, config.baseUrl)) return false;
+  const raw = readRefreshCookie(req, config);
+  if (!raw) return false;
+  return (await checkRefreshSession(storage, hashToken(raw), Date.now(), config)).ok;
 }
 
 /** The code-key step of a sign-in: nothing for every account but a code key's at its first sign-in. */
