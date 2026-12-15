@@ -8,6 +8,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-app-grants-tasks
  * @version-history
+ *   2026-12-15 — Rule 2b: after the refused create the owner's task list holds no such task.
  *   v1.3.0 — 2026-11-15 — Audit M122: an app with workflow:read and the step words but not
  *     workflow:write is refused PUT and DELETE, and the owner's read-back is unchanged.
  *   v1.2.0 — 2026-10-09 — ext:invoke is an app word: an app granted it with workflow:write saves and
@@ -248,6 +249,8 @@ async function main() {
         });
         assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
         assert(r.body?.error?.code === 'SCOPE_DENIED', `expected SCOPE_DENIED, got ${r.body?.error?.code}`);
+        const list = await json(`/v1/agents/${AGENT}/tasks`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(list.status === 200 && !JSON.stringify(list.body.data).includes('should fail'), `the refused task is on the owner's list: ${list.status} ${JSON.stringify(list.body).slice(0, 300)}`);
     });
 
     await test('app WITHOUT task:read may NOT list tasks → 403 SCOPE_DENIED', async () => {

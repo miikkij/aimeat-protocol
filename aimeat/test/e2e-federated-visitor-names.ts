@@ -19,6 +19,8 @@
  *   peer door before the visitors sign in.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-visitor-names
  * @version-history
+ *   2026-12-15 — Rule 2b: the organism record is read after the visitors' refused writes and the
+ *     owner's write, and holds the owner's value.
  *   2026-11-06 — A visitor is refused DELETE /v1/workflows/:id as PUT refuses it (decision 13a of
  *     2026-11-05, verb parity).
  *   v1.2.1 — 2026-10-12 — The priced extension action carries its pacing amount as the action's own
@@ -295,6 +297,9 @@ async function run() {
         }
         const own = await json('/v1/memory', as(alice.token, { method: 'POST', body: JSON.stringify({ key, value: { by: 'the owner' }, visibility: 'private' }) }));
         assert(own.status === 201, `positive control: the owner writes into her organism: ${own.status} ${JSON.stringify(own.body?.error)}`);
+        // Rule 2b: the record holds the owner's write and neither refused visitor's.
+        const read = await json(`/v1/memory/${encodeURIComponent(key)}`, as(alice.token, {}));
+        assert(read.status === 200 && read.body.data?.value?.by === 'the owner', `the owner reads her record: ${read.status} ${JSON.stringify(read.body?.data?.value ?? read.body?.error)}`);
     });
 
     await test('An app segment named like a visitor finds no app of the local namesake', async () => {

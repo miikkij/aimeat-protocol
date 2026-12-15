@@ -11,6 +11,7 @@
  *   - Phase 2: compose (what travels and what is named) and the ZIP export
  *   - Phase 3: another account's public cortex travels while active, and is named while inactive
  * @version-history
+ *   2026-12-15 — Rule 2b: after the composer's refused activation the held cortex's lib is still not served.
  *   v1.1.0 — 2026-11-01 — Phase 3: another account's public, active cortex travels with a note naming
  *     its installer, and a public, inactive one stays in expects.cortex (Jouni's ruling).
  *   v1.0.0 — 2026-11-01 — Initial (secaudit2026oct31w2 round 11,
@@ -144,6 +145,8 @@ await test('The holder installs two private cortexes, activates them once and le
         assert(lib.status === 404, `${address}'s lib is not served while inactive, got ${lib.status}`);
         const act = await json(`/v1/cortex/${encodeURIComponent(address)}/activate`, { method: 'POST', headers: authed(composerToken), body: '{}' });
         assert(act.status === 403, `the composer cannot activate ${address}, got ${act.status}`);
+        const after = await fetch(`${BASE}/v1/cortex/${address}/libs/kit.js`);
+        assert(after.status === 404, `${address}'s lib is served after the refused activation, got ${after.status}`);
     }
 });
 

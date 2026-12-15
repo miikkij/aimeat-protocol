@@ -29,6 +29,7 @@
  *   match. Pinned as it behaves, not as it should.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-groups-shares
  * @version-history
+ *   2026-12-15 — Rule 2b: 18 and 19 read alice's share list after each refused share.
  *   v1.0.0 — 2026-09-08 — Initial: the seven uncalled tools of src/mcp/sharing-groups.ts, against the
  *     REST twins in src/routes/sharing-groups.ts.
  */
@@ -418,12 +419,16 @@ await test('18. A pattern with no key space behind it is refused rather than tri
     const wide = await callTool(aliceSession, 'aimeat_share_create', { group_id: groupId, key_pattern: '**' });
     assert(wide.isError && wide.text.startsWith('PATTERN_TOO_BROAD:') && wide.text.includes('must name a key space'),
         `the whole namespace is not a share, and the refusal names its code: ${wide.text.slice(0, 200)}`);
+    const shares = await json('/v1/shares', { headers: authed(alice.token) });
+    assert(shares.status === 200 && !JSON.stringify(shares.body.data).includes('"key_pattern":"**"'), `the refused share is on alice's list: ${JSON.stringify(shares.body).slice(0, 300)}`);
 });
 
 await test('19. A pattern reaching the node\'s own reserved keys is refused', async () => {
     const reserved = await callTool(aliceSession, 'aimeat_share_create', { group_id: groupId, key_pattern: 'openrouter.**' });
     assert(reserved.isError && reserved.text.startsWith('RESERVED_KEY:') && reserved.text.includes('managed by AIMEAT on your behalf'),
         `server-trusted config is not an owner's to hand out, and the refusal names its code: ${reserved.text.slice(0, 200)}`);
+    const shares = await json('/v1/shares', { headers: authed(alice.token) });
+    assert(shares.status === 200 && !JSON.stringify(shares.body.data).includes('openrouter.**'), `the refused share is on alice's list: ${JSON.stringify(shares.body).slice(0, 300)}`);
 });
 
 await test('20. Another owner\'s group is reported missing, not forbidden, when a share is aimed at it', async () => {

@@ -20,6 +20,7 @@
  * @structure main() — own node on block 30500, fake S3 on block 30900
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: B's store is read after the refused private-address connect (still none).
  *   v1.2.0 — 2026-12-14 — aimeat_admin_file_store_decide read back: on an operator node C asks, an owner's
  *     agent's approve is refused with C still waiting, and after the decline C reads it with its note and the
  *     operator's waiting list no longer names C.
@@ -229,6 +230,8 @@ async function main() {
             assert(view.body.data.store === null, 'a failed connect was saved');
             const priv = await call('/v1/file-store', { token: B.token, method: 'PUT', body: { ...ownStore, endpoint: 'http://10.20.30.40:9000' } });
             assert(priv.status === 400 && priv.body.error?.code === 'INVALID_INPUT', `${priv.status}`);
+            const afterPriv = await call('/v1/file-store', { token: B.token });
+            assert(afterPriv.body.data.store === null, 'the refused private endpoint was saved');
             const readStatus = await call('/v1/admin/file-store', { token: B.token, method: 'GET' });
             assert(readStatus.status === 403, `a non-operator read the node store: ${readStatus.status}`);
             const runTest = await call('/v1/admin/file-store/test', { token: B.token, method: 'POST', body: {} });

@@ -12,6 +12,7 @@
  *   switched off, and checks against the suite's own node that a switched-on feature is unchanged.
  *   Seen red first: before flagged-mount.ts the first case got 404 on every path.
  * @version-history
+ *   2026-12-15 — Rule 2b: after the second owner's refused delete the first owner's session still reads.
  *   v1.1.0 — 2026-11-21 — The shared harness (test/helpers/harness.ts), and a second owner's refused
  *     account delete on the switched-off node: the stubs leave the other routers' refusals as they were.
  *   v1.0.0 — 2026-11-21 — Initial.
@@ -92,6 +93,9 @@ await test('On a node with three features off, their routes answer 503 FEATURE_D
         const second = await registerOwner(offBase, `ffoffb${stamp}`);
         const other = await call(offBase, `/v1/owners/ffoff${stamp}`, { method: 'DELETE', headers: auth(second.token) });
         expectRefusal(other, 403, 'ACCESS_DENIED');
+        // Rule 2b: the first owner's account is still there, and its session still reads.
+        const still = await call(offBase, '/v1/extensions', { headers: auth(token) });
+        assert(still.status === 200, `the refused delete removed the first owner: ${still.status} ${short(still.body)}`);
     } finally {
         await new Promise<void>(resolve => server.close(() => resolve()));
         for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }

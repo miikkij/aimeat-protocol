@@ -18,6 +18,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-managed
  * @version-history
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 1).
+ *   2026-12-15 — Rule 2b: after the refused update of a forked install the served app still holds
+ *     the owner's own code.
  *   v1.1.0 — 2026-10-12 — The installer's agent also holds packages:read, the word node 4.0.0 asks
  *     for aimeat_package_instances and GET /v1/instances (REST scope gates); without it the tool was
  *     not on the agent's MCP surface there.
@@ -471,6 +473,8 @@ await test('A forked install receives no updates: check-update and update answer
         method: 'POST', headers: authed(installer.token), body: '{}',
     });
     assert(upd.status === 409 && upd.body.error?.code === 'FORKED', `update: ${upd.status} ${JSON.stringify(upd.body)}`);
+    const served = await (await fetch(`${BASE}/v1/apps/${installer.owner}/${managedApp}`)).text();
+    assert(served.includes('LOCAL EDIT'), 'the refused update replaced the owner\'s own code');
 });
 
 await test('Forking twice answers 409 NOT_MANAGED', async () => {

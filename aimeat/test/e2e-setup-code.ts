@@ -39,6 +39,8 @@
  *   no operator), 28534 (loopback) and 28537 (loopback, tunnel on, no operator).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-setup-code
  * @version-history
+ *   2026-12-15 -- Rule 2b: after the proxied registration and setup are refused, the node still
+ *     needs its setup (GET /v1/setup/status).
  *   2026-11-02 -- A node on 28538: POST /v1/admin/setup/register asks for the setup code (Jouni, 2026-11-02).
  *   2026-10-28 — The tunnel node moves to 28537 with the suite's other ports (main's move out of the claims range).
  *   2026-10-27 — A node on 40537: a sign-in or registration forwarded through the connector tunnel is
@@ -394,6 +396,8 @@ try {
         assert(r.status === 403 && r.body.error?.code === 'SETUP_CODE_REQUIRED', `the first account through a proxy without the code: ${r.status} ${short(r.body)}`);
         const i = await json(local, '/v1/setup/init', { method: 'POST', headers: fwd, body: JSON.stringify({ locale: 'en', owner: { username: `fwdinit${STAMP}`, password: PASSWORD } }) });
         assert(i.status === 403 && i.body.error?.code === 'SETUP_CODE_REQUIRED', `the setup through a proxy without the code: ${i.status} ${short(i.body)}`);
+        const after = await json(local, '/v1/setup/status');
+        assert(after.body.data.needsSetup === true, `the refused registration or setup made an owner: ${short(after.body.data)}`);
     });
 
     await test('a loopback node registers its first account without a code, as the operator', async () => {

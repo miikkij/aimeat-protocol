@@ -13,6 +13,7 @@
  *   a refused write shows the stored state as it was.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-ai-3
  * @version-history
+ *   2026-12-15 — Rule 2b: the person's own theme choice reads back.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
@@ -193,6 +194,8 @@ await test('a person\'s own theme choice: their agent is refused, the person in 
     assert(after.theme === before.theme && after.style === before.style, `the refused choice left it as it was: ${short(after)}`);
     const own = await json('/v1/themes/choice', { method: 'PUT', headers: auth(B.token), body: JSON.stringify({ theme: 'aimeat' }) });
     assert(own.status === 200, `the person chooses: ${own.status} ${short(own.body?.error)}`);
+    const chosen = (await json('/v1/themes/choice', { headers: auth(B.token) })).body.data;
+    assert(chosen.theme === 'aimeat', `the person's choice reads back: ${short(chosen)}`);
 });
 
 finish();

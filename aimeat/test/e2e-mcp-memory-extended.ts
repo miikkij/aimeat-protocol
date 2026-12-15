@@ -3,6 +3,7 @@
  * @description E2E tests for MCP memory-extended module — 2 tools: full-text search and
  *   public memory cross-agent read.
  * @version-history
+ *   2026-12-15 — Rule 2b: 14 reads the record back after the versioned and the unversioned write.
  *   2026-11-15 — Audit L076: the visibility-filtered search must find the public record before its loop.
  *   2026-10-15 — 6d: the search follows one rule, values only, six levels, word start (feature-list audit #52).
  *   v1.0.0 — 2026-03-21 — Initial creation
@@ -604,6 +605,9 @@ await test('14. the current expected_version succeeds, and omitting it still wor
         arguments: { key: LOCK_KEY, value: { round: 3 }, visibility: 'owner' },
     }, 217);
     assert(unlocked.body.result?.isError !== true, 'omitting expected_version must behave exactly as before');
+    const after = await mcpRpc('tools/call', { name: 'aimeat_memory_read', arguments: { key: LOCK_KEY } }, 218);
+    const stored = JSON.parse(after.body.result.content[0].text);
+    assert(JSON.stringify(stored.value ?? stored.record?.value) === '{"round":3}', `the last write reads back: ${after.body.result.content[0].text.slice(0, 200)}`);
 });
 
 // ─── Summary ───

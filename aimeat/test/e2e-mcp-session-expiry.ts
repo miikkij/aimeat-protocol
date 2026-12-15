@@ -6,6 +6,7 @@
  *   works. The idle knob is runtime config; the suite drops it to 6 seconds, proves both sides,
  *   and restores it. Also: the knob itself is operator-only.
  * @version-history
+ *   2026-12-15 -- Rule 2b: the operator reads the idle knob after the two refused writes.
  *   v1.1.0 -- 2026-09-05 -- The sweep interval is pinned to 1 s by the runner (AIMEAT_MCP_SESSION_SWEEP_MS),
  *            so the reap proof waits 8 s and the survive proof 8 s, instead of 18 + 18 for a 10 s sweep.
  *   v1.0.0 -- 2026-08-19 -- Initial: reap + survive + re-init + operator gate.
@@ -121,6 +122,9 @@ await test('The idle knob is operator-only (non-operator 403, anonymous 401)', a
     assert(nonOp.status === 403, `non-operator expected 403, got ${nonOp.status}`);
     const anon = await json('/v1/admin/config', { method: 'PUT', body: JSON.stringify({ changes: [{ path: 'mcp.session_idle_minutes', value: 0.1 }] }) });
     assert(anon.status === 401, `anonymous expected 401, got ${anon.status}`);
+    const cfg = await json('/v1/admin/config', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const idle = cfg.body.data?.schema?.['mcp.session_idle_minutes']?.value;
+    assert(typeof idle === 'number' && idle !== 0.1, `the refused writes changed the idle knob: ${JSON.stringify(idle)}`);
 });
 
 await test('An idle session is reaped (6 s idle, 1 s sweep) and answers the spec 404', async () => {

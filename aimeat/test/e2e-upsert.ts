@@ -5,6 +5,7 @@
  *   mid-upsert), init re-runs so new behaviour goes live, no quota slot consumed on update,
  *   identical bytes are a 200 no-op, and create-via-PUT works.
  * @version-history
+ *   2026-12-15 — Rule 2b: after a stranger's refused extension PUT the owner's action still runs v2.
  *   v1.3.1 — 2026-11-15 — Audit M206, L123: an agent holding only memory:read is refused PUT with 403
  *     SCOPE_DENIED (the 401 case stays separate); the identical re-PUT is proven a no-op by a lib
  *     poller and the seed record's unchanged version and updated_at.
@@ -524,6 +525,8 @@ await test('another owner cannot PUT over this cortex, or this extension', async
   });
   assert(putExt.status === 403 || putExt.status === 404,
     `a stranger replaced another owner's extension: ${putExt.status} ${JSON.stringify(putExt.body?.error)}`);
+  const still = await json(`/v1/ext/${EXT}/echo`, { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: '{}' });
+  assert(still.status === 200 && still.body.data.marker === 'v2', `the refused replacement changed the owner's code: ${JSON.stringify(still.body).slice(0, 200)}`);
 
   await json(`/v1/owners/${strangerName}`, { method: 'DELETE', headers: strangerHdr });
 });
