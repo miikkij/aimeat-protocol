@@ -18,6 +18,8 @@
  *   body and an unknown account; an account outside the audience (pending), one that leaves it (its
  *   agent ended); and the entry dropping the private read (the agent loses the word and the read).
  * @version-history
+ *   2026-12-15 — Rule 2b: refused setting values are absent from GET /v1/admin/config; the operator
+ *     agent's write reads back without the refused credential's entry.
  *   v1.4.2 — 2026-12-15 — A private record read without memory:read-as-owner answers 403
  *     READ_AS_OWNER_REQUIRED with no value, not 404 (seventh chat walk).
  *   v1.4.1 — 2026-11-27 — The account sentence says no request was kept, and points to no approval.
@@ -101,6 +103,8 @@ const entryA = (accounts: string[]) => ({
     id: SVC_A, display_name: 'Desk Audience', description: 'Helps the desk team with their own questions.',
     credential_agent: 'aud-service', scopes: ['memory:read'], audience: { accounts }, enabled: true,
 });
+/** Rule 2b: the operator's GET /v1/admin/config view of the setting, as text. */
+const settingView = async () => JSON.stringify((await json(`/v1/admin/config?q=${encodeURIComponent(SETTING)}`, { headers: auth(OP.token) })).body.data ?? {});
 const setSetting = (token: string, value: unknown) =>
     json('/v1/admin/config', { method: 'PUT', headers: auth(token), body: JSON.stringify({ changes: [{ path: SETTING, value }] }) });
 const provision = (token: string, owner: string, agentName = SVC) =>
@@ -170,6 +174,8 @@ await test('1. The setting checks the new fields, naming the field', async () =>
         expectRefusal(r, 400, 'INVALID_INPUT');
         assert(String(r.body.error.details?.errors?.[0]?.reason).includes(field), `names ${field}: ${JSON.stringify(r.body.error.details)}`);
     }
+    const view = await settingView();
+    assert(!view.includes('aud-service') && !view.includes('Too short.'), `a refused value was stored: ${view.slice(0, 300)}`);
 });
 
 await test('1b. An operator agent that is a credential in the value does not write the setting (S6)', async () => {
@@ -177,6 +183,8 @@ await test('1b. An operator agent that is a credential in the value does not wri
     assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED', `refused: ${r.status} ${JSON.stringify(r.body.error)}`);
     // Another operator agent, not a credential, writes the same value's other entries.
     const ok = await setSetting(opAdmin.token, [entry(), entryA([B.name])]);
+    const view = await settingView();
+    assert(view.includes('aud-service') && !view.includes('desk-x'), `the stored setting: ${view.slice(0, 300)}`);
     assert(ok.status === 200 && (ok.body.data.errors ?? []).length === 0, `the operator's other agent writes it: ${ok.status} ${JSON.stringify(ok.body.error ?? '')}`);
 });
 

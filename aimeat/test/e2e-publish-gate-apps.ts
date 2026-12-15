@@ -21,6 +21,7 @@
  *       approval points it; an agent with publish:public points it at once;
  *     - gate off again: each of those is direct.
  * @version-history
+ *   2026-12-15 — Rule 2b: the company front page set with the gate off reads back on GET /v1/companies/:id.
  *   v1.2.0 — 2026-11-16 — The owner's notice of a waiting app opens the app in the App Catalog.
  *   2026-10-31 — PUT /v1/portfolio/config with enabled 1 or "yes" asks as true does (secaudit 2026-10-31 inv-10).
  *   v1.1.0 — 2026-10-20 — A presigned app publish by an agent that lost publish:public after the mint
@@ -310,6 +311,8 @@ await test('Gate off again: the agent lists an app, switches the page on and poi
     assert(await anonPortfolio() === 200, 'the page is on');
     const co = await call('/v1/companies', { token: asker.token, body: { name: `Gate Three ${stamp}` } });
     const fp = await call(`/v1/companies/${co.body.data.company.id}/front-page`, { token: asker.token, method: 'PUT', body: { kind: 'redirect', target: 'https://example.com/' } });
+    const stored = await call(`/v1/companies/${co.body.data.company.id}`, { token: A.token });
+    assert(stored.body.data?.company?.frontPage?.kind === 'redirect', `the front page does not read back: ${stored.status} ${JSON.stringify(stored.body.data?.company?.frontPage ?? stored.body.error)}`);
     assert(fp.status === 200 && fp.body.data.company.frontPage.kind === 'redirect', `front page: ${fp.status} ${JSON.stringify(fp.body.error)}`);
 });
 

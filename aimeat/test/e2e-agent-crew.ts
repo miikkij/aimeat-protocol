@@ -7,6 +7,9 @@
 // refused on a dirty verdict (422, nothing written), publish writing the live key + a .version.N
 // copy + waking the runtime, restore going through the validator again, draft save/discard,
 // the trial's start+poll shape, cross-owner → 403, and the window prune.
+//
+// @version-history
+//   2026-12-15 — Rule 2b: the refused llm choices leave no 'coding' on GET /v1/agents/:name/crew/llm.
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { TunnelClient } from './helpers/tunnel-harness.js';
@@ -485,6 +488,8 @@ await test('26c. A principal without memory:write cannot set the choice (403)', 
   assert(r.status === 403, `expected 403 without memory:write, got ${r.status} ${JSON.stringify(r.body?.error)}`);
   const p = await json(crew('/llm'), { method: 'PUT', headers: auth(readOnly), body: JSON.stringify({ choice: { kind: 'profile', profile: 'coding' } }) });
   assert(p.status === 403, `per-agent: expected 403 without memory:write, got ${p.status}`);
+  const after = await json(crew('/llm'), { headers: auth(ownerToken) });
+  assert(after.status === 200 && !JSON.stringify(after.body.data).includes('coding'), `a refused choice was stored: ${after.status} ${JSON.stringify(after.body.data)}`);
 });
 
 await test('Teardown — close tunnel', async () => { await tunnel?.close(); });

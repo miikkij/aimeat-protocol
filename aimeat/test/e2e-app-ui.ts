@@ -7,6 +7,7 @@
  *   never refused has never been tested.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ui
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused anonymous write leaves the layout at source none.
  *   v1.4.0 — 2026-11-27 — The catalogue carries `frames` (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.3.0 — 2026-10-30 — The read of an app not published yet answers the catalogue with no layout; the write still answers 404.
  *   v1.2.0 — 2026-09-05 — A block's `effect` and the ambient's `post` (wish-atelier-post-process-
@@ -508,6 +509,8 @@ const GOOD_LAYOUT = {
     await test('an anonymous write is refused 401', async () => {
         const r = await json(`/v1/apps/${o.name}/${filename}/ui`, { method: 'PUT', body: JSON.stringify({ layout: GOOD_LAYOUT }) });
         assert(r.status === 401, `expected 401, got ${r.status}`);
+        const after = await json(`/v1/apps/${o.name}/${filename}/ui`);
+        assert(after.body.data?.layout === null && after.body.data?.source === 'none', `a refused write stored a layout: ${JSON.stringify(after.body.data?.source)}`);
     });
 
     await test('another owner is refused 403, and the answer names whose layout it is', async () => {
