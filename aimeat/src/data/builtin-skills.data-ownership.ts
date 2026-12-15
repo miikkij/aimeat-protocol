@@ -27,10 +27,10 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.23 — 2026-12-15 — Erasure: work with another server, the other server told and the signed steps gone (federation phase 5.3).
  *   v1.3.22 — 2026-12-15 — Section 6: a group the person alone owns goes to the first admin or member with
  *     an active account here (services/owner/erasure-organisms.ts), and a record a session of theirs wrote
  *     during the erasure is deleted after it (services/owner/erasure.ts; F-1d2631d8c2).
- *   v1.3.23 — 2026-12-15 — Erasure: work with another server, the other server told and the signed steps gone (federation phase 5.3).
  *   v1.3.21 — 2026-12-14 — Section 6: moving with the move key when the old server is gone (4.3).
  *   v1.3.20 — 2026-12-14 — Section 6: moving the home to another server, keeping the account and its
  *     identifier (federation phase 4, 4.2).
