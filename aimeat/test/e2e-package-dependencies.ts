@@ -33,6 +33,8 @@
  *   - Phase 5: each install of a set has its own core copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-dependencies
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused removal leaves the copy listed, the two removals read back gone,
+ *     and the refused install of a set package adds no install.
  *   v1.1.0 — 2026-12-05 — Which copy: the set install's own, the named one or the only one; a choice is
  *     asked; a forked copy is not used (package-dependencies.ts v1.1.0). Phases 2, 3 and 5.
  *   v1.0.0 — 2026-12-05 — Initial.
@@ -194,10 +196,13 @@ await test('A copy in use cannot be removed (409 PACKAGE_NEEDED, naming the inst
     const second = await json(`/v1/instances/${secondCore}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
     expectRefusal(second, 409, 'PACKAGE_NEEDED');
     assert((second.body.error?.details?.dependents ?? []).some((d: any) => d.id === bWithSecond), `the install using it: ${JSON.stringify(second.body.error?.details)}`);
+    assert((await instancesOf(aliceToken, coreGroup)).some((i: any) => i.id === secondCore), 'the refused removal took the copy away');
     const dropB = await json(`/v1/instances/${bWithSecond}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
     assert(dropB.status === 200, `remove the B copy: ${dropB.status} ${JSON.stringify(dropB.body)}`);
     const dropCore = await json(`/v1/instances/${secondCore}`, { method: 'DELETE', headers: authed(aliceToken), body: JSON.stringify({ removeComponents: true }) });
     assert(dropCore.status === 200 && dropCore.body.data.removed === true, `then the copy: ${dropCore.status} ${JSON.stringify(dropCore.body)}`);
+    const left = [...await instancesOf(aliceToken, coreGroup), ...await instancesOf(aliceToken, bGroup)].map((i: any) => i.id);
+    assert(!left.includes(secondCore) && !left.includes(bWithSecond), `the removed installs are still listed: ${JSON.stringify(left)}`);
 });
 
 let forkedCore = '';
@@ -363,10 +368,12 @@ await test('Installing the set again without a name continues the first install 
 });
 
 await test('A package of the set installed on its own asks which core, by the set installs\' names', async () => {
+    const before = (await instancesOf(carolToken, sA)).length;
     const r = await install(carolToken, sA);
     expectRefusal(r, 409, 'DEPENDENCY_CHOICE_NEEDED');
     const labels = (r.body.error?.details?.choices?.[0]?.instances ?? []).map((i: any) => i.label);
     assert(labels.includes(SET_NAME) && labels.includes('Yritys B'), `the choices: ${JSON.stringify(r.body.error?.details)}`);
+    assert((await instancesOf(carolToken, sA)).length === before, 'the refused install made an install');
 });
 
 finish();

@@ -25,6 +25,7 @@
  *         package an extension published from literal rows, and the R2 version before the label was set.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-datapackage-label-sources
  * @version-history
+ *   2026-12-15 — Rule 2b: C's refused product over A's private record reads 404.
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08b round 15: datapackage/source-labels:single-rank-picked-source-stands-for-all-labels,
  *     dataproduct/sources-io:derived-product-drops-upstream-version-label-source,
  *     datapackage/ext-capability:publish-drops-label-source-of-run-reads).
@@ -251,6 +252,8 @@ await test('R4. A product whose memory source is the hr-labelled organism record
     // C's product over A's private record is refused.
     const byC = await call('PUT', `/v1/dataproducts/${N('cmem')}`, C.token, { visibility: 'private', sources: [{ kind: 'memory', owner: A.name, key: PRIVATE_NOTE }] });
     assert(byC.status === 403 && !byC.text.includes(HR), `C's product over A's private record: ${show(byC)}`);
+    const none = await call('GET', `/v1/dataproducts/${N('cmem')}`, C.token);
+    assert(none.status === 404 && !none.text.includes(HR), `the refused product is stored: ${show(none)}`);
 });
 
 await test('R5. An extension A calls reads the hr record and publishes it at the organism: C reads no row', async () => {

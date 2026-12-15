@@ -22,6 +22,7 @@
  *   lineage · the manifest all-or-nothing check · cross-owner and cross-scope refusals
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ai-posture
  * @version-history
+ *   2026-12-15 — Rule 2b: the declared posture reads back from the app list as stored.
  *   v1.1.0 — 2026-10-02 — An app whose only model use is an Atelier component that labels for it
  *     (`K.aide(`, as happydude500001/design-book.html writes it) publishes with no gap.
  *   v1.0.1 -- 2026-09-08 -- Assert the shared-development refusal and hide draft existence.
@@ -174,6 +175,9 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
         assert(p.generates.join(',') === 'text,image', `generates ${JSON.stringify(p.generates)}`);
         assert(p.discloses === true && p.publicInterest === false, `discloses/publicInterest ${p.discloses}/${p.publicInterest}`);
         assert(!p.gap, `a declaring app owes no gap: ${JSON.stringify(p.gap)}`);
+        const { posture } = await postureOf(o.name, declaredName, o.token);
+        assert(posture?.source === 'declared' && posture.generates?.join(',') === 'text,image' && !posture.gap,
+            `the stored declaration on the app list: ${JSON.stringify(posture)}`);
     });
 
     await test('an app that CALLS the disclosure primitive gets no gap, only the quieter nudge', async () => {
@@ -184,6 +188,9 @@ const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
         assert(r.status === 201, `publish ${r.status}`);
         assert(!r.body.data.ai_posture?.gap, 'an app that labels owes no gap');
         assert(r.body.data.ai_posture?.disclosureCallFound === true, 'the disclosure call was not seen');
+        const listed = await json('/v1/apps?q=postcalling&limit=200', { headers: auth(o.token) });
+        const row = (listed.body.data?.apps ?? []).find((a: any) => a.owner === o.name && String(a.filename).startsWith('postcalling'));
+        assert(row !== undefined && !row.ai_posture?.gap, `the stored app owes no gap: ${JSON.stringify(row?.ai_posture)}`);
         assert((r.body.data.ai_hints ?? []).join(' ').includes('declares no posture'), 'expected the catalogue nudge');
     });
 

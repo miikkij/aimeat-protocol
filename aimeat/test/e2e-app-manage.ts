@@ -18,6 +18,7 @@
  *   - Phase 6: face_set writes the agent face the app's address serves (25 to 28)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-manage
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused agent-face write on B's app does not read back on B's face.
  *   2026-12-03 — 27 and 28: face_set writes the app owner's record over an owner copy, and
  *     PUT /v1/apps/:owner/:filename/agent-face does the same for the connector and the CLI.
  *   2026-11-25 — 25 and 26: face_set, the agent face over MCP; refused without memory:write and for an
@@ -549,6 +550,8 @@ await test('28. PUT .../agent-face, which the connector and the CLI call, writes
         method: 'PUT', headers: authed(agent), body: JSON.stringify({ markdown: '# Not mine' }),
     });
     assert(other.status === 403 && other.body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN: ${other.status} ${JSON.stringify(other.body)}`);
+    const face = await json(`/v1/apps/${B.owner}/${FACE_APP}.html/agent-face`, { headers: authed(B.token) });
+    assert(!JSON.stringify(face.body.data ?? {}).includes('Not mine'), `the refused face write landed on B's app: ${face.status} ${JSON.stringify(face.body.data ?? face.body.error).slice(0, 200)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);

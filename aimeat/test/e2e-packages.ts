@@ -13,6 +13,7 @@
  *   - Phase 7: Auth & Validation
  *   - Phase 8: Template Moderation Lifecycle
  * @version-history
+ *   2026-12-15 — Rule 2b: the draft status reads back on the package read; the agent's refused create reads 404.
  *   2026-12-03 — The malformed crew-def package is refused when written (PACKAGE_INVALID, RELEASE.md V1): setup no longer matched.
  *   2026-11-15 — Audit M214: the exported ZIP is imported by the second owner and must keep the
  *     second version's 3 components and changelog (import mints a new version string by design,
@@ -490,6 +491,8 @@ await test('Status door with no version publishes the newest version', async () 
   assert(parked.body.data?.status === 'draft', `Expected draft, got ${parked.body.data?.status}`);
   assert(parked.body.data?.version === secondVersion,
     `Expected the newest version ${secondVersion}, got ${parked.body.data?.version}`);
+  const parkedRead = await json(`/v1/packages/${encodedGroupId}/versions/${secondVersion}`, { headers: authed(ownerToken) });
+  assert(parkedRead.status === 200 && parkedRead.body.data?.status === 'draft', `the draft status reads back: ${parkedRead.status} ${JSON.stringify(parkedRead.body.data?.status ?? parkedRead.body.error)}`);
 
   const { status, body } = await json(`/v1/packages/${encodedGroupId}/status`, {
     method: 'PATCH', headers: authed(ownerToken), body: JSON.stringify({ status: 'published' }),
@@ -1800,6 +1803,8 @@ await test('An agent without packages:write cannot create a package group, or im
   });
   assert(create.status === 403, `package create must require packages:write, got ${create.status}: ${JSON.stringify(create.body).slice(0, 200)}`);
   assert(create.body.error?.code === 'SCOPE_DENIED', `expected SCOPE_DENIED, got ${create.body.error?.code}`);
+  const sneaky = await json(`/v1/packages/${encodeURIComponent(`sneaky::${ownerName}`)}`, { headers: authed(ownerToken) });
+  assert(sneaky.status === 404, `the refused package was stored: ${sneaky.status}`);
   const imported = await json('/v1/packages/import', { method: 'POST', headers: authed(agentToken) });
   assert(imported.status === 403, `package import must require packages:write, got ${imported.status}: ${JSON.stringify(imported.body).slice(0, 200)}`);
 });

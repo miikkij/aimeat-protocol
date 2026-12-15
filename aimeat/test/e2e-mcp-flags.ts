@@ -2,6 +2,8 @@
  * @file e2e-mcp-flags.ts
  * @description E2E tests for MCP flags module — 1 tool: report content for moderation.
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused duplicate leaves one stored flag, and the AI Act report reads back
+ *     on the public flag summary.
  *   v1.0.0 — 2026-03-21 — Initial creation
  *   v1.1.0 — 2026-08-11 — Phase 3: the three things POST /v1/flags did and the tool's own copy of
  *     the write did not (August 2026 audit step 8) — the flagCount bump on a flagged memory record,
@@ -253,6 +255,8 @@ await test('3. aimeat_flag_report prevents duplicate flags from same agent', asy
         },
     }, 102);
     assert(body.result?.isError === true, 'duplicate flag returns isError');
+    const s = await json('/v1/flags/summary/agent/some-agent-id-for-testing');
+    assert(s.status === 200 && s.body.data.totalFlags === 1, `the refused duplicate was stored: ${JSON.stringify(s.body.data ?? s.body.error)}`);
 });
 
 await test('4. aimeat_flag_report works for memory target type', async () => {
@@ -313,6 +317,8 @@ await test('6. the AI Act target type and reason reach the agent door', async ()
     const result = JSON.parse(body.result.content[0].text);
     assert(result.target_type === 'ai_provenance', `target_type: ${result.target_type}`);
     assert(result.reason === 'undisclosed_ai', `reason: ${result.reason}`);
+    const s = await json('/v1/flags/summary/ai_provenance/prov-unlabelled-generation');
+    assert(s.status === 200 && s.body.data.totalFlags === 1 && s.body.data.byReason?.undisclosed_ai === 1, `the AI Act report did not reach the queue: ${JSON.stringify(s.body.data ?? s.body.error)}`);
 });
 
 await test('7. an oversized description is refused, not stored', async () => {

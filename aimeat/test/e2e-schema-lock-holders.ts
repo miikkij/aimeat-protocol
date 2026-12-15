@@ -16,6 +16,7 @@
  *   Each section proves the refusal and, beside it, the use of the same path that keeps working.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=schema-lock-holders
  * @version-history
+ *   2026-12-15 — Rule 2b: A's write reads back; the operator's and A's removed locks read has_schema false.
  *   2026-11-08 — Initial (secaudit2026nov08 round 14: lockSchema-keeps-foreign-lock-holder,
  *     rule4-literal-key-vs-wildcard-ranking, package-cortex-schema-lock-skips-schema-lock-rule,
  *     agent-gaii-lock-survives-account-erasure, older item O1).
@@ -158,6 +159,8 @@ await test('attack: B is refused a wildcard lock that outranks A\'s two-segment 
     assert(governing.body.data?.locked_by === A.name, `the key is governed by ${governing.body.data?.locked_by}`);
     const w = await writeMemory(A.token, `${DEEP}.italian.x`, { dish: 'pasta' });
     assert(w.status === 200 || w.status === 201, `A's write under A's lock: ${show(w)}`);
+    const back = await json(`/v1/memory/${enc(`${DEEP}.italian.x`)}`, { headers: auth(A.token) });
+    assert(back.status === 200 && back.body.data?.value?.dish === 'pasta', `A reads the write back: ${show(back)}`);
 });
 
 await test('use: B locks its own family with a wildcard; A locks under A\'s own lock; the operator may override', async () => {
@@ -279,6 +282,8 @@ await test('use: the erased account\'s locks still govern, and the operator stil
         const r = await unlock(op.token, key, 'prefix');
         assert(r.status === 200, `the operator removes ${key}: ${show(r)}`);
     }
+    const after = await json(`/v1/memory/${enc(`${C_OWN}.x`)}/schema`);
+    assert(after.body.data?.has_schema === false, `the removed lock still governs: ${show(after)}`);
 });
 
 await test('use: a live owner and the owner\'s agent keep their own locks through another account\'s erasure', async () => {
@@ -291,6 +296,8 @@ await test('use: a live owner and the owner\'s agent keep their own locks throug
     assert(r.status === 200, `A changes A's lock: ${show(r)}`);
     const del = await unlock(fresh, `slhalive${stamp}`, 'prefix');
     assert(del.status === 200, `A removes A's lock: ${show(del)}`);
+    const gone = await json(`/v1/memory/${enc(`slhalive${stamp}.x`)}/schema`);
+    assert(gone.body.data?.has_schema === false, `A's removed lock still governs: ${show(gone)}`);
 });
 
 console.log('\nCleanup');

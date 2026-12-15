@@ -14,6 +14,7 @@
  *   promise made on screen, and this suite holds the server to it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=admin-cortex-page
  * @version-history
+ *   2026-12-15 — Rule 2b: the bystander's refused switch-off and removal leave the cortex as the operator read it.
  *   v1.0.0 — 2026-09-12 — Initial, with the page in the poster face.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -248,10 +249,14 @@ await test('Making it public lets anyone signed in read it, and the listing says
 });
 
 await test('A bystander still cannot switch it off or throw it away', async () => {
+    const statusNow = async () => (await json(`/v1/cortex/${encodeURIComponent(CX)}`, { headers: auth(operatorToken) })).body.data?.status;
+    const prior = await statusNow();
     const off = await json(`/v1/cortex/${encodeURIComponent(CX)}/deactivate`, { method: 'POST', headers: auth(strangerToken) });
     assert(off.status === 403, `deactivate expected 403, got ${off.status}`);
     const gone = await json(`/v1/cortex/${encodeURIComponent(CX)}`, { method: 'DELETE', headers: auth(strangerToken) });
     assert(gone.status === 403, `delete expected 403, got ${gone.status}`);
+    const after = await statusNow();
+    assert(typeof prior === 'string' && after === prior, `the bystander's refused calls changed the cortex: ${prior} → ${after}`);
 });
 
 await test('Nobody at all may throw one away without a session', async () => {

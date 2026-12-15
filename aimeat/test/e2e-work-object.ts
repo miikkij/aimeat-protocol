@@ -11,6 +11,7 @@
  *   holds the old value (services/work/task-bridge.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-work-object
  * @version-history
+ *   2026-12-15 — Rule 2b: the requester reads the delivered object output back on GET /v1/work/:tc.
  *   v1.0.0 — 2026-11-15 — Initial.
  */
 import * as ed from '@noble/ed25519';
@@ -144,6 +145,8 @@ await test('4. /deliver refuses a string output and the item stays accepted; an 
     const ok = await json(`/v1/work/${tc}/deliver`, { method: 'POST', headers: auth(providerToken), body: JSON.stringify({ output: { text: 'done' } }) });
     assert(ok.status === 200, `object output: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
     assert(ok.body.data.output?.text === 'done', `the output reads back: ${JSON.stringify(ok.body.data.output)}`);
+    const got = await json(`/v1/work/${tc}`, { headers: auth(requesterToken) });
+    assert(JSON.stringify(got.body?.data ?? {}).includes('"done"') && got.body?.data?.status !== 'accepted', `the requester reads the delivery: ${got.status} ${JSON.stringify(got.body?.data ?? got.body?.error).slice(0, 200)}`);
 });
 
 await test('5. KEPT: /deliver without output answers as before (the contract asks for the field)', async () => {

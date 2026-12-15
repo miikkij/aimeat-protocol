@@ -7,6 +7,7 @@
  *   independently-archived record archived when its container is unarchived; organism archive flips
  *   the org flag; and only the creator/admin may archive (non-member 403).
  * @version-history
+ *   2026-12-15 — Rule 2b: the non-member's refused archive reads the workspace not archived on the owner's list.
  *   2026-11-15 — Audit M250: test 9 asserts the organism archive hides t2 from the workspace read and search, and the unarchive brings it back.
  *   v1.1.0 — 2026-10-16 — 5b/5c: PUT /v1/memory/:key on the archived record (the Memory page and AIMEAT.data.update() use it) is refused with 409 ARCHIVED like POST, and the record keeps its value (QA audit D2-03, F05a-03).
  *   v1.0.0 — 2026-06-26 — Initial: record/workspace/organism archive + cascade + smart restore + guard.
@@ -201,6 +202,9 @@ await test('9. Archive the whole organism sets the archived flag; unarchive clea
 await test('10. A non-member cannot archive (403)', async () => {
     const r = await json(`/v1/organisms/${orgId}/archive`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ level: 'workspace', ws: WS }) });
     assert(r.status === 403, `expected 403, got ${r.status}`);
+    const l = await json(`/v1/organisms/${orgId}/workspaces`, { headers: auth(A.token) });
+    const w = (l.body.data?.workspaces ?? []).find((x: any) => x.id === WS);
+    assert(w !== undefined && w.archived === false, `the refused archive changed the workspace: ${JSON.stringify(w)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);

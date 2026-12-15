@@ -11,6 +11,7 @@
  *   generated key still registers, exchanges and introduces. The same holds for a genesis peering.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-peer-proofs
  * @version-history
+ *   2026-12-15 — Rule 2b: the peer's update of its own action reads back on the action's read.
  *   2026-11-15 — POST /v1/federation/genesis-peer: the bad keys are refused 400 INVALID_PEER_KEY and a
  *     generated key is requested as before (audit 2026-11 L056, the remaining writers).
  *   2026-11-15 — Initial (audit 2026-11 M130 and L056).
@@ -126,6 +127,8 @@ await test('A sync of the peer\'s own agents and people lands whole, and its ans
     }
     const again = await catalogueSync([{ ...actions[0]!, display_name: 'Remote Summarize v2' }]);
     assert(again.status === 200 && again.body.data.updated === 1 && again.body.data.synced === 0, `an update of the peer's own action: ${JSON.stringify(again.body.data)}`);
+    const updated = await json(actionUrl(actions[0]!.provider_gaii, actions[0]!.id));
+    assert(updated.status === 200 && JSON.stringify(updated.body.data).includes('Remote Summarize v2'), `the update reads back: ${updated.status} ${JSON.stringify(updated.body.data ?? updated.body.error).slice(0, 200)}`);
 });
 
 console.log('\nA peer key is an Ed25519 public key (L056)');

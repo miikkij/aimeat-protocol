@@ -12,6 +12,7 @@
  *   authenticated routes with no asserted refusal.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-admin-2
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator's approval reads back as a changed app row.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -174,6 +175,7 @@ await test('an app\'s search-engine block and approval are refused to its owner,
         assert(JSON.stringify(await row()) === before, 'the app changed after a refused approval');
         const opApprove = await call(op, 'POST', `/v1/admin/apps/${enc(bob.name)}/${enc(file)}/seo-approve`, { approved: true });
         assert(opApprove.status === 200, `approve as operator: ${opApprove.status} ${short(opApprove.body)}`);
+        assert(JSON.stringify(await row()) !== before, 'the operator\'s approval does not read back on the app row');
     } finally {
         await mode('owner');
     }

@@ -10,6 +10,7 @@
  *   answer 2xx, and a refused completion or change leaves the session as it was.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-checkout
  * @version-history
+ *   2026-12-15 — Rule 2b: alice's own completion and cancellation read back on the session GET.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, finish, test } from './helpers/harness.js';
@@ -99,6 +100,9 @@ await test('2. UCP: the agent may not open, read, change or complete a session; 
     assert(second.status === 201, `alice opens a second session: ${show(second)}`);
     const ownCancel = await call('PATCH', `/ucp/v1/checkout-sessions/${second.body.checkout_session.id}`, alice.token, { cancel: true });
     assert(ownCancel.status === 200 && ownCancel.body.checkout_session?.status === 'cancelled', `alice cancels her session: ${show(ownCancel)}`);
+    const reads = [await call('GET', `/ucp/v1/checkout-sessions/${id}`, alice.token), await call('GET', `/ucp/v1/checkout-sessions/${second.body.checkout_session.id}`, alice.token)];
+    assert(reads[0].body.checkout_session?.status === 'completed' && reads[1].body.checkout_session?.status === 'cancelled',
+        `alice's completion and cancellation read back: ${show(reads[0])} ${show(reads[1])}`);
 });
 
 finish();

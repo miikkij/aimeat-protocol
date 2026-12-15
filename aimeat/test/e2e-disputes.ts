@@ -6,6 +6,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-disputes
  * @version-history
+ *   2026-12-15 — Rule 2b: the over-toll partial offer reads the requester's balance unchanged.
  *   2026-11-15 — Audit M004: the wrong party is refused offer-partial, accept-fault, accept-partial and
  *     withdraw-dispute (403, wallets unchanged). Audit M005: a non-operator and an anonymous caller
  *     are refused the admin audit-log and rule routes.
@@ -518,6 +519,8 @@ await test('12b. Partial refund above the escrow is refused and mints nothing (C
     });
     assert(overToll.status === 400 && overToll.body.error?.code === 'REFUND_EXCEEDS_ESCROW',
         `an offer of the toll plus the fee: ${overToll.status} ${JSON.stringify(overToll.body.error)}`);
+    const { body: lastWallet } = await json('/v1/wallet', { headers: { Authorization: `Bearer ${requesterToken}` } });
+    assert(Number(lastWallet.data.balance) === before, `requester balance moved on the over-toll offer: ${before} -> ${lastWallet.data.balance}`);
 });
 
 await test('12c. The provider cannot accept its own partial offer (403)', () => assertWrongParty(trackingCodes[2], 'accept-partial', providerToken));

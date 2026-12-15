@@ -16,6 +16,8 @@
  *     which a suite cannot reach: test/unit/csm-service.test.ts proves it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=csm
  * @version-history
+ *   2026-12-15 — Rule 2b: B's CSM reads after the refused delete, the agent's visibility change reads
+ *     back, and the refused MCP create reads 404.
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -189,6 +191,10 @@ await test('7 an agent without csm:write is refused; with it, or with *, it writ
     assert(cross.status === 403, `A's agent deletes B's CSM: ${show(cross)}`);
     const own = await call(`/v1/csm/${enc(`${A.name}.by-agent`)}`, { token: word.token, method: 'PATCH', body: { visibility: 'members' } });
     assert(own.status === 200, `A's agent sets its owner's visibility: ${show(own)}`);
+    const bStill = await call(`/v1/csm/${enc(bCsm.body.data.csm.name)}`, { token: B.token });
+    assert(bStill.status === 200, `the refused delete removed B's CSM: ${show(bStill)}`);
+    const aRead = await call(`/v1/csm/${enc(`${A.name}.by-agent`)}`, { token: A.token });
+    assert(aRead.status === 200 && aRead.body.data.csm?.visibility === 'members', `the visibility reads back: ${show(aRead)}`);
 });
 
 await test('7 MCP aimeat_csm: the agent with csm:write drafts, creates and reads; one without is refused the writes', async () => {
@@ -208,6 +214,8 @@ await test('7 MCP aimeat_csm: the agent with csm:write drafts, creates and reads
     assert(!list.isError && Array.isArray(list.data?.services), `list without the word: ${list.text.slice(0, 300)}`);
     const refused = await callTool(s2, 'aimeat_csm', { action: 'create', yaml: YAML('mcp-none') });
     assert(refused.isError && /SCOPE_DENIED/.test(refused.text), `create without the word: ${refused.text.slice(0, 300)}`);
+    const none = await call(`/v1/csm/${enc(`${A.name}.mcp-none`)}`, { token: A.token });
+    assert(none.status === 404, `the refused create is stored: ${show(none)}`);
 });
 
 await test('8 A deletes its CSM: 200, then 404', async () => {

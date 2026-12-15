@@ -11,6 +11,7 @@
  *   test/helpers/own-node-db.ts; in-process — same pattern as the federation-* suites, so the test
  *   shares the server's PresenceTracker instance).
  * @version-history
+ *   2026-12-15 -- Rule 2b: the two refused presence pushes read the presence unchanged.
  *   v1.3.0 -- 2026-11-15 -- Audit M080: under 'contacts', a contact sees the real status (8b).
  *   v1.2.2 -- 2026-10-23 -- setupOwner uses setupOperator (a password and the password sign-in); POST
  *     /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
@@ -257,12 +258,16 @@ await test('14. a bad signature is rejected (401)', async () => {
   const updates: PresenceUpdate[] = [{ ghii: remoteGhii, status: 'available', since: null }];
   const push = await pushPresence(updates, other.privateKey); // wrong key
   assert(push.status === 401, `expected 401, got ${push.status}: ${JSON.stringify(push.body)}`);
+  const { body } = await json(`/v1/presence/${encodeURIComponent(remoteGhii)}`, { headers: auth(alice.token) });
+  assert(body.data.status === 'unknown', `the refused push changed the presence: ${body.data.status}`);
 });
 
 await test('15. a push from a non-peer node is rejected (403)', async () => {
   const updates: PresenceUpdate[] = [{ ghii: 'x@aimeat-peer-001-stranger', status: 'available', since: null }];
   const push = await pushPresence(updates, peerKeys.privateKey, 'aimeat-peer-001-stranger');
   assert(push.status === 403, `expected 403, got ${push.status}: ${JSON.stringify(push.body)}`);
+  const { body } = await json(`/v1/presence/${encodeURIComponent('x@aimeat-peer-001-stranger')}`, { headers: auth(alice.token) });
+  assert(body.data?.status !== 'available', `the non-peer's refused push set a presence: ${JSON.stringify(body.data)}`);
 });
 
 // ─── Summary ───

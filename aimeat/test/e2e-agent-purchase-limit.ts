@@ -16,6 +16,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-agent-purchase-limit
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused checkout reads its session still open; the owner's reads completed.
  *   v1.1.0 — 2026-10-02 — 5b/5c: an agent's hold for a bid is refused past the limit and counts within it.
  *   v1.0.0 — 2026-10-02 — Initial.
  */
@@ -94,9 +95,11 @@ async function buy(token: string) {
 const limitPath = '/v1/agents/shopper/purchase-limit';
 
 await test('1. FAILURE: with no limit set, the agent\'s money checkout is refused and names the card', async () => {
-    const { done } = await buy(shopper.token);
+    const { id, done } = await buy(shopper.token);
     assert(done.status === 403 && done.body.error?.code === 'PURCHASE_LIMIT_NOT_SET', `${done.status} ${JSON.stringify(done.body.error)}`);
     assert(/tab=agents&agent=shopper/.test(done.body.error.message), `names the card: ${done.body.error.message}`);
+    const s = await json(`/v1/commerce/checkout-sessions/${id}`, auth(shopper.token));
+    assert(s.status === 200 && s.body.data.session?.status === 'open', `the refused checkout changed the session: ${s.status} ${JSON.stringify(s.body.data?.session?.status ?? s.body.error)}`);
 });
 
 await test('2. FAILURE: the agent cannot set its own limit', async () => {
@@ -148,8 +151,10 @@ await test('5c. a hold within the limit is authorized and counts toward today', 
 });
 
 await test('6. the owner\'s own purchase is not limited', async () => {
-    const { done } = await buy(buyer.token);
+    const { id, done } = await buy(buyer.token);
     assert(done.status === 200, `owner buys: ${done.status} ${JSON.stringify(done.body.error)}`);
+    const s = await json(`/v1/commerce/checkout-sessions/${id}`, auth(buyer.token));
+    assert(s.status === 200 && s.body.data.session?.status === 'completed', `the owner's purchase reads back: ${s.status} ${JSON.stringify(s.body.data?.session?.status ?? s.body.error)}`);
 });
 
 await test('7. FAILURE: another owner cannot read the agent\'s limit', async () => {

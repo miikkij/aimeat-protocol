@@ -14,6 +14,7 @@
  *   database from this process, and the node's real job, fired through the operator's door, folds
  *   the fourteen-month one and leaves the twelve-month one and a call of another kind alone.
  * @version-history
+ *   2026-12-15 — Rule 2b: the narrow agent's refused measurement write reads the owner's report unchanged.
  *   2026-10-20 — Phase 5's fourteen-month visitor is an account seen only then, not B, whose recent
  *     opens now carry B's GHII.
  *   2026-09-27 — Tests 16-19 call aimeat_app_manage (actions visitors, visitors_measure).
@@ -309,6 +310,8 @@ await test('13. the owner\'s own agent without the signals scope is refused on b
     method: 'PUT', headers: authed(narrowAgentToken), body: JSON.stringify({ app_id: APP_ID, on: true }),
   });
   assert(write.status === 403, `expected 403 without signals:write, got ${write.status}`);
+  const still = (await json(reportUrl(), { headers: authed(A.token) })).body.data.measurement;
+  assert(still.on === false && still.geo === 'country', `the narrow agent's refused write changed the measurement: ${JSON.stringify(still)}`);
 });
 
 await test('14. no token, a malformed id, an unknown app and an unknown precision', async () => {

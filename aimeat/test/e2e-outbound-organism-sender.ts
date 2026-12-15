@@ -9,6 +9,8 @@
  *   the sending identity AND the book that comes with it, and the refusals around them: a stranger
  *   to the organism, a company bound to no organism at all, and a member who has been removed.
  * @version-history
+ *   2026-12-15 — Rule 2b: each refused send reads the company's and the sender's log with no new send
+ *     row (the opted-out one leaves its `skipped` row).
  *   v1.1.0 — 2026-08-30 — 6c: the log read's ?company= filter (one company's sends; an
  *     organism-less company's book is empty; somebody else's company id is 404; no token is
  *     401 — the suite's first status-shaped denial case, which also retires its
@@ -64,6 +66,10 @@ async function makeOwner(name: string): Promise<{ token: string; owner: string; 
 }
 
 const authed = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
+/** How many rows of this subject the caller's send log holds: a refused send adds none. */
+const subjectRows = async (token: string, subject: string): Promise<number> =>
+  ((await json('/v1/outbound/log?per_page=200', { headers: authed(token) })).body.data?.messages as Array<{ subject: string }> ?? [])
+    .filter(m => m.subject === subject).length;
 
 console.log('═══ E2E: sending as the organism\'s company ═══');
 console.log(`Base: ${BASE}`);
@@ -242,6 +248,10 @@ await test('7. an unsubscribe collected by one member stops the other member', a
   });
   assert(r.status === 422, `expected 422, got ${r.status} ${JSON.stringify(r.body)}`);
   assert(r.body.error.code === 'OPTED_OUT', `expected OPTED_OUT, got ${r.body.error.code}`);
+  const kevat = ((await json('/v1/outbound/log?per_page=200', { headers: authed(heidi.token) })).body.data?.messages as any[] ?? []).filter(m => m.subject === 'Kevät');
+  // The opted-out send is logged as a `skipped` row naming the opt-out; what may not appear is a second send.
+  assert(kevat.filter(m => m.status !== 'skipped').length === 1 && kevat.some(m => m.status === 'skipped' && /opted out/i.test(String(m.error))),
+    `the refused send left a send row, or no skipped row: ${JSON.stringify(kevat.map(m => [m.status, m.error]))}`);
 });
 
 await test('8. the same recipient is invisible to a member sending in their own name', async () => {
@@ -252,6 +262,7 @@ await test('8. the same recipient is invisible to a member sending in their own 
     body: JSON.stringify({ contact_id: sharedContactId, kind: 'transactional', subject: 'x', body: 'y' }),
   });
   assert(r.status === 404, `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
+  assert(await subjectRows(anne.token, 'x') === 0, "the refused send added a row to the member's log");
 });
 
 console.log('\nPhase 3 — the refusals');
@@ -265,6 +276,7 @@ await test('9. a stranger cannot send as the company', async () => {
     }),
   });
   assert(r.status === 404, `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
+  assert(await subjectRows(heidi.token, 'x') === 0 && await subjectRows(stranger.token, 'x') === 0, "the stranger's refused send added a log row");
 });
 
 await test('10. naming a company you may not speak for is refused, not ignored', async () => {
@@ -304,6 +316,7 @@ await test('11. a member removed from the organism stops being able to send', as
     }),
   });
   assert(r.status === 404, `expected 404 after removal, got ${r.status} ${JSON.stringify(r.body)}`);
+  assert(await subjectRows(heidi.token, 'x') === 0, "the removed member's refused send added a row to the company's log");
 });
 
 await test('12. everything the picker offers is something the send door accepts', async () => {

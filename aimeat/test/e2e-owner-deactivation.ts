@@ -16,6 +16,7 @@
  *   every REST route — including the session-resume branch, which asked nothing at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-deactivation
  * @version-history
+ *   2026-12-15 — Rule 2b: after each refused disable the account's own session still reads /v1/ghii/me.
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   v1.1.0 -- 2026-10-25 -- A schedule of the account is skipped while it is deactivated, with a run-log
  *     line naming the deactivation, is kept, and runs again after reactivation (secaudit2026oct22,
@@ -239,17 +240,22 @@ async function run() {
     }
 
     // ── Failure paths on the door itself ──
+    /** The account still signs in: its own session reads GET /v1/ghii/me. */
+    const stillActive = async (token: string) => (await json('/v1/ghii/me', { headers: bearer(token) })).status === 200;
     await test('a non-operator cannot deactivate anyone: 403', async () => {
         const r = await json(`/v1/admin/owners/${victim.owner}/disable`, { method: 'POST', headers: bearer(bystander.ownerToken) });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        assert(await stillActive(victim.ownerToken), 'the refused disable ended the victim\'s session');
     });
     await test('anonymous cannot deactivate anyone: 401', async () => {
         const r = await json(`/v1/admin/owners/${victim.owner}/disable`, { method: 'POST' });
         assert(r.status === 401, `expected 401, got ${r.status}`);
+        assert(await stillActive(victim.ownerToken), 'the refused disable ended the victim\'s session');
     });
     await test('an operator cannot deactivate THEMSELVES: 400', async () => {
         const r = await json(`/v1/admin/owners/${op.owner}/disable`, { method: 'POST', headers: bearer(op.ownerToken) });
         assert(r.status === 400, `expected 400, got ${r.status}`);
+        assert(await stillActive(op.ownerToken), 'the refused self-disable ended the operator\'s session');
     });
 
     // ── The act ──

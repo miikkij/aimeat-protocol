@@ -20,6 +20,7 @@
  *       is refused at save too — the second because such a step would green on any return at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflow-extension-step
  * @version-history
+ *   2026-12-15 -- Rule 2b: the three refused saves read 404 on the owner's GET /v1/workflows/:id.
  *   2026-12-12 -- Test 11: a refused read answers 404 NOT_FOUND since 2026-12-11 (the memory read's existence fix); it asserted 403.
  *   2026-12-08 -- Test 13e drops the principal through helpers/run-record.ts (runs are table rows now).
  *   v1.3.0 -- 2026-10-21 -- Test 13e: a run with no recorded principal (started before 2026-10-20) is
@@ -382,6 +383,8 @@ await test('7. A STRANGER\'S extension is refused at SAVE, not at 06:00 in a run
   assert(r.status === 400, `expected 400, got ${r.status}: ${JSON.stringify(r.body?.data ?? r.body)}`);
   const errs = JSON.stringify(r.body?.error?.details ?? r.body?.data?.errors ?? r.body?.error ?? r.body);
   assert(/not found/i.test(errs), `and it must say so without confirming the extension exists, got: ${errs}`);
+  const stored = await json('/v1/workflows/borrow-wf', { headers: auth(owner.token) });
+  assert(stored.status === 404, `the refused workflow was saved: ${stored.status}`);
 });
 
 await test('8. An extension step with neither result_to_key nor success_signal is refused at save', async () => {
@@ -447,6 +450,7 @@ await test('10. Saving or running a workflow with no token is 401, not "the owne
   };
   const put = await json('/v1/workflows/noauth-wf', { method: 'PUT', body: JSON.stringify(def) });
   assert(put.status === 401, `save without a token: expected 401, got ${put.status}`);
+  assert((await json('/v1/workflows/noauth-wf', { headers: auth(owner.token) })).status === 404, 'the save without a token stored a workflow');
   const run = await json('/v1/workflows/prod-wf/run', { method: 'POST', body: JSON.stringify({ mode: 'full' }) });
   assert(run.status === 401, `run without a token: expected 401, got ${run.status}`);
 });
@@ -796,6 +800,7 @@ await test('12e. An unknown field on a datapackage step is REFUSED, not stripped
   assert(r.status === 400, `expected 400, got ${r.status} — the field was accepted or stripped`);
   const said = JSON.stringify(r.body?.error?.details?.errors ?? r.body?.error ?? {});
   assert(said.includes('thisFieldDoesNotExist'), `the refusal must NAME the field, got ${said.slice(0, 200)}`);
+  assert((await json('/v1/workflows/unknown-field-wf', { headers: auth(owner.token) })).status === 404, 'the refused workflow was saved');
 });
 
 await test('12c. A datapackage step with no changes is refused at SAVE', async () => {

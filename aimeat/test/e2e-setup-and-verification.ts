@@ -41,6 +41,7 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-setup-verification.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-setup-and-verification
  * @version-history
+ *   2026-12-15 — Rule 2b: the two refused trusted issuers are not on the operator's list.
  *   2026-11-19 — Tests 14 and 15b: the EUDIW boot refusal and the runtime refusal are gone (holder
  *     binding, nonce and audience checks exist). Test 14 starts a node with the flag on and drives the
  *     callback (400 INVALID_STATE) and the request route (401); test 15b switches the flag on, sees
@@ -587,6 +588,8 @@ try {
         });
         assert(badType.status === 400, `expected 400, got ${badType.status}`);
         assert(String(badType.body.error?.message).includes('eudiw'), `message: ${badType.body.error?.message}`);
+        const list = await json('/v1/trusted-issuers', { headers: authed(opToken) });
+        assert(list.status === 200 && !(list.body.data.issuers as any[]).some(i => i.name === 'Half an issuer' || i.name === 'Wrong kind'), 'a refused issuer is listed');
     });
 
     await test('17. Only an operator may add a trusted issuer', async () => {

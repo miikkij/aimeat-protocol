@@ -11,6 +11,7 @@
  *   that guessing cannot come back without turning this suite red.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=data-map
  * @version-history
+ *   2026-12-15 — Rule 2b: the contradicted map reads back with its finding on the owner's GET.
  *   2026-10-28 — A personal row says its regulated data in `domains`: without it the map has DATAMAP_PERSONAL_NO_DOMAIN, a stated domain clears it and is stored on the row, and an id the node does not know is DATAMAP_ROW_BAD_DOMAIN and still writes.
  *   2026-10-18 — An app that asks for organism:invite and does not say in its map that it invites people gets DATAMAP_INVITES_UNSTATED; the machinery word or the `invites` statement clears it, and a tie keeps the statement. An agent holding organism:invite is listed with `invites_people: true` on GET /v1/agents and aimeat_agents_list (wish-datakarttaan-ja-agentin-kuvaukseen-tieto-kutsuista-ja-tilien).
  *   2026-10-16 —The map of an app that is not public (unlisted, behind an access code, listed to the community, hidden by an operator) goes only to whoever may see the app; another owner, another owner's agent over MCP and a caller with no token get a 404 (QA audit list review).
@@ -276,6 +277,9 @@ async function publish(o: Owner, filename: string, htmlText: string = APP_HTML):
         // This is CADENCE's original defect, and it is the reason the feature exists.
         assert(codes.includes('DATAMAP_FORM_CONTRADICTED'),
             `expected the contradiction, got ${JSON.stringify(codes)}`);
+        const back = await json(`/v1/datamap/apps/${o.name}/probe-bad.html`, { headers: auth(o.token) });
+        assert(back.status === 200 && (back.body.data.findings ?? []).some((f: { code: string }) => f.code === 'DATAMAP_FORM_CONTRADICTED'),
+            `the owner reads the stored map with its finding: ${back.status} ${JSON.stringify(back.body.data?.findings ?? back.body.error)}`);
     });
 
     await test('a row with no why is named as unfinished', async () => {

@@ -23,6 +23,7 @@
  *   suites of one lane run one after another)
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store-named.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: the non-operator's refused rule change reads the operator's rule unchanged.
  *   v1.3.0 — 2026-12-14 — aimeat_admin_file_store_remove read back on the operator's REST list and tool and by a
  *     refused upload; an owner's agent is refused a remove and the store stays.
  *   v1.2.0 — 2026-11-08 — A store says which files it is for: the store `media` keeps the default rule
@@ -455,6 +456,8 @@ async function main() {
             assert(t.min_mb === 2 && t.kinds.join(',') === 'image', `the rule changed: ${JSON.stringify(t)}`);
             const notOperator = await call('/v1/admin/file-store/stores/media', { token: A.token, method: 'PUT', body: { takes: { min_mb: 0 } } });
             assert(notOperator.status === 403, `a non-operator changed the rule: ${notOperator.status}`);
+            const kept = await takesOf();
+            assert(kept.min_mb === 2 && kept.kinds.join(',') === 'image', `the non-operator's refused PUT changed the rule: ${JSON.stringify(kept)}`);
         });
     } finally {
         await stopServer(server);

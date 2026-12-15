@@ -17,6 +17,7 @@
  *   `⏭ SKIPPED` line, which the runner counts as skipped and never as passed. A live key is refused.
  * @usage cd aimeat && STRIPE_TEST_SECRET_KEY=sk_test_… pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stripe-testmode
  * @version-history
+ *   2026-12-15 — Rule 2b: the declined checkout's session does not read completed.
  *   2026-10-16 — Initial (QA audit F14a-01, F23a-01, P7-02).
  */
 import { ownerSignIn } from './helpers/owner-login.js';
@@ -116,6 +117,8 @@ await test('A card Stripe declines fails the checkout, and the buyer is told why
         body: JSON.stringify({ payment: { handler: 'com.stripe.spt', instrument: 'pm_card_chargeDeclined' } }),
     });
     assert(done.status === 422 && done.body.error?.code === 'PSP_ERROR', `declined: ${done.status} ${JSON.stringify(done.body?.error)}`);
+    const s = await json(`/v1/commerce/checkout-sessions/${create.body.data.session.id}`, { headers: auth(buyer.token) });
+    assert(s.body.data?.session?.status !== 'completed', `the declined checkout reads completed: ${JSON.stringify(s.body.data?.session?.status ?? s.body.error)}`);
 });
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);

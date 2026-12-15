@@ -16,6 +16,7 @@
  *      refuses an unknown medium.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ai-provenance-served
  * @version-history
+ *   2026-12-15 -- Rule 2b: the refused unknown-medium write leaves the record's value and medium as they were.
  *   v1.1.0 -- 2026-10-12 -- The setup aims the node at the loopback provider with a provider of the
  *     owner's own (PUT /v1/ai/providers/:id and PUT /v1/ai/routing) instead of PUT
  *     /v1/openrouter/settings, which node 4.0.0 removes (the 4.0.0 sweep). The assertions are unchanged.
@@ -260,6 +261,8 @@ try {
     const bad = await invoke('aimeat_memory_write', { key: mkey, value: 'x', ai_provenance: { level: 'ai-generated', media_kind: 'hologram' } });
     // The tool's input schema is the catalog's, so the SDK refuses the call before the handler runs.
     assert(bad.result?.isError === true && JSON.stringify(bad).includes('media_kind'), `an unknown medium is refused over MCP: ${JSON.stringify(bad)}`);
+    const kept = await call(`/v1/memory/${encodeURIComponent(mkey)}?agent=${encodeURIComponent(agentGaii)}`, undefined, alice.token);
+    assert(kept.data?.meta?.provenance?.record?.mediaKind === 'data' && JSON.stringify(kept.data?.data?.value) === JSON.stringify({ rows: [1, 2, 3] }), `the refused write changed the record: ${kept.text.slice(0, 300)}`);
   });
 } finally {
   peer.closeAllConnections(); await new Promise<void>(resolve => peer.close(() => resolve()));

@@ -14,6 +14,7 @@
  *   of it and cannot revoke it. The agent, which holds no consent:read-as-owner, still sees only its own.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-data-wallet-agent-consents
  * @version-history
+ *   2026-12-15 — Rule 2b: the withdrawn consent no longer reads active on the person's consent list.
  *   2026-12-13 — GET /v1/permissions/summary counts the consents of the account as the wallet does
  *     (coherence review C5; red before the route read listConsentsFor).
  *   2026-12-13 — A consent given through a scoped access token is in alice's list, wallet and trail, and
@@ -155,6 +156,8 @@ await test('a consent a token gave stays in alice\'s list after she revokes the 
     assert(ids(w).includes(patConsent), 'the wallet lists it too');
     const r = await json(`/v1/consent/${patConsent}`, { method: 'DELETE', headers: auth(alice.token) });
     assert(r.status === 200, `alice withdraws it: ${r.status}`);
+    const after = await json('/v1/consent', { headers: auth(alice.token) });
+    assert(!(after.body.data.consents as any[]).some(c => c.id === patConsent && c.status === 'active'), 'the withdrawn consent still reads active');
 });
 
 await test('cleanup: alice\'s own consent is revoked', async () => {

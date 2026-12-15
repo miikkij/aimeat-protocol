@@ -15,6 +15,7 @@
  *   organism's owners and admins name apps, and only apps the node knows.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-join
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused invite_only join leaves the person off the organism.
  *   v1.0.0 — 2026-11-29 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -132,6 +133,7 @@ await h.test('5. approval_required files a request that names the app (202 pendi
 await h.test('6. invite_only refuses (403 INVITE_ONLY)', async () => {
     const r = await join(appToken, inviteOnly);
     assert(r.status === 403 && r.body?.error?.code === 'INVITE_ONLY', `join ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(!(await isMember(inviteOnly, person.name)), 'the refused join let the person in');
 });
 
 await h.test('7. a private open organism that named the app takes the person (201)', async () => {
