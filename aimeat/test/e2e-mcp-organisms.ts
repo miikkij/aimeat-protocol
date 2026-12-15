@@ -4,6 +4,8 @@
  *   Tests organism listing, detail retrieval, joining, leaving, member listing,
  *   and the organism details resource.
  * @version-history
+ *   2026-12-15 — Rule 2b: the pending join reads on the creator's join requests; a refused creator
+ *     leave keeps the creator on GET /v1/organisms/:id/members.
  *   2026-12-14 — 7: the join over aimeat_organism_join read back on the creator's GET /v1/organisms/:id/members.
  *   2026-10-15 — 16b/16c: an agent is refused accepting a named invitation for its owner over MCP and
  *     REST, and the owner in person accepts it (feature-list audit #57).
@@ -469,6 +471,8 @@ await test('9. User 2 requests to join approval-required organism', async () => 
     }, 106);
     const result = JSON.parse(body.result.content[0].text);
     assert(result.status === 'pending_approval', `status: ${result.status}`);
+    const reqs = await json(`/v1/organisms/${approvalOrganismId}/join-requests`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(reqs.status === 200 && JSON.stringify(reqs.body.data).includes(owner2Name), `the creator's join requests: ${reqs.status} ${JSON.stringify(reqs.body.data ?? reqs.body.error).slice(0, 200)}`);
 });
 
 await test('10. Joining non-existent organism fails', async () => {
@@ -559,6 +563,8 @@ await test('15. Creator cannot leave organism', async () => {
         arguments: { organism_id: organismId },
     }, 112);
     assert(body.result.isError === true, 'isError for creator leave attempt');
+    const members = await json(`/v1/organisms/${organismId}/members`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(members.status === 200 && JSON.stringify(members.body.data).includes(ownerName), `the creator is no longer a member: ${members.status}`);
 });
 
 await test('16. Leave non-existent organism fails', async () => {

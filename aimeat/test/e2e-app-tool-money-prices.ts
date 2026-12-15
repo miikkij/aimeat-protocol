@@ -8,6 +8,7 @@
  *   second currency of a tool sold in two could not be bought at all.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-tool-money-prices
  * @version-history
+ *   2026-12-15 — Rule 2b: opened checkout sessions and published tools are read back.
  *   v1.0.0 — 2026-10-07 — Initial.
  */
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -95,6 +96,9 @@ await test('the 402 for the pricesMoney-only tool names its price', async () => 
 const openSession = (token: string | null, tool: string, currency: string) => json('/v1/commerce/checkout-sessions', {
     method: 'POST', headers: token ? auth(token) : {},
     body: JSON.stringify({ currency, items: [{ kind: 'app-tool', app: `${seller.name}/${APP}`, tool, input: { q: 'x' } }] }) });
+/** Rule 2b: the buyer's stored session by GET /v1/commerce/checkout-sessions/:id. */
+const readSession = async (id: string) =>
+    (await json(`/v1/commerce/checkout-sessions/${encodeURIComponent(id)}`, { headers: auth(buyer.token) })).body?.data?.session;
 
 await test('the checkout refuses a caller with no token', async () => {
     const r = await openSession(null, 'usdonly', 'USD');
@@ -106,6 +110,8 @@ await test('the checkout sells the pricesMoney-only tool in USD at its price', a
     assert(r.status === 201, `open ${r.status}: ${JSON.stringify(r.body?.error)}`);
     const s = r.body.data.session;
     assert(s.currency === 'USD' && s.total === 250000, `session priced at 250000 USD: ${s.currency} ${s.total}`);
+    const back = await readSession(s.id);
+    assert(back?.currency === 'USD' && back?.total === 250000, `stored session: ${JSON.stringify(back)}`);
 });
 
 await test('the checkout sells the dual tool in USD at its USD price, and in EUR at its EUR price', async () => {
@@ -114,7 +120,11 @@ await test('the checkout sells the dual tool in USD at its USD price, and in EUR
     assert(usd.body.data.session.currency === 'USD' && usd.body.data.session.total === 120000, `USD price 120000: ${usd.body.data.session.currency} ${usd.body.data.session.total}`);
     const eur = await openSession(buyer.token, 'dual', 'EUR');
     assert(eur.status === 201, `open in EUR ${eur.status}: ${JSON.stringify(eur.body?.error)}`);
+    const storedUsd = await readSession(usd.body.data.session.id);
+    assert(storedUsd?.currency === 'USD' && storedUsd?.total === 120000, `stored USD session: ${JSON.stringify(storedUsd)}`);
     assert(eur.body.data.session.currency === 'EUR' && eur.body.data.session.total === 100000, `EUR price 100000: ${eur.body.data.session.currency} ${eur.body.data.session.total}`);
+    const storedEur = await readSession(eur.body.data.session.id);
+    assert(storedEur?.currency === 'EUR' && storedEur?.total === 100000, `stored EUR session: ${JSON.stringify(storedEur)}`);
 });
 
 await test('a currency the tool is not sold in is still refused', async () => {
@@ -172,6 +182,8 @@ await test('aimeat_app_tools_publish reports a tool sold only through pricesMone
     const tools = (JSON.parse(r.text).tools ?? []) as any[];
     const priced = Object.fromEntries(tools.map(t => [t.name, t.priced]));
     assert(priced.usdonly === true && priced.free === false, `priced flags: ${JSON.stringify(priced)}`);
+    const back = await mcpCall(agent, 'aimeat_app_tools_get', { app_id: 'money-mcp.html' });
+    assert(!back.isError && back.text.includes('usdonly') && back.text.includes('250000'), `the published tools do not read back: ${back.text.slice(0, 300)}`);
 });
 
 console.log(`\napp tool money prices E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);

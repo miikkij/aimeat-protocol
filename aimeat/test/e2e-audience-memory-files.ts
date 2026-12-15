@@ -12,6 +12,8 @@
  * @structure Setup · 1-6 memory · 7-12 files · 13-15 PATCH a file · 16 leaving · Cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-audience-memory-files
  * @version-history
+ *   2026-12-15 — Rule 2b: a malformed organism id stores no key; the refused PATCHes by another owner
+ *     and by nobody leave the file at 'members' on the list.
  *   v1.2.0 — 2026-11-28 — 16c: a member who leaves takes their organism records with them; they read
  *     them still, and the organism reads them again when they rejoin.
  *   v1.1.0 — 2026-11-09 — 2b: A's own agent reads and lists the organism record with owner_scope, on
@@ -172,6 +174,8 @@ await test('5. A naming an organism A is not in: 400 NOT_ORGANISM_MEMBER and not
 await test('6. A malformed organism id is 400 on POST /v1/memory', async () => {
     const w = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: `aud.bad.${stamp}`, value: 1, visibility: 'organism:' }) });
     assert(w.status === 400, `bad id ${w.status} ${JSON.stringify(w.body)}`);
+    const own = await json(`/v1/memory/${encodeURIComponent(`aud.bad.${stamp}`)}`, { headers: auth(A.token) });
+    assert(own.status === 404, `stored anyway: ${own.status}`);
 });
 
 // ─── Stored files (V3.3) ───
@@ -275,6 +279,9 @@ await test('15. PATCH to an organism A is not in, or to an unknown word: 400 and
     // Nobody signed in changes a visibility at all.
     const anon = await json(`/v1/storage/${patchFileKey}/visibility`, { method: 'PATCH', body: JSON.stringify({ visibility: 'public' }) });
     assert(anon.status === 401, `anonymous PATCH ${anon.status}`);
+    const after = await json('/v1/storage', { headers: auth(A.token) });
+    const g = (after.body.data.files ?? []).find((x: any) => x.key === patchFileKey);
+    assert(g?.visibility === 'members', `a refused PATCH changed the visibility to ${g?.visibility}`);
 });
 
 await test('16. B leaves the organism and loses the read of the record and the file', async () => {

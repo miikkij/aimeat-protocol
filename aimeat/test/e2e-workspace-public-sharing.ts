@@ -6,6 +6,8 @@
  *   PUBLISHED docs the share meta marks public are served, that drafts never leak, that per-doc
  *   overrides win over the space flag, and that the share write is creator/admin-gated.
  * @version-history
+ *   2026-12-15 — Rule 2b: a share refused to a stranger and a share refused for a non-boolean map
+ *     leave GET share as it was.
  *   2026-12-14 — 21c (portion 5 C6): a share to the organism's members refuses an agent on the
  *     organism's agent list whose owner is not a member, and admits the member's own agent.
  *   2026-12-13 — 23, 24 (F-2fb3bb847e): a share names at most 5 000 pages and 500 spaces; a call past
@@ -117,6 +119,8 @@ await test('2. GET share returns the empty default for a member (owner A)', asyn
 await test('3. share write is gated: owner B (not a member/creator) gets 403', async () => {
     const r = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: { Authorization: `Bearer ${B.ownerToken}` }, body: JSON.stringify({ spaces: { page: true } }) });
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body.error || r.body)}`);
+    const share = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { headers: AH() });
+    assert(share.body.data?.share?.public === false && !share.body.data?.share?.spaces?.page, `a refused share changed the state: ${JSON.stringify(share.body.data?.share)}`);
 });
 
 // Test 3 refuses a NON-MEMBER, who is stopped by the first of the route's two gates. The second one
@@ -203,6 +207,8 @@ await test('11. unknown ws / unknown org → 404 (no disclosure)', async () => {
 await test('12. PUT validation: a non-boolean spaces map is rejected (400)', async () => {
     const r = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: AH(), body: JSON.stringify({ spaces: { page: 'yes' } }) });
     assert(r.status === 400, `expected 400, got ${r.status}`);
+    const share = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { headers: AH() });
+    assert(share.body.data?.share?.spaces?.page === false && share.body.data?.share?.docs?.['page/rules'] === true, `a refused PUT changed the share: ${JSON.stringify(share.body.data?.share)}`);
 });
 
 // ── TARGET-025: access modes (open / password / account) ──

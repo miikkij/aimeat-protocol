@@ -5,6 +5,8 @@
  *   plus the /v1/libs catalogue and the generated JS sources themselves.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=libs
  * @version-history
+ *   2026-12-15 — Rule 2b: the memory update, stale refusal and delete, the file delete, the chunked
+ *     upload, the reaction and the reply are read back after each call.
  *   v1.13.9 — 2026-11-15 — Audit M114: social.subscribe, data.set and work.request run from the served
  *     files through a stubbed session, and their method, path and body are asserted.
  *   v1.13.8 — 2026-11-04 — The five office and corporate looks are among the presets looks.css must carry.
@@ -245,6 +247,8 @@ await test('data.update — optimistic locking update', async () => {
         body: JSON.stringify({ value: [{ text: 'Buy milk', done: true }], version }),
     });
     assert(data.ok === true, `Update failed: ${data.error?.message}`);
+    const back = await authApi('/v1/memory/todo.list', agentJwt);
+    assert(back.data?.value?.[0]?.done === true, `update read back: ${JSON.stringify(back.data?.value)}`);
 });
 
 await test('data.update — version conflict (409)', async () => {
@@ -254,12 +258,16 @@ await test('data.update — version conflict (409)', async () => {
     });
     assert(data.ok === false, 'should fail with version conflict');
     assert(data._status === 409, `expected 409, got ${data._status}`);
+    const back = await authApi('/v1/memory/todo.list', agentJwt);
+    assert(back.data?.value?.[0]?.done === true, `a refused stale write changed the value: ${JSON.stringify(back.data?.value)}`);
 });
 
 await test('data.delete — remove entry', async () => {
     const data = await authApi('/v1/memory/todo.list', agentJwt, { method: 'DELETE' });
     assert(data.ok === true, `Delete failed: ${data.error?.message}`);
     assert(data.data.deleted === true, 'should report deleted');
+    const gone = await authApi('/v1/memory/todo.list', agentJwt);
+    assert(gone._status === 404, `a deleted entry still reads: ${gone._status}`);
 });
 
 // ═══════════════════════════════════════════════
@@ -303,6 +311,8 @@ await test('storage.metadata — HEAD file', async () => {
 await test('storage.delete — delete file', async () => {
     const data = await authApi('/v1/storage/test-file.txt', agentJwt, { method: 'DELETE' });
     assert(data.ok === true, `Delete failed: ${data.error?.message}`);
+    const gone = await rawFetch('/v1/storage/test-file.txt', agentJwt, { method: 'HEAD' });
+    assert(gone.status === 404, `a deleted file still answers HEAD: ${gone.status}`);
 });
 
 await test('storage.upload+download — chunked upload lifecycle', async () => {
@@ -331,6 +341,8 @@ await test('storage.upload+download — chunked upload lifecycle', async () => {
     assert(completeData.ok === true, `Complete failed: ${completeData.error?.message}`);
     assert(completeData.data.key === 'chunked-test.bin', 'key mismatch');
     assert(completeData.data.size === 1536, `expected size 1536, got ${completeData.data.size}`);
+    const stored = await rawFetch('/v1/storage/chunked-test.bin', agentJwt);
+    assert(stored.ok && (await stored.arrayBuffer()).byteLength === 1536, `the assembled file does not read back: ${stored.status}`);
 });
 
 // ═══════════════════════════════════════════════
@@ -386,6 +398,8 @@ await test('social.react — react to post', async () => {
         body: JSON.stringify({ reaction: '👍' }),
     });
     assert(data.ok === true, `React failed: ${data.error?.message}`);
+    const post = await authApi(`/v1/boards/${testBoardId}/posts/${testPostId}`, agentJwt);
+    assert(JSON.stringify(post.data?.reactions ?? {}).includes('👍'), `the reaction does not read back: ${JSON.stringify(post.data?.reactions)}`);
 });
 
 await test('social.reply — reply to post', async () => {
@@ -395,6 +409,8 @@ await test('social.reply — reply to post', async () => {
     });
     assert(data.ok === true, `Reply failed: ${data.error?.message}`);
     assert(typeof data.data.id === 'string', 'reply should have id');
+    const replies = await authApi(`/v1/boards/${testBoardId}/posts/${testPostId}/replies`, agentJwt);
+    assert(JSON.stringify(replies.data ?? {}).includes(data.data.id), `the reply does not read back: ${JSON.stringify(replies.data).slice(0, 200)}`);
 });
 
 await test('social.subscribe — subscribe to board', async () => {

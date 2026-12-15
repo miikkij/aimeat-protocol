@@ -21,6 +21,7 @@
  *   its own: an unregistered tool, a malformed argument and a working gate all read as isError.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-organism-namespace
  * @version-history
+ *   2026-12-15 — Rule 2b: the member, meta and workspace writes read back with aimeat_memory_read.
  *   v1.2.0 — 2026-12-14 — With the publish gate on, aimeat_workspace_publish files the approval the
  *     REST publish files and answers PUBLISH_APPROVAL_REQUIRED; a second call files no second one,
  *     approving it publishes the draft, a non-member and a member without write access file nothing,
@@ -263,6 +264,8 @@ async function run() {
             value: { note: 'mine' },
         });
         assert(!r.isError, `B's own namespace was refused: ${r.text.slice(0, 300)}`);
+        const back = await callTool(B, 'aimeat_memory_read', { key: `organism.${orgId}.member.${B.owner}.notes` });
+        assert(!back.isError && back.text.includes('mine'), `B's note does not read back: ${back.text.slice(0, 300)}`);
     });
 
     await test('A, the creator, CAN still write organism meta over MCP', async () => {
@@ -271,6 +274,8 @@ async function run() {
             value: { text: 'creator writes meta' },
         });
         assert(!r.isError, `the creator was refused their own meta namespace: ${r.text.slice(0, 300)}`);
+        const back = await callTool(A, 'aimeat_memory_read', { key: `organism.${orgId}.meta.tagline` });
+        assert(!back.isError && back.text.includes('creator writes meta'), `the tagline does not read back: ${back.text.slice(0, 300)}`);
     });
 
     // ── The publish gate, read from wherever the config actually lives ──────────────────────────
@@ -395,6 +400,8 @@ async function run() {
             value: { title: 'by the creator' },
         });
         assert(!r.isError, `the workspace creator was refused their own workspace: ${r.text.slice(0, 300)}`);
+        const back = await callTool(A, 'aimeat_memory_read', { key: `organism.${orgId}.w.${wsId}.doc.own` });
+        assert(!back.isError && back.text.includes('by the creator'), `the workspace record does not read back: ${back.text.slice(0, 300)}`);
     });
 
     // The floor under the three rules: only an ACTIVE member writes (audit M047). A ban keeps B's
