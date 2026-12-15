@@ -29,6 +29,8 @@
  * @structure EXEMPT (with reasons) · DELEGATES (files whose emit happens downstream) · main()
  * @usage pnpm check:sse-parity  ·  --strict fails the build
  * @version-history
+ *   v1.2.3 — 2026-12-15 — EXEMPT names src/mcp/oauth-register.ts with oauth.ts's reason: the client
+ *     registration endpoint moved there (max-file-lines).
  *   v1.2.2 — 2026-12-13 — EXEMPT names src/mcp/oauth-token-revoke.ts with oauth.ts's reason: the
  *     revocation endpoint moved there unchanged (max-file-lines).
  *   v1.2.1 — 2026-09-29 — DELEGATES names src/mcp/classification.ts (TARGET-082): the label and
@@ -79,6 +81,10 @@ const EXEMPT: Record<string, string> = {
         'The OAuth server\'s token revocation (RFC 7009), moved unchanged out of src/mcp/oauth.ts: a '
         + 'revoked token or refresh token is protocol state, not something a view renders, and no REST '
         + 'route emits for them either.',
+    'src/mcp/oauth-register.ts':
+        'The OAuth server\'s Dynamic Client Registration (RFC 7591, POST /v1/mcp/register), moved out of '
+        + 'src/mcp/oauth.ts: a registered client is protocol state, not something a view renders, and no '
+        + 'REST route emits for it either.',
     'src/mcp/index.ts':
         'The session and transport layer. It touches the chat instance on EVERY request to keep '
         + 'lastSeen current, so emitting here would be a frame per tool call rather than a change '

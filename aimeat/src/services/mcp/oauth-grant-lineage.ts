@@ -32,12 +32,14 @@
  *   const refusal = await keepRefreshRow(storage, row, agentCutMark(agent));
  *   if (refusal) return invalid_grant(refusal);
  * @version-history
+ *   v1.0.1 — 2026-12-15 — keepRefreshRow also takes the row back when the grant was ended while it was
+ *     written: a revoke racing a refresh left the refresh's new row standing (change-prover, m15).
  *   v1.0.0 — 2026-12-15 — Initial (F-fedea8f2e4, F-49be3b3e70, coherence C1).
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OAuthRefreshTokenRecord } from '../../storage/interface.js';
-import { revokeTokenFamily } from '../../auth/jwt.js';
+import { revokeTokenFamily, tokenFamilyRevoked } from '../../auth/jwt.js';
 import { oneTimeStore } from '../ephemeral-claims.js';
 import { hashToken } from '../owner/session.js';
 import { patStillLive, PAT_GONE } from '../owner/pat-approvals.js';
@@ -54,6 +56,9 @@ export const ROTATED_TOKEN_KEPT_MS = 30 * 24 * 60 * 60_000;
 
 /** The refusal when the agent's credentials were cut while the grant's refresh row was written. */
 const CUT_WHILE_WRITTEN = 'The connection was ended while its tokens were issued. Connect again and approve the connection once more.';
+
+/** The refusal when the grant was ended (revoked, or a rotated token used again) while its row was written. */
+const GRANT_ENDED = 'This connection was ended while its tokens were renewed. Connect again to continue.';
 
 interface RotatedToken { grantId: string; rotatedAt: number }
 const rotated = oneTimeStore<RotatedToken>('mcp-oauth-rotated');
@@ -77,6 +82,12 @@ export async function keepRefreshRow(
   if (await cutHappenedSince(storage, row.gaii, agentMark)) {
     await storage.deleteOAuthRefreshToken(tokenHash);
     return CUT_WHILE_WRITTEN;
+  }
+  // The grant was ended (a revoke, a reused rotated token) while this row was written: endMcpGrant deleted
+  // the rows present then, not this one, so it goes now and the disconnect holds (change-prover, m15).
+  if (row.grantId && await tokenFamilyRevoked(row.grantId)) {
+    await storage.deleteOAuthRefreshToken(tokenHash);
+    return GRANT_ENDED;
   }
   return null;
 }

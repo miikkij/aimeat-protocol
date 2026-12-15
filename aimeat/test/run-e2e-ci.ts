@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-15 -- e2e-agent-connector-move-stream.ts and e2e-mcp-proxy-flatten-chain.ts join the list (not the guard
+ *     tier): the tests coherence C4 and C3 added to e2e-agent-connectors.ts and e2e-mcp-proxy.ts, which stay under
+ *     their line baselines.
  *   2026-12-15 -- e2e-invite-email-preview.ts joins the list (not the guard tier): the preview of an email
  *     invitation (ninth walk).
  *   2026-12-15 -- e2e-https-sign-in.ts joins the list (not the guard tier): a sign-in over plain http on an
@@ -1155,7 +1158,10 @@ const ALL_SUITES = [
     // The owner's connectors as named, remembered machines: listed, renamed and forgotten, a proposal
     // that names one, and an agent that waits for the machine it was ordered to. Opens real tunnels.
     'test/e2e-agent-connectors.ts',
-    'test/e2e-agent-propose-mcp.ts',        // an agent proposed over MCP: refused to the agent and another owner, created by the owner's approval
+    // A move ends the agent's open MCP stream, and the key the connector made connects again
+    // (coherence C4). Opens real tunnels.
+    'test/e2e-agent-connector-move-stream.ts',
+    'test/e2e-agent-propose-mcp.ts',       // an agent proposed over MCP: refused to the agent and another owner, created by the owner's approval
     // The programs a computer may start for its agents: reported by each agent, asked of the owner,
     // allowed and stopped on REST and MCP, and the decision delivered over the tunnel. Opens real tunnels.
     'test/e2e-connector-programs.ts',
@@ -1394,6 +1400,7 @@ const ALL_SUITES = [
     // EXECUTES the Postgres half of the store.
     'test/e2e-mcp-proxy.ts',
     'test/e2e-mcp-proxy-update.ts',         // an agent holding mcp:manage switches a server off over MCP and the next call is refused
+    'test/e2e-mcp-proxy-flatten-chain.ts',  // a flattened tool answers through the node's tool chain, its refusal with the next step (coherence C3)
     'test/e2e-hello-mcp.ts',
     'test/e2e-device-token-grace.ts',
     'test/e2e-agent-reapproval.ts',
