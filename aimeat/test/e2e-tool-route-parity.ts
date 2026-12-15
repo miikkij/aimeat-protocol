@@ -42,6 +42,8 @@
  *   off again at its end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-tool-route-parity
  * @version-history
+ *   2026-12-15 — Rule 2b: approval requests are read back on GET /v1/organisms/:id/approvals, joins on the
+ *     member list, and forks (made and refused) on GET /v1/apps?own=true.
  *   v1.10.1 — 2026-11-25 — B15's package manifests meet the knowledge manifest schema, which a memory
  *     write now checks.
  *   v1.10.0 — 2026-11-14 — BOARD-MEMBERS asserts the developer's decision instead of today's answers.
@@ -140,6 +142,9 @@ await test('Setup: alice\'s organism, bob and carol members, bob\'s workspace wi
     bobAgent = await makeAgent(BASE, bob, ['*'], N('bobag'));
 });
 
+// Rule 2b read twin: one approval request as the organism's creator reads it on GET /v1/organisms/:id/approvals.
+const storedApproval = async (id: string): Promise<Body | undefined> =>
+    ((await call('GET', `/v1/organisms/${apOrg}/approvals`, alice.token)).body?.data?.approvals as Body[] | undefined)?.find(a => a.id === id);
 let agentAid = '';
 await test('REFUSED: bob\'s agent asks that any member may resolve its request; the request needs the owner, and bob cannot resolve it', async () => {
     const r = await call('POST', `/v1/organisms/${apOrg}/approvals`, bobAgent.token, { action: N('notes'), rule: 'approve', approverRole: 'member' });
@@ -148,11 +153,14 @@ await test('REFUSED: bob\'s agent asks that any member may resolve its request; 
     assert(r.body.data.approval.approverRole === 'owner', `stored approverRole: ${r.body.data.approval.approverRole}`);
     const decide = await call('POST', `/v1/organisms/${apOrg}/approvals/${agentAid}`, bob.token, { decision: 'approve' });
     assert(decide.status === 403, `bob resolves his own agent's request: ${show(decide)}`);
+    const kept = await storedApproval(agentAid);
+    assert(kept?.status === 'pending' && kept?.approverRole === 'owner', `stored request after the refusal: ${JSON.stringify(kept)}`);
 });
 
 await test('USE KEPT: the creator resolves the agent\'s request', async () => {
     const decide = await call('POST', `/v1/organisms/${apOrg}/approvals/${agentAid}`, alice.token, { decision: 'approve' });
     assert(decide.status === 200 && decide.body.data.approval.status === 'approved', `alice resolves: ${show(decide)}`);
+    assert((await storedApproval(agentAid))?.status === 'approved', 'the stored request reads approved');
 });
 
 await test('USE KEPT: bob in person asks for member approvers and gets them; carol resolves it', async () => {
@@ -160,16 +168,20 @@ await test('USE KEPT: bob in person asks for member approvers and gets them; car
     assert(r.status === 201 && r.body.data.approval.approverRole === 'member', `file in person: ${show(r)}`);
     const decide = await call('POST', `/v1/organisms/${apOrg}/approvals/${r.body.data.approval.id}`, carol.token, { decision: 'approve' });
     assert(decide.status === 200, `carol resolves: ${show(decide)}`);
+    const stored = await storedApproval(r.body.data.approval.id);
+    assert(stored?.approverRole === 'member' && stored?.status === 'approved', `stored request: ${JSON.stringify(stored)}`);
 });
 
 await test('USE KEPT: bob\'s agent following the workspace flow gate that names member approvers gets member approvers', async () => {
     const r = await call('POST', `/v1/organisms/${apOrg}/approvals`, bobAgent.token, { action: N('advance'), rule: 'approve', flowGateId: 'gm', approverRole: 'member', arguments: { ws: apWs } });
     assert(r.status === 201 && r.body.data.approval.approverRole === 'member', `flow gate: ${show(r)}`);
+    assert((await storedApproval(r.body.data.approval.id))?.approverRole === 'member', 'stored approverRole member');
 });
 
 await test('REFUSED: bob\'s agent naming a flow gate that needs the owner cannot ask for member approvers', async () => {
     const r = await call('POST', `/v1/organisms/${apOrg}/approvals`, bobAgent.token, { action: N('advance'), rule: 'approve', flowGateId: 'go', approverRole: 'member', arguments: { ws: apWs } });
     assert(r.status === 201 && r.body.data.approval.approverRole === 'owner', `flow gate: ${show(r)}`);
+    assert((await storedApproval(r.body.data.approval.id))?.approverRole === 'owner', 'stored approverRole owner');
 });
 
 // ─── DISCOVER ───
@@ -436,6 +448,8 @@ await test('DECIDED (developer, 2026-11-14): a private organism answers an outsi
     const tool = await callTool(await openSession(BASE, toolAgent.token, 'u2b-join'), 'aimeat_organism_join', { organism_id: jpOrg });
     assert(rest.status === 404, `REST: ${show(rest)}`);
     assert(tool.isError && /Organism not found/.test(tool.text), `tool: ${tool.text.slice(0, 200)}`);
+    const roster = await call('GET', `/v1/organisms/${jpOrg}/members`, alice.token);
+    assert(roster.status === 200 && !roster.text.includes(restAgent.gaii) && !roster.text.includes(toolAgent.gaii), `no member added by a refused join: ${show(roster)}`);
 });
 
 await test('USE KEPT: an agent joins a public organism with an open join policy on REST; carol in person joins the private one by its id', async () => {
@@ -445,6 +459,10 @@ await test('USE KEPT: an agent joins a public organism with an open join policy 
     assert(rest.status === 201, `agent, public: ${show(rest)}`);
     const person = await call('POST', `/v1/organisms/${jpOrg}/join`, carol.token, {});
     assert(person.status === 201, `carol in person, private: ${show(person)}`);
+    const roster = await call('GET', `/v1/organisms/${jpOrg}/members`, alice.token);
+    assert(roster.status === 200 && roster.text.includes(carol.name), `carol on the private roster: ${show(roster)}`);
+    const pubRoster = await call('GET', `/v1/organisms/${pub}/members`, alice.token);
+    assert(pubRoster.status === 200 && (pubRoster.text.includes(agent.gaii) || pubRoster.text.includes(bob.name)), `the agent's join on the public roster: ${show(pubRoster)}`);
 });
 
 // ─── BOARD-MEMBERS ───
@@ -910,6 +928,9 @@ const PB_APP = `${N('pbapp')}.html`, PB_HIDDEN = `${N('pbhid')}.html`;
 const pbHtml = (t: string) => Buffer.from(`<!doctype html><html><head><title>${t}</title></head><body>${t}</body></html>`).toString('base64');
 const forkRoute = (owner: string, filename: string, token: string, newName: string) =>
     call('POST', `/v1/apps/${owner}/${encodeURIComponent(filename)}/fork`, token, { new_filename: newName });
+// Rule 2b read twin: the filenames the caller's owner holds, as GET /v1/apps?own=true lists them.
+const ownApps = async (token: string): Promise<string[]> =>
+    (((await call('GET', '/v1/apps?own=true&limit=200', token)).body?.data?.apps ?? []) as Body[]).map(a => a.filename as string);
 await test('Setup (B9): alice in person publishes two apps; the operator hides the second', async () => {
     for (const f of [PB_APP, PB_HIDDEN]) {
         const p = await call('POST', '/v1/apps', pbAlice.token, { filename: f, content: pbHtml(f), mime_type: 'text/html', description: 'phase B parity' });
@@ -928,6 +949,8 @@ await test('B9 REFUSED: bob\'s agent may not fork alice\'s app on the route or t
     assert(hidRest.status === 404, `route, hidden: ${show(hidRest)}`);
     const hidTool = await callTool(pbBobMcp, 'aimeat_app_fork', { owner: pbAlice.name, filename: PB_HIDDEN, new_filename: `${N('pbf4')}.html` });
     assert(hidTool.isError && hidTool.text.includes('not found'), `tool, hidden: ${hidTool.text.slice(0, 200)}`);
+    const bobs = await ownApps(pbBobAg.token);
+    assert(!['pbf1', 'pbf2', 'pbf3', 'pbf4'].some(f => bobs.includes(`${N(f)}.html`)), `no fork stored for a refused fork: ${bobs}`);
 });
 
 await test('B9 USE KEPT: alice\'s agent forks her own app on the route and the tool', async () => {
@@ -935,6 +958,8 @@ await test('B9 USE KEPT: alice\'s agent forks her own app on the route and the t
     assert(rest.status === 201 || rest.status === 200, `route: ${show(rest)}`);
     const tool = await callTool(pbAliceMcp, 'aimeat_app_fork', { owner: pbAlice.name, filename: PB_APP, new_filename: `${N('pbf6')}.html` });
     assert(!tool.isError, `tool: ${tool.text.slice(0, 200)}`);
+    const own = await ownApps(pbAliceAg.token);
+    assert(own.includes(`${N('pbf5')}.html`) && own.includes(`${N('pbf6')}.html`), `both forks in her own list: ${own}`);
 });
 
 await test('B9 FIXED: alice\'s agent forks her own app the operator hid on the route and the tool alike', async () => {
@@ -942,6 +967,8 @@ await test('B9 FIXED: alice\'s agent forks her own app the operator hid on the r
     assert(rest.status === 201 || rest.status === 200, `route: ${show(rest)}`);
     const tool = await callTool(pbAliceMcp, 'aimeat_app_fork', { owner: pbAlice.name, filename: PB_HIDDEN, new_filename: `${N('pbf8')}.html` });
     assert(!tool.isError, `tool: ${tool.text.slice(0, 200)}`);
+    const own = await ownApps(pbAliceAg.token);
+    assert(own.includes(`${N('pbf7')}.html`) && own.includes(`${N('pbf8')}.html`), `both forks in her own list: ${own}`);
 });
 
 await test('B9 FIXED: the operator\'s agent forks alice\'s app that is not open for forking on the route and the tool alike', async () => {
@@ -949,6 +976,8 @@ await test('B9 FIXED: the operator\'s agent forks alice\'s app that is not open 
     assert(rest.status === 201 || rest.status === 200, `route: ${show(rest)}`);
     const tool = await callTool(pbOpWideMcp, 'aimeat_app_fork', { owner: pbAlice.name, filename: PB_APP, new_filename: `${N('pbfa')}.html` });
     assert(!tool.isError, `tool: ${tool.text.slice(0, 200)}`);
+    const own = await ownApps(pbOpWide.token);
+    assert(own.includes(`${N('pbf9')}.html`) && own.includes(`${N('pbfa')}.html`), `both forks in the operator's own list: ${own}`);
 });
 
 // B7: "my apps" (own) and "apps I help build" (building) asked by alice's agent and by the anonymous

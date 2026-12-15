@@ -10,6 +10,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=exchange
  *   (the .env.test.* file turns on the extensions and the EUR test money handler the money tests need)
  * @version-history
+ *   2026-12-15 — Rule 2b: refused listings and contracts are read back as absent from the offering list
+ *     and the consumer's contracts; a refused call debits nothing; usage terms and a need spec are read back.
  *   2026-11-18 — ODPS v4.2: the document validates whole against the v4.2 schema (the dataAccess and
  *     paymentGateways exclusion and its tripwire are gone), the data holder sits under its language key,
  *     SLA and data quality are named mappings with `default`, and the node stamps 4.2.
@@ -159,6 +161,11 @@ const accept = (token: string, action: string, extra: Record<string, unknown> = 
   json('/v1/exchange/entitlements', { method: 'POST', headers: auth(token), body: JSON.stringify({ ext: EXT, action, contract_ref: 'c-e2e-1', ...extra }) });
 const invoke = (token: string, action: string) =>
   json(`/v1/ext/${EXT}/${action}`, { method: 'POST', headers: auth(token), body: JSON.stringify({ hi: 1 }) });
+// Rule 2b read twins: the public offering list for one coordinate, and the caller's own contracts.
+const listed = async (ext: string, action: string): Promise<any[]> =>
+  (await json(`/v1/exchange/offerings?ext=${encodeURIComponent(ext)}&action=${action}`)).body?.data?.offerings ?? [];
+const contracts = async (token: string): Promise<any[]> =>
+  (await json('/v1/exchange/entitlements', { headers: auth(token) })).body?.data?.entitlements ?? [];
 
 await test('Accept requires auth → 401 without a token', async () => {
   const r = await json('/v1/exchange/entitlements', { method: 'POST', body: JSON.stringify({ ext: EXT, action: 'validate', contract_ref: 'x' }) });
@@ -169,6 +176,7 @@ await test('Accepting a NON-priced action → 400 NOT_PRICED', async () => {
   const r = await accept(consumer.token, 'free');
   assert(r.status === 400, `expected 400, got ${r.status}`);
   assert(r.body?.error?.code === 'NOT_PRICED', `expected NOT_PRICED, got ${JSON.stringify(r.body?.error)}`);
+  assert(!(await contracts(consumer.token)).some((e: any) => e.action === 'free'), 'no contract stored for the non-priced action');
 });
 
 await test('Consumer accepts a contract → price is authoritative (10), budget is the consumer’s (25)', async () => {
@@ -309,6 +317,7 @@ await test('Subscription plan: call#1 charges the 30 period fee; call#2 free; ca
   assert(c2.status === 200 && await balance(consumer.token) === b1, 'call#2 is within the paid period (free)');
   const c3 = await invoke(consumer.token, 'subbed');
   assert(c3.status === 429 && c3.body?.error?.code === 'RATE_LIMITED', `call#3 over 2/window → 429, got ${c3.status}/${JSON.stringify(c3.body?.error)}`);
+  assert(await balance(consumer.token) === b1, 'the refused call#3 debits nothing');
 });
 
 // ── MARKETPLACE: offering (supply) + need (demand) + bid → accept → mint (Phase C) ──
@@ -330,12 +339,14 @@ await test('Legibility gate: listing an action with NO published schema → 400 
   const r = await json('/v1/exchange/offerings', { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ ext: EXT, action: 'money', title: 'no schema', usage_terms: validTerms }) });
   assert(r.status === 400 && r.body?.error?.code === 'SCHEMA_REQUIRED', `expected SCHEMA_REQUIRED, got ${r.status}/${JSON.stringify(r.body?.error)}`);
+  assert((await listed(EXT, 'money')).length === 0, 'the refused listing is not in the offering list');
 });
 
 await test('Legibility gate: listing WITHOUT usage_terms → 400 USAGE_TERMS_REQUIRED', async () => {
   const r = await json('/v1/exchange/offerings', { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ ext: EXT, action: 'validate', title: 'no terms' }) });
   assert(r.status === 400 && r.body?.error?.code === 'USAGE_TERMS_REQUIRED', `expected USAGE_TERMS_REQUIRED, got ${r.status}/${JSON.stringify(r.body?.error)}`);
+  assert(!(await listed(EXT, 'validate')).some((o: any) => o.title === 'no terms'), 'the refused listing is not in the offering list');
 });
 
 await test('One capability, one listing: the same call offered as BOTH kinds -> 409, naming the first', async () => {
@@ -372,6 +383,7 @@ await test('A non-owner cannot list someone else’s extension as an offering �
   const r = await json('/v1/exchange/offerings', { method: 'POST', headers: auth(consumer.token),
     body: JSON.stringify({ ext: EXT, action: 'validate', title: 'stolen' }) });
   assert(r.status === 403, `expected 403, got ${r.status}`);
+  assert(!(await listed(EXT, 'validate')).some((o: any) => o.title === 'stolen'), 'the refused listing is not in the offering list');
 });
 
 await test('Consumer posts a NEED → open, and matches surface the offering', async () => {
@@ -422,6 +434,9 @@ await test('Offering carries provider USAGE TERMS (derivatives/resale/attributio
   assert(r.status === 201, `list w/ terms ${r.status}: ${JSON.stringify(r.body?.error)}`);
   const ut = r.body.data.offering.usageTerms;
   assert(ut && ut.derivatives === true && ut.resale === false && ut.attribution === true, `usage terms roundtrip: ${JSON.stringify(ut)}`);
+  const d = await json(`/v1/exchange/offerings/${r.body.data.offering.offeringId}`);
+  const sut = d.body?.data?.offering?.usageTerms;
+  assert(sut?.resale === false && sut?.note === 'internal analytics', `stored usage terms on the detail read: ${JSON.stringify(sut)}`);
 });
 
 await test('Need carries a MIN-SPEC (required fields + format) so a provider can judge fit', async () => {
@@ -431,6 +446,9 @@ await test('Need carries a MIN-SPEC (required fields + format) so a provider can
   const s = r.body.data.need.spec;
   assert(s && Array.isArray(s.requiredFields) && s.requiredFields.includes('vatValid') && s.format, `need spec roundtrip: ${JSON.stringify(s)}`);
   assert(s.inputSchema && s.outputSchema && s.outputSchema.properties, `need I/O interface schema roundtrip: ${JSON.stringify({ i: s.inputSchema, o: s.outputSchema })}`);
+  const mine = await json('/v1/exchange/needs?mine=1', { headers: auth(buyer.token) });
+  const stored = (mine.body?.data?.needs ?? []).find((n: any) => n.needId === r.body.data.need.needId);
+  assert(stored?.spec?.requiredFields?.includes('vatValid'), `stored need spec on the buyer's read: ${JSON.stringify(stored?.spec)}`);
 });
 
 await test('A need REQUIRES a requesting app → 400 NEED_APP_REQUIRED without app_id', async () => {
@@ -590,11 +608,14 @@ await test('List an app-tool offering → kind=app-tool, pinned interface v1, au
 await test('Legibility gate (app-tool): a tool with no outputSchema → 400 SCHEMA_REQUIRED', async () => {
   const r = await listAppTool(provider.token, { tool: 'noout', usage_terms: validTerms });
   assert(r.status === 400 && r.body?.error?.code === 'SCHEMA_REQUIRED', `expected SCHEMA_REQUIRED, got ${r.status}/${JSON.stringify(r.body?.error)}`);
+  assert((await listed(`apptool:${provider.name}/${APP_ID}`, 'noout')).length === 0, 'the refused app-tool listing is not in the offering list');
 });
 
 await test('Legibility gate (app-tool): listing without usage_terms → 400 USAGE_TERMS_REQUIRED', async () => {
   const r = await listAppTool(provider.token, { tool: 'getbrief' });
   assert(r.status === 400 && r.body?.error?.code === 'USAGE_TERMS_REQUIRED', `expected USAGE_TERMS_REQUIRED, got ${r.status}/${JSON.stringify(r.body?.error)}`);
+  const same = await listed(`apptool:${provider.name}/${APP_ID}`, 'getbrief');
+  assert(same.length === 1 && same[0].offeringId === appToolOfferingId, `only the earlier getbrief listing stays: ${same.length}`);
 });
 
 await test('An unbound (no action_id) tool cannot be offered as a metered service → 400 TOOL_UNBOUND', async () => {
@@ -845,6 +866,7 @@ await test('Agent-work legibility gate: no output schema → 400 SCHEMA_REQUIRED
   const r = await json('/v1/exchange/offerings', { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ kind: 'agent-work', agent_name: 'worker', task_type: 'noout', toll_morsels: 5, usage_terms: validTerms, input_schema: { type: 'object', properties: { x: {} } } }) });
   assert(r.status === 400 && r.body?.error?.code === 'SCHEMA_REQUIRED', `expected SCHEMA_REQUIRED, got ${r.status}/${JSON.stringify(r.body?.error)}`);
+  assert((await listed(`agentwork:${provider.name}/worker`, 'noout')).length === 0, 'the refused agent-work listing is not in the offering list');
 });
 
 await test('Starting work without a contract → 402 NO_CONTRACT', async () => {
@@ -1033,6 +1055,7 @@ await test('Malformed provenance (bad snapshotHash) → 400 INVALID_PROVENANCE',
   const r = await json('/v1/exchange/offerings', { method: 'POST', headers: auth(provider.token),
     body: JSON.stringify({ ext: EXT, action: 'validate', title: 'bad prov', usage_terms: validTerms, provenance: { snapshotHash: 'not-a-digest' } }) });
   assert(r.status === 400 && r.body?.error?.code === 'INVALID_PROVENANCE', `expected INVALID_PROVENANCE, got ${r.status}/${JSON.stringify(r.body?.error)}`);
+  assert(!(await listed(EXT, 'validate')).some((o: any) => o.title === 'bad prov'), 'the refused listing is not in the offering list');
 });
 
 await test('Malformed ODPS block (SLA dimension outside the spec enum) → 400 INVALID_ODPS', async () => {
@@ -1215,6 +1238,7 @@ await test('An ext-action offering written past the listing route mints no contr
   assert(w.status === 201 || w.status === 200, `the memory write itself: ${w.status}`);
   const r = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(consumer.token), body: JSON.stringify({ offering_id: id }) });
   assert(r.status === 404 || r.status === 409, `no contract to a provider that does not own ${EXT}: ${r.status} ${JSON.stringify(r.body?.data?.entitlement?.provider_ghii ?? r.body?.error)}`);
+  assert(!(await contracts(consumer.token)).some((e: any) => e.provider_ghii === buyerGhii), 'no contract stored naming the forging owner as provider');
   // A record in one namespace that names another owner as the provider is not an offering at all.
   const id2 = `off-forged2${Date.now() % 1_000_000}`;
   await memWrite(buyer.token, `exchange.offering.${id2}`, {
