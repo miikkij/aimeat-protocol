@@ -17,6 +17,8 @@
  *   Node V (vendor) 28287. Peer C is a keypair, not a running server: nothing here needs it to
  *   answer, only to sign.
  * @version-history
+ *   2026-12-15 -- Rule 2b: P5/P6 read the owner's inbox total, I5 the stored peer's tier, I6 that no
+ *     peer was stored for an unknown or revoked token.
  *   2026-10-25 -- I11: an unsigned key exchange leaves a degraded peer's status and the operator's
  *     narrowing as they were, with its own key and with another one (secaudit2026oct22).
  *   2026-10-23 -- I9 is pinned: a removed peer's key exchange is refused and its approvals read revoked
@@ -276,13 +278,19 @@ const withAudience = async (payload: Record<string, unknown>, audience: string, 
         body: JSON.stringify({ ...payload, signature, ...proof }),
     });
 };
+// Rule 2b read twin: the owner's inbox total counts every delivered message.
+const ownerInboxTotal = async () => (await V.json('/v1/messages/inbox', { headers: auth(V.ownerToken) })).body.data?.total as number;
 await test('P5. A message that names this node as its audience is delivered', async () => {
+    const before = await ownerInboxTotal();
     const r = await withAudience({ source_node: C_NODE, message: freshMessage(), timestamp: new Date().toISOString() }, V.nodeId);
     assert(r.status === 200, `expected 200, got ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(await ownerInboxTotal() === before + 1, 'the delivered message is in the owner\'s inbox');
 });
 await test('P6. A message signed for another node is refused here (401 WRONG_AUDIENCE)', async () => {
+    const before = await ownerInboxTotal();
     const r = await withAudience({ source_node: C_NODE, message: freshMessage(), timestamp: new Date().toISOString() }, 'aimeat-test-001-elsewhere');
     assert(r.status === 401 && r.body.error?.code === 'WRONG_AUDIENCE', `expected 401 WRONG_AUDIENCE, got ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(await ownerInboxTotal() === before, 'the refused message is not in the owner\'s inbox');
 });
 await test('P7. An audience the sending node did not sign is refused (401)', async () => {
     const r = await withAudience({ source_node: C_NODE, message: freshMessage(), timestamp: new Date().toISOString() }, V.nodeId, 'something else');
@@ -706,6 +714,8 @@ await test('I5. A body that ASKS for a tier gets the invite\'s tier, not the one
     });
     assert(r.status === 200, `introduce: ${r.status} ${JSON.stringify(r.body)}`);
     assert(r.body.data.tier === 'contact', `the invite decides, got ${r.body.data.tier}`);
+    const row = ((await V.json('/v1/federation/peers', { headers: auth(V.ownerToken) })).body.data.peers as any[]).find(p => p.node_id === I_NODE);
+    assert(row?.tier === 'contact', `the stored peer is contact, got ${JSON.stringify(row?.tier)}`);
 });
 
 await test('I6. An unknown or revoked token is a pending request, never a link', async () => {
@@ -721,6 +731,8 @@ await test('I6. An unknown or revoked token is a pending request, never a link',
 
     const revoked = await introduce(mint.body.data.token);
     assert(revoked.status === 202, `a revoked token admits nobody, got ${revoked.status}`);
+    const row = ((await V.json('/v1/federation/peers', { headers: auth(V.ownerToken) })).body.data.peers as any[]).find(p => p.node_id === I_NODE);
+    assert(!row, `neither token stored a peer: ${JSON.stringify(row)}`);
 });
 
 await test('I7. A refused URL does not burn the invite (refuse before you write)', async () => {

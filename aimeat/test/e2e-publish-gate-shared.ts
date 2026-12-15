@@ -13,6 +13,8 @@
  *     - the MCP tool of the same door answers publish_request in its text, not as an error;
  *     - refusals: another owner changing A's organism (403) or A's cortex visibility (403).
  * @version-history
+ *   2026-12-15 — Rule 2b: what the MCP tools asked to publish, and a cortex after another owner's refused
+ *     switch, read back as not public.
  *   2026-11-01 — A page whose end date has passed: an agent without publish:public removing or moving
  *     the end files a publish request (REST and MCP) and the page stays closed until approval, which
  *     opens it with no end; the owner in person and an agent with publish:public open it at once; an
@@ -310,6 +312,7 @@ await test('Cortex: the visibility switch keeps the level; a cortex redeployed s
     assert((await otherReadsCortex(name)).status === 404, 'still private');
     const other = await call(`/v1/cortex/${name}/visibility`, { token: B.token, method: 'POST', body: { visibility: 'public' } });
     assert(other.status === 403, `another owner switches A's cortex: ${other.status}`);
+    assert((await otherReadsCortex(name)).status === 404, 'still private after the refused switch');
 });
 
 await test('Cortex: PUT under a new name asks too; the agent with publish:public and the owner in person install it public at once', async () => {
@@ -449,6 +452,11 @@ await test('MCP: each gated tool answers publish_request in its text, not as an 
     const sh = await callTool(s, 'aimeat_workspace_share', { organism_id: orgId, ws, space: 'pages', id: pages[3], shared: true });
     assert(!sh.isError && sh.text.includes('publish_request'), `workspace_share: ${sh.text.slice(0, 300)}`);
     assert((await anonPage(pages[3])).status === 404, 'the page the tool asked about is not open');
+    // Rule 2b: each object the tools asked about reads back as not public until the request is decided.
+    assert((await call(`/v1/organisms/${org.data.organism.id}`, { token: B.token })).status !== 200, 'the organism is not open to another owner');
+    assert(!(await anonBoards()).includes(board.data.id), 'anonymous does not list the asked board');
+    assert((await anonSkill(`pgs-mcp-${tag}`)).status !== 200 && (await anonSkill(`pgs-mcp2-${tag}`)).status !== 200, 'anonymous reads neither asked skill');
+    assert((await otherReadsCortex(`pgs-cx-mcp-${tag}`)).status === 404, 'the asked cortex is not public');
 });
 
 await test('Cleanup: the gate back to off', async () => {

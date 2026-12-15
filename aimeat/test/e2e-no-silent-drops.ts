@@ -13,6 +13,7 @@
  *   Seen red first: before the change neither answer had `ignored_fields` and the batch refusal had
  *   no word about the lock.
  * @version-history
+ *   2026-12-15 — Rule 2b: the stored tasks and the workspace records (published and refused) are read back.
  *   2026-12-13 — Three extra fields in one record are one refusal naming all three, with the workspace's
  *     own remedy (aimeat_workspace_update `schemas`) and no lock mode.
  *   v1.1.0 — 2026-11-21 — The shared harness (test/helpers/harness.ts), and a second owner who is no
@@ -54,6 +55,8 @@ await test('A task create names a field the task does not take', async () => {
     assert(r.status === 201, `create: ${r.status} ${short(r.body)}`);
     assert(JSON.stringify(r.body.data?.ignored_fields) === JSON.stringify(['tags']), `ignored_fields: ${short(r.body.data?.ignored_fields)}`);
     assert(!('tags' in (r.body.data?.task ?? {})), 'the task should not claim to hold tags');
+    const t = ((await json(`/v1/agents/${AGENT}/tasks`, { headers: auth(ownerTok) })).body.data?.tasks ?? []).find((x: any) => x.title === `Sort the inbox ${stamp}`);
+    assert(t && !(t.tags ?? []).includes('inbox'), `the stored task holds no tags: ${short(t)}`);
 });
 
 await test('A task create whose every field is taken carries no ignored_fields', async () => {
@@ -63,9 +66,14 @@ await test('A task create whose every field is taken carries no ignored_fields',
     });
     assert(r.status === 201, `create: ${r.status} ${short(r.body)}`);
     assert(!('ignored_fields' in r.body.data), `unexpected ignored_fields: ${short(r.body.data?.ignored_fields)}`);
+    const t = ((await json(`/v1/agents/${AGENT}/tasks`, { headers: auth(ownerTok) })).body.data?.tasks ?? []).find((x: any) => x.title === `File the receipts ${stamp}`);
+    assert(t?.description === 'monthly', `the stored task: ${short(t)}`);
 });
 
 let ws = '';
+// Rule 2b read twin: the workspace's records as the owner reads them, as text to search for an instance id.
+const storedRecords = async (): Promise<string> =>
+    JSON.stringify((await json(`/v1/organisms/${encodeURIComponent(org)}/workspace/records?ws=${ws}`, { headers: auth(ownerTok) })).body.data?.records ?? []);
 await test('A workspace create names a schemaRef that locked nothing, and locks the schema it was given', async () => {
     const r = await json(`/v1/organisms/${encodeURIComponent(org)}/workspaces`, {
         method: 'POST', headers: auth(ownerTok),
@@ -100,6 +108,8 @@ await test('A batch publish under the strict lock refuses the extra field and sa
     assert(refused?.ok === false && refused.code === 'INVALID', `d2 should be refused: ${short(refused)}`);
     const msg = String(refused.violations?.[0]?.message ?? '');
     assert(msg.includes('"colour"') && msg.includes('strict'), `the refusal should name the field and the strict lock: ${msg}`);
+    const recs = await storedRecords();
+    assert(recs.includes('"d1"') && !recs.includes('"d2"'), `d1 is stored and d2 is not: ${recs.slice(0, 300)}`);
 });
 
 await test('Three extra fields are one refusal that names all three and what a writer can do', async () => {
@@ -118,6 +128,7 @@ await test('Three extra fields are one refusal that names all three and what a w
     // The first 120 characters carry every name, so an app tool that shortens the answer still shows them.
     assert(['"tili"', '"teksti"', '"luoja"'].every(n => msg.slice(0, 120).includes(n)), `every field named first: ${msg}`);
     assert(msg.includes('aimeat_workspace_update') && !/schemaMode|schema_mode/.test(msg), `what a writer can do, and no lock mode: ${msg}`);
+    assert(!(await storedRecords()).includes('"d4"'), 'the refused d4 is not stored');
 });
 
 const otherName = `dropsb${stamp}`;
@@ -129,6 +140,7 @@ await test('A second owner, not a member, cannot publish into the organism\'s re
         body: JSON.stringify({ ws, namespace: 'deals', records: [{ id: 'd3', value: { id: 'd3', title: 'Not mine to add' } }] }),
     });
     expectRefusal(r, 403);
+    assert(!(await storedRecords()).includes('"d3"'), 'the refused d3 is not stored');
 });
 
 await test('Cleanup: the owners this suite made are gone', async () => {

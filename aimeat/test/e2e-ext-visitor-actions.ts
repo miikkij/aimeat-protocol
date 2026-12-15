@@ -14,6 +14,7 @@
  *   cannot pay either. Every case sends the request with no Authorization header at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-visitor-actions
  * @version-history
+ *   2026-12-15 — Rule 2b: test 7 reads the owner's extension list: no refused install is on it.
  *   v1.0.1 — 2026-11-08 — Tests 5 and 6 expect 403 VISITOR_READ_ONLY: the source changed by design (a named
  *     refusal keeps its code), the refusal it holds is the same.
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-7).
@@ -154,6 +155,8 @@ await test('7. A public action with a money price, or with a pacing toll, is ref
     manifest: manifest(`${EXT}b`, [{ id: 'odd', method: 'POST', path: '/odd', script: 'show', public: 'yes' }]), scripts: SCRIPTS,
   }) });
   assert(notBool.status === 400, `public must be a boolean: got ${notBool.status}`);
+  const installed = JSON.stringify((await json('/v1/extensions', { headers: auth(owner.token) })).body ?? {});
+  assert(installed.includes(`"${EXT}"`) && !['p', 't', 'b'].some(s => installed.includes(`"${EXT}${s}"`)), 'no refused extension is on the owner\'s list');
 });
 
 await test('8. A visitor gets the same answer as anyone for an extension that is switched off', async () => {

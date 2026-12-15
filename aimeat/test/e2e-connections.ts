@@ -19,6 +19,7 @@
  *   membership IS the access) · 16 reading numbers back · 17 publishing later
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-connections
  * @version-history
+ *   2026-12-15 — Rule 2b: the OAuth client list is read after each refused client delete and put.
  *   2026-11-15 — Audit M256, L042: a refused publish is read back from the history as rejected; the
  *     swapped schedule publishes exactly once and A's own history is searched for a leak.
  *   2026-10-31 — Phase 2b-https: over https the round's cookie is one a same-site page cannot write; the
@@ -1558,11 +1559,15 @@ async function main(): Promise<void> {
         `expected 409 CLIENT_IN_USE, got ${r.status} ${r.data?.error?.code}`);
       // The count is in the message, so the person knows what to disconnect first.
       assert(/\d+ connected account/.test(r.data.error.message as string), 'the refusal does not say how many');
+      const list = await api('/v1/connections/clients', { method: 'GET', bearer: jwtA });
+      assert((list.data.data.clients as any[]).some(c => c.provider === 'fake'), 'the refused delete leaves the client listed');
     });
 
     await test("deleting another principal's client is the same 404 as a missing one", async () => {
       const r = await api('/v1/connections/clients/fake', { method: 'DELETE', bearer: jwtB });
       assert(r.status === 404, `status ${r.status}`);
+      const list = await api('/v1/connections/clients', { method: 'GET', bearer: jwtA });
+      assert((list.data.data.clients as any[]).some(c => c.provider === 'fake'), 'the owner\'s client is still listed');
     });
 
     await test('an attach-only provider refuses a client it could never use', async () => {
@@ -1571,6 +1576,8 @@ async function main(): Promise<void> {
         body: { provider: 'fake-static', client_id: 'x', client_secret: 'y' },
       });
       assert(r.status === 400 && r.data.error.code === 'NOT_AN_OAUTH_PROVIDER', `${r.status} ${r.data?.error?.code}`);
+      const list = await api('/v1/connections/clients', { method: 'GET', bearer: jwtB });
+      assert(!(list.data.data.clients as any[]).some(c => c.provider === 'fake-static'), 'the refused client is not stored');
     });
 
     await test('a client for an unknown provider is a 404, not a stored row', async () => {
@@ -1579,6 +1586,8 @@ async function main(): Promise<void> {
         body: { provider: 'not-a-provider', client_id: 'x', client_secret: 'y' },
       });
       assert(r.status === 404 && r.data.error.code === 'UNKNOWN_PROVIDER', `${r.status} ${r.data?.error?.code}`);
+      const list = await api('/v1/connections/clients', { method: 'GET', bearer: jwtB });
+      assert(!(list.data.data.clients as any[]).some(c => c.provider === 'not-a-provider'), 'the refused client is not stored');
     });
 
     // A tenant is Microsoft's alone, and it goes into a URL PATH. It is refused here rather than

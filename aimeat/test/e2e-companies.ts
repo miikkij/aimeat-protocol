@@ -7,6 +7,8 @@
  *   403, and the serving half: a company host serves its front-page app, a redirect front page
  *   301s, an unclaimed label 404s, and the invoice seller prefills from the company record.
  * @version-history
+ *   2026-12-15 — Rule 2b: the created company, the refused duplicate and invoice, and the SMTP settings after
+ *     an update and after another owner's refused write and delete are read back.
  *   2026-12-15 — 1b: the create answer says what the address shows (address_shows) and the step that puts a
  *     page there (next_step), and the address does answer not-found (sixth chat walk).
  *   2026-11-15 — Audit M168, 7b: an access-code-protected front page app answers 404 on the company address.
@@ -207,6 +209,8 @@ await test('1b. the create answer says the address shows nothing yet and names t
   assert(actions[0]?.url === `/v1/companies/${d.company.id}/portfolio`, `first next action should publish the page: ${JSON.stringify(actions)}`);
   const served = await coFetch(d.company.slug);
   assert(served.status === 404, `the address should answer not-found as the answer says, got ${served.status}`);
+  const mine = await json('/v1/companies', { headers: authed(B.token) });
+  assert(mine.body.data.companies.some((c: any) => c.id === d.company.id), 'the created company is on its owner\'s list');
   await json(`/v1/companies/${d.company.id}`, { method: 'DELETE', headers: authed(B.token) });
 });
 
@@ -215,6 +219,8 @@ await test('2. the same address cannot be claimed twice (the index arbitrates)',
     method: 'POST', headers: authed(B.token), body: JSON.stringify({ name: 'Toinen yritys', slug }),
   });
   assert(dupe.status === 409 && dupe.body.error?.code === 'SLUG_TAKEN', `expected 409 SLUG_TAKEN, got ${dupe.status} ${JSON.stringify(dupe.body.error)}`);
+  const bList = await json('/v1/companies', { headers: authed(B.token) });
+  assert(!bList.body.data.companies.some((c: any) => c.name === 'Toinen yritys'), 'the refused company is not on B\'s list');
 });
 
 await test('3. reserved and malformed addresses are refused', async () => {
@@ -357,6 +363,8 @@ await test("11. billing as someone else's company is refused (404)", async () =>
     }),
   });
   assert(r.status === 404, `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
+  const bInv = await json('/v1/finance/invoices', { headers: authed(B.token) });
+  assert(bInv.status === 200 && !JSON.stringify(bInv.body.data.invoices).includes(companyId), 'no invoice stored in A\'s company name');
 });
 
 await test('12. an invoice with neither seller nor company_id is refused', async () => {
@@ -448,6 +456,8 @@ await test('16. updating the settings without a password keeps the stored one', 
   assert(put.status === 200, `smtp update failed: ${put.status}`);
   assert(put.body.data.smtp.fromAddress === 'laskut@perustaja.fi', 'the sender address must change');
   assert(put.body.data.smtp.passwordSet === true, 'omitting the password must keep the stored one, not clear it');
+  const stored = (await json(`/v1/companies/${companyId}/smtp`, { headers: authed(A.token) })).body.data?.smtp;
+  assert(stored?.fromAddress === 'laskut@perustaja.fi' && stored?.passwordSet === true, `the stored settings: ${JSON.stringify(stored)}`);
 });
 
 await test("17. another owner can neither read nor write this company's SMTP settings", async () => {
@@ -460,6 +470,8 @@ await test("17. another owner can neither read nor write this company's SMTP set
   assert(put.status === 404, `cross-owner smtp write should be 404, got ${put.status}`);
   const del = await json(`/v1/companies/${companyId}/smtp`, { method: 'DELETE', headers: authed(B.token) });
   assert(del.status === 404, `cross-owner smtp delete should be 404, got ${del.status}`);
+  const kept = (await json(`/v1/companies/${companyId}/smtp`, { headers: authed(A.token) })).body.data?.smtp;
+  assert(kept?.host === '127.0.0.1' && kept?.fromAddress === 'laskut@perustaja.fi', `the owner's settings are as they were: ${JSON.stringify(kept)}`);
 });
 
 await test("18. a send as the company goes through the company's own server, not the node's", async () => {

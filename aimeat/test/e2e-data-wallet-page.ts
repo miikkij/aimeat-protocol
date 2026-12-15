@@ -11,6 +11,8 @@
  *   opens no write, an explicit write grant with an end date writes, a read grant does not, and write
  *   where no check reads it is refused before anything is stored.
  * @version-history
+ *   2026-12-15 — Rule 2b: the guest's refused workspace writes read back as absent, the granted one as
+ *     stored, and the grant's purpose on the owner's consent list.
  *   v1.2.0 — 2026-11-09 — The trail by day: group_limit=0 sends no groups and the same totals, the day
  *     buckets put today's refusals in today, grouped=true with from and to gives one day's groups, and
  *     paging them reaches every group the old answer had; an unreadable time filters nothing.
@@ -232,6 +234,7 @@ await test('The guest joins the organism and, with a read permission only, canno
   assert(j.status === 201, `join ${j.status}: ${JSON.stringify(j.body.error)}`);
   const w = await bWrites('noperm');
   assert(w.status === 403, `a member with a viewer grant wrote: ${w.status}`);
+  assert((await json(`/v1/memory/${encodeURIComponent(wsDoc('noperm'))}`, { headers: auth(B.token) })).status === 404, 'the refused write stored nothing');
 });
 
 await test('Purpose text "workspace-contributor" grants no write (attack)', async () => {
@@ -242,6 +245,7 @@ await test('Purpose text "workspace-contributor" grants no write (attack)', asyn
   const w = await bWrites('attack');
   assert(w.status === 403, `the purpose word gave write access: ${w.status}`);
   assert(w.body.error?.code === 'CONSENT_REQUIRED', `refusal code ${w.body.error?.code}`);
+  assert((await json(`/v1/memory/${encodeURIComponent(wsDoc('attack'))}`, { headers: auth(B.token) })).status === 404, 'the refused write stored nothing');
 });
 
 await test('An explicit read-and-write grant with an end date gives write, and keeps its purpose (use)', async () => {
@@ -252,10 +256,16 @@ await test('An explicit read-and-write grant with an end date gives write, and k
   assert(c.body.data.metadata?.wsRole === 'contributor', `role stamped: ${JSON.stringify(c.body.data.metadata)}`);
   const w = await bWrites('allowed');
   assert(w.status === 201, `the write grant did not open the workspace: ${w.status} ${JSON.stringify(w.body.error)}`);
+  const stored = await json(`/v1/memory/${encodeURIComponent(wsDoc('allowed'))}`, { headers: auth(B.token) });
+  assert((stored.body.data?.value ?? stored.body.data)?.by === 'guest', `the granted write reads back: ${stored.status}`);
+  const grants = (await json('/v1/consent', { headers: auth(A.token) })).body.data;
+  const g = (grants.consents ?? grants).find((x: any) => x.id === c.body.data.id);
+  assert(g?.purpose === 'Project Lighthouse until launch', `the stored grant keeps its purpose: ${g?.purpose}`);
   const r = await json(`/v1/consent/${c.body.data.id}`, { method: 'DELETE', headers: auth(A.token) });
   assert(r.status === 200, `revoke ${r.status}`);
   const after = await bWrites('after-revoke');
   assert(after.status === 403, `a revoked write grant still wrote: ${after.status}`);
+  assert((await json(`/v1/memory/${encodeURIComponent(wsDoc('after-revoke'))}`, { headers: auth(B.token) })).status === 404, 'the refused write stored nothing');
 });
 
 await test('A read grant gives no write', async () => {

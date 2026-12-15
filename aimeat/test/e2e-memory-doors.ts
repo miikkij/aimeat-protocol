@@ -24,6 +24,8 @@
  *     test/run-e2e-ci.ts --test=memory-doors
  *
  * @version-history
+ *   2026-12-15 — Rule 2b: the bulk control entry and the absent refused batch, and the format-locked
+ *     record after two refused PUTs, are read back.
  *   2026-12-14 — The hands test finds the oldest hand by first_at, not by its place in a list sorted by
  *     last_at. The owner's delete of its own copy updates a hand that is already stored, so it waits
  *     for the next tally flush; a flush inside the test moved that hand's last_at past the agent's
@@ -202,6 +204,9 @@ await test('POST /v1/memory/bulk refuses more than 1000 entries (400), and 1000 
     body: JSON.stringify({ entries: [{ key: 'doors.bulk.control', value: { n: 1 } }] }),
   });
   assert(under.status === 200, `control: expected 200, got ${under.status}: ${JSON.stringify(under.body?.error)}`);
+  const stored = await json(`/v1/memory/${encodeURIComponent('doors.bulk.control')}`, { headers: agentAuth() });
+  assert(stored.body.data?.value?.n === 1, `the control entry reads back: ${JSON.stringify(stored.body.data?.value)}`);
+  assert((await json(`/v1/memory/${encodeURIComponent('over.0')}`, { headers: agentAuth() })).status === 404, 'no entry of the refused batch is stored');
 });
 
 await test('bulk: an AGENT session may not name an agent at all (403 "only owner sessions")', async () => {
@@ -678,6 +683,8 @@ await test('a schema lock with the aimeat-validate formats and x- keywords: a ri
     method: 'PUT', headers: agentAuth(), body: JSON.stringify({ value: { ytunnus: '0737546-2', email: 'a@b.fi', email2: 'c@b.fi' }, version: 1 }),
   });
   assert(differs.status === 422, `x-same-as: expected 422, got ${differs.status}`);
+  const kept = (await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: agentAuth() })).body.data?.value;
+  assert(kept?.ytunnus === '0737546-2' && kept?.email2 === 'a@b.fi', `the refused writes leave the stored value: ${JSON.stringify(kept)}`);
 
   const unlock = await json(`/v1/memory/${encodeURIComponent(FORMAT_PREFIX)}/schema`, { method: 'DELETE', headers: ownerAuth() });
   assert(unlock.status === 200, `schema delete ${unlock.status}`);

@@ -19,6 +19,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2
  * @version-history
+ *   2026-12-15 — Rule 2b: the open items after a repeated and a refused ask, the enrolled and attached cards,
+ *     a proposal, the crew definition after refused publish and seeds, the run mode after a refused change
+ *     and the daemon's credential after a refused migrate are read back.
  *   2026-11-02 — POST /v1/agents/v2/token carries a store place's default for agents, once (services/place-agent-scopes.ts).
  *   2026-10-31 — A proposal's approval_url is its own page on the home, /v1/home?new-agent=1&proposal=<id> (v31 K51).
  *   2026-10-19 — The public card's field list allows `avatar` and `avatar_problem`: the agent's picture is public by design.
@@ -329,6 +332,8 @@ async function run() {
         assert(r.body.data.requested === false, 'the second ask writes nothing');
         assert(r.body.data.reason === 'already_asked', `expected already_asked, got ${r.body.data.reason}`);
         assert(r.body.data.item_id === askedItemId, 'and points at the standing one');
+        const ai = ((await json('/v1/open-items', { headers: authA })).body.data.items as any[]).filter(i => i.by === 'ai' && i.satisfied === false);
+        assert(ai.length === 1 && ai[0].id === askedItemId, `one open AI item on the owner's list: ${ai.length}`);
     });
 
     await test('an outside app cannot ask for agents in your name', async () => {
@@ -337,6 +342,8 @@ async function run() {
             method: 'POST', headers: { Authorization: `Bearer ${tok}` }, body: JSON.stringify({}),
         });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        const ai = ((await json('/v1/open-items', { headers: authA })).body.data.items as any[]).filter(i => i.by === 'ai' && i.satisfied === false);
+        assert(ai.length === 1 && ai[0].id === askedItemId, `the refused ask adds no open item: ${ai.length}`);
     });
 
     // ── 4. The button ─────────────────────────────────────────────────────────
@@ -913,6 +920,8 @@ async function run() {
         });
         assert(r.status === 200, `expected 200, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
         assert((r.body.data.enrolled as any[]).length === BASIC_NAMES.length, `all ${BASIC_NAMES.length} should come back`);
+        const list = (await json('/v1/agents?owner=' + c.owner, { headers: authC })).body.data.agents as any[];
+        for (const n of BASIC_NAMES) assert(list.find(x => x.name === n)?.card_enrolled === true, `${n} reads enrolled on the owner's list`);
     });
 
     await test('the same grant cannot be spent again', async () => {
@@ -1387,6 +1396,8 @@ async function run() {
         const again = await json('/v1/agents/v2/agents/unattached-watcher/attach', { method: 'POST', headers: authA });
         assert(again.status === 409 && again.body?.error?.code === 'ALREADY_ATTACHED',
             `a second attach must not pin a second key over a working one, got ${again.status} ${again.body?.error?.code}`);
+        const rec = ((await json('/v1/agents?owner=' + a.owner, { headers: authA })).body.data.agents as any[]).find(x => x.name === 'unattached-watcher');
+        assert(rec?.card_enrolled === true, `the attached key reads on the owner's list: ${JSON.stringify(rec?.card_enrolled)}`);
     });
 
     await test('attach is the owner in person, and never reaches another account', async () => {
@@ -1490,6 +1501,8 @@ async function run() {
             }),
         });
         assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        const props = (await json('/v1/agents/v2/agent-proposals', { headers: authA })).body.data.proposals as any[];
+        assert(props.some(p => p.name === 'named-member'), 'the proposal reads on the owner\'s proposal list');
     });
 
     await test('with no connector connected, a `resident` ask stands: nothing can say it cannot run', async () => {
@@ -1538,6 +1551,8 @@ async function run() {
         });
         assert(r.status === 409, `expected 409, got ${r.status}`);
         assert(r.body?.error?.code === 'AGENT_OFFLINE', `expected AGENT_OFFLINE, got ${r.body?.error?.code}`);
+        const crew = await json(`/v1/agents/${offlineA.name}/crew`, { headers: authA });
+        assert(!crew.body?.data?.published, `the refused publish stores no definition: ${JSON.stringify(crew.body?.data?.published)}`);
     });
 
     await test('seed gives that agent a first definition, checked by a connected sibling', async () => {
@@ -1589,6 +1604,8 @@ async function run() {
         });
         assert(r.status === 409, `expected 409, got ${r.status}`);
         assert(r.body?.error?.code === 'AGENT_OFFLINE', `expected AGENT_OFFLINE, got ${r.body?.error?.code}`);
+        const crew = await json(`/v1/agents/${fresh.name}/crew`, { headers: authA });
+        assert(!crew.body?.data?.published, `the refused seed stores no definition: ${JSON.stringify(crew.body?.data?.published)}`);
     });
 
     await test('another owner cannot seed your agent', async () => {
@@ -1597,6 +1614,8 @@ async function run() {
             method: 'POST', headers: authB, body: JSON.stringify({ doc: DOC }),
         });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        const crew = await json(`/v1/agents/${offlineA.name}/crew`, { headers: authA });
+        assert(crew.body?.data?.published?.revision === 1 && crew.body.data.published.validatedBy === daemonA.gaii, `the owner's definition is as it was: ${JSON.stringify(crew.body?.data?.published?.revision)}`);
     });
 
     await test('with nothing of the owner\'s connected, seed says so plainly', async () => {
@@ -1701,6 +1720,8 @@ async function run() {
             method: 'PATCH', headers: authA, body: JSON.stringify({ run_mode: 'whenever' }),
         });
         assert(r.status === 400, `expected 400, got ${r.status}`);
+        const rec = ((await json('/v1/agents?owner=' + a.owner, { headers: authA })).body.data.agents as any[]).find(x => x.name === 'concierge');
+        assert(rec?.run_mode === 'resident', `the run mode is as it was: ${rec?.run_mode}`);
     });
 
     await test('another owner cannot change your agent\'s run mode', async () => {
@@ -1882,6 +1903,8 @@ async function run() {
             method: 'POST', headers: { Authorization: `Bearer ${daemonA.token}` },
         });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        const still = await json('/v1/agents/v2/basic-agents', { headers: { Authorization: `Bearer ${daemonA.token}` } });
+        assert(still.status === 200, `the daemon's credential is not replaced by the refused migrate: ${still.status}`);
     });
 
     await test('another account cannot move this one\'s agents', async () => {

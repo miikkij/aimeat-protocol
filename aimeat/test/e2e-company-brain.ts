@@ -18,6 +18,7 @@
  *   That is the claim the whole package shape rests on, and it costs one extra install to prove.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=company-brain
  * @version-history
+ *   2026-12-15 — Rule 2b: the sweep's stored report and the anchored fact are read back.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
 
@@ -256,6 +257,7 @@ await test('10. a source that has never delivered is late, and the report says w
   const out = await callBrain(A.token, { op: 'sweep' });
   assert(out?.ok === true, `sweep refused: ${JSON.stringify(out).slice(0, 200)}`);
   assert(out.report.late === 1, `expected one quiet source, got ${JSON.stringify(out.report)}`);
+  assert((await callBrain(A.token, { op: 'state' })).report?.late === 1, 'the stored report reads one late source');
   assert(out.report.lines.some((l: string) => l.includes('bank-statements')),
     `the report must name the source, not just count it: ${JSON.stringify(out.report.lines)}`);
 });
@@ -461,6 +463,9 @@ await test('22. an ANCHORED fact claiming a web address is still storable, and t
     }),
   });
   assert(r.status === 200 || r.status === 201, `the schema should allow this: ${r.status}`);
+  const read = await json(`/v1/memory/${encodeURIComponent(draftKey(NS_FACT, 'fact-anchored-url'))}`, { headers: authed(A.token) });
+  const v = read.body.data?.value ?? read.body.data;
+  assert(v?.kind === 'anchored' && v?.source_ref === 'https://example.test/us/prices', `the stored fact: ${JSON.stringify(v).slice(0, 200)}`);
 });
 
 await test('23. a stranger cannot read this brain’s findings', async () => {

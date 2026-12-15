@@ -26,6 +26,7 @@
  *        reader (security review of phase 2, finding 1)
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions-compose.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: a workflow refused at save reads back as not stored.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
@@ -142,6 +143,8 @@ async function planFor(token: string, outerId: string, to: string): Promise<any>
         await test('1b. A function step that names a function nobody may reach is refused at save', async () => {
             const r = await json(`/v1/workflows/bad-${S}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify(wf([fnStep('call', `aifn:${bob.name}/nothing`, {}, 'fc.bad.{run}')])) });
             assert(r.status === 400 && JSON.stringify(r.body).includes('No AI function'), `save ${err(r)}`);
+            const read = await json(`/v1/workflows/bad-${S}`, { headers: auth(alice.token) });
+            assert(read.status === 404, `the refused workflow is not stored: ${read.status}`);
         });
 
         // ── 2. the outer function and its create-time checks ─────────────────────
@@ -278,6 +281,8 @@ async function planFor(token: string, outerId: string, to: string): Promise<any>
             assert(n.status === 403 && n.body?.error?.code === 'SCOPE_DENIED', `no ai:use ${err(n)}`);
             const wfStep = await json(`/v1/workflows/bobs-${S}`, { method: 'PUT', headers: auth(bob.token), body: JSON.stringify(wf([fnStep('call', oref, { text: 'x' }, 'fc.bob.{run}')])) });
             assert(wfStep.status === 400, `bob's workflow cannot bind alice's private function: ${err(wfStep)}`);
+            const read = await json(`/v1/workflows/bobs-${S}`, { headers: auth(bob.token) });
+            assert(read.status === 404, `the refused workflow is not stored: ${read.status}`);
         });
 
         await test('8b. A function step\'s input_key hidden from the agent the run acts for ends the step red, and reaches no model', async () => {

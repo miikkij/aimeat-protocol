@@ -5,6 +5,8 @@
  *   consumer read), cross-owner visibility, MCP aimeat_skill_* tools, and the presigned
  *   skill-directory ZIP upload including traversal/symlink rejection.
  * @version-history
+ *   2026-12-15 — Rule 2b: published skills, a refused publish, the agent's links and the operator agent
+ *     configuration after an apply and after refused calls are read back.
  *   2026-11-19 — 27b3 reads the Atelier builder skill, and checks that the retired Classic one points to it.
  *   2026-10-29 — 34 and 34b read the refusal's code, SCOPE_ADDITION_REFUSED, and the word it names: the
  *     sentence changed when agent:permissions-add arrived; the refusal did not.
@@ -467,6 +469,8 @@ await test('7h. keep_files keeps the files a SKILL.md-only republish does not se
         body: JSON.stringify({ skill_md: LEVELS_MD }),
     });
     assert(dropped.status === 201 && dropped.body.data.skill.files.length === 1, `without keep_files: ${JSON.stringify(dropped.body.data?.skill?.files)}`);
+    const stored = await json(`/v1/skills/${dropped.body.data.skill.name}?scope=user`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(stored.body?.data?.skill?.files?.length === 1, `the stored skill holds one file: ${JSON.stringify(stored.body?.data?.skill?.files)}`);
 });
 
 await test('7i. keep_files takes nothing from another owner\'s skill of the same name', async () => {
@@ -503,6 +507,8 @@ await test('7k. What skills-ref or Claude Code accept publishes, with the warnin
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
     const issues = (body.data.skill.standardIssues ?? []).map((i: any) => `${i.code}:${i.field}`).sort();
     assert(JSON.stringify(issues) === JSON.stringify(['METADATA_NOT_STRING:metadata.version', 'UNKNOWN_FIELD:argument-hint']), `issues: ${JSON.stringify(issues)}`);
+    const stored = await json('/v1/skills/claude-code-style?scope=user', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(stored.status === 200 && stored.body.data.skill.name === 'claude-code-style', `the published skill reads back: ${stored.status}`);
 });
 
 await test('7l. A skill already in the registry republishes with a blocking issue, which the answer names', async () => {
@@ -651,6 +657,8 @@ await test('12d. metadata.superseded_by is validated and mirrored as supersededB
         body: JSON.stringify({ skill_md: bad }),
     });
     assert(rej.status === 422, `bad superseded_by status ${rej.status}`);
+    const kept = await json('/v1/skills/old-briefs?scope=user', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(kept.body?.data?.skill?.supersededBy === `user:${ownerName}/research-briefs`, `the refused update leaves the stored supersededBy: ${kept.body?.data?.skill?.supersededBy}`);
     await json('/v1/skills/old-briefs?scope=user', { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` } });
 });
 
@@ -686,6 +694,8 @@ await test('14. Linking is idempotent per ref', async () => {
         body: JSON.stringify({ ref: `user:${ownerName}/research-briefs` }),
     });
     assert(body.data.links.length === 1, `links: ${body.data.links.length}`);
+    const read = await json(`/v1/agents/${agentName}/skills`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(read.body?.data?.skills?.length === 1, `one linked skill resolves: ${JSON.stringify(read.body?.data?.skills?.length)}`);
 });
 
 await test('15. Linking an unreadable/unknown ref fails', async () => {
@@ -965,6 +975,8 @@ await test('25d. aimeat_skill_publish takes a base64 file and keep_files', async
     assert(first.skill?.files?.find((f: any) => f.path === 'assets/icon.png')?.encoding === 'base64', `first: ${JSON.stringify(first).slice(0, 200)}`);
     const second = toolText((await mcpRpc('tools/call', { name: 'aimeat_skill_publish', arguments: { skill_md: md.replace('Always', 'Always,'), keep_files: true } }, 1056)).body);
     assert(second.skill?.files?.length === 2, `keep_files: ${JSON.stringify(second.skill?.files)}`);
+    const stored = await json('/v1/skills/mcp-binary?scope=user', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(stored.body?.data?.skill?.files?.length === 2, `the stored skill keeps both files: ${JSON.stringify(stored.body?.data?.skill?.files)}`);
 });
 
 await test('26. aimeat_skill_link + unlink round-trip', async () => {
@@ -1227,6 +1239,9 @@ await test('32. confirm with the token applies the exact change', async () => {
     const data = toolText(body);
     assert(data.mode === 'applied', `mode: ${JSON.stringify(data).slice(0, 200)}`);
     assert(data.current?.display_name === 'Skills Test Agent', 'applied');
+    // The call without a change is the tool's read: it answers the stored configuration.
+    const read = await mcpRpc('tools/call', { name: 'aimeat_operator_agent_configure', arguments: { agent_name: agentName } }, 1145);
+    assert(toolText(read.body).current?.display_name === 'Skills Test Agent', `stored display name: ${JSON.stringify(toolText(read.body).current?.display_name)}`);
 });
 
 await test('33. the token is single-use', async () => {
@@ -1246,6 +1261,8 @@ await test('33. the token is single-use', async () => {
     }, 115);
     const text = body?.result?.content?.[0]?.text ?? '';
     assert(body?.result?.isError === true && text.includes('TOKEN_USED'), `a used token must be refused as used, got: ${text.slice(0, 150)}`);
+    const read = await mcpRpc('tools/call', { name: 'aimeat_operator_agent_configure', arguments: { agent_name: agentName } }, 1152);
+    assert(toolText(read.body).current?.display_name === 'Interim Name', `the interim name stays after the refused replay: ${JSON.stringify(toolText(read.body).current?.display_name)}`);
 });
 
 // The narrow-only guard is the one control between an agent holding agent:permissions and a wider
@@ -1287,6 +1304,9 @@ await test('34b. a \'*\' agent asked for a word no wildcard carries is refused t
     const text = body?.result?.content?.[0]?.text ?? '';
     assert(body?.result?.isError === true && text.startsWith('SCOPE_ADDITION_REFUSED: ') && text.includes('commerce:psp'),
         `a '*' target must still be refused a word '*' does not carry, got: ${text.slice(0, 150)}`);
+    const read = await mcpRpc('tools/call', { name: 'aimeat_operator_agent_configure', arguments: { agent_name: agentName } }, 1171);
+    const scopes = toolText(read.body).current?.scopes as string[] | undefined;
+    assert(Array.isArray(scopes) && scopes.includes('*') && !scopes.includes('commerce:psp'), `the refused word is not stored: ${JSON.stringify(scopes)}`);
 });
 
 // ─── Phase 8: Workspace scope (2c) ───
