@@ -8,10 +8,16 @@
  *   the redacted read shape are written once — the same reason provisionOwner and eraseOwner
  *   exist. Results are discriminated unions the caller maps onto its own envelope.
  * @structure SsoAdminRefusal; viewSsoConnection(); the CRUD verbs (create/update/delete);
- *   mintScimToken(); setIdpMetadata().
+ *   detachConnectionFromOrganism(); mintScimToken(); setIdpMetadata().
  * @usage const r = await createSsoConnection(config, storage, input, 'operator-name');
  *        if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-15 — createSsoConnection refuses an id an earlier connection left accounts, links or managed
+ *     agents under (409 RESTORE_REQUIRED) unless the input says `restore: true` (F-616fefa995).
+ *     updateSsoConnectionAdmin no longer passes a caller to the MCP half: an agent that manages
+ *     connections changes it live (F-08df7c65bb, F-6a9f38180e). Binding a connection to an organism
+ *     the binder does not hold tells the organism's owners, and detachConnectionFromOrganism lets an
+ *     owner remove it (F-dd4309bf83). The developer's decisions of 2026-12-15.
  *   2026-12-15 — setIdpMetadata reads the metadata URL through utils/read-capped.ts readText, under the
  *     node's outbound read ceiling, instead of an unbounded text read (coherence R6).
  *   2026-12-05 — The MCP half: updateSsoConnectionAdmin takes mcp_issuer, mcp_jwks_uri, mcp_groups,
@@ -33,9 +39,11 @@ import { spEntityId, spAcsUrl, parseIdpMetadata } from '../saml-sp.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { deleteDirectoryGroups } from './directory-groups.js';
+import { samlKey, scimExternalKey, scimUserKey } from './identity-keys.js';
+import { adoptedMarkerKey } from './adoption-notice.js';
 import { mcpAccessFromInput, viewMcpAccess, type McpAccessInput } from './ema/trust.js';
 import { forgetIssuerKeys } from './ema/jwks.js';
-import type { ReaderCredential } from '../classification/reader-kind.js';
+import { tellOrganismOfBinding, type ConnectionBinder } from './organism-binding.js';
 
 /** Raw SCIM bearer prefix — recognisable in an IdP console and in a leaked log alike. */
 const SCIM_TOKEN_PREFIX = 'aimeat_scim_';
@@ -113,11 +121,36 @@ export interface SsoConnectionInput extends McpAccessInput {
   organism_id?: unknown;
   login_visibility?: unknown;
   allow_idp_initiated?: unknown;
+  /** Create only: give the new connection what an earlier connection under the same id left. */
+  restore?: unknown;
 }
 
-/** Create a connection. The id is permanent: URL segment, externalIdentities key and Audience. */
+/**
+ * What an earlier connection under this id left on this server: the accounts that name it (managedBy,
+ * or a sign-in or directory link under one of its keys) and the agents its identity provider made.
+ * A connection's id names these bindings, so a connection made under the same id takes them over.
+ */
+async function earlierConnectionLeft(storage: Storage, id: string): Promise<{ accounts: number; agents: number }> {
+  const keys = [samlKey(id), scimExternalKey(id), scimUserKey(id), adoptedMarkerKey(id)];
+  const accounts = new Set((await storage.listOwners()).filter(o => o.managedBy === id).map(o => o.name));
+  for (const g of await storage.listGHIIs()) {
+    const ids = g.externalIdentities ?? {};
+    if (keys.some(k => ids[k] !== undefined)) accounts.add(g.ownerName ?? g.username);
+  }
+  const agents = (await storage.listAgents()).filter(a => a.managedBy === id).length;
+  return { accounts: accounts.size, agents };
+}
+
+const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Create a connection. The id is permanent: URL segment, externalIdentities key and Audience.
+ * `binder` names the principal that acted, for the notice an organism's owners get when the
+ * connection is bound to an organism the binder does not hold (services/sso/organism-binding.ts);
+ * without it the account `createdBy` is that principal.
+ */
 export async function createSsoConnection(
-  config: AimeatConfig, storage: Storage, input: SsoConnectionInput, createdBy: string,
+  config: AimeatConfig, storage: Storage, input: SsoConnectionInput, createdBy: string, binder?: ConnectionBinder,
 ): Promise<SsoAdminRefusal | { ok: true; connection: SsoConnectionView }> {
   const locked = lockedRefusal(config);
   if (locked) return locked;
@@ -134,6 +167,20 @@ export async function createSsoConnection(
   }
   if (await storage.getSsoConnection(id)) {
     return refuse(409, 'NAME_TAKEN', `Connection "${id}" already exists`);
+  }
+  // An id an earlier connection left accounts or agents under is taken over only when the operator
+  // asks for it with `restore: true`: otherwise another organisation's identity provider and
+  // directory would reach those people (Jouni, 2026-12-15; F-616fefa995).
+  if (input.restore !== true) {
+    const left = await earlierConnectionLeft(storage, id);
+    if (left.accounts > 0 || left.agents > 0) {
+      const what = [left.accounts > 0 ? counted(left.accounts, 'account') : '', left.agents > 0 ? counted(left.agents, 'agent') : '']
+        .filter(Boolean).join(' and ');
+      return refuse(409, 'RESTORE_REQUIRED',
+        `An earlier connection under the id "${id}" managed ${what} on this server. A connection made under the same id `
+        + 'takes them over: its identity provider signs in to those accounts and its directory manages them. '
+        + `To restore the earlier connection, send the same request with "restore": true. To connect another organisation, choose another id.`);
+    }
   }
   const organismId = typeof input.organism_id === 'string' && input.organism_id.trim() ? input.organism_id.trim() : null;
   if (organismId && !(await storage.getOrganism(organismId))) {
@@ -153,16 +200,18 @@ export async function createSsoConnection(
     updatedAt: now,
   });
   emitChange('config');
+  if (organismId) await tellOrganismOfBinding(config, storage, record, organismId, binder ?? { owner: createdBy, principal: createdBy });
   return { ok: true, connection: viewSsoConnection(config, record) };
 }
 
 /**
  * Update the mutable half: name, domains, organism binding, visibility, IdP-initiated, and the MCP
- * half. `caller` is the credential that asks: while mcp.enterprise_managed_auth is on, only a person
- * signed in themselves changes the MCP half, other than removing it (services/sso/ema/trust.ts).
+ * half. Anyone who may manage connections, an agent holding the permission included, changes each
+ * of them live (Jouni, 2026-12-15). `by` names who acts: a new organism binding tells the
+ * organism's owners when `by` does not hold the organism (services/sso/organism-binding.ts).
  */
 export async function updateSsoConnectionAdmin(
-  config: AimeatConfig, storage: Storage, id: string, input: SsoConnectionInput, caller?: ReaderCredential | null,
+  config: AimeatConfig, storage: Storage, id: string, input: SsoConnectionInput, by?: ConnectionBinder,
 ): Promise<SsoAdminRefusal | { ok: true; connection: SsoConnectionView }> {
   const locked = lockedRefusal(config);
   if (locked) return locked;
@@ -197,7 +246,7 @@ export async function updateSsoConnectionAdmin(
   if (input.allow_idp_initiated !== undefined) {
     updates.allowIdpInitiated = input.allow_idp_initiated === true;
   }
-  const mcp = await mcpAccessFromInput({ config, storage }, existing, input, caller);
+  const mcp = await mcpAccessFromInput({ config, storage }, existing, input);
   if (mcp.refusal) return refuse(mcp.refusal.status, mcp.refusal.code, mcp.refusal.message);
   if (mcp.changed) {
     updates.mcpAccess = mcp.value;
@@ -206,13 +255,38 @@ export async function updateSsoConnectionAdmin(
   }
   const updated = await storage.updateSsoConnection(id, updates);
   emitChange('config');
+  if (updates.organismId && updates.organismId !== existing.organismId) {
+    await tellOrganismOfBinding(config, storage, updated!, updates.organismId, by ?? { owner: '', principal: 'An operator of this server' });
+  }
   return { ok: true, connection: viewSsoConnection(config, updated!) };
 }
 
 /**
+ * The organism's side of a binding: an owner of the organism removes a connection from their own
+ * organism (PATCH /v1/organisms/:id/groups `detach_connection`, services/organism/groups.ts, which
+ * checks the caller owns the organism). The people the connection already added stay members; it
+ * adds nobody more. Refused while connection management is locked on this node.
+ */
+export async function detachConnectionFromOrganism(
+  config: AimeatConfig, storage: Storage, organismId: string, connectionId: string, by: string,
+): Promise<SsoAdminRefusal | { ok: true; connection: { id: string; name: string } }> {
+  const locked = lockedRefusal(config);
+  if (locked) return locked;
+  const conn = await storage.getSsoConnection(connectionId);
+  if (!conn || conn.organismId !== organismId) {
+    return refuse(404, 'NOT_FOUND', `No organisation sign-in "${connectionId}" is connected to this organism.`);
+  }
+  await storage.updateSsoConnection(connectionId, { organismId: null });
+  logger.warn('[sso-organism-binding] an organism owner removed a connection from their organism', { connection: connectionId, organism: organismId, by });
+  emitChange('config');
+  return { ok: true, connection: { id: conn.id, name: conn.name } };
+}
+
+/**
  * Delete a connection — the DOOR, not the people: accounts, their data and organism memberships
- * remain (the same reversibility the Entra allowlist has). Their managedBy keeps naming this id,
- * so recreating the connection restores SCIM authority. The directory groups the connection pushed
+ * remain (the same reversibility the Entra allowlist has). Their managedBy and sign-in links keep
+ * naming this id, so a connection made again under it takes them back only when the operator asks
+ * with `restore: true` (createSsoConnection; Jouni, 2026-12-15). The directory groups the connection pushed
  * go with it: they are the directory's copy, which nothing reads once the connection is gone, and
  * a connection made again receives them from its directory again.
  */

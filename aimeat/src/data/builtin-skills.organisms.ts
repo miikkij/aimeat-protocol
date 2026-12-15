@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-15 — Groups: an owner removes an identity provider an operator bound to the organism
+ *     (detach_connection; F-dd4309bf83).
  *   2026-12-14 — A shaped create's workspaces carry ws, kind, name and spaces; an organism for a package
  *     or an app that makes its own workspace takes no shape (third walk, 14.12).
  *   2026-12-12 — "Public": a member list shown to anyone is limited and asked about like the organism.
@@ -137,7 +139,10 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   with \`aimeat_organism_group_delete\`. When an operator bound the organisation's identity provider
   (Entra ID, Okta) to the organism, a group can follow a group of that directory instead, and
   \`aimeat_organism_groups_settings\` sets whether directory groups are linked by hand, suggested or
-  made at once. A group answers a question in a workspace workflow (skill
+  made at once. Such a binding adds the organisation's people as members past the join policy; when
+  an operator who does not hold the organism makes it, its owners are told, and an owner removes it
+  with \`aimeat_organism_groups_settings\` \`detach_connection\` (the id from \`directory.connections\`).
+  A group answers a question in a workspace workflow (skill
   \`aimeat-workflow-decisions\`). This is a different thing from a sharing group (\`aimeat_group_*\`),
   which shares memory records outside any organism. Say who will be in a group before you save it.
 - **Drafts and publishing**: a write is a draft until it is published; a workspace can require a person

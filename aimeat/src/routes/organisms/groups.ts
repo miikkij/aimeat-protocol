@@ -10,13 +10,15 @@
  *   GET    /v1/organisms/:id/groups           — every group with its members now; the creator and admins
  *                                                also read `directory`. organism:read.
  *   PATCH  /v1/organisms/:id/groups           — the directory settings: mode, dismiss or restore a
- *                                                suggestion. The creator or an admin. organism:write.
+ *                                                suggestion (the creator or an admin), or remove a
+ *                                                bound SSO connection (an owner). organism:write.
  *   PUT    /v1/organisms/:id/groups/:groupId  — create or replace one (members, or directory_group); the
  *                                                creator or an admin. organism:write.
  *   DELETE /v1/organisms/:id/groups/:groupId  — the creator or an admin. organism:write.
  * @structure registerOrganismGroupRoutes
  * @usage registerOrganismGroupRoutes(router, config, storage) — from routes/organisms.ts
  * @version-history
+ *   v1.2.0 -- 2026-12-15 -- PATCH takes detach_connection: an owner removes an SSO connection bound to the organism (F-dd4309bf83).
  *   v1.1.1 -- 2026-12-05 -- PUT and PATCH check the body's shape and bounds with a schema (check:write-validation).
  *   v1.1.0 -- 2026-12-05 -- PUT takes directory_group; GET answers the directory part to the creator and admins;
  *     PATCH /v1/organisms/:id/groups for the directory settings.
@@ -50,6 +52,7 @@ const GroupsSettingsBody = z.object({
   directory_mode: z.string().max(INPUT_LIMITS.id).optional(),
   dismiss_suggestion: z.string().max(INPUT_LIMITS.id).optional(),
   restore_suggestion: z.string().max(INPUT_LIMITS.id).optional(),
+  detach_connection: z.string().max(INPUT_LIMITS.id).optional(),
 });
 
 export function registerOrganismGroupRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
@@ -67,6 +70,7 @@ export function registerOrganismGroupRoutes(router: Router, config: AimeatConfig
     const id = req.params.id as string;
     const out = await setGroupsDirectorySettings(deps, callerOf(req, config.nodeId, storage), id, {
       directory_mode: req.body?.directory_mode, dismiss_suggestion: req.body?.dismiss_suggestion, restore_suggestion: req.body?.restore_suggestion,
+      detach_connection: req.body?.detach_connection,
     });
     if (!out.ok) { refused(res, out); return; }
     emitChange('organisms');

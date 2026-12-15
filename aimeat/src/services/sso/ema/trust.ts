@@ -20,23 +20,27 @@
  *   authorization server issuer (config.baseUrl), and its `resource` is the MCP endpoint. The read
  *   shape gives both, for the identity provider's console.
  *
- *   WHO MAY CHANGE IT. While mcp.enterprise_managed_auth is off, anyone who may manage SSO
- *   connections prepares these fields, and the fields do nothing. While it is on, a change other than
- *   removing the MCP half takes a person signed in themselves (PERSON_REQUIRED): naming a new issuer
- *   or a wider group map on a node where the grant is live gives an identity provider access, which
- *   is the change the setting's own rule keeps from an AI (schema-enterprise-managed-auth.ts).
+ *   WHO MAY CHANGE IT. Anyone who may manage SSO connections, the operator's agent holding
+ *   operator:admin included, sets, changes and removes these fields, live, with no approval step,
+ *   as for a connection's identity provider and domains (Jouni, 2026-12-15). While
+ *   mcp.enterprise_managed_auth is off the fields do nothing. Switching that setting on stays the
+ *   operator's own act, signed in themselves (schema-enterprise-managed-auth.ts): it is a node
+ *   setting, not a connection change.
  * @structure McpAccessInput · McpAccessRefusal · mcpAccessFromInput · viewMcpAccess · mcpAccessLive
  * @usage
- *   const next = await mcpAccessFromInput({ config, storage }, existing, input, caller);
+ *   const next = await mcpAccessFromInput({ config, storage }, existing, input);
  *   if (next.refusal) return refuse(next.refusal.status, next.refusal.code, next.refusal.message);
  *   if (next.changed) updates.mcpAccess = next.value;
  * @version-history
+ *   2026-12-15 — An agent that may manage connections changes the MCP half while the grant is on, as a
+ *     person does: the PERSON_REQUIRED refusal is gone (decision-an-agent-that-holds-the-permission-
+ *     changes-an-sso-connection; F-08df7c65bb, F-6a9f38180e).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, SsoConnectionRecord, SsoConnectionMcpAccess } from '../../../storage/interface.js';
 import { presetsFor } from '../../scope/token-presets.js';
-import { readerKindOf, type ReaderCredential } from '../../classification/reader-kind.js';
+import type { ReaderCredential } from '../../classification/reader-kind.js';
 import { mcpResourceOf } from '../../../utils/mcp-resource.js';
 
 /** The fields of a connection update that belong to the MCP half. */
@@ -109,7 +113,8 @@ export async function mcpAccessFromInput(
   deps: { config: AimeatConfig; storage: Pick<Storage, 'getSsoConnectionByMcpIssuer'> },
   existing: SsoConnectionRecord,
   input: McpAccessInput,
-  caller: ReaderCredential | null | undefined,
+  /** Not read since 2026-12-15: who may change the MCP half is decided where connections are managed. */
+  _caller?: ReaderCredential | null,
 ): Promise<{ refusal: McpAccessRefusal } | { refusal?: undefined; changed: boolean; value: SsoConnectionMcpAccess | null }> {
   const named = input.mcp_issuer !== undefined || input.mcp_jwks_uri !== undefined || input.mcp_groups !== undefined
     || input.mcp_groups_claim !== undefined || input.mcp_tenant !== undefined;
@@ -119,11 +124,9 @@ export async function mcpAccessFromInput(
   // Removing the MCP half: nothing is trusted after it, so anyone who may manage connections does it.
   if (input.mcp_issuer === '' || input.mcp_issuer === null) return { changed: current !== null, value: null };
 
-  if (deps.config.mcpEnterpriseManagedAuth && readerKindOf(caller) !== 'human') {
-    return refusal(403, 'PERSON_REQUIRED',
-      'mcp.enterprise_managed_auth is on, so a change to which identity provider this server trusts for MCP access, or to what its groups give, '
-      + 'gives access at once. The operator makes it signed in themselves. An AI may still remove the MCP half (mcp_issuer: "").');
-  }
+  // Setting or changing it: anyone who may manage connections, an agent holding the permission
+  // included, and live whether or not the grant is on, as the identity provider and the domains of a
+  // connection are (Jouni, 2026-12-15; decision-an-agent-that-holds-the-permission-changes-an-sso-connection).
 
   const issuer = input.mcp_issuer === undefined ? current?.issuer : trustedUrl(input.mcp_issuer);
   if (!issuer) return refusal(400, 'INVALID_INPUT', 'mcp_issuer must be the identity provider\'s issuer: an https address without a fragment');

@@ -15,6 +15,9 @@
  *     the /v1/auth/providers discovery assertion; Google behaviour is unchanged.
  *   v2.1.0 — 2026-11-10 — A first sign-in whose return address has a fragment gets the
  *     username-choice marker before the fragment.
+ *   2026-12-15 — An Entra guest (#EXT# in upn or preferred_username, or acct = 1) does not link to an
+ *     existing account by address under the empty link-domain setting and signs in as its own new
+ *     account; a member links as before, an explicit setting still decides (F-8112d3c165).
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -458,6 +461,88 @@ describe('Multi-provider social login (oauth-login router)', () => {
     expect(makeEntraMapper(ENTRA_TENANT)({ sub: 's', email: 'a@corp.example', xms_edov: false })!.emailVerified).toBe(false);
     expect(makeEntraMapper(ENTRA_TENANT)({ sub: 's', email: 'a@corp.example', email_verified: false })!.emailVerified).toBe(false);
     expect(makeEntraMapper(ENTRA_TENANT)({ sub: 's', email: 'a@corp.example' })!.emailVerified).toBe(true);
+  });
+
+  // ── An Entra guest's address does not link (F-8112d3c165, decided 2026-12-15) ──
+
+  /** An account with a verified address, made through a Google sign-in as a person makes it. */
+  async function seedVerifiedAccount(username: string, email: string): Promise<void> {
+    const seed = await loginWith('google', fakeGoogle, { sub: `g-${username}`, email, email_verified: true, name: username });
+    const seedCookie = cookieFrom(seed.setCookie, 'aimeat_pending_signup')!;
+    const fin = await rawReq('POST', `${base}/v1/ghii/login/google/finalize`, { cookie: seedCookie, body: JSON.stringify({ username }) });
+    expect(fin.status).toBe(200);
+    expect((await storage.getGHII(`${username}@${NODE_ID}`))!.emailVerifiedAt).toBeTruthy();
+  }
+
+  it('FAILURE: an Entra guest (#EXT# upn) carrying the address of an existing account does not link to it, and signs in as its own new account', async () => {
+    await seedVerifiedAccount('guestvictim', 'victim@webmail.example');
+    const res = await loginWith('entra', fakeEntra, {
+      sub: 'ent-guest-1', tid: ENTRA_TENANT, email: 'victim@webmail.example',
+      upn: 'victim_webmail.example#EXT#@tenant.onmicrosoft.com', name: 'Guest',
+    });
+    expect(res.status).toBe(302);
+    expect(res.location).toBe(`${base}/?aimeat_signup=1`); // no link, no session
+    expect((res.setCookie ?? []).some((c) => c.startsWith('aimeat_rt='))).toBe(false);
+    expect((await storage.getGHII(`guestvictim@${NODE_ID}`))!.externalIdentities?.entra).toBeUndefined();
+
+    // The guest finishes as an account of its own, tied to its Entra subject, with no verified address.
+    const pendingCookie = cookieFrom(res.setCookie, 'aimeat_pending_signup')!;
+    const fin = await rawReq('POST', `${base}/v1/ghii/login/entra/finalize`, { cookie: pendingCookie, body: JSON.stringify({ username: 'entraguest' }) });
+    expect(fin.status).toBe(200);
+    const guest = await storage.getGHII(`entraguest@${NODE_ID}`);
+    expect(guest!.externalIdentities).toMatchObject({ entra: 'ent-guest-1' });
+    expect(guest!.emailVerifiedAt ?? null).toBeNull();
+    expect((await storage.getGHIIByEmailHash(emailHashOf('victim@webmail.example')))!.ownerName).toBe('guestvictim');
+
+    // The next sign-in by the same subject opens the guest's own account.
+    const again = await loginWith('entra', fakeEntra, { sub: 'ent-guest-1', tid: ENTRA_TENANT, email: 'victim@webmail.example', upn: 'victim_webmail.example#EXT#@tenant.onmicrosoft.com' });
+    expect(again.location).toBe(`${base}/`);
+    expect((await storage.getGHIIByExternalId('entra', 'ent-guest-1'))!.ownerName).toBe('entraguest');
+  });
+
+  it('FAILURE: an Entra guest named by acct = 1 or by #EXT# in preferred_username does not link either', async () => {
+    for (const [sub, claims] of [
+      ['ent-guest-2', { acct: 1, email: 'victim@webmail.example' }],
+      ['ent-guest-3', { acct: '1', email: 'victim@webmail.example' }],
+      ['ent-guest-4', { preferred_username: 'victim_webmail.example#ext#@tenant.onmicrosoft.com', email: 'victim@webmail.example' }],
+    ] as const) {
+      const res = await loginWith('entra', fakeEntra, { sub, tid: ENTRA_TENANT, ...claims });
+      expect(res.location, sub).toBe(`${base}/?aimeat_signup=1`);
+    }
+    expect((await storage.getGHII(`guestvictim@${NODE_ID}`))!.externalIdentities?.entra).toBeUndefined();
+  });
+
+  it('a member of the tenant (no #EXT#, acct 0 or absent) with the same address links to the existing account as before', async () => {
+    await seedVerifiedAccount('entramember', 'member@anything.example');
+    const res = await loginWith('entra', fakeEntra, {
+      sub: 'ent-member-1', tid: ENTRA_TENANT, email: 'member@anything.example', acct: 0,
+      upn: 'member@anything.example', name: 'Member',
+    });
+    expect(res.status).toBe(302);
+    expect(res.location).toBe(`${base}/`); // linked → straight to session
+    expect((await storage.getGHII(`entramember@${NODE_ID}`))!.externalIdentities).toMatchObject({ google: 'g-entramember', entra: 'ent-member-1' });
+  });
+
+  it('the guest mark and the fence: an explicit setting still decides for a guest, the empty default never links one, several tenants as before', () => {
+    const mapper = makeEntraMapper(ENTRA_TENANT);
+    expect(mapper({ sub: 's', email: 'a@corp.example', upn: 'a_corp.example#EXT#@t.onmicrosoft.com' })!.guest).toBe(true);
+    expect(mapper({ sub: 's', email: 'a@corp.example', acct: 1 })!.guest).toBe(true);
+    expect(mapper({ sub: 's', email: 'a@corp.example', acct: 0, upn: 'a@corp.example' })!.guest).toBeUndefined();
+    // The mapper's own verdict on the address does not change for a guest; the fence decides.
+    expect(mapper({ sub: 's', email: 'a@corp.example', acct: 1 })!.emailVerified).toBe(true);
+
+    const T2 = '22222222-2222-2222-2222-222222222222';
+    const guest = { guest: true };
+    expect(makeEntraLinkFence(ENTRA_TENANT, [], () => '')('a@anything.example', guest)).toBe(false);
+    expect(makeEntraLinkFence(ENTRA_TENANT, [], () => '')('a@anything.example', {})).toBe(true);
+    expect(makeEntraLinkFence('organizations', [ENTRA_TENANT], () => '')('a@anything.example', guest)).toBe(false);
+    expect(makeEntraLinkFence(ENTRA_TENANT, [], () => 'corp.example')('a@corp.example', guest)).toBe(true);
+    expect(makeEntraLinkFence(ENTRA_TENANT, [], () => 'corp.example')('a@evil.example', guest)).toBe(false);
+    expect(makeEntraLinkFence(ENTRA_TENANT, [], () => '*')('a@anything.example', guest)).toBe(true);
+    // An allowlist of several tenants, as before: empty trusts none, a listed domain is trusted.
+    expect(makeEntraLinkFence('organizations', [ENTRA_TENANT, T2], () => '')('a@corp.example', {})).toBe(false);
+    expect(makeEntraLinkFence('organizations', [ENTRA_TENANT, T2], () => 'corp.example')('a@corp.example', {})).toBe(true);
+    expect(makeEntraLinkFence('organizations', [ENTRA_TENANT, T2], () => 'corp.example')('a@corp.example', guest)).toBe(true);
   });
 
   // ── Microsoft Entra ID (single-tenant gating) ──

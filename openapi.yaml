@@ -60332,7 +60332,12 @@ paths:
       description: |
         The id is permanent — a URL segment, an identity key and a SAML Audience. Works with
         `sso.enabled` off (a node is configured first, switched on second); answers 403
-        SEALED_CONFIG while `sso.connections_locked` is set.
+        SEALED_CONFIG while `sso.connections_locked` is set. An id under which a deleted
+        connection left accounts (managed by it, or linked to its sign-in or directory) or agents
+        its identity provider made is refused with 409 `RESTORE_REQUIRED`, whose message says how
+        many; with `restore: true` the new connection takes them back. When `organism_id` names an
+        organism the caller neither owns nor administers, the organism's owners get a notification
+        and an owner can remove the binding (`detach_connection` on PATCH /v1/organisms/{id}/groups).
       tags: [SSO]
       requestBody:
         required: true
@@ -60348,11 +60353,14 @@ paths:
                 organism_id: { type: string }
                 login_visibility: { type: string, enum: [listed, hidden] }
                 allow_idp_initiated: { type: boolean }
+                restore:
+                  type: boolean
+                  description: true takes back the accounts, sign-in links and managed agents a deleted connection under this id left. Without it such an id is refused with 409 `RESTORE_REQUIRED`.
       responses:
         '201': { description: Created }
         '400': { description: 'Invalid id, name or domains' }
         '403': { description: 'Operator role required, or connection management is locked' }
-        '409': { description: A connection with this id already exists }
+        '409': { description: 'NAME_TAKEN: a connection with this id already exists; RESTORE_REQUIRED: a deleted connection under this id left accounts or agents, and the request did not say restore: true' }
 
   /v1/admin/sso/connections/{id}:
     get:
@@ -60376,10 +60384,11 @@ paths:
         Enterprise-Managed Authorization, POST /v1/mcp/token with the jwt-bearer grant): the issuer
         whose identity assertions the token endpoint accepts for this connection's accounts, the
         address of its signing keys, and which ready-made permission set each of its groups gives.
-        They do nothing while `mcp.enterprise_managed_auth` is off, and anyone who may manage
-        connections sets them then. While it is on, only a person signed in themselves changes
-        them (403 `PERSON_REQUIRED` for an agent or a narrower token); removing them
-        (`mcp_issuer: ""`) is open to every caller of this route. The answer's
+        They do nothing while `mcp.enterprise_managed_auth` is off. Anyone who may manage
+        connections, the operator's agent holding `operator:admin` included, sets, changes and
+        removes them (`mcp_issuer: ""`) whether the setting is on or off, and while it is on a
+        change applies at once. A new `organism_id` naming an organism the caller neither owns nor
+        administers tells the organism's owners. The answer's
         `connection.mcp_access` carries the fields, the `audience` and `resource` the identity
         provider puts in an assertion, the token endpoint and `live`.
       tags: [SSO]
@@ -60429,13 +60438,13 @@ paths:
       responses:
         '200': { description: Updated }
         '400': { description: 'INVALID_INPUT: a field is not usable (an address that is not https, an unknown permission set, a group listed twice, a reserved claim name)' }
-        '403': { description: 'Operator role required, connection management is locked, or PERSON_REQUIRED: the MCP half is changed by a person signed in themselves while mcp.enterprise_managed_auth is on' }
+        '403': { description: 'Operator role required, or connection management is locked' }
         '404': { description: Connection not found }
         '409': { description: 'NAME_TAKEN: another connection already names this issuer' }
     delete:
       operationId: adminSsoDelete
       summary: Delete an SSO connection (operator)
-      description: 'Removes the connection, not the people — accounts, data and memberships remain; recreating the id restores provisioning authority.'
+      description: 'Removes the connection, not the people — accounts, data and memberships remain; recreating the id with restore: true restores provisioning authority.'
       tags: [SSO]
       parameters:
         - name: id
@@ -65420,7 +65429,7 @@ paths:
         '200':
           description: |
             `data` is `{ organism_id, groups: [{ id, name, description?, members, from_directory?, directory_gone?, directory?, updatedAt, updatedBy }], count, directory? }`.
-            `directory`, for the creator and admins only: `{ connected, connection_name?, mode: manual | suggest | auto,
+            `directory`, for the creator and admins only: `{ connected, connection_name?, connections?: [{ id, name }], mode: manual | suggest | auto,
             groups: [{ id, name, connection, members_now, linked_to?, dismissed? }], suggestions: [{ id, name, connection, members_now }] }`.
             `suggestions` is filled in mode `suggest`: the directory groups that are neither linked nor dismissed.
           content:
@@ -65442,6 +65451,14 @@ paths:
         unique; a group made by hand is never changed). `dismiss_suggestion` and `restore_suggestion`
         take a directory group id. A mode other than `manual`, and a dismissal, need an identity
         provider bound to the organism: otherwise 400 `NO_DIRECTORY`.
+
+        `detach_connection`, sent alone, takes the id of an SSO connection bound to the organism
+        (`directory.connections`) and removes the binding: the connection's sign-in and directory
+        then add nobody more to the organism, and the people already added stay members. Only an
+        owner of the organism does this, in person or through an agent holding `organism:write`
+        (403 `ACCESS_DENIED` otherwise); 404 `NOT_FOUND` when no such connection is bound to it, 403
+        `SEALED_CONFIG` while `sso.connections_locked` is set. The owners are told when an operator
+        who neither owns nor administers the organism binds a connection to it.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -65455,9 +65472,10 @@ paths:
                 directory_mode: { type: string, enum: [manual, suggest, auto] }
                 dismiss_suggestion: { type: string, maxLength: 64 }
                 restore_suggestion: { type: string, maxLength: 64 }
+                detach_connection: { type: string, maxLength: 64, description: The id of an SSO connection bound to the organism, to remove from it. Send it alone. }
       responses:
         '200':
-          description: '`data` is `{ organism_id, directory, linked }`: the directory part as GET answers it, and how many groups mode `auto` made now.'
+          description: '`data` is `{ organism_id, directory, linked, detached? }`: the directory part as GET answers it, how many groups mode `auto` made now, and with `detach_connection` the connection removed (`{ id, name }`).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

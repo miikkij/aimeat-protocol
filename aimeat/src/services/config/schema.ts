@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-15 — auth.entra_link_domains says that the empty setting does not vouch for a guest
+ *     account of the tenant (F-8112d3c165).
  *   2026-12-11 — echat.anonymous says that an account of the node joins with its sign-in either way.
  *   2026-12-08 — quota.app_space_organism_mb: what an organism's apps hold together.
  *   2026-12-08 — apps.custody_account, apps.transfer_offer_days, apps.legal_records: moving an app.
@@ -275,7 +277,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // Read at each sign-in (services/oidc-providers.ts makeCasdoorLinkFence / makeEntraLinkFence), so
   // a change applies to the next sign-in without a restart (secaudit2026oct22).
   { key: 'casdoorLinkDomains', dotPath: 'auth.casdoor_link_domains', envVar: 'AIMEAT_CASDOOR_LINK_DOMAINS', type: 'string', validate: v => typeof v === 'string' && /^[\s*a-zA-Z0-9.,-]*$/.test(v as string), immutable: false, description: 'Domains whose Casdoor addresses count as verified (comma-separated, * = every domain). Only such an address links a Casdoor sign-in to an existing account or becomes a new account\'s verified address. Empty = no domain.' },
-  { key: 'entraLinkDomains', dotPath: 'auth.entra_link_domains', envVar: 'AIMEAT_ENTRA_LINK_DOMAINS', type: 'string', validate: v => typeof v === 'string' && /^[\s*a-zA-Z0-9.,-]*$/.test(v as string), immutable: false, description: 'Domains whose Microsoft Entra addresses count as verified (comma-separated, * = every domain). Empty = every domain when one tenant may sign in, no domain when the allowed-tenants list names several.' },
+  { key: 'entraLinkDomains', dotPath: 'auth.entra_link_domains', envVar: 'AIMEAT_ENTRA_LINK_DOMAINS', type: 'string', validate: v => typeof v === 'string' && /^[\s*a-zA-Z0-9.,-]*$/.test(v as string), immutable: false, description: 'Domains whose Microsoft Entra addresses count as verified (comma-separated, * = every domain). Empty = every domain for the members of the tenant when one tenant may sign in, but never for a guest account of the tenant (Entra B2B), which then gets an account of its own; no domain when the allowed-tenants list names several.' },
 
   // ── Features (mutable) ──
   { key: 'extendedFeaturesEnabled', dotPath: 'features.extended_features_enabled', envVar: 'AIMEAT_EXTENDED_FEATURES', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Enable extended feature set' },

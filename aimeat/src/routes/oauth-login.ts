@@ -17,6 +17,8 @@
  *   /v1/ghii/username-available, GET /v1/auth/providers (OIDC providers + listed SSO connections).
  * @usage const providers = buildOidcProviders(config); app.use(oauthLoginRouter(config, storage, providers));
  * @version-history
+ *   2026-12-15 — The callback hands the mapped sign-in to the link-domain fence, so an Entra guest
+ *     account of the tenant is not linked by address under the empty setting (F-8112d3c165).
  *   2026-12-15 — The callback and finalize answer SIGN_IN_AT_HOME for an account whose home is another
  *     node, as the password sign-in does, and refuse a deactivated account before any write
  *     (services/owner/session.ts refuseSignIn; coherence C1, C2).
@@ -162,9 +164,10 @@ export function oauthLoginRouter(
         if (!mapped) { fail(`${PREFIX}_NO_SUBJECT`); return; }
 
         // The provider's link domains: outside them the address is treated as unverified, so it
-        // neither links to an existing account nor becomes a new account's verified address.
+        // neither links to an existing account nor becomes a new account's verified address. The
+        // fence also reads the mapped sign-in: an Entra guest is not vouched for by the empty setting.
         const emailVerified = mapped.emailVerified && !!mapped.email
-          && (!p.emailLinkFence || p.emailLinkFence(mapped.email));
+          && (!p.emailLinkFence || p.emailLinkFence(mapped.email, mapped));
 
         // The shared account-mapping tree (services/external-login.ts).
         const result = await mapExternalIdentity(storage, {

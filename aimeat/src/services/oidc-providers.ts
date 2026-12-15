@@ -14,9 +14,14 @@
  *   buildOidcProviders(config): OidcProvider[]  — creates + initialises the clients (boot-time).
  *   listEnabledProviderMeta(config): {id,label,i18nKey}[] — PURE, no client creation; baked into
  *     the browser auth lib so the sign-in modal can render one button per enabled provider.
- *   entraTenantGate/mapGoogleClaims/mapCasdoorClaims/makeEntraMapper/makeEntraValidator — pure, exported for tests.
+ *   entraTenantGate/mapGoogleClaims/mapCasdoorClaims/makeEntraMapper/makeEntraValidator/isEntraGuest — pure, exported for tests.
  * @usage const providers = buildOidcProviders(config); app.use(oauthLoginRouter(config, storage, providers));
  * @version-history
+ *   2026-12-15 — An Entra guest account of the tenant (Entra B2B: `acct` = 1, or `#EXT#` in `upn` or
+ *     `preferred_username`; isEntraGuest) is not vouched for by address under the empty
+ *     auth.entra_link_domains: it links to no existing account and its address does not become a new
+ *     account's verified address, so it signs in by its own Entra subject. Members stay as before; a
+ *     setting the operator made decides for guests too (F-8112d3c165, decided 2026-12-15).
  *   2026-10-25 — Link domains per provider (secaudit2026oct22, oidc-email-verified-without-idp-proof):
  *     a Casdoor or Entra address counts as verified only inside the provider's link domains
  *     (auth.casdoor_link_domains, auth.entra_link_domains; `*` = every domain), read at each sign-in
@@ -51,6 +56,11 @@ export interface MappedClaims {
   emailVerified: boolean;
   /** Best-effort human display name. */
   displayName: string;
+  /**
+   * Entra only, and set only when true: the account is a guest of the tenant (Entra B2B), so the
+   * tenant did not issue its address. The link-domain fence reads it (makeEntraLinkFence).
+   */
+  guest?: boolean;
 }
 
 /** A configured social-login provider. */
@@ -75,9 +85,10 @@ export interface OidcProvider {
   /**
    * Optional domain fence on a verified address: false means the address is treated as unverified,
    * so it neither links to an existing account nor becomes a new account's verified address.
-   * Absent = no fence (Google, whose `email_verified` is the mailbox proof).
+   * Absent = no fence (Google, whose `email_verified` is the mailbox proof). `who` is the mapped
+   * sign-in, for a fence that also reads who the account is (Entra's guest mark).
    */
-  emailLinkFence?(email: string): boolean;
+  emailLinkFence?(email: string, who?: Pick<MappedClaims, 'guest'>): boolean;
 }
 
 /** Display metadata per provider (button label + its modal i18n key). */
@@ -171,14 +182,37 @@ export function makeCasdoorLinkFence(getSetting: () => string | undefined): (ema
 
 /**
  * Entra's fence. Empty setting: behind a gate of exactly one tenant (the organisation's own
- * directory) every domain is trusted, as before; behind an allowlist of several tenants no domain
+ * directory) every domain is trusted for the tenant's members, as before; a guest of the tenant
+ * (`who.guest`, see isEntraGuest) is trusted for none, because its address comes from another
+ * directory or a mailbox the tenant does not hold. Behind an allowlist of several tenants no domain
  * is trusted, because a partner tenant's admin sets its users' mail attribute; ungated, the mapper
- * already marks nothing verified.
+ * already marks nothing verified. A setting the operator made decides for members and guests alike:
+ * a listed domain is trusted, `*` trusts every domain (F-8112d3c165, decided 2026-12-15).
  */
-export function makeEntraLinkFence(tenant: string, allowedTenants: string[], getSetting: () => string | undefined): (email: string) => boolean {
+export function makeEntraLinkFence(tenant: string, allowedTenants: string[], getSetting: () => string | undefined): (email: string, who?: Pick<MappedClaims, 'guest'>) => boolean {
   const gate = entraTenantGate(tenant, allowedTenants);
   const emptyDefault: '*' | string[] = gate && gate.size === 1 ? '*' : [];
-  return (email) => emailInLinkDomains(email, parseLinkDomains(getSetting()) ?? emptyDefault);
+  return (email, who) => {
+    const set = parseLinkDomains(getSetting());
+    if (set) return emailInLinkDomains(email, set);
+    return !who?.guest && emailInLinkDomains(email, emptyDefault);
+  };
+}
+
+/** The marker Entra B2B puts in a guest account's user principal name (`alice_example.com#EXT#@…`). */
+const ENTRA_GUEST_MARKER = '#ext#';
+
+/**
+ * Whether an Entra sign-in is a guest account of the tenant (Entra B2B): the optional `acct` claim
+ * says 1, or `upn` or `preferred_username` carries the `#EXT#` marker. A member gives neither.
+ * `acct` and `upn` are optional claims that the default ID token does not carry, and a guest's
+ * `preferred_username` can be its home address without the marker, so the operator adds `acct` in
+ * the app registration's token configuration (docs/it-adoption/04-identity-access.md).
+ */
+export function isEntraGuest(claims: Record<string, unknown>): boolean {
+  if (claims.acct === 1 || claims.acct === '1') return true;
+  return [claims.upn, claims.preferred_username]
+    .some(v => typeof v === 'string' && v.toLowerCase().includes(ENTRA_GUEST_MARKER));
 }
 
 /**
@@ -199,7 +233,8 @@ export function mapCasdoorClaims(claims: Record<string, unknown>): MappedClaims 
  * Entra: email may arrive as `email`, `preferred_username`, or `upn`. The email is only treated as
  * verified (auto-linkable) when the sign-in passed a TENANT GATE — a pinned single tenant, or a
  * tenant on the allowlist — and no `email_verified`/`xms_edov` claim says false; the link-domain
- * fence (makeEntraLinkFence) then decides by domain. Ungated (`common`/`organizations`/`consumers` with no allowlist) we
+ * fence (makeEntraLinkFence) then decides by domain and, under the empty setting, refuses a guest
+ * account of the tenant, which the mapper marks `guest` (isEntraGuest). Ungated (`common`/`organizations`/`consumers` with no allowlist) we
  * can't vouch for the address, so new users go through the username-choice step and are never
  * silently linked.
  */
@@ -212,7 +247,7 @@ export function makeEntraMapper(tenant: string, allowedTenants: string[] = []): 
     const emailVerified = gated && !!email && email.includes('@')
       && !claimSaysFalse(claims.email_verified) && !claimSaysFalse(claims.xms_edov);
     const displayName = str(claims.name) || str(claims.preferred_username) || email?.split('@')[0] || 'AIMEAT User';
-    return { sub, email, emailVerified, displayName };
+    return { sub, email, emailVerified, displayName, ...(isEntraGuest(claims) ? { guest: true } : {}) };
   };
 }
 

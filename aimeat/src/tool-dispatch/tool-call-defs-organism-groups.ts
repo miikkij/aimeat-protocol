@@ -8,6 +8,7 @@
  * @structure organismGroupCliTools[]
  * @usage import { organismGroupCliTools } from './tool-call-defs-organism-groups.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-15 -- aimeat_organism_groups_settings forwards detach_connection (F-dd4309bf83).
  *   v1.1.0 -- 2026-12-05 -- aimeat_organism_groups_settings over PATCH; the save forwards directory_group, and
  *     members only when it is given.
  *   v1.0.0 -- 2026-12-05 -- Initial: aimeat_organism_groups, aimeat_organism_group_save and aimeat_organism_group_delete.
@@ -28,7 +29,7 @@ export const organismGroupCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_organism_groups_settings',
         handler: ({ client }, input) => {
             const body: JsonObject = {};
-            for (const key of ['directory_mode', 'dismiss_suggestion', 'restore_suggestion'] as const) {
+            for (const key of ['directory_mode', 'dismiss_suggestion', 'restore_suggestion', 'detach_connection'] as const) {
                 const v = optionalString(input, key); if (v !== undefined) body[key] = v;
             }
             return client.patch(groupsPath(input), body);

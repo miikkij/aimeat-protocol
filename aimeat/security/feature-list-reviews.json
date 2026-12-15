@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:51b7479865ce32872a8526c7"
+      "digest": "sha256:0969778af1f5d2a23705ab8f"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-15",
@@ -855,7 +855,7 @@
     "2. Accounts and sign-in": {
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
       "aimeat/src/services/external-login.ts": "4f71d0808941a7ee",
-      "aimeat/src/services/oidc-providers.ts": "e784e39b32c1fe2a",
+      "aimeat/src/services/oidc-providers.ts": "3c5b35a7e91692e0",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/services/login-link.ts": "43257f552e081713",
@@ -864,16 +864,17 @@
       "aimeat/src/services/scim-users.ts": "f2fdd2bc5e148346",
       "aimeat/src/services/sso/adoption-notice.ts": "1629546205fdf48e",
       "aimeat/src/services/sso/agents-visible.ts": "b5e4a5b3584ec5e6",
-      "aimeat/src/services/sso/connections.ts": "00aca0d8a46b13cd",
+      "aimeat/src/services/sso/connections.ts": "98a792f589b0b655",
       "aimeat/src/services/sso/directory-groups.ts": "b13af0752f0665a5",
       "aimeat/src/services/sso/ema/assertion.ts": "6d604143c236ce6e",
       "aimeat/src/services/sso/ema/grant.ts": "39bd3b49f1beedbf",
       "aimeat/src/services/sso/ema/jwks.ts": "6f4fd416ef636a5d",
       "aimeat/src/services/sso/ema/marks.ts": "1522c4f824e8c9db",
       "aimeat/src/services/sso/ema/scopes.ts": "153560c71abecb6c",
-      "aimeat/src/services/sso/ema/trust.ts": "0b7e5ac9780d7948",
+      "aimeat/src/services/sso/ema/trust.ts": "325553babacdca94",
       "aimeat/src/services/sso/identity-keys.ts": "58d17e74e0c687d9",
       "aimeat/src/services/sso/membership.ts": "455d6bcdd93bd57d",
+      "aimeat/src/services/sso/organism-binding.ts": "9f72c3f7e4e48263",
       "aimeat/src/services/sso/overview.ts": "f976ff6775d1f0f2",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
       "aimeat/src/services/sso/scim-groups.ts": "17a385c6fa50c05f",

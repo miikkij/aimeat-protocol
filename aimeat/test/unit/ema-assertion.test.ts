@@ -8,6 +8,8 @@
  *   agent's ceiling is empty when the grant is off or the connection no longer names an issuer; and an
  *   AI does not change a connection's MCP half while the grant is on.
  * @version-history
+ *   v1.1.0 — 2026-12-15 — The MCP half is changed by an agent that manages connections while the grant
+ *     is on, as by a person (the developer's decision of 2026-12-15; F-08df7c65bb, F-6a9f38180e).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -228,9 +230,12 @@ describe('the MCP half of a connection', () => {
         expect(!r.refusal && r.value).toEqual({ issuer: ISSUER, jwksUri: 'https://idp.example/jwks', groupsClaim: 'groups', groups: [{ group: 'staff', preset: 'read-only' }] });
     });
 
-    it('is changed only by a person while the grant is on, and removed by anyone', async () => {
-        expect((await mcpAccessFromInput(deps(true), bare, input, ai)).refusal?.code).toBe('PERSON_REQUIRED');
-        expect((await mcpAccessFromInput(deps(true), bare, input, null)).refusal?.code).toBe('PERSON_REQUIRED');
+    // Changed on the developer's decision of 2026-12-15 (agent with the permission changes a connection live)
+    it('is changed while the grant is on by anyone who manages connections, an agent included, and removed by anyone', async () => {
+        const byAgent = await mcpAccessFromInput(deps(true), bare, input, ai);
+        expect(byAgent.refusal).toBeUndefined();
+        expect(!byAgent.refusal && byAgent.value).toEqual({ issuer: ISSUER, jwksUri: 'https://idp.example/jwks', groupsClaim: 'groups', groups: [{ group: 'staff', preset: 'read-only' }] });
+        expect((await mcpAccessFromInput(deps(true), bare, input, null)).refusal).toBeUndefined();
         expect((await mcpAccessFromInput(deps(true), bare, input, human)).refusal).toBeUndefined();
         const removed = await mcpAccessFromInput(deps(true), connection(), { mcp_issuer: '' }, ai);
         expect(!removed.refusal && removed.changed && removed.value).toBeNull();

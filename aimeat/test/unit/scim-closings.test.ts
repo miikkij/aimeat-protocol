@@ -6,12 +6,15 @@
  *     operator's and the home node's closings hold (PATCH, PUT and the adoption on create).
  *   - F-675b678e4c: a group push naming more member values than a group may hold is refused before
  *     any account is read.
- *   - F-616fefa995 (the owner's decision): a connection deleted and made again under the same id
- *     manages the accounts the old one managed. The test records today's behaviour.
+ *   - F-616fefa995 (the developer's decision of 2026-12-15): a connection made again under an id
+ *     whose earlier connection left accounts, sign-in links or managed agents is refused with
+ *     RESTORE_REQUIRED, and made with `restore: true` it manages them again.
  *   And the designed uses: the directory creates, switches off and switches on its own accounts, and
- *   pushes a group of its own people.
+ *   pushes a group of its own people; a connection under a new id is made as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/scim-closings.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-15 — F-616fefa995: the recreate test asserts the decided contract; a new id and an
+ *     id with only a link or a managed agent left.
  *   v1.0.0 — 2026-12-15 — Initial (F-7d38c4ccf6, F-675b678e4c, F-616fefa995).
  */
 
@@ -24,7 +27,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { deactivateOwner } from '../../src/services/owner/lifecycle.js';
-import { deleteSsoConnectionAdmin } from '../../src/services/sso/connections.js';
+import { deleteSsoConnectionAdmin, createSsoConnection } from '../../src/services/sso/connections.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const USER_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:User';
@@ -46,8 +49,12 @@ describe('SCIM: whose closing the directory lifts, and the group member limit', 
       id: CONN, name: 'Northwind Oy', organismId: null, domains: ['northwind.com'], saml: null,
       allowIdpInitiated: false, loginVisibility: 'hidden', createdBy: 'op', createdAt: now, updatedAt: now,
     });
+    return mintTokenFor(CONN);
+  }
+
+  async function mintTokenFor(id: string): Promise<string> {
     const raw = `aimeat_scim_${randomBytes(16).toString('hex')}`;
-    await storage.updateSsoConnection(CONN, { scimTokenHash: createHash('sha256').update(raw).digest('hex'), scimTokenCreatedAt: now });
+    await storage.updateSsoConnection(id, { scimTokenHash: createHash('sha256').update(raw).digest('hex'), scimTokenCreatedAt: new Date().toISOString() });
     return raw;
   }
 
@@ -168,19 +175,66 @@ describe('SCIM: whose closing the directory lifts, and the group member limit', 
     }
   });
 
-  // ── F-616fefa995: the owner's decision, today's behaviour recorded ──
+  // ── F-616fefa995: the developer's decision of 2026-12-15 ──
 
-  it('a connection deleted and made again under the same id manages the accounts the old one managed (today)', async () => {
+  // Changed on the developer's decision of 2026-12-15 (F-616fefa995)
+  it('a connection made again under an id whose accounts remain is refused, and with restore: true manages them again', async () => {
     const before = await scim('GET', '/Users');
     expect(before.body.totalResults).toBeGreaterThan(0);
     const del = await deleteSsoConnectionAdmin(config, storage, CONN);
     expect(del.ok).toBe(true);
-    token = await makeConnection();
+    const input = { id: CONN, name: 'Northwind Oy', domains: ['northwind.com'], login_visibility: 'hidden' };
+    const refused = await createSsoConnection(config, storage, input, 'op');
+    expect(refused.ok).toBe(false);
+    if (refused.ok) return;
+    expect(refused.status).toBe(409);
+    expect(refused.code).toBe('RESTORE_REQUIRED');
+    expect(refused.message).toContain(`${before.body.totalResults} accounts`);
+    expect(refused.message).toContain('"restore": true');
+    expect(await storage.getSsoConnection(CONN)).toBeNull();          // nothing was made
+
+    const restored = await createSsoConnection(config, storage, { ...input, restore: true }, 'op');
+    expect(restored.ok).toBe(true);
+    token = await mintTokenFor(CONN);
     const after = await scim('GET', '/Users');
     expect(after.status).toBe(200);
     expect(after.body.totalResults).toBe(before.body.totalResults);
     // ...and may switch one of them off.
     const off = await setActive('aino', false);
     expect(off.body.active).toBe(false);
+  });
+
+  it('use kept: a connection under a new id is made as before, with or without restore', async () => {
+    const plain = await createSsoConnection(config, storage, { id: 'fabrikam', name: 'Fabrikam', domains: ['fabrikam.com'] }, 'op');
+    expect(plain.ok).toBe(true);
+    const flagged = await createSsoConnection(config, storage, { id: 'litware', name: 'Litware', domains: ['litware.com'], restore: true }, 'op');
+    expect(flagged.ok).toBe(true);
+    expect((await storage.getSsoConnection('fabrikam'))?.name).toBe('Fabrikam');
+    expect((await storage.getSsoConnection('litware'))?.name).toBe('Litware');
+  });
+
+  it('an id whose earlier connection left only a sign-in link, or only a managed agent, is refused too', async () => {
+    const now = new Date().toISOString();
+    const kp = await generateKeyPair();
+    await storage.createOwner({ name: 'greta', displayName: 'Greta', publicKey: kp.publicKey, roles: ['owner'], createdAt: now });
+    await storage.createGHII({
+      username: 'greta', nodeId: NODE_ID, ghii: `greta@${NODE_ID}`, displayName: 'Greta',
+      emailHash: emailHashOf('greta@contoso.com'), emailVerifiedAt: now, verificationLevel: 1,
+      verificationMethod: 'email', ownerName: 'greta', totpEnabled: false, createdAt: now, updatedAt: now,
+      externalIdentities: { 'saml:contoso': 'greta-nameid' },
+    });
+    const link = await createSsoConnection(config, storage, { id: 'contoso', name: 'Contoso' }, 'op');
+    expect(!link.ok && link.code).toBe('RESTORE_REQUIRED');
+    expect(!link.ok && link.message).toContain('1 account');
+    expect(await storage.getSsoConnection('contoso')).toBeNull();
+
+    await storage.createAgent({
+      gaii: `helper#greta@${NODE_ID}`, owner: 'greta', name: 'helper', publicKey: kp.publicKey, capabilities: [],
+      trustScore: 0, morselBalance: 0, defaultScopes: [], createdAt: now, lastSeen: now, managedBy: 'tailspin', managedGroups: ['staff'],
+    } as never);
+    const agent = await createSsoConnection(config, storage, { id: 'tailspin', name: 'Tailspin' }, 'op');
+    expect(!agent.ok && agent.code).toBe('RESTORE_REQUIRED');
+    expect(!agent.ok && agent.message).toContain('1 agent');
+    expect(await storage.getSsoConnection('tailspin')).toBeNull();
   });
 });

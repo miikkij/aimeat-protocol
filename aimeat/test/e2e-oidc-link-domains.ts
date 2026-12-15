@@ -13,11 +13,17 @@
  *     1. Casdoor, setting empty: no domain links, so alice's sign-in goes to the new-account step;
  *     2. the operator sets trusted.example: alice's sign-in opens her account, bob's does not, and an
  *        address Casdoor marks unverified does not link inside the domain either; `*` links bob;
- *     3. Entra pinned to one tenant, setting empty: every domain links (bob opens his account);
+ *     3. Entra pinned to one tenant, setting empty: every domain links (bob opens his account), but a
+ *        guest of the tenant (#EXT# upn, or acct = 1) with alice's or bob's address does not; the
+ *        guest finishes as an account of its own, tied to its Entra subject, with no verified address;
  *     4. the operator sets trusted.example: bob's sign-in goes to the new-account step, alice's opens
- *        her account; a token from another tenant is refused with ENTRA_WRONG_TENANT.
+ *        her account, and so does a guest's inside the listed domain; a token from another tenant is
+ *        refused with ENTRA_WRONG_TENANT.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=oidc-link-domains
  * @version-history
+ *   2026-12-15 — 3b, 3c, 4b2: an Entra guest's address does not link under the empty setting, and
+ *     the operator's listed domain still decides for a guest (F-8112d3c165). The new-account step
+ *     returns its pending sign-up cookie, so 3b finishes the username choice and reads the account back.
  *   v1.1.0 — 2026-11-19 — 1b: an account that is not the operator is refused setting a link domain
  *     (403 ACCESS_DENIED), and its address still does not link. The database this process opened to
  *     mark the addresses verified is closed before the folder is removed (EPERM on Windows).
@@ -46,7 +52,7 @@ const OTHER_TENANT = '99999999-8888-4777-8666-555555555555';
 const json = (path: string, opts: RequestInit = {}) => runnerJson(`${BASE}${path}`, opts);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
-type Outcome = { kind: 'signed-in' | 'new-account' | 'error'; location: string; account?: string };
+type Outcome = { kind: 'signed-in' | 'new-account' | 'error'; location: string; account?: string; cookie?: string };
 
 /**
  * One whole sign-in, as a browser makes it: the start sets the round's cookie and sends the browser
@@ -67,7 +73,8 @@ async function signIn(idp: FakeOidcIdp, provider: 'casdoor' | 'entra', claims: R
   const location = back.headers.get('location') ?? '';
   assert(back.status === 302, `${provider} callback: ${back.status} ${location}`);
   if (location.includes('auth_error=')) return { kind: 'error', location };
-  if (location.includes('aimeat_signup=1')) return { kind: 'new-account', location };
+  // The new-account step carries the pending sign-up cookie the username choice is finished with.
+  if (location.includes('aimeat_signup=1')) return { kind: 'new-account', location, cookie: back.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') };
   // Signed in: the refresh cookie the callback set names the account it opened.
   const session = back.headers.getSetCookie().map((c) => c.split(';')[0]).filter((c) => /aimeat_rt=/.test(c)).join('; ');
   assert(session.includes('aimeat_rt='), `a sign-in sets the refresh cookie: ${JSON.stringify(back.headers.getSetCookie())}`);
@@ -180,6 +187,36 @@ try {
     assert(o.kind === 'signed-in' && o.account === 'bob', `expected bob signed in, got ${o.kind} ${o.account}: ${o.location}`);
   });
 
+  // F-8112d3c165 (decided 2026-12-15): a guest account of the tenant (Entra B2B) is not vouched for
+  // by address under the empty setting; it signs in by its own Entra subject as an account of its own.
+  const guestSub = randomUUID();
+  await test('3b. FAILURE: a guest of the tenant (#EXT# upn) with alice\'s address does not open her account; it finishes as its own account with no verified address', async () => {
+    const guestClaims = { sub: guestSub, email: 'alice@trusted.example', upn: 'alice_trusted.example#EXT#@tenant.onmicrosoft.com', tid: TENANT, name: 'Guest' };
+    const o = await signIn(idp, 'entra', guestClaims);
+    assert(o.kind === 'new-account', `expected the new-account step, got ${o.kind} ${o.account ?? ''}: ${o.location}`);
+    const fin = await json('/v1/ghii/login/entra/finalize', { method: 'POST', headers: { Cookie: o.cookie ?? '' }, body: JSON.stringify({ username: 'guestcarol' }) });
+    assert(fin.status === 200, `finalize: ${fin.status} ${JSON.stringify(fin.body?.error)}`);
+    // Read back as the node stores it: the guest's own account holds its subject and no verified
+    // address, and alice's account holds no Entra identity.
+    const store = await storageFor(verifiedAt);
+    const guest = await store.getGHII(`guestcarol@${NODE_ID}`);
+    assert(guest?.externalIdentities?.entra === guestSub, `the guest's account holds its Entra subject: ${JSON.stringify(guest?.externalIdentities)}`);
+    assert(!guest?.emailVerifiedAt, `the guest's account has no verified address: ${guest?.emailVerifiedAt}`);
+    const alice = await store.getGHII(`alice@${NODE_ID}`);
+    assert(!alice?.externalIdentities?.entra, `alice's account holds no Entra identity: ${JSON.stringify(alice?.externalIdentities)}`);
+    // The next sign-in by the same subject opens the guest's own account.
+    const again = await signIn(idp, 'entra', guestClaims);
+    assert(again.kind === 'signed-in' && again.account === 'guestcarol', `expected guestcarol signed in, got ${again.kind} ${again.account}: ${again.location}`);
+  });
+
+  await test('3c. FAILURE: a guest named by acct = 1 with bob\'s address does not open his account', async () => {
+    const sub = randomUUID();
+    const o = await signIn(idp, 'entra', { sub, email: 'bob@other.example', acct: 1, tid: TENANT });
+    assert(o.kind === 'new-account', `expected the new-account step, got ${o.kind} ${o.account ?? ''}: ${o.location}`);
+    const bob = await (await storageFor(verifiedAt)).getGHII(`bob@${NODE_ID}`);
+    assert(bob?.externalIdentities?.entra !== sub, `bob's account holds no Entra identity of the guest's: ${JSON.stringify(bob?.externalIdentities)}`);
+  });
+
   console.log('\n4. Entra, trusted.example');
   await test('4a. The operator sets trusted.example: bob\'s Entra address no longer links', async () => {
     await setDomains('auth.entra_link_domains', 'trusted.example');
@@ -190,6 +227,14 @@ try {
   await test('4b. alice\'s Entra address inside the domain opens her account', async () => {
     const o = await signIn(idp, 'entra', { preferred_username: 'alice@trusted.example', tid: TENANT });
     assert(o.kind === 'signed-in' && o.account === 'alice', `expected alice signed in, got ${o.kind} ${o.account}: ${o.location}`);
+  });
+
+  await test('4b2. The operator\'s listed domain still decides for a guest: a guest whose address is inside trusted.example opens alice\'s account', async () => {
+    const sub = randomUUID();
+    const o = await signIn(idp, 'entra', { sub, email: 'alice@trusted.example', upn: 'alice_trusted.example#EXT#@tenant.onmicrosoft.com', tid: TENANT });
+    assert(o.kind === 'signed-in' && o.account === 'alice', `expected alice signed in, got ${o.kind} ${o.account}: ${o.location}`);
+    const alice = await (await storageFor(verifiedAt)).getGHII(`alice@${NODE_ID}`);
+    assert(alice?.externalIdentities?.entra === sub, `alice's account now holds the guest's Entra subject: ${JSON.stringify(alice?.externalIdentities)}`);
   });
 
   await test('4c. FAILURE: a token from another tenant is refused with ENTRA_WRONG_TENANT, whatever its address', async () => {

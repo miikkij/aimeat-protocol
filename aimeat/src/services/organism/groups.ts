@@ -29,6 +29,8 @@
  *   listOrganismGroups · saveOrganismGroup · deleteOrganismGroup · setGroupsDirectorySettings
  * @usage const out = await saveOrganismGroup({ storage, config }, caller, orgId, groupId, input);
  * @version-history
+ *   v1.2.0 -- 2026-12-15 -- PATCH takes `detach_connection`: an owner of the organism removes an SSO
+ *     connection an operator bound to it (F-dd4309bf83, the developer's decision of 2026-12-15).
  *   v1.1.0 -- 2026-12-05 -- A group may be linked to a directory group (`directory_group` on the save); the
  *     directory settings (mode, dismissed suggestions) on PATCH; the creator and the admins read the
  *     directory part. The stored shape moved to groups-state.ts. readGroupsNow, findGroupNow and
@@ -46,6 +48,9 @@ import {
   type GroupsState, type OrganismGroup, type DirectoryMode,
 } from './groups-state.js';
 import { activeMembers, resolveGroups, directoryView, directoryCatalog, autoLink, type ResolvedGroup, type DirectoryView } from './groups-directory.js';
+import { isOrganismOwner } from './ownership.js';
+import { SSO_CONNECTION_ID_PATTERN } from '../../storage/interface.js';
+import { detachConnectionFromOrganism } from '../sso/connections.js';
 
 export { GROUPS_MAX, GROUP_MEMBERS_MAX, type OrganismGroup } from './groups-state.js';
 export type { ResolvedGroup } from './groups-directory.js';
@@ -250,20 +255,24 @@ export async function deleteOrganismGroup(
 }
 
 /** What the settings change sends: the route reads these three fields of its body, the MCP tool its three parameters. */
-export interface GroupsSettingsInput { directory_mode?: unknown; dismiss_suggestion?: unknown; restore_suggestion?: unknown }
+export interface GroupsSettingsInput { directory_mode?: unknown; dismiss_suggestion?: unknown; restore_suggestion?: unknown; detach_connection?: unknown }
 
 /**
  * PATCH /v1/organisms/:id/groups: the organism's directory settings. `directory_mode` is how its
  * groups follow the directory (manual, suggest or auto; a mode other than manual needs a bound
  * identity provider); switching to `auto` links every directory group at once.
  * `dismiss_suggestion` and `restore_suggestion` take a directory group id. The creator or an admin.
+ * `detach_connection` (sent alone) takes the id of an SSO connection bound to the organism and
+ * removes the binding: an owner of the organism does it, in person or through an agent holding
+ * organism:write (services/sso/connections.ts detachConnectionFromOrganism; F-dd4309bf83).
  */
 export async function setGroupsDirectorySettings(
   deps: Deps, who: CallerContext, orgId: string, body: GroupsSettingsInput,
-): Promise<GroupResult<{ directory: DirectoryView; linked: number }>> {
+): Promise<GroupResult<{ directory: DirectoryView; linked: number; detached?: { id: string; name: string } }>> {
   const { storage } = deps;
   const stood = await standing(storage, who, orgId);
   if (!stood.ok) return stood;
+  if (body.detach_connection !== undefined) return detachConnection(deps, who, orgId, body);
   if (!isManager(stood.role)) return refuse(403, 'ACCESS_DENIED', 'The directory settings of an organism\'s groups are changed by its creator or an admin.');
   const { directory_mode: mode, dismiss_suggestion: dismiss, restore_suggestion: restore } = body;
   if (mode === undefined && dismiss === undefined && restore === undefined) {
@@ -293,4 +302,24 @@ export async function setGroupsDirectorySettings(
   }, { tag: 'organism-groups' });
   const directory = await directoryView(deps, orgId, await readStoredState(storage, orgId));
   return { ok: true, data: { directory, linked } };
+}
+
+/** `detach_connection`: an owner of the organism removes an SSO connection's binding to it. Refused before anything is written. */
+async function detachConnection(
+  deps: Deps, who: CallerContext, orgId: string, body: GroupsSettingsInput,
+): Promise<GroupResult<{ directory: DirectoryView; linked: number; detached: { id: string; name: string } }>> {
+  const { storage } = deps;
+  const id = body.detach_connection;
+  if (body.directory_mode !== undefined || body.dismiss_suggestion !== undefined || body.restore_suggestion !== undefined) {
+    return refuse(400, 'INVALID_INPUT', 'Send detach_connection alone.');
+  }
+  if (typeof id !== 'string' || !SSO_CONNECTION_ID_PATTERN.test(id)) return refuse(400, 'INVALID_INPUT', 'detach_connection is the id of the organisation sign-in connected to the organism (directory.connections).');
+  const organism = await storage.getOrganism(orgId);
+  if (!organism || !isOrganismOwner(organism, who.owner)) {
+    return refuse(403, 'ACCESS_DENIED', 'An organisation sign-in is removed from an organism by an owner of the organism.');
+  }
+  const out = await detachConnectionFromOrganism(deps.config, storage, orgId, id, who.principal);
+  if (!out.ok) return refuse(out.status, out.code, out.message);
+  const directory = await directoryView(deps, orgId, await readStoredState(storage, orgId));
+  return { ok: true, data: { directory, linked: 0, detached: out.connection } };
 }

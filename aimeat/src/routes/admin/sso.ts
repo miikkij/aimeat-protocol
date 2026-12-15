@@ -11,6 +11,10 @@
  *   POST …/:id/scim-token, POST …/:id/idp-metadata, and the public GET /v1/sso/:id/metadata.
  * @usage app.use(adminSsoRouter(config, storage));
  * @version-history
+ *   v1.5.0 — 2026-12-15 — POST takes `restore` (409 RESTORE_REQUIRED without it for an id an earlier
+ *     connection left accounts under); POST and PUT name who acts, so binding an organism the operator
+ *     does not hold tells its owners; PUT lets the operator's agent change the MCP half live, as a
+ *     person does (the developer's decisions of 2026-12-15).
  *   v1.4.0 — 2026-12-05 — PUT passes the caller's credential: the MCP half of a connection changes only by a person signed in themselves while mcp.enterprise_managed_auth is on.
  *   v1.3.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
  *   v1.2.0 — 2026-09-12 — The list also carries the two node-wide switches and what they mean for
@@ -21,7 +25,8 @@
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 1).
  */
 import { Router } from 'express';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { resolveIdentity } from '../../utils/gaii.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
@@ -50,9 +55,13 @@ export function adminSsoRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, await buildSsoOverview(config, storage)));
   });
 
-  // POST /v1/admin/sso/connections — create.
+  /** Who acts: the account, and the principal (the operator, or the operator's agent) a notice names. */
+  const binderOf = (req: Request) => ({ owner: req.auth!.owner, principal: resolveIdentity(req.auth!, config.nodeId) });
+
+  // POST /v1/admin/sso/connections — create. `restore: true` takes back what an earlier connection
+  // under the same id left; without it such an id is refused with RESTORE_REQUIRED.
   router.post('/v1/admin/sso/connections', ...operator, async (req, res) => {
-    const r = await createSsoConnection(config, storage, req.body ?? {}, req.auth!.owner);
+    const r = await createSsoConnection(config, storage, req.body ?? {}, req.auth!.owner, binderOf(req));
     if (!r.ok) { sendRefusal(res, r); return; }
     res.status(201).json(success(config.nodeId, { connection: r.connection }));
   });
@@ -70,7 +79,7 @@ export function adminSsoRouter(config: AimeatConfig, storage: Storage): Router {
 
   // PUT /v1/admin/sso/connections/:id — the mutable half; never the id, never SAML directly.
   router.put('/v1/admin/sso/connections/:id', ...operator, async (req, res) => {
-    const r = await updateSsoConnectionAdmin(config, storage, req.params.id as string, req.body ?? {}, req.auth);
+    const r = await updateSsoConnectionAdmin(config, storage, req.params.id as string, req.body ?? {}, binderOf(req));
     if (!r.ok) { sendRefusal(res, r); return; }
     res.json(success(config.nodeId, { connection: r.connection }));
   });

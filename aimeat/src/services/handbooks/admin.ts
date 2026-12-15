@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-15 -- SSO: an agent changes the mcp_ fields while the grant is on; create's restore and the
+ *     organism owners' notice (the developer's decisions of 2026-12-15).
  *   2026-12-15 -- The incidents with entries name the usernames an erasure keeps reserved
  *     (erasure_name_reserved, "retry" or "keep"; F-2eeac82ed3).
  *   v1.58.0 -- 2026-12-15 -- The federation paragraph says that the name on a relay without a claim is
@@ -544,7 +546,10 @@ provider as an SSO CONNECTION: its people sign in with their work account (SAML)
 adds and removes them automatically (SCIM). \`aimeat_admin_sso_list\` / \`aimeat_admin_sso_get\`
 (state + the SP values an IdP console asks for: entity id, ACS URL, SCIM base URL) ·
 \`aimeat_admin_sso_create\` (permanent slug id, name, email domains — the domains decide whose
-existing accounts the organisation may adopt; optional organism its people join on arrival) ·
+existing accounts the organisation may adopt; optional organism its people join on arrival, whose
+owners are told when your owner does not own or administer it; an id a deleted connection left
+accounts under is refused RESTORE_REQUIRED until you send \`restore: true\`, so ask the operator
+whether these are the same organisation's people) ·
 \`aimeat_admin_sso_idp_metadata\` (the SAML half, from a metadata URL or pasted XML) ·
 \`aimeat_admin_sso_scim_token\` (the provisioning bearer — returned ONCE, tell the operator to
 paste it into the IdP now) · \`aimeat_admin_sso_update\` (domains, visibility in the sign-in modal,
@@ -570,8 +575,8 @@ names the \`audience\` and \`resource\` the operator enters in the identity prov
 the AI program must be a client registered here with a secret. **You cannot switch it on:** the
 setting mcp.enterprise_managed_auth is switched on only by the operator signed in themselves
 (PERSON_REQUIRED for you), on the Config page, and it needs sso.enabled too. While it is on you
-cannot change the mcp_ fields either; you can still remove them (\`mcp_issuer: ""\`) and switch the
-setting off. Tell the operator what switching on means in plain words: people in a listed group get
+still set, change and remove the mcp_ fields (\`mcp_issuer: ""\` removes them), and a change applies
+at once, so say what it gives before you make it; you may also switch the setting off. Tell the operator what switching on means in plain words: people in a listed group get
 an agent they did not approve, they see it marked as managed by their organisation, they can narrow
 or delete it, and nobody can give it more than the group's set. \`mcp_access.live\` says whether a
 statement is accepted now.

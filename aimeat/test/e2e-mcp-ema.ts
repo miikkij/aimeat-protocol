@@ -7,7 +7,7 @@
  *     1. off by default: the token endpoint answers the jwt-bearer grant plainly, and the metadata
  *        does not list it; an agent of the operator sets the connection's MCP half over MCP while it
  *        is off, is refused switching the setting on (403 PERSON_REQUIRED), and after the operator
- *        in person switched it on is refused changing the MCP half; another owner is refused both;
+ *        in person switched it on changes the MCP half live and removes it; another owner is refused both;
  *     2. the exchange: an assertion (ID-JAG) becomes an access token and no refresh token, an MCP
  *        call and a REST read work with it, a write is refused, and the person sees the agent marked
  *        as managed by their organisation;
@@ -25,6 +25,8 @@
  *   The operator (the suite's first account) puts the two settings back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-ema
  * @version-history
+ *   v1.2.0 — 2026-12-15 — 1d: the operator's agent changes the MCP half while the grant is on, over MCP and
+ *     REST, as the developer decided on 2026-12-15 (F-08df7c65bb, F-6a9f38180e); it asserted PERSON_REQUIRED.
  *   v1.1.0 — 2026-12-06 — 4e: the operator's list of approved programs holds on the jwt-bearer grant.
  *     4c: the owner's list wider than the group's set is refused (403 ORGANISATION_MANAGED), as the
  *     agent card's commit made it; the suite still expected it saved.
@@ -247,16 +249,27 @@ try {
     assert((await updateConnection(aliceSession, { mcp_issuer: `${IDP}/evil` })).status === 403, 'and the connection');
     assert(await configValue(SETTING) === false, 'still off after both');
   });
-  await test('1d. The operator in person switches it on; the metadata lists the grant and its profile; an agent no longer changes the MCP half but may remove it', async () => {
+  await test('1d. The operator in person switches it on; the metadata lists the grant and its profile; the operator\'s agent changes the MCP half live and may remove it', async () => {
     assert((await setConfig(op.token, SETTING, true)).status === 200, 'the operator in person switches it on');
     const meta = await metadata();
     assert(meta.grant_types_supported.includes(GRANT), 'the grant is listed');
     assert(JSON.stringify(meta.authorization_grant_profiles_supported) === JSON.stringify(['urn:ietf:params:oauth:grant-profile:id-jag']), `the profile is listed: ${JSON.stringify(meta.authorization_grant_profiles_supported)}`);
     assert(!JSON.stringify(meta).includes(ISSUER), 'the metadata names no trusted issuer');
     const session = await openSession(BASE, opAgent.token);
+    // Changed on the developer's decision of 2026-12-15 (agent with the permission changes a connection live)
     const widen = await callTool(session, 'aimeat_admin_sso_update', { id: CONN, mcp_groups: [{ group: 'staff', preset: 'assistant' }] });
-    assert(widen.isError && /PERSON_REQUIRED/.test(widen.text), `an AI does not change the MCP half while it is on: ${widen.text.slice(0, 200)}`);
-    expectRefusal(await updateConnection(opAgent.token, { mcp_issuer: `${IDP}/second` }, OTHER), 403, 'PERSON_REQUIRED');
+    assert(!widen.isError && widen.data.connection.mcp_access.live === true, `the operator's agent changes the MCP half while it is on: ${widen.text.slice(0, 300)}`);
+    const widened = await json(`/v1/admin/sso/connections/${CONN}`, { headers: auth(op.token) });
+    assert(JSON.stringify(widened.body?.data?.connection?.mcp_access?.groups) === JSON.stringify([{ group: 'staff', preset: 'assistant' }]), `the operator reads the agent's group map: ${JSON.stringify(widened.body?.data?.connection?.mcp_access)}`);
+    const back = await callTool(session, 'aimeat_admin_sso_update', { id: CONN, mcp_groups: MCP_HALF.mcp_groups });
+    assert(!back.isError && JSON.stringify(back.data.connection.mcp_access.groups) === JSON.stringify(MCP_HALF.mcp_groups), `the map put back: ${back.text.slice(0, 300)}`);
+    // Changed on the developer's decision of 2026-12-15 (agent with the permission changes a connection live)
+    const second = await updateConnection(opAgent.token, { mcp_issuer: `${IDP}/second`, mcp_jwks_uri: `${IDP}/jwks` }, OTHER);
+    assert(second.status === 200 && second.body.data.connection.mcp_access.issuer === `${IDP}/second`, `the agent names an issuer over REST while it is on: ${second.status} ${JSON.stringify(second.body?.error)}`);
+    const removed = await updateConnection(opAgent.token, { mcp_issuer: '' }, OTHER);
+    assert(removed.status === 200 && removed.body.data.connection.mcp_access.configured === false, `and removes it: ${removed.status}`);
+    const otherNow = await json(`/v1/admin/sso/connections/${OTHER}`, { headers: auth(op.token) });
+    assert(otherNow.body?.data?.connection?.mcp_access?.issuer === null, `the other connection names no issuer again: ${JSON.stringify(otherNow.body?.data?.connection?.mcp_access)}`);
     const off = await setConfig(opAgent.token, SETTING, false);
     assert(off.status === 200, `an AI may switch it off: ${off.status}`);
     assert((await setConfig(op.token, SETTING, true)).status === 200, 'and the operator switches it on again');

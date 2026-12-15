@@ -11,6 +11,7 @@
  * @structure registerOrganismGroupTools()
  * @usage registerOrganismGroupTools(mcp, storage, config, caller) — from mcp/register-all.ts
  * @version-history
+ *   v1.2.0 -- 2026-12-15 -- aimeat_organism_groups_settings takes detach_connection (F-dd4309bf83).
  *   v1.1.0 -- 2026-12-05 -- aimeat_organism_groups_settings; the save takes directory_group; the list answers the
  *     directory part to a creator's or an admin's agent.
  *   v1.0.0 -- 2026-12-05 -- Initial.
@@ -60,8 +61,8 @@ export function registerOrganismGroupTools(
             inputSchema: zodShapeFor('aimeat_organism_groups_settings'),
             annotations: annotationsFor('aimeat_organism_groups_settings'),
         },
-        async ({ organism_id, directory_mode, dismiss_suggestion, restore_suggestion }) => {
-            const out = await setGroupsDirectorySettings(deps, caller(), organism_id, { directory_mode, dismiss_suggestion, restore_suggestion });
+        async ({ organism_id, directory_mode, dismiss_suggestion, restore_suggestion, detach_connection }) => {
+            const out = await setGroupsDirectorySettings(deps, caller(), organism_id, { directory_mode, dismiss_suggestion, restore_suggestion, detach_connection });
             if (!out.ok) return toolError(out.code, out.message);
             emitChange('organisms');
             return json({ organism_id, ...out.data });

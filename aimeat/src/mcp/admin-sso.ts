@@ -11,6 +11,9 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-15 — aimeat_admin_sso_update changes the MCP half live, as a person does; create and update
+ *     name the agent that acts, so binding an organism the operator does not hold tells its owners;
+ *     create takes `restore` (the developer's decisions of 2026-12-15).
  *   2026-12-13 — aimeat_admin_owner_delete: the operator erases an account already deactivated
  *     (services/owner/operator-erase.ts, the same service as DELETE /v1/admin/owners/:name).
  *   2026-12-05 — aimeat_admin_sso_update passes no person's credential to the service: the MCP half of a
@@ -87,7 +90,7 @@ export function registerAdminSsoTools(
     async (input) => {
       const by = await operatorName();
       if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
-      const r = await createSsoConnection(config, storage, input, by);
+      const r = await createSsoConnection(config, storage, input, by, { owner: by, principal: agentGaii });
       return r.ok ? text({ connection: r.connection }) : refuse(`${r.code}: ${r.message}`);
     });
 
@@ -95,9 +98,10 @@ export function registerAdminSsoTools(
     inputSchema: zodShapeFor('aimeat_admin_sso_update'),
     annotations: annotationsFor('aimeat_admin_sso_update') },
     async ({ id, ...input }) => {
-      if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
-      // No person's credential is passed: an MCP session is an agent's, never the person signed in themselves.
-      const r = await updateSsoConnectionAdmin(config, storage, id, input, null);
+      const by = await operatorName();
+      if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
+      // The agent changes every field live, the MCP half included, as the operator does on REST.
+      const r = await updateSsoConnectionAdmin(config, storage, id, input, { owner: by, principal: agentGaii });
       return r.ok ? text({ connection: r.connection }) : refuse(`${r.code}: ${r.message}`);
     });
 

@@ -9,6 +9,9 @@
  *     and its action "retry" (F-2eeac82ed3).
  *   2026-12-15 — aimeat_admin_federation names the "name not verified" marks on a relay without a claim
  *     (not_ready_note, last_unclaimed_note; F-29cf179106).
+ *   2026-12-15 — aimeat_admin_sso_create takes `restore` and names RESTORE_REQUIRED and the organism owners'
+ *     notice; aimeat_admin_sso_update says an AI changes the mcp_ fields while the grant is on; the delete
+ *     names restore (the developer's decisions of 2026-12-15).
  *   2026-12-14 — aimeat_datapackage_export sends a spreadsheet program to the OData feed and names `odata_url`,
  *     since the CSV keeps a cell that starts with a formula character as it is (decision 3 of 2026-12-14).
  *   2026-12-14 — aimeat_datapackage_export: the CSV address is session-free only for a public package (security audit 2026-12).
@@ -530,7 +533,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_sso_create',
-        description: 'Operator-only. Connect an organisation\'s identity provider: create an SSO connection with a permanent slug id, the organisation\'s name, its email domains (which decide whose existing accounts it may adopt), an optional organism its people join on arrival, and whether the connection shows as a sign-in button. Configure the SAML half next with aimeat_admin_sso_idp_metadata and mint the provisioning token with aimeat_admin_sso_scim_token. Refused while connection management is locked on this node.',
+        description: 'Operator-only. Connect an organisation\'s identity provider: create an SSO connection with a permanent slug id, the organisation\'s name, its email domains (which decide whose existing accounts it may adopt), an optional organism its people join on arrival (when your owner neither owns nor administers that organism, its owners are told and can remove the connection from it), and whether the connection shows as a sign-in button. Configure the SAML half next with aimeat_admin_sso_idp_metadata and mint the provisioning token with aimeat_admin_sso_scim_token. An id under which a deleted connection left accounts or agents is refused with RESTORE_REQUIRED, which says how many: send restore true to give the new connection those accounts back, or choose another id for another organisation. Refused while connection management is locked on this node.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Create SSO Connection', readOnlyHint: false, destructiveHint: false, idempotentHint: false },
@@ -543,11 +546,12 @@ export const discoveryWorkBoardsTools = [
             organism_id: { type: 'string', description: 'Organism its people are added to on first sign-in or provisioning.' },
             login_visibility: { type: 'string', description: '"listed" shows a sign-in button; "hidden" keeps the organisation off the public modal (default listed).', zod: z.enum(['listed', 'hidden']) },
             allow_idp_initiated: { type: 'boolean', description: 'Accept sign-ins started from the IdP\'s own portal tile (default false).' },
+            restore: { type: 'boolean', description: 'true: an earlier connection under this id was deleted, and the new one takes back the accounts, sign-in links and managed agents it left. Without it such an id is refused (RESTORE_REQUIRED).' },
         },
     },
     {
         name: 'aimeat_admin_sso_update',
-        description: 'Operator-only. Change an SSO connection\'s mutable half: name, email domains, organism binding, sign-in visibility, or IdP-initiated acceptance. The id never changes, and the SAML metadata goes through aimeat_admin_sso_idp_metadata instead. The mcp_ fields name the identity provider whose signed statements (ID-JAG) let an AI program connect over MCP as a person of this connection without that person approving it (MCP Enterprise-Managed Authorization): the issuer, the address of its signing keys, and which ready-made permission set each of its groups gives. They do nothing until the operator, signed in themselves, switches mcp.enterprise_managed_auth on; while it is on, only that person changes them (PERSON_REQUIRED), and an AI may still remove them with mcp_issuer "". The answer\'s mcp_access names the audience and resource the identity provider puts in the statement. Refused while connection management is locked on this node.',
+        description: 'Operator-only. Change an SSO connection\'s mutable half: name, email domains, organism binding, sign-in visibility, or IdP-initiated acceptance. The id never changes, and the SAML metadata goes through aimeat_admin_sso_idp_metadata instead. The mcp_ fields name the identity provider whose signed statements (ID-JAG) let an AI program connect over MCP as a person of this connection without that person approving it (MCP Enterprise-Managed Authorization): the issuer, the address of its signing keys, and which ready-made permission set each of its groups gives. They do nothing until the operator, signed in themselves, switches mcp.enterprise_managed_auth on; you set, change and remove them (mcp_issuer "") whether it is on or off, and while it is on a change applies at once. A new organism binding that your owner neither owns nor administers tells the organism\'s owners. The answer\'s mcp_access names the audience and resource the identity provider puts in the statement. Refused while connection management is locked on this node.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Update SSO Connection', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -573,7 +577,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_sso_delete',
-        description: 'Operator-only. Remove an SSO connection — the sign-in route, not the people: every account it created or adopted remains, with its knowledge and memberships, and recreating the connection under the same id restores provisioning authority over them. Refused while connection management is locked on this node.',
+        description: 'Operator-only. Remove an SSO connection — the sign-in route, not the people: every account it created or adopted remains, with its knowledge and memberships, and recreating the connection under the same id with restore true restores provisioning authority over them. Refused while connection management is locked on this node.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Delete SSO Connection', readOnlyHint: false, destructiveHint: true, idempotentHint: true },

@@ -2515,7 +2515,7 @@
       "reason": "JUDGED 2026-12-15: every row of this suite was read by hand in the six-agent round; the rest are fixtures, reads the reader cannot see, POSTs that only read, or refusals with nothing to read, and the rows left as gaps are named in Platform Development Notes doc-mxn6c4i71pr1, Round 9.",
       "rows": {
         "refusal-no-read :: PUT /v1/admin/config": 1,
-        "write-no-readback :: POST /v1/auth/refresh": 9
+        "write-no-readback :: POST /v1/auth/refresh": 7
       }
     },
     "e2e-open-items": {

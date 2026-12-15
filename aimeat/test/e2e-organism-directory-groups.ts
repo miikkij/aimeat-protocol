@@ -16,6 +16,9 @@
  *   directory members, while one put to the emptied group waits with reason group-empty.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-directory-groups
  * @version-history
+ *   v1.2.0 -- 2026-12-15 -- The organism's owner is told that the operator bound the connection to it, and
+ *     removes the binding with detach_connection; the next person the directory adds is no member
+ *     (F-dd4309bf83, the developer's decision of 2026-12-15).
  *   v1.1.0 -- 2026-12-14 -- aimeat_organism_groups_settings over MCP on the bound organism: the creator's
  *     agent sets suggest and the creator reads it, a plain member's agent is ACCESS_DENIED and the mode stays.
  *   v1.0.0 -- 2026-12-05 -- Initial, with the feature.
@@ -134,6 +137,14 @@ await test('setup: SSO on, an operator, an organism bound to a connection, one b
         const grant = await post(A, `/v1/organisms/${org}/workspace-access/grant`, { ws, grantee: u, role: 'contributor' });
         assert(grant.status === 200, `grant ${u}: ${grant.status} ${short(grant.body)}`);
     }
+});
+
+await test('the organism\'s owner is told once that the operator bound the connection to it; the operator and a plain member are not', async () => {
+    const told = (await notices(A)).filter(n => n.type === 'sso_connection_bound_organism');
+    assert(told.length === 1, `the owner's notices: ${short(told)}`);
+    assert(told[0].i18n?.vars?.connection === 'Contoso Oy' && String(told[0].i18n?.vars?.by).startsWith(op.name) && String(told[0].link).includes(org), `the notice names the connection, who bound it and the place: ${short(told[0])}`);
+    assert(!(await notices(op)).some(n => n.type === 'sso_connection_bound_organism'), 'the operator was told');
+    assert(!(await notices(P)).some(n => n.type === 'sso_connection_bound_organism'), 'a plain member was told');
 });
 
 await test('a directory pushes two groups: only the members the connection manages are kept, a twin is 409, a filter finds one', async () => {
@@ -347,6 +358,37 @@ await test('a connection holds at most 500 directory groups: the next push answe
     }
     const over = await pushGroup(otherToken, 'Cap 500', [], OTHER);
     assert(over.status === 400 && over.body.scimType === 'invalidValue' && /500 groups/.test(over.body.detail), `past the limit: ${over.status} ${short(over.body)}`);
+});
+
+await test('the organism\'s owner removes the connection from the organism; a plain member cannot; the next person the directory adds is no member', async () => {
+    const byMember = await json(`/v1/organisms/${org}/groups`, { method: 'PATCH', headers: bearer(P.token), body: JSON.stringify({ detach_connection: CONN }) });
+    assert(byMember.status === 403 && byMember.body?.error?.code === 'ACCESS_DENIED', `a plain member: ${byMember.status} ${short(byMember.body)}`);
+    const before = await groupsOf(A);
+    assert(before.body.data.directory.connected === true && before.body.data.directory.connections.some((c: any) => c.id === CONN), `still bound: ${short(before.body.data.directory)}`);
+    const r = await json(`/v1/organisms/${org}/groups`, { method: 'PATCH', headers: bearer(A.token), body: JSON.stringify({ detach_connection: CONN }) });
+    assert(r.status === 200 && r.body.data.detached?.id === CONN && r.body.data.directory.connected === false, `the owner removes it: ${r.status} ${short(r.body)}`);
+    const conn = await get(op, `/v1/admin/sso/connections/${CONN}`);
+    assert(conn.status === 200 && conn.body.data.connection.organism_id === null, `the operator reads no binding: ${short(conn.body)}`);
+    const next = await scim(connToken, 'POST', '/Users', {
+        schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'], userName: `dave.${STAMP}@contoso.example`,
+        displayName: 'dave', active: true, emails: [{ value: `dave.${STAMP}@contoso.example`, primary: true }],
+    });
+    assert(next.status === 201, `the directory still provisions: ${next.status} ${short(next.body)}`);
+    const members = await get(A, `/v1/organisms/${org}/members`);
+    assert(members.status === 200 && !JSON.stringify(members.body).includes(`"${next.body.id}"`), `the new person joined the organism: ${short(members.body)}`);
+});
+
+await test('over MCP: the operator binds the other connection to the organism, the owner is told, and the owner\'s agent removes it', async () => {
+    const bind = await json(`/v1/admin/sso/connections/${OTHER}`, { method: 'PUT', headers: bearer(op.token), body: JSON.stringify({ organism_id: org }) });
+    assert(bind.status === 200 && bind.body.data.connection.organism_id === org, `bind ${bind.status}: ${short(bind.body)}`);
+    const told = (await notices(A)).filter(n => n.type === 'sso_connection_bound_organism' && n.i18n?.vars?.connection === 'Other Oy');
+    assert(told.length === 1, `the owner was told of the second binding: ${short(told)}`);
+    const agent = await makeAgent(BASE, A, ['organism:read', 'organism:write']);
+    const s = await openSession(BASE, agent.token, 'e2e-directory-groups-detach');
+    const out = await callTool(s, 'aimeat_organism_groups_settings', { organism_id: org, detach_connection: OTHER });
+    assert(!out.isError && out.data.detached?.id === OTHER && out.data.directory.connected === false, `the owner's agent removes it: ${out.text.slice(0, 300)}`);
+    const conn = await get(op, `/v1/admin/sso/connections/${OTHER}`);
+    assert(conn.body.data.connection.organism_id === null, `the operator reads no binding: ${short(conn.body.data.connection)}`);
 });
 
 await test('SSO off: state restored', async () => {

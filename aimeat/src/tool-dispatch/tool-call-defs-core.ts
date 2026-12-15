@@ -20,6 +20,7 @@
  *   2026-12-12 -- aimeat_capabilities_invoke forwards dry_run, compare_version and check_output (AI functions phase 2).
  *   2026-12-12 -- aimeat_capabilities_create and _update forward `function`; _invoke forwards `version`
  *     (AI functions phase 1).
+ *   2026-12-15 -- aimeat_admin_sso_create forwards restore to POST /v1/admin/sso/connections.
  *   2026-12-05 -- aimeat_admin_sso_update forwards mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim
  *     and mcp_tenant to PUT /v1/admin/sso/connections/:id.
  *   2026-12-05 -- aimeat_admin_agents: view "inventory" reads GET /v1/admin/ai-tools (state, q, limit,
@@ -509,6 +510,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
             if (visibility !== undefined) body.login_visibility = visibility;
             const idpInitiated = optionalBoolean(input, 'allow_idp_initiated');
             if (idpInitiated !== undefined) body.allow_idp_initiated = idpInitiated;
+            const restore = optionalBoolean(input, 'restore');
+            if (restore !== undefined) body.restore = restore;
             return client.post('/v1/admin/sso/connections', body);
         },
     },

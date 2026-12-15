@@ -24,6 +24,8 @@
  *   onDirectoryChanged
  * @usage await onDirectoryChanged({ storage, config }, conn, { created: group.id });
  * @version-history
+ *   v1.1.0 -- 2026-12-15 -- The directory view names the bound connections (`connections`: id and name),
+ *     which an owner removes with detach_connection (F-dd4309bf83).
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -103,6 +105,8 @@ export async function resolveGroups(deps: Deps, orgId: string, stored: OrganismG
 export interface DirectoryView {
   connected: boolean;
   connection_name?: string;
+  /** Each connection bound to the organism; an owner removes one with detach_connection. */
+  connections?: Array<{ id: string; name: string }>;
   mode: DirectoryMode;
   groups: Array<{ id: string; name: string; connection: string; members_now: number; linked_to?: string; dismissed?: true }>;
   suggestions: Array<{ id: string; name: string; connection: string; members_now: number }>;
@@ -127,7 +131,10 @@ export async function directoryView(deps: Deps, orgId: string, state: GroupsStat
   const suggestions = state.directory_mode === 'suggest'
     ? groups.filter(g => !g.linked_to && !g.dismissed).map(({ id, name, connection, members_now }) => ({ id, name, connection, members_now }))
     : [];
-  return { connected: true, connection_name: conns.map(c => c.name).join(', '), mode: state.directory_mode, groups, suggestions };
+  return {
+    connected: true, connection_name: conns.map(c => c.name).join(', '), connections: conns.map(c => ({ id: c.id, name: c.name })),
+    mode: state.directory_mode, groups, suggestions,
+  };
 }
 
 /**

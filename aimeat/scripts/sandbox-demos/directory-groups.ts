@@ -24,6 +24,8 @@
  *   cd aimeat && pnpm sandbox --demo directory-groups
  *   import { directoryGroupsDemo } from './sandbox-demos/directory-groups.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-15 -- The connection is made with restore: true, so a run after the demo's connection was
+ *     deleted takes its people back instead of being refused RESTORE_REQUIRED (F-616fefa995).
  *   v1.0.0 -- 2026-12-05 -- Initial: the seed script for the first look at directory groups, made a
  *     module that finds what it made before.
  */
@@ -69,7 +71,8 @@ async function runDirectoryGroups(ctx: DemoContext): Promise<DemoResult> {
     // The connection, bound to the organism.
     const existing = overview.connections.find(c => c.id === CONNECTION.id);
     if (!existing) {
-        await api.must(op, 'POST', '/v1/admin/sso/connections', { id: CONNECTION.id, name: CONNECTION.name, domains: [CONNECTION.domain], login_visibility: 'hidden', organism_id: org });
+        // restore: a connection of this demo deleted on an earlier run left its people under this id, and the demo takes them back.
+        await api.must(op, 'POST', '/v1/admin/sso/connections', { id: CONNECTION.id, name: CONNECTION.name, domains: [CONNECTION.domain], login_visibility: 'hidden', organism_id: org, restore: true });
         log(`made the connection ${CONNECTION.id}, bound to "${ORG_NAME}"`);
     } else if (existing.organism_id !== org) {
         await api.must(op, 'PUT', `/v1/admin/sso/connections/${CONNECTION.id}`, { organism_id: org });

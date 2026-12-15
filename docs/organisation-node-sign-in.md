@@ -131,10 +131,15 @@ Ungated Entra sign-in (`common` or `organizations` with no allowlist) does not v
 
 Which domains it vouches for is `AIMEAT_ENTRA_LINK_DOMAINS` (`auth.entra_link_domains`, settable on
 the Config tab and through `PUT /v1/admin/config`; `*` means every domain). Left empty, a gate of
-exactly one tenant vouches for every domain, as before, and an allowlist of several tenants vouches
-for none: the admin of each partner tenant sets its own users' addresses, so a partner admin could
-otherwise give one of them the address of an account in your company. On a partner node, list the
-domains each approved organisation owns. A token whose `email_verified` or `xms_edov` claim says
+exactly one tenant vouches for every domain of the tenant's members, as before, and an allowlist of
+several tenants vouches for none: the admin of each partner tenant sets its own users' addresses, so
+a partner admin could otherwise give one of them the address of an account in your company. On a
+partner node, list the domains each approved organisation owns. Left empty, it never vouches for a
+guest of the tenant (Entra B2B: the `acct` claim is 1, or `upn` or `preferred_username` contains
+`#EXT#`), whose address the tenant did not issue: the guest signs in by its own Entra identity as a
+new account. `acct` and `upn` are optional claims, so add `acct` to the ID token under Token
+configuration in the app registration for the node to recognise guests. A domain you list, or `*`,
+counts for guests too. A token whose `email_verified` or `xms_edov` claim says
 false is never vouched for. Outside the listed domains the person still signs in; they choose a
 username, and the address is confirmed here like any other. Casdoor has the same setting,
 `AIMEAT_CASDOOR_LINK_DOMAINS`, which vouches for no domain while it is empty.
@@ -397,6 +402,12 @@ on arrival, the SAML half (read from the IdP's metadata, by URL or pasted XML) a
 a shared node creates one per customer, and marks them `hidden` so the public sign-in modal does
 not publish the customer list.
 
+When the operator binds a connection to an organism the operator neither owns nor administers, the
+organism's owners are told, and an owner removes the binding (`detach_connection` on
+`PATCH /v1/organisms/{id}/groups`, or `aimeat_organism_groups_settings`). A connection's id names
+its accounts: after a delete, a new connection under the same id is refused with
+`RESTORE_REQUIRED` unless the request says `restore: true`, so another organisation takes another id.
+
 The setup itself is a five-step playbook in the admin tab, and every step shows what the node has
 actually SEEN (metadata read, a real sign-in through, the directory calling the SCIM endpoint)
 rather than what was configured. The tab also has Entra and Okta walkthroughs and a copyable
@@ -461,7 +472,9 @@ most what the person's groups give. Only an account the connection already knows
 SAML NameID or SCIM identity, never by email address), and no account is created. The first exchange
 makes an agent under the person's account, marked as managed by the organisation, and tells the
 person; the person can narrow or delete it but not widen it. Only the operator in person switches it
-on: an AI credential gets 403 `PERSON_REQUIRED`. Whoever controls the identity provider, or its
+on: an AI credential gets 403 `PERSON_REQUIRED`. The operator's agent holding `operator:admin` sets
+and changes the connection's MCP fields, also while the setting is on, and the change applies at
+once. Whoever controls the identity provider, or its
 signing keys, can then connect an AI to every account of that connection in a listed group. The node
 has not been tested against a real identity provider. Every check is listed on
 [04 Identity and access](it-adoption/04-identity-access.md#mcp-enterprise-managed-authorization-the-identity-provider-decides-who-connects-an-ai)
