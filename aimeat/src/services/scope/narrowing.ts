@@ -16,6 +16,10 @@
  * @structure NarrowOutcome · narrowAgent()
  * @usage const out = await narrowAgent(storage, `${owner}@${nodeId}`, agent);
  * @version-history
+ *   2026-12-15 — The narrowed list is written only over the list that was read (changeScopeList), so
+ *     an owner's edit of the agent's permissions landing between the read and the write is read again
+ *     and kept; the narrowing had written its list over it and given back a word the owner removed
+ *     (security review). An owner's edit that took `*` away meanwhile answers NOT_WILDCARD.
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   v1.1.1 — 2026-10-28 — Only the owner's press or their AI's call narrows: the node's own narrowing
@@ -26,6 +30,7 @@
  */
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { flushScopeUse, readScopeUse, writeScopeUse, wildcardStatus, type WildcardStatus } from './use.js';
+import { changeScopeList } from './list-swap.js';
 import { emitChange } from '../event-bus.js';
 import { emitToolListChanged } from '../resource-events.js';
 import { nodeContext } from '../node/context.js';
@@ -64,12 +69,22 @@ async function narrowNow(storage: Storage, ownerGhii: string, gaii: string): Pro
     // What the agent did a moment ago counts: the buffer is written before it is read.
     await flushScopeUse(storage);
     const record = await readScopeUse(storage, ownerGhii);
-    const status = wildcardStatus(agent, record.agents[agent.name]);
-    if (!status.holds) return { ok: false, code: 'NOT_WILDCARD', message: `${agent.name} does not hold "*", so there is nothing to narrow.` };
+    const use = record.agents[agent.name];
+    const notWildcard = { ok: false, code: 'NOT_WILDCARD', message: `${agent.name} does not hold "*", so there is nothing to narrow.` } as const;
+    let status = wildcardStatus(agent, use);
+    if (!status.holds) return notWildcard;
     if (status.used.length === 0) {
         return { ok: false, code: 'NOTHING_RECORDED', message: `Nothing ${agent.name} used is on record yet, so a narrowing would leave it unable to do anything. Let it run, then try again.` };
     }
-    const updated = await storage.updateAgent(agent.gaii, { defaultScopes: status.proposal });
+    // Written only over the list that was read (changeScopeList): an owner's edit of the same agent's
+    // permissions that lands meanwhile is read again and the proposal worked out from it, so the
+    // narrowing never gives back a word the owner just took away.
+    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes, (held) => {
+        status = wildcardStatus({ defaultScopes: [...held] }, use);
+        return status.holds ? status.proposal : null;
+    });
+    if (!written) return (await storage.getAgent(gaii)) ? notWildcard : { ok: false, code: 'NOT_FOUND', message: 'Agent not found' };
+    const updated = await storage.getAgent(gaii);
     if (!updated) return { ok: false, code: 'NOT_FOUND', message: 'Agent not found' };
     delete record.agents[agent.name];
     await writeScopeUse(storage, ownerGhii, record);

@@ -18,6 +18,9 @@
  *   MandateError · MandateDeps
  * @usage import { MandateError, type MandateBody } from './types.js';
  * @version-history
+ *   v1.1.0 — 2026-12-15 — MandateWithdrawnBecause (a deactivated or closed account); an entry remembers
+ *     the presentations it counted (countedChecks), so one presentation counts once an hour; the window
+ *     of a received mandate's bell notice.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -95,9 +98,21 @@ export interface MandateEntry {
     /** Times a counterparty checked one of those presentations at the check address. */
     checked: number;
     lastCheckedAt?: string;
+    /**
+     * The presentations counted lately: presentation id → when it was counted. A presentation counts
+     * once in CHECK_COUNT_WINDOW_MS however often its address is read (check.ts).
+     */
+    countedChecks?: Record<string, string>;
 }
 
 export type MandateStanding = 'prepared' | 'in_force' | 'withdrawn' | 'expired' | 'narrowed' | 'agent_removed';
+
+/**
+ * Why a mandate the owner did not withdraw answers `withdrawn`: the operator deactivated the issuing
+ * account (it comes back in force when the account is reactivated), or the account that asked for it
+ * is gone, or its name now belongs to an account made after the signature.
+ */
+export type MandateWithdrawnBecause = 'account_disabled' | 'account_closed';
 
 /** A mandate another party's agent showed to a principal of this account. */
 export interface ReceivedEntry {
@@ -153,3 +168,9 @@ export const MAX_MANDATES = 300;
 export const MAX_RECEIVED = 200;
 /** An ended mandate, and a mandate shown to this account, leave the book this many days later. */
 export const ENDED_KEPT_DAYS = 365;
+/** One presentation adds to a mandate's check count at most once in this time. */
+export const CHECK_COUNT_WINDOW_MS = 60 * 60_000;
+/** The most presentations a book entry remembers as counted. */
+export const MAX_COUNTED_CHECKS = 50;
+/** A mandate shown again to the same audience rings its bell again only after this time. */
+export const RECEIVED_NOTICE_GAP_MS = 24 * 60 * 60_000;

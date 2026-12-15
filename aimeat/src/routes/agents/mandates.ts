@@ -27,6 +27,8 @@
  *   - POST /v1/mandates/:id/present     the named agent gets a presentation for one audience (messages:send)
  *   - GET  /v1/mandates/:id             public check: the page for a browser, the record for a program
  * @version-history
+ *   v1.0.3 — 2026-12-15 — A 429 RATE_LIMITED of the present route (a showing into another account
+ *     counts as a message) carries Retry-After.
  *   v1.0.2 — 2026-12-06 — Moved from src/routes/mandates.ts into the agents domain folder.
  *   v1.0.1 — 2026-12-06 — The four routes that read a body check it with a schema (MandateBody,
  *     CheckBody, PresentBody; validateBody), as openapi.yaml states it.
@@ -94,6 +96,7 @@ export function mandatesRouter(config: AimeatConfig, storage: Storage): Router {
         } catch (err) {
             if (!(err instanceof MandateError)) throw err;
             if (err.status === 403 && err.code === 'SCOPE_DENIED') { deny403(req, res, err.code, err.message); return; }
+            if (err.status === 429 && typeof err.extra?.retry_after_sec === 'number') res.setHeader('Retry-After', String(err.extra.retry_after_sec));
             res.status(err.status).json(error(config.nodeId, err.code, err.message, undefined, err.extra));
         }
     };

@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-15 — Section 6: erasure removes the person's mandate book; the signed mandates stay and answer
+ *     withdrawn (services/owner/erasure.ts step mandate_book).
  *   2026-12-15 — Section 6: a failed clean-up step keeps the name reserved until it runs again and
  *     succeeds (services/owner/erasure-pending.ts; F-2eeac82ed3).
  *   v1.3.23 — 2026-12-15 — Erasure: work with another server, the other server told and the signed steps gone (federation phase 5.3).
@@ -538,7 +540,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   this server tells those servers once, and each erases that account as it erases its own; a server
   that was down at that moment keeps it until its operator removes it. Their persistent identifier
   and its log go too, so whoever takes the name next gets a new identifier and never opens those
-  member accounts. A record that a session of theirs wrote while the erasure ran goes too: after the
+  member accounts. Their list of mandates goes too, with the mandates other people's agents showed
+  them; the mandates the node signed for their agents stay as signed statements, and their check
+  answers withdrawn, never in force. A record that a session of theirs wrote while the erasure ran goes too: after the
   erasure, while nobody holds the name, the node deletes their memory and their agents' memory once
   more. Their name becomes free for
   someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,

@@ -23,6 +23,12 @@
  * @usage const shown = await attachMandate({ storage, config }, caller, input.mandate, recipient);
  *        … send … ; await shown.record('message');
  * @version-history
+ *   v1.1.0 — 2026-12-15 — Security review. The check compares a presentation's audience with the
+ *     checking account: a presentation made for another audience and passed on no longer reads as
+ *     "presenter matches" (audience_matches false, with a sentence). A mandate naming a node this
+ *     server holds no keys for answers node_known false. Presenting to another account here counts
+ *     as one message of the presenter's account (429 RATE_LIMITED past the limit), and the same
+ *     showing rings the receiver's bell once a day, not on every call.
  *   v1.0.1 — 2026-12-06 — The notice names the presenter's account whole (name@node), not its local part.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
@@ -31,12 +37,13 @@ import type { CallerContext } from '../caller-context.js';
 import { notify } from '../notify.js';
 import { localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { takeSendTurn } from '../message/send-limit.js';
 import { updateBook } from './book.js';
 import { checkMandate, checkRemoteMandate, loadMandate, standingNow } from './check.js';
 import { mandatesOn } from './manage.js';
 import { mintPresentation } from './presentation-token.js';
 import {
-    MAX_RECEIVED, MandateError, checkUrlOf,
+    MAX_RECEIVED, RECEIVED_NOTICE_GAP_MS, MandateError, checkUrlOf,
     type MandateBody, type MandateDeps, type MandateStanding, type ReceivedEntry,
 } from './types.js';
 
@@ -77,11 +84,21 @@ async function localOwnerOf(deps: MandateDeps, identity: string): Promise<string
     return owner ? ghii : null;
 }
 
+/**
+ * Put a shown mandate in the receiving account's book, and ring its bell when the showing is news:
+ * the same mandate shown again by the same presenter to the same principal replaces its entry, and
+ * rings again only RECEIVED_NOTICE_GAP_MS after the last time.
+ */
 async function receive(deps: MandateDeps, ownerGhii: string, entry: ReceivedEntry): Promise<void> {
-    await updateBook(deps.storage, ownerGhii, (b) => ({
-        ...b,
-        received: [entry, ...b.received.filter(r => !(r.mandateId === entry.mandateId && r.from === entry.from && r.to === entry.to))].slice(0, MAX_RECEIVED),
-    }));
+    let news = true;
+    await updateBook(deps.storage, ownerGhii, (b) => {
+        const same = (r: ReceivedEntry): boolean => r.mandateId === entry.mandateId && r.from === entry.from && r.to === entry.to;
+        const before = b.received.find(same);
+        const last = before ? Date.parse(before.at) : Number.NaN;
+        news = !Number.isFinite(last) || Date.parse(entry.at) - last >= RECEIVED_NOTICE_GAP_MS;
+        return { ...b, received: [entry, ...b.received.filter(r => !same(r))].slice(0, MAX_RECEIVED) };
+    });
+    if (!news) return;
     // The presenter as a person reads it: the agent's name and whose agent it is.
     // The account is named whole (name@node): a presenter from another node is not shown as the
     // local account of the same name.
@@ -193,6 +210,13 @@ export async function mandateForMcpCall(
 export async function presentMandate(deps: MandateDeps, caller: CallerContext, ref: unknown, audience: unknown): Promise<Record<string, unknown>> {
     if (!caller.has('messages:send')) throw new MandateError(403, 'SCOPE_DENIED', 'Showing a mandate needs the messages:send permission.');
     const shown = await attachMandate(deps, caller, ref, audience);
+    // Shown to another account here, it lands in that account's book and bell as a message does, so
+    // it counts as one message of the presenter's account (rate_limits.message_send), before anything is written.
+    const receiver = await localOwnerOf(deps, shown.audience);
+    if (receiver && receiver !== caller.ownerGhii) {
+        const turn = takeSendTurn(caller.principal);
+        if (!turn.ok) throw new MandateError(429, turn.code, turn.message, { retry_after_sec: turn.retryAfterSec });
+    }
     await shown.record('present');
     return {
         mandate_id: shown.id, audience: shown.audience, presentation_url: shown.url, line: shown.line,
@@ -212,6 +236,7 @@ export async function checkShownMandate(deps: MandateDeps, caller: CallerContext
     const local = localRef(deps, text);
     let id: string; let url: string; let body: MandateBody; let state: MandateStanding; let genuine: boolean;
     let presentation: { valid: boolean; agent?: string; audience?: string; presented_at?: string } | null;
+    let nodeKnown = true;
     if (local) {
         const view = await checkMandate(deps, local.id, local.token);
         const { body: b } = await loadMandate(deps, local.id);
@@ -219,10 +244,15 @@ export async function checkShownMandate(deps: MandateDeps, caller: CallerContext
         state = view.state as MandateStanding; genuine = view.genuine === true;
         presentation = view.presentation as typeof presentation;
     } else {
-        const remote = await checkRemoteMandate(text);
+        const remote = await checkRemoteMandate(deps, text);
         ({ id, url, body, state, genuine, presentation } = remote);
+        nodeKnown = remote.nodeKnown;
     }
-    const shownByAgent = presentation?.valid === true;
+    // A presentation says who showed the mandate TO WHOM. One made for another audience and passed on
+    // says nothing about who showed it here, so it does not make the presenter match.
+    const validPresentation = presentation?.valid === true;
+    const forCaller = validPresentation && audienceIsCaller(presentation?.audience, caller, body.node === deps.config.nodeId);
+    const shownByAgent = forCaller;
     const matches = from ? from === body.agent : shownByAgent;
     if ((from || shownByAgent) && body.issuer !== caller.ownerGhii) {
         await receive(deps, caller.ownerGhii, receivedOf({ from: from || body.agent, to: caller.principal, id, url: text.startsWith('http') ? text : url, body, state, genuine, matches, via: 'check' }));
@@ -234,9 +264,31 @@ export async function checkShownMandate(deps: MandateDeps, caller: CallerContext
         },
         state, genuine,
         in_force: genuine && state === 'in_force',
-        presenter_matches: from || shownByAgent ? matches : null,
+        presenter_matches: from || validPresentation ? matches : null,
+        ...(validPresentation && !forCaller ? {
+            audience_matches: false,
+            audience_note: `This presentation was made for ${presentation?.audience ?? 'another audience'}, not for this account, so it does not show that the agent itself showed the mandate here. Ask the agent to present it to you.`,
+        } : {}),
         presentation,
+        ...(nodeKnown ? {} : {
+            node_known: false,
+            node_note: `This server holds no keys for the node ${body.node}, so it cannot tell that the keys at ${new URL(url).host} are that node's, and genuine is false. An operator who trusts that node links it as a federation peer; or ask the counterparty on another channel.`,
+        }),
         check_url: url,
         note: 'in_force is true only for a genuine signature and a standing of in_force. The amount limit and what the agent may do are statements to read; this server enforces neither. A mandate opens nothing here.',
     };
+}
+
+/**
+ * Whether a presentation's audience is the checking caller: its own identity, its account, or
+ * another principal of its account (a presentation to one agent of an account is checked by another).
+ * A bare account name (a direct message sent to `bob`) names an account of the node that minted the
+ * presentation, so it is the caller's only when this node minted it (mintedHere).
+ */
+function audienceIsCaller(audience: string | undefined, caller: CallerContext, mintedHere: boolean): boolean {
+    const a = typeof audience === 'string' ? audience.trim() : '';
+    if (!a) return false;
+    if (a === caller.principal || a === caller.ownerGhii) return true;
+    if (mintedHere && !a.includes('@') && !a.includes('#')) return a === caller.owner;
+    return a.includes('@') && ownerGhiiOf(a) === caller.ownerGhii;
 }

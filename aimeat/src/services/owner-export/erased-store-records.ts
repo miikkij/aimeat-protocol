@@ -28,12 +28,15 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-15 — mandate_book: the person's mandates and the ones shown to them, which the erasure now
+ *     removes (security review, mandates).
  *   2026-12-14 — person_log: the person's persistent identifier and its signed log (federation phase 4).
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the export carries every store
  *     the erasure deletes as the person's own).
  */
 import type { AimeatConfig } from '../../config.js';
 import { remoteLogOf, storedHomeLog } from '../identity/person-store.js';
+import { readBook } from '../mandate/book.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { appDesignSpecRecordsOf } from '../app/design-spec.js';
 import { appRoadmapRecordsOf } from '../app/roadmap.js';
@@ -154,6 +157,11 @@ export async function* recordSections(
   // The person's persistent identifier and its signed log (federation phase 4): the erasure forgets it.
   const copyId = (await storage.getGHII(who.ghii))?.externalIdentities?.person;
   yield ['person_log', { home: await storedHomeLog(storage, who.ghii), copy: copyId ? await remoteLogOf(storage, copyId) : null }];
+  // The person's mandate book: the mandates they gave their agents and the ones other agents showed
+  // them, read as the erasure's step removes it (services/mandate/book.ts). Which presentations were
+  // counted lately is the node's own bookkeeping, not the person's data.
+  const book = await readBook(storage, who.ghii);
+  yield ['mandate_book', { mandates: book.mandates.map(({ countedChecks: _counted, ...m }) => m), received: book.received }];
 }
 
 /**

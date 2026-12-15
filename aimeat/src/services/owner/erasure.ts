@@ -30,6 +30,10 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-15 — The step mandate_book removes the person's mandate book (`sys:mandate` book.<ghii>,
+ *     services/mandate/book.ts), and the sweep after the commit removes it once more; the erasure had
+ *     left it, with the names and texts of the mandates shown to the person (security review). The
+ *     mandates the node signed stay, as every statement it signs does.
  *   2026-12-15 — A clean-up step that fails, an app not removed whole, or a sweep after the commit that
  *     fails keeps the account name reserved: the owner record is written again as a reservation in the
  *     same transaction, the steps are recorded, and the Security page gets an incident whose "retry"
@@ -270,6 +274,7 @@ import { uninstallExtension } from '../extension/lifecycle.js';
 import { appendRequest, removeAppDocsOfOwner } from '../compliance/docs.js';
 import { eraseNameBoundGrants } from '../name-bound-grants-erasure.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { emitAccountErased } from '../event-bus.js';
@@ -390,6 +395,14 @@ export async function eraseOwner(
       if (!isValidGHII(ghii)) return null;
       const removed = await storage.deleteAllMemory(serviceNamespaceOf(ghii));
       return removed ? `service_records:${removed}` : null;
+    }, deletionLog, storage, failed);
+    // The person's mandate book, under the reserved namespace `sys:mandate` that the per-identity
+    // cascade never sees: their mandates and the ones other people's agents showed them, with names
+    // and texts. The mandates the node signed stay, as every statement it signs does (attestation.ts),
+    // and with no book entry they answer withdrawn or expired, never in force (mandate/check.ts).
+    await step('mandate_book', async () => {
+      const removed = await eraseMandateBook(storage, ghii);
+      return removed ? 'mandate_book' : null;
     }, deletionLog, storage, failed);
     // The person's persistent identifier and its log (federation phase 4): a new person under the freed
     // name gets a new identifier, so the former person's member accounts elsewhere never open for them.
@@ -934,6 +947,11 @@ export async function eraseOwner(
         .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
       if (n) deletionLog.push(`memory_after_commit:${n}`);
     }
+    // The mandate book too: another account's agent that showed a mandate to this account during the
+    // erasure wrote it there (mandate/present.ts receive), and it is keyed by the GHII the name gives.
+    const book = await eraseMandateBook(storage, ghii)
+      .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the mandate book was not swept after the commit', { name, error: String(err) }); return 0; });
+    if (book) deletionLog.push('mandate_book_after_commit');
   }
   // A sweep after the commit that failed leaves rows under the GHII the name gives: the name is reserved
   // now, unless someone registered it in between, which the reservation cannot undo.

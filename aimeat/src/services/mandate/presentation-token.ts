@@ -13,6 +13,8 @@
  * @structure Presentation · mintPresentation · readPresentation
  * @usage const token = await mintPresentation(id, agentGaii, audience, validUntil);
  * @version-history
+ *   v1.0.1 — 2026-12-15 — readPresentation answers the presentation's id (jti), so a check counts one
+ *     presentation once an hour, however often its address is read.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import { randomUUID } from 'node:crypto';
@@ -30,6 +32,8 @@ export interface Presentation {
     audience: string;
     /** When, ISO. */
     at: string;
+    /** The presentation's own id: a check counts one presentation once in a while (check.ts). */
+    jti: string;
 }
 
 /** A presentation that ends when the mandate does: after that the check address answers "expired" without it. */
@@ -49,7 +53,9 @@ export async function readPresentation(token: string): Promise<Presentation | nu
     try {
         const { payload } = await verifyFor('mandate', token, getNodeCryptoKeys(), {});
         if (payload.typ !== 'mandate' || typeof payload.mid !== 'string' || typeof payload.sub !== 'string' || typeof payload.to !== 'string') return null;
-        return { mid: payload.mid, agent: payload.sub, audience: payload.to, at: new Date((payload.iat ?? 0) * 1000).toISOString() };
+        // A token without its own id is counted under its signature, which is as unique.
+        const jti = typeof payload.jti === 'string' && payload.jti ? payload.jti : token.slice(token.lastIndexOf('.') + 1, token.lastIndexOf('.') + 41);
+        return { mid: payload.mid, agent: payload.sub, audience: payload.to, at: new Date((payload.iat ?? 0) * 1000).toISOString(), jti };
     } catch (err) {
         // A token that does not verify (forged, expired, signed for another purpose) is the answer "no presentation".
         logger.debug('mandate: a presentation token did not verify', { error: String(err) });

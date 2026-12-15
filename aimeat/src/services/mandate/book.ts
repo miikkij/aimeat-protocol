@@ -11,9 +11,13 @@
  *   ENDED_KEPT_DAYS for the owner to read and is dropped at the next write after that; the signed
  *   attestation stays, so its check address keeps answering "expired" or the signature's truth. A
  *   received mandate is dropped the same number of days after it was shown.
- * @structure readBook · updateBook · standingOf · endedAt
+ * @structure eraseBook · readBook · updateBook · standingOf · madeAfter · endedAt
  * @usage const book = await updateBook(storage, ownerGhii, (b) => { b.mandates.push(entry); return b; });
  * @version-history
+ *   v1.1.1 — 2026-12-15 — eraseBook: the account erasure removes the book, which it had left under the
+ *     reserved namespace with the names and texts of the mandates shown to the account.
+ *   v1.1.0 — 2026-12-15 — standingOf answers agent_removed for an agent made after the signature under
+ *     the same name: a removed agent's mandates came back in force for a new agent of that name.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -37,6 +41,17 @@ function parseBook(v: unknown): MandateBook {
         mandates: Array.isArray(raw.mandates) ? raw.mandates.map(m => ({ ...m })) : [],
         received: Array.isArray(raw.received) ? raw.received.map(r => ({ ...r })) : [],
     };
+}
+
+/**
+ * Remove one account's book for good: the account erasure's step (services/owner/erasure.ts). The book
+ * holds the account's mandates and the mandates other people's agents showed it, with their names and
+ * texts. The signed statements stay (services/attestation.ts: a statement the node signed is never
+ * removed), and with no book entry their check answers withdrawn or expired, never in force (check.ts
+ * standingNow). Answers how many records went (0 or 1).
+ */
+export async function eraseBook(storage: Pick<Storage, 'bulkDeleteMemory'>, ownerGhii: string): Promise<number> {
+    return storage.bulkDeleteMemory([{ ownerGaii: NAMESPACE, key: bookKey(ownerGhii) }]);
 }
 
 export async function readBook(storage: Storage, ownerGhii: string): Promise<MandateBook> {
@@ -88,14 +103,31 @@ export async function updateBook(
  * Where a mandate stands now. A withdrawal and the end date come first; then the agent itself: a
  * mandate whose agent is gone, or whose agent no longer holds a permission word the mandate names,
  * is not in force, and `missing` names the words.
+ *
+ * THE AGENT THAT WAS SIGNED, NOT ITS NAME. An agent the owner removed and a new agent made later
+ * under the same name have one identity string. The new one was made after the signature
+ * (`createdAt` after `validFrom`), so for this mandate the signed agent is gone: agent_removed. The
+ * key is not compared: the agent's key changes when the owner rotates it or approves the agent's
+ * sign-in again, and the mandate stays in force through both.
  */
 export function standingOf(
-    entry: Pick<MandateEntry, 'state' | 'validUntil' | 'permissions'>, agent: Pick<AgentRecord, 'defaultScopes'> | null, now: number,
+    entry: Pick<MandateEntry, 'state' | 'validUntil' | 'permissions' | 'validFrom'>,
+    agent: Pick<AgentRecord, 'defaultScopes' | 'createdAt'> | null, now: number,
 ): { state: MandateStanding; missing: string[] } {
     if (entry.state === 'prepared') return { state: 'prepared', missing: [] };
     if (entry.state === 'withdrawn') return { state: 'withdrawn', missing: [] };
     if (Date.parse(entry.validUntil) <= now) return { state: 'expired', missing: [] };
-    if (!agent) return { state: 'agent_removed', missing: [] };
+    if (!agent || madeAfter(agent.createdAt, entry.validFrom)) return { state: 'agent_removed', missing: [] };
     const missing = uncoveredScopes(agent.defaultScopes ?? [], entry.permissions);
     return missing.length ? { state: 'narrowed', missing } : { state: 'in_force', missing: [] };
+}
+
+/**
+ * Whether a record made at `createdAt` was made after the signature at `signedAt`: a later holder of
+ * the same name. A time that does not parse answers false, as a record written before either field.
+ */
+export function madeAfter(createdAt: string | null | undefined, signedAt: string | null | undefined): boolean {
+    const made = Date.parse(createdAt ?? '');
+    const signed = Date.parse(signedAt ?? '');
+    return Number.isFinite(made) && Number.isFinite(signed) && made > signed;
 }
