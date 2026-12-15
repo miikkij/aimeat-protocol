@@ -570,9 +570,15 @@
     },
     "src/routes/organisms/workspace-access.ts": {
       "reads": {
-        "listAllMemory": 3
+        "listAllMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The list enrichment's lastEvent records pass reader.show; the registry and access-request reads are the node's own. 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9); only its status is read and nothing of it is answered."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The list enrichment's lastEvent records pass reader.show; the registry and access-request reads are the node's own. 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9); only its status is read and nothing of it is answered. 2026-12-15 (security review M16): that read moved with the request to src/services/workspace/access-request.ts; the two reads left here are the list enrichment's scans of the workspaces' records, whose lastEvent passes reader.show."
+    },
+    "src/services/workspace/access-request.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Moved 2026-12-15 from src/routes/organisms/workspace-access.ts (security review M16), where it was reviewed 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9) and its version for the compare-and-swap; only its status and version are read and nothing of it is answered but already_pending to the same requester."
     },
     "src/routes/organisms/workspace-ops.ts": {
       "reads": {
