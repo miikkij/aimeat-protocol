@@ -30,6 +30,8 @@
  * @usage const room = await settlementRoom(config, storage, from_node, amount);
  *        if (!room.ok) { await recordRefusedSettlement(config, storage, {...}); refuse(429); }
  * @version-history
+ *   2026-12-15 — withSettlementRoom: one section, in this process, for every reader of the room and writer of
+ *     what another server adds, the settlement route and the delivery of work alike (change-prover, phase 5.3).
  *   2026-12-15 — The ceiling counts federation_work_earned beside federation_settlement (PEER_ADDED_TYPES): the toll
  *     a provider here is credited for work another server asked for (federation phase 5.3).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
@@ -40,16 +42,32 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { DAILY_ADDED_TYPES } from './mint-ceiling.js';
+import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from './security-incident.js';
+import { notify } from './notify.js';
+import { listOperatorGhiis } from './operators.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * What another server adds to balances here from nothing: its settlements, and the toll this server credits
  * a provider for work that server asked for, until the two settle (federation phase 5.3).
  */
 export const PEER_ADDED_TYPES = ['federation_settlement', 'federation_work_earned'] as const;
-import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from './security-incident.js';
-import { notify } from './notify.js';
-import { listOperatorGhiis } from './operators.js';
-import { logger } from '../utils/logger.js';
+
+let ceilingQueue: Promise<unknown> = Promise.resolve();
+/**
+ * Run `fn`, which reads the ceiling's room and writes what another server adds, one at a time in this
+ * process: a settlement (routes/federation-settlements.ts) and a delivery of work another server asked
+ * for (services/work/lifecycle.ts) wait for each other, so two that arrive together cannot both take
+ * the last of the room (change-prover run of phase 5.3; the settle route had its own queue until then).
+ */
+export function withSettlementRoom<T>(fn: () => Promise<T>): Promise<T> {
+  const run = ceilingQueue.then(fn, fn);
+  // The caller gets the error from `run`; the queue only has to go on to the next one.
+  ceilingQueue = run.then(() => undefined, (err: unknown) => {
+    logger.warn('settlement ceiling: a call failed inside the one-at-a-time section; the next one goes on', { error: String(err) });
+  });
+  return run;
+}
 
 /** The system namespace of the per-peer ceilings and the refused-settlement records. */
 export const NS_SETTLEMENT = 'federation-settlement';

@@ -14,6 +14,8 @@
  *   - settleDeletedAgentWork(db, gaii, resolvePayer) — one deleted agent
  * @usage settleErasedPartyWork(this.db, name, ghiis, pseudonym, id => this.resolveGhii(id));
  * @version-history
+ *   2026-12-15 — An erasure empties the signed steps of work between two servers (work.federation.steps): they name
+ *     the person and hold the input in text that cannot be rewritten to the pseudonym (federation phase 5.3, change-prover run).
  *   v1.3.1 — 2026-10-05 — deleteOwner and deleteAgent are in methods/identity.ts now (secaudit 2026-10,
  *     M8).
  *   v1.3.0 — 2026-09-26 — The payer resolver gets the time the row was written (PayerResolver), so the
@@ -113,9 +115,10 @@ export function settleLeavingPartyWork(
     const dropCallback = requesterGone && pseudonym !== null;
     db.prepare(
       `UPDATE work SET status = ?, providerGaii = ?, requesterGaii = ?,
-         callbackUrl = CASE WHEN ? = 1 THEN NULL ELSE callbackUrl END, updatedAt = CASE WHEN ? = 1 THEN ? ELSE updatedAt END
+         callbackUrl = CASE WHEN ? = 1 THEN NULL ELSE callbackUrl END, updatedAt = CASE WHEN ? = 1 THEN ? ELSE updatedAt END,
+         federation = CASE WHEN ? = 1 AND federation IS NOT NULL THEN json_set(federation, '$.steps', json('[]')) ELSE federation END
        WHERE trackingCode = ?`,
-    ).run(open ? 'cancelled' : w.status, provider, requester, dropCallback ? 1 : 0, open ? 1 : 0, now, w.trackingCode);
+    ).run(open ? 'cancelled' : w.status, provider, requester, dropCallback ? 1 : 0, open ? 1 : 0, now, pseudonym ? 1 : 0, w.trackingCode);
     if (pseudonym) {
       db.prepare(`UPDATE disputes SET openedBy = ? WHERE trackingCode = ? AND (${matches('openedBy')})`)
         .run(pseudonym, w.trackingCode, ...params);

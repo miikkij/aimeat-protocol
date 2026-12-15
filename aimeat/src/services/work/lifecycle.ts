@@ -39,7 +39,9 @@
  * @version-history
  *   2026-12-15 — Work another server asked for (federation phase 5.3): accepting and delivering tell the
  *     requester's home first and follow its signed answer; a delivery asks the daily ceiling on morsels
- *     another server adds, and credits the provider (creditDelivery) instead of settling an escrow here.
+ *     another server adds, and credits the provider (creditDelivery) instead of settling an escrow here;
+ *     the room, the home's settlement and the credit are one section with every other writer of that room
+ *     (withSettlementRoom; change-prover run). settleDelivery is the delivery after its checks.
  *   2026-12-14 — deliverWork() takes the provider's `metadata` and stores it with the delivery
  *     (WorkRecord.deliveryMetadata), at most WORK_METADATA_MAX_BYTES, and the requester's callback
  *     carries it beside the output. Every surface took the field since 2026-02-25 and dropped it.
@@ -74,6 +76,7 @@ import { logger } from '../../utils/logger.js';
 import { provenanceForWrite } from '../ai/provenance.js';
 import { refreshTrustScore } from '../trust.js';
 import { creditDelivery, deliveryRoom, tellRequesterHome } from '../federation/work/provider.js';
+import { withSettlementRoom } from '../settlement-ceiling.js';
 
 export interface WorkDeps {
     storage: Storage;
@@ -249,12 +252,26 @@ export async function deliverWork(
     if (!loaded.ok) return loaded;
     const work = loaded.work;
     // Work another server asked for: the toll credited here comes from nothing until the two servers
-    // settle, so the daily ceiling on what another server adds is asked before anything moves.
+    // settle, so the daily ceiling on what another server adds is asked before anything moves, and the
+    // room, the home's settlement and the credit run as one section with every other such writer
+    // (withSettlementRoom), so two deliveries at once cannot both take the last of the room.
     const across = work.federation?.side === 'provider';
-    if (across) {
+    if (!across) return settleDelivery({ storage, config }, work, output, metadata, false);
+    return withSettlementRoom(async () => {
         const room = await deliveryRoom({ storage, config }, work);
         if (!room.ok) return room;
-    }
+        return settleDelivery({ storage, config }, work, output, metadata, true);
+    });
+}
+
+/**
+ * The delivery after its checks: the output's provenance, the home's settlement for work another
+ * server asked for (`across`), and the settlement here with the status, callback, hooks and score.
+ */
+async function settleDelivery(
+    { storage, config }: WorkDeps, work: WorkRecord, output: Record<string, unknown> | undefined, metadata: unknown, across: boolean,
+): Promise<WorkLifecycleResult> {
+    const { trackingCode, providerGaii } = work;
 
     // How the delivered output was made (aiprov D8). The requester acts on this output, and the
     // node stamped nothing, so a work item answered by a model read the same as one a person wrote.

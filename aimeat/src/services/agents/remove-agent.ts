@@ -29,6 +29,7 @@
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-15 — Its open work with another server is told to that server as cancelled after the deletion (federation phase 5.3, change-prover run).
  *   2026-12-13 — The open Agent v2 tasks the agent asked for are cancelled by deleteAgent, and their
  *     workers are told (v2-tasks-ops.ts announceTasksCancelled).
  *   v1.4.0 — 2026-12-11 — What the agent wrote into an organism's workspaces stays with the workspace:
@@ -65,6 +66,7 @@ import { requiredAgentRefusal } from '../operator-services/required.js';
 import { placeKeepsRemovedAgentContent } from '../workspace/place-held.js';
 import { announceTasksCancelled } from '../agent/v2-tasks-ops.js';
 import { logger } from '../../utils/logger.js';
+import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
 
 export interface AgentRemoveDeps {
     storage: Storage;
@@ -175,11 +177,17 @@ export async function removeAgent(
     const askedOpen = await storage.listAgentV2Tasks(ownerName, { createdBy: agent.gaii, status: ['working', 'input_required'], limit: 200 })
         .catch(err => { logger.warn('deleteAgent: open v2 tasks not read', { gaii: agent.gaii, error: String(err) }); return []; });
 
+    // Its open work with another server: deleteAgent cancels this node's row, and the other server is
+    // told below, so a home returns the requester's escrow and a provider's server cancels its row.
+    const acrossOpen = await openAcrossOf(storage, [agent.gaii])
+        .catch(err => { logger.warn('deleteAgent: open work with other servers not read', { gaii: agent.gaii, error: String(err) }); return []; });
+
     const deleted = await storage.deleteAgent(agent.gaii);
     if (!deleted) {
         return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to delete agent' };
     }
     await announceTasksCancelled(storage, ownerName, askedOpen.map(t => t.taskId));
+    await tellAcrossCancelled({ storage, config: deps.config }, acrossOpen, 'The agent was removed.');
     // The schedules that gave it work and that somebody else made (the owner, on the approval page
     // of a proposed agent, or a sibling) are turned off, and the answer names them. Left on, each
     // would queue a task for an agent that no longer exists. The ones the agent made itself are its

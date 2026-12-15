@@ -20,6 +20,7 @@
  *   status and its own answer.
  * @structure StepSent · sendWorkStep()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — An ack counts only for the step it names (`of`, tracking code) (change-prover run of phase 5.3).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -31,6 +32,7 @@ import { peerFetch } from '../../../utils/peer-fetch.js';
 import { livePeersOf } from '../../peer/registry.js';
 import { relaySend } from '../network/relay-send.js';
 import { readWorkStep, type WorkStep } from './wire.js';
+import { logger } from '../../../utils/logger.js';
 
 /** What came of one step: the other server's answer and its signed ack, or why it went nowhere. */
 export type StepSent =
@@ -55,12 +57,24 @@ function linkTo(deps: Deps, nodeId: string): PeerInfo | undefined {
   return find(deps.peers) ?? find(livePeersOf<PeerInfo>(deps.config.nodeId));
 }
 
-/** The signed ack inside an answer, read with `key`; null when there is none or it does not verify. */
-async function ackIn(json: unknown, key: string, deps: Deps, fromNode: string): Promise<{ step: WorkStep; signed: SignedWorkStep } | null> {
+/**
+ * The signed ack inside an answer, read with `key`; null when there is none, it does not verify, or it
+ * answers another step: its `of` must be the sent step's id and its tracking code the same, so an ack
+ * of one step is never kept as the proof of another (change-prover run of phase 5.3).
+ */
+async function ackIn(json: unknown, key: string, deps: Deps, fromNode: string, sent: SignedWorkStep): Promise<{ step: WorkStep; signed: SignedWorkStep } | null> {
   const answer = (json as { data?: { ack?: unknown } } | null)?.data?.ack;
   if (!answer) return null;
+  let mine: Partial<WorkStep>;
+  try {
+    mine = JSON.parse(sent.text) as Partial<WorkStep>;
+  } catch (err) {
+    logger.warn('work send: this node\'s own step did not parse', { error: (err as Error).message });
+    return null;
+  }
   const read = await readWorkStep(answer, { fromNode, publicKey: key, thisNodeId: deps.config.nodeId });
-  return read.ok && read.step.step === 'ack' ? { step: read.step, signed: read.signed } : null;
+  if (!read.ok || read.step.step !== 'ack' || read.step.of !== mine.id || read.step.tracking_code !== mine.tracking_code) return null;
+  return { step: read.step, signed: read.signed };
 }
 
 /** Send `signed` to node `targetNode`. Never throws. */
@@ -84,12 +98,12 @@ export async function sendWorkStep(deps: Deps, targetNode: string, signed: Signe
       body: JSON.stringify({ source_node: deps.config.nodeId, step: signed, timestamp, signature, ...audience }),
     }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
     if (!r.ok) return { ok: false, status: 502, code: 'UNREACHABLE', message: `${targetNode} did not answer: ${r.message}.` };
-    return { ok: true, status: r.status, json: r.json ?? null, ack: await ackIn(r.json, link.publicKey, deps, targetNode), via: 'peer' };
+    return { ok: true, status: r.status, json: r.json ?? null, ack: await ackIn(r.json, link.publicKey, deps, targetNode, signed), via: 'peer' };
   }
   const out = await relaySend(deps, 'work', targetNode, { step: signed });
   if (!out.route) {
     return { ok: false, status: 404, code: 'NO_ROUTE', message: `This server has no link with ${targetNode} and shares no network with it whose rules let your roles work together.` };
   }
   if (!out.ok) return { ok: false, status: 502, code: 'UNREACHABLE', message: `${targetNode} could not be reached through the hub of ${out.network}: ${out.message}.` };
-  return { ok: true, status: out.status, json: out.json, ack: await ackIn(out.json, out.key, deps, targetNode), via: 'hub', network: out.network };
+  return { ok: true, status: out.status, json: out.json, ack: await ackIn(out.json, out.key, deps, targetNode, signed), via: 'hub', network: out.network };
 }

@@ -23,8 +23,9 @@
  *   requester's server, after the home settled its side. Those morsels come from nothing until the two
  *   servers settle (phase 5.4), so the daily ceiling on morsels another server adds counts them
  *   (settlement-ceiling.ts), and a delivery past it is refused before anything moves.
- * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveRating()
+ * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — receiveHomeCancel: the home ended the item (its party left), and this row is cancelled too (change-prover run).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
 import { randomUUID } from 'node:crypto';
@@ -179,6 +180,32 @@ export async function creditDelivery(storage: Storage, work: WorkRecord): Promis
     // The other server, which the per-server settlement ceiling counts by; the requester is on the work item.
     counterpartyGaii: f.peerNode, trackingCode: work.trackingCode, timestamp: new Date().toISOString(),
   });
+}
+
+/**
+ * A `cancelled` status step from the requester's home: the item ended there (its requester's agent or
+ * account left), and the home returned the escrow. This node's row is cancelled too, from any open
+ * status; a row already cancelled answers the ack again.
+ */
+export async function receiveHomeCancel(deps: Deps, fromNode: string, step: WorkStep, signed: SignedWorkStep): Promise<Answer> {
+  const { storage, config } = deps;
+  const refuse = (status: number, code: string, message: string, details?: unknown): Answer => ({ status, body: error(config.nodeId, code, message, undefined, details) });
+  const work = await storage.getWork(step.tracking_code);
+  if (!work || work.federation?.side !== 'provider' || work.federation.peerNode !== fromNode) {
+    return refuse(404, 'NOT_FOUND', `This server holds no work ${step.tracking_code} from ${fromNode}.`);
+  }
+  if (step.status !== 'cancelled') return refuse(400, 'VALIDATION_ERROR', 'The requester\'s server sends a status only to cancel the work.');
+  const moved = await storage.transitionWorkStatus(work.trackingCode, ['pending', 'accepted', 'in_progress'], 'cancelled', new Date().toISOString());
+  const now = moved ? 'cancelled' : (await storage.getWork(work.trackingCode))?.status ?? 'unknown';
+  if (!moved && now !== 'cancelled') return refuse(409, 'CONFLICT', `The work is ${now} here, so it cannot be cancelled.`, { status: now });
+  await storage.appendWorkStep(work.trackingCode, signed);
+  const ack = await ackFor(storage, config.nodeId, step, now);
+  if (ack) await storage.appendWorkStep(work.trackingCode, ack);
+  if (moved) {
+    recordWorkUsage(work, 'provider', fromNode, 'ok', step.reason ?? '', 'cancelled');
+    emitChange('work');
+  }
+  return { status: 200, body: success(config.nodeId, { tracking_code: work.trackingCode, status: now, ack }) };
 }
 
 /** A rating step from the requester's home: stored on this node's row, where the provider's trust score is. */

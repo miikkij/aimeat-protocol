@@ -15,6 +15,7 @@
  *   - settleDeletedAgentWorkDb(db, gaii) — that rule for one agent its owner deletes
  * @usage import { settleLeavingPartyWorkDb } from './work-ledger-erasure.js';
  * @version-history
+ *   2026-12-15 — An erasure empties the signed steps of work between two servers (work.federation.steps) (federation phase 5.3).
  *   v1.0.0 — 2026-09-26 — Moved out of owner-cascade.ts v1.9.0, with `onlyToAccountsThen` on
  *     settleLeavingPartyWorkDb and `before` on pseudonymiseLedgerPartyDb for the operator's decision.
  */
@@ -138,7 +139,10 @@ export async function settleLeavingPartyWorkDb(
       requesterGaii: requester,
       ...(requesterGone && pseudonym ? { callbackUrl: null } : {}),
       ...(open ? { updatedAt: now } : {}),
-    }).where('trackingCode', '=', w.trackingCode).execute();
+      // The signed steps of work between two servers name the person and hold the input in text that
+      // cannot be rewritten to the pseudonym, so an erasure empties them (federation phase 5.3).
+      ...(pseudonym ? { federation: sql`CASE WHEN "federation" IS NULL THEN NULL ELSE jsonb_set("federation", '{steps}', '[]'::jsonb) END` } : {}),
+    } as never).where('trackingCode', '=', w.trackingCode).execute();
     if (pseudonym) {
       await db.updateTable('Dispute').set({ openedBy: pseudonym })
         .where('trackingCode', '=', w.trackingCode)

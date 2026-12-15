@@ -11,6 +11,8 @@
  *   - uses buildHopSigningMessage / computeRelayFeeDistribution for relayed multi-hop settlements
  *
  * @version-history
+ *   2026-12-15 — The one-at-a-time section around the ceiling is withSettlementRoom (services/settlement-ceiling.ts), shared
+ *     with the deliveries of work another server asked for (change-prover run of federation phase 5.3).
  *   2026-12-14 — POST /v1/federation/settle/outbound debits the calling operator's own account and
  *     writes a federation_settlement_out row before it sends, returns the morsels when the peer
  *     refuses, and does not debit twice for one tracking code (services/federation/settle-outbound.ts;
@@ -64,7 +66,7 @@ import type { RelayFeeDistribution } from '../types/route-manifest.js';
 import { emitChange } from '../services/event-bus.js';
 import { NONCE_WINDOW_MS } from '../services/request/nonce.js';
 import { isUniqueViolation } from './agent-tasks/dedupe.js';
-import { settlementRoom, recordRefusedSettlement, settlementRefusalMessage } from '../services/settlement-ceiling.js';
+import { settlementRoom, recordRefusedSettlement, settlementRefusalMessage, withSettlementRoom } from '../services/settlement-ceiling.js';
 
 /** Thrown inside the settlement transaction when the credited identity is not on this node, to roll the ledger row back. */
 class NoSuchAccount extends Error {}
@@ -82,19 +84,11 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
     const settling = new Set<string>();
 
     /**
-     * The ceiling's room is read and the credit written by one settlement at a time in this process,
-     * so two that arrive together cannot both take the last of it. A settlement waits only for the
-     * one before it, which reads one sum and writes one row.
+     * The ceiling's room is read and the credit written one at a time in this process, together with
+     * the deliveries of work another server asked for (withSettlementRoom), so two that arrive
+     * together cannot both take the last of it.
      */
-    let queue: Promise<unknown> = Promise.resolve();
-    function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
-        const run = queue.then(fn, fn);
-        // The caller gets the error from `run`; the queue only has to go on to the next settlement.
-        queue = run.then(() => undefined, (err: unknown) => {
-            logger.warn('settle: a settlement failed inside the one-at-a-time section; the next one goes on', { error: String(err) });
-        });
-        return run;
-    }
+    const oneAtATime = withSettlementRoom;
 
     // ── P1-11: Signed Federation Settlements ──
 

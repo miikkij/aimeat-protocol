@@ -30,6 +30,7 @@
  *     limit), where the successor of a sole owner is now the first admin or member with an active
  *     account of this node: a name the lists kept after its account went made the next person to
  *     register it the organism's owner.
+ *   2026-12-15 — Open work with another server is told to that server as cancelled after the commit (federation phase 5.3, change-prover run).
  *   2026-12-14 — Taking the erased account off an organism changes its owner, member and admin lists
  *     one name at a time, as they are when each change runs (storage removeOrganismOwnerName,
  *     addOrganismOwnerName, removeOrganismMemberName), so an owner added or a member change made at
@@ -214,6 +215,7 @@ import type { Storage } from '../../storage/interface.js';
 import { removeAccountFromOrganism, type OrganismOutcome } from './erasure-organisms.js';
 import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
+import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
 import { inSavepoint } from '../tolerant-step.js';
 import { evictAgentTelemetry, holdTelemetryForErasure } from '../telemetry-buffer.js';
 import { removeWithClassificationAudit, flushClassificationAudit } from '../classification/audit.js';
@@ -310,6 +312,9 @@ export async function eraseOwner(
   const managedBy = (await storage.getOwner(name))?.managedBy ?? null;
   // One pseudonym for the held app addresses and the logs that name the person, so they name one party.
   const logPseudonym = erasedPartyPseudonym();
+  // Open work with another server, read before the cascade cancels it here: the other server is told
+  // after the commit (federation phase 5.3).
+  const acrossOpen = await openAcrossOf(storage, [ghii, ...agents.map(a => a.gaii)]);
   const cascade = (): Promise<void> => storage.transaction(async () => {
     // 1. The agents' cached telemetry. Their work is settled inside storage.deleteOwner(), on every
     // door that deletes an account: open work is cancelled and the requester's held morsels go back
@@ -891,6 +896,10 @@ export async function eraseOwner(
       if (n) deletionLog.push(`memory_after_commit:${n}`);
     }
   }
+
+  //    The other server of each open work item with one is told it is cancelled, after the commit:
+  //    a home returns the requester's escrow there, a provider's server cancels its row.
+  await tellAcrossCancelled({ storage, config }, acrossOpen, 'The account was erased.');
 
   // 4. Live connections, as deactivation closes them (owner-lifecycle.ts). A tunnel socket verified
   //    its bearer only at upgrade, and it stays keyed by a GAII the released name produces again: the
