@@ -8,6 +8,7 @@
  * @structure FederationRole · FederationPeeringConfig
  * @usage export interface AimeatConfig extends FederationPeeringConfig { … }
  * @version-history
+ *   v1.1.0 — 2026-12-15 — federationUnvouchedNetworkTier (federation phase 5.5, anchors).
  *   v1.0.0 — 2026-12-13 — Extracted from config-types.ts (max-file-lines), with federationMemberAccounts
  *     (federation phase 2, member accounts).
  */
@@ -18,6 +19,12 @@ export interface FederationPeeringConfig {
   // Federation role
   federationRole: FederationRole;
   genesisUrl: string | null;
+  /**
+   * The highest tier this node gives a relation through a network no anchor it trusts vouches for
+   * (federation phase 5.5, services/federation/anchor/). `member`, the default, keeps every network's
+   * own rules as they are; `visiting` or `contact` lets only networks an anchor vouches for give more.
+   */
+  federationUnvouchedNetworkTier: 'member' | 'visiting' | 'contact';
   federationAuthPolicy: 'disabled' | 'all_peers' | 'specific_peers';
   /**
    * A person from a member-tier peer that may carry a sign-in gets a MEMBER ACCOUNT here at their first

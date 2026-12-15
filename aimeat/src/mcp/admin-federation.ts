@@ -26,6 +26,7 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-15 — aimeat_federation_network: anchors, anchor_trust, anchor_untrust, anchor_sync, vouch and vouch_revoke (federation phase 5.5).
  *   v1.7.0 — 2026-12-14 — aimeat_federation_network: "connect" and "leave" take `hub`, the hub whose
  *     network is meant when this node belongs to two networks of one id (federation phase 4, L1).
  *   v1.6.0 — 2026-12-13 — aimeat_federation_network: "distribution" ties the network's AIMEAT group
@@ -65,6 +66,7 @@ import {
   connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
 } from '../services/federation/network/operations.js';
 import type { NetworkRole } from '../services/federation/network/documents.js';
+import { anchorStatus, revokeVouch, syncAnchors, trustAnchor, untrustAnchor, vouchForAnchor, vouchForNetwork } from '../services/federation/anchor/operations.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -126,7 +128,7 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
     inputSchema: zodShapeFor('aimeat_federation_network'),
     annotations: annotationsFor('aimeat_federation_network') },
-    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement }) => {
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
       const deps: NetworkDeps = { storage, config, peers };
@@ -156,6 +158,15 @@ export function registerAdminFederationTools(
         case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, hub: hub || undefined, memberUrl: member_url!, agreement: agreement || undefined }));
         case 'sync': return answer(await syncOp(deps));
         case 'leave': return need({ network }) ?? answer(await leaveOp(deps, { network: network!, hub: hub || undefined }));
+        // Anchors (federation phase 5.5): services/federation/anchor/operations.ts, which the routes call too.
+        case 'anchors': return text(await anchorStatus(deps));
+        case 'anchor_trust': return need({ anchor_url }) ?? answer(await trustAnchor(deps, anchor_url!));
+        case 'anchor_untrust': return need({ node_id }) ?? answer(await untrustAnchor(deps, node_id!));
+        case 'anchor_sync': { const out = await syncAnchors(deps, { force: true }); return text({ ...out, status: await anchorStatus(deps) }); }
+        case 'vouch':
+          if (anchor_url) return (network || hub_url || tier) ? toolError('VALIDATION_ERROR', 'A vouch is for a network (network, hub_url, tier) or for an anchor (anchor_url), not both.') : answer(await vouchForAnchor(deps, { anchorUrl: anchor_url, days }));
+          return need({ network, hub_url, tier }) ?? answer(await vouchForNetwork(deps, { network: network!, hubUrl: hub_url!, tier: tier!, days }));
+        case 'vouch_revoke': return need({ serial }) ?? answer(await revokeVouch(deps, serial!));
         default: return toolError('VALIDATION_ERROR', `Unknown action "${String(action)}".`);
       }
     });

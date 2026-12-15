@@ -1,6 +1,6 @@
 # 09 Hardening guide
 
-> Checked against AIMEAT node 4.6.0 (commit e28f4c111) on 2026-12-13. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.7.0 (commit 08e24616c) on 2026-12-15. Maintained with the code: see the README for how.
 
 This page is the hardening checklist for the sysadmin and the security officer who take a node into production. Its section 0 holds the node-level items every deployment runs first (they were the separate security deployment checklist until 2026-12-11); the order of the whole go-live is [00 Go-live checklist](00-go-live-checklist.md), and the proxy, TLS and health-check detail is in [Production deployment](../operations/production-deployment.md). This page adds the decisions an organisation makes on top of those, and says for each item whether the shipped default already does it or the operator must change something. The reasons behind each default are in [07 Security](07-security.md); the threats they answer are in [08 Threat model](08-threat-model.md).
 
@@ -74,7 +74,8 @@ Marks used below:
 
 - [ ] **[default]** Federation off in practice: role `standalone`, open join off, federated sign-in `disabled` (`AIMEAT_FEDERATION_ROLE`, `AIMEAT_FEDERATION_OPEN_JOIN`, `AIMEAT_FEDERATION_AUTH_POLICY`; `aimeat/src/config.ts`). Peering requests wait for an operator. Member accounts for people of other nodes are off (`AIMEAT_FEDERATION_MEMBER_ACCOUNTS=false`): turned on, a person of a member peer who signs in through their home gets an account of this node, and that peer may then forward the person's tool calls to it, within the peer's scope list (`federation_auth_scopes`).
 - [ ] **[decide]** If the node must never federate, keep the defaults and decline every peering request on the admin Federation tab (`aimeat_admin_federation`). There is no setting that removes the federation routes; see Open questions about blocking them at the proxy.
-- [ ] **[decide]** `AIMEAT_CROSS_FEDERATION_ENABLED` is `true` by default; set `false` when the node has no genesis peer ([Federation](../operations/federation.md)).
+- [ ] **[decide]** `AIMEAT_CROSS_FEDERATION_ENABLED` is `true` by default; set `false` when the node has no cross-federation peer (until 2026-12-15 called a genesis peer) ([Federation](../operations/federation.md)).
+- [ ] **[decide]** `AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER` is `member` by default, which leaves every network's own rules as they are. Set `visiting` or `contact` when this node joins networks its operator does not know, and trust the anchors whose vouches lift a network back to `member` (Federation page section 10, `aimeat_federation_network`; `aimeat/src/services/federation/anchor/store.ts`).
 - [ ] **[default]** No network of nodes: a node runs or joins a network only when its operator creates one or joins one with a code from the hub's operator (`aimeat_federation_network`). There is no setting for it; the operator role is the control ([04 Identity and access](04-identity-access.md#networks-of-nodes)).
 
 ## 6. Operator surface

@@ -19,6 +19,7 @@
  *   the envelope's id, type, sender and receiver, so a sealed inside cannot be moved to another envelope.
  * @structure RELAY_KIND · RelayEnvelope · RelayType · relayFlagOf() · buildEnvelope() · openEnvelope() · envelopeText()
  * @version-history
+ *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.2.0 — 2026-12-15 — The type `work`: a step of work between two servers, held to the roles' routed work
  *     (allowRouting) instead of messages (relayFlagOf; federation phase 5.3).
  *   v1.1.0 — 2026-12-15 — An envelope for a member of the partner network of an agreement names it (to_network,
@@ -36,6 +37,7 @@ import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, 
 import { getMembership, type Membership } from './store.js';
 import { hubKeysOf, memberDocuments } from './relations.js';
 import { partnerCredential, usableAgreements } from './agreement-member.js';
+import { cappedForMembership, type UnvouchedSetting } from '../anchor/store.js';
 
 export const RELAY_KIND = 'aimeat.relayed/v1';
 
@@ -118,7 +120,7 @@ const isEnvelope = (e: unknown): e is RelayEnvelope => {
  * inside is read. Answers the inside, the sender's credential and this node's membership.
  */
 export async function openEnvelope(
-  deps: { storage: Storage; nodeId: string; now?: number }, envelope: unknown,
+  deps: { storage: Storage; nodeId: string; now?: number; config: UnvouchedSetting }, envelope: unknown,
 ): Promise<{ ok: true; envelope: RelayEnvelope; payload: unknown; sender: MembershipCredential; membership: Membership } | Refusal> {
   if (!isEnvelope(envelope)) return refuse(400, 'VALIDATION_ERROR', `A relayed envelope is an ${RELAY_KIND} document with its credential, sealed box and signature.`);
   const e = envelope;
@@ -157,7 +159,7 @@ export async function openEnvelope(
   if (!await verify(sender.public_key, envelopeText(e), e.signature)) {
     return refuse(401, 'INVALID_SIGNATURE', 'The envelope is not signed with the key the sender\'s credential names.');
   }
-  const relation = relationBetween(docs.rules, membership.role, senderRole);
+  const relation = await cappedForMembership(deps.storage, deps.config, membership, relationBetween(docs.rules, membership.role, senderRole), across ? e.agreement : undefined);
   const flag = relayFlagOf(e.type);
   if (!relation?.flags[flag]) {
     return refuse(403, 'POLICY_DENIED', `The network's rules give no ${flag === 'allowRouting' ? 'routed work' : 'messages'} between the roles ${membership.role} and ${senderRole}.`);

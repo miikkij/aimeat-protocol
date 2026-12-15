@@ -28,6 +28,7 @@
  *   const checked = await crossConnectRefusal(deps, req.headers, req.body);   // the 'network-connect' credential
  *   await connectAcrossAgreement(deps, { network, memberUrl, agreement });
  * @version-history
+ *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.1.0 — 2026-12-15 — partnerCredential is exported for a message across the agreement (relay-envelope.ts,
  *     relay-attachments.ts; federation phase 5.2), unchanged.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
@@ -43,6 +44,7 @@ import {
   type MembershipCredential, type NetworkRevocations,
 } from './documents.js';
 import { memberDocuments, applyNetworkRelations } from './relations.js';
+import { cappedForMembership } from '../anchor/store.js';
 import { listMemberships, getMembership, recordConnection, restoreConnections, updateMembershipDocuments, type Membership, type MemberConnection } from './store.js';
 import { readAgreement, readAgreementEnd, type AgreementSide, type NetworkAgreement } from './agreement.js';
 import { dropNetworkParts, isRefusal, linkPeer, membershipOf, refOf, type ConnectingMember, type MemberDeps } from './member.js';
@@ -160,7 +162,7 @@ export async function connectAcrossAgreement(
   if (!theirs.ok) return theirs;
   const c = theirs.credential;
   if (c.node_id !== card.nodeId || c.public_key !== card.publicKey) return refuse(502, 'INVALID_CREDENTIAL', 'The member answered a credential that is not its own.');
-  const relation = relationBetween(docs.rules, m0.role, theirs.mapped);
+  const relation = await cappedForMembership(deps.storage, deps.config, m0, relationBetween(docs.rules, m0.role, theirs.mapped), a.id);
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `This network's rules do not connect the role ${theirs.mapped} to ${m0.role}.`);
   const prior = m0.connections?.find(x => x.nodeId === c.node_id);
   const linked = await linkPeer(deps, { nodeId: c.node_id, url, publicKey: c.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m0), role: theirs.mapped });

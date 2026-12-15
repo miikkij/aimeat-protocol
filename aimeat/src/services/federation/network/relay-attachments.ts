@@ -21,6 +21,7 @@
  *   rules are read; the agreement id is one of the signed fields.
  * @structure memberGrantRefusal() · memberGrantUrl() · MemberGrantAsker
  * @version-history
+ *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.1.0 — 2026-12-15 — An asker of a partner network across an agreement (federation phase 5.2).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
@@ -34,6 +35,7 @@ import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, 
 import { getMembership, listMemberships, type Membership } from './store.js';
 import { partnerCredential, usableAgreements } from './agreement-member.js';
 import { hubKeysOf, memberDocuments } from './relations.js';
+import { cappedForMembership } from '../anchor/store.js';
 import { findMember } from './relay-send.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -59,7 +61,7 @@ async function acrossAsker(storage: Storage, id: string, network: string, hub: s
 
 /** A member of a network this node is in, asking for a download: the checks of the file header. Nothing is written. */
 export async function memberGrantRefusal(
-  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, headers: Record<string, string | string[] | undefined>, body: unknown,
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'federationUnvouchedNetworkTier'>, headers: Record<string, string | string[] | undefined>, body: unknown,
 ): Promise<({ ok: true } & MemberGrantAsker) | Refusal> {
   const b = (body ?? {}) as Record<string, unknown>;
   const str = (k: string) => (typeof b[k] === 'string' ? b[k] as string : '');
@@ -90,7 +92,7 @@ export async function memberGrantRefusal(
   }
   const docs = await memberDocuments(m);
   if ('ok' in docs) return docs;
-  if (!relationBetween(docs.rules, m.role, askerRole)?.flags.allowMessaging) {
+  if (!(await cappedForMembership(storage, config, m, relationBetween(docs.rules, m.role, askerRole), agreement))?.flags.allowMessaging) {
     return refuse(403, 'POLICY_DENIED', 'The network\'s rules give no messages between the two roles.');
   }
   const signed = await checkNodeRequest(headers, {

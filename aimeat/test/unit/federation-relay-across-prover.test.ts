@@ -135,7 +135,7 @@ async function throughBothHubs(credential: SignedDocument) {
   const atK2 = await relayFromPartner({ storage: k2, config: cfg(K2) }, recK2, toK2.body as Record<string, unknown>);
   const toW = sent.find(s => s.url.endsWith('/v1/federation/relayed'));
   if (!atK2.ok || !toW) return { kPassed: true, k2Posted: false, wOpened: false, code: atK2.ok ? 'not posted' : atK2.code };
-  const atW = await openEnvelope({ storage: w, nodeId: W }, (toW.body as { envelope: unknown }).envelope);
+  const atW = await openEnvelope({ storage: w, nodeId: W, config: {} }, (toW.body as { envelope: unknown }).envelope);
   return { kPassed: true, k2Posted: true, wOpened: atW.ok, code: atW.ok ? 'opened' : atW.code };
 }
 

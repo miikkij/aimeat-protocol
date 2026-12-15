@@ -2,7 +2,7 @@
 
 How an operator connects a node to other AIMEAT nodes, what each level of peering allows, what a signed
 request between nodes contains, what to watch, and how to remove a peer. The routes and their bodies
-are in [openapi.yaml](../../openapi.yaml); the catalogue and memory exchange between genesis peers is
+are in [openapi.yaml](../../openapi.yaml); the catalogue and memory exchange between cross-federation peers (formerly genesis peers) is
 in [cross-federation](../aimeat-cross-federation.md); the protocol is in the
 [Core specification](../AIMEAT-Core-2026-12.md), §9.
 
@@ -65,7 +65,7 @@ A peer has a tier. Higher tiers allow more:
 | `contact` | messages only. Not listed in the directory or the book. Cannot be promoted (409 `TIER_NOT_PROMOTABLE`) |
 | `visiting` | the catalogue, messages, broadcasts and settlement. No replication, routing or cross-node sign-in |
 | `member` | everything above, plus replication and routing. Cross-node sign-in still needs its own opt-in |
-| `genesis` | as `member`, marked as a genesis peer of the federation |
+| `genesis` | as `member`, marked as the federation's genesis server (a tier tag, not a cross-federation peer) |
 
 A visiting peer becomes a member with `POST /v1/federation/peers/{nodeId}/promote`. Other changes to a
 peer go through `PUT /v1/federation/peers/{nodeId}`.
@@ -111,7 +111,7 @@ receiver:
   so work in flight can settle, then the heartbeat removes it for good.
 - **Emergency removal:** the same with `emergency: true`. The connection ends at once, work in flight
   is cancelled and held amounts are returned. Use it for a compromised or hostile peer.
-- **A genesis peer can be suspended instead** when you only want to stop the exchange for a while:
+- **A cross-federation peer can be suspended instead** when you only want to stop the exchange for a while:
   `PUT /v1/federation/genesis-peer/{id}/suspend`, from the admin Genesis tab.
 
 After removing a peer, anything attached through it stops with it: an MCP server attached with `peer`

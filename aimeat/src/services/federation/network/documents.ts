@@ -31,6 +31,7 @@
  *   const checked = checkMembership(read.document, { network, hub, rules, revocations, now });
  *   const relation = relationBetween(rules, myRole, checked.credential.role);
  * @version-history
+ *   2026-12-15 — signDocument signs any document with a kind: an anchor's vouches (federation phase 5.5).
  *   v1.1.0 — 2026-12-14 — NetworkStatus, the hub's signed answer to a sync (finding L3 of federation
  *     phase 4), and hubKeyFingerprint, which a one-time code carries (finding L2).
  *   v1.0.1 — 2026-12-13 — The ML-DSA-65 signature is made with the key derived from the node's own key,
@@ -147,7 +148,7 @@ const refuse = (status: number, code: string, message: string): DocumentRefusal 
 
 /** Sign `document` with this node's keys. Null when the node has no key yet. */
 export async function signDocument(
-  storage: Pick<Storage, 'getNodeKey'>, document: NetworkRules | MembershipCredential | NetworkRevocations | NetworkStatus,
+  storage: Pick<Storage, 'getNodeKey'>, document: NetworkRules | MembershipCredential | NetworkRevocations | NetworkStatus | { kind: string },
 ): Promise<SignedDocument | null> {
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return null;

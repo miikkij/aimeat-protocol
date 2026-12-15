@@ -18,6 +18,7 @@
  *       · ./federation-peer/network.ts     — networks: hub, roles, codes with a role, members connecting
  *
  * @version-history
+ *   2026-12-15 — registerAnchorRoutes: anchors that vouch for networks (federation phase 5.5).
  *   v1.3.0 — 2026-12-13 — registerNetworkRoutes: networks (federation phase 1, network membership).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  *   v1.2.0 — 2026-09-12 — registerOverviewRoutes: the Federation page's one read, through
@@ -38,6 +39,7 @@ import { registerLifecycleRoutes } from './federation-peer/lifecycle.js';
 import { registerLinkInviteRoutes } from './federation-peer/link-invites.js';
 import { registerOverviewRoutes } from './federation-peer/overview.js';
 import { registerNetworkRoutes } from './federation-peer/network.js';
+import { registerAnchorRoutes } from './federation-peer/anchors.js';
 
 export function federationPeerRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Router {
     const router = Router();
@@ -49,6 +51,7 @@ export function federationPeerRouter(config: AimeatConfig, storage: Storage, pee
     registerLifecycleRoutes(router, config, storage, peers);
     registerLinkInviteRoutes(router, config, storage);
     registerNetworkRoutes(router, config, storage, peers);
+    registerAnchorRoutes(router, config, storage, peers);
     // The Federation page in one read. Last, because it matches an exact path and nothing above it
     // is a prefix of that path; its place in the file is alphabetical, not load-bearing.
     registerOverviewRoutes(router, config, storage, peers);

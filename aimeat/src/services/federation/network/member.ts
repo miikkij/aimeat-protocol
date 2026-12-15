@@ -28,6 +28,7 @@
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
  * @version-history
+ *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.2.0 — 2026-12-14 — Federation phase 4, findings L1 to L4 (doc-mxmp8be9l8tj): a membership is
  *     named by its hub and network, and a connect names the hub; a one-time code carries the hub's
  *     key fingerprint, checked against the card before the join says anything; the hub's signed
@@ -56,6 +57,7 @@ import {
   type HubKeys, type MembershipCredential, type NetworkRevocations, type NetworkRules, type NetworkStatus, type SignedDocument,
 } from './documents.js';
 import { hubSideFlags } from './admission.js';
+import { cappedForMembership } from '../anchor/store.js';
 import {
   dropMembership, getMembership, listMemberships, markConnectionsDropped, recordConnection, saveMembership, updateMembershipDocuments,
   NetworkStoreError, type MemberConnection, type Membership, type MembershipRef,
@@ -66,7 +68,7 @@ import { coerceTier, type TierFlags } from '../tiers.js';
 
 export interface MemberDeps {
   storage: Storage;
-  config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs'>;
+  config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs' | 'federationUnvouchedNetworkTier'>;
   peers: Map<string, PeerInfo>;
 }
 
@@ -270,7 +272,7 @@ export async function acceptConnection(
   deps: MemberDeps, checked: ConnectingMember,
 ): Promise<{ ok: true; answer: { network: string; hub: string; credential: SignedDocument; tier: string } } | Refusal> {
   const { membership: m, rules, credential: theirs } = checked;
-  const relation = relationBetween(rules, m.role, theirs.role);
+  const relation = await cappedForMembership(deps.storage, deps.config, m, relationBetween(rules, m.role, theirs.role), checked.agreement?.id);
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `The network's rules do not connect the role ${theirs.role} to ${m.role}.`);
   const prior = m.connections?.find(c => c.nodeId === theirs.node_id);
   const linked = await linkPeer(deps, { nodeId: theirs.node_id, url: theirs.node_url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m), role: theirs.role });
@@ -312,7 +314,7 @@ export async function connectToMember(
   if (theirs.node_id !== card.nodeId || theirs.public_key !== card.publicKey) {
     return refuse(502, 'INVALID_CREDENTIAL', 'The member answered a credential that is not its own.');
   }
-  const relation = relationBetween(docs.rules, m.role, theirs.role);
+  const relation = await cappedForMembership(deps.storage, deps.config, m, relationBetween(docs.rules, m.role, theirs.role));
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `The network's rules do not connect the role ${theirs.role} to ${m.role}.`);
   const prior = m.connections?.find(c => c.nodeId === theirs.node_id);
   const linked = await linkPeer(deps, { nodeId: theirs.node_id, url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m), role: theirs.role });

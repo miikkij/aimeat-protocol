@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-15 — federationUnvouchedNetworkTier from AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER (federation phase 5.5).
  *   2026-12-10 — Thirteen AIMEAT_RL_* usage limits (config/usage-limits.ts): emailed invitations, email
  *     lookups, mail and message sends, invitation codes, contact handles, company routes, invitation
  *     acceptance, sign-in, sign-in links, account recovery and workspace writes. Defaults unchanged.
@@ -489,6 +490,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     jsonBodyLimitMb: parseInt(process.env.AIMEAT_JSON_BODY_LIMIT_MB ?? '5', 10),
     jsonBodyLimitLargeMb: parseInt(process.env.AIMEAT_JSON_BODY_LIMIT_LARGE_MB ?? '15', 10),
     genesisUrl: process.env.AIMEAT_GENESIS_URL ?? null,
+    federationUnvouchedNetworkTier: (['member', 'visiting', 'contact'] as const).find(t => t === process.env.AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER) ?? 'member',
     ...dataAccessDefaults(),
     ...contentClassDefaults(),
     ...updateCheckDefaults(),

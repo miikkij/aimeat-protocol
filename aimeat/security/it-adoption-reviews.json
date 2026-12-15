@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:741758f63e28f185e311654c"
+      "digest": "sha256:03f957ace8f1a2c8fe05b5b0"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -115,7 +115,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:7ede9e95461641f68ca0bb26"
+      "digest": "sha256:64a1643cec94d6d2e81667a7"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-14",
@@ -168,7 +168,7 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:9fe20313ed9fa5b18ad154fe"
+      "digest": "sha256:9462d23abdac5566ba51bdd6"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-15",
@@ -184,7 +184,7 @@
       "digest": "sha256:36e5efc42100d77d64d681a3"
     },
     "09-hardening-guide.md": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/utils/env-validator.ts",
@@ -402,7 +402,7 @@
       "LICENSE": "125eb0733ed6fbb1"
     },
     "02-architecture.md": {
-      "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
+      "aimeat/src/services/federation/network/member.ts": "84fd641e0a298982",
       "aimeat/src/storage/storage-factory.ts": "fd01b973fcdeec83",
       "aimeat/deploy/aimeat.service": "e43be11816ba9577",
       "aimeat/Dockerfile": "fccac1355ab5d76d",
@@ -427,12 +427,12 @@
       "aimeat/src/services/packages/catalogue/place-buy.ts": "da5fbb7d0af90207",
       "aimeat/src/services/agent/identities.ts": "ac6f22fa0ec51abf",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
-      "aimeat/src/services/federation/network/agreement-member.ts": "5176266598f882fd",
+      "aimeat/src/services/federation/network/agreement-member.ts": "4f9967148bf7862e",
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",
       "aimeat/src/services/federation/network/relay-send.ts": "a14a8eaabf16fe10",
       "aimeat/src/services/federation/network/relay-hub.ts": "d1b1af1feb7a02a7",
-      "aimeat/src/services/federation/network/relay-receive.ts": "f6b6edf7216e5792",
-      "aimeat/src/services/federation/network/relay-attachments.ts": "8c2245f9370a407e"
+      "aimeat/src/services/federation/network/relay-receive.ts": "f879395bc82fcd38",
+      "aimeat/src/services/federation/network/relay-attachments.ts": "1611199b191573f9"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
@@ -483,7 +483,7 @@
       "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083",
       "aimeat/src/routes/federation-peer/agreements.ts": "fbd80afb21b7d244",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
-      "aimeat/src/services/federation/network/agreement-member.ts": "5176266598f882fd",
+      "aimeat/src/services/federation/network/agreement-member.ts": "4f9967148bf7862e",
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",
       "aimeat/src/services/federation/network/relay-hub.ts": "d1b1af1feb7a02a7"
     },
@@ -531,7 +531,7 @@
       "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
       "aimeat/src/services/skill/publish-gate.ts": "4a133b9ae052b36a",
       "aimeat/src/auth/node-enc-key.ts": "46485cdb6a0a137a",
-      "aimeat/src/services/federation/network/relay-envelope.ts": "637e3fd13b1429bc"
+      "aimeat/src/services/federation/network/relay-envelope.ts": "68e72c04462def83"
     },
     "08-threat-model.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9",
@@ -655,7 +655,7 @@
       "docs/security/threat-model.md": "10cf3cf1952417f9"
     },
     "18-scope-and-deployment-patterns.md": {
-      "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
+      "aimeat/src/services/federation/network/member.ts": "84fd641e0a298982",
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
       "aimeat/src/services/event-bus.ts": "4c24cd6f1b564768",

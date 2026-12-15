@@ -14,6 +14,7 @@
  *
  * @version-history
  *   2026-12-13 — eraseOwner (DELETE /v1/admin/owners/:name): erase an account already deactivated.
+ *   2026-12-15 — Anchors: getAnchors, trustAnchor, untrustAnchor, syncAnchors, revokeAnchorVouch (federation phase 5.5).
  *   2026-12-13 — Networks: getNetworks, inviteToNetwork, withdrawNetworkMember, publishNetworkRules, syncNetworks.
  *   2026-12-14 — Network agreements: getNetworkAgreements, approveNetworkAgreement, refuseNetworkAgreement, endNetworkAgreement;
  *     merging two networks: handOverNetwork, retireMovedMembers.
@@ -173,6 +174,12 @@ export const endNetworkAgreement = (id) => apiPost(`/v1/federation/agreements/${
 export const handOverNetwork = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/hand-over`, {});
 export const retireMovedMembers = (id) => apiPost(`/v1/federation/agreements/${encodeURIComponent(id)}/retire`, {});
 export const syncNetworks = () => apiPost('/v1/federation/network/sync', {});
+// Anchors (federation phase 5.5): routes/federation-peer/anchors.ts.
+export const getAnchors = () => apiGet('/v1/federation/anchors');
+export const trustAnchor = (url) => apiPost('/v1/federation/anchors', { url });
+export const untrustAnchor = (nodeId) => apiDelete(`/v1/federation/anchors/${encodeURIComponent(nodeId)}`);
+export const syncAnchors = () => apiPost('/v1/federation/anchors/sync', {});
+export const revokeAnchorVouch = (serial) => apiDelete(`/v1/federation/anchor/vouches/${encodeURIComponent(serial)}`);
 export const joinGenesisNetwork = (genesisUrl, role) => apiPost('/v1/admin/federation/join', { genesis_url: genesisUrl, role: role || 'contributor' });
 
 // ── Hooks ──

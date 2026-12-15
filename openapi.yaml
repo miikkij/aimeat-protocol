@@ -75003,6 +75003,152 @@ paths:
         '401': { description: "UNAUTHORIZED, the request is not signed with the member's key" }
         '403': { description: "NOT_A_MEMBER, no live membership for the node that signed" }
         '404': { description: NETWORK_NOT_FOUND }
+  /v1/federation/anchors:
+    get:
+      operationId: listFederationAnchors
+      summary: The anchors this node trusts and the tier each of its networks gets (operator)
+      description: |
+        Federation phase 5.5. An anchor is a node that vouches for networks. This node trusts the
+        anchors its operator names (a node with a genesis address starts with that node), and a node
+        that two trusted anchors vouch for joins that set. A relation through a network is held to the
+        highest tier a live vouch of a trusted anchor gives the network (its id, hub and hub key all
+        named); with no vouch, to the setting `federation.unvouched_network_tier` (member by default,
+        which leaves every network's rules as they are). `anchors` lists the set with each anchor's
+        `source` (operator, default or vouched, with `vouched_by`), `read_at` and `error`; `networks`
+        gives each network this node belongs to its `tier` and `vouched` ({ tier, by }) or null;
+        `issued` lists the vouches this node signed as an anchor. The same as `aimeat_federation_network`
+        with action `anchors`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+        '403':
+          $ref: '#/components/responses/AimeatError'
+    post:
+      operationId: trustFederationAnchor
+      summary: Trust the anchor at an address (operator)
+      description: |
+        Reads the anchor's card at `url` (its node id and keys, which are kept) and its publication at
+        once. ANCHOR_KEY_MISMATCH when this node already trusts that node id under another key;
+        TOO_MANY_ANCHORS past 50. The same as `aimeat_federation_network` with action `anchor_trust`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              additionalProperties: false
+              properties:
+                url: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: '`anchor`: the trusted anchor.'
+        '400':
+          description: VALIDATION_ERROR or INVALID_URL
+        '409':
+          description: ANCHOR_KEY_MISMATCH or TOO_MANY_ANCHORS
+        '502':
+          description: NODE_UNREACHABLE
+  /v1/federation/anchors/{nodeId}:
+    delete:
+      operationId: untrustFederationAnchor
+      summary: Stop trusting an anchor (operator)
+      description: The networks it vouched for fall back to what the other anchors give, or to the setting. The same as `aimeat_federation_network` with action `anchor_untrust`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: nodeId, in: path, required: true, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: '`removed`: true.'
+        '404':
+          description: NOT_FOUND
+  /v1/federation/anchors/sync:
+    post:
+      operationId: syncFederationAnchors
+      summary: Read the anchors' publications now (operator)
+      description: |
+        Reads what every anchor of the set published, checks each document against the anchor's keys,
+        and gives the links of every network whose tier changed their relations again. The round also
+        runs by itself with the network sync, at most once an hour; a publication not read for a week
+        counts for nothing. The same as `aimeat_federation_network` with action `anchor_sync`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: '`fetched`, `failed` (anchor node ids), `reapplied` (links changed) and `status` (as GET /v1/federation/anchors).'
+  /v1/federation/anchor/vouches:
+    post:
+      operationId: issueAnchorVouch
+      summary: As an anchor, vouch for a network or for another anchor (operator)
+      description: |
+        For a network: `network`, `hub_url` (the hub's card names its node id and key, which the vouch
+        carries) and `tier` (member, visiting or contact). For an anchor: `anchor_url` alone. `days`
+        1 to 730 (365 by default). The vouch is signed with this node's Ed25519 and ML-DSA-65 keys and
+        published at GET /v1/federation/anchor. SELF_VOUCH for this node's own network or for itself;
+        TOO_MANY_VOUCHES past 2000 live vouches. The same as `aimeat_federation_network` with action `vouch`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                network: { type: string, minLength: 2, maxLength: 48 }
+                hub_url: { type: string, maxLength: 500 }
+                anchor_url: { type: string, maxLength: 500 }
+                tier: { type: string, enum: [member, visiting, contact] }
+                days: { type: integer, minimum: 1, maximum: 730 }
+      responses:
+        '201':
+          description: '`vouch`: { serial, kind, about, tier, issued_at, valid_until, signed }.'
+        '400':
+          description: VALIDATION_ERROR, INVALID_URL or SELF_VOUCH
+        '409':
+          description: TOO_MANY_VOUCHES
+        '502':
+          description: NODE_UNREACHABLE
+  /v1/federation/anchor/vouches/{serial}:
+    delete:
+      operationId: revokeAnchorVouch
+      summary: As an anchor, take a vouch back (operator)
+      description: The serial goes on the signed revocations this node publishes; the nodes that trust it read it at their next round. The same as `aimeat_federation_network` with action `vouch_revoke`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: serial, in: path, required: true, schema: { type: string, maxLength: 80 } }
+      responses:
+        '200':
+          description: '`serial`: the vouch taken back.'
+        '404':
+          description: NOT_FOUND
+  /v1/federation/anchor:
+    get:
+      operationId: getAnchorPublication
+      summary: What this node publishes as an anchor
+      description: |
+        Anyone. `node_id`, `vouches` (each { text, signature, pq_signature }, the exact text of an
+        `aimeat.network-vouch/v1` or `aimeat.anchor-vouch/v1` document) and `revocations` (a signed
+        `aimeat.anchor-revocations/v1` with the serials taken back, or null). Only vouches inside their
+        term and not taken back. A node that trusts this one reads it and checks every signature with
+        the keys this node's card names.
+      tags: [Federation]
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
   /v1/federation/network/sync:
     post:
       operationId: syncFederationNetworks

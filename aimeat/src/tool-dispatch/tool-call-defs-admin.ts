@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-15 — aimeat_federation_network: the anchor actions (federation phase 5.5).
  *   2026-12-14 -- aimeat_package_sale sends repository_link with needs, offer and revoke too, as the node
  *     MCP tool does; only claim and grant carried it.
  *   2026-12-14 -- aimeat_federation_network "connect" forwards `agreement` (federation phase 4, 4.4).
@@ -129,6 +130,19 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                     network: requiredString(input, 'network'),
                     ...(optionalString(input, 'hub') ? { hub: optionalString(input, 'hub') } : {}),
                 });
+                // Anchors (federation phase 5.5): routes/federation-peer/anchors.ts.
+                case 'anchors': return client.get('/v1/federation/anchors');
+                case 'anchor_trust': return client.post('/v1/federation/anchors', { url: requiredString(input, 'anchor_url') });
+                case 'anchor_untrust': return client.delete(`/v1/federation/anchors/${encodeURIComponent(requiredString(input, 'node_id'))}`);
+                case 'anchor_sync': return client.post('/v1/federation/anchors/sync', {});
+                case 'vouch': return client.post('/v1/federation/anchor/vouches', {
+                    ...(optionalString(input, 'anchor_url') ? { anchor_url: optionalString(input, 'anchor_url') } : {}),
+                    ...(optionalString(input, 'network') ? { network: optionalString(input, 'network') } : {}),
+                    ...(optionalString(input, 'hub_url') ? { hub_url: optionalString(input, 'hub_url') } : {}),
+                    ...(optionalString(input, 'tier') ? { tier: optionalString(input, 'tier') } : {}),
+                    ...(optionalNumber(input, 'days') !== undefined ? { days: optionalNumber(input, 'days') } : {}),
+                });
+                case 'vouch_revoke': return client.delete(`/v1/federation/anchor/vouches/${encodeURIComponent(requiredString(input, 'serial'))}`);
                 default: throw new Error(`INVALID_INPUT: unknown action "${action}".`);
             }
         },

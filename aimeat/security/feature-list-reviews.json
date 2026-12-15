@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:eb7b4f44d18e3ab6b648f25d"
+      "digest": "sha256:e67bcc2f9fce1f21f8a892ba"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-15",
@@ -1308,6 +1308,7 @@
       "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
       "aimeat/src/services/settlement-ceiling.ts": "3ccafa794bf2c4ca",
       "aimeat/src/routes/federation-peer/agreements.ts": "fbd80afb21b7d244",
+      "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
       "aimeat/src/routes/federation-peer/introduce.ts": "ca744c687d7f8d89",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
       "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
@@ -1324,25 +1325,25 @@
       "aimeat/src/services/federation/network/admission.ts": "a8d89b0b5bb92b7b",
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
-      "aimeat/src/services/federation/network/agreement-member.ts": "5176266598f882fd",
+      "aimeat/src/services/federation/network/agreement-member.ts": "4f9967148bf7862e",
       "aimeat/src/services/federation/network/agreement.ts": "317a2fdd6347d0f1",
       "aimeat/src/services/federation/network/distribution.ts": "b6e1b1ff89af56af",
-      "aimeat/src/services/federation/network/documents.ts": "b7e664a68e37c107",
+      "aimeat/src/services/federation/network/documents.ts": "5382a646c0864770",
       "aimeat/src/services/federation/network/hub-requests.ts": "9ac1acaee345519e",
       "aimeat/src/services/federation/network/links.ts": "c9b5446bbafde090",
       "aimeat/src/services/federation/network/member-status.ts": "51fc9f8ee264fc37",
-      "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
+      "aimeat/src/services/federation/network/member.ts": "84fd641e0a298982",
       "aimeat/src/services/federation/network/operations.ts": "dfc569ef5a6d3b31",
-      "aimeat/src/services/federation/network/relations.ts": "53d39999c8a66af9",
+      "aimeat/src/services/federation/network/relations.ts": "535b77aa9c2f375f",
       "aimeat/src/services/federation/network/relay-agreement.ts": "d133daf2f9e7ef74",
-      "aimeat/src/services/federation/network/relay-attachments.ts": "8c2245f9370a407e",
-      "aimeat/src/services/federation/network/relay-envelope.ts": "637e3fd13b1429bc",
+      "aimeat/src/services/federation/network/relay-attachments.ts": "1611199b191573f9",
+      "aimeat/src/services/federation/network/relay-envelope.ts": "68e72c04462def83",
       "aimeat/src/services/federation/network/relay-hub.ts": "d1b1af1feb7a02a7",
-      "aimeat/src/services/federation/network/relay-receive.ts": "f6b6edf7216e5792",
+      "aimeat/src/services/federation/network/relay-receive.ts": "f879395bc82fcd38",
       "aimeat/src/services/federation/network/relay-send.ts": "a14a8eaabf16fe10",
       "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",
       "aimeat/src/services/federation/network/store.ts": "87abc1fe3a023ea8",
-      "aimeat/src/tool-catalog/definitions/federation-network.ts": "67cad7e2f1fc3a10"
+      "aimeat/src/tool-catalog/definitions/federation-network.ts": "835b714c9e08872a"
     },
     "19. Operating a node": {
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",

@@ -81,7 +81,7 @@ export async function receiveRelayed(
 ): Promise<{ status: number; body: unknown }> {
   const { config, storage, peers } = deps;
   const answer = (r: Refusal) => ({ status: r.status, body: error(config.nodeId, r.code, r.message) });
-  const opened = await openEnvelope({ storage, nodeId: config.nodeId }, envelope);
+  const opened = await openEnvelope({ storage, nodeId: config.nodeId, config }, envelope);
   if (!opened.ok) return answer(opened);
   const from = opened.envelope.from_node;
   // A node this node also holds a direct link with is held to that link: a link the operator parked,

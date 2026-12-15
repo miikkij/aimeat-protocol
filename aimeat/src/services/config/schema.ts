@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-15 — federation.unvouched_network_tier (federation phase 5.5, anchors).
  *   2026-12-15 — auth.entra_link_domains says that the empty setting does not vouch for a guest
  *     account of the tenant (F-8112d3c165).
  *   2026-12-11 — echat.anonymous says that an account of the node joins with its sign-in either way.
@@ -442,6 +443,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'keyCacheRefreshMinutes', dotPath: 'federation.key_cache_refresh_minutes', envVar: 'AIMEAT_KEY_CACHE_REFRESH_MINUTES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Minutes between key cache refreshes', range: '1-60' },
   { key: 'federationRole', dotPath: 'federation.role', envVar: 'AIMEAT_FEDERATION_ROLE', type: 'string', ...oneOf('operator', 'contributor', 'standalone'), immutable: false, description: 'Federation role: operator, contributor, or standalone' },
   { key: 'genesisUrl', dotPath: 'federation.genesis_url', envVar: 'AIMEAT_GENESIS_URL', type: 'string', validate: () => true, immutable: false, description: 'Genesis node URL for federation' },
+  { key: 'federationUnvouchedNetworkTier', dotPath: 'federation.unvouched_network_tier', envVar: 'AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER', type: 'string', ...oneOf('member', 'visiting', 'contact'), immutable: false, description: 'The highest tier a relation through a network gets when no anchor this node trusts vouches for that network: member (the default) keeps the network\'s own rules, visiting or contact lets only vouched networks give more' },
   { key: 'federationAuthPolicy', dotPath: 'federation.auth_policy', envVar: 'AIMEAT_FEDERATION_AUTH_POLICY', type: 'string', ...oneOf('disabled', 'all_peers', 'specific_peers'), immutable: false, description: 'Federation auth policy: disabled, all_peers, or specific_peers' },
   { key: 'federationDefaultScopes', dotPath: 'federation.default_scopes', envVar: 'AIMEAT_FEDERATION_DEFAULT_SCOPES', type: 'object', list: true, validate: isStringList, immutable: false, description: 'Default scopes for federated users, one per line (comma-separated in the environment)' },
   { key: 'federationMemberAccounts', dotPath: 'federation.member_accounts', envVar: 'AIMEAT_FEDERATION_MEMBER_ACCOUNTS', type: 'boolean', validate: () => true, immutable: false, description: 'Member accounts: a person from a member-tier peer that carries sign-ins gets an account here, found by their home GHII, at their first sign-in through their home node (off: a one-hour visitor session)' },

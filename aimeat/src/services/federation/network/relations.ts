@@ -30,6 +30,7 @@
  * @usage
  *   const out = await applyNetworkRelations(deps, nodeId, { add: { ref: m, role: theirs.role } });
  * @version-history
+ *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.0.1 — 2026-12-14 — A row a network makes records what it applied at once, and a row phase 1 made
  *     takes its prior from the network that made it: a second network's connect no longer undoes an
  *     operator's change by hand (change-prover run).
@@ -45,6 +46,7 @@ import {
 } from './documents.js';
 import { updateRecord } from '../../record-cas.js';
 import { hubSideFlags } from './admission.js';
+import { cappedForMembership, type UnvouchedSetting } from '../anchor/store.js';
 import { applyRelation, type AppliedLink } from './links.js';
 import { NETWORK_GAII, listHubNetworks, listMemberships, recordConnection, type Membership, type MembershipRef } from './store.js';
 
@@ -87,7 +89,7 @@ interface PartOptions {
 
 /** Every part the networks give the row with `nodeId` now. */
 export async function networkRelations(
-  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, nodeId: string, opts: PartOptions = {},
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'> & UnvouchedSetting, nodeId: string, opts: PartOptions = {},
 ): Promise<NetworkPart[]> {
   const parts: NetworkPart[] = [];
   const skip = (ref: MembershipRef) => opts.except?.some(e => sameRef(e, ref)) ?? false;
@@ -99,11 +101,13 @@ export async function networkRelations(
     const adding = opts.add && sameRef(opts.add.ref, ref) ? opts.add : null;
     const conn = (m.connections ?? []).find(c => c.nodeId === nodeId && !c.droppedAt && c.madeByNetwork);
     const role = adding?.role ?? conn?.role;
-    const relation = role ? relationBetween(docs.rules, m.role, role) : null;
+    // Held to the ceiling the anchors give this network (and across an agreement, the partner's too).
+    const relation = await cappedForMembership(storage, config, m, role ? relationBetween(docs.rules, m.role, role) : null, conn?.agreement);
     if (relation) parts.push({ ref, as: 'member', relation });
     if (m.hub === nodeId && m.hubLinkMadeByNetwork) {
       const mine = docs.rules.roles.find(r => r.id === m.role);
-      if (mine) parts.push({ ref, as: 'member-hub', relation: hubSideFlags(mine) });
+      const toHub = await cappedForMembership(storage, config, m, mine ? hubSideFlags(mine) : null);
+      if (toHub) parts.push({ ref, as: 'member-hub', relation: toHub });
     }
   }
   const at = Date.now();
