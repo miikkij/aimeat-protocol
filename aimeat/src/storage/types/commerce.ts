@@ -221,6 +221,11 @@ export interface WorkFederation {
   agreement?: string;
   /** The daily settlement of the two servers that took this item in (federation phase 5.4); absent until then. */
   settlement?: string;
+  /**
+   * The settlement that took this item in before a dispute gave part of its toll back; the next
+   * settlement carries the refund as a correction of that one (federation phase 5.4).
+   */
+  settledBefore?: string;
 }
 
 export interface WalletTransaction {

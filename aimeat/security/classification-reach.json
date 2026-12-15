@@ -2804,9 +2804,9 @@
     },
     "src/services/federation/work/outbox.ts": {
       "reads": {
-        "listMemory": 1
+        "listMemory": 3
       },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet. Nothing is shown to anyone; each step goes only to the server it was made for."
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet, read to send them, to keep a later move of the same item behind them, and to clear an erased account's items. Nothing is shown to anyone; each step goes only to the server it was made for."
     },
     "src/services/federation/work/requester.ts": {
       "reads": {

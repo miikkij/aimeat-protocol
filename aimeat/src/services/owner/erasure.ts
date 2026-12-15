@@ -40,6 +40,7 @@
  *     runs the erasure of the name again (erasure-pending.ts, erasure-retry.ts). A run on a reserved
  *     name is that retry: it takes the recorded agents and pseudonym, and logs no second request and
  *     tells no peer again (F-2eeac82ed3).
+ *   2026-12-15 — The outbox of work between two servers loses the account's copies and words (purgeOutboxFor; federation phase 5.4).
  *   2026-12-15 — After the commit, while no new account holds the name, the memory of the account, its
  *     service namespace and its agents is deleted once more: a write of the account's own live
  *     credentials that committed on another connection during the erasure stayed under the released
@@ -233,6 +234,7 @@ import { removeAccountFromOrganism, type OrganismOutcome } from './erasure-organ
 import { logger } from '../../utils/logger.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
+import { purgeOutboxFor } from '../federation/work/outbox.js';
 import { inSavepoint } from '../tolerant-step.js';
 import { evictAgentTelemetry, holdTelemetryForErasure } from '../telemetry-buffer.js';
 import { removeWithClassificationAudit, flushClassificationAudit } from '../classification/audit.js';
@@ -966,6 +968,8 @@ export async function eraseOwner(
   //    The other server of each open work item with one is told it is cancelled, after the commit:
   //    a home returns the requester's escrow there, a provider's server cancels its row.
   await tellAcrossCancelled({ storage, config }, acrossOpen, 'The account was erased.');
+  //    What waits in the outbox for another server loses the account's copies and words (outbox.ts).
+  await purgeOutboxFor(storage, [ghii, ...agents.map(a => a.gaii)]);
 
   // 4. Live connections, as deactivation closes them (owner-lifecycle.ts). A tunnel socket verified
   //    its bearer only at upgrade, and it stays keyed by a GAII the released name produces again: the

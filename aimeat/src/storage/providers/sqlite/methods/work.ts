@@ -6,7 +6,7 @@
  *   to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype merge. The board
  *   history below now belongs to methods/boards.ts.
  * @version-history
- *   2026-12-15 — listUnsettledFederatedWork and markWorkSettled (federation phase 5.4).
+ *   2026-12-15 — listUnsettledFederatedWork, markWorkSettled and reopenWorkSettlement (federation phase 5.4).
  *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
  *     adds one signed step in one UPDATE (federation phase 5.3).
  *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
@@ -144,6 +144,14 @@ export const workMethods = {
       `UPDATE work SET federation = json_set(federation, '$.settlement', ?)
        WHERE trackingCode = ? AND federation IS NOT NULL AND json_extract(federation, '$.settlement') IS NULL`,
     ).run(settlementId, trackingCode);
+    return r.changes > 0;
+  },
+
+  async reopenWorkSettlement(this: SqliteStorage, trackingCode: string): Promise<boolean> {
+    const r = this.db.prepare(
+      `UPDATE work SET federation = json_set(json_remove(federation, '$.settlement'), '$.settledBefore', json_extract(federation, '$.settlement'))
+       WHERE trackingCode = ? AND federation IS NOT NULL AND json_extract(federation, '$.settlement') IS NOT NULL`,
+    ).run(trackingCode);
     return r.changes > 0;
   },
 

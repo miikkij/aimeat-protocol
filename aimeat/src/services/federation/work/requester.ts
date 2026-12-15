@@ -45,7 +45,8 @@ import { identitiesActingFor } from '../../db/owner-identity.js';
 import { findMember } from '../network/relay-send.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
 import { sendWorkStep } from './send.js';
-import { enqueueWorkStep } from './outbox.js';
+import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
+import { withSettlementRoom } from '../../settlement-ceiling.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Refusal = { error: string; status: number; code: string; details?: unknown };
@@ -116,39 +117,47 @@ export async function createRemoteWork(
   if (!read.ok) return { error: read.error, status: read.status, code: read.code };
   const toll = body.priority === 'high' ? read.toll * 2 : read.toll;
   const cost = calculateWorkCost(toll, config.burnRate);
-  // The person's own limit on work from other servers, before anything is held (P21).
-  const overBudget = await budgetRefusal(storage, requesterGaii, cost.total);
-  if (overBudget) return overBudget;
-  const now = new Date();
-  const trackingCode = generateTrackingCode();
-  const ttlExpiresAt = new Date(now.getTime() + (body.ttl_hours ?? 24) * 3600_000).toISOString();
+  // The person's limit read and the hold written one at a time with every other such section in this
+  // process (withSettlementRoom): two requests at once cannot both fit under the limit (change-prover run
+  // of phase 5.4). Nothing in the section waits on the network.
+  const held = await withSettlementRoom(async (): Promise<{ created: WorkRecord; trackingCode: string; request: SignedWorkStep; fee: ReturnType<typeof routingFee> } | Refusal> => {
+    // The person's own limit on work from other servers, before anything is held (P21).
+    const overBudget = await budgetRefusal(storage, requesterGaii, cost.total);
+    if (overBudget) return overBudget;
+    const now = new Date();
+    const trackingCode = generateTrackingCode();
+    const ttlExpiresAt = new Date(now.getTime() + (body.ttl_hours ?? 24) * 3600_000).toISOString();
 
-  const request = await signWorkStep(storage, config.nodeId, {
-    step: 'request', tracking_code: trackingCode, to_node: providerNode,
-    action_id: body.action_id, requester: requesterGaii, provider: body.provider_gaii, input: body.input,
-    ttl_expires_at: ttlExpiresAt, priority: body.priority ?? 'normal', toll,
-  });
-  if (!request) return { error: 'This node has no node key yet, so it cannot sign work for another server.', status: 503, code: 'NODE_KEY_MISSING' };
-
-  // The 1-morsel routing fee (§15), taken as the request goes out and given back when no route is made.
-  const fee = routingFee(storage, requesterGaii, { type: 'routing_fee', trackingCode });
-  if (!(await fee.take())) return { error: 'Insufficient morsels for cross-node routing fee (1 morsel)', status: 402, code: 'INSUFFICIENT_MORSELS' };
-
-  // The escrow and this node's row in ONE transaction (QA audit E6-03), before the request leaves.
-  const created = await storage.transaction(async () => {
-    if (!await holdEscrow(storage, requesterGaii, body.provider_gaii, trackingCode, cost.total)) return null;
-    return storage.createWork({
-      trackingCode, status: 'pending', actionId: body.action_id, providerGaii: body.provider_gaii, requesterGaii,
-      input: body.input, cost, callbackUrl: body.callback_url, ttlExpiresAt,
-      createdAt: now.toISOString(), updatedAt: now.toISOString(),
-      federation: { side: 'requester', peerNode: providerNode, via: 'peer', steps: [request] },
+    const request = await signWorkStep(storage, config.nodeId, {
+      step: 'request', tracking_code: trackingCode, to_node: providerNode,
+      action_id: body.action_id, requester: requesterGaii, provider: body.provider_gaii, input: body.input,
+      ttl_expires_at: ttlExpiresAt, priority: body.priority ?? 'normal', toll,
     });
+    if (!request) return { error: 'This node has no node key yet, so it cannot sign work for another server.', status: 503, code: 'NODE_KEY_MISSING' };
+
+    // The 1-morsel routing fee (§15), taken as the request goes out and given back when no route is made.
+    const fee = routingFee(storage, requesterGaii, { type: 'routing_fee', trackingCode });
+    if (!(await fee.take())) return { error: 'Insufficient morsels for cross-node routing fee (1 morsel)', status: 402, code: 'INSUFFICIENT_MORSELS' };
+
+    // The escrow and this node's row in ONE transaction (QA audit E6-03), before the request leaves.
+    const created = await storage.transaction(async () => {
+      if (!await holdEscrow(storage, requesterGaii, body.provider_gaii, trackingCode, cost.total)) return null;
+      return storage.createWork({
+        trackingCode, status: 'pending', actionId: body.action_id, providerGaii: body.provider_gaii, requesterGaii,
+        input: body.input, cost, callbackUrl: body.callback_url, ttlExpiresAt,
+        createdAt: now.toISOString(), updatedAt: now.toISOString(),
+        federation: { side: 'requester', peerNode: providerNode, via: 'peer', steps: [request] },
+      });
+    });
+    if (!created) {
+      await fee.giveBack();
+      const requester = await storage.getAgent(requesterGaii);
+      return { error: `You need ${cost.total} morsels but have ${requester?.morselBalance ?? 0}`, status: 402, code: 'INSUFFICIENT_MORSELS', details: { required: cost.total, available: requester?.morselBalance ?? 0 } };
+    }
+    return { created, trackingCode, request, fee };
   });
-  if (!created) {
-    await fee.giveBack();
-    const requester = await storage.getAgent(requesterGaii);
-    return { error: `You need ${cost.total} morsels but have ${requester?.morselBalance ?? 0}`, status: 402, code: 'INSUFFICIENT_MORSELS', details: { required: cost.total, available: requester?.morselBalance ?? 0 } };
-  }
+  if ('error' in held) return held;
+  const { created, trackingCode, request, fee } = held;
 
   const sent = await sendWorkStep(deps, providerNode, request);
   const undo = async (r: Refusal): Promise<Refusal> => {
@@ -249,6 +258,8 @@ export async function tellProviderRating(deps: Deps, work: WorkRecord, score: nu
   if (!f || f.side !== 'requester') return true;
   try {
     const body = { step: 'rating' as const, tracking_code: work.trackingCode, to_node: f.peerNode, score, ...(comment ? { comment } : {}) };
+    // An earlier move of this item waits in the outbox: this one goes after it, in order.
+    if (await waitsInOutbox(deps.storage, work.trackingCode)) { await enqueueWorkStep(deps.storage, f.peerNode, body); return false; }
     const step = await signWorkStep(deps.storage, deps.config.nodeId, body);
     if (!step) return false;
     await deps.storage.appendWorkStep(work.trackingCode, step);

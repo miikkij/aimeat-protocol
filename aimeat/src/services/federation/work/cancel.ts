@@ -21,7 +21,7 @@ import type { Storage, WorkRecord } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { signWorkStep } from './wire.js';
 import { sendWorkStep } from './send.js';
-import { enqueueWorkStep } from './outbox.js';
+import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
 
 const OPEN = ['pending', 'accepted', 'in_progress'];
 
@@ -44,6 +44,8 @@ export async function tellAcrossCancelled(deps: { storage: Storage; config: Aime
     if (!f) continue;
     try {
       const body = { step: 'status' as const, tracking_code: w.trackingCode, to_node: f.peerNode, status: 'cancelled' as const, reason };
+      // An earlier move of this item waits in the outbox: this one goes after it, in order.
+      if (await waitsInOutbox(deps.storage, w.trackingCode)) { await enqueueWorkStep(deps.storage, f.peerNode, body); continue; }
       const step = await signWorkStep(deps.storage, deps.config.nodeId, body);
       if (!step) return;
       await deps.storage.appendWorkStep(w.trackingCode, step);

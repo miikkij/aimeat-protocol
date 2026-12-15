@@ -40,7 +40,11 @@ export const WORK_STEP_MAX_BYTES = 1_000_000;
 export type WorkStepName = 'request' | 'status' | 'rating' | 'dispute' | 'ack' | 'settlement';
 
 /** One work item a settlement takes in: who owes its toll ('from' the sender, or 'to' the receiver), and what came back in a dispute. */
-export interface SettlementItem { tracking_code: string; owed_by: 'from' | 'to'; toll: number; refunded: number }
+export interface SettlementItem {
+  tracking_code: string; owed_by: 'from' | 'to'; toll: number; refunded: number;
+  /** A correction: settlement `settled_before` took the toll in, and this one carries only the refund a later dispute gave back. */
+  settled_before?: string;
+}
 
 /** One money row of a period statement: a usage of one server's party at the other, in minor units. */
 export interface MoneyRow { id: string; owed_by: 'from' | 'to'; amount: number; currency: string }

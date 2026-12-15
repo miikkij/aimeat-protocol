@@ -21,6 +21,8 @@
  *   server are sent again later when it does not answer now (outbox.ts).
  * @structure tellDisputeAcross() · resolveAcross() · acceptFaultAcross() · receiveDisputeStep()
  * @version-history
+ *   v1.2.0 — 2026-12-15 — A move waits behind an earlier one of the same item still in the outbox; a refund on settled work
+ *     reopens its settlement, so the next one carries it as a correction (change-prover run of phase 5.4).
  *   v1.1.0 — 2026-12-15 — The provider's counter-statement, new delivery and partial offer, and the requester's answers to them,
  *     across servers; moves that wait for nothing are sent again later (federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
@@ -38,7 +40,7 @@ import { takeBackFromProvider } from '../../morsel.js';
 import { appendAuditEntry, resolveDisputeOnce, ACTIVE_DISPUTE, DISPUTED_WORK } from '../../disputes/audit.js';
 import { ackFor, signWorkStep, type WorkDisputeEvent, type WorkStep } from './wire.js';
 import { sendWorkStep } from './send.js';
-import { enqueueWorkStep } from './outbox.js';
+import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Answer = { status: number; body: unknown };
@@ -57,6 +59,13 @@ export async function tellDisputeAcross(
   const f = work.federation;
   if (!f) return { ok: true };
   const body = { step: 'dispute' as const, tracking_code: work.trackingCode, to_node: f.peerNode, event, ...extra };
+  // An earlier move of this item waits in the outbox: a move kept for another try goes after it, in
+  // order, and one that must be told first is not made until the earlier one is taken (change-prover run
+  // of phase 5.4: a withdrawal refused before the queued opening arrived left the copy open).
+  if (await waitsInOutbox(deps.storage, work.trackingCode)) {
+    if (opts.resend) await enqueueWorkStep(deps.storage, f.peerNode, body);
+    return { ok: false, status: 503, code: 'PEER_UNREACHABLE', message: `An earlier move of this work waits to reach ${f.peerNode}; ${opts.resend ? 'this one is sent after it' : 'try again when it has'}.` };
+  }
   const later = async (r: Refusal): Promise<Refusal> => {
     if (opts.resend && (r.status >= 500 || r.code === 'PEER_UNREACHABLE')) await enqueueWorkStep(deps.storage, f.peerNode, body);
     return r;
@@ -90,6 +99,11 @@ async function creditRequester(storage: Storage, work: WorkRecord, amount: numbe
   return true;
 }
 
+/** A refund on work a settlement already took in: the next settlement carries it as a correction (settlement.ts). */
+async function reopenAfterRefund(storage: Storage, trackingCode: string, moved: number): Promise<void> {
+  if (moved > 0) await storage.reopenWorkSettlement(trackingCode);
+}
+
 /**
  * The requester's home resolves `dispute` of work from another server: the provider's server takes
  * `toRequester` and `burned` back from the provider first, and then the requester is credited and the
@@ -112,6 +126,7 @@ export async function resolveAcross(
     logger.error('A dispute between two servers resolved twice: the provider\'s server took a refund back for a dispute resolved here meanwhile', { dispute: dispute.id, tracking_code: work.trackingCode });
     return { ok: false, status: 409, code: 'DISPUTE_CLOSED', message: 'Dispute already resolved' };
   }
+  await reopenAfterRefund(storage, work.trackingCode, r.toRequester + r.burned);
   const paid = work.cost.toll ?? 0;
   await storage.updateDispute(dispute.id, {
     ruling: { ruling: r.ruling, distribution: { toRequester: r.toRequester, toProvider: paid - r.toRequester - r.burned, burned: r.burned }, reason: r.reason },
@@ -140,6 +155,8 @@ export async function acceptFaultAcross(deps: Deps, work: WorkRecord, dispute: D
   const outcome = await resolveDisputeOnce(storage, dispute.id, work.trackingCode, () => takeBackFromProvider(storage, work, { toRequester: refund }));
   if (outcome !== 'resolved') {
     logger.error('The requester\'s home refunded a fault the provider then could not cover here', { dispute: dispute.id, tracking_code: work.trackingCode, outcome });
+  } else {
+    await reopenAfterRefund(storage, work.trackingCode, refund);
   }
   await storage.updateDispute(dispute.id, {
     ruling: { ruling: 'requester_wins', distribution: { toRequester: refund, toProvider: 0, burned: 0 }, reason: 'The provider accepted fault.' },
@@ -247,6 +264,7 @@ export async function receiveDisputeStep(deps: Deps, fromNode: string, step: Wor
       if (outcome === 'short') {
         return refuse(409, 'PROVIDER_BALANCE_SHORT', `The provider's balance holds less than the ${amount + burned} morsels this refund takes back, so nothing was written. Rule a smaller share instead.`, { take_back_morsels: amount + burned, dispute_id: id });
       }
+      await reopenAfterRefund(storage, work.trackingCode, amount + burned);
       await storage.updateDispute(id, {
         ruling: { ruling: 'ruled_at_requester_home', distribution: { toRequester: amount, toProvider: paid - amount - burned, burned }, reason: String(step.reason ?? '').slice(0, 2000) },
         updatedAt: now,
@@ -258,6 +276,7 @@ export async function receiveDisputeStep(deps: Deps, fromNode: string, step: Wor
     // The provider accepted fault on its server: the requester is credited here and the dispute resolved.
     const outcome = await resolveDisputeOnce(storage, id, work.trackingCode, () => creditRequester(storage, work, amount));
     if (outcome !== 'resolved') return refuse(409, 'DISPUTE_CLOSED', 'Dispute already resolved');
+    await reopenAfterRefund(storage, work.trackingCode, amount);
     await storage.updateDispute(id, {
       ruling: { ruling: 'requester_wins', distribution: { toRequester: amount, toProvider: paid - amount, burned: 0 }, reason: 'The provider accepted fault.' },
       updatedAt: now,

@@ -10,6 +10,7 @@
  *   - WorkRepository: interface with createWork/getWork/updateWork plus provider/requester/all listings
  *
  * @version-history
+ *   v1.4.0 — 2026-12-15 — reopenWorkSettlement: a refund after the settlement goes into the next one as a correction.
  *   v1.3.0 — 2026-12-15 — listUnsettledFederatedWork and markWorkSettled: the daily settlement of work between two servers (federation phase 5.4).
  *   v1.2.0 — 2026-12-15 — appendWorkStep: one signed step of work between two servers added to the row in one
  *     write, so two steps arriving at once both stay (federation phase 5.3).
@@ -43,6 +44,12 @@ export interface WorkRepository {
   listUnsettledFederatedWork(statuses: readonly string[], peerNode?: string, limit?: number): Promise<WorkRecord[]>;
   /** Mark work with another server as taken in by settlement `settlementId`, once: false when it was already. */
   markWorkSettled(trackingCode: string, settlementId: string): Promise<boolean>;
+  /**
+   * Take a settled item out of its settlement again after a dispute gave part of its toll back: its
+   * settlement id moves to `settledBefore`, so the next settlement carries the refund as a correction.
+   * False when it was not settled.
+   */
+  reopenWorkSettlement(trackingCode: string): Promise<boolean>;
   listWorkByProvider(gaii: string): Promise<WorkRecord[]>;
   listWorkByRequester(gaii: string): Promise<WorkRecord[]>;
   listAllWork(limit?: number): Promise<WorkRecord[]>;

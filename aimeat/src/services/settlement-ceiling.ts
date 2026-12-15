@@ -30,6 +30,7 @@
  * @usage const room = await settlementRoom(config, storage, from_node, amount);
  *        if (!room.ok) { await recordRefusedSettlement(config, storage, {...}); refuse(429); }
  * @version-history
+ *   2026-12-15 — withSettlementRoom also holds a request's daily-limit read and escrow hold (change-prover run of phase 5.4).
  *   2026-12-15 — withSettlementRoom: one section, in this process, for every reader of the room and writer of
  *     what another server adds, the settlement route and the delivery of work alike (change-prover, phase 5.3).
  *   2026-12-15 — The ceiling counts federation_work_earned beside federation_settlement (PEER_ADDED_TYPES): the toll
@@ -57,8 +58,9 @@ export const PEER_ADDED_TYPES = ['federation_settlement', 'federation_work_earne
 let ceilingQueue: Promise<unknown> = Promise.resolve();
 /**
  * Run `fn`, which reads the ceiling's room and writes what another server adds, one at a time in this
- * process: a settlement (routes/federation-settlements.ts) and a delivery of work another server asked
- * for (services/work/lifecycle.ts) wait for each other, so two that arrive together cannot both take
+ * process: a settlement (routes/federation-settlements.ts), a delivery of work another server asked
+ * for (services/work/lifecycle.ts) and, since phase 5.4, a request for work from another server, which
+ * reads the person's daily limit and writes the hold (federation/work/requester.ts), wait for each other, so two that arrive together cannot both take
  * the last of the room (change-prover run of phase 5.3; the settle route had its own queue until then).
  */
 export function withSettlementRoom<T>(fn: () => Promise<T>): Promise<T> {

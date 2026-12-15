@@ -21,6 +21,8 @@
  *     5. B is down when H's agent rates an item: the rating waits in H's outbox, and after B is up
  *        again H's outbox round brings it there.
  *     6. The next settlement takes in what the disputes left, and the two servers agree on it.
+ *     6b. Work a settlement took in is disputed afterwards and part of its toll given back: the next
+ *        settlement carries the refund as a correction, and both servers agree on it.
  *     7. A person's own limit: with `federation.work.budget` at 0, H refuses the request over REST and
  *        over MCP before anything is held, and B's agent receives nothing; without it, the request goes.
  *
@@ -119,8 +121,10 @@ try {
   });
 
   let first = '';
+  let settledItem = '';
   await test('2. B proposes the settlement of two delivered items; both servers show it, each from its own view; a second round settles nothing', async () => {
     const a = await delivered();
+    settledItem = a;
     await delivered();
     const rate = await onH(a, 'rate', { rating: 'positive' });
     assert(rate.status === 200, `rate: ${rate.status}`);
@@ -220,6 +224,22 @@ try {
     assert(sb.items === 4 && sh.items === 4, `four items: ${sb.items} ${sh.items}`);
     assert(sb.net_morsels === 34 && sh.net_morsels === -34, `the net, from each view: ${sb.net_morsels} ${sh.net_morsels}`);
     assert(atB.mismatches.length === 0 && atH.mismatches.length === 0, 'the books agreed');
+  });
+
+  await test('6b. Work a settlement took in is disputed afterwards: the refund comes in the next settlement as a correction', async () => {
+    const open = await onH(settledItem, 'dispute', { reason: 'Found a mistake later' });
+    assert(open.status === 201, `open: ${open.status} ${JSON.stringify(open.body).slice(0, 300)}`);
+    assert((await onB(settledItem, 'offer-partial', { refund_morsels: 3, message: 'Three back' })).status === 200, 'offer');
+    const yes = await onH(settledItem, 'accept-partial');
+    assert(yes.status === 200 && yes.body.data.refund_morsels === 3, `accept: ${yes.status} ${JSON.stringify(yes.body).slice(0, 300)}`);
+    const before = new Set(((await settlementsOf(B))?.settlements ?? []).map((x: { id: string }) => x.id));
+    await runJob(B, 'core:federation-work-settlement');
+    const sb = ((await settlementsOf(B))?.settlements ?? []).find((x: { id: string }) => !before.has(x.id));
+    const sh = ((await settlementsOf(H))?.settlements ?? []).find((x: { id: string }) => x.id === sb?.id);
+    assert(sb && sh, `a correction settlement on both: ${JSON.stringify(sb)} ${JSON.stringify(sh)}`);
+    // Only the refund counts, the other way: B owes H three.
+    assert(sb.items === 1 && sb.net_morsels === -3 && sh.net_morsels === 3, `the correction from each view: ${sb.items} ${sb.net_morsels} ${sh.net_morsels}`);
+    assert((await settlementsOf(B))?.mismatches?.length === 0, 'the books agreed');
   });
 
   await test('7. A person\'s own limit: at 0, H refuses the request over REST and MCP before anything is held; without it, the request goes', async () => {

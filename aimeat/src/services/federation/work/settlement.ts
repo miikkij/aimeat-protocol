@@ -28,6 +28,11 @@
  *   invoices on the statement (aimeat_finance_invoice). Until money is metered between two servers the
  *   statement has no rows, and none is made.
  *
+ *   A DISPUTE AFTER THE SETTLEMENT. Work can be disputed after a settlement took it in. When the dispute
+ *   gives part of the toll back, both servers take the item out of its settlement again
+ *   (reopenWorkSettlement, dispute.ts), and the next settlement lists it as a correction: it names the
+ *   earlier settlement (`settled_before`) and counts only the refund, the other way.
+ *
  *   A LOST ACKNOWLEDGEMENT. The proposal waits under `work.pending.<other server>` until it is answered.
  *   When the answer does not arrive, the next round signs the same proposal again (a step is single use,
  *   so it is a new step with the same settlement id and body), and the answering server, which may have
@@ -95,6 +100,9 @@ async function refundedOf(storage: Storage, w: WorkRecord): Promise<number> {
   return Math.max(0, (dist?.toRequester ?? 0) + (dist?.burned ?? 0));
 }
 
+/** What an item adds to the debt it names: the toll less its refund, or for a correction only the refund, back. */
+export const dueOf = (i: SettlementItem): number => (i.settled_before ? -i.refunded : Math.max(0, i.toll - i.refunded));
+
 /** This server's items with `peer`, written as `owed_by` from the view of a step this server sends. */
 async function ownItems(storage: Storage, peer: string): Promise<{ items: SettlementItem[]; net: number }> {
   const rows = await storage.listUnsettledFederatedWork(SETTLED_STATUSES, peer);
@@ -104,9 +112,9 @@ async function ownItems(storage: Storage, peer: string): Promise<{ items: Settle
     // This server is the requester's home: its people owe the toll, so the sender ('from') owes.
     const owedBy = w.federation?.side === 'requester' ? 'from' as const : 'to' as const;
     const refunded = await refundedOf(storage, w);
-    const due = Math.max(0, (w.cost.toll ?? 0) - refunded);
-    items.push({ tracking_code: w.trackingCode, owed_by: owedBy, toll: w.cost.toll ?? 0, refunded });
-    net += owedBy === 'to' ? due : -due;
+    const item: SettlementItem = { tracking_code: w.trackingCode, owed_by: owedBy, toll: w.cost.toll ?? 0, refunded, ...(w.federation?.settledBefore ? { settled_before: w.federation.settledBefore } : {}) };
+    items.push(item);
+    net += owedBy === 'to' ? dueOf(item) : -dueOf(item);
   }
   return { items, net };
 }
@@ -230,7 +238,7 @@ async function proposalFor(storage: Storage, peer: string, now: number): Promise
     ? [] : await moneyRows(storage, peer, period.previousStart, period.start);
   const items = own.items.slice(0, MAX_ITEMS);
   if (items.length === 0 && rows.length === 0) return null;
-  const net = items.reduce((n, i) => n + (i.owed_by === 'to' ? 1 : -1) * Math.max(0, i.toll - i.refunded), 0);
+  const net = items.reduce((n, i) => n + (i.owed_by === 'to' ? 1 : -1) * dueOf(i), 0);
   const fresh: PendingProposal = {
     id: `st-${new Date(now).toISOString().slice(0, 10)}-${randomBytes(6).toString('hex')}`, at: new Date(now).toISOString(),
     body: { items, net, ...(rows.length ? { money: { period_start: period.previousStart, period_end: period.start, rows, net: moneyNet(rows) } } : {}) },
@@ -280,7 +288,7 @@ export async function runWorkSettlement(deps: Deps): Promise<Record<string, stri
 }
 
 const sameItems = (a: SettlementItem[], b: SettlementItem[]) => {
-  const key = (i: SettlementItem) => `${i.tracking_code}|${i.owed_by}|${i.toll}|${i.refunded}`;
+  const key = (i: SettlementItem) => `${i.tracking_code}|${i.owed_by}|${i.toll}|${i.refunded}|${i.settled_before ?? ''}`;
   return JSON.stringify(a.map(key).sort()) === JSON.stringify(b.map(key).sort());
 };
 const sameRows = (a: MoneyRow[], b: MoneyRow[]) => {
@@ -322,9 +330,9 @@ export async function receiveSettlement(deps: Deps, fromNode: string, step: Work
     }
     const refunded = await refundedOf(storage, w);
     // Here the sender owes when this server is the provider's.
-    mine.push({ tracking_code: w.trackingCode, owed_by: w.federation.side === 'provider' ? 'from' : 'to', toll: w.cost.toll ?? 0, refunded });
+    mine.push({ tracking_code: w.trackingCode, owed_by: w.federation.side === 'provider' ? 'from' : 'to', toll: w.cost.toll ?? 0, refunded, ...(w.federation.settledBefore ? { settled_before: w.federation.settledBefore } : {}) });
   }
-  const myNet = mine.reduce((n, i) => n + (i.owed_by === 'to' ? 1 : -1) * Math.max(0, i.toll - i.refunded), 0);
+  const myNet = mine.reduce((n, i) => n + (i.owed_by === 'to' ? 1 : -1) * dueOf(i), 0);
   let myMoney: MoneyRow[] = [];
   if (b.money) {
     const agreement = (await storage.listUnsettledFederatedWork(SETTLED_STATUSES, fromNode)).find(w => w.federation?.agreement)?.federation?.agreement;

@@ -6,7 +6,7 @@
  *   inbox/sent + the owner delete/usage cascades. Translated 1:1 from the Prisma implementation; the
  *   flat cost columns fold back into the nested `cost` object. Replaces the listWorkBy* placeholders.
  * @version-history
- *   2026-12-15 — listUnsettledFederatedWork and markWorkSettled (federation phase 5.4).
+ *   2026-12-15 — listUnsettledFederatedWork, markWorkSettled and reopenWorkSettlement (federation phase 5.4).
  *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
  *     adds one signed step in one UPDATE (federation phase 5.3).
  *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
@@ -99,6 +99,13 @@ export const workMethods = {
       .set({ federation: sql`jsonb_set("federation", '{settlement}', to_jsonb(${settlementId}::text))` } as never)
       .where('trackingCode', '=', trackingCode).where('federation', 'is not', null)
       .where(sql`"federation"->>'settlement'`, 'is', null).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+  async reopenWorkSettlement(this: PostgresKyselyStorage, trackingCode: string): Promise<boolean> {
+    const r = await this.db.updateTable('Work')
+      .set({ federation: sql`("federation" - 'settlement') || jsonb_build_object('settledBefore', "federation"->'settlement')` } as never)
+      .where('trackingCode', '=', trackingCode).where('federation', 'is not', null)
+      .where(sql`"federation"->>'settlement'`, 'is not', null).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
   async transitionWorkStatus(this: PostgresKyselyStorage, trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean> {

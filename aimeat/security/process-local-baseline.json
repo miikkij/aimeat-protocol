@@ -39,7 +39,7 @@
     },
     "src/services/settlement-ceiling.ts :: let :: ceilingQueue": {
       "count": 1,
-      "reason": "The one-at-a-time section around the daily ceiling on morsels another server adds, shared by the settle route and the delivery of work another server asked for (federation phase 5.3; the settle route kept the same queue inside its router before). A second process has its own queue, so two writers in two processes can still both take the last of the room; the ceiling then holds per process."
+      "reason": "The one-at-a-time section around the daily ceiling on morsels another server adds, shared by the settle route and the delivery of work another server asked for (federation phase 5.3; the settle route kept the same queue inside its router before), and since phase 5.4 by a request for work from another server, whose person's daily limit is read and hold written in it. A second process has its own queue, so two writers in two processes can still both take the last of the room; the ceiling then holds per process."
     },
     "src/services/peer/registry.ts :: map :: liveByNode": {
       "count": 1,
