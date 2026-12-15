@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.6.0 (commit 903fbf419) on 2026-12-11. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.7.0 (commit 977a63a59) on 2026-12-15. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -88,6 +88,7 @@ The person's apps are handed on before anything is deleted, by the person's choi
 | File bytes in S3 or Azure Blob | Removed by the next daily file store sweep, which deletes objects older than a day that no row names | `aimeat/src/services/file-store/file-store-sweep.ts` |
 | A single deleted record | Goes to a bin and can be restored for `AIMEAT_MEMORY_DELETE_GRACE_DAYS` (7 in the example file); an hourly sweep then removes it for good. Zero makes a delete final | [Data ownership](../data-ownership.md#3-a-delete-can-be-taken-back-for-a-while) |
 | Backups | Still hold the erased account until they expire | [Data ownership](../data-ownership.md#8-the-operator-is-accountable) |
+| Data an app keeps on an outside service or another node | Not reached by the erasure: the node never connects to such a service (a Microservices Central, say). The erasure plan names it per app, read from the app's own data map (`outside`), so the person deletes it there first | `aimeat/src/services/app/transfer/erasure-plan.ts` |
 
 ## Independence from the maintainer and any vendor
 
