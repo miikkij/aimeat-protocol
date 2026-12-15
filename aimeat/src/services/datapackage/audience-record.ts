@@ -192,7 +192,7 @@ export async function recordPackageAudience(
         refused = undefined;
         // An approval decided on the version the package stood on when it read it: a version the owner
         // published since then stays the current one, and the approval writes nothing.
-        if (opts.expectCurrent && bare(cur?.current ?? '') !== bare(opts.expectCurrent)) { movedTo = cur?.current ?? ''; return UNCHANGED; }
+        if (opts?.expectCurrent && bare(cur?.current ?? '') !== bare(opts.expectCurrent)) { movedTo = cur?.current ?? ''; return UNCHANGED; }
         movedTo = undefined;
         const keep = confirmed ?? cur?.personalPublicConfirmed;
         return {
