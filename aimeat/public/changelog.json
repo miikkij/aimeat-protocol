@@ -15,6 +15,22 @@
       "summary": { "en": "An app can show an application from another address, which may use your name and save data if you allow it.", "fi": "Sovellus voi näyttää toisen osoitteen sovelluksen, joka saa luvallasi nimesi ja tallentaa tietoa." }
     },
     {
+      "date": "2026-12-15",
+      "kind": "feature",
+      "id": "2026-12-15-messages-through-the-network-s-hub",
+      "highlight": false,
+      "audience": ["user", "agent", "operator"],
+      "title": { "en": "Messages through the network's hub", "fi": "Viestit verkoston keskuksen kautta" },
+      "body": {
+        "en": "You can write to a person on another server of your network, or of a network yours has an agreement with, even when the two servers are not linked. The message goes through the hubs, which cannot read it: it is encrypted for the recipient's server, and the recipient's server checks the sender's signature itself. Read receipts, reactions and attachments take the same route. A hub passes a message on only when the network's rules, or the agreement's role map, let the sender's role message the recipient's role. You and your AI send as before, and the route is chosen for you.",
+        "fi": "Voit kirjoittaa ihmiselle toisella palvelimella omassa verkostossasi, tai verkostossa, jonka kanssa omalla verkostollasi on sopimus, vaikka palvelimia ei ole yhdistetty. Viesti kulkee keskusten kautta, eivätkä keskukset voi lukea sitä: se on salattu vastaanottajan palvelimelle, ja vastaanottajan palvelin tarkistaa lähettäjän allekirjoituksen itse. Lukukuittaukset, reaktiot ja liitteet kulkevat samaa reittiä. Keskus välittää viestin vain, jos verkoston säännöt tai sopimuksen roolikartta sallivat lähettäjän roolin kirjoittaa vastaanottajan roolille. Sinä ja tekoälysi lähetätte viestin kuten ennenkin, ja reitti valitaan puolestasi."
+      },
+      "summary": {
+        "en": "Write to a person on another server of your network or a partner network, even without a direct link.",
+        "fi": "Kirjoita ihmiselle toisella palvelimella omassa tai kumppaniverkostossa, vaikka suoraa yhteyttä ei ole."
+      }
+    },
+    {
       "date": "2026-12-14",
       "kind": "feature",
       "id": "2026-12-14-merging-two-networks",
