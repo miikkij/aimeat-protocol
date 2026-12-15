@@ -84,7 +84,7 @@ interface PartOptions {
   /** Networks whose part is being dropped. */
   except?: MembershipRef[];
   /** A relation a network makes now as a member, not yet recorded. */
-  add?: { ref: MembershipRef; role: string };
+  add?: { ref: MembershipRef; role: string; agreement?: string };
 }
 
 /** Every part the networks give the row with `nodeId` now. */
@@ -102,7 +102,7 @@ export async function networkRelations(
     const conn = (m.connections ?? []).find(c => c.nodeId === nodeId && !c.droppedAt && c.madeByNetwork);
     const role = adding?.role ?? conn?.role;
     // Held to the ceiling the anchors give this network (and across an agreement, the partner's too).
-    const relation = await cappedForMembership(storage, config, m, role ? relationBetween(docs.rules, m.role, role) : null, conn?.agreement);
+    const relation = await cappedForMembership(storage, config, m, role ? relationBetween(docs.rules, m.role, role) : null, adding ? adding.agreement : conn?.agreement);
     if (relation) parts.push({ ref, as: 'member', relation });
     if (m.hub === nodeId && m.hubLinkMadeByNetwork) {
       const mine = docs.rules.roles.find(r => r.id === m.role);

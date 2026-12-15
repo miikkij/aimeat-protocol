@@ -17,7 +17,8 @@
  *   setting `federation.unvouched_network_tier` (member by default, which leaves every network's rules
  *   as they are). The tier does not grow along a chain: a member of a network gets at most what the
  *   vouch gives the network's hub (capRelation). Across an agreement the partner network is held to its
- *   own ceiling too.
+ *   own ceiling too. A network this node runs as the hub is not held: its rules are this node's own, and
+ *   anchors are how a node weighs other nodes' hubs.
  *
  *   Records: system namespace `federation-anchor`, which no principal can reach: `trusted`, `issued`
  *   (the vouches this node signed as an anchor, with their revocations) and `cache.<node id>`. They
@@ -111,7 +112,7 @@ export async function readIssued(storage: Storage): Promise<IssuedRecord> {
   return asIssued((await storage.getMemory(ANCHOR_NS, 'issued'))?.value);
 }
 
-export async function writeIssued(storage: Storage, change: (cur: IssuedRecord) => IssuedRecord): Promise<IssuedRecord> {
+export async function writeIssued(storage: Storage, change: (cur: IssuedRecord) => IssuedRecord | Promise<IssuedRecord>): Promise<IssuedRecord> {
   return updateRecord(storage, ANCHOR_NS, 'issued', asIssued, change, { tag: TAG });
 }
 

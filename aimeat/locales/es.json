@@ -21679,7 +21679,10 @@
     "cfgRestartPendingSecret": "Este servidor aplica el cambio cuando se reinicia.",
     "cfgResetDoneRestartSecret": "Se quitó el valor guardado aquí para {name}. Este servidor aplica el cambio cuando se reinicia. Después del reinicio, el valor viene de: {source}.",
     "cfg_federation_unvouched_network_tier": "Nivel de una red que ningún ancla avala",
-    "cfgDesc_federation_unvouched_network_tier": "El nivel más alto que recibe una relación a través de una red cuando ningún ancla de confianza avala la red"
+    "cfgDesc_federation_unvouched_network_tier": "El nivel más alto que recibe una relación a través de una red cuando ningún ancla de confianza avala la red",
+    "cfgOpt_federation_unvouched_network_tier_member": "Miembro: las reglas propias de la red",
+    "cfgOpt_federation_unvouched_network_tier_visiting": "De visita: solo explorar y pedir trabajo",
+    "cfgOpt_federation_unvouched_network_tier_contact": "Contacto: solo mensajes"
   },
   "dev": {
     "crumb": "Para desarrolladores",

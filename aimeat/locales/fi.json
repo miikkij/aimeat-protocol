@@ -21682,7 +21682,10 @@
     "cfgRestartPendingSecret": "Palvelin ottaa muutoksen käyttöön, kun se käynnistetään uudelleen.",
     "cfgResetDoneRestartSecret": "Täällä tallennettu arvo on poistettu asetuksesta {name}. Palvelin ottaa muutoksen käyttöön, kun se käynnistetään uudelleen. Sen jälkeen arvon antaa: {source}.",
     "cfg_federation_unvouched_network_tier": "Takaamattoman verkoston taso",
-    "cfgDesc_federation_unvouched_network_tier": "Korkein taso, jonka verkoston kautta tuleva suhde saa, kun mikään luotettu ankkuri ei takaa verkostoa"
+    "cfgDesc_federation_unvouched_network_tier": "Korkein taso, jonka verkoston kautta tuleva suhde saa, kun mikään luotettu ankkuri ei takaa verkostoa",
+    "cfgOpt_federation_unvouched_network_tier_member": "Jäsen: verkoston omat säännöt",
+    "cfgOpt_federation_unvouched_network_tier_visiting": "Vieraileva: vain selaus ja työn pyytäminen",
+    "cfgOpt_federation_unvouched_network_tier_contact": "Kontakti: vain viestit"
   },
   "dev": {
     "crumb": "Kehittäjille",

@@ -2802,6 +2802,20 @@
       },
       "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the person's membership map (federation.memberships), which peer node each of their organisms is on, read to route a forwarded call; organism ids and names the peer sent, never content, and nothing of it is shown to another principal."
     },
+    "src/services/federation/anchor/operations.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.5), the node's own read: the time of the last anchor round and the caches of the anchors' publications in the system namespace federation-anchor. Node ids, addresses and keys; no content."
+    },
+    "src/services/federation/anchor/store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.5), the node's own read: the trusted anchors, the vouches this node signed and the anchors' checked publications in the system namespace federation-anchor, read to hold a network's relations to its ceiling. Node ids, addresses and keys; no content."
+    },
     "src/services/federation/work/outbox.ts": {
       "reads": {
         "listMemory": 3

@@ -113,7 +113,7 @@ const OPERATOR_PARKED = new Set(['suspended', 'depeering']);
  */
 export async function linkPeer(
   deps: MemberDeps, peer: { nodeId: string; url: string; publicKey: string; tier: PeerInfo['tier']; flags: TierFlags },
-  prior?: MemberConnection, via?: { ref: MembershipRef; role: string },
+  prior?: MemberConnection, via?: { ref: MembershipRef; role: string; agreement?: string },
 ): Promise<{ ok: true; madeByNetwork: boolean; applied?: AppliedLink } | Refusal> {
   const held = deps.peers.get(peer.nodeId) ?? await deps.storage.getFederationPeer(peer.nodeId) as PeerInfo | null;
   if (held?.publicKey && held.publicKey !== peer.publicKey) {
@@ -275,7 +275,7 @@ export async function acceptConnection(
   const relation = await cappedForMembership(deps.storage, deps.config, m, relationBetween(rules, m.role, theirs.role), checked.agreement?.id);
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `The network's rules do not connect the role ${theirs.role} to ${m.role}.`);
   const prior = m.connections?.find(c => c.nodeId === theirs.node_id);
-  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url: theirs.node_url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m), role: theirs.role });
+  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url: theirs.node_url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m), role: theirs.role, ...(checked.agreement ? { agreement: checked.agreement.id } : {}) });
   if (!linked.ok) return linked;
   await recordConnection(deps.storage, refOf(m), {
     nodeId: theirs.node_id, nodeUrl: theirs.node_url, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,

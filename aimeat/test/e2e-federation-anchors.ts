@@ -136,6 +136,15 @@ try {
     assert(peek.status === 403 && peek.body?.data === undefined, `a person who is not the operator: ${peek.status}`);
     const trustByOther = await H.json('/v1/federation/anchors', { method: 'POST', headers: auth(other.token), body: JSON.stringify({ url: A.baseUrl }) });
     assert(trustByOther.status === 403, `a person trusting an anchor: ${trustByOther.status}`);
+    const onA = await registerOwner(A.baseUrl, `anpersona${stamp}`);
+    const vouchByOther = await A.json('/v1/federation/anchor/vouches', { method: 'POST', headers: auth(onA.token), body: JSON.stringify({ network: NET, hub_url: K.baseUrl, tier: 'member' }) });
+    assert(vouchByOther.status === 403, `a person vouching: ${vouchByOther.status}`);
+    const revokeByOther = await A.json(`/v1/federation/anchor/vouches/${encodeURIComponent(serial)}`, { method: 'DELETE', headers: auth(onA.token) });
+    assert(revokeByOther.status === 403, `a person taking a vouch back: ${revokeByOther.status}`);
+    const untrustByOther = await H.json(`/v1/federation/anchors/${encodeURIComponent(A_ID)}`, { method: 'DELETE', headers: auth(other.token) });
+    assert(untrustByOther.status === 403, `a person removing an anchor: ${untrustByOther.status}`);
+    const syncByOther = await H.json('/v1/federation/anchors/sync', { method: 'POST', headers: auth(other.token) });
+    assert(syncByOther.status === 403, `a person reading the anchors now: ${syncByOther.status}`);
 
     const ownNet = await K.json('/v1/federation/anchor/vouches', { method: 'POST', headers: auth(K.operator.token), body: JSON.stringify({ network: NET, hub_url: K.baseUrl, tier: 'member' }) });
     assert(ownNet.status === 400 && ownNet.body.error?.code === 'SELF_VOUCH', `K vouching for its own network: ${ownNet.status} ${JSON.stringify(ownNet.body.error)}`);

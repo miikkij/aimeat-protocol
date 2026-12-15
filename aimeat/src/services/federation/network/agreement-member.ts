@@ -165,7 +165,7 @@ export async function connectAcrossAgreement(
   const relation = await cappedForMembership(deps.storage, deps.config, m0, relationBetween(docs.rules, m0.role, theirs.mapped), a.id);
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `This network's rules do not connect the role ${theirs.mapped} to ${m0.role}.`);
   const prior = m0.connections?.find(x => x.nodeId === c.node_id);
-  const linked = await linkPeer(deps, { nodeId: c.node_id, url, publicKey: c.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m0), role: theirs.mapped });
+  const linked = await linkPeer(deps, { nodeId: c.node_id, url, publicKey: c.public_key, tier: relation.tier, flags: relation.flags }, prior, { ref: refOf(m0), role: theirs.mapped, agreement: a.id });
   if (!linked.ok) return linked;
   await recordConnection(deps.storage, refOf(m0), {
     nodeId: c.node_id, nodeUrl: url, role: theirs.mapped, partnerRole: c.role, agreement: a.id, serial: c.serial, expiresAt: c.expires_at,

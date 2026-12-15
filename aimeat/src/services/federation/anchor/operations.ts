@@ -20,6 +20,8 @@
  * @structure trustAnchor() · untrustAnchor() · vouchForNetwork() · vouchForAnchor() · revokeVouch() ·
  *   anchorPublication() · syncAnchors() · anchorStatus()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — Each round gives every link a network made its relation again, so a changed setting and a
+ *     partner network's vouch reach the rows; revocations are signed inside the record's write (change-prover run).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.5).
  */
 import { randomBytes } from 'node:crypto';
@@ -158,21 +160,18 @@ export async function vouchForAnchor(deps: AnchorDeps, input: { anchorUrl: strin
 
 /** As an anchor: take vouch `serial` back. It goes on the signed revocations this node publishes. */
 export async function revokeVouch(deps: AnchorDeps, serial: string): Promise<{ ok: true; serial: string } | Refusal> {
-  const issued = await readIssued(deps.storage);
-  const v = issued.vouches.find(x => x.serial === serial);
-  if (!v) return refuse(404, 'NOT_FOUND', `This node signed no vouch ${serial}.`);
-  if (v.revoked_at) return { ok: true, serial };
-  const at = new Date().toISOString();
-  const serials = [...new Set([...issued.vouches.filter(x => x.revoked_at).map(x => x.serial), serial])];
-  // Only the serials of vouches still inside their term: one past its end counts for nobody anyway.
-  const listed = serials.filter(s => { const x = issued.vouches.find(y => y.serial === s); return !!x && Date.parse(x.valid_until) > Date.now(); });
-  const doc: AnchorRevocations = { kind: ANCHOR_REVOCATIONS_KIND, anchor: deps.config.nodeId, serials: listed, issued_at: at };
-  const signed = await signDocument(deps.storage, doc);
-  if (!signed) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
-  await writeIssued(deps.storage, cur => ({
-    vouches: cur.vouches.map(x => (x.serial === serial && !x.revoked_at ? { ...x, revoked_at: at } : x)),
-    revocations: signed,
-  }));
+  if (!(await readIssued(deps.storage)).vouches.some(x => x.serial === serial)) return refuse(404, 'NOT_FOUND', `This node signed no vouch ${serial}.`);
+  if (!await deps.storage.getNodeKey()) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
+  // The list is built and signed inside the record's write, from the record as it is then, so two
+  // revocations at once both stay on the signed list (change-prover run of phase 5.5).
+  await writeIssued(deps.storage, async cur => {
+    const at = new Date().toISOString();
+    const vouches = cur.vouches.map(x => (x.serial === serial && !x.revoked_at ? { ...x, revoked_at: at } : x));
+    // Only the serials of vouches still inside their term: one past its end counts for nobody anyway.
+    const serials = vouches.filter(x => x.revoked_at && Date.parse(x.valid_until) > Date.now()).map(x => x.serial);
+    const doc: AnchorRevocations = { kind: ANCHOR_REVOCATIONS_KIND, anchor: deps.config.nodeId, serials, issued_at: at };
+    return { vouches, revocations: (await signDocument(deps.storage, doc)) ?? cur.revocations ?? null };
+  });
   emitChange('federation');
   return { ok: true, serial };
 }
@@ -231,12 +230,6 @@ function kindOf(s: unknown): string {
   }
 }
 
-/** The ceiling each membership's network has here now, by `network@hub`. */
-async function ceilingsNow(deps: AnchorDeps, memberships: Membership[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  for (const m of memberships) out.set(`${m.network}@${m.hub}`, (await networkCeiling(deps.storage, deps.config, { network: m.network, hub: m.hub, hubKey: m.hubPublicKey })).tier);
-  return out;
-}
 
 /** Give the links membership `m` made their relations again (network/relations.ts). */
 async function reapplyLinks(deps: AnchorDeps, m: Membership): Promise<number> {
@@ -276,8 +269,6 @@ export async function syncAnchors(deps: AnchorDeps, opts: { force?: boolean } = 
     if (!opts.force && last?.at && Date.now() - Date.parse(last.at) < SYNC_EVERY_MS) return out;
     out.ran = true;
     await seedDefault(deps);
-    const memberships = await listMemberships(deps.storage);
-    const before = await ceilingsNow(deps, memberships);
     const done = new Set<string>();
     for (let round = 0; round < MAX_ANCHORS; round++) {
       const todo = (await effectiveAnchors(deps.storage)).filter(a => !done.has(a.node_id));
@@ -295,11 +286,10 @@ export async function syncAnchors(deps: AnchorDeps, opts: { force?: boolean } = 
       if (!inSet.has(r.key.slice('cache.'.length))) await deps.storage.deleteMemory(ANCHOR_NS, r.key);
     }
     await updateRecord(deps.storage, ANCHOR_NS, 'synced', v => v, () => ({ at: new Date().toISOString() }), { tag: TAG });
-    const after = await ceilingsNow(deps, memberships);
-    for (const m of memberships) {
-      const key = `${m.network}@${m.hub}`;
-      if (before.get(key) !== after.get(key)) out.reapplied += await reapplyLinks(deps, m);
-    }
+    // Every link a network made is given its relation again: a changed vouch, a revocation, a partner
+    // network's vouch across an agreement and a changed setting all reach the rows this way. A row that
+    // is already right is left as it is (links.ts applyRelation answers 'unchanged').
+    for (const m of await listMemberships(deps.storage)) out.reapplied += await reapplyLinks(deps, m);
     emitChange('federation');
   } catch (err) {
     logger.warn('anchors: the round failed', { error: (err as Error).message });
