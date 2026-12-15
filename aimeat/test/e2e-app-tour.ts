@@ -15,6 +15,7 @@
  *   - Phase 4: refusals
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-tour
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused broken-tour publish reads back as not on the owner's app list.
  *   v1.0.0 — 2026-11-22 — Initial (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-).
  */
 
@@ -88,6 +89,8 @@ await test('A tour block that is not JSON is refused at publish, naming the bloc
     const res = await publish(`tour-broken-${tag}.html`, htmlWith('Broken', '{ "tours": [ '));
     expectRefusal(res, 422, 'APP_TOUR_INVALID');
     assert(/aimeat-tour/.test(res.body.error?.message ?? ''), `message: ${res.body.error?.message}`);
+    const own = await json('/v1/apps?own=true&limit=100', { headers: authed(owner.token) });
+    assert(!((own.body.data?.apps ?? []) as any[]).some(a => a.filename === `tour-broken-${tag}.html`), 'the refused app is not stored');
 });
 
 await test('A step that asks for a click with no place is refused at publish', async () => {

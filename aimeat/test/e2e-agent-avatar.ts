@@ -19,6 +19,7 @@
  *     7. the Hello Integration prompt and the built-in skill agent-avatar name the key.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-avatar
  * @version-history
+ *   2026-12-15 — Rule 2b: the agent list is read after the refused pictures and after the owner's emoji.
  *   v1.0.0 — 2026-10-19 — Initial.
  */
 import * as ed from '@noble/ed25519';
@@ -167,12 +168,16 @@ await test('Markup that is not one <svg>, and a DOCTYPE, are refused by the owne
   assert(doctype.status === 400, `doctype: ${doctype.status} ${doctype.body.error?.message}`);
   const empty = await json(`/v1/agents/painter/avatar`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({}) });
   assert(empty.status === 400, `empty: ${empty.status}`);
+  const row = await listed(owner.token, 'painter');
+  assert(row.avatar?.kind === 'svg' && row.avatar.version === svgVersion, `the refused pictures leave the stored one: ${JSON.stringify(row.avatar)}`);
 });
 
 console.log('\n4. Who may set it through PUT and DELETE .../avatar');
 await test('The owner in person sets an agent\'s picture', async () => {
   const r = await json(`/v1/agents/sibling/avatar`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ emoji: '🦉' }) });
   assert(r.status === 200 && r.body.data.avatar?.emoji === '🦉', `${r.status} ${JSON.stringify(r.body)}`);
+  const row = await listed(owner.token, 'sibling');
+  assert(row.avatar?.kind === 'emoji' && JSON.stringify(row.avatar).includes('🦉'), `the list shows the picture: ${JSON.stringify(row.avatar)}`);
 });
 await test('The agent sets its own', async () => {
   const r = await json(`/v1/agents/${encodeURIComponent(me.gaii)}/avatar`, { method: 'PUT', headers: auth(me.token), body: JSON.stringify({ svg: SVG }) });

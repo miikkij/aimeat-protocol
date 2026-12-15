@@ -18,6 +18,8 @@
  *     install fetches the core from the repository, installs it once, and the app calls its copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-distribution
  * @version-history
+ *   2026-12-15 — Rule 2b: the group list after the agent's refused create, and the entitlements after
+ *     C1's revoke, are read back.
  *   2026-12-14 — C1's agent runs aimeat_package_check_updates over the node MCP with federation off.
  *   v1.1.0 — 2026-12-05 — Phase 7, a distributed package that names a core package (package-dependencies.ts).
  *   v1.0.0 — 2026-12-04 — Initial.
@@ -140,6 +142,8 @@ await test('An agent of the owner without packages:write reads and makes no grou
     assert(read.status === 403 && read.body.error?.code === 'SCOPE_DENIED', `list: ${read.status} ${JSON.stringify(read.body?.error)}`);
     const make = await call(R, 'POST', '/v1/package-distribution/groups', narrow.token, { name: 'Agent group' });
     assert(make.status === 403 && make.body.error?.code === 'SCOPE_DENIED', `create: ${make.status} ${JSON.stringify(make.body?.error)}`);
+    const list = await call(R, 'GET', '/v1/package-distribution/groups', R.token);
+    assert(!(list.body.data.groups as any[]).some(x => x.name === 'Agent group'), 'the refused group is not stored');
 });
 
 await test('MCP: aimeat_package_distribution lists the owner\'s group; another account\'s agent is refused NOT_YOUR_GROUP', async () => {
@@ -268,6 +272,8 @@ await test('A grant through the older API makes a one-member group; its revoke r
     assert(!!single, `one-member group: ${JSON.stringify(list.body.data.groups)}`);
     const rev = await call(R, 'DELETE', `/v1/packages/${encodeURIComponent(groupOnR)}/entitlements/${C1.nodeId}`, R.token);
     assert(rev.status === 200, `revoke: ${rev.status} ${JSON.stringify(rev.body?.error)}`);
+    const ents = await call(R, 'GET', `/v1/packages/${encodeURIComponent(groupOnR)}/entitlements`, R.token);
+    assert(!((ents.body.data?.entitlements ?? []) as any[]).some(x => x.nodeId === C1.nodeId && !x.revokedAt), `C1's grant still reads active: ${JSON.stringify(ents.body.data?.entitlements)}`);
 });
 
 await test('A revoke that the group would undo is refused, and nothing changes (409 IN_AIMEAT_GROUP)', async () => {

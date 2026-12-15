@@ -14,6 +14,7 @@
  *   the record of the owner who granted it and cannot name itself, and both reads refuse a session
  *   without the scope.
  * @version-history
+ *   2026-12-15 — Rule 2b: the account's event list is read after the refused owner-session post.
  *   v1.0.0 — 2026-08-17 — Initial: the path collision, the window, the archive, cross-owner 403s.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=account-events
@@ -114,6 +115,8 @@ await test('POST refuses a principal that is not an app under a grant', async ()
     });
     assert(r.status === 403, `an owner session posting an app event → ${r.status}, expected 403`);
     assert(r.body?.error?.code === 'APP_ONLY', `expected APP_ONLY, got ${r.body?.error?.code}`);
+    const list = await json('/v1/account/events', { headers: authA() });
+    assert(!JSON.stringify(list.body?.data?.events ?? []).includes('order_placed'), 'the refused event is not on the account\'s list');
 });
 
 await test('POST refuses a kind that is a sentence rather than a key', async () => {

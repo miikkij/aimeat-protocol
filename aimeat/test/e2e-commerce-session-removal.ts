@@ -11,6 +11,7 @@
  *   limit is refused 413 and nothing is stored.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-commerce-session-removal
  * @version-history
+ *   2026-12-15 — Rule 2b: 10c reads the ordinary session back after it opens.
  *   v1.0.0 — 2026-11-28 — Initial: tests 10b and 10c moved from e2e-commerce.ts, which stays under
  *     its line baseline, with an agent's refusal beside them (secaudit2026nov26).
  */
@@ -100,6 +101,8 @@ await test('10c. A line input larger than one memory value is refused 413 QUOTA_
         body: JSON.stringify({ items: [{ agent: vendorGaii, offer_id: 'translate-doc', input: { brief: 'short' } }] }),
     });
     assert(small.status === 201, `an ordinary input: ${small.status} ${JSON.stringify(small.body.error)}`);
+    const opened = await json(`/v1/commerce/checkout-sessions/${small.body.data.session.id}`, { headers: auth(buyer.token) });
+    assert(opened.body.data?.session?.status === 'open', `the opened session reads back: ${JSON.stringify(opened.body.data?.session?.status)}`);
 });
 
 finish();

@@ -8,6 +8,7 @@
  *   prototype get no line. A recommendation: every publish here answers 201.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ai-path
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner reads the app's data map after another owner's refused write.
  *   v1.2.0 — 2026-11-24 — apps.owed_on_publish = refuse: an update that owes items is refused, naming
  *     each, and goes through once they exist; a quick prototype owes no skill and no face.
  *   v1.1.0 — 2026-11-24 — Section server-side sends an MCP build to the extension skill, which answers.
@@ -134,6 +135,8 @@ await test('another owner cannot rewrite the data map an AI reads to find this a
     const other = (await ownerSignIn(BASE, otherName)).body.data.token;
     const r = await json(`/v1/datamap/apps/${ownerName}/${file}`, other, { method: 'PUT', body: JSON.stringify({ spec: 'aimeat.datamap/2', what: 'Moved.', held: [] }) });
     expectRefusal(r, 403);
+    const map = await json(`/v1/datamap/apps/${ownerName}/${file}`, owner);
+    assert(!JSON.stringify(map.body?.data ?? {}).includes('Moved.'), `the refused data map is not stored: ${map.status}`);
 });
 
 finish();

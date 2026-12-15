@@ -6,6 +6,7 @@
  *   that board listing aggregation works correctly for owners, and that the posting rule 'anyone'
  *   admits only a caller that may read the board.
  * @version-history
+ *   2026-12-15 — Rule 2b: 17d reads the member's post back from the board.
  *   v1.4.0 — 2026-11-08 — Tests 17c-17e: a shared board with posting 'anyone' refuses a post and a
  *     reply from a caller that cannot read it, and still takes them from a roster member; a public
  *     board with posting 'anyone' takes a post from another owner's agent (services/board-post.ts).
@@ -584,6 +585,8 @@ await test('17d. agent-C on the roster CAN post to the shared board whose postin
         body: JSON.stringify({ title: 'Member notice', body: 'Posted by a member who reads the board' }),
     });
     assert(post.status === 201, `a member must post under 'anyone', got ${post.status}: ${JSON.stringify(post.body)}`);
+    const posts = await json(`/v1/boards/${anyoneSharedBoardId}/posts`, { headers: { Authorization: `Bearer ${owner1Token}` } });
+    assert(JSON.stringify(posts.body?.data ?? {}).includes('Member notice'), `the member's post reads back on the board: ${posts.status}`);
 });
 
 await test('17e. agent-C (another owner) CAN post to a public board whose posting rule is anyone', async () => {

@@ -17,6 +17,7 @@
  *       unchanged; a deactivation removes only the row its own account holds;
  *     - GET /v1/schemas shows each lock's pattern and holder and no schema body, without a credential.
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's key-family lock and the refused s* pattern are read back.
  *   2026-11-06 — PUT and DELETE ask one rule (decision 13a of 2026-11-05, verb parity): the owner's
  *     agent holding memory:write sets and removes its own lock, the owner removes a lock their agent
  *     holds, and an agent without the word and an app are refused both verbs.
@@ -84,6 +85,9 @@ await test('a plain owner is refused a trailing-star pattern that is not a "name
     assert(r.status === 403 && r.body.error?.code === 'SCHEMA_PATTERN_NODE_WIDE', `s*: ${r.status} ${JSON.stringify(r.body.error)}`);
     const ok = await lock(aToken, `slrfam${stamp}:*`, 'prefix');
     assert(ok.status === 200, `a key family of its own: ${ok.status} ${JSON.stringify(ok.body.error)}`);
+    // Rule 2b: the family's key reads its lock; a key only the refused s* would cover reads none.
+    assert((await json(`/v1/memory/${encodeURIComponent(`slrfam${stamp}:item`)}/schema`)).body.data?.has_schema === true, 'the family lock reads back');
+    assert((await json(`/v1/memory/${encodeURIComponent(`sz${stamp}`)}/schema`)).body.data?.has_schema === false, 'the refused s* lock is not stored');
 });
 
 await test('the operator may set a node-wide pattern (and removes it again)', async () => {

@@ -22,6 +22,7 @@
  *   caller gets 401, the second owner's listing does not carry the key, and a positive control keeps
  *   the three refusals honest by proving the owner can still read their own file.
  * @version-history
+ *   2026-12-15 — Rule 2b: the writer's uploaded file is read back before its delete.
  *   v1.1.1 — 2026-11-15 — Audit M109: header names where the workspace half of point (3) is asserted.
  *   v1.1.0 — 2026-09-04 — Cross-owner and unauthenticated cases (quality plan stream B). This suite
  *     was one of the 34 seeded into security/denial-coverage-exemptions.json on 2026-08-15 as
@@ -279,6 +280,8 @@ await test('An agent holding storage:write deletes its OWN file, through the sha
         body: JSON.stringify({ key: 'e2e/writerbot.txt', content: Buffer.from('mine').toString('base64'), mime_type: 'text/plain' }),
     });
     assert(put.status === 201, `upload: ${put.status} ${JSON.stringify(put.body?.error)}`);
+    const stored = await json(`/v1/memory/files/${encodeURIComponent('e2e/writerbot.txt')}`, { headers: { Authorization: `Bearer ${writer}` } });
+    assert(stored.status === 200, `the uploaded file reads back: ${stored.status}`);
     const del = await json(`/v1/memory/files/${encodeURIComponent('e2e/writerbot.txt')}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${writer}` },
     });

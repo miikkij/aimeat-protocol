@@ -28,6 +28,7 @@
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-15 — Rule 2b: the known node's purchase is read back as a grant on R's entitlements.
  *   2026-12-14 — Phase 11: aimeat_package_sale grant and revoke by S's operator's agent read back on R's
  *     entitlements, a non-operator's agent refused; aimeat_package_sellers remove and add by the author's agent
  *     read back on R's REST list and S's read of the terms, a stranger's agent removes nothing.
@@ -721,6 +722,7 @@ await test('At the packages-only peer cap R refuses a new node, writes nothing, 
         assert(!(await grantsOn(kit)).some(x => x.nodeId === nNew.node_id), 'no grant for the refused node');
         const known = await buy({ app: kit, input: { node: { node_id: B.nodeId, url: B.baseUrl, public_key: (await B.json('/.well-known/aimeat')).body.data.public_key } } });
         assert(known.done?.status === 200, `a known node is not refused: ${JSON.stringify(known.done?.body ?? known.create.body)}`);
+        assert((await grantsOn(kit)).some(x => x.nodeId === B.nodeId), 'the known node\'s grant reads back on the entitlements');
     } finally {
         R.config.packagePeerCap = before;
     }

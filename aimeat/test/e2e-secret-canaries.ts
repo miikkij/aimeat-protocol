@@ -24,6 +24,7 @@
  *   (ADMIN_SETUP_CLOSED_SUITES in run-e2e-server.ts), the production setting; this suite never calls it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-secret-canaries
  * @version-history
+ *   2026-12-15 -- Rule 2b: the refused workflow save reads back as not stored.
  *   v1.1.0 -- 2026-10-12 -- The owner's AI key is planted through PUT /v1/ai/providers/:id/key, the
  *     route node 4.0.0 keeps, and the read routes include the record it lands in
  *     (ai.apikey.provider.<id>). On 3.x a second key is planted through PUT /v1/openrouter/settings as
@@ -193,6 +194,8 @@ async function main() {
         assert(put.status >= 400 && put.status < 500, `the save must be refused, got ${put.status}`);
         assert(text.includes('openrouter.apikey') && /reads to decide what it does/.test(text),
             `refused for the credential key, not for something else: ${text.slice(0, 400)}`);
+        const read = await json(`/v1/workflows/${wf}`, { headers: auth(owner.token) });
+        assert(read.status === 404, `the refused workflow is not stored: ${read.status}`);
     });
 
     console.log(`\n=== Secret canaries: ${passed} passed, ${failed} failed ===\n`);

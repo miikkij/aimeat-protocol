@@ -10,6 +10,7 @@
  *   Nodes: A 28273 aimeat-test-001-fedvisa (open join on); C 28274 aimeat-test-001-fedvisc (off).
  *   Virtual joiner B: aimeat-peer-001-visitb (keypair only; not a running server).
  * @version-history
+ *   2026-12-15 -- Rule 2b: the peer list is read after the promotion and after the refused routing flip.
  *   2026-11-15 -- Test 6 adds the direct peer with a generated Ed25519 key instead of placeholder
  *     text: a peer key must be one since audit 2026-11 L056. No assertion changed.
  *   v1.2.1 -- 2026-10-23 -- setupOwner uses setupOperator (a password and the password sign-in); POST
@@ -246,6 +247,8 @@ await test('7. PUT { tier:member } promotes B → full member flags', async () =
   const r = await A.json(`/v1/federation/peers/${B_NODE}`, { method: 'PUT', headers: auth(A.ownerToken), body: JSON.stringify({ tier: 'member' }) });
   assert(r.body.ok === true && r.body.data.tier === 'member', `promote: ${JSON.stringify(r.body)}`);
   assert(r.body.data.allow_routing === true && r.body.data.replicate_memory === true, `member flags re-derived, got ${JSON.stringify(r.body.data)}`);
+  const row = ((await A.json('/v1/federation/peers', { headers: auth(A.ownerToken) })).body.data.peers as any[]).find(p => p.node_id === B_NODE);
+  assert(row?.tier === 'member' && row?.allow_routing === true, `the stored peer: ${JSON.stringify({ tier: row?.tier, routing: row?.allow_routing })}`);
 });
 
 await test('8. visiting peer cannot be silently granted routing without promotion', async () => {
@@ -258,6 +261,8 @@ await test('8. visiting peer cannot be silently granted routing without promotio
   await A.json('/v1/federation/peer/introduce', { method: 'POST', body: JSON.stringify({ node_id: vNode, node_url: 'http://localhost:49996', public_key: k.publicKey, role: 'contributor', signature, timestamp, ...proof }) });
   const r = await A.json(`/v1/federation/peers/${vNode}`, { method: 'PUT', headers: auth(A.ownerToken), body: JSON.stringify({ allow_routing: true }) });
   assert(r.body.data.allow_routing === false, `routing must stay false for visiting, got ${r.body.data.allow_routing}`);
+  const row = ((await A.json('/v1/federation/peers', { headers: auth(A.ownerToken) })).body.data.peers as any[]).find(p => p.node_id === vNode);
+  assert(row?.allow_routing === false, `the stored peer keeps routing off: ${JSON.stringify(row?.allow_routing)}`);
 });
 
 // ─── Summary ───

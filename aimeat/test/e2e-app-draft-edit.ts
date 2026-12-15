@@ -14,6 +14,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-draft-edit
  * @version-history
+ *   2026-12-15 — Rule 2b: the draft is read back after the in-place replace.
  *   v1.1.0 — 2026-11-27 — A seed from a shipped genre: the draft is the genre byte for byte and is
  *     changed in place; an unknown template, a component, two sources and another owner are refused.
  *   v1.0.0 — 2026-08-16 — initial: chunked build + publish, seed-then-edit round trip, uniqueness
@@ -190,6 +191,8 @@ await test('Seeding from a genre the node ships puts the whole genre in the slot
         method: 'POST', body: JSON.stringify({ old_string: title, new_string: '<title>Tool shed</title>' }),
     }));
     assert(rep.status === 200 && rep.body.data?.replacements === 1, `the builder changes the fork in place: ${rep.status} ${JSON.stringify(rep.body?.error ?? rep.body?.data?.replacements)}`);
+    const draft = await json(`/v1/apps/${ownerAName}/${FORK}/draft`, aAuthed());
+    assert(Buffer.from(String(draft.body.data?.content ?? ''), 'base64').toString('utf8').includes('<title>Tool shed</title>'), `the stored draft holds the change: ${draft.status}`);
 });
 
 await test('A template that does not ship, a template beside a source app, and another owner are refused', async () => {

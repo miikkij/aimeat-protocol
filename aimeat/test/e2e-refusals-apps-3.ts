@@ -18,6 +18,7 @@
  *   repository, a sale), the test says so in a comment and shows the call passing the gates instead.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-apps-3
  * @version-history
+ *   2026-12-15 — Rule 2b: the package is read after the author's archive.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
@@ -228,6 +229,8 @@ await test('archiving a group: another owner and an agent without app:manage are
     assert(still.status === 200 && still.body.data.status === 'published', `the refused archives left the package: ${still.status} ${short(still.body?.data?.status)}`);
     const ok = await json(`/v1/packages/${group}`, { method: 'DELETE', headers: bearer(alice.token) });
     assert(ok.status === 200 && ok.body.data.archived === true, `author archives: ${ok.status} ${short(ok.body?.error)}`);
+    const after = await json(`/v1/packages/${group}`, { headers: bearer(alice.token) });
+    assert(after.body?.data?.status !== 'published', `the archived package no longer reads published: ${after.status} ${short(after.body?.data?.status)}`);
 });
 
 finish();

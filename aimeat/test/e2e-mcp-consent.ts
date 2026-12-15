@@ -3,6 +3,7 @@
  * @description E2E tests for MCP consent module — 3 tools + 1 resource.
  *   Tests consent grant, list, revoke, and the consent resource template.
  * @version-history
+ *   2026-12-15 — Rule 2b: the revoked consent and the refused admin-role grant are read back.
  *   v1.2.1 — 2026-11-15 — Audit L072: a second owner's consent exists before 2 and 4, which assert
  *     the list holds the caller's consents only (0, then exactly 1).
  *   v1.2.0 — 2026-11-08 — 10-12: aimeat_consent_grant takes role read; role write from an agent is
@@ -510,6 +511,8 @@ await test('9. A consent an agent grants over REST is the owner\'s: listed, read
     assert(read.status === 200, `the owner reads the agent's consent: ${read.status}`);
     const del = await json(`/v1/consent/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(del.status === 200, `the owner revokes the agent's consent: ${del.status} ${JSON.stringify(del.body?.error)}`);
+    const revoked = await json('/v1/consent?status=revoked', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert((revoked.body.data?.consents ?? []).some((c: any) => c.id === id), `the revoked consent is not on the revoked list: ${revoked.status}`);
 });
 
 // The role (read | write) reaches the AI: the tool takes it and the service decides, as on POST
@@ -547,6 +550,10 @@ await test('12. aimeat_consent_grant refuses a role that is neither read nor wri
     }, 110);
     const refused = body.error !== undefined || body.result?.isError === true;
     assert(refused, `role admin was accepted: ${JSON.stringify(body.result ?? body)}`);
+    const list = await mcpRpc('tools/call', { name: 'aimeat_consent_list', arguments: {} }, 111);
+    const consents = JSON.parse(list.body.result.content[0].text);
+    const rows = Array.isArray(consents) ? consents : (consents.consents ?? []);
+    assert(!rows.some((c: any) => c.data_pattern === 'notes.role2.*' || c.dataPattern === 'notes.role2.*'), 'the refused grant stored a consent');
 });
 
 // ─── Summary ───

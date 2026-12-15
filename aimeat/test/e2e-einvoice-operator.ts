@@ -20,6 +20,7 @@
  *   The fake is not Maventa: it holds this adapter to Maventa's public documentation, read on
  *   2026-12-05, and proves nothing about the real service.
  * @version-history
+ *   2026-12-15 — Rule 2b: the retried delivery is read back with action delivery_status.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-einvoice-operator
@@ -236,6 +237,8 @@ await test('7. a refusal that carries the account key reaches neither the sender
   fake.invoiceStatus = 201;
   const retry = await callTool(agent, 'aimeat_finance_invoice', { action: 'deliver', id: d.invoice.id });
   assert(!retry.isError && /^mav-\d+$/.test(retry.data.invoice.operatorMessageId), `retry: ${retry.text.slice(0, 300)}`);
+  const status = await callTool(agent, 'aimeat_finance_invoice', { action: 'delivery_status', id: d.invoice.id });
+  assert(!status.isError && status.text.includes(retry.data.invoice.operatorMessageId), `the stored delivery names the operator message: ${status.text.slice(0, 300)}`);
 });
 
 await test('8. a refused sign-in says so, without the account key', async () => {

@@ -12,6 +12,7 @@
  *   URL, the way the E2E runner and `pnpm sandbox` start a node: test.money works and nothing warns.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=test-money-guard
  * @version-history
+ *   2026-12-15 — Rule 2b: the completed EUR checkout is read back on GET /v1/commerce/checkout-sessions/:id.
  *   2026-12-02 — startNode waits up to 120 s, stops at once when the process exits, and puts the end of
  *     the node's log in the error: the nightly of 2026-12-02 reported only "did not start".
  *   2026-11-15 — With the flag off, GET /v1/admin/test-money/ledger answers the operator 404 NOT_FOUND.
@@ -151,6 +152,8 @@ try {
     assert(done.status === 200, `complete ${done.status}: ${JSON.stringify(done.body.error)}`);
     const s = done.body.data.session;
     assert(s.status === 'completed' && s.receipt?.handler === 'test.money' && s.receipt.charged === PACK_PRICE, `session: ${JSON.stringify({ status: s.status, receipt: s.receipt })}`);
+    const stored = await json(pub, `/v1/commerce/checkout-sessions/${s.id}`, { headers: { Authorization: `Bearer ${buyer}` } });
+    assert(stored.body.data?.session?.status === 'completed', `the stored session reads completed: ${JSON.stringify(stored.body.data?.session?.status)}`);
   });
 
   await test('a EUR hold on that node is authorized through test.money, by default and by name', async () => {

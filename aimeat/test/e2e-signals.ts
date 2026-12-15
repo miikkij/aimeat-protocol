@@ -11,6 +11,7 @@
  *   one must all answer the same bytes on the image door, or the address becomes an oracle for
  *   which campaigns exist.
  * @version-history
+ *   2026-12-15 — Rule 2b: test 3 reads the stream list after the narrow agent's refused define.
  *   v1.0.0 — 2026-08-24 — Initial.
  */
 
@@ -182,6 +183,8 @@ await test('3. an agent without signals:write cannot define a stream', async () 
     body: JSON.stringify({ stream_id: 'sneaky-stream' }),
   });
   assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
+  const list = await json('/v1/signals/streams', { headers: authed(A.token) });
+  assert(!JSON.stringify(list.body.data.streams).includes('sneaky-stream'), 'the refused stream is not stored');
 });
 
 await test('4. an agent without signals:read cannot read the report', async () => {

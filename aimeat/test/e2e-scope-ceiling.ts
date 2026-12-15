@@ -27,6 +27,8 @@
  *   environment variable and the ecosystem route, not storage.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-scope-ceiling
  * @version-history
+ *   2026-12-15 — Rule 2b: the agent's scopes after the allowed PATCH and the owner's access tokens after
+ *     the issued and refused ones are read back.
  *   2026-11-21 — The node of its own is waited for with helpers/wait-for-server.ts, which keeps its output.
  *   2026-11-15 — Audit M055: a hello manifest above the ecosystem ceiling fails scopes_within_ceiling.
  *   2026-10-16 — The node of its own takes the run's backend through ownNodeDb (QA audit P1-02).
@@ -124,6 +126,9 @@ try {
         assert(isCeilingRefusal(star), `*: ${star.status} ${short(star.body)}`);
         const ok = await api(`/v1/agents/inside${stamp}/scopes`, { method: 'PATCH', token: owner.token, body: JSON.stringify({ scopes: ['memory:delete'] }) });
         assert(ok.status === 200, `inside: ${ok.status} ${short(ok.body)}`);
+        const list = await api('/v1/agents', { token: owner.token });
+        const rec = ((list.body?.data?.agents ?? []) as any[]).find(a => a.name === `inside${stamp}`);
+        assert(JSON.stringify(rec?.default_scopes) === '["memory:delete"]', `the stored scopes: ${list.status} ${JSON.stringify(rec ?? null).slice(0, 300)}`);
     });
 
     await test('POST /v1/access/tokens refuses a scoped token above the ceiling and issues one inside it', async () => {
@@ -133,6 +138,8 @@ try {
         assert(isCeilingRefusal(outside), `outside: ${outside.status} ${short(outside.body)}`);
         const ok = await api('/v1/access/tokens', { method: 'POST', token: owner.token, body: JSON.stringify({ label: 'inside', scopes: ['memory:read'] }) });
         assert(ok.status === 201 && JSON.stringify(ok.body.data?.scopes) === '["memory:read"]', `inside: ${ok.status} ${short(ok.body)}`);
+        const tokens = JSON.stringify((await api('/v1/access/tokens', { token: owner.token })).body?.data ?? {});
+        assert(tokens.includes('"inside"') && !tokens.includes('"over"') && !tokens.includes('"outside"'), `only the token inside the ceiling is stored: ${tokens.slice(0, 300)}`);
     });
 
     await test('POST /v1/agents/device-authorize refuses an over-broad request before it is stored', async () => {

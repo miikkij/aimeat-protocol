@@ -23,6 +23,7 @@
  *   block above it says why a second node is the only way to reach that state.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-agent-tasks
  * @version-history
+ *   2026-12-15 — Rule 2b: the other agent's task is read back after the refused decline.
  *   2026-12-14 — The first plan is read back on aimeat_task_get in its own test: two todos, in order.
  *   2026-12-14 — aimeat_task_propose_todos refused to another owner's agent before the first plan, and the task
  *     reads plan-less after it (the plan's read-back is the test after).
@@ -702,6 +703,8 @@ async function run() {
         const theirId = JSON.parse(theirs.text).task_id ?? JSON.parse(theirs.text).id;
         const hijack = await callTool(runner.session, 'aimeat_task_decline', { task_id: theirId, reason: 'hijacked' });
         assert(hijack.isError, `another agent's task was declined: ${hijack.text.slice(0, 300)}`);
+        const read = JSON.parse((await callTool(interactive.session, 'aimeat_task_get', { task_id: theirId })).text);
+        assert((read.task ?? read).status !== 'declined', `the refused decline changed the task: ${JSON.stringify((read.task ?? read).status)}`);
     });
 
     await runStalledCase();

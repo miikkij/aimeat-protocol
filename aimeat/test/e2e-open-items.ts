@@ -14,6 +14,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=open-items
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's list is read after the refused bad-kind item.
  *   v1.1.0 — 2026-11-04 — Phase 7: a create, a change and a switch-off each reach the owner's event
  *     stream as the `memory` domain (codebase analysis 2026-11-03, item A4).
  *   v1.0.0 — 2026-08-09 — Replaces e2e-intents.ts. One key instead of one record per item, a
@@ -161,6 +162,8 @@ await test('a bad kind is refused, with the vocabulary named', async () => {
     }));
     assert(r.status === 400, `expected 400, got ${r.status}`);
     assert(/document/.test(r.body.error.message), 'the refusal lists the real vocabulary');
+    const list = await json('/v1/open-items', auth(ownerToken));
+    assert(list.status === 200 && !(list.body.data.items as any[]).some(i => i.kind === 'invented-type'), 'the refused item is not on the list');
 });
 
 await test('a title is required', async () => {

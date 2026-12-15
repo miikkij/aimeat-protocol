@@ -14,6 +14,7 @@
  *   whole fleet. The pair is the narrow thing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-delete-by-sibling
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's agent list is read after the owner's delete.
  *   v1.0.0 — 2026-08-13 — Initial, with the route.
  */
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -199,6 +200,8 @@ async function run() {
     await test('the owner can still delete anything of theirs', async () => {
         const r = await del(alsoBuilt.name, o.ownerToken);
         assert(r.status === 200, `owner delete ${r.status}`);
+        const list = await json('/v1/agents', { headers: { Authorization: `Bearer ${o.ownerToken}` } });
+        assert(!(list.body.data.agents ?? []).some((a: any) => a.name === alsoBuilt.name), 'the deleted agent is not on the owner\'s list');
     });
 
     await test('a device authorization now waits two hours', async () => {

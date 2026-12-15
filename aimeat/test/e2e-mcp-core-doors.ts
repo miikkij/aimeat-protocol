@@ -33,6 +33,7 @@
  *   - Phase 6: MCP resources — the memory mapper in resources/list, the storage blob in resources/read
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-core-doors
  * @version-history
+ *   2026-12-15 — Rule 2b: 26c reads the key after the refused group record without a group_id.
  *   2026-11-04 — 26b: aimeat_storage_upload refuses visibility 'group' with no group_id, inline and
  *     presigned. Red before the change: it asserted the hole the change closes.
  *   2026-10-17 — 3: the work and write tools miss only one-press words, so a memory:read agent is
@@ -587,6 +588,8 @@ await test('26c. aimeat_memory_write refuses visibility group with no group_id, 
     const out = await callTool(reqSession, 'aimeat_memory_write', { key, value: 1, visibility: 'group' });
     assert(out.isError, `a group record with no group was stored: ${out.text}`);
     assert(out.text.includes('group_id'), `the refusal must say what to send: ${out.text}`);
+    const back = await callTool(reqSession, 'aimeat_memory_read', { key });
+    assert(back.isError && !back.text.includes('"value"'), `the refused record reads back as absent: ${back.text.slice(0, 200)}`);
 });
 
 await test('26d. A group_id that names no group is refused by aimeat_memory_write and aimeat_storage_upload', async () => {

@@ -23,6 +23,7 @@
  *   inspection.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-compliance-report
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator's report index is read after each refused snapshot.
  *   v1.3.0 — 2026-10-29 — Who sees an app's data: an app only its user sees has no register or notice
  *     gap and the node record covers it, one that shows personal data to anyone needs both, a map in
  *     words the node does not know is its own gap, a condition on a missing question is refused, and
@@ -585,12 +586,19 @@ await test('An agent holding only compliance:read cannot keep one (403)', async 
     const reader = await agentToken(op, 'snapreader', ['compliance:read']);
     const r = await json('/v1/admin/compliance/snapshot', { method: 'POST', headers: auth(reader) });
     assert(r.status === 403, `expected 403, got ${r.status}`);
+    assert(await manualReports() === 1, 'the refused snapshot added no kept report');
 });
 
 await test('An owner who does not run the node cannot keep one (403)', async () => {
     const r = await json('/v1/admin/compliance/snapshot', { method: 'POST', headers: auth(plain.token) });
     assert(r.status === 403, `expected 403, got ${r.status}`);
+    assert(await manualReports() === 1, 'the refused snapshot added no kept report');
 });
+// Rule 2b read twin: the kept (manual) reports on the operator's index; the test above keeps exactly one.
+async function manualReports(): Promise<number> {
+    const list = await json('/v1/admin/compliance/reports', { headers: auth(op.token) });
+    return ((list.body.data.reports ?? []) as Array<{ kind: string }>).filter(x => x.kind === 'manual').length;
+}
 
 await test('Unauthenticated cannot keep one (401)', async () => {
     const r = await json('/v1/admin/compliance/snapshot', { method: 'POST' });
