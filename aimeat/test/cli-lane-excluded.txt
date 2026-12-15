@@ -54,7 +54,6 @@ e2e-mcp-proxy-update  MCP-only or answer shape; first difference: another owner'
 e2e-mcp-v2-tools  MCP-only or answer shape; first difference: 3a. push set: the lead registers its own target; REST lists it for the account holder: push set: {"push_config":{"id":"1f7835eb-8660-4353-ab
 e2e-mcp-warn-only-scopes  MCP-only or answer shape; first difference: REFUSED: an agent on memory:read alone gets SCOPE_DENIED from the vault, access and owner-mailbox tools: aimeat_access_list answered on a wa
 e2e-mcp-workspace-content-tools  MCP-only or answer shape; first difference: aimeat_workspace_doc_append: the creator's agent appends, and the document in front stays byte-identical: append: {"key":"organism.6bde523c-
-e2e-memory-read-back-as-owner  MCP refusal wording; first difference (2026-12-15): 5. a key nobody holds: the CLI answers the route's "NOT_FOUND: Memory key not found", the MCP tool its own text.
 e2e-moderation-mcp  MCP-only or answer shape; first difference: 1a. The operator's agent lists the active flags and decides one: the flags are listed: []
 e2e-operator-service-agents  MCP-only or answer shape; first difference: 9a. aimeat_admin_service_access: an operator:admin agent reads list and accounts; the credential, a non-operator and an agent without the wo
 e2e-package-account-sale  MCP-only or answer shape; first difference: 11. FAILURE: B's agent buys nothing without a daily limit, nor past it; within it, it buys over MCP: MCP checkout: {"session":{"id":"cs_8f55
