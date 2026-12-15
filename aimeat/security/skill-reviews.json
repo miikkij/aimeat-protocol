@@ -493,7 +493,7 @@
         "aimeat/src/static/sdk-libs/embed/record.js",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:d32b1c25a9ca926eb18d346b"
+      "digest": "sha256:855a4fea9e1017739b423a27"
     },
     "node:aimeat-extension-builder": {
       "reviewedOn": "2026-12-14",
@@ -1308,7 +1308,7 @@
       ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "cc7777f31b7eb6e6"
     },
     "node:aimeat-msc-applications": {
-      "aimeat/src/services/appdev/microservices.ts": "8c88d83f7715c59c",
+      "aimeat/src/services/appdev/microservices.ts": "36548175b3955c68",
       "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
       "aimeat/src/static/sdk-libs/embed/ops.js": "a7bd1ede095af948",
       "aimeat/src/static/sdk-libs/embed/record.js": "3f8279e463ecec2a",
