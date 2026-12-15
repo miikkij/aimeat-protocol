@@ -11,12 +11,17 @@
  *   network: only a hub of a network this node is in may hand it an envelope. This is the one
  *   verifier of the 'network-relay' credential (auth/credential-strategies-node.ts).
  *
+ *   A DIRECT LINK STILL COUNTS. When this node also holds a direct link with the sender, that link
+ *   decides as it does for a direct message: parked, not active or with messaging off, the envelope is
+ *   refused; and the sender's credential must name the key pinned on the link.
+ *
  *   THE INSIDE. A message runs services/message/federated-intake.ts with the sender's node as the
  *   node that signed (the envelope's own signature, checked), and no direct peer; it meets the same
  *   count of 600 a minute per sending node. A receipt marks the message read; a reaction runs
  *   applyRemoteReaction. Nothing is written before every check of the envelope passed.
  * @structure relayRequestRefusal() · receiveRelayed() · RelayedFrom
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A sender this node also links to directly is held to that link and its pinned key (change-prover).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -29,6 +34,7 @@ import { receiveFederatedMessage, type FederatedWireMessage } from '../../messag
 import { inboundMessageTooLarge, takeInboundMessage } from '../../message/inbound-limits.js';
 import { applyRemoteReaction } from '../../message/reactions.js';
 import { getMembership, type Membership } from './store.js';
+import { gatePeer } from '../peer-gate.js';
 import { openEnvelope } from './relay-envelope.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -69,6 +75,17 @@ export async function receiveRelayed(
   const opened = await openEnvelope({ storage, nodeId: config.nodeId }, envelope);
   if (!opened.ok) return answer(opened);
   const from = opened.envelope.from_node;
+  // A node this node also holds a direct link with is held to that link: a link the operator parked,
+  // or one with messaging off, stops its relayed envelopes as it stops its direct ones, and the hub
+  // cannot vouch for it with a key other than the one pinned on the link (change-prover, phase 5.1).
+  const direct = [...peers.values()].find(p => p.nodeId === from);
+  if (direct) {
+    const gate = gatePeer(peers, from, 'allowMessaging');
+    if (!gate.ok) return answer(refuse(gate.status, gate.code, gate.message));
+    if (gate.peer.publicKey !== opened.sender.public_key) {
+      return answer(refuse(403, 'KEY_MISMATCH', `${from} signs its direct link with another key than the one its network credential names.`));
+    }
+  }
   const inside = opened.payload as Record<string, unknown> | null;
   if (!inside || typeof inside !== 'object') return answer(refuse(400, 'VALIDATION_ERROR', 'The envelope\'s inside is an object.'));
 
