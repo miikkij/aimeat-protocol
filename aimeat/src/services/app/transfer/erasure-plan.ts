@@ -13,11 +13,16 @@
  *   crawler opens almost every app.
  *
  *   OUTSIDE THIS SERVER: each row names, from the app's own data map, the data it keeps on an outside
- *   service (a Microservices Central) or another node (`outside`). The erasure does not reach it and
- *   this node never connects there; the plan says so, so the person deletes it there.
+ *   service (a Microservices Central) or another node, and the data its `elsewhere` table says has
+ *   already left (an application's files on a Central, an account in another system) (`outside`).
+ *   The erasure does not reach it and this node never connects there; the plan says so, so the
+ *   person deletes it there.
  * @structure ErasureChoice · otherUsersOf · OutsideRow · outsideOf · erasurePlanOf · readErasureChoices
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   v1.3.0 — 2026-12-16 — `outside` also names the map's `elsewhere` rows whose data has already left
+ *     this server, with who decides there and what deleting does
+ *     (wish-tilin-poiston-suunnitelma-kertoo-my-s-tietokartan-elsewhere-).
  *   v1.2.0 — 2026-12-15 — `outside`: the data map's rows on an outside service or another node
  *     (wish-msc-n-kyy-aimeatissa-tietokarttarivi-sovellussivun-osio-ja-l).
  *   v1.1.0 — 2026-12-08 — An organism's app is never deleted or left to the operator: it goes to the
@@ -93,8 +98,9 @@ export interface ErasurePlanRow {
   why: string;
   /**
    * The data the app's own data map says it keeps outside this server (an outside service such as a
-   * Microservices Central, or another node). The erasure does not reach it; the person or their AI
-   * deletes it there. Absent when the map names none.
+   * Microservices Central, or another node) or has already sent out (an application's files on a
+   * Central). The erasure does not reach it; the person or their AI deletes it there. Absent when the
+   * map names none.
    */
   outside?: OutsideRow[];
 }
@@ -102,23 +108,39 @@ export interface ErasurePlanRow {
 /** One family of data an app keeps outside this server, as its data map states it. */
 export interface OutsideRow {
   what: string;
+  /** What the data holds; empty for an `elsewhere` row, which the map does not describe that way. */
   holds: string;
-  where: 'external-service' | 'another-node';
-  /** The address the map gives (`whereExactly`), empty when it gives none. */
+  /**
+   * `external-service` and `another-node`: a row of the map's `held` table. `elsewhere`: a row of its
+   * `elsewhere` table whose data has already left this server (an application's files on a
+   * Microservices Central, an account in another system).
+   */
+  where: 'external-service' | 'another-node' | 'elsewhere';
+  /** The address the map gives (`whereExactly`, or an `elsewhere` row's `where`), empty when it gives none. */
   at: string;
+  /** With `elsewhere`: who decides about it there, as the map says. */
+  controlled_by?: string;
+  /** With `elsewhere`: what deleting this side does, as the map says. */
+  deletion?: string;
 }
 
 const OUTSIDE_LOCATIONS: ReadonlySet<string> = new Set(['external-service', 'another-node']);
+/** The `elsewhere` statuses whose data is outside this server; a work in progress or a copy is not. */
+const OUTSIDE_STATUSES: ReadonlySet<string> = new Set(['already-left', 'account-in-a-foreign-system']);
 
 /** The rows of an app's data map whose data is outside this server. This node never connects there. */
 export function outsideOf(map: DataMap | null): OutsideRow[] {
-  if (!map || !Array.isArray(map.held)) return [];
+  if (!map) return [];
   // A map's rows are stored as the writer sent them, so every field is read as text or left empty:
   // a malformed row must never stop the plan, which the account erasure itself reads.
   const text = (v: unknown): string => (typeof v === 'string' ? v : '');
-  return map.held
+  const held: OutsideRow[] = (Array.isArray(map.held) ? map.held : [])
     .filter(r => !!r && typeof r === 'object' && OUTSIDE_LOCATIONS.has(text(r.where)))
     .map(r => ({ what: text(r.what), holds: text(r.holds), where: r.where as OutsideRow['where'], at: text(r.whereExactly) }));
+  const elsewhere: OutsideRow[] = (Array.isArray(map.elsewhere) ? map.elsewhere : [])
+    .filter(r => !!r && typeof r === 'object' && OUTSIDE_STATUSES.has(text(r.status)))
+    .map(r => ({ what: text(r.what), holds: '', where: 'elsewhere' as const, at: text(r.where), controlled_by: text(r.controlledBy), deletion: text(r.deletion) }));
+  return [...held, ...elsewhere];
 }
 
 /** Per app of the account, what its erasure will do, and why. Read by the plan route and by the erasure itself. */

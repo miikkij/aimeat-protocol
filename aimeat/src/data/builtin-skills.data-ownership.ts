@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-16 — Section 6: the plan's `outside` also names what the app's data map says has already
+ *     left this server (an application on a Microservices Central), and how it is taken off there.
  *   2026-12-15 — Section 6: erasure removes the person's mandate book; the signed mandates stay and answer
  *     withdrawn (services/owner/erasure.ts step mandate_book).
  *   2026-12-15 — Section 6: a failed clean-up step keeps the name reserved until it runs again and
@@ -500,8 +502,11 @@ let knowledge age, and you should offer them, not wait to be asked:
   why. The person chooses per app in the body's \`apps\`: "delete", "operator" or { "give": "<account>" };
   an app others use and nobody chose for goes to an operator account in custody, and the rest is
   deleted. A plan row's \`outside\` lists the data the app's data map keeps on an outside service (a
-  Microservices Central) or another node: the erasure does not reach it, so offer the person to delete
-  it there first (for a Central service, \`msc_service_delete\` with \`drop_data: true\`).
+  Microservices Central) or another node, and the data the map says has already left (\`where\`
+  "elsewhere": an application published on a Central, an account in another system, with who decides
+  there and what deleting does): the erasure does not reach it, so offer the person to delete it there
+  first (for a Central service, \`msc_service_delete\` with \`drop_data: true\`; for an application,
+  \`msc_app_unpublish\` or \`msc_app_delete\`).
   The records a law asks to keep of the deleted apps are held here, or, when the operator's
   setting asks it, the erasure needs \`legal_records_consent\` { exported: true, accepts_duty: true }.
   **It is immediate and has no window.** It removes the

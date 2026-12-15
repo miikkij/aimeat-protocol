@@ -15,6 +15,7 @@
  *   and runs with it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-transfer
  * @version-history
+ *   v1.1.0 — 2026-12-16 — The plan's `outside` names the data map's `elsewhere` rows that have left, on REST and MCP.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  *   2026-12-15 — The erasure plan's `outside`: the data a data map keeps on an outside service or another node.
  *   2026-12-15 — Rule 2b: after the refused offer the named recipient's incoming list holds no offer.
@@ -151,6 +152,48 @@ type Who = { name: string; token: string };
     assert(mine!.outside![0].what === 'orders' && mine!.outside![0].where === 'external-service' && mine!.outside![0].at === 'https://msc.example.test/s/orders', `outside row: ${JSON.stringify(mine!.outside)}`);
     // An app whose map keeps everything on this server names nothing outside.
     assert(apps.filter(r => r.filename !== svc).every(r => r.outside === undefined), `another app named outside data: ${JSON.stringify(apps)}`);
+  });
+
+  await test('the erasure plan names what the data map says has already left (an application on a Central), on REST and to the person\'s agent over MCP; a work in progress is not named', async () => {
+    const host = `host${stamp}.html`;
+    await publish(leaver, host);
+    const away = (what: string, status: string, where: string) => ({
+      what, status, where, controlledBy: 'the application\'s owner on that Central', deletion: `Deleting this app leaves ${what} there.`,
+    });
+    const map = await json(`/v1/datamap/apps/${leaver.name}/${host}`, {
+      method: 'PUT', headers: auth(leaver.token),
+      body: JSON.stringify({ spec: 'aimeat.datamap/2', what: 'A host page.', usedFor: 'Showing an application.', form: 'one-person', arrangement: 'x', machinery: [], leaves: [],
+        held: [{ what: 'embed.demo.example.test', holds: 'the application\'s items', kind: 'user-written', usedFor: 'app-resumes-where-it-left', where: 'owner-memory-private',
+          whereExactly: 'https://demo.example.test/', owner: 'person', readers: 'owner-only', writers: ['the-app-for-the-person'], shape: 'one-record', keptFor: 'until-deleted',
+          lossRisk: 'user-can-rewrite', personalData: 'yes', why: 'test' }],
+        elsewhere: [
+          away('the application\'s files', 'already-left', 'Microservices Central, https://demo.example.test/'),
+          away('a login at the shop', 'account-in-a-foreign-system', 'https://shop.example.test/'),
+          away('a draft export', 'work-in-progress', 'this server'),
+        ] }),
+    });
+    assert(map.status === 200, `data map: ${map.status} ${JSON.stringify(map.body?.error)}`);
+    type Out = { what: string; holds: string; where: string; at: string; controlled_by?: string; deletion?: string };
+    const check = (apps: Array<{ filename: string; outside?: Out[] }>, surface: string) => {
+      const mine = apps.find(r => r.filename === host);
+      const out = mine?.outside ?? [];
+      assert(out.length === 2, `${surface} outside: ${JSON.stringify(mine)}`);
+      const files = out.find(r => r.what === 'the application\'s files');
+      assert(files?.where === 'elsewhere' && files.at === 'Microservices Central, https://demo.example.test/' && files.holds === ''
+        && files.controlled_by === 'the application\'s owner on that Central' && files.deletion === 'Deleting this app leaves the application\'s files there.', `${surface} files row: ${JSON.stringify(out)}`);
+      assert(out.some(r => r.what === 'a login at the shop' && r.where === 'elsewhere' && r.at === 'https://shop.example.test/'), `${surface} account row: ${JSON.stringify(out)}`);
+      assert(!out.some(r => r.what === 'a draft export' || r.what === 'embed.demo.example.test'), `${surface} named data that is on this server: ${JSON.stringify(out)}`);
+      // The app whose map keeps a service outside still names only that row.
+      const svcRow = apps.find(r => r.filename === `svc${stamp}.html`);
+      assert(svcRow?.outside?.length === 1 && svcRow.outside[0].where === 'external-service', `${surface} svc app: ${JSON.stringify(svcRow)}`);
+    };
+    const plan = await json('/v1/me/erasure-plan', { headers: auth(leaver.token) });
+    assert(plan.status === 200, `plan: ${plan.status}`);
+    check(plan.body.data.apps, 'REST');
+    const s = await openSession(BASE, (await makeAgent(BASE, leaver, ['memory:read'])).token);
+    const viaMcp = await callTool(s, 'aimeat_owner_erasure_plan', {});
+    assert(!viaMcp.isError, `MCP plan: ${viaMcp.text}`);
+    check(viaMcp.data.apps, 'MCP');
   });
 
   let custodyId = '';

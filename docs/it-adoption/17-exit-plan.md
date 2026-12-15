@@ -88,7 +88,7 @@ The person's apps are handed on before anything is deleted, by the person's choi
 | File bytes in S3 or Azure Blob | Removed by the next daily file store sweep, which deletes objects older than a day that no row names | `aimeat/src/services/file-store/file-store-sweep.ts` |
 | A single deleted record | Goes to a bin and can be restored for `AIMEAT_MEMORY_DELETE_GRACE_DAYS` (7 in the example file); an hourly sweep then removes it for good. Zero makes a delete final | [Data ownership](../data-ownership.md#3-a-delete-can-be-taken-back-for-a-while) |
 | Backups | Still hold the erased account until they expire | [Data ownership](../data-ownership.md#8-the-operator-is-accountable) |
-| Data an app keeps on an outside service or another node | Not reached by the erasure: the node never connects to such a service (a Microservices Central, say). The erasure plan names it per app, read from the app's own data map (`outside`), so the person deletes it there first | `aimeat/src/services/app/transfer/erasure-plan.ts` |
+| Data an app keeps on an outside service or another node, or has already sent out (an application's files published on a Microservices Central, an account in another system) | Not reached by the erasure: the node never connects to such a service (a Microservices Central, say). The erasure plan names it per app, read from the app's own data map (`outside`: the held rows on an outside service or another node, and the `elsewhere` rows that have left), so the person deletes it there first | `aimeat/src/services/app/transfer/erasure-plan.ts` |
 
 ## Independence from the maintainer and any vendor
 
