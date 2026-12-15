@@ -4,6 +4,25 @@
     {
       "date": "2026-12-15",
       "kind": "feature",
+      "id": "2026-12-15-see-an-invitation-before-it-goes-out",
+      "highlight": false,
+      "audience": ["user", "agent"],
+      "title": {
+        "en": "See an invitation before it goes out",
+        "fi": "Näe kutsu ennen kuin se lähtee"
+      },
+      "body": {
+        "en": "When you invite someone to your organisation by email, your AI can first show you the email: who gets it, with which role and workspaces, and its text. Nothing is stored or sent until you say yes. When you already told your AI whom to invite and as what, it sends the invitation at once.",
+        "fi": "Kun kutsut jonkun organisaatioosi sähköpostilla, tekoälysi voi ensin näyttää sinulle viestin: kuka sen saa, millä roolilla ja mihin työtiloihin, ja mitä siinä lukee. Mitään ei tallenneta eikä lähetetä ennen kuin sanot kyllä. Kun olet jo kertonut tekoälylle, kenet kutsutaan ja millä roolilla, se lähettää kutsun heti."
+      },
+      "summary": {
+        "en": "Your AI can show you an email invitation before it goes out, or send it at once when you asked.",
+        "fi": "Tekoälysi voi näyttää sähköpostikutsun ennen lähetystä tai lähettää sen heti, kun pyysit."
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "kind": "feature",
       "id": "2026-12-15-your-file-list-shows-which-files-you-marked-to-share-with-federated-nodes",
       "highlight": false,
       "audience": ["user", "agent"],

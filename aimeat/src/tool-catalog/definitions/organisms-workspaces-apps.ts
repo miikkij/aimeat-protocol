@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-15 — aimeat_organism_invite_email sends in one call when the owner already named the address
+ *     and the role, and previews first only otherwise: a human check is the person's choice, never forced.
  *   2026-12-15 — aimeat_organism_invite_email takes dry_run (a preview that writes and sends nothing) and
  *     is marked openWorldHint: its email reaches a person outside this node (ninth walk, 15.12).
  *   2026-12-14 — aimeat_organism_create says each made workspace carries ws, kind, name and spaces, and that
@@ -359,7 +361,7 @@ export const organismsWorkspacesAppsTools = [
     {
         // An owner or admin inviting people not yet on the node by email.
         name: 'aimeat_organism_invite_email',
-        description: 'Invite a person who is NOT yet on this node into an organism by EMAIL. Creator/admin only. Sends a single-use, expiring link that lets the recipient register a new account and join in one step — granting the chosen organism role plus optional per-workspace roles. Distinct from aimeat_organism_invite (which targets an already-registered owner by name). Returns the accept URL so you can share it manually when email is not configured. The email goes to a real person outside this node: call first with dry_run true, which answers `preview` (to whom, the organism role, each workspace by name with its role, the expiry, the email\'s language, subject and text) and writes and sends nothing; show it to your owner and send on their yes. Cancel a pending one with aimeat_organism_invitation_email_cancel.',
+        description: 'Invite a person who is NOT yet on this node into an organism by EMAIL. Creator/admin only. Sends a single-use, expiring link that lets the recipient register a new account and join in one step — granting the chosen organism role plus optional per-workspace roles. Distinct from aimeat_organism_invite (which targets an already-registered owner by name). Returns the accept URL so you can share it manually when email is not configured. The email goes to a real person outside this node. When your owner already told you to invite this address and as what, send it in one call. Otherwise call first with dry_run true, which answers `preview` (to whom, the organism role, each workspace by name with its role, the expiry, the email\'s language, subject and text) and writes and sends nothing; show it to your owner and send on their yes. Cancel a pending one with aimeat_organism_invitation_email_cancel.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Invite to Organism by Email', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
