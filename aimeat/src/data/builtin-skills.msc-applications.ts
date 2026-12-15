@@ -132,7 +132,7 @@ says yes. With the yes, write it once into the application's record, in the shap
 \`aimeat_memory_write { key: "embed.<application host>", owner_scope: true, visibility: "private", value: { app: "https://<application host>", id: "<a new random UUID>", granted: [], grantedAt: "", items: { "<name>": { value, updatedAt } } } }\`
 
 \`owner_scope: true\` puts it in the person's own memory, where the app here reads it; without it the
-record lands in your own agent memory and the application never sees it. \`granted\` stays empty: the permission is the person's to give in the dialog, and the items are
+record is written to your own agent memory and the application never sees it. \`granted\` stays empty: the permission is the person's to give in the dialog, and the items are
 there when they allow it. Item names are 1 to 64 of a-z A-Z 0-9 . _ - and the limits above hold.
 Keep the old record until the person has checked the new one, then ask before you delete it.
 
