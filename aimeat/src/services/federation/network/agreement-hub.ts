@@ -82,7 +82,7 @@ async function sendToHub(deps: AgreementDeps, url: string, hub: string, path: st
 
 /** A hub-to-hub agreement message, checked: who signed it, its kind, the body and what it is about. */
 export interface AgreementMessage {
-  kind: 'proposal' | 'answer' | 'end' | 'handover';
+  kind: 'proposal' | 'answer' | 'end' | 'handover' | 'lookup' | 'relay';
   /** The hub that signed it. */
   from: string;
   body: Record<string, unknown>;
@@ -100,8 +100,10 @@ export interface AgreementMessage {
 export async function agreementMessageRefusal(
   deps: AgreementDeps, headers: Record<string, string | string[] | undefined>, body: Record<string, unknown>,
 ): Promise<{ ok: true; message: AgreementMessage } | Refusal> {
-  const kind = body.kind === 'proposal' || body.kind === 'answer' || body.kind === 'end' || body.kind === 'handover' ? body.kind : null;
-  if (!kind) return refuse(400, 'VALIDATION_ERROR', 'An agreement message names its kind: proposal, answer, end or handover.');
+  // lookup and relay carry a message between members of the two networks (relay-agreement.ts, phase 5.2).
+  const KINDS = ['proposal', 'answer', 'end', 'handover', 'lookup', 'relay'] as const;
+  const kind = KINDS.find(k => k === body.kind) ?? null;
+  if (!kind) return refuse(400, 'VALIDATION_ERROR', 'An agreement message names its kind: proposal, answer, end, handover, lookup or relay.');
   const id = str(body.agreement_id);
   if (!/^agr-[A-Za-z0-9_-]{8,64}$/.test(id)) return refuse(400, 'VALIDATION_ERROR', 'An agreement id is agr-….');
   let card: AgreementMessage['card'];

@@ -4964,7 +4964,9 @@ components:
         services/federation/network/relay-envelope.ts). The outside is readable to the hub; `box` is
         sealed for the receiving node (X25519 and ML-KEM-768, AES-256-GCM, its associated data naming
         the envelope's id, type, sender, receiver and network). `signature` is the sender node's Ed25519
-        signature over the envelope's fields in a fixed order.
+        signature over the envelope's fields in a fixed order. An envelope for a member of the partner
+        network of an agreement (phase 5.2) also names that network, its hub and the agreement, and
+        the sender's hub passes it to that partner hub only.
       required: [envelope]
       additionalProperties: false
       properties:
@@ -4980,6 +4982,9 @@ components:
             hub: { type: string }
             from_node: { type: string }
             to_node: { type: string }
+            to_network: { type: string, minLength: 2, maxLength: 48, description: "The receiver's network, when it is the partner network of an agreement." }
+            to_hub: { type: string, description: "The hub of to_network." }
+            agreement: { type: string, pattern: '^agr-[A-Za-z0-9_-]+$', description: "The agreement the envelope goes across." }
             sent_at: { type: string, format: date-time }
             sender_credential:
               $ref: '#/components/schemas/FederationSignedDocument'
@@ -73819,7 +73824,10 @@ paths:
         member was admitted with, before it sends another member a message through the hub (federation
         phase 5.1). Answers that member's membership credential, signed by the hub now, when it is a
         live member and the network's rules give messages between the two roles. A member the rules
-        keep from the asker is answered as not found, so a lookup lists nobody.
+        keep from the asker is answered as not found, so a lookup lists nobody. A node that is no member
+        here is asked of the partner hub of each active agreement of the network (phase 5.2); an answer
+        from one carries `via` (the partner network, its hub and the agreement), and its credential is
+        signed by that partner hub.
       tags: [Federation]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -73841,6 +73849,13 @@ paths:
                           node_id: { type: string }
                           credential:
                             $ref: '#/components/schemas/FederationSignedDocument'
+                          via:
+                            type: object
+                            description: Only for a member of a partner network of an agreement.
+                            properties:
+                              network: { type: string }
+                              hub: { type: string }
+                              agreement: { type: string }
         '401':
           description: UNAUTHORIZED — a missing or bad request signature; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
         '403':
@@ -74103,6 +74118,81 @@ paths:
           description: NOT_FOUND
         '409':
           description: AGREEMENT_DECIDED; AGREEMENT_CHANGED
+  /v1/federation/agreements/member-lookup:
+    post:
+      operationId: federationAgreementMemberLookup
+      summary: The partner hub asks where a member of this hub's network is (hub to hub)
+      description: |
+        Credential kind `network-agreement` (federation phase 5.2). The partner hub of an active agreement
+        asks for node `node_id` for one of its own members, and shows that member's credential, signed
+        by the partner hub now. This hub checks it with the partner hub's key from the agreement, maps the
+        asker's role through its own side of the map, and answers the target's credential, signed now,
+        only when the target is a live member and the rules give messages between the mapped role and the
+        target's role. Otherwise the same not found as a lookup inside one network.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, agreement_id, node_id, asker_credential]
+              properties:
+                kind: { type: string, enum: [lookup] }
+                agreement_id: { type: string }
+                node_id: { type: string }
+                asker_credential:
+                  $ref: '#/components/schemas/FederationSignedDocument'
+      responses:
+        '200':
+          description: '`credential`, the target''s membership credential.'
+        '401':
+          description: UNAUTHORIZED
+        '403':
+          description: NO_AGREEMENT — the agreement does not hold; INVALID_CREDENTIAL; CREDENTIAL_EXPIRED
+        '404':
+          description: MEMBER_NOT_FOUND; NETWORK_NOT_FOUND
+  /v1/federation/agreements/relay:
+    post:
+      operationId: federationAgreementRelay
+      summary: The partner hub passes an envelope for a member of this hub's network (hub to hub)
+      description: |
+        Credential kind `network-agreement` (federation phase 5.2). The envelope is from a member of the
+        partner network (its credential is checked with the partner hub's key from the agreement) and
+        names this hub's network as the receiver's; the target is a live member whose role the rules give
+        messages with the sender's mapped role. This hub posts it to the target as within one network
+        (POST /v1/federation/relayed) and answers the target's answer as it came. Neither hub keeps it.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, agreement_id, envelope]
+              properties:
+                kind: { type: string, enum: [relay] }
+                agreement_id: { type: string }
+                envelope:
+                  type: object
+                  description: The envelope of FederationRelayBody, with to_network, to_hub and agreement.
+      responses:
+        '200':
+          description: The target's answer, as it came.
+        '400':
+          description: VALIDATION_ERROR; WRONG_NETWORK — the envelope is not from the partner network to this hub's network
+        '401':
+          description: UNAUTHORIZED
+        '403':
+          description: NO_AGREEMENT; INVALID_CREDENTIAL; SENDER_NOT_OF_CREDENTIAL
+        '404':
+          description: MEMBER_NOT_FOUND; NETWORK_NOT_FOUND
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: MEMBER_UNREACHABLE
   /v1/federation/agreements/end:
     post:
       operationId: federationAgreementEnd
@@ -74782,7 +74872,10 @@ paths:
         (credential `network-member-grant`). The grant itself is the one a direct peer gets from
         POST /v1/federation/storage/grant: the sender's own copy of that message, to a recipient on the
         asking node, attaches this file in the version that was sent, and its classification lets it
-        leave; the answer is a download address for five minutes.
+        leave; the answer is a download address for five minutes. An asker of the partner network of an
+        agreement names `agreement` (phase 5.2): its credential is then checked with the partner hub's
+        key from this node's copy of the agreement, its role is mapped through this network's side of the
+        map, and the agreement is one of the signed fields.
       tags: [Federation]
       requestBody:
         required: true
@@ -74801,6 +74894,7 @@ paths:
                 storage_key: { type: string, maxLength: 1024 }
                 owner_ghii: { type: string, description: "The holder of the file on this node, as the message names it." }
                 recipient_ghii: { type: string }
+                agreement: { type: string, pattern: '^agr-[A-Za-z0-9_-]+$', description: "Only for an asker of a partner network." }
       responses:
         '200':
           description: '{ download_url, expires_in_seconds: 300 }'

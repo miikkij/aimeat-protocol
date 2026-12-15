@@ -21,6 +21,9 @@
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   v1.5.0 — 2026-12-15 — A lookup of a node that is not a member here asks the partner hubs of the network's
+ *     agreements, and an envelope that names a partner network goes to that partner hub (federation phase 5.2).
+ *     The envelope schema is in relay-schemas.ts.
  *   v1.4.0 — 2026-12-15 — GET /v1/federation/networks/:id/members/:nodeId, POST /v1/federation/networks/:id/relay
  *     and POST /v1/federation/relayed: a message between two members with no direct link, through the hub
  *     (federation phase 5.1, decisions V1 to V3).
@@ -54,6 +57,8 @@ import { agreementsForMembers } from '../../services/federation/network/agreemen
 import { registerAgreementRoutes } from './agreements.js';
 import { signDocument, STATUS_KIND, type NetworkRole } from '../../services/federation/network/documents.js';
 import { lookupMember, relayEnvelope } from '../../services/federation/network/relay-hub.js';
+import { lookupAcross, relayAcross } from '../../services/federation/network/relay-agreement.js';
+import { EnvelopeSchema, HubIdSchema, SignedDocumentSchema } from './relay-schemas.js';
 import { receiveRelayed } from '../../services/federation/network/relay-receive.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
 
@@ -73,35 +78,20 @@ const InviteBody = z.object({
 }).strict();
 const JoinBody = z.object({ hub_url: z.string().min(1).max(500), code: z.string().min(1).max(200) }).strict();
 /** The hub a member names when it belongs to two networks of one id (finding L1 of federation phase 4). */
-const HubId = z.string().min(3).max(128).regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
+const HubId = HubIdSchema;
 const AgreementId = z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/);
 const ConnectToBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), member_url: z.string().min(1).max(500), agreement: AgreementId.optional() }).strict();
 const LeaveBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional() }).strict();
-const SignedDocumentSchema = z.object({ text: z.string().min(1).max(65536), signature: z.string().min(1).max(512), pq_signature: z.string().max(16384).optional() }).strict();
 const ConnectBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), credential: SignedDocumentSchema, agreement: AgreementId.optional() }).strict();
 const RenewBody = z.object({ network: z.string().min(2).max(48) }).strict();
 const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
 /** An envelope one member sends another through the hub (services/federation/network/relay-envelope.ts). */
-const EnvelopeSchema = z.object({
-  kind: z.literal('aimeat.relayed/v1'),
-  type: z.enum(['message', 'receipt', 'reaction']),
-  id: z.string().uuid(),
-  network: z.string().min(2).max(48),
-  hub: HubId,
-  from_node: HubId,
-  to_node: HubId,
-  sent_at: z.string().min(10).max(40),
-  sender_credential: SignedDocumentSchema,
-  box: z.object({
-    v: z.literal(1), epk: z.string().max(100), kct: z.string().max(2000), iv: z.string().max(40),
-    ct: z.string().max(3_000_000), tag: z.string().max(40),
-  }).strict(),
-  signature: z.string().min(1).max(512),
-}).strict();
 const RelayBody = z.object({ envelope: EnvelopeSchema }).strict();
 const MemberGrantBody = z.object({
   network: z.string().min(2).max(48), hub: HubId, credential: SignedDocumentSchema,
   message_id: z.string().uuid(), storage_key: z.string().min(1).max(1024), owner_ghii: z.string().min(3).max(320), recipient_ghii: z.string().min(3).max(320),
+  // A member of a partner network names the agreement it asks under (phase 5.2).
+  agreement: z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/).optional(),
 }).strict();
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
@@ -250,9 +240,13 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
     acceptCredential('network-member', { storage, config, peers }),
     async (req, res) => {
       const { network, member } = credentialOf(req, 'network-member');
-      const out = await lookupMember(storage, config, network, member, String(req.params.nodeId ?? ''));
-      if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
-      res.json(success(config.nodeId, { network: network.id, node_id: out.node_id, credential: out.credential }));
+      const nodeId = String(req.params.nodeId ?? '');
+      const inside = await lookupMember(storage, config, network, member, nodeId);
+      if (inside.ok) { res.json(success(config.nodeId, { network: network.id, node_id: inside.node_id, credential: inside.credential })); return; }
+      // Not a member here: the partner hub of each active agreement of this network (relay-agreement.ts, phase 5.2).
+      const across = inside.code === 'MEMBER_NOT_FOUND' ? await lookupAcross({ storage, config }, network, member, nodeId) : inside;
+      if (!across.ok) { res.status(across.status).json(error(config.nodeId, across.code, across.message)); return; }
+      res.json(success(config.nodeId, { network: network.id, node_id: across.node_id, credential: across.credential, via: across.via }));
     });
 
   // Node to node: a member hands the hub an envelope for another member; the target's answer comes
@@ -261,7 +255,11 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
     acceptCredential('network-member', { storage, config, peers }),
     async (req, res) => {
       const { network, member } = credentialOf(req, 'network-member');
-      const out = await relayEnvelope({ storage, config }, network, member, (req.body as z.infer<typeof RelayBody>).envelope);
+      const envelope = (req.body as z.infer<typeof RelayBody>).envelope;
+      // An envelope for a member of a partner network goes to that partner hub (relay-agreement.ts, phase 5.2).
+      const out = envelope.to_network && envelope.to_network !== network.id
+        ? await relayAcross({ storage, config }, network, member, envelope)
+        : await relayEnvelope({ storage, config }, network, member, envelope);
       if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
       res.status(out.status).json(out.json);
     });

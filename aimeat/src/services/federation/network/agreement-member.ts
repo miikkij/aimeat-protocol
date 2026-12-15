@@ -28,6 +28,8 @@
  *   const checked = await crossConnectRefusal(deps, req.headers, req.body);   // the 'network-connect' credential
  *   await connectAcrossAgreement(deps, { network, memberUrl, agreement });
  * @version-history
+ *   v1.1.0 — 2026-12-15 — partnerCredential is exported for a message across the agreement (relay-envelope.ts,
+ *     relay-attachments.ts; federation phase 5.2), unchanged.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
@@ -76,7 +78,7 @@ async function partnerRevocations(m: Membership, a: UsableAgreement, now = Date.
 }
 
 /** A partner member's credential: signed by the partner hub, of the partner network, live, not withdrawn. */
-async function partnerCredential(m: Membership, a: UsableAgreement, signed: unknown): Promise<{ ok: true; credential: MembershipCredential; mapped: string } | Refusal> {
+export async function partnerCredential(m: Membership, a: UsableAgreement, signed: unknown): Promise<{ ok: true; credential: MembershipCredential; mapped: string } | Refusal> {
   const cred = await readSignedDocument<MembershipCredential>(signed, MEMBERSHIP_KIND, { publicKey: a.theirs.hub_key, pqPublicKey: a.theirs.hub_pq_key ?? null });
   if (!cred.ok) return cred;
   const c = cred.document;

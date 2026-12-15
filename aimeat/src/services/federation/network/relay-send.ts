@@ -14,10 +14,18 @@
  *   put a key of its own in. Then it seals the inside for the target and hands the envelope to the hub
  *   (POST /v1/federation/networks/:id/relay). The hub's answer is the target's answer.
  *
+ *   ACROSS AN AGREEMENT (phase 5.2, decision V4). A hub with no member of that id asks the partner hubs
+ *   of its network's agreements, and an answer from one of them comes with `via` (the partner network,
+ *   its hub and the agreement). Then the credential is checked with the partner hub's key from this
+ *   node's own copy of that agreement, never with a key the answer brings, and the envelope names the
+ *   partner network as the receiver's (relay-envelope.ts buildEnvelope `across`). It still goes to
+ *   this node's own hub, which passes it to the partner hub.
+ *
  *   No route at all (no network knows the target) answers `no_route`, which the caller treats as it
  *   treated a missing peer before: the message stays queued for the retry job.
  * @structure relaySend() · findMember() · RelayOutcome
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A member of a partner network across an agreement (federation phase 5.2).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -32,6 +40,7 @@ import { MEMBERSHIP_KIND, readSignedDocument, type MembershipCredential } from '
 import { listMemberships, type Membership } from './store.js';
 import { hubKeysOf } from './relations.js';
 import { buildEnvelope, type RelayType } from './relay-envelope.js';
+import { usableAgreements } from './agreement-member.js';
 
 /** What came of a relayed send: the target's answer through the hub, or no network that knows the target. */
 export type RelayOutcome =
@@ -41,23 +50,40 @@ export type RelayOutcome =
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'federationTimeoutMs'> };
 
+/** Where the hub found the target: in its own network, or in a partner network of an agreement. */
+type Found = { credential: MembershipCredential; across?: { network: string; hub: string; agreement: string } };
+
+/** The partner credential of an answer with `via`, checked with the partner hub's key from this node's copy of the agreement. */
+async function acrossCredential(m: Membership, via: unknown, signed: unknown, targetNode: string): Promise<Found | null> {
+  const v = via as { network?: unknown; hub?: unknown; agreement?: unknown } | null;
+  if (!v || typeof v.network !== 'string' || typeof v.hub !== 'string' || typeof v.agreement !== 'string') return null;
+  const a = (await usableAgreements(m)).find(x => x.id === v.agreement && x.theirs.network === v.network && x.theirs.hub === v.hub);
+  if (!a) return null;
+  const cred = await readSignedDocument<MembershipCredential>(signed, MEMBERSHIP_KIND, { publicKey: a.theirs.hub_key, pqPublicKey: a.theirs.hub_pq_key ?? null });
+  if (!cred.ok) return null;
+  const c = cred.document;
+  if (c.node_id !== targetNode || c.network !== a.theirs.network || c.hub !== a.theirs.hub || Date.parse(c.expires_at) <= Date.now()) return null;
+  return { credential: c, across: { network: a.theirs.network, hub: a.theirs.hub, agreement: a.id } };
+}
+
 /** The target's credential from the hub of `m`, checked, or null when that network has no such member for this node. */
-async function lookup(deps: Deps, m: Membership, targetNode: string): Promise<MembershipCredential | null> {
+async function lookup(deps: Deps, m: Membership, targetNode: string): Promise<Found | null> {
   const hub = stripTrailingSlashes(m.hubUrl);
   const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
   const r = await peerFetch(`${hub}/v1/federation/networks/${encodeURIComponent(m.network)}/members/${encodeURIComponent(targetNode)}`, { headers }, { timeoutMs: deps.config.federationTimeoutMs });
   if (!r.ok || r.status !== 200) return null;
-  const data = (r.json as { data?: { credential?: unknown } } | undefined)?.data;
+  const data = (r.json as { data?: { credential?: unknown; via?: unknown } } | undefined)?.data;
+  if (data?.via) return acrossCredential(m, data.via, data.credential, targetNode);
   const cred = await readSignedDocument<MembershipCredential>(data?.credential, MEMBERSHIP_KIND, hubKeysOf(m));
   if (!cred.ok || cred.document.node_id !== targetNode || cred.document.network !== m.network || cred.document.hub !== m.hub) return null;
-  return cred.document;
+  return { credential: cred.document };
 }
 
 /**
  * The first network of this node whose hub knows `targetNode` as a member this node may message: the
  * membership and the target's credential, checked. Null when none does. Never throws.
  */
-export async function findMember(deps: Deps, targetNode: string): Promise<{ membership: Membership; credential: MembershipCredential } | null> {
+export async function findMember(deps: Deps, targetNode: string): Promise<{ membership: Membership; credential: MembershipCredential; across?: Found['across'] } | null> {
   let memberships: Membership[];
   try {
     memberships = (await listMemberships(deps.storage)).filter(m => Date.parse(m.expiresAt) > Date.now());
@@ -67,8 +93,8 @@ export async function findMember(deps: Deps, targetNode: string): Promise<{ memb
   }
   for (const m of memberships) {
     try {
-      const credential = await lookup(deps, m, targetNode);
-      if (credential) return { membership: m, credential };
+      const found = await lookup(deps, m, targetNode);
+      if (found) return { membership: m, ...found };
     } catch (err) {
       logger.warn('relay-send: a hub lookup failed', { network: m.network, hub: m.hub, error: (err as Error).message });
     }
@@ -89,14 +115,15 @@ export async function relaySend(deps: Deps, type: RelayType, targetNode: string,
     return { route: false, reason: 'memberships_unreadable' };
   }
   for (const m of memberships) {
-    let cred: MembershipCredential | null;
+    let found: Found | null;
     try {
-      cred = await lookup(deps, m, targetNode);
+      found = await lookup(deps, m, targetNode);
     } catch (err) {
       logger.warn('relay-send: a hub lookup failed', { network: m.network, hub: m.hub, error: (err as Error).message });
       continue;
     }
-    if (!cred) continue;
+    if (!found) continue;
+    const cred = found.credential;
     const base = { route: true as const, network: m.network, hub: m.hub };
     const card = await readNodeCard(cred.node_url, deps.config.federationTimeoutMs);
     if (!card.ok || card.nodeId !== targetNode || card.publicKey !== cred.public_key) {
@@ -104,7 +131,7 @@ export async function relaySend(deps: Deps, type: RelayType, targetNode: string,
     }
     const bundle = await verifyEncryptionBundle(card.encryption, targetNode, cred.public_key);
     if (!bundle) return { ...base, ok: false, message: 'target_encryption_key_unverified' };
-    const envelope = await buildEnvelope(deps.storage, deps.config.nodeId, { membership: m, type, toNode: targetNode, toBundle: bundle, payload });
+    const envelope = await buildEnvelope(deps.storage, deps.config.nodeId, { membership: m, type, toNode: targetNode, toBundle: bundle, payload, ...(found.across ? { across: found.across } : {}) });
     if (!envelope) return { ...base, ok: false, message: 'no_node_key' };
     const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
     const sent = await peerFetch(`${stripTrailingSlashes(m.hubUrl)}/v1/federation/networks/${encodeURIComponent(m.network)}/relay`, {

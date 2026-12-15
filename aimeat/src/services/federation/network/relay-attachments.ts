@@ -14,8 +14,14 @@
  *   (services/message/attachment-grant.ts): the sender's own copy of that message, to a recipient on the
  *   asking node, attaches this file, in the version that was sent. This is the one verifier of the
  *   'network-member-grant' credential (auth/credential-strategies-node.ts).
+ *
+ *   ACROSS AN AGREEMENT (phase 5.2): an asker of a partner network names the agreement. Its credential
+ *   is then checked with the partner hub's key from this node's copy of that agreement, against the
+ *   partner's withdrawals, and its role is mapped through this network's side of the map before the
+ *   rules are read; the agreement id is one of the signed fields.
  * @structure memberGrantRefusal() · memberGrantUrl() · MemberGrantAsker
  * @version-history
+ *   v1.1.0 — 2026-12-15 — An asker of a partner network across an agreement (federation phase 5.2).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -25,7 +31,8 @@ import { peerFetch } from '../../../utils/peer-fetch.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { logger } from '../../../utils/logger.js';
 import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, type MembershipCredential } from './documents.js';
-import { getMembership } from './store.js';
+import { getMembership, listMemberships, type Membership } from './store.js';
+import { partnerCredential, usableAgreements } from './agreement-member.js';
 import { hubKeysOf, memberDocuments } from './relations.js';
 import { findMember } from './relay-send.js';
 
@@ -35,8 +42,20 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 /** The member that asks, as the 'network-member-grant' credential verified it. */
 export interface MemberGrantAsker { sourceNode: string; network: string }
 
-const grantFields = (b: { network: string; message_id: string; storage_key: string; owner_ghii: string; recipient_ghii: string }) =>
-  ({ network: b.network, message_id: b.message_id, storage_key: b.storage_key, owner_ghii: b.owner_ghii, recipient_ghii: b.recipient_ghii });
+const grantFields = (b: { network: string; message_id: string; storage_key: string; owner_ghii: string; recipient_ghii: string; agreement?: string }) =>
+  ({ network: b.network, message_id: b.message_id, storage_key: b.storage_key, owner_ghii: b.owner_ghii, recipient_ghii: b.recipient_ghii, ...(b.agreement ? { agreement: b.agreement } : {}) });
+
+/** The asker of a partner network: this node's membership holding agreement `id` with that network, and the asker's credential and mapped role. */
+async function acrossAsker(storage: Storage, id: string, network: string, hub: string, signed: unknown): Promise<{ ok: true; m: Membership; credential: MembershipCredential; role: string } | Refusal> {
+  for (const m of await listMemberships(storage)) {
+    const a = (await usableAgreements(m)).find(x => x.id === id && x.theirs.network === network && x.theirs.hub === hub);
+    if (!a) continue;
+    const theirs = await partnerCredential(m, a, signed);
+    if (!theirs.ok) return theirs;
+    return { ok: true, m, credential: theirs.credential, role: theirs.mapped };
+  }
+  return refuse(403, 'NO_AGREEMENT', 'This node holds no agreement of that id with the asker\'s network.');
+}
 
 /** A member of a network this node is in, asking for a download: the checks of the file header. Nothing is written. */
 export async function memberGrantRefusal(
@@ -48,28 +67,43 @@ export async function memberGrantRefusal(
   if (Object.values(fields).some(v => !v) || !str('hub')) {
     return refuse(400, 'VALIDATION_ERROR', 'network, hub, credential, message_id, storage_key, owner_ghii and recipient_ghii are required.');
   }
-  const m = await getMembership(storage, fields.network, str('hub'));
-  if (!m) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${fields.network}" of ${str('hub')}.`);
+  const agreement = str('agreement');
+  let m: Membership;
+  let asker: MembershipCredential;
+  let askerRole: string;
+  if (agreement) {
+    const across = await acrossAsker(storage, agreement, fields.network, str('hub'), b.credential);
+    if (!across.ok) return across;
+    ({ m, credential: asker, role: askerRole } = across);
+  } else {
+    const own = await getMembership(storage, fields.network, str('hub'));
+    if (!own) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${fields.network}" of ${str('hub')}.`);
+    m = own;
+    const docs0 = await memberDocuments(m);
+    if ('ok' in docs0) return docs0;
+    const cred = await readSignedDocument<MembershipCredential>(b.credential, MEMBERSHIP_KIND, hubKeysOf(m));
+    if (!cred.ok) return cred;
+    const live = checkMembership(cred.document, { network: m.network, hub: m.hub, rules: docs0.rules, revocations: docs0.revocations });
+    if (!live.ok) return live;
+    asker = live.credential;
+    askerRole = live.credential.role;
+  }
   const docs = await memberDocuments(m);
   if ('ok' in docs) return docs;
-  const cred = await readSignedDocument<MembershipCredential>(b.credential, MEMBERSHIP_KIND, hubKeysOf(m));
-  if (!cred.ok) return cred;
-  const live = checkMembership(cred.document, { network: m.network, hub: m.hub, rules: docs.rules, revocations: docs.revocations });
-  if (!live.ok) return live;
-  if (!relationBetween(docs.rules, m.role, live.credential.role)?.flags.allowMessaging) {
+  if (!relationBetween(docs.rules, m.role, askerRole)?.flags.allowMessaging) {
     return refuse(403, 'POLICY_DENIED', 'The network\'s rules give no messages between the two roles.');
   }
   const signed = await checkNodeRequest(headers, {
     thisNodeId: config.nodeId,
-    fields: grantFields(fields),
-    keyOf: (source) => (source === live.credential.node_id
-      ? { publicKey: live.credential.public_key, pqPublicKey: null }
+    fields: grantFields({ ...fields, ...(agreement ? { agreement } : {}) }),
+    keyOf: (source) => (source === asker.node_id
+      ? { publicKey: asker.public_key, pqPublicKey: null }
       : refuse(401, 'UNAUTHORIZED', 'The request is not signed by the node the credential names.')),
     missingMessage: 'A member\'s download request is signed by the member that sends it (x-source-node, x-timestamp, x-signature).',
     badSignatureMessage: 'The request is not signed with the key the credential names.',
   });
   if (!signed.ok) return signed;
-  return { ok: true, sourceNode: live.credential.node_id, network: m.network };
+  return { ok: true, sourceNode: asker.node_id, network: m.network };
 }
 
 /**
@@ -86,6 +120,7 @@ export async function memberGrantUrl(
   const body = {
     network: found.membership.network, hub: found.membership.hub, credential: found.membership.credential,
     message_id: message.id, storage_key: att.storageKey, owner_ghii: att.ownerGhii, recipient_ghii: message.recipientGhii,
+    ...(found.across ? { agreement: found.across.agreement } : {}),
   };
   const headers = await signNodeRequest(ctx.storage, ctx.config, att.originNodeId, grantFields(body));
   const r = await peerFetch(`${stripTrailingSlashes(found.credential.node_url)}/v1/federation/network-storage/grant`, {

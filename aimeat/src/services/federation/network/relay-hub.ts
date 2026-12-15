@@ -15,8 +15,10 @@
  *   and posts it to the target with its own signed request. It keeps nothing: when the target does not
  *   answer, the sender is told so and tries again later (V2). It counts what it passed on and what came
  *   back refused, per network and day, for the Federation page; the count names no sender and no text.
- * @structure lookupMember() · relayEnvelope() · relayCounts() · RELAY_PATH
+ * @structure lookupMember() · relayEnvelope() · postToMember() · credentialOfMember() · liveMember() · rulesOf() · relayCounts() · RELAY_PATH
  * @version-history
+ *   v1.1.0 — 2026-12-15 — postToMember, credentialOfMember, liveMember, rulesOf and countRelay are exported for the
+ *     relay between two networks (relay-agreement.ts; federation phase 5.2), unchanged.
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -40,11 +42,12 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 const live = (m: HubMember, now: number) => !m.revokedAt && !m.supersededAt && !m.movedTo && Date.parse(m.expiresAt) > now;
 
 /** The newest live entry of `nodeId` in the network, or undefined. */
-function liveMember(network: HubNetwork, nodeId: string, now: number): HubMember | undefined {
+export function liveMember(network: HubNetwork, nodeId: string, now: number): HubMember | undefined {
   return network.members.filter(m => m.nodeId === nodeId && live(m, now)).sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))[0];
 }
 
-function rulesOf(network: HubNetwork): NetworkRules {
+/** The network's current rules, as the hub signed them. */
+export function rulesOf(network: HubNetwork): NetworkRules {
   return JSON.parse(network.rules.text) as NetworkRules;
 }
 
@@ -63,14 +66,21 @@ export async function lookupMember(
   if (!target || target.nodeId === asker.nodeId || !messagesBetween(network, asker, target)) {
     return refuse(404, 'MEMBER_NOT_FOUND', `No member ${nodeId} that you may message in the network "${network.id}".`);
   }
-  const doc: MembershipCredential = {
-    kind: MEMBERSHIP_KIND, network: network.id, hub: config.nodeId, node_id: target.nodeId, node_url: target.nodeUrl,
-    public_key: target.publicKey, role: target.role, tags: target.tags, serial: target.serial,
-    rules_version: network.rulesVersion, issued_at: target.issuedAt, expires_at: target.expiresAt,
-  };
-  const credential = await signDocument(storage, doc);
+  const credential = await credentialOfMember(storage, config, network, target);
   if (!credential) return refuse(503, 'NODE_KEY_MISSING', 'This node has no signing key yet.');
   return { ok: true, node_id: target.nodeId, credential };
+}
+
+/** A member's membership credential, signed by this hub now; null when the hub has no key yet. */
+export async function credentialOfMember(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, network: HubNetwork, member: HubMember,
+): Promise<SignedDocument | null> {
+  const doc: MembershipCredential = {
+    kind: MEMBERSHIP_KIND, network: network.id, hub: config.nodeId, node_id: member.nodeId, node_url: member.nodeUrl,
+    public_key: member.publicKey, role: member.role, tags: member.tags, serial: member.serial,
+    rules_version: network.rulesVersion, issued_at: member.issuedAt, expires_at: member.expiresAt,
+  };
+  return signDocument(storage, doc);
 }
 
 const STATS_PREFIX = 'network.relaystats.';
@@ -85,7 +95,7 @@ const parseCounts = (v: unknown): RelayCounts | null => {
 };
 
 /** One more passed on, or refused, today. A count that cannot be written is logged; the message went either way. */
-async function count(storage: Storage, networkId: string, refused: boolean): Promise<void> {
+export async function countRelay(storage: Storage, networkId: string, refused: boolean): Promise<void> {
   const day = utcDay();
   try {
     await updateRecord<RelayCounts | null>(storage, NETWORK_GAII, `${STATS_PREFIX}${networkId}`, parseCounts, cur => {
@@ -126,17 +136,30 @@ export async function relayEnvelope(
   // The same count a direct peer's messages meet, per sending member.
   const counted = takeInboundMessage(`relay:${network.id}:${sender.nodeId}`);
   if (!counted.ok) return refuse(429, 'RATE_LIMITED', `${sender.nodeId} may relay ${counted.limit} messages a minute through this hub. Try again in ${counted.retryAfterSec} s.`);
+  return postToMember(deps, network, target, envelope);
+}
+
+/**
+ * Post `envelope` to member `target` of `network` with this hub's signed request, and count it. The
+ * target's answer comes back as it came; the hub keeps nothing. Also the last hop of a message from a
+ * partner network (relay-agreement.ts).
+ */
+export async function postToMember(
+  deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'federationTimeoutMs'> },
+  network: HubNetwork, target: HubMember, envelope: unknown,
+): Promise<{ ok: true; status: number; json: unknown } | Refusal> {
+  const id = String((envelope as { id?: unknown } | null)?.id ?? '');
   const base = stripTrailingSlashes(target.nodeUrl);
   const check = await validateOutboundUrl(base);
   if (!check.valid) return refuse(502, 'MEMBER_UNREACHABLE', `The member's address is not one this hub may reach: ${check.reason ?? 'blocked'}.`);
-  const headers = await signNodeRequest(deps.storage, deps.config, target.nodeId, { network: network.id, envelope: e.id });
+  const headers = await signNodeRequest(deps.storage, deps.config, target.nodeId, { network: network.id, envelope: id });
   const answer = await peerFetch(`${base}${RELAY_PATH}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ envelope }),
   }, { timeoutMs: deps.config.federationTimeoutMs });
   if (!answer.ok) {
-    await count(deps.storage, network.id, true);
+    await countRelay(deps.storage, network.id, true);
     return refuse(502, 'MEMBER_UNREACHABLE', `${target.nodeId} did not answer: ${answer.message}. The hub keeps nothing; send it again later.`);
   }
-  await count(deps.storage, network.id, answer.status >= 400);
+  await countRelay(deps.storage, network.id, answer.status >= 400);
   return { ok: true, status: answer.status, json: answer.json ?? null };
 }

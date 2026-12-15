@@ -21,6 +21,8 @@
  *   applyRemoteReaction. Nothing is written before every check of the envelope passed.
  * @structure relayRequestRefusal() · receiveRelayed() · RelayedFrom
  * @version-history
+ *   v1.2.0 — 2026-12-15 — An envelope from a partner network comes from the hub of this node's own network,
+ *     which it names as the receiver's (federation phase 5.2).
  *   v1.1.0 — 2026-12-15 — A sender this node also links to directly is held to that link and its pinned key (change-prover).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
@@ -47,15 +49,19 @@ export interface RelayedFrom { membership: Membership }
 export async function relayRequestRefusal(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, headers: Record<string, string | string[] | undefined>, body: unknown,
 ): Promise<({ ok: true } & RelayedFrom) | Refusal> {
-  const env = (body as { envelope?: { id?: unknown; network?: unknown; hub?: unknown } } | null)?.envelope;
+  const env = (body as { envelope?: { id?: unknown; network?: unknown; hub?: unknown; to_network?: unknown; to_hub?: unknown } } | null)?.envelope;
   if (!env || typeof env.id !== 'string' || typeof env.network !== 'string' || typeof env.hub !== 'string') {
     return refuse(400, 'VALIDATION_ERROR', 'The body is { envelope } with an id, a network and its hub.');
   }
-  const membership = await getMembership(storage, env.network, env.hub);
-  if (!membership) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${env.network}" of ${env.hub}.`);
+  // The hub that hands the envelope over is the hub of this node's own network: the sender's, or, for
+  // an envelope from a partner network of an agreement, the one it names as the receiver's (phase 5.2).
+  const network = typeof env.to_network === 'string' ? env.to_network : env.network;
+  const hub = typeof env.to_hub === 'string' ? env.to_hub : env.hub;
+  const membership = await getMembership(storage, network, hub);
+  if (!membership) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${network}" of ${hub}.`);
   const checked = await checkNodeRequest(headers, {
     thisNodeId: config.nodeId,
-    fields: { network: env.network, envelope: env.id },
+    fields: { network, envelope: env.id },
     keyOf: (source) => (source === membership.hub
       ? { publicKey: membership.hubPublicKey, pqPublicKey: membership.hubPqPublicKey ?? null }
       : refuse(403, 'NOT_THE_HUB', 'Only the hub of the envelope\'s network hands this node a relayed envelope.')),

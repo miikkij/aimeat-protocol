@@ -25,6 +25,8 @@
  * @structure registerAgreementRoutes(router, config, storage, peers)
  * @usage registerAgreementRoutes(router, config, storage, peers) inside registerNetworkRoutes
  * @version-history
+ *   v1.2.0 — 2026-12-15 — POST /v1/federation/agreements/member-lookup and /relay: the partner hub asks where a member is and
+ *     passes an envelope for one ('network-agreement' messages of kind lookup and relay; federation phase 5.2).
  *   v1.1.0 — 2026-12-14 — Merging two networks (4.5): hand-over, retire, handover, handover-join, moved;
  *     the list says which way a handover goes (handed).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
@@ -46,6 +48,8 @@ import {
 import { getAgreement, listAgreements } from '../../services/federation/network/agreement.js';
 import { admitByHandover, handOver, receiveHandover, receiveMoved, retireMoved } from '../../services/federation/network/agreement-handover.js';
 import { revokeOp } from '../../services/federation/network/operations.js';
+import { answerPartnerLookup, relayFromPartner } from '../../services/federation/network/relay-agreement.js';
+import { EnvelopeSchema, HubIdSchema, SignedDocumentSchema } from './relay-schemas.js';
 import type { PeerInfo } from '../../services/federation.js';
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
@@ -70,6 +74,8 @@ const HandoverMessageBody = z.object({
 const HandoverJoinBody = z.object({
   agreement: AgreementId, credential: z.object({ text: z.string().min(1).max(65536), signature: z.string().min(1).max(512), pq_signature: z.string().max(16384).optional() }).strict(),
 }).strict();
+const MemberLookupBody = z.object({ kind: z.literal('lookup'), agreement_id: AgreementId, node_id: HubIdSchema, asker_credential: SignedDocumentSchema }).strict();
+const PartnerRelayBody = z.object({ kind: z.literal('relay'), agreement_id: AgreementId, envelope: EnvelopeSchema }).strict();
 const MovedBody = z.object({ network: z.string().min(2).max(48), moved_to: z.string().min(2).max(48) }).strict();
 const EndMessageBody = z.object({
   kind: z.literal('end'), agreement_id: AgreementId, end: z.object({ text: z.string().max(4096), ...Signed }).strict(),
@@ -85,6 +91,8 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
   const deps: AgreementDeps = { storage, config };
   const revoke = (network: string, nodeId: string) => revokeOp({ storage, config, peers }, { network, nodeId });
   const nodeRate = rateLimit(() => ({ max: 60, windowMs: 60_000 }));
+  // A partner hub passes every message of its members to this hub's: counted per sending member inside.
+  const relayRate = rateLimit(() => ({ max: 6000, windowMs: 60_000 }));
   const answer = (res: Response, out: Out): void => {
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
     const data: Record<string, unknown> = { ...out };
@@ -146,6 +154,22 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
   });
   router.post('/v1/federation/agreements/handover', nodeRate, acceptCredential('network-agreement', { config, storage }), validateBody(HandoverMessageBody, config.nodeId), async (req, res) => {
     answer(res, await receiveHandover(deps, credentialOf(req, 'network-agreement')));
+  });
+  // A message between members of the two networks (federation phase 5.2, relay-agreement.ts): the partner
+  // hub asks where a member is, and passes an envelope for one; both signed as every agreement message is.
+  router.post('/v1/federation/agreements/member-lookup', nodeRate, acceptCredential('network-agreement', { config, storage }), validateBody(MemberLookupBody, config.nodeId), async (req, res) => {
+    const m = credentialOf(req, 'network-agreement');
+    if (m.kind !== 'lookup' || !m.record) { res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'A member lookup is a lookup message of a known agreement.')); return; }
+    const out = await answerPartnerLookup({ storage, config }, m.record, m.body);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    res.json(success(config.nodeId, { credential: out.credential }));
+  });
+  router.post('/v1/federation/agreements/relay', relayRate, acceptCredential('network-agreement', { config, storage }), validateBody(PartnerRelayBody, config.nodeId), async (req, res) => {
+    const m = credentialOf(req, 'network-agreement');
+    if (m.kind !== 'relay' || !m.record) { res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'A relay is a relay message of a known agreement.')); return; }
+    const out = await relayFromPartner({ storage, config }, m.record, m.body);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    res.status(out.status).json(out.json);
   });
   // A member of a handed-over network joins this hub's network; a member of this hub's network says it moved.
   router.post('/v1/federation/networks/:id/handover-join', nodeRate, acceptCredential('network-handover', { config, storage }), validateBody(HandoverJoinBody, config.nodeId), async (req, res) => {

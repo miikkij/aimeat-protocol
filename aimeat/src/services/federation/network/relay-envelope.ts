@@ -19,6 +19,9 @@
  *   the envelope's id, type, sender and receiver, so a sealed inside cannot be moved to another envelope.
  * @structure RELAY_KIND · RelayEnvelope · RelayType · buildEnvelope() · openEnvelope() · envelopeText()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — An envelope for a member of the partner network of an agreement names it (to_network,
+ *     to_hub, agreement), signed; the receiver checks the sender's credential with the partner hub's key from
+ *     the agreement, against the partner's withdrawals, and maps its role (federation phase 5.2).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import { randomUUID } from 'node:crypto';
@@ -30,6 +33,7 @@ import { NONCE_WINDOW_MS } from '../../request/nonce.js';
 import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, type MembershipCredential, type SignedDocument } from './documents.js';
 import { getMembership, type Membership } from './store.js';
 import { hubKeysOf, memberDocuments } from './relations.js';
+import { partnerCredential, usableAgreements } from './agreement-member.js';
 
 export const RELAY_KIND = 'aimeat.relayed/v1';
 
@@ -45,6 +49,10 @@ export interface RelayEnvelope {
   hub: string;
   from_node: string;
   to_node: string;
+  /** For a member of the partner network of an agreement (phase 5.2): its network, its hub, the agreement. */
+  to_network?: string;
+  to_hub?: string;
+  agreement?: string;
   sent_at: string;
   /** The sender's membership credential, as the hub signed it. */
   sender_credential: SignedDocument;
@@ -58,7 +66,9 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 
 /** The exact text the sender signs: every field but the signature, in a fixed order. */
 export function envelopeText(e: Omit<RelayEnvelope, 'signature'>): string {
-  return JSON.stringify([e.kind, e.type, e.id, e.network, e.hub, e.from_node, e.to_node, e.sent_at, e.sender_credential.text, e.box]);
+  const base = [e.kind, e.type, e.id, e.network, e.hub, e.from_node, e.to_node, e.sent_at, e.sender_credential.text, e.box];
+  // The partner network's fields are signed when present, so no hub can move an envelope between networks.
+  return JSON.stringify(e.to_network || e.to_hub || e.agreement ? [...base, e.to_network ?? null, e.to_hub ?? null, e.agreement ?? null] : base);
 }
 
 const aadOf = (e: Pick<RelayEnvelope, 'id' | 'type' | 'from_node' | 'to_node' | 'network'>) =>
@@ -67,13 +77,19 @@ const aadOf = (e: Pick<RelayEnvelope, 'id' | 'type' | 'from_node' | 'to_node' | 
 /** Seal `payload` for `to`, sign the envelope with this node's key, and carry this node's credential. */
 export async function buildEnvelope(
   storage: Pick<Storage, 'getNodeKey'>, nodeId: string,
-  input: { membership: Membership; type: RelayType; toNode: string; toBundle: Pick<EncryptionBundle, 'x25519' | 'ml_kem_768'>; payload: unknown },
+  input: {
+    membership: Membership; type: RelayType; toNode: string; toBundle: Pick<EncryptionBundle, 'x25519' | 'ml_kem_768'>; payload: unknown;
+    /** A member of the partner network of an agreement of the sender's network (phase 5.2). */
+    across?: { network: string; hub: string; agreement: string };
+  },
 ): Promise<RelayEnvelope | null> {
   const key = await storage.getNodeKey();
   if (!key?.privateKey) return null;
   const head = { id: randomUUID(), type: input.type, from_node: nodeId, to_node: input.toNode, network: input.membership.network };
   const unsigned: Omit<RelayEnvelope, 'signature'> = {
-    kind: RELAY_KIND, ...head, hub: input.membership.hub, sent_at: new Date().toISOString(),
+    kind: RELAY_KIND, ...head, hub: input.membership.hub,
+    ...(input.across ? { to_network: input.across.network, to_hub: input.across.hub, agreement: input.across.agreement } : {}),
+    sent_at: new Date().toISOString(),
     sender_credential: input.membership.credential,
     box: seal(input.toBundle, JSON.stringify(input.payload), aadOf(head)),
   };
@@ -100,20 +116,39 @@ export async function openEnvelope(
   const now = deps.now ?? Date.now();
   const at = Date.parse(e.sent_at);
   if (!Number.isFinite(at) || Math.abs(now - at) > NONCE_WINDOW_MS) return refuse(400, 'STALE_TIMESTAMP', 'The envelope was sent more than five minutes from this node\'s clock.');
-  const membership = await getMembership(deps.storage, e.network, e.hub);
-  if (!membership) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${e.network}" of ${e.hub}.`);
+  const across = !!(e.to_network || e.to_hub || e.agreement);
+  const myNetwork = across ? e.to_network ?? '' : e.network;
+  const myHub = across ? e.to_hub ?? '' : e.hub;
+  const membership = await getMembership(deps.storage, myNetwork, myHub);
+  if (!membership) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${myNetwork}" of ${myHub}.`);
   const docs = await memberDocuments(membership);
   if ('ok' in docs) return docs;
-  const cred = await readSignedDocument<MembershipCredential>(e.sender_credential, MEMBERSHIP_KIND, hubKeysOf(membership));
-  if (!cred.ok) return cred;
-  const live = checkMembership(cred.document, { network: e.network, hub: e.hub, rules: docs.rules, revocations: docs.revocations, now });
-  if (!live.ok) return live;
-  if (live.credential.node_id !== e.from_node) return refuse(403, 'SENDER_NOT_OF_CREDENTIAL', 'The credential in the envelope is of another node than the one that sent it.');
-  if (!await verify(live.credential.public_key, envelopeText(e), e.signature)) {
+  // The sender's credential: of this node's own network, checked with its hub key; or, across an
+  // agreement, of the partner network, checked with the partner hub's key from the agreement, against
+  // the partner's withdrawals, its role mapped through this network's side of the map (phase 5.2).
+  let sender: MembershipCredential;
+  let senderRole: string;
+  if (across) {
+    const a = (await usableAgreements(membership, now)).find(x => x.id === e.agreement);
+    if (!a || a.theirs.network !== e.network || a.theirs.hub !== e.hub) return refuse(403, 'NO_AGREEMENT', 'This node holds no agreement of that id with the sender\'s network.');
+    const theirs = await partnerCredential(membership, a, e.sender_credential);
+    if (!theirs.ok) return theirs;
+    sender = theirs.credential;
+    senderRole = theirs.mapped;
+  } else {
+    const cred = await readSignedDocument<MembershipCredential>(e.sender_credential, MEMBERSHIP_KIND, hubKeysOf(membership));
+    if (!cred.ok) return cred;
+    const live = checkMembership(cred.document, { network: e.network, hub: e.hub, rules: docs.rules, revocations: docs.revocations, now });
+    if (!live.ok) return live;
+    sender = live.credential;
+    senderRole = live.credential.role;
+  }
+  if (sender.node_id !== e.from_node) return refuse(403, 'SENDER_NOT_OF_CREDENTIAL', 'The credential in the envelope is of another node than the one that sent it.');
+  if (!await verify(sender.public_key, envelopeText(e), e.signature)) {
     return refuse(401, 'INVALID_SIGNATURE', 'The envelope is not signed with the key the sender\'s credential names.');
   }
-  const relation = relationBetween(docs.rules, membership.role, live.credential.role);
-  if (!relation?.flags.allowMessaging) return refuse(403, 'POLICY_DENIED', `The network's rules give no messages between the roles ${membership.role} and ${live.credential.role}.`);
+  const relation = relationBetween(docs.rules, membership.role, senderRole);
+  if (!relation?.flags.allowMessaging) return refuse(403, 'POLICY_DENIED', `The network's rules give no messages between the roles ${membership.role} and ${senderRole}.`);
   const replay = await signedMessageRefusalOnNode(e.from_node, e.sent_at, e.signature, now);
   if (replay) return replay;
   const key = await deps.storage.getNodeKey();
@@ -126,5 +161,5 @@ export async function openEnvelope(
   } catch (err) {
     return refuse(400, 'VALIDATION_ERROR', `The envelope's inside is not JSON (${(err as Error).message}).`);
   }
-  return { ok: true, envelope: e, payload, sender: live.credential, membership };
+  return { ok: true, envelope: e, payload, sender, membership };
 }
