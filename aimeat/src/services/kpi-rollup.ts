@@ -12,7 +12,7 @@
  *   (`.latest` ?? bare; drafts + `.version.N` history ignored), matching every workspace read surface.
  *   Design: docs/internal/2026-06-23-organism-measurability-design.md (Phase B).
  * @structure
- *   - RecordsKpiSource · isRecordsSource(source)
+ *   - RecordsKpiSource · KpiCondition · isRecordsSource(source) · meetsKpiConditions(value, equals)
  *   - evaluateRecordsKpi(records, objectTypes, root, source) → number | null
  * @usage
  *   import { isRecordsSource, evaluateRecordsKpi } from '../services/kpi-rollup.js';
@@ -23,6 +23,8 @@
  *     within the same workspace); org-level / cross-workspace sources are deferred.
  *   2026-11-01 — A record's id is read from the end of its key (spaceRowAt), so a record whose id
  *     holds a dot is aggregated under its whole id; it was left out (secaudit2026oct31w2 round 10b).
+ *   2026-12-15 — `equals` may be a list of conditions that must all hold (meetsKpiConditions), so a KPI
+ *     counts, for example, the open findings of one severity. The one-condition form is unchanged.
  */
 import type { MemoryRecord } from '../storage/interface.js';
 import { spacePrefixesOf, spaceRowAt } from './workspace/record-key.js';
@@ -32,13 +34,32 @@ export type KpiAgg = 'sum' | 'count' | 'avg' | 'min' | 'max';
 /** A KPI source that aggregates the organism's own published records. `space` is an objectType NAME
  *  (preferred) or its namespace, within the same workspace. `field` is required for sum/avg/min/max
  *  (ignored by count); `equals` is an optional structured filter (NOT an expression string — by design,
- *  to avoid a predicate parser / injection surface). */
+ *  to avoid a predicate parser / injection surface): one condition, or a list of conditions that must
+ *  all hold (open findings of high severity: `[{ field:'status', value:'open' }, { field:'severity',
+ *  value:'high' }]`). */
 export interface RecordsKpiSource {
   from: 'records';
   space: string;
   agg: KpiAgg;
   field?: string;
-  equals?: { field: string; value: unknown };
+  equals?: KpiCondition | KpiCondition[];
+}
+
+/** One equality condition of a records KPI: the record's `field` holds exactly `value`. */
+export interface KpiCondition { field: string; value: unknown }
+
+/**
+ * Does a record value meet every condition of a source's `equals`? No `equals` (undefined or null)
+ * meets every record; the single form is compared exactly as before the list form existed
+ * (`value[field] === condition.value`); in the list form every condition must hold, an empty list
+ * meets every record, and an entry that is not an object is met by none, so a malformed filter counts
+ * nothing rather than everything.
+ */
+export function meetsKpiConditions(value: Record<string, unknown>, equals: unknown): boolean {
+  if (equals === undefined || equals === null) return true;
+  const list = Array.isArray(equals) ? equals : [equals];
+  return list.every((c) => !!c && typeof c === 'object' && !Array.isArray(c)
+    && value[(c as KpiCondition).field] === (c as KpiCondition).value);
 }
 
 type ObjType = { name?: unknown; namespace?: unknown };
@@ -88,7 +109,7 @@ export function evaluateRecordsKpi(
     .map(r => r.value)
     .filter((v): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v));
   const matched = source.equals
-    ? rows.filter(v => v[source.equals!.field] === source.equals!.value)
+    ? rows.filter(v => meetsKpiConditions(v, source.equals))
     : rows;
 
   if (source.agg === 'count') return matched.length;

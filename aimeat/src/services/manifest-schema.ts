@@ -12,6 +12,7 @@
  *   (authored as CSMs); this validates only the orchestration envelope.
  * @structure
  *   - MANIFEST_FORMAT_SCHEMA — the JSON Schema (schema_mode: open, so the format can evolve)
+ *   - ORGANISM_MANIFEST_SCHEMA — the same without the workspace envelope's required list, for the organism's own manifest
  *   - MANIFEST_SCHEMA_KEY — the wildcard keyPattern it is registered under
  *   - seedManifestSchema() — idempotent registration, called once at node startup
  * @usage
@@ -66,6 +67,11 @@
  *     weeks and refused every `backing: 'rows'` manifest while running code that supports rows. The
  *     record is re-stamped with the current identity as it is upgraded.
  *   v1.8.1 -- 2026-11-21 -- isSystemSeeded answers through isNodeSeedLock (utils/node-seed-lock.ts); same answer.
+ *   v1.10.0 -- 2026-12-15 -- The organism's own manifest (organism.*.meta.manifest) is held to
+ *     ORGANISM_MANIFEST_SCHEMA: the same fields, without the workspace envelope's required list, so a
+ *     creator or admin writes the organism's objectives through the memory write path without an
+ *     invented objectType. The workspace pattern is unchanged. Seed version 8, so a node upgrades the
+ *     stored system record in place; a KPI source's `equals` may be a list of conditions (kpi-rollup.ts).
  */
 import type { Storage } from '../storage/interface.js';
 import { isNodeSeedLock } from '../utils/node-seed-lock.js';
@@ -88,7 +94,7 @@ export const MANIFEST_WS_SCHEMA_KEY = 'organism.*.w.*.meta.manifest';
  */
 /** Bump when the seeded schema changes in a way existing nodes must pick up (e.g. the backing
  *  enum). seedManifestSchema() upgrades any system-seeded record carrying an older version. */
-export const MANIFEST_SEED_VERSION = 7;
+export const MANIFEST_SEED_VERSION = 8;
 
 export const MANIFEST_FORMAT_SCHEMA: Record<string, unknown> = {
   // Standard JSON Schema annotation (safe under ajv strict mode) doubling as the seed-version
@@ -208,7 +214,8 @@ export const MANIFEST_FORMAT_SCHEMA: Record<string, unknown> = {
                 },
                 // string recipe (human/agent-readable, NOT auto-evaluated in v1) OR an aggregation object
                 // { from:'records', space, agg:'sum'|'count'|'avg'|'min'|'max', field, equals? } over the
-                // organism's own published records. (Agent-ops sources telemetry/wallet/quota are a fenced
+                // organism's own published records; `equals` is one { field, value } or a list of them that
+                // must all hold (kpi-rollup.ts). (Agent-ops sources telemetry/wallet/quota are a fenced
                 // appendix — see the design doc §5 — and not enabled in this build.)
                 source: { type: ['string', 'object'] },
                 of: { type: 'object' },            // for kind:'roi' — { value:'<kpiName>', cost:'<kpiName>' }
@@ -226,6 +233,24 @@ export const MANIFEST_FORMAT_SCHEMA: Record<string, unknown> = {
     policy: { type: 'object' },
   },
 };
+
+/**
+ * The organism's OWN manifest (`organism.{id}.meta.manifest`): the record a creator or admin writes
+ * for the direction of the whole organism (`objectives`) and its AI rules (`policy`, which
+ * services/organism/agent-policy-set.ts writes there). It is not a workspace's manifest, so the
+ * envelope a workspace needs (id, name, kind, status and at least one objectType) is not required
+ * here: a manifest of objectives alone is valid. Every field it does carry is held to the same
+ * subschema as a workspace manifest's, objectTypes included (the legacy organism-level workspace
+ * read still takes them from this record). The workspace pattern keeps MANIFEST_FORMAT_SCHEMA.
+ */
+export const ORGANISM_MANIFEST_SCHEMA: Record<string, unknown> =
+  Object.fromEntries(Object.entries(MANIFEST_FORMAT_SCHEMA).filter(([k]) => k !== 'required'));
+
+/** The schema each seeded keyPattern is held to. */
+const SEEDED_SCHEMAS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+  [MANIFEST_SCHEMA_KEY, ORGANISM_MANIFEST_SCHEMA],
+  [MANIFEST_WS_SCHEMA_KEY, MANIFEST_FORMAT_SCHEMA],
+];
 
 /** Seed version of a stored schema record: parsed from the `$comment: aimeat-seed-vN` marker.
  *  Records seeded before versioning existed (no marker) count as v1. */
@@ -262,19 +287,19 @@ export function isSystemSeeded(lockedBy: string | undefined | null): boolean {
 export async function seedManifestSchema(storage: Storage, lockedBy: string): Promise<number> {
   const now = new Date().toISOString();
   let seeded = 0;
-  for (const keyPattern of [MANIFEST_SCHEMA_KEY, MANIFEST_WS_SCHEMA_KEY]) {
+  for (const [keyPattern, schemaJson] of SEEDED_SCHEMAS) {
     const existing = await storage.getSchema(keyPattern, 'prefix');
     if (existing) {
       if (!isSystemSeeded(existing.lockedBy)) continue;                         // operator-customized — hands off
       if (seededVersionOf(existing.schemaJson) >= MANIFEST_SEED_VERSION) continue;  // already current
-      await storage.setSchema({ ...existing, schemaJson: MANIFEST_FORMAT_SCHEMA, schemaMode: 'open', lockedBy, updatedAt: now });
+      await storage.setSchema({ ...existing, schemaJson, schemaMode: 'open', lockedBy, updatedAt: now });
       seeded++;
       continue;
     }
     await storage.setSchema({
       keyPattern,
       applyTo: 'prefix',
-      schemaJson: MANIFEST_FORMAT_SCHEMA,
+      schemaJson,
       schemaMode: 'open',
       lockedBy,
       setAt: now,

@@ -11,6 +11,10 @@
  *   the organism overview, an objective's level/serves/until in both overviews, and the workspace
  *   manifest version lock (expected_version, 409 VERSION_CONFLICT).
  * @version-history
+ *   v1.2.0 — 2026-12-15 — Tests 13 to 19: the organism manifest holds objectives alone, written in person,
+ *     over the node MCP and through the CLI handler, refused to a member and another owner, still held to
+ *     the field rules; a KPI whose equals is a list of conditions (items 4 and 5 of
+ *     wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   v1.1.0 — 2026-11-21 — Organism objectives, level/serves/until, expected_version (tests 8 to 12 and
  *     the organism-objectives SECURITY test; red before the change: no surface returned them).
  *   v1.0.0 — 2026-06-23 — Initial.
@@ -30,6 +34,9 @@ async function json(path: string, opts: RequestInit = {}) {
     return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
 }
 import { ownerSignIn } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 async function mkOwner(name: string) {
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: 'WsKpi1234' }) });
@@ -153,7 +160,8 @@ const ORG_OBJECTIVE = {
 };
 
 await test('9. the organism manifest\'s objectives reach the organism read with level, serves, until and a computed KPI', async () => {
-    // The organism manifest is held to the same manifest schema as a workspace's.
+    // A full envelope with objectTypes, which the organism manifest may carry (held to a workspace
+    // manifest's field rules); since 2026-12-15 objectives alone are enough (test 13).
     const w = await writeMem(`organism.${orgId}.meta.manifest`, {
         manifestVersion: '1.0', id: orgId, name: 'Cabin Org', kind: 'project', status: 'active',
         objectTypes: [{ name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', mode: 'document', backing: 'memory', writeRole: 'member' }],
@@ -244,6 +252,120 @@ await test('SECURITY. the KPI numbers are gated: a member without the workspace,
     const outsiderTok = await mkOwner(`kpiout${Date.now()}`);
     const out = await json(`/v1/organisms/${orgId}/workspace/overview?ws=${WS}`, { headers: auth(outsiderTok) });
     assert(out.status === 403 || out.status === 404, `a non-member read the overview: ${out.status}`);
+});
+
+// ── The organism's own manifest holds objectives alone, and a KPI counts records that meet several
+// conditions (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin, items 4 and 5) ──
+
+const orgKey = () => `organism.${orgId}.meta.manifest`;
+const orgObjectiveIds = async (tok: string): Promise<string[]> => {
+    const g = await json(`/v1/organisms/${orgId}`, { headers: auth(tok) });
+    assert(g.status === 200, `GET organism ${g.status}: ${JSON.stringify(g.body?.error)}`);
+    return (g.body.data.objectives ?? []).map((o: any) => o.id);
+};
+const objective = (id: string, statement: string) => ({ id, statement, status: 'active', level: 'main', kpis: [{ name: `${id}-k`, kind: 'outcome', unit: 'count', source: 'counted by hand', current: 1 }] });
+let kpiMember = '', kpiMemberTok = '', creatorAgentTok = '', creatorMcp!: McpSession;
+
+await test('13. the creator in person writes the organism manifest with objectives alone; the creator and a member read them', async () => {
+    const w = await writeMem(orgKey(), { objectives: [objective('only-goals', 'Goals without a workspace envelope')] });
+    assert(w.status === 200 || w.status === 201, `organism manifest of objectives alone: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    assert((await orgObjectiveIds(creatorTok)).includes('only-goals'), 'the creator does not read the objective');
+    kpiMember = `kpiman${Date.now()}`;
+    kpiMemberTok = await mkOwner(kpiMember);
+    const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(kpiMemberTok), body: '{}' });
+    assert(j.status === 200 || j.status === 201, `join ${j.status}`);
+    assert((await orgObjectiveIds(kpiMemberTok)).includes('only-goals'), 'a member does not read the organism objective');
+});
+
+await test('14. the creator\'s agent writes it over the node MCP (aimeat_memory_write); aimeat_organism_get reads the objective back', async () => {
+    const agent = await makeAgent(BASE, { name: creator, token: creatorTok }, ['memory:read', 'memory:write', 'organism:read', 'organism:write']);
+    creatorAgentTok = agent.token;
+    creatorMcp = await openSession(BASE, creatorAgentTok, 'kpi-creator');
+    const w = await callTool(creatorMcp, 'aimeat_memory_write', { key: orgKey(), value: { objectives: [objective('via-mcp', 'Written by the creator\'s agent')] } });
+    assert(!w.isError, `MCP write: ${w.text.slice(0, 300)}`);
+    const g = await callTool(creatorMcp, 'aimeat_organism_get', { organism_id: orgId });
+    assert(!g.isError && JSON.stringify(g.data).includes('via-mcp'), `aimeat_organism_get: ${g.text.slice(0, 300)}`);
+    assert((await orgObjectiveIds(kpiMemberTok)).includes('via-mcp'), 'the member does not read the objective the agent wrote');
+});
+
+await test('15. the creator\'s agent writes it through the CLI handler; the creator reads the objective back', async () => {
+    const tool = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_memory_write');
+    assert(!!tool, 'aimeat_memory_write is not in the CLI dispatch table');
+    const r = await tool!.handler({ client: new AimeatClient(BASE, creatorAgentTok), config: {} as never, agentPath: 'e2e' },
+        { key: orgKey(), value: { objectives: [objective('via-cli', 'Written through the CLI')] } }) as any;
+    assert(r.ok === true, `CLI write: ${JSON.stringify(r).slice(0, 300)}`);
+    assert((await orgObjectiveIds(creatorTok)).includes('via-cli'), 'the creator does not read the objective written through the CLI');
+});
+
+await test('16. a member who is not an admin, and another owner, are refused the organism manifest; the objectives stay', async () => {
+    const before = await orgObjectiveIds(creatorTok);
+    const m = await json('/v1/memory', { method: 'POST', headers: auth(kpiMemberTok), body: JSON.stringify({ key: orgKey(), value: { objectives: [objective('by-member', 'A member tries')] }, visibility: 'private' }) });
+    assert(m.status === 403, `a member wrote the organism manifest: ${m.status} ${JSON.stringify(m.body?.error)}`);
+    const otherTok = await mkOwner(`kpiother${Date.now()}`);
+    const o = await json('/v1/memory', { method: 'POST', headers: auth(otherTok), body: JSON.stringify({ key: orgKey(), value: { objectives: [objective('by-other', 'Another owner tries')] }, visibility: 'private' }) });
+    assert(o.status === 403 || o.status === 404, `another owner wrote the organism manifest: ${o.status} ${JSON.stringify(o.body?.error)}`);
+    const after = await orgObjectiveIds(creatorTok);
+    assert(JSON.stringify(after) === JSON.stringify(before), `the objectives changed: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    assert(!after.includes('by-member') && !after.includes('by-other'), 'a refused objective landed');
+});
+
+await test('17. the schema still holds: a bad objective in the organism manifest is refused 422, and a workspace manifest still needs its envelope', async () => {
+    const before = await orgObjectiveIds(creatorTok);
+    const bad = await writeMem(orgKey(), { objectives: [{ id: 'no-statement', status: 'someday' }] });
+    assert(bad.status === 422, `a bad objective was accepted: ${bad.status} ${JSON.stringify(bad.body?.error)}`);
+    assert(JSON.stringify(await orgObjectiveIds(creatorTok)) === JSON.stringify(before), 'the refused manifest changed the objectives');
+    const idx = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}`, { headers: auth(creatorTok) });
+    const version = idx.body.data.manifest_version;
+    const ws = await writeMem(`${root()}.meta.manifest`, { objectives: [objective('ws-only', 'No envelope')] });
+    assert(ws.status === 422, `a workspace manifest without its envelope was accepted: ${ws.status}`);
+    const after = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}`, { headers: auth(creatorTok) });
+    assert(after.body.data.manifest_version === version && Array.isArray(after.body.data.manifest?.objectTypes), 'the refused workspace manifest was written');
+});
+
+const WS2 = 'ws-kpi-findings', root2 = () => `organism.${orgId}.w.${WS2}`;
+await test('18. a KPI whose equals is a list counts only the records that meet every condition; the one-condition form still counts', async () => {
+    const manifest = {
+        manifestVersion: '1.0', id: orgId, name: 'Findings', kind: 'project', status: 'active',
+        objectTypes: [{ name: 'findings', schemaRef: 'schema:findings@1', namespace: 'shared.findings', mode: 'records', backing: 'memory', writeRole: 'member', cardinality: 'many' }],
+        objectives: [{ id: 'safe', statement: 'No open high findings', status: 'active', kpis: [
+            { name: 'open-high', kind: 'quality', unit: 'count', source: { from: 'records', space: 'findings', agg: 'count', equals: [{ field: 'status', value: 'open' }, { field: 'severity', value: 'high' }] } },
+            { name: 'open-any', kind: 'quality', unit: 'count', source: { from: 'records', space: 'findings', agg: 'count', equals: { field: 'status', value: 'open' } } },
+            { name: 'open-high-cost', kind: 'cost', unit: 'EUR', source: { from: 'records', space: 'findings', agg: 'sum', field: 'cost', equals: [{ field: 'status', value: 'open' }, { field: 'severity', value: 'high' }] } },
+            { name: 'no-conditions', kind: 'quality', unit: 'count', source: { from: 'records', space: 'findings', agg: 'count', equals: [] } },
+        ] }],
+    };
+    const m = await writeMem(`${root2()}.meta.manifest`, manifest);
+    assert(m.status === 200 || m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body?.error)}`);
+    await writeMem(`organism.${orgId}.meta.workspaces`, { workspaces: [
+        { id: WS, name: 'Build my cabin', createdBy: creator, createdAt: new Date().toISOString() },
+        { id: WS2, name: 'Findings', createdBy: creator, createdAt: new Date().toISOString() },
+    ] });
+    const rows: Array<[string, string, string, number]> = [['f1', 'open', 'high', 100], ['f2', 'open', 'high', 50], ['f3', 'open', 'low', 7], ['f4', 'closed', 'high', 900], ['f5', 'closed', 'low', 1]];
+    for (const [id, status, severity, cost] of rows) await writeMem(`${root2()}.shared.findings.${id}`, { id, status, severity, cost });
+    const r = await json(`/v1/organisms/${orgId}/workspace/overview?ws=${WS2}`, { headers: auth(creatorTok) });
+    assert(r.status === 200 && r.body.data.readable, `overview ${r.status}`);
+    const objs = r.body.data.objectives;
+    const k = (n: string) => findKpi(objs, n);
+    assert(k('open-high').current === 2 && k('open-high').computed === true, `open and high: ${JSON.stringify(k('open-high'))}`);
+    assert(k('open-any').current === 3, `the one-condition form: ${JSON.stringify(k('open-any'))}`);
+    assert(k('open-high-cost').current === 150, `sum over open and high: ${JSON.stringify(k('open-high-cost'))}`);
+    assert(k('no-conditions').current === 5, `an empty list counts every record: ${JSON.stringify(k('no-conditions'))}`);
+    // The node MCP overview answers Markdown: one line per KPI, `- <name>: <current> <unit>`.
+    const ov = await callTool(creatorMcp, 'aimeat_workspace_overview', { organism_id: orgId, ws: WS2 });
+    assert(!ov.isError, `aimeat_workspace_overview: ${ov.text.slice(0, 300)}`);
+    assert(/- open-high: 2 count/.test(ov.text) && /- open-any: 3 count/.test(ov.text), `the MCP overview's KPI lines: ${ov.text.slice(0, 600)}`);
+});
+
+await test('19. on the organism manifest a KPI with a list of conditions is computed for the creator and not for a member without the workspace', async () => {
+    const w = await writeMem(orgKey(), { objectives: [{ id: 'org-safe', statement: 'No open high findings anywhere', status: 'active', kpis: [
+        { name: 'org-open-high', kind: 'quality', unit: 'count', source: { from: 'records', ws: WS2, space: 'findings', agg: 'count', equals: [{ field: 'status', value: 'open' }, { field: 'severity', value: 'high' }] } },
+    ] }] });
+    assert(w.status === 200 || w.status === 201, `organism manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    const read = async (tok: string) => (await json(`/v1/organisms/${orgId}`, { headers: auth(tok) })).body.data.objectives?.[0]?.kpis?.[0];
+    const mine = await read(creatorTok);
+    assert(mine?.current === 2 && mine.computed === true, `the creator's KPI: ${JSON.stringify(mine)}`);
+    const theirs = await read(kpiMemberTok);
+    assert(theirs && theirs.computed === false && theirs.current === null, `a member without the workspace got the number: ${JSON.stringify(theirs)}`);
 });
 
 await test('Cleanup', async () => {

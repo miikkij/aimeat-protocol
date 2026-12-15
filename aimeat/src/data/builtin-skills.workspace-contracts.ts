@@ -30,6 +30,8 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.4 — 2026-12-15 — Section 11: the organism's own manifest needs no workspace fields; a KPI's
+ *     equals may be a list of conditions that must all hold.
  *   v1.2.3 — 2026-12-14 — Section 4: with the publish gate on, aimeat_workspace_publish files an approval
  *     and answers PUBLISH_APPROVAL_REQUIRED; it said to leave the draft.
  *   v1.2.2 — 2026-12-13 — Section 5: the place stop refuses a write from anything that is not a person signed in,
@@ -339,14 +341,14 @@ Use this only when the organism has real, ongoing value; an organism for one aft
 of it.
 
 - **\`objectives\`** on the manifest: the organism's own (\`organism.<id>.meta.manifest\`, written by a
-  creator or admin) for the direction of the whole organism, or a workspace's for its work. Each is
+  creator or admin as a memory record; it needs none of a workspace manifest's fields) for the direction of the whole organism, or a workspace's for its work. Each is
   \`{ id, statement, why, status }\`, status \`active\`, \`met\` or \`abandoned\`, and may have \`level\`
   (\`main\`, \`important\` or \`background\`), \`serves\` (\`[{ organism, objective }]\`, the objective it
   serves) and \`until\` (a date). Each has \`kpis\`: \`{ name, kind, unit, target: { op, value },
   source }\`. \`kind\` is \`value\`, \`cost\`, \`roi\`, \`outcome\` or \`quality\`, and the unit is the
   domain's own (euros, plots, closed deals). A \`source\` of the form \`{ from: 'records', space, agg:
   'sum'|'count'|'avg'|'min'|'max', field, equals?: { field, value } }\` is computed by the node from the
-  workspace's own published records; on the organism's manifest it also names the workspace (\`ws\`)
+  workspace's own published records (\`equals\` may be a list of \`{ field, value }\` that must all hold); on the organism's manifest it also names the workspace (\`ws\`)
   and is computed only for a reader who may read that workspace. A text \`source\` is a description a person
   updates by hand. Members read the organism's objectives in \`aimeat_organism_get\` and
   \`aimeat_organism_overview\`, a workspace's in \`aimeat_workspace_overview\`.
