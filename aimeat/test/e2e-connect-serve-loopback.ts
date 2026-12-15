@@ -24,8 +24,7 @@
 //     stays up. A request with no secret is refused with 401 as well.
 //
 // Version history:
-//   2026-12-15 — The odd proposal decision is refused INVALID_INPUT naming `decision`: the CLI dispatch
-//     checks values against the catalog schema before the handler runs, as the node MCP does.
+//   2026-12-15 — An odd proposal decision is refused INVALID_INPUT naming `decision` (the CLI value check, as on MCP).
 //   2026-11-14 — board_members over /local/call also accepts SCOPE_DENIED: PATCH /v1/boards/:id/members
 //     admits an agent of the board's owner holding social:members, so the daemon's agent, which lacks
 //     the word, is refused by scope. The assertion still proves the parameter reached the route.
@@ -785,11 +784,8 @@ await test('POST /local/call/:tool — tools that had a connector MCP handler on
   // ── The refusals. A parameter the tool does not declare stops in the dispatch, with its name.
   const extra = await call('aimeat_notify', { title: 'x', urgency: 'high' });
   assert(extra.status === 400 && extra.body.error?.code === 'UNKNOWN_PARAMETER', `undeclared parameter: ${extra.status} ${short(extra.body)}`);
-  // A decision that is none of the three routes is refused before anything is sent: since 2026-12-15 by
-  // the dispatch's value check against the catalog schema, as the node MCP refuses it, with the field named.
-  const odd = await call('aimeat_exchange_proposal_decide', { proposal_id: 'p-1', decision: '../../admin' });
-  assert(odd.status === 400 && odd.body.error?.code === 'INVALID_INPUT' && (odd.body.error?.issues ?? []).some((i: { field?: string }) => i.field === 'decision'),
-    `odd decision: ${odd.status} ${short(odd.body)}`);
+  const odd = await call('aimeat_exchange_proposal_decide', { proposal_id: 'p-1', decision: '../../admin' }); // refused by the value check before anything is sent
+  assert(odd.status === 400 && odd.body.error?.code === 'INVALID_INPUT' && (odd.body.error?.issues ?? []).some((i: { field?: string }) => i.field === 'decision'), `odd decision: ${odd.status} ${short(odd.body)}`);
   // The node's own refusal arrives with the node's code: the route decides, the handler decides nothing.
   const gone = await call('aimeat_company_front_page', { company_id: 'no-such-company', kind: 'none' });
   assert(gone.status === 400 && gone.body.ok === false && typeof gone.body.error?.code === 'string'
