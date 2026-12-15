@@ -11,8 +11,8 @@
  *   per-agent payloads are not broadcast to UI clients.
  * @structure emitChange/emitRecordChange/emitRecordChangePriorUnknown/onChangeEvent/offChangeEvent (change) +
  *   emitDelivery/onDeliveryEvent/offDeliveryEvent (delivery), and the task-moved, publicActivity,
- *   memoryWritten, rowsAppended, appChange, aiJobCancel, tunnelControl, accountErased and
- *   mcpSessionsClose channels;
+ *   memoryWritten, rowsAppended, appChange, aiJobCancel, tunnelControl, accountErased,
+ *   mcpSessionsClose and accountSessionsClose channels;
  *   addBusTransport/emitRemote/isRemoteEvent (other processes).
  * @usage import { emitDelivery } from '../services/event-bus.js';
  * @version-history
@@ -70,6 +70,9 @@
  *     CHANGE_KEYS_MAX), so the read cache drops the package scans only when a key under `packages/`
  *     changed (emitChange's third argument, emitRecordChangeAt, emitRecordChangePriorUnknownAt;
  *     decision 7 of 2026-12-13).
+ *   2026-12-15 — The `accountSessionsClose` channel: a deactivated account, or one whose credentials a
+ *     home move ended, closes the open MCP sessions of the account and its agents on every process, as
+ *     an erasure does (F-bca2930d95).
  */
 import { EventEmitter } from 'node:events';
 import { workspaceDocOfKey } from './content/shared-profile-key.js';
@@ -90,7 +93,7 @@ bus.setMaxListeners(0); // unlimited — each SSE client adds a listener
 
 /** The channels of this bus. Every one of them reaches the node's other processes. */
 export type BusChannelName = 'change' | 'delivery' | 'task-moved' | 'publicActivity' | 'memoryWritten' | 'rowsAppended' | 'appChange'
-  | 'aiJobCancel' | 'tunnelControl' | 'accountErased' | 'mcpSessionsClose';
+  | 'aiJobCancel' | 'tunnelControl' | 'accountErased' | 'mcpSessionsClose' | 'accountSessionsClose';
 
 /** What carries this process's events to the node's other processes (services/bus-relay.ts). Never throws. */
 export interface BusTransport { publish(channel: BusChannelName, evt: object): void }
@@ -655,4 +658,29 @@ export function onMcpSessionsCloseEvent(handler: (evt: McpSessionsCloseEvent) =>
 
 export function offMcpSessionsCloseEvent(handler: (evt: McpSessionsCloseEvent) => void): void {
   bus.off('mcpSessionsClose', handler);
+}
+
+// ── accountSessionsClose ─────────────────────────────────────────────────────────────────────────
+// Every credential of an account ended while the account stays: a deactivation, or a home move
+// (services/owner/lifecycle.ts). Told after the commit. Each process closes the open MCP sessions it
+// holds for the account and its agents (mcp/session-registry.ts), so its listener runs for this
+// process's events and for the others'. An erasure tells `accountErased` instead, which also removes
+// what the account left behind.
+
+export interface AccountSessionsCloseEvent {
+  /** The account's full GHII (`alice@node`), which names its node. */
+  ghii: string;
+  timestamp: number;
+}
+
+export function emitAccountSessionsClose(ghii: string): void {
+  fire('accountSessionsClose', { ghii, timestamp: Date.now() } satisfies AccountSessionsCloseEvent);
+}
+
+export function onAccountSessionsCloseEvent(handler: (evt: AccountSessionsCloseEvent) => void): void {
+  bus.on('accountSessionsClose', handler);
+}
+
+export function offAccountSessionsCloseEvent(handler: (evt: AccountSessionsCloseEvent) => void): void {
+  bus.off('accountSessionsClose', handler);
 }

@@ -28,6 +28,9 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-15 — ctx.fetch sends a `{{secret:NAME}}` header only over https, or over http to a loopback
+ *     host of this machine, as the provider key already went; refused before any secret is resolved or
+ *     bound (refuseSecretOverClearText; F-22d920a3ae).
  *   2026-12-13 — ctx.consent.check and ctx.consent.require compare the consent's end time: a row stays
  *     active until the expiry job runs, and an ended consent counted for up to ten minutes (coherence
  *     review C8).
@@ -379,6 +382,23 @@ export function sandboxLimits(
 }
 
 /**
+ * A call whose headers name a `{{secret:NAME}}` goes over https, or over http only to a loopback host
+ * of this machine (localhost, 127.0.0.0/8, ::1), which no network sees. The host binding of a vault
+ * secret compared only the host, so an extension's script could send a person's credential to its
+ * bound host over plain http, readable on the way (F-22d920a3ae); the provider key had this rule
+ * already (the inject check in ctx.fetch). Refused before resolveOutboundSecrets, so a refused call
+ * binds the secret to nothing. The message begins `SECRET_HTTPS:` and names no value.
+ */
+function refuseSecretOverClearText(headers: Record<string, string> | undefined, url: string): void {
+    if (!secretPlaceholderNames(headers).length || !URL.canParse(url)) return;
+    const u = new URL(url);
+    if (u.protocol === 'https:') return;
+    const h = u.hostname.toLowerCase();
+    if (h === 'localhost' || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h)) return;
+    throw new Error(`SECRET_HTTPS: Fetch blocked: a secret is sent only over https, and ${u.origin} is not. Use the https address of the service.`);
+}
+
+/**
  * Fill every `{{secret:NAME}}` in these header values from the CALLER's owner vault, then from the
  * extension's own `secrets` config, and refuse by name if neither has it.
  *
@@ -664,6 +684,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             // The caller claim (caller-attestation.ts): the header name is the node's own, and the
             // claim goes only over https. Both refused here, before any secret is bound to the host.
             refuseOwnCallerHeader(opts?.headers);
+            refuseSecretOverClearText(opts?.headers, url);
             const attest = fetchAttest(opts?.attest);
             if (attest) assertAttestable(url);
             const outbound = await resolveOutboundSecrets(deps, opts?.headers, url);

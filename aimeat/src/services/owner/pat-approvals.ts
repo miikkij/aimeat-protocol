@@ -48,6 +48,10 @@
  *   endApprovalsOfPats
  * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/agents/pat-approval-hooks.ts
  * @version-history
+ *   2026-12-15 — approvingPat also answers the token behind an agent's own session (the token the agent
+ *     was approved under) and behind an MCP OAuth access token a token's session consented to (its `pat`
+ *     claim). What such a session approves records that token, so revoking it ends the agents, app
+ *     grants and ecosystem apps an approved agent approved, at any depth (F-376f2cf883).
  *   v1.0.1 — 2026-12-13 — Moved from src/services/ into owner/ (check:services-flat); the owner's agents
  *     are read through loadOwnerAgents (services/db/owner-identity.ts; check:owner-agent-reads).
  *   v1.0.0 — 2026-12-13 — Initial. Before, an agent, an app grant or an ecosystem app a Full token's
@@ -75,19 +79,40 @@ function closeConnections(hooks: PatApprovalHooks, principal: string): void {
 }
 
 /**
- * The personal access token an approving session runs on: its id when the session is a raw PAT or a
- * JWT exchanged from one (both carry `via: 'pat'` and the PAT's id), null when the session is not a
- * token's (the person approving in another way), false when that token is already revoked, expired or
- * another account's. The same reading as access-token.ts patParentOf, kept here because that module
- * imports this one.
+ * The personal access token an approval stands on: false when that token is already revoked, expired
+ * or another account's, null when the approval stands on none (the person approving in another way).
+ * Three sessions stand on one:
+ * - a raw PAT or a JWT exchanged from one (`via: 'pat'` and the PAT's id), the same reading as
+ *   access-token.ts patParentOf, kept here because that module imports this one;
+ * - an MCP OAuth access token a token's session consented to, which carries the PAT's id as `pat`
+ *   without `via` (mcp/oauth.ts);
+ * - an agent's own session, when the agent was itself approved under a token (its `approvedByPat`).
+ *   What it approves stands on the same token, so revoking the token ends the whole chain of
+ *   approvals that came from it, at any depth, through the first-order pass of endApprovalsOfPats.
+ *   Before, the agent an approved agent approved recorded null and kept working (F-376f2cf883).
  */
 export async function approvingPat(
-  storage: Storage, auth: { via?: string; pat?: string; owner?: string } | null | undefined,
+  storage: Storage,
+  auth: { via?: string; pat?: string; owner?: string; sub?: string; roles?: readonly string[] } | null | undefined,
 ): Promise<string | null | false> {
-  if (!auth || auth.via !== 'pat' || !auth.pat) return null;
-  const pat = await storage.getPatById(auth.pat);
-  if (!pat || pat.owner !== auth.owner) return false;
-  return await patStillLive(storage, pat.id) ? pat.id : false;
+  if (!auth) return null;
+  if (auth.pat) {
+    const pat = await storage.getPatById(auth.pat);
+    if (!pat || pat.owner !== auth.owner) return false;
+    return await patStillLive(storage, pat.id) ? pat.id : false;
+  }
+  if (auth.via === 'pat') return null;
+  return agentApprovalPat(storage, auth);
+}
+
+/** The token the approving agent itself was approved under, read from its record; null when none. */
+async function agentApprovalPat(
+  storage: Storage, auth: { owner?: string; sub?: string; roles?: readonly string[] },
+): Promise<string | null | false> {
+  if (!auth.sub || !auth.sub.includes('#') || !auth.roles?.includes('agent')) return null;
+  const agent = await storage.getAgent(auth.sub);
+  if (!agent?.approvedByPat || agent.owner !== auth.owner) return null;
+  return await patStillLive(storage, agent.approvedByPat) ? agent.approvedByPat : false;
 }
 
 /** Is the personal access token `patId` still a credential: there, not revoked, not expired? */

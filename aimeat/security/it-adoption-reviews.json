@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/setup-code.ts",
@@ -13,7 +13,7 @@
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:204809a44dff349b292eb9fd"
+      "digest": "sha256:4925cc69e3985c3c0f3accb5"
     },
     "01-overview.md": {
       "reviewedOn": "2026-12-11",
@@ -387,7 +387,7 @@
   },
   "fileDigests": {
     "00-go-live-checklist.md": {
-      "aimeat/src/routes/setup.ts": "8b179b64ab0d188c",
+      "aimeat/src/routes/setup.ts": "5cf08ba711d16c67",
       "aimeat/src/services/setup-code.ts": "d154381795f6720e",
       "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
       "aimeat/src/services/config/schema-email.ts": "d49082cc9249e530",
@@ -448,7 +448,7 @@
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
       "aimeat/src/routes/saml-login.ts": "35f1a1c0dab26f1c",
       "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
-      "aimeat/src/routes/setup.ts": "8b179b64ab0d188c",
+      "aimeat/src/routes/setup.ts": "5cf08ba711d16c67",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
@@ -658,11 +658,11 @@
       "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
-      "aimeat/src/services/event-bus.ts": "b17b703d73e09e97",
+      "aimeat/src/services/event-bus.ts": "4c24cd6f1b564768",
       "aimeat/src/mcp/oauth.ts": "83eafe789812b363",
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
-      "aimeat/src/middleware/rate-limit.ts": "6d33b937b9c20229",
+      "aimeat/src/middleware/rate-limit.ts": "54d7c7bfb41f46a6",
       "aimeat/src/services/ai-jobs/service.ts": "43cd39674fdb95f1",
       "aimeat/src/services/config/apply.ts": "a50009bed31d0cf1",
       "aimeat/src/services/operator/access-audit.ts": "0706dd521e11a994",
@@ -674,7 +674,7 @@
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
       "aimeat/src/services/notifications/sweeps.ts": "8e95bc8733b94507",
-      "aimeat/src/services/bus-relay.ts": "cd9d487584979f5e",
+      "aimeat/src/services/bus-relay.ts": "828b4470bb8c9951",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "0864dd367b8ac306",
       "aimeat/src/services/process-lease.ts": "56b5c28544c3d11b",
       "aimeat/src/services/ai-jobs/reclaim.ts": "46edaddf7925f44c",

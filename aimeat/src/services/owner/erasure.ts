@@ -23,6 +23,13 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-15 — After the commit, while no new account holds the name, the memory of the account, its
+ *     service namespace and its agents is deleted once more: a write of the account's own live
+ *     credentials that committed on another connection during the erasure stayed under the released
+ *     GHII (F-1d2631d8c2). removeAccountFromOrganism moved to ./erasure-organisms.ts (the 800-line
+ *     limit), where the successor of a sole owner is now the first admin or member with an active
+ *     account of this node: a name the lists kept after its account went made the next person to
+ *     register it the organism's owner.
  *   2026-12-14 — Taking the erased account off an organism changes its owner, member and admin lists
  *     one name at a time, as they are when each change runs (storage removeOrganismOwnerName,
  *     addOrganismOwnerName, removeOrganismMemberName), so an owner added or a member change made at
@@ -203,9 +210,10 @@
  *   v1.0.0 — 2026-08-11 — Extracted from routes/owners.ts by pure move, then wrapped in one
  *     storage.transaction() (GAP-001's route half).
  */
-import type { Storage, OrganismRecord } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
+import { removeAccountFromOrganism, type OrganismOutcome } from './erasure-organisms.js';
 import { logger } from '../../utils/logger.js';
-import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../storage/erased-party.js';
+import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { inSavepoint } from '../tolerant-step.js';
 import { evictAgentTelemetry, holdTelemetryForErasure } from '../telemetry-buffer.js';
 import { removeWithClassificationAudit, flushClassificationAudit } from '../classification/audit.js';
@@ -280,62 +288,6 @@ async function step(label: string, fn: () => Promise<string | null>, log: string
   } catch (err) {
     logger.warn('eraseOwner: step failed, continuing', { step: label, error: String(err) });
   }
-}
-
-/** What taking the erased account off one organism came to. */
-type OrganismOutcome = 'none' | 'removed' | 'handed-on' | 'orphaned';
-
-/**
- * Take the erased account out of one organism's roster: `owners`, `admins` and `members`.
- *
- * THE ARRAYS NAME A PERSON BY THE BARE ACCOUNT NAME, which is released for reuse, so a surviving
- * entry made the next holder of that name an active member, and a manager where this person was
- * creator or admin (secaudit 2026-10). Both spellings are dropped, because a row written by another
- * code path may carry the GHII.
- *
- * THE SOLE OWNER. `owners` is never empty: an organism with no owner is the state nobody can repair
- * from the inside (services/organism/ownership.ts), and the rule for an owner who departs is that
- * somebody else holds it first. An erasure cannot ask, so it hands the organism to the first admin,
- * then to the first member, and that account's membership becomes `creator`. When nobody at all is
- * left, the holder becomes the erasure pseudonym: no account can equal it (erased-party.ts), so the
- * organism is held by nobody rather than by a name somebody can register, and the operator's
- * break-glass (routes/admin/organisms.ts) seats a new owner.
- */
-async function removeAccountFromOrganism(
-  storage: Storage, organism: OrganismRecord, name: string, ghii: string,
-): Promise<OrganismOutcome> {
-  const erased = new Set([name, ghii]);
-  const admins = organism.admins ?? [];
-  const members = organism.members ?? [];
-  // The same fallback organismOwners() uses: a record written before ownership went plural named its
-  // one owner in the deprecated mirror.
-  const owners = organism.owners?.length ? organism.owners : [organism.creatorGhii];
-  const heldIt = owners.some(o => erased.has(o));
-  if (!heldIt && !admins.some(a => erased.has(a)) && !members.some(m => erased.has(m))) return 'none';
-
-  // Every list changes one name at a time, as it is when each change runs (organism.repository.ts),
-  // so an owner added or a member who joined or left meanwhile is neither lost nor put back: written
-  // whole from the organism read above, an owner added during the erasure was lost. Both spellings of
-  // the erased account go. The storage removal of an owner refuses to leave no owner and then still
-  // lists the name: that is the sole owner, and the successor, chosen from the lists as they are now,
-  // holds it first. The successor is seated as a member and taken off the admins list in the same
-  // change; the pseudonym is not a member, because it is nobody.
-  let outcome: OrganismOutcome = 'removed';
-  let successor: string | undefined;
-  for (const spelling of erased) {
-    const after = await storage.removeOrganismOwnerName(organism.id, spelling);
-    if (!after || !(after.owners?.length ? after.owners : [after.creatorGhii]).includes(spelling)) continue;
-    successor = [...after.admins, ...after.members].find(c => !erased.has(c) && !c.startsWith(ERASED_PARTY_PREFIX));
-    outcome = successor ? 'handed-on' : 'orphaned';
-    await storage.addOrganismOwnerName(organism.id, successor ?? erasedPartyPseudonym(), { member: !!successor });
-    await storage.removeOrganismOwnerName(organism.id, spelling);
-  }
-  for (const spelling of erased) await storage.removeOrganismMemberName(organism.id, spelling);
-  if (successor) {
-    const membership = await storage.getMembership(organism.id, successor);
-    if (membership) await storage.updateMembership(membership.id, { role: 'creator', status: 'active' });
-  }
-  return outcome;
 }
 
 /**
@@ -920,6 +872,24 @@ export async function eraseOwner(
   for (const base of ['signals.visibility.month', 'signals.behaviour.app']) {
     await storage.deleteMemorySubtree(ghii, base)
       .catch(err => logger.warn('owner-erasure: the counters were not swept after the commit', { name, base, error: String(err) }));
+  }
+  //    The same race for every memory write of the account's own live credentials. On PostgreSQL the
+  //    owner row stays visible, and its sessions and agents authenticate, to the other connections
+  //    until the commit, so a memory write there could commit after the cascade deleted the account's
+  //    memory and before the commit: the record then stayed under a GHII the next holder of the name
+  //    receives (F-1d2631d8c2). After the commit the account no longer authenticates, so the
+  //    account's, its service namespace's and its agents' memory are deleted once more here. Only
+  //    while no new account holds the name: the next holder's own records are never touched.
+  // A failed read sweeps nothing: it cannot tell the next holder's records from the erased person's.
+  const holder = await storage.getOwner(name)
+    .catch(err => { logger.warn('owner-erasure: the name\'s holder was not read; no sweep after the commit', { name, error: String(err) }); return 'unknown' as const; });
+  if (!holder) {
+    const namespaces = [ghii, ...(isValidGHII(ghii) ? [serviceNamespaceOf(ghii)] : []), ...agents.map(a => a.gaii)];
+    for (const ns of namespaces) {
+      const n = await storage.deleteAllMemory(ns)
+        .catch(err => { logger.warn('owner-erasure: the account\'s memory was not swept after the commit', { name, error: String(err) }); return 0; });
+      if (n) deletionLog.push(`memory_after_commit:${n}`);
+    }
   }
 
   // 4. Live connections, as deactivation closes them (owner-lifecycle.ts). A tunnel socket verified

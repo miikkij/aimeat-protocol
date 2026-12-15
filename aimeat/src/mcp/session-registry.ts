@@ -19,7 +19,9 @@
  *
  *   AN ERASED ACCOUNT. services/owner/erasure.ts cannot import from src/mcp/ (the dependency rules
  *   refuse a service that does), so it tells the `accountErased` event, which reaches every process
- *   of the node, and this file closes the sessions each process holds for that account.
+ *   of the node, and this file closes the sessions each process holds for that account. A
+ *   deactivation and a home move (services/owner/lifecycle.ts) tell `accountSessionsClose` for the
+ *   same close.
  *
  *   ON EVERY PROCESS. A session lives on the process that took its initialize. closeMcpSessionsForGaii
  *   closes the ones this process holds and tells the `mcpSessionsClose` event, and every other
@@ -32,6 +34,9 @@
  *   // routes/agents/management.ts, beside the tunnel close
  *   closeMcpSessionsForGaii(agent.gaii);
  * @version-history
+ *   2026-12-15 — A deactivated account, or one whose credentials a home move ended, closes its open MCP
+ *     sessions on every process too (the accountSessionsClose event; F-bca2930d95). Before, only an
+ *     erasure did, and a deactivated account's agent kept its open stream until the idle sweep.
  *   2026-11-08 — closeMcpSessionsForGaii also closes the principal's sessions on the node's other
  *     processes (the mcpSessionsClose event), so agent delete, rekey and device re-approval reach them
  *     at once (secaudit2026nov08b round 15b).
@@ -41,7 +46,7 @@
  *     mcp-oauth:access-token-without-session-survives-agent-delete).
  */
 import { logger } from '../utils/logger.js';
-import { onAccountErasedEvent, onMcpSessionsCloseEvent, emitMcpSessionsClose, isRemoteEvent } from '../services/event-bus.js';
+import { onAccountErasedEvent, onAccountSessionsCloseEvent, onMcpSessionsCloseEvent, emitMcpSessionsClose, isRemoteEvent } from '../services/event-bus.js';
 
 /** One open MCP session: whose it is, and how to close it. */
 interface OpenSession {
@@ -133,4 +138,11 @@ onMcpSessionsCloseEvent((evt) => {
 onAccountErasedEvent((evt) => {
   const closed = closeMcpSessionsForAccount(`${evt.owner}@${evt.nodeId}`);
   if (closed) logger.info('MCP sessions of an erased account were closed', { owner: evt.owner, closed });
+});
+
+// An account deactivated, or its credentials ended by a home move, on any process of the node: this
+// process closes the sessions it holds for it, as for an erased account (F-bca2930d95).
+onAccountSessionsCloseEvent((evt) => {
+  const closed = closeMcpSessionsForAccount(evt.ghii);
+  if (closed) logger.info('MCP sessions of a closed account were closed', { account: evt.ghii, closed });
 });

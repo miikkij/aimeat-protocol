@@ -19,6 +19,9 @@
  *   resolveFinanceOwner · removeAccountantEverywhere
  * @usage const owner = await resolveFinanceOwner(config, storage, req);
  * @version-history
+ *   2026-12-15 — An entry without a grant time is dated no later than the node's first run of the grant
+ *     question (untimedEntriesBefore): dated by the list's last write alone, a client's later edit of the
+ *     list moved the date past a later holder's registration and passed an erased person's grant to them.
  *   v1.4.0 — 2026-12-05 — financeReadOwner: resolveFinanceOwner's decision from values, for the MCP tools.
  *   v1.3.0 — 2026-10-29 — uncertainAccountantEntries names the entries without a grant time whose holder
  *     the estimate cannot place, and confirmAccountantEntry dates one and records it as confirmed
@@ -129,12 +132,38 @@ const grantedAtOf = (v: unknown): Record<string, string> => {
 /**
  * Whether `accountantGhii` is on the client's authoritative list as the account that holds the name
  * now. An entry granted before that account was registered names an earlier holder of a released name
- * (secaudit2026oct26). An entry from before grant times were kept is dated by the list's last write.
+ * (secaudit2026oct26). An entry from before grant times were kept is dated by the list's last write, or
+ * by the node's start of the grant question if that is earlier (untimedEntriesBefore).
  */
 async function grantedToCurrentHolder(storage: Storage, clientGhii: string, accountantGhii: string): Promise<boolean> {
   const rec = await storage.getMemory(clientGhii, ACCOUNTANTS_KEY);
   if (!listOf(rec?.value).includes(accountantGhii)) return false;
-  return heldSince(storage, accountantGhii, grantedAtOf(rec?.value)[accountantGhii] ?? rec?.updatedAt);
+  return heldSince(storage, accountantGhii, grantedAtOf(rec?.value)[accountantGhii] ?? await untimedEntriesBefore(storage, clientGhii, rec?.updatedAt));
+}
+
+/**
+ * The record of the once-only step that asked the clients about their entries without a grant time
+ * (accountant-grant-ask.ts ACCOUNTANT_GRANT_ASK_STEP_KEY, under `system@<node>`). The same string:
+ * that module imports this one, so the constant cannot be imported back.
+ */
+const GRANT_ASK_STEP_KEY = 'migrations.secaudit2026oct26.accountant-grant-ask';
+
+/**
+ * The latest time an entry without a grant time can have been written: the list's last write, or the
+ * time the node first ran the grant question, whichever is earlier. Every entry written since grant
+ * times were kept carries its own (editList), and that step runs at the first start of that code, so
+ * an entry without one is older than the step. Dated by the list's last write alone, an edit of the
+ * list made after a later holder of a released name registered (the client adding someone else) moved
+ * the date past that registration, and the earlier person's grant passed to the later holder.
+ */
+async function untimedEntriesBefore(storage: Storage, clientGhii: string, listWritten: string | undefined): Promise<string | undefined> {
+  const at = clientGhii.lastIndexOf('@');
+  if (at < 0) return listWritten;
+  const step = await storage.getMemory(`system@${clientGhii.slice(at + 1)}`, GRANT_ASK_STEP_KEY);
+  const stepAt = Date.parse(step?.createdAt ?? '');
+  const written = Date.parse(listWritten ?? '');
+  if (!Number.isFinite(stepAt) || (Number.isFinite(written) && written <= stepAt)) return listWritten;
+  return step!.createdAt;
 }
 
 /**

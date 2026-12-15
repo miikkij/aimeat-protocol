@@ -12,6 +12,9 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-15 — endPersonSessions(storage, owner, { keep, liveOnly }): the one home of ending a person's
+ *     own sign-in sessions; the password change and reset, DELETE /v1/auth/sessions and /others call it
+ *     instead of their own copies (coherence R15). Nothing they do changes.
  *   2026-12-15 — A sign-in from another page (an app, a portfolio or company page, or an Origin or
  *     Sec-Fetch-Site that is not the node's own) sets the refresh cookie only when the browser holds
  *     no session the node's own check accepts. With one, the sign-in still answers with its session
@@ -627,7 +630,22 @@ async function refreshOnce(
  * because credentialRevoked reads the session row on every request.
  */
 export async function endPersonSessionsAfterPasswordChange(storage: Storage, owner: string, keepSessionId?: string): Promise<number> {
-  const mine = (await storage.listActiveSessions(owner)).filter(s => !isExternalPrincipal(s.gaii) && s.sessionId !== keepSessionId);
+  return endPersonSessions(storage, owner, { keep: keepSessionId });
+}
+
+/**
+ * End the person's own sign-in sessions, the one home of that rule: every session row of the account
+ * that is not an agent's or an ecosystem app's (isExternalPrincipal), except `keep`. `liveOnly` leaves
+ * out rows already past their expiry, which changes only the count answered (DELETE
+ * /v1/auth/sessions/others counts the live ones). Answers how many rows it revoked. Used by the password
+ * change and reset (above) and by DELETE /v1/auth/sessions and /others (routes/auth.ts; coherence R15).
+ */
+export async function endPersonSessions(
+  storage: Storage, owner: string, opts: { keep?: string; liveOnly?: boolean } = {},
+): Promise<number> {
+  const now = Date.now();
+  const mine = (await storage.listActiveSessions(owner)).filter(s => !isExternalPrincipal(s.gaii) && s.sessionId !== opts.keep
+    && (!opts.liveOnly || new Date(s.expiresAt).getTime() > now));
   let count = 0;
   for (const s of mine) if (await storage.revokeSession(s.sessionId)) count++;
   return count;

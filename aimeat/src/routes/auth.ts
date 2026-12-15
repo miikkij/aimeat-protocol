@@ -10,6 +10,9 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-15 — DELETE /v1/auth/sessions and /others end the person's sessions through endPersonSessions
+ *     (services/owner/session.ts) instead of their own copies, and the owner key sign-in asks twoStepArmed
+ *     (services/passkeys.ts); a move with no change in what they do (coherence R15, R13).
  *   2026-12-14 — POST /v1/auth/revoke ends the cookie session only when this origin made the request
  *     (middleware/own-origin-request.ts): an app page's credentialed POST no longer signs the visitor
  *     out of the node. The bearer on the request is revoked as before, and the answer is the same.
@@ -119,7 +122,8 @@ import { requireAuth, requireRole, requireOwnerPrincipal, optionalAuth, isAnonym
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { loginTarpit } from '../middleware/login-tarpit.js';
-import { readRefreshCookie, refreshOwnerSession, hashToken, clearRefreshCookie } from '../services/owner/session.js';
+import { readRefreshCookie, refreshOwnerSession, hashToken, clearRefreshCookie, endPersonSessions } from '../services/owner/session.js';
+import { twoStepArmed } from '../services/passkeys.js';
 import { tellOwnerTokensKept } from '../services/owner/tokens-kept-notice.js';
 import { resolvePat, PAT_PREFIX } from '../services/access-token.js';
 import { parseGAII, isExternalPrincipal, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
@@ -414,7 +418,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       // factor (secrets audit 2026-10-09, S2). Asked after the signature, as the deactivated refusal
       // above is, so the answer says nothing about an account to someone without its key.
       const ownerGhiiRecord = await storage.getGHII(`${ownerName}@${config.nodeId}`);
-      if (ownerGhiiRecord?.totpEnabled && ownerGhiiRecord.totpSecret) {
+      if (twoStepArmed(ownerGhiiRecord)) {
         res.status(401).json(error(config.nodeId, 'SECOND_FACTOR_REQUIRED',
           'This account uses two-step sign-in, so the account key alone does not sign you in. Sign in with your password and the code from your app.',
           undefined, { sign_in: 'POST /v1/ghii/login' }));
@@ -752,11 +756,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(400).json(error(config.nodeId, 'NO_SESSION', 'This key has no sign-in of its own to keep, so there is nothing to keep open. Sign out everywhere instead, which ends every session.', 400, { sign_out_everywhere: 'DELETE /v1/auth/sessions' }));
       return;
     }
-    const now = Date.now();
-    const others = (await storage.listActiveSessions(owner))
-      .filter(s => !isExternalPrincipal(s.gaii) && s.sessionId !== currentSessionId && new Date(s.expiresAt).getTime() > now);
-    let count = 0;
-    for (const s of others) if (await storage.revokeSession(s.sessionId)) count++;
+    const count = await endPersonSessions(storage, owner, { keep: currentSessionId, liveOnly: true });
     res.json(success(config.nodeId, { revoked_sessions: count, kept_session_id: currentSessionId, owner }));
   });
 
@@ -801,9 +801,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
   // their account name.
   router.delete('/v1/auth/sessions', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     const owner = req.auth!.owner;
-    const mine = (await storage.listActiveSessions(owner)).filter(s => !isExternalPrincipal(s.gaii));
-    let count = 0;
-    for (const s of mine) if (await storage.revokeSession(s.sessionId)) count++;
+    const count = await endPersonSessions(storage, owner);
     clearRefreshCookie(req, res); // the caller's own device is included in "all"
     // The person's own Full and operator access tokens keep working (programs run on them); the
     // person is told which ones still act as them (secaudit2026oct26).

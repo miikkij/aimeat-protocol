@@ -10609,7 +10609,10 @@ components:
             $ref: '#/components/schemas/AimeatEnvelope'
 
     RateLimited:
-      description: Too many requests
+      description: >
+        Too many requests. A signed-in caller is counted on its own, and the signed-in requests of
+        its address (IPv6 by its /64) are also counted together against ten times one caller's limit;
+        either count answers this, and the headers then name the limit that was reached.
       headers:
         Retry-After:
           schema:
@@ -12969,7 +12972,11 @@ paths:
       description: >-
         Create a new human identity on this node. No auth required. On a node whose
         registration mode is `oauth`, `invite` or `closed` this endpoint answers 403 REGISTRATION_CLOSED
-        (see the `registration_mode` field in the GET / discovery document).
+        (see the `registration_mode` field in the GET / discovery document). Since 2026-12-15 it counts
+        against the registration limit `POST /v1/ghii` and `POST /v1/ghii/register-web` share (five a
+        minute per network address by default, AIMEAT_REGISTRATION_RATE_LIMIT_MAX), and on a node that
+        requires a confirmed email (AIMEAT_EMAIL_CONFIRMATION_REQUIRED) it answers 400 EMAIL_REQUIRED,
+        because it takes no address: register at `POST /v1/ghii` with an `email` there.
       tags: [Identity]
       requestBody:
         required: true
@@ -12987,8 +12994,14 @@ paths:
             URL is not loopback and it has no operator yet, so this account would become the operator (as
             its first owner, or by the no-operator self-heal), which needs `setupCode`: the one-time code
             the node printed in its start log. Once the node has an operator, registration needs no code.
+        '400':
+          description: >-
+            INVALID_INPUT — the name is not one this node takes. EMAIL_REQUIRED — this node requires a
+            confirmed email; register at POST /v1/ghii with an `email`.
         '409':
           description: Owner name already taken
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /v1/owners/{name}/export:
     get:
@@ -17798,6 +17811,10 @@ paths:
         of that token: revoking the token ends the agent's credentials as a key rotation does (a key
         nobody holds, its sessions and MCP OAuth refresh tokens ended), and the agent and its data
         stay. A token revoked while the approval is written answers 401.
+        The approver is the rule of the MCP OAuth consent: the account holder in person, or an agent
+        or ecosystem app of the same account that holds account:security (read from its current
+        permissions). Any other agent, an app grant and a visitor from another node answer 401; a
+        token of another account answers 403.
       tags: [Identity]
       requestBody:
         required: true
@@ -17814,7 +17831,7 @@ paths:
                   enum: [approve, deny]
                 owner_token:
                   type: string
-                  description: Owner JWT for authentication
+                  description: The approver's JWT, the owner's or that of an agent or ecosystem app of the account holding account:security
                 scopes:
                   type: array
                   items:
@@ -35289,10 +35306,14 @@ paths:
                 confirm_personal_public:
                   type: boolean
                   description: >-
-                    The owner confirms that this package goes public although the data map of the app
+                    The confirmation that this package goes public although the data map of the app
                     that publishes it (an app grant) marks its data personal. Without it such a publish
-                    to public answers 409 PERSONAL_DATA_PUBLIC and nothing is written. Recorded on the
-                    package pointer as `personalPublicConfirmed`, so later public versions are not asked again.
+                    to public answers 409 PERSONAL_DATA_PUBLIC and nothing is written. The confirmation
+                    is the owner's: from the owner in person or the owner's agent it is recorded at once;
+                    from an app grant it answers 202 with a `publish_request`, the version is stored at
+                    the audience the package had (a first version private), and the owner's approval
+                    makes it public and records the confirmation. Recorded as `personalPublicConfirmed`,
+                    so later public versions are not asked again.
       responses:
         '201':
           description: A new version was written
@@ -35767,7 +35788,10 @@ paths:
         `visibility` (private by default, members, organism:<id>, public) may not be wider than the
         narrowest source: 409 AUDIENCE_WIDER_THAN_SOURCE. A column the data map marks personal is
         left out unless `columns` includes it, and then a public product is 409 PERSONAL_DATA_PUBLIC
-        until the body says `confirm_personal_public: true`.
+        until the body says `confirm_personal_public: true`. That confirmation counts for a run the
+        owner or the owner's agent starts by hand; a run an app starts, or a schedule or a source change
+        fires, publishes below public and files one publish request until the owner approved the
+        package once. A run an app starts is also asked about that app's data map.
 
         The owner in person, or the owner's agent, app grant or ecosystem app with `storage:write` and
         `memory:write`, the scopes a data package publish asks.
@@ -35904,7 +35928,10 @@ paths:
         '201':
           description: '`{ package_id, content_hash, descriptor_url, odps_url, unchanged, rows, resources, sources, last_run }`'
         '202':
-          description: Published at the audience the package had; making it public waits for the owner (`publish_request`)
+          description: >-
+            Published at the audience the package had; making it public waits for the owner
+            (`publish_request`): an agent without publish:public, or a confirmation of personal data
+            from a run an app started
         '400':
           description: A source or the combine was refused; `details.source` names the source
         '403':
@@ -37963,6 +37990,10 @@ paths:
     get:
       operationId: getOwnerTrust
       summary: Owner trust profile
+      description: >-
+        The trust profile of a person of this node. `node` must be this node's id: a person of another
+        node answers 404 NOT_FOUND, because the local account that shares the name is someone else
+        (since 2026-12-15); ask that person's own node.
       tags: [Work Queue]
       parameters:
         - name: ownerName
@@ -37987,6 +38018,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/TrustProfile'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   # ── Dispute Resolution ─────────────────────────────────────
   /v1/work/{tc}/dispute:
@@ -42947,7 +42980,10 @@ paths:
         setting, and `node_setting`. Each `roster` row has `relay_claim`: the peer's own
         `setting` (or null), the `effective` one, `first_signed_at`, `last_claimed_at` and
         `last_unclaimed_at` (each written at most every ten minutes), and `state`. An unclaimed relay
-        is named by its sender, so `last_unclaimed_at` is a sign and not proof. Each `roster` row
+        is named by its sender, so `last_unclaimed_at` is a sign and not proof: beside it
+        `last_unclaimed_name_verified` is false and `last_unclaimed_note` says "name not verified",
+        beside `last_claimed_at` `last_claimed_name_verified` is true (each null without its record),
+        and `relay_claims.not_ready_note` says the same of the not-ready list. Each `roster` row
         also has `origin`, how the peer arrived (as on GET /v1/federation/peers), and
         `pending_registrations` lists the package registrations still waiting for their node.
       tags: [Admin, Federation]
@@ -43241,7 +43277,9 @@ paths:
         '200':
           description: >-
             The peer's relay picture after the change: `node_id` and `relay_claim` (`setting`,
-            `effective`, `first_signed_at`, `last_claimed_at`, `last_unclaimed_at`, `state`).
+            `effective`, `first_signed_at`, `last_claimed_at`, `last_unclaimed_at`,
+            `last_claimed_name_verified`, `last_unclaimed_name_verified`, `last_unclaimed_note` ("name
+            not verified" beside a relay recorded without a signed claim), `state`).
           content:
             application/json:
               schema:
@@ -59090,7 +59128,13 @@ paths:
         (POST /v1/ghii/register-web) or by POST /v1/ghii/login/attach-email.
         On success, returns the GHII, updated verification level, and a JWT token.
         Any other verification id (a sign-in link, an address-change or a password-reset
-        code) answers 404 and is left unspent.
+        code) answers 404 and is left unspent. A guess is counted before it is compared, so five
+        wrong guesses end the code (429 TOO_MANY_ATTEMPTS) even when sent at the same moment.
+
+        Since 2026-12-15: when the operator requires two-step sign-in (auth.two_step_required) for
+        the account and it has no TOTP set up, the address is still verified, but the answer has
+        `two_step_setup_required: true` and no `token` and no agent key; the person signs in with
+        their password (POST /v1/ghii/login), which leads to the two-step enrolment.
       tags: [GHII-Web]
       requestBody:
         required: true
@@ -59116,9 +59160,17 @@ paths:
                           verificationLevel:
                             type: string
                             enum: [email_verified]
+                          verified:
+                            type: boolean
                           token:
                             type: string
-                            description: JWT session token
+                            description: JWT session token. Absent when two_step_setup_required is true.
+                          two_step_setup_required:
+                            type: boolean
+                            description: >-
+                              Present and true when the operator requires two-step sign-in for this
+                              account and it has none set up: the address is verified, no token or
+                              agent key is given, and the password sign-in leads to the enrolment.
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -59179,6 +59231,11 @@ paths:
         `POST /v1/ghii/login`: without `totp_code` or `backup_code` it is refused with 401
         `TOTP_REQUIRED`, a wrong code with `INVALID_TOTP`, and repeated wrong codes pause the account
         (`TOTP_LOCKED`, 429).
+
+        Since 2026-12-15: a deactivated account answers 403 `ACCOUNT_DISABLED` after the password, as
+        the sign-in does, and gets no address and no code. One account asks at most five codes an hour,
+        and one address receives at most five, whoever asks; over that the answer is 429 `RATE_LIMITED`
+        with `Retry-After`, nothing is written, and a code already sent still works.
       tags: [GHII-Web]
       requestBody:
         required: true
@@ -59238,6 +59295,10 @@ paths:
                         properties:
                           code:
                             example: AUTH_REQUIRED
+        '403':
+          description: >-
+            ACCOUNT_DISABLED — the account is deactivated. PASSWORD_SIGN_IN_OFF — this server takes no
+            password sign-in for this account.
         '409':
           description: Account already verified, or the email belongs to another account
           content:
@@ -59265,7 +59326,12 @@ paths:
         If the email is registered, a magic link is sent. The link in the
         mail is GET /v1/ghii/magic-link/open, the browser endpoint; it is
         valid for 15 minutes and works once. With `redirect`, the link
-        returns the person to that place, signed in.
+        returns the person to that place, signed in. Since 2026-12-15 the
+        answer comes after the same time whether or not the address has an
+        account (about half a second); a slow mail goes out after it. One
+        address gets at most rate_limits.sign_in_link_recipient links an hour
+        (AIMEAT_RL_SIGN_IN_LINK_RECIPIENT, default 10), whoever asks; over it
+        nothing is sent, the answer is the same, and a link sent before works.
       tags: [GHII-Web]
       requestBody:
         required: true
@@ -59472,6 +59538,16 @@ paths:
         program that holds the token. An account with two-step sign-in
         armed sends its code as `totp_code` or `backup_code`; without it
         the answer is 401 TOTP_REQUIRED and the link stays usable.
+
+        Since 2026-12-15: a code sent with a link counts against that link.
+        After five codes the link ends, and the next request with it answers
+        429 TOO_MANY_ATTEMPTS, the right code included; ask for a new link.
+        The endpoint counts requests per network address with the sign-in
+        limit (rate_limits.sign_in). When the operator requires two-step
+        sign-in (auth.two_step_required) for an account that has no TOTP set
+        up, the answer is 403 TWO_STEP_SETUP_REQUIRED and no key: the link
+        stays usable, and opening it in a browser
+        (GET /v1/ghii/magic-link/open) leads to the enrolment.
       tags: [GHII-Web]
       parameters:
         - name: token
@@ -59524,8 +59600,14 @@ paths:
                         properties:
                           code:
                             example: INVALID_INPUT
+        '403':
+          description: >-
+            TWO_STEP_SETUP_REQUIRED — the operator requires two-step sign-in for this account and it has
+            none set up; the link is not spent. ACCOUNT_DISABLED — the account is deactivated.
         '429':
-          $ref: '#/components/responses/RateLimited'
+          description: >-
+            TOO_MANY_ATTEMPTS — five codes were sent with this link, so it has ended; ask for a new link.
+            RATE_LIMITED — too many requests from this network address (rate_limits.sign_in).
 
   /v1/ghii/login/{provider}:
     get:
@@ -60270,8 +60352,10 @@ paths:
         The first "account exists but cannot act" state (BR-04): the flag is written first, then
         every credential family acting in the account's name is ended — sessions (owner, agents,
         ecosystem apps), personal access tokens, app grants, in-flight device authorizations, MCP
-        OAuth refresh tokens and live connect-tunnel sockets. The account, its knowledge and its
-        memberships remain. Reversible with /enable; an operator cannot deactivate themselves.
+        OAuth refresh tokens and access tokens (each agent's credentials from before now stay refused
+        after /enable), live connect-tunnel sockets and the open MCP sessions of the account and its
+        agents, on every process. The account, its knowledge and its memberships remain. Reversible
+        with /enable; an operator cannot deactivate themselves.
       tags: [Admin]
       parameters:
         - name: name
@@ -60593,7 +60677,11 @@ paths:
                     password:
                       type: string
                       minLength: 8
-                      description: Password (min 8 chars, hashed with scrypt)
+                      description: >-
+                        Password, hashed with scrypt. The rule every route that sets a password asks
+                        (since 2026-12-15 here too): at least 8 characters, an upper-case letter, a
+                        lower-case letter and a digit, and not a common password; otherwise 400
+                        INVALID_INPUT with the rule it missed.
                     importPublicKey:
                       type: string
                       description: Optional Ed25519 public key to import instead of generating
@@ -83350,7 +83438,9 @@ paths:
       summary: Delete a task
       description: >
         Delete a task. The same callers as PATCH: the task's owner, or the
-        task's own agent at readiness `standard`; an app grant is refused.
+        task's own agent at readiness `standard` (an agent that never onboarded,
+        or whose onboarding ended at `basic`, passes too; only the owner's
+        override below `standard` holds it back); an app grant is refused.
         Also another agent of the same owner that holds `task:write` and
         `agent:write` (the person's own AI clearing away work that waits, on
         their word; MCP tool `aimeat_task_delete`).
@@ -99401,7 +99491,11 @@ paths:
         4.7.0 or newer, and with every peer from 4.8.0, it answers 409 FEDERATED_SIGN_IN_AT_HOME with
         `details.home_node` and `details.start_url` (GET /v1/ghii/login/federated/start) and does not
         send the password on. Establishes an owner session (short-lived access JWT + rotating refresh
-        cookie). A fresh owner signing key is minted only when the owner has none or the
+        cookie). A sign-in from another page (an app, portfolio or company page, or an `Origin` or
+        `Sec-Fetch-Site` that is not the node's own) sets the refresh cookie only when the request
+        carries no session the node accepts; with one, the answer carries the new session and the
+        browser's session on the node stays. The same holds for every route that signs a person in.
+        A fresh owner signing key is minted only when the owner has none or the
         client sets `request_owner_key`. When the operator requires email confirmation and
         the account is unverified, responds 403 `EMAIL_NOT_VERIFIED` with `email_required`.
 
@@ -99912,7 +100006,11 @@ paths:
       description: |
         Confirms the code from `POST /v1/ghii/email/verify` and sets the caller's GHII to
         verification level 1. Accepts an optional `verification_id`; otherwise uses the most
-        recent pending record.
+        recent pending record. A guess is counted before it is compared, so five wrong guesses end
+        the code (429 TOO_MANY_ATTEMPTS) even when they are sent at the same moment, and the route
+        has the sign-in limit per caller (429 RATE_LIMITED). Since 2026-12-15 a confirmed address
+        also turns sign-in links on, as `POST /v1/ghii/verify-email` does, except on an account
+        that signs in through an identity provider.
       security:
         - BearerAuth: []
       requestBody:
@@ -99974,7 +100072,10 @@ paths:
         identity on this node, or an email address, case-insensitively. An email address selects the
         account whose verified address it is, or else the one account an emailed invitation to it made,
         so the code goes to the address typed. Three requests per ten minutes per client address,
-        whatever token the request sends.
+        whatever token the request sends. Since 2026-12-15: a deactivated account is sent no code;
+        one address receives at most five reset mails an hour, whoever asks, and over that no new
+        code is made, so the code sent last still works; and the answer comes after the same time
+        (about half a second) whether or not a code was sent, a slow mail going out after it.
       requestBody:
         required: false
         content:
@@ -100010,7 +100111,8 @@ paths:
         the codes a new request replaces. Three requests per ten minutes per client address, whatever
         token the request sends (429 RATE_LIMITED). `username` is resolved as in the reset request, so
         the email address the code was asked with finds it; a value that names no account answers 400
-        INVALID_CODE.
+        INVALID_CODE. A deactivated account answers 403 ACCOUNT_DISABLED after the right code, and its
+        password is not changed (since 2026-12-15).
       requestBody:
         required: true
         content:
@@ -100039,6 +100141,10 @@ paths:
                           message: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: >-
+            ACCOUNT_DISABLED — the account is deactivated, so its password is not reset.
+            PASSWORD_SIGN_IN_OFF — this server sets no password for this account.
         '429':
           $ref: '#/components/responses/RateLimited'
   /v1/ghii/account/recover:
@@ -100051,7 +100157,9 @@ paths:
         has confirmed the address, each account an emailed invitation to it made, and which never
         confirmed it, gets its username there. Always returns
         the same response regardless of whether the email matches an account, to avoid enumeration.
-        Three requests per ten minutes per client address.
+        Three requests per ten minutes per client address. Since 2026-12-15: a deactivated account is
+        sent nothing, one address receives at most five reminders an hour whoever asks, and the
+        answer comes after the same time (about half a second) whether or not a mail was sent.
       requestBody:
         required: false
         content:

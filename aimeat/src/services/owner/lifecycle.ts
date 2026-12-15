@@ -18,9 +18,11 @@
  *   the agents' 90-day device-auth JWTs, ecosystem-app tokens and /v1/auth/token mints alike, so
  *   revokeAllSessions(owner) ends all four families. PATs are resolved from storage per request,
  *   so the revoked flag is immediate. App-grant access tokens are asked per request via
- *   appGrantRevoked(). MCP OAuth tokens carry NO session row (issueJWT with two args) — those die
- *   at the ownerDisabled() chokepoint, and their refresh tokens are deleted here per agent GAII.
- *   Live connect-tunnel sockets were verified only at upgrade, so they are closed explicitly.
+ *   appGrantRevoked(). MCP OAuth tokens carry NO session row (issueJWT with two args): the access
+ *   tokens end through each agent's credentialsValidAfter, set to the moment of the revocation
+ *   (auth/agent-alive.ts), so they stay dead after a reactivation, and their refresh tokens are
+ *   deleted here per agent GAII. Live connect-tunnel sockets were verified only at upgrade, and open
+ *   MCP sessions at their start, so both are closed explicitly.
  *
  *   Reactivation clears the flag and nothing else: credentials revoked by deactivation stay dead,
  *   which is the difference between "the person is back" and "their old tokens are back".
@@ -38,6 +40,11 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-15 -- A deactivation and a home move also end the account's MCP OAuth access tokens: each agent's
+ *     credentialsValidAfter is set to the revocation's time, so a token from before stays refused after a
+ *     reactivation, and after a move it no longer acts on the member account (F-8570b01269). Both also close
+ *     the open MCP sessions of the account and its agents on every process, as an erasure does
+ *     (accountSessionsClose; F-bca2930d95).
  *   2026-12-14 -- revokeOwnerCredentials(storage, name): the credential steps of a deactivation without the flag,
  *     for a home move, where the account stays open as a member account of the new home (pure extraction
  *     of steps 2 to 6 into revokeCredentialSteps; federation phase 4).
@@ -71,6 +78,7 @@ import { announceOperatorServices } from '../operator-services/events.js';
 import { nodeContext } from '../node/context.js';
 import { inSavepoint } from '../tolerant-step.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
+import { emitAccountSessionsClose } from '../event-bus.js';
 
 // The operator tools import the question from here; its one home is operator-principal.ts.
 export { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../operator/principal.js';
@@ -131,10 +139,17 @@ async function revokeCredentialSteps(
   //    daemon credentials in this account's name, and deactivation has to end it too.
   await step(storage, 'agent_enrolment_grants', async () => { await storage.deleteAgentEnrolmentGrantsByOwner(name); }, incomplete);
 
-  // 6. MCP OAuth refresh tokens are keyed by agent GAII and have no by-owner delete.
+  // 6. MCP OAuth tokens, per agent GAII: the refresh tokens are deleted, and the access tokens, which
+  //    carry no session row, end through the agent's credentialsValidAfter (auth/agent-alive.ts), as a
+  //    key rotation ends them. The disabledAt check refused them only while the flag stood, so after a
+  //    reactivation or a home move a token from before still worked until its expiry (F-8570b01269).
+  //    The agent's key stays: after a reactivation it signs in and connects again, and every
+  //    credential issued from then on counts.
   await step(storage, 'mcp_oauth_refresh', async () => {
+    const at = new Date().toISOString();
     for (const agent of await storage.getAgentsByOwner(name)) {
       await storage.deleteOAuthRefreshTokensByGaii(agent.gaii);
+      await storage.updateAgent(agent.gaii, { credentialsValidAfter: at });
     }
   }, incomplete);
 
@@ -145,8 +160,8 @@ async function revokeCredentialSteps(
  * End every credential that acts in an owner's name without closing the account: what a
  * deactivation ends, the live connector tunnels included, and no flag. A home move uses it, where
  * the account stays open as a member account of the new home and is reached only through it
- * (services/identity/move-home.ts). MCP OAuth access tokens carry no session row and run to their
- * expiry; their refresh tokens are deleted here.
+ * (services/identity/move-home.ts). MCP OAuth access tokens carry no session row: they end through
+ * each agent's credentialsValidAfter, and their refresh tokens are deleted. The open MCP sessions close.
  */
 export async function revokeOwnerCredentials(storage: Storage, name: string): Promise<OwnerLifecycleResult> {
   const incomplete: string[] = [];
@@ -158,7 +173,25 @@ export async function revokeOwnerCredentials(storage: Storage, name: string): Pr
     incomplete.push('tunnels');
     logger.warn('revokeOwnerCredentials: tunnel close failed', { owner: name, error: String(err) });
   }
+  await closeOpenMcpSessions(storage, name, incomplete);
   return { ...counts, incomplete };
+}
+
+/**
+ * Close the open MCP sessions of the account and its agents on every process of the node, as an
+ * erasure does (services/owner/erasure.ts, the accountErased event). An open session verified its
+ * credential at the start and kept getting the notifications sent to its principal until the idle
+ * sweep (F-bca2930d95). A service does not import src/mcp/, so the session registry hears the
+ * accountSessionsClose event. After the commit: a close is not a storage write and cannot roll back.
+ */
+async function closeOpenMcpSessions(storage: Storage, name: string, incomplete: string[]): Promise<void> {
+  try {
+    const ghii = (await storage.getGHIIByOwner(name))?.ghii;
+    if (ghii) emitAccountSessionsClose(ghii);
+  } catch (err) {
+    incomplete.push('mcp_sessions');
+    logger.warn('owner lifecycle: the open MCP sessions were not told to close', { owner: name, error: String(err) });
+  }
 }
 
 /**
@@ -208,6 +241,8 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
     incomplete.push('tunnels');
     logger.warn('deactivateOwner: tunnel close failed', { owner: name, error: String(err) });
   }
+  //    And the open MCP sessions of the account and its agents, on every process.
+  await closeOpenMcpSessions(storage, name, incomplete);
 
   // 8. The peers that may hold this person's member account close it too (federation phase 2). Only
   //    on the first closing, and not awaited: closing an account here never waits on another node.

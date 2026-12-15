@@ -10,6 +10,9 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-15 — provisionOwner writes the account's first feed row (account_created), as the three
+ *     registration routes do: an account made by invitation, identity provider, code key, SCIM, an
+ *     install set or as a member account opened an empty feed (coherence C1).
  *   2026-12-13 — provisionOwner takes noWelcomeBonus and managedBy: a member account of a person from
  *     another node (services/federation/member-account/account.ts) gets no bonus and names its home as manager.
  *   2026-11-26 — announceOwnerRegistered tells the operator services that a new account exists
@@ -437,6 +440,17 @@ export async function provisionOwner(
   void import('../onboarding/funnel.js')
     .then(m => m.recordTrack(storage, config, owner.name))
     .catch(err => logger.warn('provisionOwner: track marker failed', { error: String(err) }));
+
+  // The first row of the person's account feed, as the three registration routes write it
+  // (routes/ghii/register-login.ts, routes/ghii/web-verify.ts, routes/owners.ts), which create their
+  // rows without this function, so each account gets one. An account made here (an invitation, an
+  // identity provider sign-up, a code key, SCIM, an install set, a member account) opened an empty
+  // feed, which reads as broken on the first screen (coherence C1). Fire-and-forget, as above.
+  void import('../account/events.js')
+    .then(m => m.recordAccountEvent(storage, {
+      ownerGhii: ghii, kind: 'account_created', actorGaii: ghii, link: '/v1/home',
+    }, config))
+    .catch(err => logger.warn('provisionOwner: first feed row failed', { error: String(err) }));
 
   // The operator's welcome, so the mailbox is not empty on day one. Fire-and-forget for the same
   // reason as the marker above: a greeting must never be able to turn a signup into a 500.

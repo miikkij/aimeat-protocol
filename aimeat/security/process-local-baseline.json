@@ -13,6 +13,10 @@
       "count": 1,
       "reason": "One timer per open socket, which rechecks that socket's credential. A socket lives in one process, so the process that holds it is the one that rechecks it; nothing breaks with a second process."
     },
+    "src/auth/sse-domain-scopes.ts :: set :: WILDCARD_NEVER_OPENS": {
+      "count": 1,
+      "reason": "A constant set of the change domains whose word no wildcard carries, built from DOMAIN_SCOPE at load. The same in every process; nothing breaks with a second process."
+    },
     "src/mcp/area-rate-limit.ts :: map :: AREA_OF_TOOL": {
       "count": 1,
       "reason": "A constant table from tool name to rate-limit area, built from the source at load. The same in every process; nothing breaks with a second process."
