@@ -49209,6 +49209,8 @@ paths:
         other users (signed-in opens by others in 90 days, live grants, roster members, registered
         people) and why. `organism`: the app belongs to an organism and goes to `organism.holder`, the
         organism's oldest owner, until the organism names a new responsible person; no choice changes it.
+        `outside` (when present): the data the app's data map keeps outside this server, on an outside
+        service or another node (`what`, `holds`, `where`, `at`); the erasure does not reach it.
         `apps` (JSON) tries your choices. `legal_records` is the node's setting for the records a law
         asks to keep. Read by the person and their own agents with memory:read.
       tags: [Identity]
@@ -49217,7 +49219,7 @@ paths:
       parameters:
         - { name: apps, in: query, schema: { type: string } }
       responses:
-        '200': { description: '`{ owner, legal_records, apps: [{ app_id, filename, will, give_to?, organism?: { id, name, holder }, chosen, other_users, why }] }`' }
+        '200': { description: '`{ owner, legal_records, apps: [{ app_id, filename, will, give_to?, organism?: { id, name, holder }, chosen, other_users, why, outside?: [{ what, holds, where, at }] }] }`' }
         '400': { description: INVALID_INPUT }
         '403': { description: ACCESS_DENIED }
   /v1/apps/{appId}/organism:

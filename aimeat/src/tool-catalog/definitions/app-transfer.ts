@@ -9,6 +9,7 @@
  * @structure appTransferTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The erasure plan's `outside`: data an app keeps outside this server.
  *   v1.1.0 — 2026-12-08 — keep_organism on the offer; the erasure plan's `organism` (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
@@ -42,7 +43,7 @@ export const appTransferTools = [
     },
     {
         name: 'aimeat_owner_erasure_plan',
-        description: 'What deleting your account would do to each of your apps, and why, before you decide. Per app: `will` is delete, operator (an operator account holds it until it is given to someone), give (the operator holds it until the named account accepts) or organism (the app belongs to an organism: it goes to the account named in `organism.holder`, the organism\'s oldest owner, until the organism names a new responsible person, whatever you choose); `chosen` false means the default, which follows the app\'s other users (someone else signed in opened it in 90 days, or holds a grant, a roster membership or a registration in it): with users it goes to the operator, without them it is deleted. `apps` tries your choices: { "<file name>": "delete" | "operator" | { "give": "<account>" } }; send the same object with the erasure (DELETE /v1/owners/{name}, signed in yourself). `legal_records` says how this node treats the records a law asks to keep of the apps it deletes: keep (the node holds them), operator-holds, or export-and-consent (the erasure then needs legal_records_consent { exported: true, accepts_duty: true }). Same as GET /v1/me/erasure-plan.',
+        description: 'What deleting your account would do to each of your apps, and why, before you decide. Per app: `will` is delete, operator (an operator account holds it until it is given to someone), give (the operator holds it until the named account accepts) or organism (the app belongs to an organism: it goes to the account named in `organism.holder`, the organism\'s oldest owner, until the organism names a new responsible person, whatever you choose); `chosen` false means the default, which follows the app\'s other users (someone else signed in opened it in 90 days, or holds a grant, a roster membership or a registration in it): with users it goes to the operator, without them it is deleted. `apps` tries your choices: { "<file name>": "delete" | "operator" | { "give": "<account>" } }; send the same object with the erasure (DELETE /v1/owners/{name}, signed in yourself). `outside` (when present) lists the data the app\'s data map keeps outside this server, on an outside service such as a Microservices Central or on another node, with its address in `at`: the erasure does not reach it, so it is deleted there. `legal_records` says how this node treats the records a law asks to keep of the apps it deletes: keep (the node holds them), operator-holds, or export-and-consent (the erasure then needs legal_records_consent { exported: true, accepts_duty: true }). Same as GET /v1/me/erasure-plan.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Account Erasure Plan', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

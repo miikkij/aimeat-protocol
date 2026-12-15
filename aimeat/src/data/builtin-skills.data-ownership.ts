@@ -65,6 +65,7 @@
  *     names quota.memory_mb (routes/memory/bulk.ts, F-c3b15990c3).
  *   v1.3.12 — 2026-12-12 — Section 6: erasure removes the feedback the person gave on other people's apps
  *     and the feedback on their own apps (services/owner/erasure.ts steps app_feedback_given, app_builder_records).
+ *   v1.3.12 — 2026-12-15 — Section 6: the plan's `outside`, the data an app keeps outside this server.
  *   v1.3.11 — 2026-12-08 — Section 6: the erasure plan, the per-app choices and the legal records (app space phase 3).
  *   v1.3.10 — 2026-12-08 — Section 6: erasure removes the person's apps' own spaces and the rows the
  *     person added to any app's row space (services/owner/erasure.ts steps app_identities, app_rows).
@@ -498,7 +499,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   /v1/me/erasure-plan): per app it says whether the erasure deletes it or leaves it to the operator, and
   why. The person chooses per app in the body's \`apps\`: "delete", "operator" or { "give": "<account>" };
   an app others use and nobody chose for goes to an operator account in custody, and the rest is
-  deleted. The records a law asks to keep of the deleted apps are held here, or, when the operator's
+  deleted. A plan row's \`outside\` lists the data the app's data map keeps on an outside service (a
+  Microservices Central) or another node: the erasure does not reach it, so offer the person to delete
+  it there first (for a Central service, \`msc_service_delete\` with \`drop_data: true\`).
+  The records a law asks to keep of the deleted apps are held here, or, when the operator's
   setting asks it, the erasure needs \`legal_records_consent\` { exported: true, accepts_duty: true }.
   **It is immediate and has no window.** It removes the
   account, every agent, all their memory and files, their workflow runs with each run's log, consents, memberships, the requests they made

@@ -16,6 +16,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-transfer
  * @version-history
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
+ *   2026-12-15 — The erasure plan's `outside`: the data a data map keeps on an outside service or another node.
  *   2026-12-15 — Rule 2b: after the refused offer the named recipient's incoming list holds no offer.
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -126,6 +127,30 @@ type Who = { name: string; token: string };
     const grants = await json('/v1/app-grants', { headers: auth(user.token) });
     const g = (grants.body?.data?.grants ?? []).find((x: { app: string }) => x.app.endsWith(FILE));
     assert(!g || g.revoked === true, `the grant stayed live: ${JSON.stringify(g)}`);
+  });
+
+  await test('the erasure plan names the data an app keeps outside this server, which the erasure does not reach', async () => {
+    const svc = `svc${stamp}.html`;
+    await publish(leaver, svc);
+    const row = (what: string, where: string, whereExactly: string) => ({
+      what, holds: `${what} rows`, kind: 'register', usedFor: 'user-returns-to-read', where, whereExactly, owner: 'person',
+      readers: 'owner-only', writers: ['the-app-for-the-person'], shape: 'one-per-thing', keptFor: 'until-deleted',
+      lossRisk: 'only-copy', personalData: 'no', why: 'test',
+    });
+    const map = await json(`/v1/datamap/apps/${leaver.name}/${svc}`, {
+      method: 'PUT', headers: auth(leaver.token),
+      body: JSON.stringify({ spec: 'aimeat.datamap/2', what: 'A shop.', usedFor: 'Selling.', form: 'one-person', arrangement: 'x', machinery: [], leaves: [], elsewhere: [],
+        held: [row('orders', 'external-service', 'https://msc.example.test/s/orders'), row('settings', 'owner-memory-private', '')] }),
+    });
+    assert(map.status === 200, `data map: ${map.status} ${JSON.stringify(map.body?.error)}`);
+    const plan = await json('/v1/me/erasure-plan', { headers: auth(leaver.token) });
+    assert(plan.status === 200, `plan: ${plan.status}`);
+    const apps = plan.body.data.apps as Array<{ filename: string; outside?: Array<{ what: string; where: string; at: string }> }>;
+    const mine = apps.find(r => r.filename === svc);
+    assert(mine?.outside?.length === 1, `outside: ${JSON.stringify(mine)}`);
+    assert(mine!.outside![0].what === 'orders' && mine!.outside![0].where === 'external-service' && mine!.outside![0].at === 'https://msc.example.test/s/orders', `outside row: ${JSON.stringify(mine!.outside)}`);
+    // An app whose map keeps everything on this server names nothing outside.
+    assert(apps.filter(r => r.filename !== svc).every(r => r.outside === undefined), `another app named outside data: ${JSON.stringify(apps)}`);
   });
 
   let custodyId = '';
