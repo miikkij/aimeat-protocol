@@ -22,6 +22,8 @@
  *   - Phase 6: the skill registry and an organism's namespace in a memory component
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-guards
  * @version-history
+ *   2026-12-15 — Rule 2b: the installed key, the lock after a refused and an allowed removal, the version list after a
+ *     refused and an allowed version, and the composed package are read back.
  *   v1.3.0 — 2026-12-03 — Phase 6: a package whose memory component names an organism's workspace skill
  *     keys or a node built-in's skill registry keys is refused when it is written (400 PACKAGE_INVALID
  *     with RESERVED_KEY, a dry run listing it, the same for an agent), since the package write runs the
@@ -159,6 +161,8 @@ await test('A package writing a key nobody has installs, and a second install of
     assert(first.status === 201, `first install: ${first.status} ${JSON.stringify(first.body)}`);
     const second = await install(bToken, freshGroup, { label: 'second copy' });
     assert(second.status === 201, `the same package again: ${second.status} ${JSON.stringify(second.body)}`);
+    const read = await json(`/v1/memory/${encodeURIComponent(FRESH)}`, { headers: authed(bToken) });
+    assert(read.status === 200 && read.body.data?.value?.n === 1, `the installed key, read by its owner: ${read.status} ${JSON.stringify(read.body.data?.value)}`);
 });
 
 await test('Another package that writes the first package\'s key is refused', async () => {
@@ -232,8 +236,10 @@ await test('The owner changes and removes, by hand, the lock their own package s
     assert(JSON.stringify(await lockOf(OWN)).includes('"note"'), 'the lock carries B\'s change');
     const delC = await json(`/v1/memory/${encodeURIComponent(OWN)}/schema?apply_to=prefix`, { method: 'DELETE', headers: authed(cToken) });
     assert(delC.status === 403, `C removes B's lock: ${delC.status} ${JSON.stringify(delC.body)}`);
+    assert(JSON.stringify(await lockOf(OWN)).includes('"note"'), 'the lock is gone after C\'s refused removal');
     const delB = await json(`/v1/memory/${encodeURIComponent(OWN)}/schema?apply_to=prefix`, { method: 'DELETE', headers: authed(bToken) });
     assert(delB.status === 200, `B removes it: ${delB.status} ${JSON.stringify(delB.body)}`);
+    assert(!JSON.stringify(await lockOf(OWN)).includes('"note"'), `the lock is still there after B removed it: ${JSON.stringify(await lockOf(OWN))}`);
 });
 
 console.log('\nPhase 3 — The gallery');
@@ -281,14 +287,18 @@ console.log('\nPhase 4 — A new version asks packages:write');
 
 await test('An agent with app:write but not packages:write cannot add a version; the owner can', async () => {
     const comps = [memoryComponent('seed', [{ key: `guard.b.${stamp}`, value: 2 }])];
+    const versions = async () => (await json(`/v1/packages/${encodeURIComponent(bGroup)}/versions`, { headers: authed(bToken) })).body.data?.total as number;
+    const before = await versions();
     const agent = await json(`/v1/packages/${encodeURIComponent(bGroup)}/versions`, {
         method: 'POST', headers: authed(bAgentToken), body: JSON.stringify({ changelog: 'by the agent', components: comps }),
     });
     assert(agent.status === 403, `agent: ${agent.status} ${JSON.stringify(agent.body)}`);
+    assert(await versions() === before, 'the refused agent added a version');
     const owner = await json(`/v1/packages/${encodeURIComponent(bGroup)}/versions`, {
         method: 'POST', headers: authed(bToken), body: JSON.stringify({ changelog: 'by the owner', components: comps }),
     });
     assert(owner.status === 201, `owner: ${owner.status} ${JSON.stringify(owner.body)}`);
+    assert(await versions() === before + 1, 'the owner\'s version is not in the version list');
 });
 
 console.log('\nPhase 5 — Compose names what a cortex calls');
@@ -317,10 +327,14 @@ await test('Compose refuses an app whose cortex calls an extension, naming it, a
     const refused = await json('/v1/packages/compose', { method: 'POST', headers: authed(bToken), body: JSON.stringify({ name: `guardcompose${stamp}`, apps: [APP] }) });
     assert(refused.status === 400 && refused.body.error?.code === 'EXTENSION_NOT_PACKAGED' && String(refused.body.error?.message).includes(EXT),
         `refused naming the cortex's extension: ${refused.status} ${JSON.stringify(refused.body)}`);
+    const none = await json(`/v1/packages/${encodeURIComponent(`guardcompose${stamp}::${B}`)}`, { headers: authed(bToken) });
+    assert(none.status === 404, `the refused compose stored a package: ${none.status}`);
     const allowed = await json('/v1/packages/compose', {
         method: 'POST', headers: authed(bToken), body: JSON.stringify({ name: `guardcompose${stamp}`, apps: [APP], allow_expectations: true }),
     });
     assert(allowed.status === 201 && (allowed.body.data.expects?.extensions ?? []).includes(EXT), `recorded: ${allowed.status} ${JSON.stringify(allowed.body.data?.expects)}`);
+    const stored = await json(`/v1/packages/${encodeURIComponent(allowed.body.data.packageGroupId)}`, { headers: authed(bToken) });
+    assert(stored.status === 200 && JSON.stringify(stored.body.data).includes(EXT), `the composed package, read back: ${stored.status} ${JSON.stringify(stored.body.data).slice(0, 300)}`);
 });
 
 // ─── Phase 6 — A memory component's keys: the skill registry and an organism's namespace ───

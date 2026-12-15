@@ -31,6 +31,7 @@
  *   the 404s and the denials
  * @usage cd aimeat && node --import tsx test/e2e-genesis-federation.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: after the eleventh genesis peering is refused, the operator's peer list does not hold it.
  *   2026-11-15 — The filler, eleventh, dead and blocked genesis peerings carry generated Ed25519 keys:
  *     POST /v1/federation/genesis-peer refuses text that is not one (400 INVALID_PEER_KEY, audit
  *     2026-11 L056). Test inputs only; every assertion is as it was.
@@ -324,6 +325,8 @@ async function run(): Promise<void> {
         assert(over.status === 409, `the eleventh must be refused, got ${over.status}: ${JSON.stringify(over.body)}`);
         assert(String(over.body.error?.message ?? '').includes('Maximum genesis peers reached'),
             `message: ${JSON.stringify(over.body.error)}`);
+        const peers = await json('/v1/federation/genesis-peers', { headers: auth(operatorToken) });
+        assert(peers.status === 200 && !JSON.stringify(peers.body.data.peers).includes(`aimeat-eleventh-${stamp}`), 'the refused eleventh peer was stored');
     });
 
     await test('the fillers are removed again, and one of them twice is a 404', async () => {

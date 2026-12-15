@@ -27,6 +27,7 @@
  *   Each test fails on the code before WP9e.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-datapackage-pointer-forgery
  * @version-history
+ *   2026-12-15 — Rule 2b: S1, S2 and P1 read the party and the data products back after the share or the refusal.
  *   v1.2.0 — 2026-12-15 — G2: the app's own confirmation answers 202 with a publish request; the owner's
  *     approval makes the package public and the next version is not asked again (F-13af3a5d43, the
  *     developer's decision of 2026-12-15, portion 10 decision 1).
@@ -146,6 +147,8 @@ await test('S1. A share of a withdrawn package whose pointer an app clears of th
     await forgePointer(app, name, { contentHash: p.body.data.content_hash, visibility: 'private' });
     const r = await call('POST', '/v1/parties/share', A.token, { name: `pfs1p${stamp}`.slice(0, 30), kind: 'program', package: name, purpose: 'A forged share', days: 5 });
     assert(r.status === 409 && codeOf(r) === 'PACKAGE_WITHDRAWN', `share: ${show(r)}`);
+    const party = await call('GET', `/v1/parties/${`pfs1p${stamp}`.slice(0, 30)}`, A.token);
+    assert(party.status === 404, `the refused share left a party behind: ${show(party)}`);
 });
 
 await test('S2. A share\'s connection file names the resources of the recorded version, not the version the pointer names', async () => {
@@ -159,6 +162,8 @@ await test('S2. A share\'s connection file names the resources of the recorded v
     assert(r.status === 201, `share: ${show(r)}`);
     const names = (r.body.data.connection.resources as Body[]).map(x => x.name);
     assert(names.length === 1 && names[0] === 'items', `the connection file's tables: ${JSON.stringify(names)}`);
+    const party = await call('GET', `/v1/parties/${`pfs2p${stamp}`.slice(0, 30)}`, A.token);
+    assert(party.status === 200 && JSON.stringify(party.body.data).includes(name), `the owner reads the share: ${show(party)}`);
 });
 
 console.log('\nData product sources (dataproduct/sources-io.ts)');
@@ -172,6 +177,10 @@ await test('P1. A private source whose pointer an app makes say public: a public
     assert(d.status === 409 && codeOf(d) === 'AUDIENCE_WIDER_THAN_SOURCE', `define: ${show(d)}`);
     const ok = await call('PUT', `/v1/dataproducts/pfp1own${stamp}`, A.token, { visibility: 'private', sources: [{ kind: 'datapackage', name: src }] });
     assert(ok.status === 201, `a private product from it still works: ${show(ok)}`);
+    const refused = await call('GET', `/v1/dataproducts/pfp1prod${stamp}`, A.token);
+    assert(refused.status === 404, `the refused public product was stored: ${show(refused)}`);
+    const stored = await call('GET', `/v1/dataproducts/pfp1own${stamp}`, A.token);
+    assert(stored.status === 200 && JSON.stringify(stored.body.data).includes(src), `the private product, read back: ${show(stored)}`);
 });
 
 console.log('\nThe personal-data guard (datapackage/personal-guard.ts, plan D1.7)');

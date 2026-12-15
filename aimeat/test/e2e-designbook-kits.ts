@@ -20,6 +20,8 @@
  *     5. the two MCP tools answer and refuse as the routes do.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=designbook-kits
  * @version-history
+ *   2026-12-15 — Rule 2b: refused kits are read as absent, the organism's kit in force after B's refused choice, and
+ *     the own default set over MCP is read over REST.
  *   v1.1.0 — 2026-10-30 — Section 4b, the node's default and the defaults view; `node` and view
  *     "defaults" on the MCP tools; aimeat_designbook_status, the operator's agent publishing a
  *     waiting kit and another person's agent refused.
@@ -122,6 +124,8 @@ await test('A body outside the bench is refused in words', async () => {
   assert(set.status === 422 && /ornament/.test(set.body.error?.message), `unknown set: ${set.status}`);
   const genre = await propose(A.token, { id: `${OWN}-x`, kind: 'kit', title: 'x', summary: 'x', body: { ...ownBody, genre: 'genre-nowhere' } });
   assert(genre.status === 422 && /genre/.test(genre.body.error?.message), `unknown genre: ${genre.status}`);
+  const stored = await json(`/v1/designbook/${OWN}-x`, { headers: auth(A.token) });
+  assert(stored.status === 404, `a refused kit was stored: ${stored.status}`);
 });
 
 console.log('\n2. A kit for an organism');
@@ -130,6 +134,8 @@ await test('A member proposes a kit for the organism; somebody outside it is ref
   assert(r.status === 201 && r.body.data?.status === 'published', `propose ${r.status}: ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
   const c = await propose(C.token, { id: `${ORG}-c`, kind: 'kit', title: 'x', summary: 'x', body: { reach: 'organism', organism: orgId, look: 'editorial' } });
   assert(c.status === 403 && c.body.error?.code === 'NOT_A_MEMBER', `C proposes for it: ${c.status} ${c.body.error?.code}`);
+  const stored = await json(`/v1/designbook/${ORG}-c`, { headers: auth(A.token) });
+  assert(stored.status === 404, `C's refused kit was stored: ${stored.status}`);
 });
 await test('Every member reads it, and nobody outside the organism does', async () => {
   const a = await json(`/v1/designbook/${ORG}`, { headers: auth(A.token) });
@@ -144,7 +150,9 @@ console.log('\n3. Defaults, and the kit in force');
 await test('Only the organism\'s owners and admins choose its default, and only a kit its members read', async () => {
   const b = await json('/v1/designbook/kits/default', { method: 'PUT', headers: auth(B.token), body: JSON.stringify({ organism: orgId, kit: ORG }) });
   assert(b.status === 403 && b.body.error?.code === 'NOT_ALLOWED', `B, a member, chooses it: ${b.status} ${b.body.error?.code}`);
-  const own = await json('/v1/designbook/kits/default', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ organism: orgId, kit: OWN }) });
+  const unset = await json(`/v1/designbook/kits/in-force?organism=${orgId}`, { headers: auth(A.token) });
+  assert(unset.status === 200 && unset.body.data?.kit?.id !== ORG, `B's refused choice is in force: ${JSON.stringify(unset.body.data)}`);
+  const own =await json('/v1/designbook/kits/default', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ organism: orgId, kit: OWN }) });
   assert(own.status === 409 && own.body.error?.code === 'NOT_FOR_THIS_ORGANISM', `A's own kit as the organism's: ${own.status} ${own.body.error?.code}`);
   const ok = await json('/v1/designbook/kits/default', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ organism: orgId, kit: ORG }) });
   assert(ok.status === 200 && ok.body.data?.kit === ORG, `A chooses it: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
@@ -259,6 +267,8 @@ await test('aimeat_designbook_kit_default chooses the person\'s own kit, clears 
   assert(none.body.data?.source === 'node', `cleared: ${JSON.stringify(none.body.data)}`);
   const set = await callTool(sa, 'aimeat_designbook_kit_default', { kit: OWN });
   assert(!set.isError && set.data?.kit === OWN, `set: ${set.text.slice(0, 300)}`);
+  const inForce = await json('/v1/designbook/kits/in-force', { headers: auth(A.token) });
+  assert(inForce.body.data?.source === 'own' && inForce.body.data?.kit?.id === OWN, `set over MCP, read over REST: ${JSON.stringify(inForce.body.data)}`);
   const agentB = await makeAgent(BASE, B, ['memory:read', 'memory:write']);
   const sb = await openSession(BASE, agentB.token);
   const no = await callTool(sb, 'aimeat_designbook_kit_default', { organism: orgId, kit: ORG });

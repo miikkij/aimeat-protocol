@@ -6,6 +6,8 @@
  *   backward-compat invariant: an unguarded namespace behaves exactly as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=write-guards
  * @version-history
+ *   2026-12-15 — Rule 2b: the re-published free record and the records after refused direct .latest writes are read
+ *     back, and the layout version history is read before and after each refused layout write.
  *   v1.2.1 — 2026-11-15 — Audit M236: the batch publish route refuses an update without expected_version.
  *   v1.2.0 — 2026-09-24 — Restore asks what delete asks (A6-12): a record binned while its space was
  *     free is not put back once the space is append-only (409), and a member who left the organism
@@ -104,6 +106,8 @@ async function run() {
     await draft('free', 'f1', { id: 'f1', note: 'two' });
     const p2 = await publish('free', 'f1');
     assert(p2.status === 200 && p2.body.data.version === 2, `free publish v2 (upsert unchanged): ${p2.status}`);
+    const read = await json(`/v1/memory/${encodeURIComponent(`${root()}.free.f1.latest`)}`, { headers: auth(A.token) });
+    assert(read.body?.data?.value?.note === 'two', `the re-published record: ${JSON.stringify(read.body?.data?.value)}`);
   });
 
   await test('create_only: first publish succeeds', async () => {
@@ -135,6 +139,8 @@ async function run() {
     });
     assert(r.status === 422, `expected 422, got ${r.status}`);
     assert(JSON.stringify(r.body).includes('write_guard_protected'), `body: ${JSON.stringify(r.body).slice(0, 200)}`);
+    const read = await json(`/v1/memory/${encodeURIComponent(`${root()}.evt.e2.latest`)}`, { headers: auth(A.token) });
+    assert(read.status === 404, `the refused .latest write was stored: ${read.status} ${JSON.stringify(read.body?.data?.value)}`);
   });
 
   await test('create_only: deleting an existing record is refused (append-only)', async () => {
@@ -193,6 +199,8 @@ async function run() {
     });
     assert(r.status === 422, `expected 422, got ${r.status}`);
     assert(JSON.stringify(r.body).includes('write_guard_protected'), `body: ${JSON.stringify(r.body).slice(0, 200)}`);
+    const read = await json(`/v1/memory/${encodeURIComponent(`${root()}.rec.r1.latest`)}`, { headers: auth(A.token) });
+    assert(read.body?.data?.value?.title === 'second', `the refused .latest write changed the record: ${JSON.stringify(read.body?.data?.value)}`);
   });
 
   await test('drafts are never guarded (the edit flow stays free)', async () => {
@@ -320,6 +328,12 @@ async function run() {
   {
     let B: Awaited<ReturnType<typeof setupOwner>>;
     const GOOD = { v: 1, blocks: [{ id: 'home.nameplate', key: 'home.nameplate' }] };
+    /** The stored layout's version history, read by the operator: a refused write adds no version. */
+    const versionsOf = async (surface: string) => {
+      const r = await json(`/v1/site/layout/${surface}/versions`, { headers: auth(A.token) });
+      assert(r.status === 200, `versions of ${surface}: ${r.status}`);
+      return JSON.stringify(r.body.data.versions);
+    };
 
     await test('setup: a second owner, who is not the operator', async () => {
       B = await setupOwner('wgnonop');
@@ -327,15 +341,19 @@ async function run() {
     });
 
     await test('a non-operator cannot write a surface layout', async () => {
+      const before = await versionsOf('home');
       const r = await json('/v1/site/layout/home', {
         method: 'PUT', headers: auth(B.token), body: JSON.stringify(GOOD),
       });
       assert(r.status === 403, `expected 403, got ${r.status}`);
+      assert(await versionsOf('home') === before, 'the refused layout write added a version');
     });
 
     await test('an unauthenticated caller cannot write a surface layout', async () => {
+      const before = await versionsOf('home');
       const r = await json('/v1/site/layout/home', { method: 'PUT', body: JSON.stringify(GOOD) });
       assert(r.status === 401, `expected 401, got ${r.status}`);
+      assert(await versionsOf('home') === before, 'the refused layout write added a version');
     });
 
     await test('a non-operator cannot reach the block catalogue', async () => {
@@ -344,20 +362,24 @@ async function run() {
     });
 
     await test('the operator cannot write a layout through the generic portal-memory door', async () => {
+      const before = await versionsOf('home');
       const r = await json('/v1/site/memory', {
         method: 'POST', headers: auth(A.token),
         body: JSON.stringify({ key: 'portal/layout.home', value: 'junk' }),
       });
       assert(r.status === 422, `expected 422, got ${r.status}`);
       assert(r.body?.error?.code === 'MEMORY_RESERVED', `code ${r.body?.error?.code}`);
+      assert(await versionsOf('home') === before, 'the refused portal-memory write changed the layout');
     });
 
     await test('the operator cannot delete a layout through the generic portal-memory door', async () => {
+      const before = await versionsOf('home');
       const r = await json(`/v1/site/memory/${encodeURIComponent('portal/layout.home')}`, {
         method: 'DELETE', headers: auth(A.token),
       });
       assert(r.status === 422, `expected 422, got ${r.status}`);
       assert(r.body?.error?.code === 'MEMORY_RESERVED', `code ${r.body?.error?.code}`);
+      assert(await versionsOf('home') === before, 'the refused portal-memory delete changed the layout');
     });
 
     await test('a passage key cannot be written through the portal-memory door either', async () => {
@@ -370,12 +392,14 @@ async function run() {
     });
 
     await test('the import bundle cannot smuggle a layout past the validator', async () => {
+      const before = await versionsOf('portal');
       const r = await json('/v1/site/import', {
         method: 'POST', headers: auth(A.token),
         body: JSON.stringify({ memory: { 'portal/layout.portal': 'junk' } }),
       });
       assert(r.status === 422, `expected 422, got ${r.status}`);
       assert(r.body?.error?.code === 'MEMORY_RESERVED', `code ${r.body?.error?.code}`);
+      assert(await versionsOf('portal') === before, 'the refused import changed the portal layout');
     });
   }
 

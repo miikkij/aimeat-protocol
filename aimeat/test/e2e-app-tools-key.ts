@@ -19,6 +19,7 @@
  *   - Phase 4: the CLI and connector tool, through its handler: refused, published, read back, called
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-tools-key
  * @version-history
+ *   2026-12-15 — Rule 2b: 7 reads the manifest published under an id that names no app back from memory.
  *   2026-12-14 — Phase 5: an app with no manifest answers ok with `publishes_tools: false` and a
  *     sentence; an app closed to the reader and an unknown app keep 404 APP_TOOLS_NOT_FOUND.
  *   2026-12-14 — Phase 4: the CLI and connector tool refuses an invalid manifest and keeps the stored
@@ -262,6 +263,8 @@ await test('7. An id that names no app of the owner stays as given (a manifest m
     const out = await callTool(session, 'aimeat_app_tools_publish', { app_id: `noapp${STAMP}`, tools: [TOOL] });
     assert(!out.isError, `publish refused: ${out.text.slice(0, 300)}`);
     assert(out.data.app === `${seller.owner}/noapp${STAMP}`, `the id is kept: ${out.text.slice(0, 200)}`);
+    const r = await json(`/v1/memory/${encodeURIComponent(`apps.noapp${STAMP}.tools`)}`, { headers: authed(seller.token) });
+    assert((r.body.data?.value ?? r.body.data?.record?.value)?.tools?.[0]?.name === 'audit', `the catalogue read under the id as given: ${r.status}`);
 });
 
 await test('8. Invoking by the name without the extension calls the same tool (services/app/app-ref.ts)', async () => {

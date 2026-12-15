@@ -5,6 +5,7 @@
  *   schema) via REST, then drives the tools as the owner's agent over MCP, and checks the
  *   membership gate with a second owner's organism.
  * @version-history
+ *   2026-12-15 — Rule 2b: 14, 15c, 39 and 40 read the workspace back after the write or the refusal.
  *   2026-12-06 — 24b reads the manifest through the workspace read and writes the creator's copy: the
  *     organism holds the provisioned manifest since 2026-12-05.
  *   2026-11-24 — 44 compares the tool with the route's bounded read (?bounded=true): the tool makes
@@ -629,6 +630,9 @@ await test('14. the locked schema validates new drafts (valid passes, invalid re
     assert(okDraft.result.isError !== true, `valid draft should pass: ${okDraft.result.content?.[0]?.text}`);
     const badDraft = await A.client.call('aimeat_workspace_write', { organism_id: bootOrgId, ws: bootWs.id, space: 'item', id: 'bad', value: { nope: 1 } }, 1141);
     assert(badDraft.result.isError === true, 'invalid draft rejected by the locked schema');
+    const rd = await A.client.call('aimeat_workspace_read', { organism_id: bootOrgId, ws: bootWs.id, ids: ['i1', 'bad'] }, 1142);
+    const items = JSON.stringify(JSON.parse(rd.result.content[0].text).items ?? []);
+    assert(items.includes('Hello') && !items.includes('"nope"'), `the valid draft is stored and the invalid one is not: ${items.slice(0, 300)}`);
 });
 
 // ── Cross-member access over MCP: B discovers → requests → A approves → B reads ──
@@ -658,6 +662,8 @@ await test('15c. B (member, NOT yet approved) is DENIED write over MCP-serve too
     const byName = await B.client.call('aimeat_workspace_write',
         { organism_id: bootOrgId, ws: bootWs.id, space: 'item', id: 'b-item-1', value: { title: 'B by name' } }, 1152);
     assert(byName.result.isError === true, 'a non-approved member must be denied write');
+    const rd = await A.client.call('aimeat_workspace_read', { organism_id: bootOrgId, ws: bootWs.id, ids: ['b-item-1'] }, 1153);
+    assert(!JSON.stringify(JSON.parse(rd.result.content[0].text).items ?? []).includes('B by name'), 'the denied write was stored');
 });
 
 await test('16. B cannot read the workspace before approval', async () => {
@@ -1000,6 +1006,8 @@ await test('39. Documents in a batch get distinct auto-generated ids', async () 
     const ids = data.items.map((i: any) => i.id);
     assert(new Set(ids).size === 2, `two distinct ids, got ${JSON.stringify(ids)}`);
     assert(data.items.every((i: any) => i.mode === 'document'), 'both written as documents');
+    const stored = JSON.stringify(await readIds(ids, 1391));
+    assert(stored.includes('Page A') && stored.includes('Page B'), `both documents read back: ${stored.slice(0, 300)}`);
 });
 
 await test('40. Over the batch cap is refused with the cap in the message', async () => {
@@ -1007,6 +1015,7 @@ await test('40. Over the batch cap is refused with the cap in the message', asyn
     const b = await A.client.call('aimeat_workspace_write', { organism_id: orgId, ws: WS, space: 'note', items }, 140);
     assert(b.result.isError === true, 'rejected');
     assert(b.result.content[0].text.includes('50'), `mentions the cap: ${b.result.content[0].text}`);
+    assert((await readIds(['cap-0', 'cap-50'], 1401)).length === 0, 'the refused batch wrote items');
 });
 
 await test('41. A single write still works unchanged', async () => {

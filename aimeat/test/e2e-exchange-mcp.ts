@@ -15,6 +15,8 @@
  *                                      consumer debited) · and a STALE session token (named error, no charge)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/e2e-exchange-mcp.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: the consumer's work list is counted before and after a start refused for no contract and
+ *     a queue refused to a narrow agent.
  *   2026-12-14 — aimeat_exchange_proposal_decide read back: both parties read the proposal accepted and the
  *     consumer's live contract carries the new price.
  *   2026-11-15 — Audit M066: aimeat_exchange_work, aimeat_exchange_proposals and aimeat_app_tool_invoke
@@ -129,8 +131,11 @@ await test('Setup: provider registers an agent + lists an agent-work offering (5
 });
 
 await test('aimeat_exchange_work — start without a contract → NO_CONTRACT (failure mode)', async () => {
+    const count = async () => (parse(await C()['aimeat_exchange_work_list']({})).data?.work ?? []).length as number;
+    const before = await count();
     const res = parse(await C()['aimeat_exchange_work']({ offering_id: awOfferingId, input: { text: 'hi' } }));
     assert(!!res.error && res.error.includes('NO_CONTRACT'), `expected NO_CONTRACT, got ${JSON.stringify(res)}`);
+    assert(await count() === before, 'the refused start queued work');
 });
 
 let workId = '';
@@ -436,11 +441,14 @@ await test('an agent holding only memory:read exists', async () => {
 });
 
 await test('CROSS-SCOPE → refused: it cannot queue work that would charge its owner', async () => {
+    const count = async () => (await json('/v1/exchange/work', { headers: auth(consumer.token) })).body.data?.count as number;
+    const before = await count();
     const r = await json('/v1/exchange/work', {
         method: 'POST', headers: auth(narrow.token),
         body: JSON.stringify({ offering_id: awOfferingId, input: { note: 'not mine to spend' } }),
     });
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(await count() === before, 'the refused agent queued work on its owner');
 });
 
 await test('CROSS-SCOPE → refused: it cannot declare work delivered', async () => {

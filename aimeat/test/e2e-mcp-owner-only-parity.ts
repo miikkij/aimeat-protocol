@@ -30,6 +30,8 @@
  *   - Phase 5: payout status and the payment secret · Phase 6: the AI budget · Phase 7: scope narrowing
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-owner-only-parity
  * @version-history
+ *   2026-12-15 — Rule 2b: 3d reads bob's capability after the unvouch, and 7 reads the agent's scope list after the
+ *     owner widens it.
  *   v1.1.1 — 2026-10-29 — 7b reads the refusal's code, SCOPE_ADDITION_REFUSED, and the word it names:
  *     the sentence changed when agent:permissions-add arrived; the refusal did not.
  *   v1.1.0 — 2026-10-17 — 2c, 3b, 3e, 5b: the bare agent is missing only a one-press word, so the
@@ -207,6 +209,8 @@ await test('3d. capabilities vouch: the agent vouches for bob\'s on both surface
         `REST (one vouch per owner, so the second is the same vouch): ${viaRest.status} ${short(viaRest.body)}`);
     const back = await rest('DELETE', `/v1/capabilities/${encodeURIComponent(bobCap)}/vouch`, worker.token);
     assert(back.status === 200 && back.body.data.removed === true && back.body.data.vouchCount === 0, `REST unvouch: ${back.status} ${short(back.body)}`);
+    const read = await rest('GET', `/v1/capabilities/${encodeURIComponent(bobCap)}`, bob.token);
+    assert(read.status === 200 && (read.body.data.vouchCount ?? 0) === 0, `bob reads his capability after the unvouch: ${short(read.body.data)}`);
 });
 
 await test('3e. capabilities vouch: refused without capability:write on both surfaces, and for the agent\'s own on both', async () => {
@@ -398,6 +402,7 @@ await test('7b. agent configure: widening is refused on both surfaces, an agent 
     assert(JSON.stringify(await scopesOf(sibling)) === JSON.stringify(['memory:read']), `a refused call changed the list: ${short(await scopesOf(sibling))}`);
     const owner = await rest('PATCH', `/v1/agents/${encodeURIComponent(sibling.name)}/scopes`, alice.token, { scopes: ['memory:read', 'task:write'] });
     assert(owner.status === 200, `the owner widens in person: ${owner.status} ${short(owner.body.error)}`);
+    assert((await scopesOf(sibling)).includes('task:write'), `the widened list, read back: ${short(await scopesOf(sibling))}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);

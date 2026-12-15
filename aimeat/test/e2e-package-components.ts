@@ -28,6 +28,7 @@
  *   Part G reserved keys · Part H the owner-write words · Part I a cortex component
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-components
  * @version-history
+ *   2026-12-15 -- Rule 2b: after the refused relist of a listed listing, the gallery still shows it.
  *   v1.6.0 -- 2026-12-03 -- Part G: a reserved key is refused at the package write (PACKAGE_INVALID, RELEASE.md V1); setup no longer matched.
  *   v1.5.0 -- 2026-09-26 -- Part I2: a package's cortex in the standard form (components under `spec`)
  *     registers its schema lock and prompt, the record lists them, and removing the package takes both.
@@ -500,6 +501,9 @@ await test('E12. Relisting puts it back, and relisting again is refused', async 
     // Only from suspended: a listed one has nowhere to come back from.
     const again = await json(`/v1/templates/${suspendedListingId}/relist`, { method: 'POST', headers: authH(A.token) });
     assert(again.status === 400, `expected 400 on a listed listing, got ${again.status}`);
+    const after = await json('/v1/templates?limit=100');
+    assert((after.body.data?.listings ?? after.body.data?.templates ?? []).some((x: { id: string }) => x.id === suspendedListingId),
+        'the refused relist took the listing out of the gallery');
 });
 
 // ── Part F: refusals ─────────────────────────────────────────────────────────

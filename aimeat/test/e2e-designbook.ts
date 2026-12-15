@@ -9,6 +9,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=designbook
  * @version-history
+ *   2026-12-15 — Rule 2b: the part is read back after the refused proposals, the refused publish, the retire and the
+ *     refused re-proposal of a retired address.
  *   2026-11-08 — A genre the node serves previews anonymously while a part by its id is in proposal
  *     (the template, never the proposal): the spec's See-it link for genre-receipt answered 404.
  *   2026-10-17 — A part in proposal: its preview answers 404 anonymously and 200 to a frame holding
@@ -258,6 +260,8 @@ const GOOD_BODY = {
         assert(r.status === 422, `invalid body is 422, got ${r.status}`);
         assert(r.body.error?.code === 'BODY_INVALID', `code BODY_INVALID, got ${r.body.error?.code}`);
         assert(/hero/.test(String(r.body.error?.message)), 'the refusal suggests the nearest real name');
+        const stored = await json(`/v1/designbook/${partId}`, { headers: auth(op.token) });
+        assert(stored.status === 404, `the refused body was stored: ${stored.status}`);
     });
 
     await test('an unknown kind is refused by name', async () => {
@@ -267,6 +271,8 @@ const GOOD_BODY = {
             body: JSON.stringify({ part: { id: partId, kind: 'widget', title: 'T', summary: 'S', body: GOOD_BODY } }),
         });
         assert(r.status === 400 && r.body.error?.code === 'UNKNOWN_KIND', `UNKNOWN_KIND, got ${r.status} ${r.body.error?.code}`);
+        const stored = await json(`/v1/designbook/${partId}`, { headers: auth(op.token) });
+        assert(stored.status === 404, `the refused kind was stored: ${stored.status}`);
     });
 
     await test('a valid proposal lands as proposed (201)', async () => {
@@ -352,6 +358,8 @@ const GOOD_BODY = {
             method: 'POST', headers: auth(other.token), body: JSON.stringify({ status: 'published' }),
         });
         assert(r.status === 403 && r.body.error?.code === 'NOT_ALLOWED', `NOT_ALLOWED 403, got ${r.status} ${r.body.error?.code}`);
+        const stored = await json(`/v1/designbook/${partId}`, { headers: auth(op.token) });
+        assert(stored.body.data?.part?.status === 'proposed', `the refused publish changed the status: ${stored.body.data?.part?.status}`);
     });
 
     await test('the operator publishes it', async () => {
@@ -1485,6 +1493,8 @@ const GOOD_BODY = {
             body: JSON.stringify({ part: { id: partId, kind: 'fill', title: 'Back?', summary: 'No.', body: GOOD_BODY } }),
         });
         assert(again.status === 409 && again.body.error?.code === 'PART_RETIRED', `PART_RETIRED 409, got ${again.status} ${again.body.error?.code}`);
+        const stored = (await json(`/v1/designbook/${partId}`, { headers: auth(op.token) })).body.data?.part;
+        assert(stored?.status === 'retired' && stored?.title !== 'Back?', `the stored part after the retire and the refused re-proposal: ${JSON.stringify(stored).slice(0, 200)}`);
     });
 
     await test('delete refuses an adopted part with PART_IN_USE — its address must keep meaning something', async () => {

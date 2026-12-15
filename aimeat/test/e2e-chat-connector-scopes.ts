@@ -19,6 +19,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-chat-connector-scopes
  * @version-history
+ *   2026-12-15 — Rule 2b: 5 reads both refused writes back as absent.
  *   v1.0.0 — 2026-12-13 — Initial (wish-claude-chatin-liittimen-agentti-saa-oikeudet-joita-ty-kalut-).
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -128,6 +129,10 @@ await test('5. an agent left on the node defaults is refused both words, naming 
     assert(prov.isError && prov.text.includes('provenance:write'), `refused naming provenance:write: ${prov.text.slice(0, 300)}`);
     const own = await callTool(bare, 'aimeat_memory_write', { key: `progress.bare.${stamp}`, value: 1, owner_scope: true });
     assert(own.isError && own.text.includes('memory:write-as-owner'), `refused naming memory:write-as-owner: ${own.text.slice(0, 300)}`);
+    const ownRead = await json(`/v1/memory/${encodeURIComponent(`progress.bare.${stamp}`)}?owner_scope=true`, { headers: bearer(owner.token) });
+    assert(ownRead.status === 404, `the refused owner-scope write is in the owner's memory: ${ownRead.status}`);
+    const provRead = await callTool(bare, 'aimeat_memory_read', { key: `notes.bare.${stamp}` });
+    assert(provRead.isError || !provRead.text.includes('"x"'), `the refused provenance write was stored: ${provRead.text.slice(0, 200)}`);
 });
 
 await test('cleanup: the owner this suite made is gone', async () => {

@@ -13,6 +13,8 @@
  *   reason EMAIL_DISABLED. That answer is what "every policy gate passed" looks like: a refusal from
  *   a gate is 400, 403, 404, 422 or 429 and never reaches the transport.
  * @version-history
+ *   2026-12-15 — Rule 2b: the contact list after the dedupe and the bounce clear, the invoice after a refused
+ *     invoice send, and the send log after an agent's refused send are read back.
  *   v1.7.1 — 2026-11-15 — Audit M135, L101: another owner cannot opt out or bounce a contact, and the
  *     recipient's request list holds the inbox message itself.
  *   v1.7.0 — 2026-10-16 — 16b: the RFC 8058 one-click POST (no sign-in, unknown token answered as a
@@ -203,6 +205,9 @@ await test('2. the same address dedupes to one entry', async () => {
     body: JSON.stringify({ name: 'Sama Asiakas', email: 'PLAIN.CUSTOMER@example.com' }),
   });
   assert(r.status === 201 && r.body.data.contact.id === plainContactId, 'dedupe by lower-cased email failed');
+  const list = await json('/v1/outbound/contacts', { headers: authed(A.token) });
+  const same = (list.body.data.contacts as any[]).filter(c => String(c.email).toLowerCase() === 'plain.customer@example.com');
+  assert(same.length === 1 && same[0].id === plainContactId, `the owner's list holds one entry for the address: ${JSON.stringify(same)}`);
 });
 
 await test('3. an address belonging to a registered user resolves its GHII', async () => {
@@ -333,6 +338,8 @@ await test('8. three bounces suppress; suppressed rejects; clear restores', asyn
     `SUPPRESSED must name its logged row: ${JSON.stringify(send.body.error.details)}`);
   const clear = await json(`/v1/outbound/contacts/${plainContactId}/bounce`, { method: 'POST', headers: authed(A.token), body: JSON.stringify({ clear: true }) });
   assert(clear.status === 200 && clear.body.data.contact.bounceCount === 0, 'clear failed');
+  const row = ((await json('/v1/outbound/contacts', { headers: authed(A.token) })).body.data.contacts as any[]).find(c => c.id === plainContactId);
+  assert(row?.bounceCount === 0, `the stored contact after the clear: ${JSON.stringify(row)}`);
 });
 
 await test('9. a template substitutes {{variables}}', async () => {
@@ -400,6 +407,8 @@ await test('12. an unsent draft cannot be delivered (409)', async () => {
     body: JSON.stringify({ contact_id: ghiiContactId, kind: 'invoice', invoice_id: draft.body.data.invoice.id }),
   });
   assert(r.status === 409, `expected 409, got ${r.status}`);
+  const inv = await json(`/v1/finance/invoices/${draft.body.data.invoice.id}`, { headers: authed(A.token) });
+  assert(inv.body.data?.invoice?.status === 'draft', `the refused send changed the draft: ${inv.body.data?.invoice?.status}`);
 });
 
 console.log('\nPhase 4 — limits, isolation, public unsubscribe');
@@ -457,11 +466,14 @@ await test('14. another owner cannot see or use the contacts (404, empty list)',
 await test('15. an agent without outbound:send gets 403', async () => {
   const r = await json('/v1/outbound/contacts', { headers: authed(narrowAgentToken) });
   assert(r.status === 403, `expected 403, got ${r.status}`);
+  const logged = async () => JSON.stringify((await json('/v1/outbound/log?per_page=200', { headers: authed(A.token) })).body.data.messages);
+  const before = await logged();
   const s = await json('/v1/outbound/send', {
     method: 'POST', headers: authed(narrowAgentToken),
     body: JSON.stringify({ contact_id: ghiiContactId, kind: 'transactional', subject: 'x', body: 'y' }),
   });
   assert(s.status === 403, `send should be 403, got ${s.status}`);
+  assert(await logged() === before, 'the refused send added a row to the owner\'s send log');
 });
 
 // ── Sending through the caller's OWN connected mailbox ───────────────────────────────────────

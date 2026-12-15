@@ -33,6 +33,7 @@
  *   because the runner pins AIMEAT_ALLOW_PRIVATE_EGRESS=true (run-e2e-server.ts) — the same flag
  *   e2e-living-hooks and e2e-connections use to put a real counterparty on the machine.
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's vault list is read after every refused write and after a name is stored again.
  *   v1.3.2 — 2026-10-27 — The receiver listens on a port the OS chooses; its fixed default was inside
  *     the range the claims board hands out, and a session holding it refused the suite.
  *   v1.3.1 — 2026-10-24 — The operator's own agent (no secrets:manage) makes the first use of a shared
@@ -219,7 +220,12 @@ await test('the list shows the name, the times and no value', async () => {
     assert(!('value' in one) && !('ciphertext' in one), `the row carries more than it should: ${Object.keys(one).join(', ')}`);
 });
 
+/** The names in the owner's vault, read the way the owner reads it. */
+const storedNames = async (): Promise<string[]> =>
+    ((await json('/v1/secrets', { headers: auth(owner.token) })).body.data.secrets as any[]).map((s: any) => s.name);
+
 await test('a name the header syntax could not carry is refused, by rule and not by luck', async () => {
+    const before = JSON.stringify(await storedNames());
     for (const bad of ['has space', 'has.dot', 'has:colon', 'has/slash', 'x'.repeat(65), 'ä']) {
         const r = await json(`/v1/secrets/${encodeURIComponent(bad)}`, {
             method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ value: 'v' }),
@@ -227,6 +233,7 @@ await test('a name the header syntax could not carry is refused, by rule and not
         assert(r.status === 400, `"${bad}" was accepted with ${r.status}`);
         assert(r.body?.error?.code === 'INVALID_SECRET_NAME', `"${bad}" refused as ${r.body?.error?.code}`);
     }
+    assert(JSON.stringify(await storedNames()) === before, 'a refused name changed the vault');
 });
 
 await test('an empty or missing value is refused, and says to use DELETE instead', async () => {
@@ -237,6 +244,7 @@ await test('an empty or missing value is refused, and says to use DELETE instead
         assert(r.status === 400 && r.body?.error?.code === 'INVALID_SECRET_VALUE',
             `${JSON.stringify(body)} → ${r.status} ${r.body?.error?.code}`);
     }
+    assert(!(await storedNames()).includes('EMPTY_TEST'), 'a refused value was stored');
 });
 
 await test('4 kB is stored and one byte more is refused, measured in bytes and not characters', async () => {
@@ -290,6 +298,7 @@ await test('removing one takes it out of the list, and it can be stored again af
         method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ value: 'v2' }),
     });
     assert(again.status === 200, `could not store the name again: ${again.status}`);
+    assert((await storedNames()).includes('GOING_AWAY'), 'the name stored again is not listed');
     await json('/v1/secrets/GOING_AWAY', { method: 'DELETE', headers: auth(owner.token) });
 });
 
@@ -352,6 +361,8 @@ await test('an agent without the word is refused on all three doors', async () =
     assert(put.status === 403, `put answered ${put.status}`);
     const del = await json(`/v1/secrets/${SECRET_NAME}`, { method: 'DELETE', headers: auth(blindAgent) });
     assert(del.status === 403, `delete answered ${del.status}`);
+    const names = await storedNames();
+    assert(!names.includes('AGENT_TEST') && names.includes(SECRET_NAME), `the refused agent changed the vault: ${JSON.stringify(names)}`);
 });
 
 await test("memory:write does not carry it: an agent that can write memory cannot touch the vault", async () => {
@@ -363,6 +374,7 @@ await test("memory:write does not carry it: an agent that can write memory canno
         method: 'PUT', headers: auth(memWriter), body: JSON.stringify({ value: 'v' }),
     });
     assert(put.status === 403, `memory:write-as-owner reached the vault: ${put.status}`);
+    assert(!(await storedNames()).includes('SHOULD_NOT_LAND'), 'the refused write is in the vault');
 });
 
 await test('an agent holding the wildcard is STILL refused: this word is outside every wildcard', async () => {

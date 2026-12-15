@@ -7,6 +7,7 @@
  *   progress tracking, DELETE cancellation, role enforcement, full 11-step
  *   completion flow, readiness score verification, and auto-check on GET.
  * @version-history
+ *   2026-12-15 -- Rule 2b: the self-set tags are read back from the agent's public card.
  *   v1.7.0 -- 2026-12-13 -- capability_test, an optional step in every flow: 18 steps in the full flow,
  *     9 for a task-runner, 6 for a workstation; optional_total 6.
  *   v1.6.0 -- 2026-11-15 -- Audit M177, M178, L012: a sibling agent's step confirmation is refused (33b),
@@ -1678,6 +1679,8 @@ await test('Agent can set tags on its own record', async () => {
     const tags: string[] = body.data.tags;
     assert(tags.includes('concierge') && tags.includes('web-search'),
         `expected self-set tags to persist, got ${JSON.stringify(tags)}`);
+    const card = await json(`/v1/agents/${encodeURIComponent(agentGaii)}`);
+    assert((card.body.data?.tags as string[] ?? []).includes('concierge'), `the public card's tags: ${JSON.stringify(card.body.data?.tags)}`);
 });
 
 await test('Agent can set tags on a same-owner sibling', async () => {
@@ -1712,6 +1715,8 @@ await test('Agent can self-tag faceted prefix:value tags (colons allowed)', asyn
     const tags: string[] = body.data.tags;
     assert(tags.includes('source:crewai') && tags.includes('role:researcher'),
         `expected faceted tags to persist, got ${JSON.stringify(tags)}`);
+    const card = await json(`/v1/agents/${encodeURIComponent(agentGaii)}`);
+    assert((card.body.data?.tags as string[] ?? []).includes('role:researcher'), `the public card's tags: ${JSON.stringify(card.body.data?.tags)}`);
 });
 
 await test('Self-tag rejects an invalid tag (failure mode)', async () => {

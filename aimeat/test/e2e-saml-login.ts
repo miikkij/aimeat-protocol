@@ -12,6 +12,7 @@
  *   asserted per-case in test/unit/saml-assertion.test.ts against the same router.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=saml-login
  * @version-history
+ *   2026-12-15 — Rule 2b: after the finalize refused under invite mode, the asked username has no account.
  *   2026-10-24 — A first sign-in onto an account with TOTP armed asks for the code before it links
  *     (secaudit2026oct22, external-login-skips-second-factor).
  *   2026-10-15 — The ACS refusals expect a redirect with ?auth_error= instead of JSON 401/403
@@ -291,12 +292,15 @@ async function run() {
             const acs = await postAcs(CONN, { SAMLResponse: resp, RelayState: relayState });
             assert(acs.status === 302 && acs.location.includes('aimeat_signup=1'), `ACS under invite ${acs.status}`);
             const pendingCookie = cookieFrom(acs.setCookie, 'aimeat_pending_signup')!;
+            const denied = `deny${Date.now().toString(36)}`;
             const fin = await fetch(`${BASE}/v1/ghii/login/saml/${CONN}/finalize`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: pendingCookie },
-                body: JSON.stringify({ username: `deny${Date.now().toString(36)}` }),
+                body: JSON.stringify({ username: denied }),
             });
             const finBody = await fin.json() as any;
             assert(fin.status === 403 && finBody.error?.code === 'REGISTRATION_CLOSED', `expected 403 REGISTRATION_CLOSED, got ${fin.status} ${finBody.error?.code}`);
+            const account = await json(`/v1/owners/${denied}`);
+            assert(account.status === 404, `the refused finalize made an account: ${account.status}`);
         } finally {
             await setConfig(op.ownerToken, 'registration.mode', 'open');
         }
