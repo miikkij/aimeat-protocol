@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:7dfd33f4b2150ebd0ce9177a"
+      "digest": "sha256:201efa15ac5f6d8d0ed87cff"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -171,7 +171,7 @@
       "digest": "sha256:e33f49e2f7602591b97cfd68"
     },
     "08-threat-model.md": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "docs/security/threat-model.md",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -181,7 +181,7 @@
         "aimeat/src/services/html-page.ts",
         "aimeat/src/services/visibility/analytics-tags.ts"
       ],
-      "digest": "sha256:353b751f6a362754ae8bb899"
+      "digest": "sha256:36e5efc42100d77d64d681a3"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-13",
@@ -226,7 +226,7 @@
       "digest": "sha256:e3bca54c60c36713d4165e12"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -250,7 +250,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:2a3309d2dc8e242813c104f8"
+      "digest": "sha256:3f332fd4607e176bc0e9f248"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-10",
@@ -271,7 +271,7 @@
       "digest": "sha256:77c6ae46bc5ec76540d42074"
     },
     "16-known-limitations.md": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "docs/known_gaps.md",
         "docs/security/threat-model.md",
@@ -286,7 +286,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:83bb28a605c305ebc61a1cda"
+      "digest": "sha256:430e6cd67bd059474ae158f8"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-11",
@@ -418,7 +418,7 @@
       "aimeat/src/services/company/company-einvoice-account.ts": "8919fc02348503b6",
       "aimeat/src/services/company-verification/registers.ts": "49482f68469add58",
       "aimeat/src/services/mandate/check.ts": "aad53e18653e99cc",
-      "aimeat/src/utils/app-csp.ts": "2d2e9080a83cc428",
+      "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
       "aimeat/src/config/visibility.ts": "43c069405c3d7a85",
@@ -538,7 +538,7 @@
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
       "aimeat/src/services/content/risk-core.ts": "ba8e62f541b1f519",
       "aimeat/src/services/content/risk-read.ts": "861385183255e81d",
-      "aimeat/src/utils/app-csp.ts": "2d2e9080a83cc428",
+      "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7"
     },
@@ -597,7 +597,7 @@
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
       "aimeat/src/services/app-space/overview.ts": "02a9ee9b419cbbcb",
       "aimeat/src/services/app/organism-binding/service.ts": "1ec6c8a56962bbd3",
-      "aimeat/src/utils/app-csp.ts": "2d2e9080a83cc428"
+      "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39",
@@ -616,7 +616,7 @@
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
       "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
-      "aimeat/src/utils/app-csp.ts": "2d2e9080a83cc428",
+      "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
       "aimeat/src/config/visibility.ts": "43c069405c3d7a85",

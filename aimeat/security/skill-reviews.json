@@ -692,13 +692,13 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:098b7b83d2ce064d1c60cbd4"
+      "digest": "sha256:24aed64438595e0fc406898a"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-11",
@@ -997,7 +997,7 @@
       "aimeat/src/mcp/ai-image.ts": "e5670598a1a42850"
     },
     "project:aimeat-library-authoring": {
-      "aimeat/scripts/build-sdk-libs.ts": "89ff6b2cbc60e7bd",
+      "aimeat/scripts/build-sdk-libs.ts": "ce12676b8c8262a2",
       ".githooks/pre-commit": "60ffdf31d52edf96",
       "aimeat/src/services/builder/extension-prompt.ts": "c5787fffe1444160"
     },

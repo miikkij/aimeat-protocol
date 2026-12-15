@@ -225,7 +225,7 @@
       "digest": "sha256:68f85a519272d3704400f935"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:dec894ab78bf80727f18f1b5"
+      "digest": "sha256:a77c560e154bf45fd8da660c"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
@@ -1122,6 +1122,7 @@
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "81a1dcf9e263ffe6",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "4f5132383939c99e",
       "aimeat/src/data/library-packs/sdk-decide.ts": "9ec6d0ab969e6504",
+      "aimeat/src/data/library-packs/sdk-embed.ts": "3d5e51c2b43a3e81",
       "aimeat/src/data/library-packs/sdk-intake-connect.ts": "ae9a3d20b28b0610",
       "aimeat/src/data/library-packs/sdk-labels.ts": "22c1a15ec66425fa",
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
@@ -1133,7 +1134,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "5b1f09c2b0a30ce5",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "e24a9c2f9100c247",
+      "aimeat/src/data/library-packs/sdk.ts": "30d5345a76b0e0bc",
       "aimeat/src/data/library-packs/translations.ts": "ae680fa0f16d1aae",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
       "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",
