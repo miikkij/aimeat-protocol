@@ -8,6 +8,8 @@
  * @structure appSpaceCliTools[]
  * @usage import { appSpaceCliTools } from './tool-call-defs-app-space.js';
  * @version-history
+ *   v1.3.1 — 2026-12-15 — aimeat_app_space_adopt refuses an action other than plan, copy or release
+ *     (INVALID_INPUT), as the node MCP does; any other word was read as plan.
  *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt over /v1/apps/{appId}/space/adopt (app space phase 5).
  *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage with by_part reads /space/overview (app space phase 4).
  *   v1.1.0 — 2026-12-08 — The row tools, over /v1/apps/{appId}/space/rows/{space}.
@@ -102,7 +104,10 @@ export const appSpaceCliTools: ConnectCliToolDefinition[] = [
       const body = sources?.length ? { sources } : {};
       if (action === 'copy') return client.post(at, body);
       if (action === 'release') return client.post(`${at}/release`, body);
-      return client.get(at);
+      if (action === 'plan') return client.get(at);
+      // Any other word was read as "plan": a mistyped "relase" planned in silence, where the node
+      // MCP refuses it (mcp/app-space.ts).
+      throw new Error('INVALID_INPUT: action is "plan", "copy" or "release".');
     },
   },
   {

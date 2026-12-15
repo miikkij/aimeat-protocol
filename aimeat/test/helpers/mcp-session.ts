@@ -25,6 +25,8 @@
  *   const s = await openSession(BASE, agent.token);
  *   const r = await callTool(s, 'aimeat_memory_list', {});      // { isError, offered, data, text }
  * @version-history
+ *   2026-12-15 — With AIMEAT_E2E_TOOL_SURFACE=cli, callTool runs the tool's CLI dispatch handler instead
+ *     (test/helpers/cli-surface.ts), so the MCP suites run against the third surface unchanged.
  *   2026-10-17 — `offered: false` from SCOPE_DENIED reads the absence of the allow address
  *     (/v1/allow?): the old closing sentence "so the tool is offered" is gone, and a tool missing only
  *     one-press words is listed and answers SCOPE_DENIED with that address (permission ask).
@@ -167,6 +169,12 @@ export interface ToolAnswer {
 
 /** Call one tool and return the answer and whether it was refused. */
 export async function callTool(session: McpSession, name: string, args: Record<string, unknown> = {}): Promise<ToolAnswer> {
+    // The CLI surface lane (test/helpers/cli-surface.ts): the same call through the tool's CLI handler.
+    if (process.env.AIMEAT_E2E_TOOL_SURFACE === 'cli') {
+        const { callToolOnCli } = await import('./cli-surface.js');
+        const viaCli = await callToolOnCli(session, name, args);
+        if (viaCli) return viaCli;
+    }
     const body = await mcpRpc(session, 'tools/call', { name, arguments: args });
     const text = body?.result?.content?.[0]?.text ?? JSON.stringify(body?.error ?? body ?? {});
     const isError = body?.result?.isError === true || body?.error !== undefined;
