@@ -6,6 +6,9 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — The emailed code (POST /v1/ghii/verify-email) and the JSON link answer 403
+ *     SIGN_IN_AT_HOME and mint no app agent key for an account whose home is another node, as the
+ *     password sign-in refuses it (coherence C1).
  *   2026-12-15 — POST /v1/ghii/register-web with an address another account proved answers 201 as a
  *     fresh registration does, in place of 409 EMAIL_TAKEN, which told anyone whether the address has
  *     an account. The account is made without the address, and the address holder is mailed a sign-in
@@ -139,6 +142,7 @@ import { startRegistrationAddress } from '../../services/email/verification-star
 import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
 import { evenAnswer } from '../../utils/even-answer.js';
+import { signInHomeOf } from '../../services/owner/session.js';
 
 /** The second-factor codes one sign-in link takes at GET /v1/ghii/magic-link/verify before it ends. */
 const LINK_CODE_TRIES = 5;
@@ -498,6 +502,13 @@ export function registerWebVerifyRoutes(
             res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'The account this agent acts for has been deactivated'));
             return;
         }
+        // An account whose home is another node is reached only through that home: the code mints no
+        // app agent key here (services/owner/session.ts signInHomeOf; coherence C1).
+        const mintHome = signInHomeOf(mintOwner);
+        if (mintHome) {
+            res.status(403).json(error(config.nodeId, 'SIGN_IN_AT_HOME', `This account's home is ${mintHome}. Sign in there, and come here through it.`, 403, { home_node: mintHome }));
+            return;
+        }
 
         // The code proves the address it was sent to, and only while that is still the account's
         // recovery address; a later address is proven by its own code (secaudit2026oct26).
@@ -704,6 +715,8 @@ export function registerWebVerifyRoutes(
                     : `${redeemed.refusal.message} Send it as the totp_code or backup_code query parameter with the same link.`));
             } else if (redeemed.code === 'ACCOUNT_DISABLED') {
                 res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'The account this agent acts for has been deactivated'));
+            } else if (redeemed.code === 'SIGN_IN_AT_HOME') {
+                res.status(403).json(error(config.nodeId, 'SIGN_IN_AT_HOME', 'This account\'s home is another node. Sign in there, and come here through it.'));
             } else {
                 res.status(401).json(error(config.nodeId, redeemed.code, redeemed.code === 'EXPIRED' ? 'Magic link has expired' : 'Invalid or expired magic link'));
             }

@@ -36,10 +36,13 @@
  *   - OwnerLifecycleResult: what was ended, so the caller can claim it truthfully
  *   - deactivateOwner(storage, name, by): flag + revoke everything, one transaction
  *   - revokeOwnerCredentials(storage, name): every credential and tunnel, no flag (a home move)
- *   - reactivateOwner(storage, name): clear the flag
+ *   - reactivateOwner(storage, name, { onlyClosedBy }): clear the flag (only a closing that party made)
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-15 -- reactivateOwner takes onlyClosedBy and answers whether the account is active: the
+ *     organisation's directory lifts only a closing it made, so the operator's and the home node's
+ *     closings hold against a directory sync (F-7d38c4ccf6).
  *   2026-12-15 -- A deactivation and a home move also end the account's MCP OAuth access tokens: each agent's
  *     credentialsValidAfter is set to the revocation's time, so a token from before stays refused after a
  *     reactivation, and after a move it no longer acts on the member account (F-8570b01269). Both also close
@@ -255,13 +258,20 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
  * Reactivate a deactivated owner. Clears the flag only: every credential revoked by deactivation
  * stays revoked, so the person signs in fresh and their agents reconnect through device
  * authorization as usual.
+ *
+ * `onlyClosedBy` lifts only a closing that party made (OwnerRecord.disabledBy): an organisation's
+ * directory (`sso:<connection>`) re-enables what it switched off, and a closing by the operator or by
+ * the person's home node stays (F-7d38c4ccf6). Without it, any closing is lifted, as the operator's
+ * enable does. Answers whether the account is active afterwards.
  */
-export async function reactivateOwner(storage: Storage, name: string): Promise<void> {
+export async function reactivateOwner(storage: Storage, name: string, opts: { onlyClosedBy?: string } = {}): Promise<boolean> {
   const owner = await storage.getOwner(name);
   if (!owner) throw new Error(`Owner not found: ${name}`);
-  if (!owner.disabledAt) return;
+  if (!owner.disabledAt) return true;
+  if (opts.onlyClosedBy !== undefined && owner.disabledBy !== opts.onlyClosedBy) return false;
   await storage.updateOwner(name, { disabledAt: null, disabledBy: null });
   void tellPeersAboutAccount(null, name, 'reactivated', owner.managedBy);
+  return true;
 }
 
 export type OperatorLifecycleResult =

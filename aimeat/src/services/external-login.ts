@@ -26,6 +26,12 @@
  *   mapExternalIdentity; finalizeExternalSignup. (safeRedirectPath is utils/same-origin-path.ts.)
  * @usage const mapped = await mapExternalIdentity(storage, { providerId: 'google', … });
  * @version-history
+ *   2026-12-15 — A deactivated account, and one whose home is another node, are refused before any
+ *     write: establishForGhii before the login count, mapExternalIdentity before it links a provider
+ *     subject (steps 2 and 3) or starts the code step. The refusal is the error establishOwnerSession
+ *     throws (services/owner/session.ts refuseSignIn); the answers stay ACCOUNT_DISABLED, and
+ *     SIGN_IN_AT_HOME is new (coherence C1, C2). Step 3 asks emailInConnectionDomains
+ *     (services/sso/connections.ts), the one domain test, with no change in what it answers (coherence R4).
  *   2026-12-14 — cookieSecure and the cookie read are the shared ones in utils/cookies.ts, moved with no
  *     change in what they answer (coherence R3, R4).
  *   2026-11-08 — establishForGhii answers the sign-in details screen's address when the sign-in was a
@@ -67,7 +73,8 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, GHIIRecord } from '../storage/interface.js';
 import { getNodeCryptoKeys } from '../auth/jwt.js';
 import { fromNodeMachine } from '../auth/loopback-pass.js';
-import { establishOwnerSession } from './owner/session.js';
+import { establishOwnerSession, refuseSignIn } from './owner/session.js';
+import { emailInConnectionDomains } from './sso/connections.js';
 import { provisionOwner, registrationRefusal, RegistrationClosedError, type RegistrationVia } from './owner/provisioning.js';
 import { emitChange } from './event-bus.js';
 import { validateOwnerName } from '../utils/gaii.js';
@@ -326,6 +333,9 @@ export async function establishForGhii(
   const now = new Date().toISOString();
   const ownerName = ghiiRecord.ownerName;
   const ownerRecord = await storage.getOwner(ownerName);
+  // Refuse before write (invariant 14): a deactivated account, or one whose home is another node,
+  // gets no login count either; establishOwnerSession asks the same rule again (coherence C1, C2).
+  refuseSignIn(ownerRecord, ownerName);
   const roles: string[] = [];
   if (ownerRecord?.roles.includes('owner')) roles.push('owner');
   if (isOperatorAccount(ownerRecord)) roles.push('operator');
@@ -396,6 +406,8 @@ export async function mapExternalIdentity(
   if (!ghiiRecord && opts.adoptProviderKeys?.length) {
     for (const key of opts.adoptProviderKeys) {
       const adopted = await storage.getGHIIByExternalId(key, sub);
+      // Nothing is linked to an account that may not sign in here (invariant 14; coherence C2).
+      if (adopted) refuseSignIn(await storage.getOwner(adopted.ownerName), adopted.ownerName);
       if (adopted && opts.adoptionAsksCode && await opts.adoptionAsksCode(adopted)) {
         return { outcome: 'second_factor', ghii: adopted, link: { providerId, sub } };
       }
@@ -413,10 +425,12 @@ export async function mapExternalIdentity(
   //    caller restricts linking to an organisation's own domains, a foreign-domain match is
   //    treated as no match at all.
   if (!ghiiRecord && emailVerified && email) {
-    const domain = email.split('@')[1]?.toLowerCase() ?? '';
-    const domainAllowed = !opts.emailLinkDomains || opts.emailLinkDomains.includes(domain);
+    const domainAllowed = !opts.emailLinkDomains || emailInConnectionDomains({ domains: opts.emailLinkDomains }, email);
     if (domainAllowed) {
       const byEmail = await storage.getGHIIByEmailHash(emailHashOf(email));
+      // Nothing is linked to, and no code step started for, an account that may not sign in here
+      // (invariant 14; coherence C2).
+      if (byEmail && byEmail.emailVerifiedAt) refuseSignIn(await storage.getOwner(byEmail.ownerName), byEmail.ownerName);
       if (byEmail && byEmail.emailVerifiedAt && twoStepArmed(byEmail)) {
         // The address match is the only proof that this new subject is the account's person. On an
         // account with two-step sign-in the password sign-in and the sign-in link also ask for the

@@ -33,6 +33,9 @@
  *   sendLoginLink() · sendWelcomeLink() · sendRegistrationAttemptNotice() · checkLoginLink() ·
  *   redeemLoginLink()
  * @version-history
+ *   2026-12-15 — redeemLoginLink and checkLoginLink answer SIGN_IN_AT_HOME, before the spend, for an
+ *     account whose home is another node: the link opened a session and minted an app agent key there
+ *     while the password sign-in refused it (coherence C1).
  *   2026-12-15 — sendRegistrationAttemptNotice(): the holder of an address someone registered with
  *     is told so, with a sign-in link, in place of the registration answering EMAIL_TAKEN
  *     (F-fb2e87eb74, F-a06623db56).
@@ -82,6 +85,7 @@ import { registrationAttemptEmail } from './email/template-registration-attempt.
 import { resolveAppOriginTarget } from './app/origin-target.js';
 import { isSameOriginPath } from '../utils/same-origin-path.js';
 import { takeSignInLinkMail } from './email/sign-in-mail-limit.js';
+import { signInHomeOf } from './owner/session.js';
 
 /** Why a link goes to the address the caller names (mail-gate.ts sign-in). */
 const LINK_ADDRESS = 'The address the account was found by (its email hash), or the address an install set created the account with.';
@@ -265,7 +269,7 @@ export async function sendRegistrationAttemptNotice(
 
 export type RedeemResult =
     | { ok: true; ghii: GHIIRecord }
-    | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' }
+    | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' | 'SIGN_IN_AT_HOME' }
     | { ok: false; code: 'REFUSED_BEFORE_SPEND'; refusal: { status: number; code: string; message: string } };
 
 /**
@@ -294,7 +298,7 @@ const CHECK_ONLY: BeforeSpend = async () => ({ status: 200, code: 'CHECK_ONLY', 
  * for the person's own press, because a mail scanner fetches the link before the person does.
  */
 export async function checkLoginLink(storage: Storage, config: AimeatConfig, token: string):
-    Promise<{ ok: true } | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' }> {
+    Promise<{ ok: true } | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' | 'SIGN_IN_AT_HOME' }> {
     const r = await redeemLoginLink(storage, config, token, CHECK_ONLY);
     if (r.ok || r.code === 'REFUSED_BEFORE_SPEND') return { ok: true };
     return { ok: false, code: r.code };
@@ -311,6 +315,9 @@ export async function redeemLoginLink(storage: Storage, config: AimeatConfig, to
     }
     const owner = await storage.getOwner(record.ownerName);
     if (!owner || owner.disabledAt) return { ok: false, code: 'ACCOUNT_DISABLED' };
+    // An account whose home is another node signs in only through that home: the link stays unspent
+    // and opens nothing (services/owner/session.ts signInHomeOf; coherence C1).
+    if (signInHomeOf(owner)) return { ok: false, code: 'SIGN_IN_AT_HOME' };
     const ghii = await storage.getGHII(`${record.ownerName}@${config.nodeId}`);
     if (!ghii) return { ok: false, code: 'INVALID_TOKEN' };
     // The address the link was mailed to is still the account's: its verified address, or its

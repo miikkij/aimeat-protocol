@@ -20,6 +20,11 @@
  *   POST /v1/ghii/login/saml/:id/acs, POST /v1/ghii/login/saml/:id/finalize.
  * @usage app.use(samlLoginRouter(config, storage));
  * @version-history
+ *   2026-12-15 — One assertion signs in once (services/saml-sp.ts keeps the spent ids in storage), and
+ *     the instance is passed the storage for that (F-17c87c5ca8). The ACS and finalize answer
+ *     SIGN_IN_AT_HOME for an account whose home is another node, and a deactivated account is refused
+ *     before any link or login count is written (coherence C1, C2). The finalize limiter counts by
+ *     address only (coherence C3). The key names come from services/sso/identity-keys.ts (coherence R11).
  *   2026-11-10 — The username-choice marker goes before the return address's fragment
  *     (withQueryParam): appended after `#/`, the page never saw it and the first sign-in looped.
  *   2026-11-08 — A code key's first sign-in by SAML goes to the sign-in details screen first
@@ -53,7 +58,8 @@ import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, SsoConnectionRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
-import { AccountDisabledError } from '../auth/jwt.js';
+import { signInRefusalOf } from '../services/owner/session.js';
+import { samlKey, scimExternalKey } from '../services/sso/identity-keys.js';
 import { inflateRawSync } from 'node:zlib';
 import { samlForConnection, spAcsUrl } from '../services/saml-sp.js';
 import { bindLoginRound, endLoginRound, loginRoundHeldBy, loginRoundsBound } from '../middleware/login-round-binding.js';
@@ -152,7 +158,7 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
     const conn = await connectionFor(req, res);
     if (!conn) return;
     try {
-      const saml = samlForConnection(config, conn);
+      const saml = samlForConnection(config, conn, storage);
       const relayState = randomUUID();
       const url = await saml.getAuthorizeUrlAsync(relayState, undefined, {});
       // The nonce row carries the post-login redirect across the IdP round-trip; InResponseTo
@@ -193,7 +199,7 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
         if (typeof samlResponse !== 'string' || !samlResponse) { fail('SAML_MISSING_RESPONSE'); return; }
 
         // The whole cryptographic question, answered before anything else happens.
-        const saml = samlForConnection(config, conn);
+        const saml = samlForConnection(config, conn, storage);
         let profileRaw: Record<string, unknown> | null = null;
         try {
           const { profile, loggedOut } = await saml.validatePostResponseAsync({ SAMLResponse: samlResponse });
@@ -238,16 +244,16 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
 
         // The shared mapping tree, with this connection's adoption key and domain fence (R11, R5).
         const result = await mapExternalIdentity(storage, {
-          providerId: `saml:${conn.id}`,
+          providerId: samlKey(conn.id),
           sub: mapped.sub,
           email: mapped.email,
           emailVerified: mapped.emailVerified,
           displayName: mapped.displayName,
           redirect: postLoginPath,
-          adoptProviderKeys: [`scim:${conn.id}`],
+          adoptProviderKeys: [scimExternalKey(conn.id)],
           // The first sign-in into an account the directory adopted asks its two-step code once
           // (services/sso/adoption-notice.ts; secaudit2026oct26 round 8c).
-          adoptionAsksCode: (account) => adoptionAsksCode(storage, conn, account, `saml:${conn.id}`),
+          adoptionAsksCode: (account) => adoptionAsksCode(storage, conn, account, samlKey(conn.id)),
           emailLinkDomains: conn.domains,
         });
 
@@ -285,7 +291,8 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
 
         res.redirect(screen ?? `${config.baseUrl}${postLoginPath}`);
       } catch (err) {
-        if (err instanceof AccountDisabledError) { fail('ACCOUNT_DISABLED'); return; }
+        const refused = signInRefusalOf(err);
+        if (refused) { fail(refused.code); return; }
         logger.error('SAML ACS failed', { connection: conn.id, error: String(err) });
         fail('SAML_CALLBACK_FAILED');
       }
@@ -295,13 +302,15 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
   // shared body with the OIDC providers. JIT accounts are `via: 'oauth'` (R9): the registration
   // mode decides, exactly as it does for a first Entra sign-in.
   router.post('/v1/ghii/login/saml/:id/finalize',
-    rateLimit(() => ({ max: config.registrationRateLimitMax, windowMs: config.registrationRateLimitWindowMs })),
+    // By address only, as the OIDC finalize and POST /v1/ghii are: a sign-up route takes no
+    // credential, so a bearer token must not buy its own count (coherence C3).
+    rateLimit(() => ({ max: config.registrationRateLimitMax, windowMs: config.registrationRateLimitWindowMs, keyBy: 'ip' })),
     async (req, res) => {
       const conn = await connectionFor(req, res);
       if (!conn) return;
       try {
         const result = await finalizeExternalSignup(storage, config, req, res, {
-          providerId: `saml:${conn.id}`,
+          providerId: samlKey(conn.id),
           via: 'oauth',
           onLogin: async (ghii) => { await ensureSsoMembership(storage, conn, ghii.ownerName); },
         });
@@ -316,8 +325,9 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
           redirect: result.redirect,
         }));
       } catch (err) {
-        if (err instanceof AccountDisabledError) {
-          res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
+        const refused = signInRefusalOf(err);
+        if (refused) {
+          res.status(403).json(error(config.nodeId, refused.code, refused.message, 403, refused.home ? { home_node: refused.home } : undefined));
           return;
         }
         logger.error('SAML finalize failed', { connection: conn.id, error: String(err) });

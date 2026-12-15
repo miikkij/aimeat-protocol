@@ -17,6 +17,8 @@
  * @structure completeOwnerLogin(config, storage, req, res, args) -> writes the response itself
  * @usage await completeOwnerLogin(config, storage, req, res, { ghiiRecord, loginName, wantsOwnerKey });
  * @version-history
+ *   2026-12-15 — The deactivated and home-elsewhere refusals are services/owner/session.ts refuseSignIn,
+ *     the rule every sign-in asks; the answers are as before (coherence C1).
  *   2026-12-14 — An account whose home is another node signs in only through it (SIGN_IN_AT_HOME): a member
  *     account, or the account of a person who moved their home away (federation phase 4).
  *   2026-11-08 — The key_credentials comment says they are not mailed now (secaudit2026nov08 round 14b).
@@ -46,7 +48,7 @@ import { isOperatorAccount } from '../../utils/operator-account.js';
 import { claimOperatorSetupCode, rolesAtWrite, SetupCodeRefusedError, type OperatorClaim } from '../../services/owner/provisioning.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
-import { establishOwnerSession } from '../../services/owner/session.js';
+import { establishOwnerSession, refuseSignIn, signInRefusalOf } from '../../services/owner/session.js';
 
 /**
  * Turn a checked credential into an owner session, or refuse a deactivated account.
@@ -66,17 +68,17 @@ export async function completeOwnerLogin(
   // Deactivated account (BR-04): refused AFTER the password check on purpose — answering
   // before it would tell anyone who types a username whether the account is disabled.
   // Refused BEFORE the login-count write and the session, so nothing records a "login".
-  const preSessionOwner = await storage.getOwner(loginName);
-  if (preSessionOwner?.disabledAt) {
-      res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
-      return;
-  }
   // An account whose home is another node (a member account, or the account of a person who moved
   // their home away, federation phase 4) signs in only through that home: a password or a passkey
-  // kept here no longer opens it.
-  if (preSessionOwner?.managedBy?.startsWith('federation:') && extra?.member_account !== true) {
-      const home = preSessionOwner.managedBy.slice('federation:'.length);
-      res.status(403).json(error(config.nodeId, 'SIGN_IN_AT_HOME', `This account's home is ${home}. Sign in there, and come here through it.`, 403, { home_node: home }));
+  // kept here no longer opens it. The two rules are services/owner/session.ts refuseSignIn, which
+  // establishOwnerSession asks again for every other sign-in.
+  const viaHome = extra?.member_account === true;
+  try {
+      refuseSignIn(await storage.getOwner(loginName), loginName, { viaHome });
+  } catch (err) {
+      const refused = signInRefusalOf(err);
+      if (!refused) throw err;
+      res.status(403).json(error(config.nodeId, refused.code, refused.message, 403, refused.home ? { home_node: refused.home } : undefined));
       return;
   }
 
@@ -164,7 +166,7 @@ export async function completeOwnerLogin(
   // jti) + a rotating refresh token delivered as an httpOnly cookie. Refresh no
   // longer depends on the owner keypair, so other devices are never invalidated.
   const { token, sessionId, expiresIn, keyCredentials } = await establishOwnerSession(
-      storage, config, req, res, { owner: loginName, roles, keyCredentials: 'answer' },
+      storage, config, req, res, { owner: loginName, roles, keyCredentials: 'answer', viaHome },
   );
 
   // SECURITY: Prevent caching of response containing private keys

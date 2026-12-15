@@ -13,19 +13,26 @@
  *     never share an Audience.
  *   - InResponseTo: 'always' unless the connection explicitly allows IdP-initiated login, in which
  *     case 'ifPresent' (an unsolicited Response is the classic replay surface). The request-id
- *     cache is node-saml's in-process default, same per-instance scope as the rate limiter.
+ *     cache is in process memory, per instance, as node-saml's default is.
+ *   - Replay: every accepted assertion's id is spent in the node's storage until the assertion
+ *     expires (rejectReplayedAssertions), so one assertion signs in once, on every process.
  *   - IdP metadata parsing (entityID, HTTP-Redirect SSO URL, signing certificates) lives here too,
  *     because it is the one other place XML is read; @xmldom/xmldom with namespace-aware lookups,
  *     never regex.
  * @structure samlForConnection() / spEntityId() / spAcsUrl() / spMetadataXml() / parseIdpMetadata()
- * @usage const saml = samlForConnection(config, conn); const url = await saml.getAuthorizeUrlAsync(state, undefined, {});
+ * @usage const saml = samlForConnection(config, conn, storage); const url = await saml.getAuthorizeUrlAsync(state, undefined, {});
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A received assertion is accepted once: its id is spent in storage
+ *     (services/assertion-spend.ts) until it expires, so a captured IdP-initiated Response no longer
+ *     signs in again. The instance is rebuilt only when the SAML configuration changes, not on each
+ *     lastLoginAt or lastScimRequestAt stamp, so a sign-in in flight survives a SCIM call (F-17c87c5ca8).
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phase 2).
  */
-import { SAML, ValidateInResponseTo } from '@node-saml/node-saml';
+import { SAML, ValidateInResponseTo, InMemoryCacheProvider, type CacheProvider } from '@node-saml/node-saml';
 import { DOMParser, type Element as XmlElement } from '@xmldom/xmldom';
 import type { AimeatConfig } from '../config.js';
-import type { SsoConnectionRecord, SsoConnectionSaml } from '../storage/interface.js';
+import type { Storage, SsoConnectionRecord, SsoConnectionSaml } from '../storage/interface.js';
+import { spendAssertionIdentity } from './assertion-spend.js';
 
 const MD_NS = 'urn:oasis:names:tc:SAML:2.0:metadata';
 const DSIG_NS = 'http://www.w3.org/2000/09/xmldsig#';
@@ -41,29 +48,64 @@ export function spAcsUrl(config: AimeatConfig, connectionId: string): string {
 }
 
 /**
- * One LIVE node-saml instance per connection, rebuilt when the connection's record changes
- * (keyed by updatedAt). Not an optimisation: node-saml's InResponseTo request-id cache lives on
- * the instance, so the authorize step and the ACS must share one — a fresh instance per request
- * would refuse every SP-initiated login as unsolicited. Per-process, like the rate limiter; a
- * restart between authorize and ACS costs that one login a retry.
+ * One LIVE node-saml instance per connection, rebuilt when the connection's SAML configuration
+ * changes. Not an optimisation: node-saml's InResponseTo request-id cache lives on the instance, so
+ * the authorize step and the ACS must share one — a fresh instance per request would refuse every
+ * SP-initiated login as unsolicited. Per-process, like the rate limiter; a restart between authorize
+ * and ACS costs that one login a retry.
+ *
+ * The key is the configuration the instance is built from, never `updatedAt`: the sign-in and the
+ * SCIM endpoint stamp lastLoginAt and lastScimRequestAt on the record, which moves updatedAt, and a
+ * rebuild on each stamp emptied the request ids of the sign-ins in flight (u002 note 8, F-17c87c5ca8).
  */
+// process-local: node-saml instances and their pending request ids, per connection; the spent assertions are in storage.
 const instanceCache = new Map<string, { fingerprint: string; instance: SAML }>();
 
+/** What the instance is built from: a change here builds a new one, nothing else does. */
+function samlFingerprint(config: AimeatConfig, conn: SsoConnectionRecord): string {
+  const s = conn.saml!;
+  return JSON.stringify([config.baseUrl, conn.allowIdpInitiated, s.idpEntityId, s.ssoUrl, s.idpCerts, s.nameIdFormat ?? null]);
+}
+
+/**
+ * The cache node-saml keeps its state in. Request ids stay in this process's memory, as node-saml's
+ * default does. A received assertion's id (saveIfAbsentAsync, which node-saml calls only for that) is
+ * spent in the node's shared store through services/assertion-spend.ts until the assertion expires, so
+ * a second process, a rebuilt instance or a restart refuses it too (F-17c87c5ca8).
+ */
+function cacheFor(storage: Storage, config: AimeatConfig, conn: SsoConnectionRecord): CacheProvider {
+  const requests = new InMemoryCacheProvider();
+  const audience = spEntityId(config, conn.id);
+  return {
+    saveAsync: (key, value) => requests.saveAsync(key, value),
+    getAsync: (key) => requests.getAsync(key),
+    removeAsync: (key) => requests.removeAsync(key),
+    consumeAsync: (key) => requests.consumeAsync(key),
+    saveIfAbsentAsync: async (key, _value, expiresAtMs) => {
+      // node-saml's key is ["assertion", <IdP issuer>, <assertion ID>].
+      const [, issuer, id] = JSON.parse(key) as [string, string, string];
+      const spent = await spendAssertionIdentity(storage,
+        { issuer: `saml:${issuer}`, audience, jti: id }, Math.ceil(expiresAtMs / 1000));
+      return spent.ok;
+    },
+  };
+}
+
 /** Build the node-saml instance for one connection. Throws if the connection has no SAML half. */
-export function samlForConnection(config: AimeatConfig, conn: SsoConnectionRecord): SAML {
+export function samlForConnection(config: AimeatConfig, conn: SsoConnectionRecord, storage: Storage): SAML {
   const saml = conn.saml;
   if (!saml || !saml.ssoUrl || saml.idpCerts.length === 0) {
     throw new Error(`SSO connection "${conn.id}" has no usable SAML configuration`);
   }
-  const fingerprint = `${conn.updatedAt}|${conn.allowIdpInitiated}|${config.baseUrl}`;
+  const fingerprint = samlFingerprint(config, conn);
   const cached = instanceCache.get(conn.id);
   if (cached && cached.fingerprint === fingerprint) return cached.instance;
-  const instance = buildSaml(config, conn);
+  const instance = buildSaml(config, conn, cacheFor(storage, config, conn));
   instanceCache.set(conn.id, { fingerprint, instance });
   return instance;
 }
 
-function buildSaml(config: AimeatConfig, conn: SsoConnectionRecord): SAML {
+function buildSaml(config: AimeatConfig, conn: SsoConnectionRecord, cacheProvider: CacheProvider): SAML {
   const saml = conn.saml!;
   return new SAML({
     callbackUrl: spAcsUrl(config, conn.id),
@@ -81,6 +123,10 @@ function buildSaml(config: AimeatConfig, conn: SsoConnectionRecord): SAML {
       ? ValidateInResponseTo.ifPresent
       : ValidateInResponseTo.always,
     acceptedClockSkewMs: 5000,
+    // One assertion, one sign-in: an IdP-initiated Response is tied to no request, so without this a
+    // captured one signed in again until it expired (F-17c87c5ca8). The ids are kept in storage (cacheFor).
+    rejectReplayedAssertions: true,
+    cacheProvider,
   });
 }
 

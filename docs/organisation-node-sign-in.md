@@ -418,7 +418,9 @@ that names the deactivation, and none of them is deleted. The keys the person ga
 and parties wait the same way: an incoming webhook's API key, an outside party's key or token, a share link and an
 app party's sign-in answer 403 `ACCOUNT_DISABLED`, and no webhook goes to their agents. Reactivation lets the person back in
 without resurrecting the old credentials, and the waiting work runs again at its next time. The same state is behind the operator's manual
-Deactivate button on the Owners tab. A connection may only touch accounts it manages
+Deactivate button on the Owners tab. `active: true` reactivates only an account the directory itself
+deactivated: one the operator deactivated, or the person's home node closed, stays deactivated
+(the SCIM answer says `active: false`) until the operator reactivates it. A connection may only touch accounts it manages
 (`managedBy`), it can never deactivate an operator-role account, and it may ADOPT an existing
 account only when that account's locally verified email is in the connection's own domains. When
 an adopted account has two-step sign-in, the person's first SAML sign-in into it asks their code

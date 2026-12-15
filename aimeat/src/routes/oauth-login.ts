@@ -17,6 +17,9 @@
  *   /v1/ghii/username-available, GET /v1/auth/providers (OIDC providers + listed SSO connections).
  * @usage const providers = buildOidcProviders(config); app.use(oauthLoginRouter(config, storage, providers));
  * @version-history
+ *   2026-12-15 — The callback and finalize answer SIGN_IN_AT_HOME for an account whose home is another
+ *     node, as the password sign-in does, and refuse a deactivated account before any write
+ *     (services/owner/session.ts refuseSignIn; coherence C1, C2).
  *   2026-11-10 — The username-choice marker goes before the return address's fragment
  *     (withQueryParam): appended after `#/`, the page never saw it and the first sign-in looped.
  *   2026-11-08 — A code key's first sign-in by a provider goes to the sign-in details screen first
@@ -55,7 +58,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { OidcProvider } from '../services/oidc-providers.js';
 import { success, error } from '../middleware/envelope.js';
-import { AccountDisabledError } from '../auth/jwt.js';
+import { signInRefusalOf } from '../services/owner/session.js';
 import {
   mapExternalIdentity, finalizeExternalSignup, establishForGhii,
   signPendingToken, readPendingSignup, setPendingCookie,
@@ -195,7 +198,8 @@ export function oauthLoginRouter(
         // Deactivated account (BR-04): the IdP authenticated the person, but this node's answer is
         // no — establishOwnerSession refused before writing anything. A named error, not a generic
         // failure, so the SPA can say what actually happened.
-        if (err instanceof AccountDisabledError) { fail('ACCOUNT_DISABLED'); return; }
+        const refused = signInRefusalOf(err);
+        if (refused) { fail(refused.code); return; }
         logger.error(`${p.id} sign-in callback failed`, { error: String(err) });
         fail(`${PREFIX}_CALLBACK_FAILED`);
       }
@@ -219,8 +223,9 @@ export function oauthLoginRouter(
             redirect: result.redirect,
           }));
         } catch (err) {
-          if (err instanceof AccountDisabledError) {
-            res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated'));
+          const refused = signInRefusalOf(err);
+          if (refused) {
+            res.status(403).json(error(config.nodeId, refused.code, refused.message, 403, refused.home ? { home_node: refused.home } : undefined));
             return;
           }
           logger.error(`${p.id} sign-in finalize failed`, { error: String(err) });

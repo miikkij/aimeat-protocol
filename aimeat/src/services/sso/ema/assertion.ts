@@ -43,6 +43,8 @@
  *   const r = await verifyIdJag({ assertion, audience: config.baseUrl, clientId, findTrust, keysFor, namesResource });
  *   if (!r.ok) return invalidGrant(r.reason);
  * @version-history
+ *   v1.1.0 — 2026-12-15 — countIssuer: the per-issuer limit counts a statement only after its signature
+ *     verified; admitIssuer before the key read only looks whether the limit has room (F-fbf30a75a0).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import { decodeJwt, decodeProtectedHeader, importJWK, jwtVerify, type JWTPayload } from 'jose';
@@ -98,8 +100,17 @@ export interface VerifyIdJagInput {
   findTrust: (issuer: string) => Promise<IdJagTrust | null>;
   keysFor: (jwksUri: string, opts?: { refresh?: boolean }) => Promise<IssuerKey[]>;
   namesResource: (value: string) => boolean;
-  /** Called once a trusted issuer is named and before its keys are read, for the per-issuer rate limit. False stops. */
+  /**
+   * Called once a trusted issuer is named and before its keys are read: whether the issuer's limit
+   * still has room. It only looks; nothing is counted here. False stops.
+   */
   admitIssuer?: (issuer: string) => boolean;
+  /**
+   * Called once the signature verified against the issuer's own keys: counts this statement against
+   * the per-issuer limit. A statement nobody signed never reaches it, so a caller who cannot sign for
+   * the issuer cannot use up its limit (F-fbf30a75a0). False stops.
+   */
+  countIssuer?: (issuer: string) => boolean;
   now?: Date;
 }
 
@@ -183,6 +194,7 @@ export async function verifyIdJag(input: VerifyIdJagInput): Promise<IdJagResult>
   if (keys.length === 0) keys = (await input.keysFor(trust.access.jwksUri, { refresh: true })).filter((k) => keyFits(k, alg, kid));
   const verified = await verifiedPayload(assertion, alg, keys, issuer, now);
   if ('failure' in verified) return { ok: false, reason: verified.failure, issuer };
+  if (input.countIssuer && !input.countIssuer(issuer)) return { ok: false, reason: 'issuer rate limit', issuer };
   const p = verified.payload;
 
   const exp = p.exp as number;

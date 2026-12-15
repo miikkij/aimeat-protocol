@@ -135,10 +135,6 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/sso/connections.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "src/tool-dispatch/api-client.ts": {
         "count": 1,
         "why": "UNREVIEWED"

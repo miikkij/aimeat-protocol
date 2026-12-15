@@ -12,6 +12,8 @@
  * @usage const r = await createSsoConnection(config, storage, input, 'operator-name');
  *        if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-15 — setIdpMetadata reads the metadata URL through utils/read-capped.ts readText, under the
+ *     node's outbound read ceiling, instead of an unbounded text read (coherence R6).
  *   2026-12-05 — The MCP half: updateSsoConnectionAdmin takes mcp_issuer, mcp_jwks_uri, mcp_groups,
  *     mcp_groups_claim and mcp_tenant with the caller's credential, and the read shape carries
  *     `mcp_access` (services/sso/ema/trust.ts).
@@ -26,6 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
 import { SSO_CONNECTION_ID_PATTERN } from '../../storage/interface.js';
 import { safeFetch } from '../../utils/url-validator.js';
+import { readText, OUTBOUND_READ_MAX_BYTES } from '../../utils/read-capped.js';
 import { spEntityId, spAcsUrl, parseIdpMetadata } from '../saml-sp.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
@@ -270,7 +273,7 @@ export async function setIdpMetadata(
     try {
       const r = await safeFetch(input.url, { signal: AbortSignal.timeout(10_000) });
       if (!r.ok) return refuse(400, 'INVALID_INPUT', `Metadata URL answered ${r.status}`);
-      doc = await r.text();
+      doc = await readText(r, OUTBOUND_READ_MAX_BYTES);
     } catch (err) {
       logger.warn('IdP metadata fetch failed', { id, error: String(err) });
       return refuse(400, 'INVALID_INPUT',

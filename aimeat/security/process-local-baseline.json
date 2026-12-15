@@ -25,6 +25,10 @@
       "count": 1,
       "reason": "A constant table from tool name to rate-limit area, built from the source at load. The same in every process; nothing breaks with a second process."
     },
+    "src/services/sso/ema/grant.ts :: map :: issuerFullUntil": {
+      "count": 1,
+      "reason": "Until when this process's per-issuer count of verified identity provider statements is used up, one entry per trusted issuer. The count itself (perIssuer) is per process already; with a second process each refuses on its own count, so the limit applies per process, as the IT adoption package says (18 Scope and deployment patterns)."
+    },
     "src/middleware/idempotency.ts :: map :: shareCounts": {
       "count": 1,
       "reason": "How many entries each caller holds in this process's own replay store, for eviction. The store itself is per process (the cache entry), so a second process keeps its own counts for its own store; a retry that reaches the other process is not replayed, as before."

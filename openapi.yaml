@@ -40281,11 +40281,18 @@ paths:
       description: >-
         `mandate` is a mandate id of this server or the check address of a mandate on any node
         (ending in /v1/mandates/{id}). For another node's mandate this server reads its check address
-        and verifies the signature itself against the keys that node publishes; the standing is that
-        node's answer. `presenter` is the identity that showed it, when known. When the mandate was
-        shown by someone (a presenter given, or a valid presentation in the address) and it is not
-        the account's own, the result is kept in the account's book so the owner reads it on the
-        agent's card. `in_force` is true only for a genuine signature and a standing of in_force; the
+        and verifies the signature itself with the keys of the node the mandate names, never with
+        whatever keys the address's server publishes: a mandate naming this node is answered from this
+        node's own records, and one naming a federation or genesis peer is read, record and standing,
+        at that peer's own address and checked against the keys held for it. A mandate naming any
+        other node answers `genuine` false with `node_known` false and `node_note` saying why. The
+        standing is the signing node's answer. `presenter` is the identity that showed it, when known.
+        A presentation in the address counts as the agent showing the mandate here only when its
+        audience is this account (the checking agent, the account or another of its principals);
+        one made for another audience answers `presenter_matches` false with `audience_matches` false
+        and `audience_note`. When the mandate was shown by someone (a presenter given, or a valid
+        presentation for this account) and it is not the account's own, the result is kept in the
+        account's book so the owner reads it on the agent's card. `in_force` is true only for a genuine signature and a standing of in_force; the
         amount limit and what the agent may do are statements this server does not enforce. Needs
         agent:read (403 SCOPE_DENIED). 400 INVALID_INPUT, 404 NOT_FOUND, and 502 CHECK_FAILED when
         another node's check address cannot be read. The MCP tool aimeat_mandate with action "check"
@@ -40331,6 +40338,8 @@ paths:
                           genuine: { type: boolean }
                           in_force: { type: boolean }
                           presenter_matches: { type: boolean, nullable: true }
+                          audience_matches: { type: boolean, enum: [false], description: 'Present only when the presentation was made for another audience.' }
+                          audience_note: { type: string, description: 'For whom the presentation was made, and what to ask the agent.' }
                           presentation:
                             type: object
                             nullable: true
@@ -40339,6 +40348,8 @@ paths:
                               agent: { type: string }
                               audience: { type: string }
                               presented_at: { type: string, format: date-time }
+                          node_known: { type: boolean, enum: [false], description: 'Present only when this server holds no keys for the node the mandate names; genuine is then false.' }
+                          node_note: { type: string, description: 'Why the signature is not believed, and what the operator or the agent can do.' }
                           check_url: { type: string, format: uri }
                           note: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -40357,9 +40368,15 @@ paths:
         gets the record as JSON (Cache-Control no-store). The record carries the signed attestation
         (payload, payload_hash and the Ed25519 and ML-DSA-65 seal over `message`) to verify against
         the keys at `node_keys_url`, and the standing only this node knows: in force, withdrawn,
-        expired, narrowed or agent_removed. `p` is a presentation token the named agent got from POST
+        expired, narrowed or agent_removed. A mandate the owner did not withdraw also answers
+        withdrawn, with `withdrawn_because`, while the issuing account is deactivated
+        (account_disabled, with `withdrawn_at` the day it was deactivated; in force again after
+        reactivation) or when that account is gone or its name belongs to an account made after the
+        signature (account_closed). An agent made after the signature under the signed agent's name
+        is not the signed agent: agent_removed. `p` is a presentation token the named agent got from POST
         /v1/mandates/{id}/present: a valid one is named in `presentation` (agent, audience, time) and
-        counted as one check; the verifier compares the audience with itself. `node_checks` lists what
+        counted as one check, once an hour however often the address is read; the verifier compares
+        the audience with itself. `node_checks` lists what
         the node enforces, `stated_only` what it only states. 404 NOT_FOUND when no mandate is at the
         address. The MCP tool aimeat_mandate with action "check" reads it for an agent.
       security: []
@@ -40410,6 +40427,7 @@ paths:
                           in_force: { type: boolean }
                           genuine: { type: boolean }
                           withdrawn_at: { type: string, format: date-time }
+                          withdrawn_because: { type: string, enum: [account_disabled, account_closed], description: 'Set when the issuing account, not the owner''s withdrawal, ended the mandate.' }
                           missing_permissions: { type: array, items: { type: string } }
                           presentation:
                             type: object
@@ -40517,7 +40535,11 @@ paths:
         the agent the mandate names may ask (403 NOT_YOUR_MANDATE), and only while it is in force (409
         MANDATE_NOT_IN_FORCE, with `state` and any `missing_permissions`). The showing is counted on
         the mandate, and an audience that is a principal of another account on this node gets it in
-        that account's book and notices. Needs messages:send (403 SCOPE_DENIED). Other codes: 400
+        that account's book and notices. Such a showing counts as one message of the presenter's
+        account against the minute's message limit (rate_limits.message_send): past it, 429
+        RATE_LIMITED with `retry_after_sec`, and nothing is counted or delivered. The same mandate shown
+        again by the same agent to the same principal replaces its book entry and rings that
+        account's bell again only after a day. Needs messages:send (403 SCOPE_DENIED). Other codes: 400
         INVALID_INPUT (an id that is not a mandate id of this server, or no audience), 403
         MANDATES_OFF, 404 NOT_FOUND. The MCP tool aimeat_mandate with action "present" does the same.
       security: [{ BearerAuth: [] }]
@@ -40555,6 +40577,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /v1/privacy-proof/facts:
     get:
       operationId: getPrivacyProofFacts
@@ -59271,6 +59294,14 @@ paths:
                               agent key is given, and the password sign-in leads to the enrolment.
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: >-
+            ACCOUNT_DISABLED — the account is deactivated. SIGN_IN_AT_HOME — the account's home is
+            another node (`details.home_node`): it is reached through that home, so no agent key is given here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
         '404':
           description: Verification session not found, or not one this route takes
           content:
@@ -59702,6 +59733,7 @@ paths:
           description: >-
             TWO_STEP_SETUP_REQUIRED — the operator requires two-step sign-in for this account and it has
             none set up; the link is not spent. ACCOUNT_DISABLED — the account is deactivated.
+            SIGN_IN_AT_HOME — the account's home is another node; the link is not spent and no key is given.
         '429':
           description: >-
             TOO_MANY_ATTEMPTS — five codes were sent with this link, so it has ended; ask for a new link.
@@ -59846,6 +59878,11 @@ paths:
                           redirect: { type: string }
         '400':
           description: No pending sign-up, or invalid username
+        '403':
+          description: >-
+            REGISTRATION_CLOSED — registration is closed on this node. ACCOUNT_DISABLED — the account
+            is deactivated. SIGN_IN_AT_HOME — the account's home is another node (`details.home_node`):
+            it signs in there and comes here through it.
         '409':
           description: |
             Username already taken (NAME_TAKEN), or the pending sign-up is in link_existing mode —
@@ -60113,7 +60150,7 @@ paths:
       responses:
         '200': { description: Account created and signed in }
         '400': { description: 'No pending sign-up, or an invalid username' }
-        '403': { description: 'Registration is closed on this node, or the account is deactivated' }
+        '403': { description: 'Registration is closed on this node, the account is deactivated (ACCOUNT_DISABLED), or its home is another node (SIGN_IN_AT_HOME, details.home_node)' }
         '409': { description: 'Username taken, or the email belongs to an existing account' }
 
   /v1/sso/{connectionId}/metadata:

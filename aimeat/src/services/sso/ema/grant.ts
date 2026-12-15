@@ -44,6 +44,10 @@
  *   const r = await exchangeIdJag({ config, storage, namesResource }, { assertion, clientId, clientSecret, ip });
  *   res.status(r.ok ? 200 : r.status).json(r.ok ? r.body : { error: r.error, error_description: r.description });
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The per-issuer limit counts only statements whose signature verified against
+ *     the issuer's keys; a request that cannot sign for the issuer counts only against its address and
+ *     its client (F-fbf30a75a0). The connection's identity keys come from services/sso/identity-keys.ts
+ *     (coherence R11).
  *   v1.1.0 — 2026-12-06 — The operator's list of approved programs is asked after client
  *     authentication (EmaRequest.programRefusal): the grant gave a token to a program the other
  *     grants refuse.
@@ -74,6 +78,7 @@ import { verifyIdJag, MAX_ASSERTION_CHARS, type IdJagClaims, type IdJagTrust } f
 import { issuerKeys } from './jwks.js';
 import { groupCeiling } from './scopes.js';
 import { mcpAccessLive } from './trust.js';
+import { samlKey, scimExternalKey, scimUserKey } from '../identity-keys.js';
 
 /** The grant type an ID-JAG is redeemed with (RFC 7523). */
 export const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -95,6 +100,8 @@ const NAME_TRIES = 5;
 const perAddress = rateBuckets(WINDOW_MS);
 const perClient = rateBuckets(WINDOW_MS);
 const perIssuer = rateBuckets(WINDOW_MS);
+// process-local: when this process's per-issuer count of verified statements was used up, per issuer; one entry per trusted issuer at most.
+const issuerFullUntil = new Map<string, number>();
 
 export interface EmaDeps {
   config: AimeatConfig;
@@ -149,12 +156,12 @@ function groupsOf(claims: IdJagClaims, claim: string): string[] {
 async function accountOf(storage: Storage, trust: IdJagTrust, claims: IdJagClaims): Promise<GHIIRecord | null> {
   const id = trust.connection.id;
   if (claims.samlNameId && trust.connection.saml?.idpEntityId === claims.samlNameId.issuer) {
-    for (const provider of [`saml:${id}`, `scim:${id}`]) {
+    for (const provider of [samlKey(id), scimExternalKey(id)]) {
       const ghii = await storage.getGHIIByExternalId(provider, claims.samlNameId.nameid);
       if (ghii) return ghii;
     }
   }
-  for (const provider of [`saml:${id}`, `scim:${id}`, `scimuser:${id}`]) {
+  for (const provider of [samlKey(id), scimExternalKey(id), scimUserKey(id)]) {
     const ghii = await storage.getGHIIByExternalId(provider, claims.sub);
     if (ghii) return ghii;
   }
@@ -301,9 +308,21 @@ export async function exchangeIdJag(deps: EmaDeps, req: EmaRequest): Promise<Ema
     },
     keysFor: issuerKeys,
     namesResource: deps.namesResource,
+    // The per-issuer limit counts only statements the issuer signed (F-fbf30a75a0): before the keys
+    // are read it only looks whether the minute's limit is used up, and countIssuer takes from it once
+    // the signature verified. The address and client limits above count every request.
     admitIssuer: (issuer) => {
+      const until = issuerFullUntil.get(issuer) ?? 0;
+      if (until <= Date.now()) return true;
+      issuerLimited = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+      return false;
+    },
+    countIssuer: (issuer) => {
       const take = perIssuer(issuer, MAX_PER_ISSUER);
-      if (!take.ok) issuerLimited = take.retryAfterSec;
+      if (!take.ok) {
+        issuerLimited = take.retryAfterSec;
+        issuerFullUntil.set(issuer, Date.now() + take.retryAfterSec * 1000);
+      }
       return take.ok;
     },
   });

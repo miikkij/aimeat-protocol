@@ -25,13 +25,15 @@
  * @structure declareScimGroups() (from scim-users.ts declareScimResources)
  * @usage declareScimGroups(); // once, inside declareScimResources
  * @version-history
+ *   v1.0.1 -- 2026-12-15 -- A push naming more member values than a group may hold is answered 400
+ *     invalidValue before any account is read; the accounts were read one per value first (F-675b678e4c).
  *   v1.0.0 -- 2026-12-05 -- Initial (moved from services/scim-groups.ts into services/sso/ before main).
  */
 import { randomUUID } from 'node:crypto';
 import SCIMMY from 'scimmy';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
-import { readDirectoryGroups, updateDirectoryGroups, DirectoryLimitError, type DirectoryGroup } from './directory-groups.js';
+import { readDirectoryGroups, updateDirectoryGroups, DirectoryLimitError, DIRECTORY_GROUP_MEMBERS_MAX, type DirectoryGroup } from './directory-groups.js';
 import { onDirectoryChanged } from '../organism/groups-directory.js';
 import { UNCHANGED } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
@@ -66,6 +68,11 @@ async function managedMembers(ctx: ScimContext, data: Record<string, unknown>): 
   const list = Array.isArray(data.members) ? data.members : [];
   const values = [...new Set(list.map(m => (m && typeof m === 'object' ? (m as { value?: unknown }).value : undefined))
     .filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 100))];
+  // The member limit before the account reads: one request may not make the node read more accounts
+  // than a group may hold (F-675b678e4c). The same answer as the limit inside updateDirectoryGroups.
+  if (values.length > DIRECTORY_GROUP_MEMBERS_MAX) {
+    throw new DirectoryLimitError(`A group holds at most ${DIRECTORY_GROUP_MEMBERS_MAX} members on this node; this one names ${values.length}.`);
+  }
   const out: string[] = [];
   for (const v of values) {
     if ((await ctx.storage.getOwner(v))?.managedBy === ctx.conn.id) out.push(v);

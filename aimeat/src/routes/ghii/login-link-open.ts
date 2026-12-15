@@ -27,6 +27,8 @@
  *   the account's first sign-in, and the person got "this link has already been used". Scanners
  *   fetch; they do not post a form, so the spend waits for the person's press.
  * @version-history
+ *   2026-12-15 — A link for an account whose home is another node redirects with
+ *     ?auth_error=SIGN_IN_AT_HOME and opens no session (services/owner/session.ts refuseSignIn; coherence C1).
  *   2026-12-15 — "TOTP armed" is asked with twoStepArmed (services/passkeys.ts), the one test, not written inline (coherence R13).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.6.0 — 2026-12-01 — The GET checks the link and hands it to the front page's sign-in dialog;
@@ -49,7 +51,7 @@
 import type { Response, Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { AccountDisabledError } from '../../auth/jwt.js';
+import { signInRefusalOf } from '../../services/owner/session.js';
 import { establishForGhii } from '../../services/external-login.js';
 import { checkLoginLink, loginReturnTarget, redeemLoginLink } from '../../services/login-link.js';
 import { startLinkSecondFactor, registerLoginLinkSecondFactorRoute } from './login-link-second-factor.js';
@@ -122,7 +124,8 @@ export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig,
             const screen = await establishForGhii(storage, config, req, res, result.ghii, back);
             res.redirect(screen ?? back ?? `${config.baseUrl}/`);
         } catch (err) {
-            if (err instanceof AccountDisabledError) { fail('ACCOUNT_DISABLED'); return; }
+            const refused = signInRefusalOf(err);
+            if (refused) { fail(refused.code); return; }
             logger.error('login link sign-in failed', { error: String(err) });
             fail('LOGIN_LINK_FAILED');
         }

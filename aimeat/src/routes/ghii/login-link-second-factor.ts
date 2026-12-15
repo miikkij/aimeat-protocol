@@ -32,6 +32,8 @@
  *   ghii, back, link?) · registerLoginLinkSecondFactorRoute(router, config, storage)
  * @usage registerLoginLinkSecondFactorRoute(router, config, storage);
  * @version-history
+ *   2026-12-15 — The code step refuses an account whose home is another node (SIGN_IN_AT_HOME) before it
+ *     saves a provider link, as the password sign-in does (services/owner/session.ts refuseSignIn; coherence C1).
  *   2026-12-14 — cookieSecure is the shared one in utils/cookies.ts, moved with no change (coherence R4).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-08 — A code key's first sign-in answers the sign-in details screen as `redirect`
@@ -50,7 +52,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Router, Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
-import { AccountDisabledError } from '../../auth/jwt.js';
+import { refuseSignIn, signInRefusalOf } from '../../services/owner/session.js';
 import { establishForGhii, externalIdUpdate } from '../../services/external-login.js';
 import { ensureSsoMembership } from '../../services/sso/membership.js';
 import { checkSecondFactor } from '../../services/password-check.js';
@@ -220,11 +222,9 @@ export function registerLoginLinkSecondFactorRoute(router: Router, config: Aimea
                 // The external sign-in's link is saved only now, after the code. Refusals come
                 // before the write (invariant 14): a deactivated account, and a subject another
                 // account linked while the code was pending, which step 1 would sign in there.
-                const owner = await storage.getOwner(ghii.ownerName);
-                if (owner?.disabledAt) {
-                    res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated.'));
-                    return;
-                }
+                // An account whose home is another node is refused here too, before the link is
+                // saved (services/owner/session.ts refuseSignIn; coherence C1).
+                refuseSignIn(await storage.getOwner(ghii.ownerName), ghii.ownerName);
                 const holder = await storage.getGHIIByExternalId(payload.link.providerId, payload.link.sub);
                 if (holder && holder.ghii !== ghii.ghii) {
                     res.status(409).json(error(config.nodeId, 'EXTERNAL_IDENTITY_TAKEN',
@@ -240,8 +240,13 @@ export function registerLoginLinkSecondFactorRoute(router: Router, config: Aimea
                 if (conn) await ensureSsoMembership(storage, conn, account.ownerName);
             }
         } catch (err) {
-            if (err instanceof AccountDisabledError) {
+            const refused = signInRefusalOf(err);
+            if (refused?.code === 'ACCOUNT_DISABLED') {
                 res.status(403).json(error(config.nodeId, 'ACCOUNT_DISABLED', 'This account has been deactivated.'));
+                return;
+            }
+            if (refused) {
+                res.status(403).json(error(config.nodeId, refused.code, refused.message, 403, refused.home ? { home_node: refused.home } : undefined));
                 return;
             }
             logger.error('login link second factor failed', { error: String(err) });

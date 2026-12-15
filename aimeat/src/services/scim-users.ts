@@ -26,6 +26,10 @@
  *   normalizeEntraPatchBody() (the string-boolean shim, unit-tested in scim-entra-compat).
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
+ *   2026-12-15 — `active: true` lifts only a closing this connection made: an account the operator or the
+ *     person's home node switched off stays off, and the answer says `active: false` (F-7d38c4ccf6).
+ *     The adoption domain test is emailInConnectionDomains (coherence R4), and the key names come from
+ *     services/sso/identity-keys.ts (coherence R11); neither changes what is answered.
  *   2026-12-06 — managedOwnerRecords: the connection's managed accounts, read in one place for the user and the agent list.
  *   2026-12-05 — The list handler applies the request's filter. It answered every managed account for any filter, so a "does this user exist" query matched another person's account when the connection managed several.
  *   2026-12-05 — declareScimResources declares the Group resource too (services/sso/scim-groups.ts); R8
@@ -52,6 +56,7 @@ import { deriveUniqueUsername, emailHashOf } from './external-login.js';
 import { ensureSsoMembership } from './sso/membership.js';
 import { emailInConnectionDomains } from './sso/connections.js';
 import { adoptedMarkerKey } from './sso/adoption-notice.js';
+import { scimExternalKey, scimUserKey } from './sso/identity-keys.js';
 import { logger } from '../utils/logger.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { declareScimGroups } from './sso/scim-groups.js';
@@ -63,8 +68,8 @@ export interface ScimContext {
   conn: SsoConnectionRecord;
 }
 
-const userNameKey = (conn: SsoConnectionRecord): string => `scimuser:${conn.id}`;
-const externalIdKey = (conn: SsoConnectionRecord): string => `scim:${conn.id}`;
+const userNameKey = (conn: SsoConnectionRecord): string => scimUserKey(conn.id);
+const externalIdKey = (conn: SsoConnectionRecord): string => scimExternalKey(conn.id);
 
 /** The SCIM view of one managed account. `id` is the owner name — stable, URL-safe, ours. */
 function toScimUser(conn: SsoConnectionRecord, owner: OwnerRecord, ghii: GHIIRecord | null): Record<string, unknown> {
@@ -149,7 +154,14 @@ async function writeIdentityKeys(
 /** `active` transitions through the SAME lifecycle service the admin door uses; R13 on the way. */
 async function applyActive(ctx: ScimContext, owner: OwnerRecord, active: boolean): Promise<void> {
   if (active && owner.disabledAt) {
-    await reactivateOwner(ctx.storage, owner.name);
+    // The directory lifts only a closing it made (`sso:<connection>`). A closing by the operator or
+    // by the person's home node holds: the account stays inactive, the answer says `active: false`,
+    // and the operator lifts it (F-7d38c4ccf6). Entra and Okta send active:true on routine updates,
+    // so this is no error the directory has to answer.
+    const lifted = await reactivateOwner(ctx.storage, owner.name, { onlyClosedBy: `sso:${ctx.conn.id}` });
+    if (!lifted) {
+      logger.info('SCIM asked to activate an account someone else closed; it stays closed', { connection: ctx.conn.id, owner: owner.name, closed_by: owner.disabledBy ?? null });
+    }
   } else if (!active && !owner.disabledAt) {
     if (isOperatorAccount(owner)) {
       throw scimError(403, null, 'This account operates the node and cannot be deactivated through provisioning');
@@ -180,8 +192,7 @@ async function createUser(ctx: ScimContext, data: Record<string, unknown>): Prom
     const byEmail = await ctx.storage.getGHIIByEmailHash(emailHashOf(email));
     if (byEmail) {
       const owner = await ctx.storage.getOwner(byEmail.ownerName);
-      const domain = email.split('@')[1] ?? '';
-      const adoptable = owner && !owner.managedBy && byEmail.emailVerifiedAt && ctx.conn.domains.includes(domain);
+      const adoptable = owner && !owner.managedBy && byEmail.emailVerifiedAt && emailInConnectionDomains(ctx.conn, email);
       if (!adoptable) throw scimError(409, 'uniqueness', `An account already uses ${email}`);
       // Adoption (R5): the organisation vouches for its own domain; the account verified the
       // address locally. Lifecycle authority moves to the connection, nothing else changes. The
