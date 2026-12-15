@@ -15,6 +15,8 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-15 — aimeat_company_create says the reserved address shows nothing until a page is published,
+ *     names the two steps that put one there, and the answer's address_shows and next_step (sixth chat walk).
  *   2026-12-14 — aimeat_portfolio_publish names its answer: stored, served, published and note (third walk, 14.12).
  *   2026-12-13 — booking_decision says that an agent's decision is refused with PLACE_AGENTS_STOPPED during
  *     a place stop, and what to do (round 2 of F-2bbf6fb531, decided 2026-12-13).
@@ -91,7 +93,7 @@ export const companyTools = [
     },
     {
         name: 'aimeat_company_create',
-        description: "Register a company, which immediately reserves its public address {slug}.co.<apex> — the same way publishing an app reserves an apps subdomain. The slug is derived from the name unless given; a taken name answers SLUG_TAKEN and a reserved infrastructure label answers SLUG_RESERVED, so pick another and retry rather than treating it as a failure. Supplying the legal-identity fields here saves a follow-up aimeat_company_update, and they are what every later invoice prefills its seller party from." + AI_PROVENANCE_TOOL_NOTE,
+        description: "Register a company, which immediately reserves its public address {slug}.co.<apex> — the same way publishing an app reserves an apps subdomain. The address shows NOTHING until a page is published there: it answers a not-found page, like an address nobody holds. So tell the person that, and that the next step is the page: aimeat_company_portfolio_publish publishes one whole HTML page and points the address at it, or aimeat_company_front_page kind \"app\" points it at one of their own published apps. The answer says the same in address_shows and next_step. Do not register a company only to get an address the person will not use: invoices and the company's public facts need the record, a page needs one of the two steps above. The slug is derived from the name unless given; a taken name answers SLUG_TAKEN and a reserved infrastructure label answers SLUG_RESERVED, so pick another and retry rather than treating it as a failure. Supplying the legal-identity fields here saves a follow-up aimeat_company_update, and they are what every later invoice prefills its seller party from." + AI_PROVENANCE_TOOL_NOTE,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Register Company', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

@@ -14,6 +14,7 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-15 — aimeat_company_create answers address_shows and next_step while the address serves no page.
  *   2026-12-13 — booking_decision passes who decides (the caller's inPerson): during a place stop an agent's
  *     decision is refused with PLACE_AGENTS_STOPPED and its details (round 2 of F-2bbf6fb531).
  *   2026-12-05 — aimeat_company_update takes public_facts, booking and booking_decision, and
@@ -52,7 +53,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
 import { localAccountName } from '../utils/gaii.js';
 import {
-    CompanyError, createCompany, updateCompany, requireOwnCompany, companyAddress, listOwnCompanies,
+    CompanyError, createCompany, updateCompany, requireOwnCompany, companyAddress, companyAddressNextStep, listOwnCompanies,
     type CompanyProvenanceInput,
 } from '../services/company/company-service.js';
 import { toDeclaredProvenance, type AiProvenanceToolInput } from '../services/ai/provenance-input.js';
@@ -190,7 +191,11 @@ export function registerCompanyTools(
                 const company = await createCompany(storage, ownerGhii(), {
                     name, slug, ...toRecordFields(identity as IdentityInput),
                 } as never, provenanceOf(ai_provenance, ai_provenance_id));
-                return ok({ company: wire(company), ...(await writeProvenanceEcho(storage, config, company.descriptionProvenanceId ?? undefined)) });
+                // What the reserved address shows now and the step that puts a page there.
+                return ok({
+                    company: wire(company), ...companyAddressNextStep(config, company),
+                    ...(await writeProvenanceEcho(storage, config, company.descriptionProvenanceId ?? undefined)),
+                });
             } catch (e) { return fail(e); }
         },
     );

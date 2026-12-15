@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-15 — POST /v1/companies answers address_shows and next_step while the address serves no page,
+ *     and its next steps name PUT /v1/companies/:id/portfolio first.
  *   2026-12-10 — The rate limit reads its setting (rate_limits.companies; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-06 — Deleting a company also removes its own sending identity, its page and the record of
  *     who may change that page, which stayed behind under the deleted company's id.
@@ -60,7 +62,7 @@ import { usageLimitOptions } from '../config/usage-limits.js';
 import { emitChange } from '../services/event-bus.js';
 import {
   CompanyError, createCompany, updateCompany, deleteCompany,
-  requireOwnCompany, checkSlugAvailable, companyAddress, slugify, listOwnCompanies, type CompanyProvenanceInput,
+  requireOwnCompany, checkSlugAvailable, companyAddress, companyAddressNextStep, slugify, listOwnCompanies, type CompanyProvenanceInput,
 } from '../services/company/company-service.js';
 import { setCompanyFrontPageGated, publishCompanyPortfolioGated } from '../services/company/company-publish-gate.js';
 import { publishAskedFields, askedStatus } from '../services/app/publish-gate.js';
@@ -320,7 +322,9 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       }
       const company = await createCompany(storage, resolve(req), toInput(parsed.data) as never, provenance);
       emitChange('companies', resolve(req));
-      res.status(201).json(success(config.nodeId, { company: withAddress(config, company) }, [
+      // What the reserved address shows now and the step that puts a page there.
+      res.status(201).json(success(config.nodeId, { company: withAddress(config, company), ...companyAddressNextStep(config, company) }, [
+        { description: 'Publish the company page and point the address at it', method: 'PUT', url: `/v1/companies/${company.id}/portfolio` },
         { description: 'Set what the address serves', method: 'PUT', url: `/v1/companies/${company.id}/front-page` },
       ]));
     } catch (e) {

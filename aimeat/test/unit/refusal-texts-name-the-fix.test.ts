@@ -9,6 +9,7 @@
  *
  *   FIRST FAIL: before the change neither refusal named its fix.
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A memory patch takes ai_provenance: its refusal case became an acceptance case.
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -42,17 +43,19 @@ describe('SKILL_UNBOUND', () => {
 });
 
 describe('a memory patch with a field it takes no', () => {
-  it('gives ai_provenance its own reason and not the group one', () => {
-    const r = memoryWriteMode({ patch: { a: 1 }, ai_provenance: { level: 'ai-generated' } });
-    expect('error' in r && r.error.message).toMatch(/^A patch takes no ai_provenance: the node stamps/);
-    expect('error' in r && r.error.message).not.toContain('group');
+  // Since 2026-12-15 a patch takes ai_provenance (sixth chat walk): the case that asserted its refusal
+  // asserts that it is taken, and a refusal of group_id beside it names group_id alone.
+  it('takes ai_provenance and ai_provenance_id', () => {
+    expect(memoryWriteMode({ patch: { a: 1 }, ai_provenance: { level: 'ai-generated' } })).toEqual({ mode: 'patch' });
+    expect(memoryWriteMode({ patch: { a: 1 }, ai_provenance_id: 'p' })).toEqual({ mode: 'patch' });
   });
 
-  it('gives group_id the group reason, and both reasons for both fields', () => {
+  it('gives group_id the group reason, and only that reason beside a provenance id', () => {
     const g = memoryWriteMode({ patch: { a: 1 }, group_id: 'g1' });
     expect('error' in g && g.error.message).toContain('a record at a group keeps its group');
     const both = memoryWriteMode({ patch: { a: 1 }, group_id: 'g1', ai_provenance_id: 'p' });
-    expect('error' in both && both.error.message).toMatch(/group.*provenance/);
+    expect('error' in both && both.error.message).toMatch(/^A patch takes no group_id: /);
+    expect('error' in both && both.error.message).not.toContain('provenance');
   });
 
   it('takes a plain patch', () => {

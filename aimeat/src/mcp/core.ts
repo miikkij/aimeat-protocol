@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-15 — aimeat_memory_write with `patch` passes ai_provenance and ai_provenance_id for the merged value.
  *   2026-12-13 — aimeat_memory_write's owner_scope refusal hands the address where the person allows
  *     memory:write-as-owner with one press (services/write-target.ts resolveMcpWriteTarget, baseUrl).
  *   2026-12-13 — aimeat_memory_write answers `written: false` with the grouped publish request when the
@@ -596,6 +597,9 @@ export function registerCoreTools(
                     key, patch, ...(givenVisibility !== undefined ? { visibility: givenVisibility } : {}),
                     ...(givenTags !== undefined ? { tags: givenTags } : {}), ...(ttl_hours !== undefined ? { ttl_hours } : {}),
                     owner_scope: owner_scope === true, ...(expected_version !== undefined ? { expected_version } : {}),
+                    // The declaration describes the merged value (services/memory-patch/patch.ts).
+                    ...(ai_provenance ? { declared_provenance: toDeclaredProvenance(ai_provenance) } : {}),
+                    ...(ai_provenance_id ? { ai_provenance_id } : {}),
                 });
             }
             // No visibility named: the node's starting level (plan V5.1), as POST /v1/memory.

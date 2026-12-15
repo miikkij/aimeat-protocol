@@ -18,9 +18,11 @@
  *     be claimable again, and the registry is not an archive.
  *
  * @structure CompanyError · slugify · createCompany · updateCompany · setFrontPage · resolveFrontPage ·
- *   requireOwnCompany · companyAddress
+ *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-15 — companyAddressNextStep(): what an address that serves no page shows, and the step that
+ *     puts a page there (sixth chat walk: a chat registered a company and left the person an empty address).
  *   2026-12-05 — peppolId: a company's Peppol participant id, checked before the write (utils/peppol-id.ts;
  *     400 INVALID_PEPPOL_ID).
  *   2026-11-20 — An app front page takes the app named without `.html` (services/app/app-ref.ts).
@@ -90,6 +92,22 @@ export function companyAddress(config: AimeatConfig, company: CompanyRecord): st
     // eslint-disable-next-line aimeat/no-silent-catch -- an unparseable baseUrl just means the https default
   } catch { /* https, no port */ }
   return `${scheme}://${company.slug}.${config.coHost}${port}`;
+}
+
+/**
+ * What a company's address shows while it serves no page, and the step that puts one there, for the
+ * answer to a create. Empty when the address serves something, or when this node serves no company
+ * addresses. The address answers not-found until a page is published (routes/subdomains.ts), so the AI
+ * that registered the company has to say so rather than hand the person an empty address.
+ */
+export function companyAddressNextStep(config: AimeatConfig, company: CompanyRecord): { address_shows: string; next_step: string } | Record<string, never> {
+  const address = companyAddress(config, company);
+  if (!address || !config.coOriginEnabled || company.frontPage.kind !== 'none') return {};
+  return {
+    address_shows: `Nothing yet. ${address} is reserved for this company and answers a not-found page until a page is published there.`,
+    next_step: 'Ask the person what the page should show, then publish it with aimeat_company_portfolio_publish (one whole HTML page; '
+      + 'it also points the address at the page), or point the address at one of their own published apps with aimeat_company_front_page kind "app".',
+  };
 }
 
 /** Fetch + assert ownership. Absent and not-yours answer identically (404). */

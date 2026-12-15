@@ -20,9 +20,11 @@
  *   (Streamable HTTP, /v1/mcp) and over the shell-callable dispatch (/local/call/:tool), because
  *   those two surfaces are what was broken and they are separate code paths.
  * @structure owner + two agents (one with provenance:write, one without) · daemon · schema · declare ·
- *   bogus level · spoofed principal · attach-by-id · non-carrying tool · shell path · scope gate
+ *   bogus level · spoofed principal · attach-by-id · non-carrying tool · shell path · patch · scope gate
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-provenance-connector
  * @version-history
+ *   2026-12-15 — A patch with ai_provenance over the connector MCP and the shell path stores the declared
+ *     level on the merged record; without provenance:write it is refused and the record is unchanged.
  *   2026-11-15 — Audit L018: a catalog tool declaring ai_provenance that the connector does not expose fails the test.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.1.0 — 2026-10-08 — Phase 5 flips: POST /v1/boards/:id/posts records a declaration (aiprov D5),
@@ -473,6 +475,42 @@ await test('SHELL: /local/call/aimeat_memory_write honours a declaration too', a
     `the shell path dropped the declaration: ${JSON.stringify({ level: record.level, humanInvolvement: record.humanInvolvement })}`);
 });
 
+// ─── 6b. A patch carries the declaration too (sixth chat walk, 2026-12-15) ───
+// A chat that relayed a person's facts with `patch` and `ai_provenance` was refused, then left the
+// block out, and the merged record was stamped model-written. The declaration now describes the merged value.
+
+await test('PATCH over CONNECTOR MCP: a declared patch stores the declared level on the merged record', async () => {
+  const key = 'crew.patch.declared.mcp';
+  const w = await mcpCall(mcp!, 'aimeat_memory_write', { key, value: { job: 'paint', when: 'monday' } });
+  assert(!w.isError, `seed write failed: ${w.raw.slice(0, 400)}`);
+  const r = await mcpCall(mcp!, 'aimeat_memory_write', {
+    key, patch: { when: 'tuesday', phone: '040 123' },
+    ai_provenance: { level: 'original', human_involvement: 'full-human' },
+  });
+  assert(!r.isError, `the declared patch was refused: ${r.raw.slice(0, 600)}`);
+  assert(r.payload?.ai_provenance?.recorded === true && r.payload.ai_provenance.level === 'original',
+    `the answer does not say the declaration was recorded: ${r.raw.slice(0, 600)}`);
+  const read = await json(BASE, `/v1/memory/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${declarerToken}` } });
+  assert(read.body?.data?.value?.when === 'tuesday' && read.body.data.value.job === 'paint', `the merge did not land: ${JSON.stringify(read.body?.data?.value)}`);
+  const { record } = await storedProvenanceFor(declarerToken, key);
+  assert(record?.level === 'original' && record?.humanInvolvement === 'full-human',
+    `the merged record is not stamped as declared: ${JSON.stringify({ level: record?.level, humanInvolvement: record?.humanInvolvement })}`);
+});
+
+await test('PATCH over SHELL: /local/call/aimeat_memory_write sends a patch\'s declaration to the route', async () => {
+  const key = 'crew.patch.declared.shell';
+  const seed = await json(loopbackBase, '/local/call/aimeat_memory_write', { method: 'POST', body: JSON.stringify({ key, value: { job: 'roof' } }) });
+  assert(seed.status === 200 && seed.body.ok === true, `seed: ${seed.status} ${JSON.stringify(seed.body)}`);
+  const w = await json(loopbackBase, '/local/call/aimeat_memory_write', {
+    method: 'POST',
+    body: JSON.stringify({ key, patch: { size: '120 m2' }, ai_provenance: { level: 'assisted', human_involvement: 'editorial-control' } }),
+  });
+  assert(w.status === 200 && w.body.ok === true, `shell patch: ${w.status} ${JSON.stringify(w.body)}`);
+  const { record } = await storedProvenanceFor(declarerToken, key);
+  assert(record?.level === 'assisted' && record?.humanInvolvement === 'editorial-control',
+    `the shell path dropped the patch's declaration: ${JSON.stringify({ level: record?.level, humanInvolvement: record?.humanInvolvement })}`);
+});
+
 // ─── 7. The scope gate is not bypassed by going through the connector ───
 console.log('\nPhase 7 — MCP is not a way around the REST scope gate');
 
@@ -512,6 +550,18 @@ await test('The same agent can still WRITE — only the declaration is gated', a
   const { record } = await storedProvenanceFor(muteToken, key);
   assert(record?.level === 'ai-generated' && record?.humanInvolvement === 'none',
     `the node's own stamp is missing or wrong: ${JSON.stringify(record)}`);
+});
+
+await test('CROSS-SCOPE → refused: a declared PATCH without provenance:write changes nothing', async () => {
+  const key = 'crew.unscoped.patch';
+  const seed = await mcpCall(muteMcp!, 'aimeat_memory_write', { key, value: { a: 1 } });
+  assert(!seed.isError, `seed: ${seed.raw.slice(0, 300)}`);
+  const before = await json(BASE, `/v1/memory/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${muteToken}` } });
+  const r = await mcpCall(muteMcp!, 'aimeat_memory_write', { key, patch: { a: 2 }, ai_provenance: { level: 'original' } });
+  assert(r.isError && /provenance:write/.test(r.raw), `an agent without provenance:write declared on a patch: ${r.raw.slice(0, 400)}`);
+  const after = await json(BASE, `/v1/memory/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${muteToken}` } });
+  assert(after.body?.data?.version === before.body?.data?.version && after.body?.data?.value?.a === 1,
+    `the refused patch wrote: ${JSON.stringify(after.body?.data)}`);
 });
 
 // A refusal from the connector that names an agent as "not loaded" is only readable next to what the

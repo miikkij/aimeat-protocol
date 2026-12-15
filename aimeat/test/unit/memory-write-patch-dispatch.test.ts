@@ -4,6 +4,7 @@
  *   connector MCP call): it goes to PATCH /v1/memory/:key with every parameter it publishes, under
  *   the route's names, and value-or-patch is decided as on the node MCP (utils/memory-write-mode.ts).
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A patch's ai_provenance and ai_provenance_id reach PATCH /v1/memory/:key.
  *   v1.0.0 — 2026-11-09 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -51,18 +52,24 @@ describe('aimeat_memory_write patch on the CLI dispatch', () => {
         expect(sent[0]?.method).toBe('PATCH');
     });
 
-    it('refuses value and patch together, neither, and a patch with group_id or a provenance declaration, before sending anything', async () => {
+    // Since 2026-12-15 a patch takes a provenance declaration (sixth chat walk), so the two provenance
+    // cases left this refusal list and the next test asserts they reach the route.
+    it('refuses value and patch together, neither, and a patch with group_id, before sending anything', async () => {
         for (const input of [
             { key: 'k', value: 1, patch: { a: 1 } },
             { key: 'k' },
             { key: 'k', patch: { a: 1 }, group_id: 'g' },
-            { key: 'k', patch: { a: 1 }, ai_provenance: { level: 'ai-generated' } },
-            { key: 'k', patch: { a: 1 }, ai_provenance_id: 'p' },
         ] as JsonObject[]) {
             const { sent, error } = await run(input);
             expect(sent, JSON.stringify(input)).toEqual([]);
             expect(error, JSON.stringify(input)).toMatch(/^INVALID_INPUT: /);
         }
+    });
+
+    it('sends a patch\'s ai_provenance and ai_provenance_id to the route', async () => {
+        const { sent, error } = await run({ key: 'k', patch: { a: 1 }, ai_provenance: { level: 'original' }, ai_provenance_id: 'p1' });
+        expect(error).toBeUndefined();
+        expect(sent).toEqual([{ method: 'PATCH', path: '/v1/memory/k', body: { patch: { a: 1 }, ai_provenance: { level: 'original' }, ai_provenance_id: 'p1' } }]);
     });
 
     it('a whole value still goes to POST /v1/memory', async () => {

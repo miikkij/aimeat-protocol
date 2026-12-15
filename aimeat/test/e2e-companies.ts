@@ -7,6 +7,8 @@
  *   403, and the serving half: a company host serves its front-page app, a redirect front page
  *   301s, an unclaimed label 404s, and the invoice seller prefills from the company record.
  * @version-history
+ *   2026-12-15 — 1b: the create answer says what the address shows (address_shows) and the step that puts a
+ *     page there (next_step), and the address does answer not-found (sixth chat walk).
  *   2026-11-15 — Audit M168, 7b: an access-code-protected front page app answers 404 on the company address.
  *   2026-10-29 — 32, 33: a company address that keeps its holder clears nothing; the first visit after a
  *     deleted company's address passed to another account clears the old storage once (secaudit2026oct26
@@ -188,6 +190,24 @@ await test('1. a company is registered and the address is derived from the name'
   assert(!slug.includes(' ') && !slug.includes('ä'), `slug not normalised: ${slug}`);
   assert(c.frontPage.kind === 'none', 'a fresh company serves nothing yet');
   assert(String(c.address).includes(`${slug}.${CO_HOST}`), `address wrong: ${c.address}`);
+});
+
+await test('1b. the create answer says the address shows nothing yet and names the step that publishes a page', async () => {
+  const r = await json('/v1/companies', {
+    // Owner B: A makes ten companies in this suite, the per-account create limit (rate_limits.companies).
+    method: 'POST', headers: authed(B.token), body: JSON.stringify({ name: `Tyhja Osoite ${Date.now().toString(36).slice(-5)}` }),
+  });
+  assert(r.status === 201, `expected 201, got ${r.status} ${JSON.stringify(r.body)}`);
+  const d = r.body.data;
+  assert(typeof d.address_shows === 'string' && d.address_shows.includes(d.company.address) && /not-found/.test(d.address_shows),
+    `address_shows should name the address and say it answers not-found: ${JSON.stringify(d.address_shows)}`);
+  assert(typeof d.next_step === 'string' && d.next_step.includes('aimeat_company_portfolio_publish') && d.next_step.includes('aimeat_company_front_page'),
+    `next_step should name both tools: ${JSON.stringify(d.next_step)}`);
+  const actions = r.body.hints?.next_actions ?? [];
+  assert(actions[0]?.url === `/v1/companies/${d.company.id}/portfolio`, `first next action should publish the page: ${JSON.stringify(actions)}`);
+  const served = await coFetch(d.company.slug);
+  assert(served.status === 404, `the address should answer not-found as the answer says, got ${served.status}`);
+  await json(`/v1/companies/${d.company.id}`, { method: 'DELETE', headers: authed(B.token) });
 });
 
 await test('2. the same address cannot be claimed twice (the index arbitrates)', async () => {

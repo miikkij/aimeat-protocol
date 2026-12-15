@@ -25,6 +25,8 @@
  * @structure registerPatchRoutes(router, ctx) -> PATCH /v1/memory/:key
  * @usage mounted from src/routes/memory.ts alongside registerCrudRoutes
  * @version-history
+ *   2026-12-15 — PATCH takes `ai_provenance` and `ai_provenance_id`, as POST /v1/memory does; they describe
+ *     the merged value. A block that does not parse is refused 400 INVALID_INPUT with its violations.
  *   2026-11-09 — The rule set moved unchanged to services/memory-patch/patch.ts, which the MCP
  *     write tool's `patch` calls too; a record whose value is not an object is refused with 409
  *     NOT_AN_OBJECT instead of being replaced by the patch.
@@ -96,6 +98,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { denyScope403 } from '../../auth/deny.js';
 import { patchMemoryRecord } from '../../services/memory-patch/patch.js';
+import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import type { MemoryRouteCtx } from './shared.js';
 
 export function registerPatchRoutes(router: Router, ctx: MemoryRouteCtx): void {
@@ -106,10 +109,20 @@ export function registerPatchRoutes(router: Router, ctx: MemoryRouteCtx): void {
   router.patch('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, async (req, res) => {
     const key = req.params.key as string;
     const body = req.body ?? {};
+    // The same declaration POST /v1/memory takes, describing the merged value.
+    const declaration = parseDeclaredProvenanceInput(body.ai_provenance);
+    if (!declaration.ok) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'The ai_provenance block does not parse.', 400, { violations: declaration.violations }));
+      return;
+    }
+    const declaredId = typeof body.ai_provenance_id === 'string' && body.ai_provenance_id ? body.ai_provenance_id : undefined;
     const out = await patchMemoryRecord(
       { storage, config, ...(stats ? { stats } : {}), ...(peers ? { peers } : {}) },
       { auth: req.auth!, caller: callerOf(req, config.nodeId, storage), reader: readerFor({ storage, config }, req.auth), organismChecked: true },
-      { key, patch: body.patch, ifVersion: body.if_version, visibility: body.visibility, tags: body.tags, ttlHours: body.ttl_hours, ownerScope: body.owner_scope === true },
+      {
+        key, patch: body.patch, ifVersion: body.if_version, visibility: body.visibility, tags: body.tags, ttlHours: body.ttl_hours, ownerScope: body.owner_scope === true,
+        ...(declaration.declared ? { declaredProvenance: declaration.declared } : {}), ...(declaredId ? { declaredProvenanceId: declaredId } : {}),
+      },
     );
     if (!out.ok) {
       if (out.scopeNeeded) { denyScope403(req, res, out.scopeNeeded, out.message); return; }

@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-15 -- aimeat_memory_write with `patch` sends ai_provenance and ai_provenance_id to PATCH /v1/memory/:key.
  *   2026-12-14 -- aimeat_capabilities_list reads `callable` once, with optionalBoolean, which takes true and "true";
  *     the text read beside it refused a boolean once the helpers refused a wrong type.
  *   2026-12-14 -- aimeat_datapackage_publish sends license, sources and legal_basis as `provenance`, the
@@ -179,6 +180,10 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 if (optionalBoolean(input, 'owner_scope')) pbody.owner_scope = true;
                 const ev = optionalNumber(input, 'expected_version');
                 if (ev !== undefined) pbody.if_version = ev;
+                // The route records the declaration for the merged value, as POST /v1/memory does for a value.
+                if (input.ai_provenance && typeof input.ai_provenance === 'object') pbody.ai_provenance = input.ai_provenance as JsonObject;
+                const pid = optionalString(input, 'ai_provenance_id');
+                if (pid) pbody.ai_provenance_id = pid;
                 return client.patch(`/v1/memory/${encodeURIComponent(requiredString(input, 'key'))}`, pbody);
             }
             const body: JsonObject = { key: requiredString(input, 'key'), value: requiredValue(input, 'value') };

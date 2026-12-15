@@ -23,6 +23,10 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-15 — A patch takes a provenance declaration (`declaredProvenance`) or an existing record's id
+ *     (`declaredProvenanceId`), stamped on the merged value as POST /v1/memory stamps a whole value; a
+ *     declaration the caller may not make is refused 403 SCOPE_DENIED before anything is read. The answer
+ *     names the merged value's provenance record (`ai_provenance_id`), and echoes a declaration.
  *   2026-12-14 — A merge held for the owner records the app that made it, so the approval marks the
  *     record with that app and not with the earlier writer's (F-e3bb6cd709).
  *   2026-12-13 — The memory change event names the merged key (decision 7 of 2026-12-13).
@@ -102,7 +106,8 @@ import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { decisionToolRefusal } from '../app-tools/decision-binding.js';
 import { stableIdOfAppRef } from '../app-space/identity.js';
-import { stampAgentWrite, storeHeldProvenance } from '../ai/provenance.js';
+import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
+import { provenanceWriteEcho } from '../ai/provenance-echo.js';
 import { applyMergePatch } from '../../utils/json-merge-patch.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
@@ -148,6 +153,10 @@ export interface MemoryPatchInput {
     tags?: unknown;
     ttlHours?: unknown;
     ownerScope: boolean;
+    /** What the caller said about how the merged value was made (already parsed). */
+    declaredProvenance?: DeclaredProvenance;
+    /** An existing provenance record of the caller's own account to attach. */
+    declaredProvenanceId?: string;
 }
 
 export type MemoryPatchResult =
@@ -174,6 +183,16 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
     }
     if (if_version !== undefined && (typeof if_version !== 'number' || !Number.isInteger(if_version) || if_version < 0)) {
         return fail(400, 'INVALID_INPUT', 'if_version must be a non-negative integer');
+    }
+    // A declaration the caller may not make is refused before anything is read or merged, with the
+    // same words and the same one-press address as a whole-value write (services/memory/write.ts).
+    const declarationRefusal = await provenanceDeclarationRefusal(storage, {
+        principal: resolveIdentity(auth, config.nodeId), declaredId: input.declaredProvenanceId, declared: input.declaredProvenance,
+        enabled: config.aiProvenance, scopes: capCaller.scopes, baseUrl: config.baseUrl,
+    });
+    if (declarationRefusal) {
+        return fail(403, 'SCOPE_DENIED', declarationRefusal.message,
+            declarationRefusal.allowUrl ? { allow_url: declarationRefusal.allowUrl, one_press: true } : undefined);
     }
 
     // ── The same gate set POST /v1/memory runs, in the same order. ──
@@ -364,11 +383,16 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         const sites = await crewSitesWriteRefusal(storage, key, gaii, merged, auth as Parameters<typeof crewSitesWriteRefusal>[4]);
         if (sites) return fail(403, 'OWNER_APPROVES_SITES', sites);
 
-        // Provenance is stamped against the MERGED bytes, by the WRITER, never the namespace.
-        const aiProvenanceId = await stampAgentWrite(storage, {
+        // Provenance is stamped against the MERGED bytes, by the WRITER, never the namespace. A
+        // declaration describes the merged value, as a whole-value write's describes the value; without
+        // one the node records what it observed (an agent's write reads as model-written).
+        const aiProvenanceId = await provenanceForWrite(storage, {
             principal: writer,
+            scopes: capCaller.scopes,
             content: memoryContentBytes(merged),
             mediaKind: mediaKindOfValue(merged),
+            declaredId: input.declaredProvenanceId,
+            declared: input.declaredProvenance,
             pipeline: 'memory.patch',
             surface: { visibility: levelAfter, humanAudience: true },
             labelPolicy: config.aiLabelPublic,
@@ -494,6 +518,11 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         bytes: mergedSize,
         created_at: record.createdAt,
         updated_at: record.updatedAt,
+        // The merged value's provenance record, as GET /v1/memory/:key names it, and a declaration's echo.
+        ai_provenance_id: record.aiProvenanceId ?? null,
+        ...(await provenanceWriteEcho(storage, config, {
+            storedId: record.aiProvenanceId, declared: input.declaredProvenance, declaredId: input.declaredProvenanceId,
+        })),
     };
 
     emitRecordChangeAt([record.key], 'memory', record.ownerGaii, record.visibility, ...(priorVisibility ? [priorVisibility] : []));

@@ -24802,7 +24802,7 @@ paths:
         malformed body would wipe every other writer's subtree. Use PUT or POST to replace. For the
         same reason a record whose value is not an object (a string, a number, a list) is not merged
         into: 409 NOT_AN_OBJECT, and the record is unchanged. A writer that loses the swap waits a
-        short random moment before it reads again, and after six attempts answers 409 VERSION_CONFLICT.
+        short random moment before it reads again, and after twelve attempts answers 409 VERSION_CONFLICT.
         The same code runs aimeat_memory_write with `patch`.
 
 
@@ -24816,6 +24816,10 @@ paths:
         record. When that record is one the agent reads as absent (private, without
         `memory:read-as-owner`), the merge is stored and the answer includes `value: null` and a
         `note` naming the permission, and a change of its `visibility` answers 403 SCOPE_DENIED.
+
+
+        The answer names the merged value's provenance record in `ai_provenance_id`, and with a
+        declaration it carries the `ai_provenance` echo POST /v1/memory gives.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -24853,6 +24857,17 @@ paths:
                     type: string
                 ttl_hours:
                   type: number
+                ai_provenance:
+                  allOf:
+                    - $ref: '#/components/schemas/AiProvenanceDeclaration'
+                  description: >
+                    How the record was made, as on POST /v1/memory. It describes the whole record after
+                    the merge. Without it the node records what it observed: an agent's merge is stamped
+                    as model-written. A block that does not parse answers 400 INVALID_INPUT, and a
+                    declaration without `provenance:write` answers 403 SCOPE_DENIED before anything is merged.
+                ai_provenance_id:
+                  type: string
+                  description: An existing provenance record of the caller's own account, attached to the merged value.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -105578,7 +105593,7 @@ paths:
       operationId: createCompany
       tags: [Companies]
       summary: Register a company (claims {slug}.co.<apex>)
-      description: 'A company is a first-class entity like an app, and registering one reserves its address. The slug defaults to a normalised form of the name; the unique index arbitrates concurrent claims (409 SLUG_TAKEN), reserved infrastructure labels answer 409 SLUG_RESERVED. The legal-identity fields are the seller-party snapshot invoices prefill from. Requires scope company:write.'
+      description: 'A company is a first-class entity like an app, and registering one reserves its address. The slug defaults to a normalised form of the name; the unique index arbitrates concurrent claims (409 SLUG_TAKEN), reserved infrastructure labels answer 409 SLUG_RESERVED. The legal-identity fields are the seller-party snapshot invoices prefill from. The address answers not-found until a page is published there; while it serves no page (and the node serves company addresses), the answer carries `address_shows` (what the address shows now) and `next_step` (PUT /v1/companies/{id}/portfolio, or PUT /v1/companies/{id}/front-page with kind app). Requires scope company:write.'
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true

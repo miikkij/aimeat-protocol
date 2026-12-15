@@ -36,10 +36,17 @@
  *     Answer and parity
  *      21. The MCP answer does not carry the merged value back: a 600 kB record answers in under 2 kB.
  *      22. The same patches through REST and MCP give the same record.
+ *     Provenance
+ *      23. A declared patch for the person stores the declared level on the merged record.
+ *      24. A patch with no declaration answers with the stamp it got (model-written).
+ *      25. REST PATCH takes a declaration; a block that does not parse is refused, nothing written.
+ *      26. Without provenance:write a declared patch is SCOPE_DENIED, nothing written (cross-scope).
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=memory-patch-mcp
  * @version-history
+ *   v1.1.0 — 2026-12-15 — 23-26: provenance on a patch (sixth chat walk: a declared patch was refused,
+ *     and the undeclared one stamped a person's facts as model-written).
  *   v1.0.0 — 2026-11-09 — Initial.
  */
 import * as ed from '@noble/ed25519';
@@ -372,6 +379,71 @@ await test('22. The same patches through REST and MCP give the same record', asy
     const a = await read(agent, 'doc.rest');
     const b = await read(agent, 'doc.mcp');
     assert(same(a.value, b.value) && a.visibility === b.visibility, `REST ${JSON.stringify(a.value)} vs MCP ${JSON.stringify(b.value)}`);
+});
+
+console.log('\nPhase 5: provenance on a patch (sixth chat walk, 2026-12-15)');
+
+/** The stored provenance level of a record, read as `token`: the record names it, /v1/provenance holds it. */
+async function storedLevel(token: string, key: string): Promise<{ level?: string; humanInvolvement?: string; version?: number }> {
+    const rec = await read(token, key);
+    const id = rec?.ai_provenance_id;
+    if (!id) return { version: rec?.version };
+    const p = await json(`/v1/provenance/${encodeURIComponent(id)}`, auth(token));
+    const prov = p.body?.data?.provenance ?? {};
+    return { level: prov.level, humanInvolvement: prov.humanInvolvement, version: rec.version };
+}
+
+let declarer = ''; // memory read/write as the person, and provenance:write
+
+await test('23. A declared patch for the person: the merged record carries the declared level (node MCP)', async () => {
+    declarer = await agentOf(owner, ownerToken, 'patch-declarer',
+        ['memory:read', 'memory:write', 'memory:read-as-owner', 'memory:write-as-owner', 'provenance:write']);
+    await put(ownerToken, 'jobs.kitchen', { job: 'kitchen', when: 'monday' });
+    const r = await call(declarer, {
+        key: 'jobs.kitchen', owner_scope: true, patch: { when: 'tuesday', phone: '040 123' },
+        ai_provenance: { level: 'original', human_involvement: 'full-human' },
+    });
+    assert(!r.error, r.text.slice(0, 300));
+    const ans = JSON.parse(r.text);
+    assert(ans.ai_provenance?.recorded === true && ans.ai_provenance.level === 'original', `answer: ${r.text.slice(0, 300)}`);
+    const rec = await read(ownerToken, 'jobs.kitchen');
+    assert(rec.value.when === 'tuesday' && rec.value.job === 'kitchen' && rec.value.phone === '040 123', JSON.stringify(rec.value));
+    const s = await storedLevel(ownerToken, 'jobs.kitchen');
+    assert(s.level === 'original' && s.humanInvolvement === 'full-human', `stored ${JSON.stringify(s)}`);
+});
+
+await test('24. A patch with no declaration: the answer shows the stamp it got (model-written)', async () => {
+    const r = await call(declarer, { key: 'jobs.kitchen', owner_scope: true, patch: { note: 'the agent wrote this' } });
+    assert(!r.error, r.text.slice(0, 300));
+    const ans = JSON.parse(r.text);
+    assert(ans.ai_provenance?.record?.level === 'ai-generated', `the answer does not show the stamp: ${r.text.slice(0, 400)}`);
+    assert(typeof ans.ai_provenance_id === 'string' && ans.ai_provenance_id === ans.ai_provenance.id, r.text.slice(0, 300));
+    assert((await storedLevel(ownerToken, 'jobs.kitchen')).level === 'ai-generated', 'the merged record kept the earlier declaration');
+});
+
+await test('25. REST PATCH takes a declaration; a block that does not parse is refused and writes nothing', async () => {
+    await put(declarer, 'jobs.rest', { job: 'sauna' });
+    const ok = await json('/v1/memory/jobs.rest', auth(declarer, { method: 'PATCH',
+        body: JSON.stringify({ patch: { size: 'small' }, ai_provenance: { level: 'assisted', human_involvement: 'light-review' } }) }));
+    assert(ok.status === 200 && ok.body.data.ai_provenance?.recorded === true, `REST ${ok.status} ${JSON.stringify(ok.body).slice(0, 300)}`);
+    const s = await storedLevel(declarer, 'jobs.rest');
+    assert(s.level === 'assisted' && s.humanInvolvement === 'light-review', `stored ${JSON.stringify(s)}`);
+    const bad = await json('/v1/memory/jobs.rest', auth(declarer, { method: 'PATCH',
+        body: JSON.stringify({ patch: { size: 'huge' }, ai_provenance: { level: 'made-up' } }) }));
+    assert(bad.status === 400 && bad.body.error?.code === 'INVALID_INPUT', `bad block ${bad.status} ${JSON.stringify(bad.body.error)}`);
+    const after = await read(declarer, 'jobs.rest');
+    assert(after.value.size === 'small' && after.version === s.version, `the refused patch wrote: ${JSON.stringify(after)}`);
+});
+
+await test('26. Without provenance:write a declared patch is SCOPE_DENIED and the record is unchanged (cross-scope)', async () => {
+    const before = await read(ownerToken, 'jobs.kitchen');
+    const r = await call(agent, { key: 'jobs.kitchen', owner_scope: true, patch: { when: 'never' }, ai_provenance: { level: 'original' } });
+    assert(r.error && r.text.startsWith('SCOPE_DENIED') && r.text.includes('provenance:write'), r.text.slice(0, 300));
+    const rest = await json('/v1/memory/jobs.kitchen', auth(agent, { method: 'PATCH',
+        body: JSON.stringify({ patch: { when: 'never' }, owner_scope: true, ai_provenance: { level: 'original' } }) }));
+    assert(rest.status === 403 && rest.body.error?.code === 'SCOPE_DENIED', `REST ${rest.status} ${JSON.stringify(rest.body.error)}`);
+    const after = await read(ownerToken, 'jobs.kitchen');
+    assert(after.version === before.version && after.value.when === 'tuesday', `the record changed: ${JSON.stringify(after.value)}`);
 });
 
 console.log(`\n=== Memory patch over MCP: ${passed} passed, ${failed} failed ===\n`);
