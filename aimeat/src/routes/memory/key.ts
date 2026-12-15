@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — GET /v1/memory/:key with owner_scope or ?agent= answers 403 READ_AS_OWNER_REQUIRED, with
+ *     memory:read-as-owner and the allow address, for a same-owner record only its visibility hides,
+ *     instead of 404 (seventh chat walk: an agent could not read back its own owner_scope record).
  *   2026-12-13 — GET /v1/memory/:key answers `pending_publish_request` to an agent or app whose own change
  *     of this public record waits for the owner (services/publish-requests/public-update.ts). PUT holds
  *     such a change through the shared write (services/memory/write.ts step 5b).
@@ -114,7 +117,7 @@ import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone } from './shared
 import { logger } from '../../utils/logger.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
 import { recordOperatorAccess } from '../../services/operator/access-audit.js';
-import { readsAsOwner, ownerScopeViewAdmitting, hiddenRecordRelabel, READ_AS_OWNER_SCOPE } from '../../services/owner/scope-read.js';
+import { readsAsOwner, ownerScopeViewAdmitting, hiddenRecordRelabel, hiddenOwnerRecordRefusal, READ_AS_OWNER_SCOPE } from '../../services/owner/scope-read.js';
 import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
 import { riskForRead } from '../../services/content/risk-read.js';
@@ -210,8 +213,10 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // does not read as the owner sees it only when its visibility admits a same-owner reader, and a
     // hidden one answers as an absent one (memory:read-as-owner, feature-list audit #42).
     // A record kept at organism:<id> passes when that organism admits this caller.
+    let hiddenAsOwner: typeof record = null;
     if (record && (ownerScopeRead || agentParam)
       && !(await ownerScopeViewAdmitting(storage, [record], resolve(req), readsAsOwner(callerOf(req, config.nodeId, storage)), isForeignPrincipal(req.auth))).length) {
+      hiddenAsOwner = record;
       // A hidden owner copy shadowed the caller's own record of the same key: the caller still reads its own.
       record = ownerScopeRead ? await storage.getMemory(resolve(req), key) : null;
     }
@@ -232,6 +237,19 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // 404. Avoids browser-console 404 noise for keys that legitimately may not exist yet.
       if (req.query.soft) {
         res.json(success(config.nodeId, { key, value: null, exists: false }));
+        return;
+      }
+      // A same-owner record only its visibility hides, such as the owner_scope record this agent just
+      // wrote: the refusal names the permission, as aimeat_memory_read does. An expired record, or one
+      // the classification reader hides, stays absent.
+      const hiddenLive = hiddenAsOwner && !(hiddenAsOwner.ttlHours && hiddenAsOwner.ttlHours > 0
+        && Date.now() > new Date(hiddenAsOwner.createdAt).getTime() + hiddenAsOwner.ttlHours * 3_600_000);
+      const refusal = hiddenAsOwner && hiddenLive && await presentMemory(readerFor({ storage, config }, req.auth), hiddenAsOwner)
+        ? hiddenOwnerRecordRefusal(hiddenAsOwner, resolve(req), config.baseUrl) : null;
+      if (refusal) {
+        res.status(403).json(error(config.nodeId, refusal.error, refusal.message, undefined, {
+          how_to_fix: refusal.how_to_fix, ...(refusal.allow_url ? { allow_url: refusal.allow_url, one_press: refusal.one_press } : {}),
+        }));
         return;
       }
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Memory key not found: ${key}`));

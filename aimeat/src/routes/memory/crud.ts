@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — GET /v1/memory with owner_scope or ?agent= answers `omitted` and `note` when it left out
+ *     same-owner records the caller may not read as the owner (seventh chat walk).
  *   2026-12-13 — POST /v1/memory refusing owner_scope to an agent answers `details.allow_url`, where its
  *     person allows memory:write-as-owner with one press, as auth/deny.ts answers a route's scope refusal.
  *   2026-11-21 — GET /v1/memory/search gives the risk read each result's provenance id, so its writer
@@ -109,7 +111,7 @@ import { memoryTarget } from '../../services/classification/labels.js';
 import { warningField } from '../../services/classification-exits.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { provenanceWriteEcho } from '../../services/ai/provenance-echo.js';
-import { readsAsOwner, ownerScopeView, ownerScopeViewAdmitting } from '../../services/owner/scope-read.js';
+import { readsAsOwner, ownerScopeView, ownerScopeViewAdmitting, readAsOwnerOmitted, omittedAsOwnerCount } from '../../services/owner/scope-read.js';
 import { organismReadableRecords } from '../../services/organism/namespace-access.js';
 import { callerOf } from '../../middleware/caller.js';
 import { listMemoryMetaFor, listMemoryMetaPage, searchMemoryRecords } from '../../services/memory/query.js';
@@ -368,6 +370,14 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const organismRuled = (ownerScope || !!agentParam) && !listCaller.inPerson && listCaller.kind !== 'app';
     const organismView = <T extends { key: string }>(rows: T[]): Promise<T[]> =>
       organismRuled ? organismReadableRecords({ storage, config }, listCaller, rows) : Promise.resolve(rows);
+    // The owner-scope view, counting the records only their visibility left out, so the answer says how
+    // many and which permission shows them (readAsOwnerOmitted), as aimeat_memory_list does.
+    let omittedAsOwner = 0;
+    const admitAsOwner = async <T extends { ownerGaii: string; visibility: string }>(rows: T[]): Promise<T[]> => {
+      const kept = await ownerScopeViewAdmitting(storage, rows, self, !restricted, isForeignPrincipal(req.auth));
+      omittedAsOwner += omittedAsOwnerCount(rows, kept);
+      return kept;
+    };
 
     const prefix = req.query.prefix as string | undefined;
     const visibility = req.query.visibility as string | undefined;
@@ -464,19 +474,18 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         const page = await listMemoryMetaPage({ storage, config }, {
           ownerScopeOf: (ownerScope && !agentParam) ? req.auth!.owner : null, gaii,
           prefix, visibility, tags, maxFlags, archived, cursor: req.query.cursor, limit,
-          keep: async rows => organismView(await ownerScopeViewAdmitting(storage,
-            await reader.show(rows, r => memoryTarget(r.ownerGaii, r.key)), self, !restricted, isForeignPrincipal(req.auth))),
+          keep: async rows => organismView(await admitAsOwner(await reader.show(rows, r => memoryTarget(r.ownerGaii, r.key)))),
         });
-        res.json(success(config.nodeId, { items: page.rows.map(listedMetaItem), next_cursor: page.nextCursor, limit }));
+        res.json(success(config.nodeId, { items: page.rows.map(listedMetaItem), next_cursor: page.nextCursor, limit, ...readAsOwnerOmitted(omittedAsOwner) }));
         return;
       }
       // The listing aimeat_memory_list reads too (services/memory/query.ts).
-      const allMeta = await organismView(await ownerScopeViewAdmitting(storage, await reader.show(
+      const allMeta = await organismView(await admitAsOwner(await reader.show(
         await listMemoryMetaFor({ storage, config }, {
           ownerScopeOf: (ownerScope && !agentParam) ? req.auth!.owner : null, gaii,
           prefix, visibility, tags, maxFlags, archived,
         }),
-        r => memoryTarget(r.ownerGaii, r.key)), self, !restricted, isForeignPrincipal(req.auth)));
+        r => memoryTarget(r.ownerGaii, r.key))));
       // A count is a count of what MATCHES, never of what was returned — so it is answered before
       // the limit is applied, or `?count=true&limit=10` would report ten for a keyspace of a thousand.
       if (req.query.count === 'true') {
@@ -497,6 +506,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         items: metaRows.map(listedMetaItem),
         total: allMeta.length,
         ...(offset ? { offset } : {}),
+        ...readAsOwnerOmitted(omittedAsOwner),
         ...(metaRows.length < allMeta.length
           ? { shown: metaRows.length, truncated: true,
               hint: `Showing the first ${metaRows.length} of ${allMeta.length}. Narrow with prefix/tags, or raise limit (max ${MEMORY_LIST_MAX_LIMIT}).` }
@@ -536,7 +546,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         ownerScopeOf: (ownerScope && !agentParam) ? req.auth!.owner : null, gaii,
         prefix, visibility, tags, maxFlags, archived,
       });
-      const matched = await reader.show(await organismView(await ownerScopeViewAdmitting(storage, meta, self, !restricted, isForeignPrincipal(req.auth))), r => memoryTarget(r.ownerGaii, r.key));
+      const matched = await reader.show(await organismView(await admitAsOwner(meta)), r => memoryTarget(r.ownerGaii, r.key));
       // ?count=true with tag/maxFlags filters: before the limit, like the meta path.
       if (req.query.count === 'true') {
         res.json(success(config.nodeId, { count: matched.length }));
@@ -556,7 +566,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         loaded = await storage.listMemory(gaii, { prefix, visibility, tags, maxFlags, archived });
       }
       // The one presentation of memory values: the classification reader plus the credential mask.
-      records = await presentMemories(reader, await organismView(await ownerScopeViewAdmitting(storage, loaded, self, !restricted, isForeignPrincipal(req.auth))));
+      records = await presentMemories(reader, await organismView(await admitAsOwner(loaded)));
 
       // ?count=true with tag/maxFlags filters — count from the materialized list (rare path). Before
       // the limit, like the meta path: a count answers "how many are there", not "how many did I ask for".
@@ -590,6 +600,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         ...warningField(r),
       })),
       total,
+      ...readAsOwnerOmitted(omittedAsOwner),
       ...(records.length < total
         ? { shown: records.length, truncated: true,
             hint: `Showing the first ${records.length} of ${total}. Narrow with prefix/tags, add include=meta to drop the values, or raise limit (max ${MEMORY_LIST_MAX_LIMIT}).` }

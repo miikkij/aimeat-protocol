@@ -22,6 +22,8 @@
  *   - an ecosystem app still gets the hands on its own record.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-hands-readers
  * @version-history
+ *   v1.0.2 — 2026-12-15 — 1: the owner-scope read control answers 403 READ_AS_OWNER_REQUIRED with no value,
+ *     not 404 (seventh chat walk).
  *   v1.0.1 — 2026-10-22 — 4b: an agent without memory:read is refused the hands with a 403
  *     (check:denial-coverage).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v88).
@@ -159,10 +161,12 @@ await test('Setup: an owner, three agents, an ecosystem app, an app grant and fi
 
 // ── Refused ──────────────────────────────────────────────────────────────────────────────────
 
-await test('1. An agent without memory:read-as-owner gets no row for the owner\'s private record or a sibling\'s, as the owner-scope read answers 404', async () => {
+await test('1. An agent without memory:read-as-owner gets no row for the owner\'s private record or a sibling\'s, as the owner-scope read refuses it', async () => {
     for (const key of [K_PRIV, K_SIB]) {
         const read = await json(`/v1/memory/${encodeURIComponent(key)}?owner_scope=true`, { headers: bearer(plain.token) });
-        assert(read.status === 404, `control: the owner-scope read of ${key} answered ${read.status}`);
+        // 403 READ_AS_OWNER_REQUIRED with no value; it answered 404 until the seventh chat walk.
+        assert(read.status === 403 && read.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && read.body?.data == null,
+            `control: the owner-scope read of ${key} answered ${read.status} ${JSON.stringify(read.body?.error)}`);
         const d = await restHands(plain.token, key);
         assert(d.hands.length === 0, `REST hands on ${key} told the agent: ${JSON.stringify(d.hands)}`);
     }

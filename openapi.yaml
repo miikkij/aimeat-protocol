@@ -23578,7 +23578,9 @@ paths:
             When true, list memory across the caller owner's GHII and agents; useful for same-owner shared
             tag areas. An agent gets the private records of the owner and its sibling agents only when it
             holds `memory:read-as-owner` (outside every wildcard); without it the list and the count have
-            what is marked owner, members or public. The same rule applies to `agent` naming a sibling.
+            what is marked owner, members or public, and a list that left records out answers `omitted`
+            (how many) and `note` (the permission that shows them). The same rule applies to `agent`
+            naming a sibling.
         - name: max_flags
           in: query
           schema:
@@ -24640,8 +24642,9 @@ paths:
             When true, read the key across the owner's GHII and all their agents, GHII
             first. An agent gets another identity's private record only when it holds
             `memory:read-as-owner` (outside every wildcard); without it a record marked
-            owner, members or public is read and a private one answers 404. The owner in
-            person and the owner's app grant read every record.
+            owner, members or public is read and a private one answers 403
+            READ_AS_OWNER_REQUIRED, naming the permission, with `details.allow_url` where the
+            person allows it. The owner in person and the owner's app grant read every record.
         - name: agent
           in: query
           required: false
@@ -24662,6 +24665,15 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/MemoryEntry'
+        '403':
+          description: >-
+            READ_AS_OWNER_REQUIRED: with owner_scope or `agent`, the record is a same-owner record only
+            its visibility hides from this caller; `details.how_to_fix` and `details.allow_url` say how
+            the person allows `memory:read-as-owner`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -105942,7 +105954,7 @@ paths:
       operationId: listCompanies
       tags: [Companies]
       summary: List the companies you have registered
-      description: Each record has its derived `address` ({slug}.co.<apex>) and `co_origin_enabled`, so a client can tell "reserved but the node does not serve the family yet" from "live".
+      description: Each record has its derived `address` ({slug}.co.<apex>) and `co_origin_enabled`. On a node that serves no company addresses `address` is null and `co_origin_enabled` false.
       security: [{ BearerAuth: [] }]
       parameters:
         - { name: page, in: query, schema: { type: integer, default: 1 } }
@@ -105955,7 +105967,7 @@ paths:
       operationId: createCompany
       tags: [Companies]
       summary: Register a company (claims {slug}.co.<apex>)
-      description: 'A company is a first-class entity like an app, and registering one reserves its address. The slug defaults to a normalised form of the name; the unique index arbitrates concurrent claims (409 SLUG_TAKEN), reserved infrastructure labels answer 409 SLUG_RESERVED. The legal-identity fields are the seller-party snapshot invoices prefill from. The address answers not-found until a page is published there; while it serves no page (and the node serves company addresses), the answer carries `address_shows` (what the address shows now) and `next_step` (PUT /v1/companies/{id}/portfolio, or PUT /v1/companies/{id}/front-page with kind app). Requires scope company:write.'
+      description: 'A company is a first-class entity like an app, and registering one reserves its address. The slug defaults to a normalised form of the name; the unique index arbitrates concurrent claims (409 SLUG_TAKEN), reserved infrastructure labels answer 409 SLUG_RESERVED. The legal-identity fields are the seller-party snapshot invoices prefill from. The address answers not-found until a page is published there; while it serves no page, the answer carries `address_shows` (what the address shows now) and `next_step` (PUT /v1/companies/{id}/portfolio, or PUT /v1/companies/{id}/front-page with kind app). On a node that serves no company addresses the company has no address: `address` is null, and `address_shows` and `next_step` say the company has no public address on this node. Requires scope company:write.'
       security: [{ BearerAuth: [] }]
       requestBody:
         required: true

@@ -27,6 +27,8 @@
  *   node's default settings.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-input-reach.ts
  * @version-history
+ *   v1.0.2 -- 2026-12-15 -- Setup 0: the agent's own read of the owner's private record answers 403
+ *     READ_AS_OWNER_REQUIRED with no value, not 404 (seventh chat walk).
  *   v1.0.1 -- 2026-12-04 -- Case 1 reads the place the refusal names as it is called now, Settings &
  *     Controls > Agents. The assertion still looked for the page's earlier name, Profile, so the
  *     suite was red on a refusal that was right (the test's expectation was behind the code).
@@ -321,7 +323,9 @@ const setAuthority = (ext: string, owner: Owner, authority: string) =>
             }
             // The baseline the boundary rests on: the agent's own memory read is refused these records.
             const direct = await json('/v1/memory/reach.secret?owner_scope=true', { headers: auth(a.token) });
-            assert(direct.status === 404, `the agent's own read of the owner's private record answers 404, got ${direct.status}`);
+            // 403 READ_AS_OWNER_REQUIRED, with no value; it answered 404 until the seventh chat walk.
+            assert(direct.status === 403 && direct.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && direct.body?.data == null,
+                `the agent's own read of the owner's private record answers 403 READ_AS_OWNER_REQUIRED, got ${direct.status} ${JSON.stringify(direct.body?.error)}`);
         });
 
         // ── r49: the AI job's start ──

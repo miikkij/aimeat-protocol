@@ -17,6 +17,9 @@
  *        in person still removes the reserved key.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-door-parity
  * @version-history
+ *   2026-12-15 -- 2a, 2c, 3a and 3c: the hidden record answers 403 READ_AS_OWNER_REQUIRED with no value,
+ *     not 404. The 404 asserted the answer that told an agent its own owner_scope record was not there
+ *     (seventh chat walk).
  *   2026-10-27 -- Initial (secaudit2026oct26: bulk-delete-skips-bin-refusals,
  *     put-owner-scope-sibling-relabel-bypasses-read-as-owner, owner-scope-patch-answers-value-without-read-as-owner,
  *     memory-bin:app-grant-delete-restore-skips-reserved-owner-keys).
@@ -186,11 +189,18 @@ await test('6c. The owner in person deletes it; an app grant does not put it bac
 
 console.log('\n2. PUT with owner_scope and a sibling\'s private record');
 
+/** A same-owner record only its visibility hides: 403 READ_AS_OWNER_REQUIRED, the word named, and no value. */
+function refusedAsOwner(r: { status: number; body: any }, what: string): void {
+  assert(r.status === 403 && r.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && String(r.body.error.message).includes('memory:read-as-owner'),
+    `${what}: expected 403 READ_AS_OWNER_REQUIRED, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+  assert(r.body.data == null && !/parity-(sibling|owner)-value/.test(JSON.stringify(r.body)), `${what}: the refusal carries a value: ${JSON.stringify(r.body)}`);
+}
+
 let sibVersion = 0;
 await test('2a. Setup: the maker agent keeps a private record; its sibling reads it as absent', async () => {
   await write(agents.maker.tok, 'sib.secret', { word: 'parity-sibling-value' });
   const r = await json(`/v1/memory/sib.secret?agent=${encodeURIComponent(agents.maker.gaii)}`, { headers: auth(agents.peer.tok) });
-  assert(r.status === 404, `the sibling reads it as absent: ${r.status}`);
+  refusedAsOwner(r, 'the sibling may not read it');
   const own = await json('/v1/memory/sib.secret', { headers: auth(agents.maker.tok) });
   sibVersion = own.body.data.version;
 });
@@ -207,7 +217,7 @@ await test('2c. The sibling without memory:read-as-owner does not relabel it, an
   assert(p.status === 403 && p.body.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED, got ${p.status} ${JSON.stringify(p.body)}`);
   assert(String(p.body.error?.message).includes('memory:read-as-owner'), `the refusal names the permission: ${p.body.error?.message}`);
   const r = await json(`/v1/memory/sib.secret?agent=${encodeURIComponent(agents.maker.gaii)}`, { headers: auth(agents.peer.tok) });
-  assert(r.status === 404, `still absent to the sibling: ${r.status} ${JSON.stringify(r.body?.data?.value)}`);
+  refusedAsOwner(r, 'still not readable to the sibling');
 });
 
 await test('2d. Usage: an agent with memory:read-as-owner relabels the sibling\'s record, and the owner in person does too', async () => {
@@ -222,7 +232,7 @@ console.log('\n3. PATCH with owner_scope and the owner\'s private record');
 await test('3a. Setup: the owner keeps a private record; the Full access agent reads it as absent', async () => {
   await write(ownerTok, 'probe.private', { secret: 'parity-owner-value', shared: 1 });
   const r = await json('/v1/memory/probe.private?owner_scope=true', { headers: auth(agents.full.tok) });
-  assert(r.status === 404, `absent to the agent: ${r.status}`);
+  refusedAsOwner(r, 'not readable to the agent');
 });
 
 await test('3b. The Full access agent\'s PATCH is stored, and its answer carries no value of the record', async () => {
@@ -238,7 +248,7 @@ await test('3c. The Full access agent does not relabel the owner\'s private reco
   const p = await json('/v1/memory/probe.private', { method: 'PATCH', headers: auth(agents.full.tok), body: JSON.stringify({ owner_scope: true, patch: {}, visibility: 'owner' }) });
   assert(p.status === 403 && p.body.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED, got ${p.status} ${JSON.stringify(p.body)}`);
   const r = await json('/v1/memory/probe.private?owner_scope=true', { headers: auth(agents.full.tok) });
-  assert(r.status === 404, `still absent to the agent: ${r.status}`);
+  refusedAsOwner(r, 'still not readable to the agent');
 });
 
 await test('3d. Usage: an agent with memory:read-as-owner gets the merged value, and an owner-level record echoes to the Full access agent', async () => {

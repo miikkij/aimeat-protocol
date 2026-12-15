@@ -11,6 +11,10 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-15 — aimeat_memory_read of a same-owner record only its visibility hides answers
+ *     READ_AS_OWNER_REQUIRED with memory:read-as-owner and the allow address, not "Memory not found";
+ *     aimeat_memory_list with owner_scope says how many records it left out and why (seventh chat walk:
+ *     an agent could not read back the owner_scope record it had just written).
  *   2026-12-15 — aimeat_memory_write with `patch` passes ai_provenance and ai_provenance_id for the merged value.
  *   2026-12-13 — aimeat_memory_write's owner_scope refusal hands the address where the person allows
  *     memory:write-as-owner with one press (services/write-target.ts resolveMcpWriteTarget, baseUrl).
@@ -214,7 +218,7 @@ import { buildDiscoveryRegistry, runDiscovery, computeFacets, discoveryCaller, D
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
 import { getOwnerScopeMemory } from '../services/owner/memory.js';
 import { notInYourNamespace, OWNER_SCOPE_LIST_NOTE } from './memory-namespace-hints.js';
-import { readsAsOwner, ownerScopeViewAdmitting } from '../services/owner/scope-read.js';
+import { readsAsOwner, ownerScopeViewAdmitting, hiddenOwnerRecordRefusal, readAsOwnerOmitted, omittedAsOwnerCount } from '../services/owner/scope-read.js';
 import { organismReadableRecords } from '../services/organism/namespace-access.js';
 import { listMemoryMetaFor, listMemoryMetaPage } from '../services/memory/query.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -533,16 +537,24 @@ export function registerCoreTools(
                 const found = parsed
                     ? await getOwnerScopeMemory(storage, config.nodeId, localAccountName(agentGaii), key)
                     : null;
-                const elsewhere = found && (await ownerScopeViewAdmitting(storage, [found], agentGaii, readsAsOwner(caller()), caller().visitor)).length
-                    && (await organismReadableRecords({ storage, config }, caller(), [found])).length ? await presentMemory(reader, found) : null;
-                if (elsewhere) {
-                    return {
-                        content: [{
-                            type: 'text' as const,
-                            text: JSON.stringify(notInYourNamespace(key, agentGaii, elsewhere.ownerGaii)),
-                        }],
-                        isError: true,
-                    };
+                // The organism rule and the classification reader decide first: a record either one hides
+                // stays absent. What is left is hidden by its visibility alone, or readable elsewhere.
+                const shownFound = found && (await organismReadableRecords({ storage, config }, caller(), [found])).length
+                    ? await presentMemory(reader, found) : null;
+                if (shownFound && found) {
+                    if ((await ownerScopeViewAdmitting(storage, [found], agentGaii, readsAsOwner(caller()), caller().visitor)).length) {
+                        return {
+                            content: [{
+                                type: 'text' as const,
+                                text: JSON.stringify(notInYourNamespace(key, agentGaii, shownFound.ownerGaii)),
+                            }],
+                            isError: true,
+                        };
+                    }
+                    // A same-owner record only its visibility hides, such as the owner_scope record this
+                    // agent just wrote: the refusal names the permission, as the REST read does.
+                    const refusal = hiddenOwnerRecordRefusal(found, agentGaii, config.baseUrl);
+                    if (refusal) return toolError(refusal.error, `${refusal.message} ${refusal.how_to_fix}`);
                 }
                 return { content: [{ type: 'text' as const, text: 'Memory not found' }], isError: true };
             }
@@ -705,6 +717,20 @@ export function registerCoreTools(
                     }],
                 };
             }
+            // Same-owner records only their visibility left out of an owner_scope listing: the answer
+            // says how many and which permission shows them (readAsOwnerOmitted), as GET /v1/memory does.
+            let omittedAsOwner = 0;
+            const admitAsOwner = async <T extends { ownerGaii: string; visibility: string }>(rows: T[]): Promise<T[]> => {
+                const kept = await ownerScopeViewAdmitting(storage, rows, agentGaii, readsAsOwner(caller()), caller().visitor);
+                omittedAsOwner += omittedAsOwnerCount(rows, kept);
+                return kept;
+            };
+            const ownerScopeNote = () => {
+                const omitted = readAsOwnerOmitted(omittedAsOwner);
+                return 'note' in omitted
+                    ? { values_omitted: true, omitted: omitted.omitted, note: `${OWNER_SCOPE_LIST_NOTE} ${omitted.omitted} record(s) left out: ${omitted.note}` }
+                    : { values_omitted: true, note: OWNER_SCOPE_LIST_NOTE };
+            };
             // A cursor page: the rows after it in key order, read in SQL batches through the same
             // filters as the whole listing below (services/memory/query.ts listMemoryMetaPage).
             if (typeof cursor === 'string') {
@@ -713,7 +739,7 @@ export function registerCoreTools(
                     prefix, visibility, tags, archived, cursor, limit: cap,
                     keep: async rows => {
                         const scoped = owner_scope
-                            ? await organismReadableRecords({ storage, config }, caller(), await ownerScopeViewAdmitting(storage, rows, agentGaii, readsAsOwner(caller()), caller().visitor))
+                            ? await organismReadableRecords({ storage, config }, caller(), await admitAsOwner(rows))
                             : rows;
                         return readerForAgent({ storage, config }, agentGaii).show(scoped, e => memoryTarget(e.ownerGaii, e.key));
                     },
@@ -724,16 +750,15 @@ export function registerCoreTools(
                 }));
                 return structuredResult('aimeat_memory_list', response_format, {
                     items: pageItems, count: pageItems.length, next_cursor: page.nextCursor,
-                    ...(owner_scope ? { values_omitted: true, note: OWNER_SCOPE_LIST_NOTE } : {}),
+                    ...(owner_scope ? ownerScopeNote() : {}),
                 });
             }
             if (owner_scope) {
                 // The owner-scope listing GET /v1/memory?owner_scope=true reads (services/memory/query.ts):
                 // the owner's GHII, every agent and every ecosystem app in one query, one row per key.
                 // The organism rule too, as GET /v1/memory?owner_scope=true (secaudit 2026-10, v57).
-                entries = await organismReadableRecords({ storage, config }, caller(), await ownerScopeViewAdmitting(storage,
-                    await listMemoryMetaFor({ storage, config }, { ownerScopeOf: localAccountName(agentGaii), gaii: agentGaii, prefix, visibility, tags, archived }),
-                    agentGaii, readsAsOwner(caller()), caller().visitor));
+                entries = await organismReadableRecords({ storage, config }, caller(), await admitAsOwner(
+                    await listMemoryMetaFor({ storage, config }, { ownerScopeOf: localAccountName(agentGaii), gaii: agentGaii, prefix, visibility, tags, archived })));
             } else {
                 entries = await listMemoryMetaFor({ storage, config }, { ownerScopeOf: null, gaii: agentGaii, prefix, visibility, tags, archived });
             }
@@ -755,13 +780,12 @@ export function registerCoreTools(
             // aimeat_memory_read only ever reads its OWN namespace. Say both things in the reply
             // rather than leaving the caller to conclude the data is unreachable.
             const truncHint = `Showing first ${cap}. Narrow with prefix/tags or raise limit (max ${MEMORY_LIST_MAX_LIMIT}).`;
-            const scopeNote = owner_scope ? OWNER_SCOPE_LIST_NOTE : null;
-            const payload = (truncated || scopeNote)
+            const payload = (truncated || owner_scope)
                 ? {
                     items,
                     count: items.length,
                     ...(truncated ? { truncated: true, shown: items.length } : {}),
-                    ...(scopeNote ? { values_omitted: true, note: scopeNote } : {}),
+                    ...(owner_scope ? ownerScopeNote() : {}),
                     ...(truncated ? { hint: truncHint } : {}),
                 }
                 : items;

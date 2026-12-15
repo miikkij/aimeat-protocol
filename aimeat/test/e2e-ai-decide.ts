@@ -24,6 +24,8 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-decide.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-ai-decide.ts
  * @version-history
+ *   2026-12-15 — 13a: the memory route refuses the scoped agent 403 READ_AS_OWNER_REQUIRED with no value,
+ *     not 404 (seventh chat walk).
  *   v1.9.0 — 2026-10-22 — Phase 13 (secaudit 2026-10, v83 and v84): a run started by an agent without
  *     memory:read-as-owner does not read the owner's private records by keys or prefix, and that agent
  *     does not list, read, resume or stop a run the owner started; the owner, an app grant and an
@@ -1135,7 +1137,9 @@ const QUESTIONS = {
 
   await test('13a. control: the memory route hides the private record from the agent without memory:read-as-owner, and shows it to the one with it', async () => {
     const hidden = await json(`/v1/memory/${SECRET}?owner_scope=true`, { headers: auth(scoped) });
-    assert(hidden.status === 404, `scoped agent, got ${hidden.status}`);
+    // 403 READ_AS_OWNER_REQUIRED names the permission and carries no value (it answered 404 until the seventh chat walk).
+    assert(hidden.status === 403 && hidden.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && !JSON.stringify(hidden.body).includes(SECRET_TEXT),
+      `scoped agent, got ${hidden.status} ${JSON.stringify(hidden.body?.error)}`);
     const shown = await json(`/v1/memory/${SECRET}?owner_scope=true`, { headers: auth(trusted) });
     assert(shown.status === 200 && shown.body.data?.value?.plan === SECRET_TEXT, `agent with memory:read-as-owner, got ${shown.status}`);
   });

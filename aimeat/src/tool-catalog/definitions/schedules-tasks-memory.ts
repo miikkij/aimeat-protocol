@@ -5,6 +5,8 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-15 — aimeat_memory_read's owner_scope says a private record answers READ_AS_OWNER_REQUIRED, even one
+ *     the agent wrote, and aimeat_memory_list's says `omitted` counts what it left out (seventh chat walk).
  *   2026-12-14 — aimeat_memory_write says where a write without owner_scope lands and that owner_scope
  *     writes the person's own memory.
  *   2026-12-12 — aimeat_memory_restore says when a restore is refused for the owner's decision (review in
@@ -781,7 +783,7 @@ export const schedulesTasksMemoryTools = [
         conciseFields: ['key', 'value'],
         input: {
             key: { type: 'string', required: true, description: 'Exact memory entry key (hierarchical, slash-separated).' },
-            owner_scope: { type: 'boolean', description: "Also look in the OWNER's namespace and your sibling agents', not only your own. A record they keep private is read only with the memory:read-as-owner scope; without it you read what they mark owner, members or public.", zod: flexibleBoolean },
+            owner_scope: { type: 'boolean', description: "Also look in the OWNER's namespace and your sibling agents', not only your own. A record they keep private is read only with the memory:read-as-owner scope, even one you wrote with owner_scope; without it you read what they mark owner, members or public, and a private one answers READ_AS_OWNER_REQUIRED with the address where the person allows it.", zod: flexibleBoolean },
         },
     },
     {
@@ -878,7 +880,7 @@ export const schedulesTasksMemoryTools = [
             prefix: { type: 'string', description: 'Key prefix filter, e.g. "project/".' },
             visibility: { type: 'string', enum: ['private', 'owner', 'group', 'members', 'public'], description: 'Optional visibility filter.', zod: z.string().max(INPUT_LIMITS.id) },
             tags: { type: 'array', description: 'Optional tag filters.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
-            owner_scope: { type: 'boolean', description: 'When true, list same-owner GHII and all same-owner agent memory. Their private records are listed only with the memory:read-as-owner scope.', zod: flexibleBoolean },
+            owner_scope: { type: 'boolean', description: 'When true, list same-owner GHII and all same-owner agent memory. Their private records are listed only with the memory:read-as-owner scope; without it the answer says in `omitted` how many it left out.', zod: flexibleBoolean },
             limit: { type: 'number', description: 'Maximum entries to return (recommended on large stores).', zod: z.number().int().positive().max(MEMORY_LIST_MAX_LIMIT) },
             cursor: { type: 'string', description: 'Page through a large store in key order: pass "" for the first page and the answer\'s next_cursor for the next one, until next_cursor is null. Each page reads only its own rows. Used with limit.', zod: z.string().max(INPUT_LIMITS.key) },
             // As GET /v1/memory reads ?archived=only and ?include_archived=true (unit 3b).

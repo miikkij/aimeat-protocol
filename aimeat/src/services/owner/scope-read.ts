@@ -24,11 +24,17 @@
  *   listings of thousands; the owner who wants the agent to read those grants the word.
  * @structure readsAsOwner(caller) · visibleToSameOwnerReader(record, principal) · ownerScopeView(records, principal, all) ·
  *   ownerScopeViewAdmitting(storage, records, principal, all, visitor) · sameOwnerReaderView(storage, records, reader) ·
- *   hiddenRecordRelabel(record, principal, all, visibility)
+ *   hiddenRecordRelabel(record, principal, all, visibility) · READ_AS_OWNER_NOTE · omittedAsOwnerCount(rows, kept) · readAsOwnerOmitted(omitted) ·
+ *   READ_AS_OWNER_REQUIRED · hiddenOwnerRecordRefusal(record, principal, baseUrl)
  * @usage
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
  *   const shown = ownerScopeView(records, caller.principal, all);
  * @version-history
+ *   2026-12-15 — hiddenOwnerRecordRefusal and readAsOwnerOmitted: a memory read of a same-owner record only
+ *     its visibility hides answers READ_AS_OWNER_REQUIRED with the permission and the allow address, and a
+ *     memory listing that left such records out says how many and why. Both answered as if nothing were
+ *     there, and an agent holding memory:write-as-owner but not memory:read-as-owner could not read back
+ *     its own owner_scope record (seventh chat walk).
  *   2026-12-13 — sameOwnerReaderView: the context index and the situation paragraph name to an agent
  *     the records ownerScopeViewAdmitting lets it read (security review 2026-12-13, C7).
  *   2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
@@ -48,6 +54,7 @@ import type { Storage } from '../../storage/interface.js';
 import { READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { organismVisibilityAdmits } from '../organism/visibility.js';
 import { isOrganismVisibilityWord } from '../../utils/visibility-words.js';
+import { serviceAsk, oneClickWords } from '../permission-ask.js';
 
 export { READ_AS_OWNER_SCOPE };
 
@@ -144,3 +151,51 @@ export function hiddenRecordRelabel(
 /** The note an answer carries when records were left out, so an agent knows what to ask for. */
 export const READ_AS_OWNER_NOTE = `Records the owner or another of their agents keeps private are left out. `
   + `Reading them needs the "${READ_AS_OWNER_SCOPE}" permission, which the owner grants per agent in Settings & Controls > Agents > this agent > permissions > Memory.`;
+
+/**
+ * How many of `rows` an owner-scope view left out (`kept` is what it kept) that memory:read-as-owner
+ * would show: not a record kept at `organism:<id>`, which the organism's membership hides
+ * (hiddenOwnerRecordRefusal says the same for one record).
+ */
+export function omittedAsOwnerCount<T extends { visibility: string }>(rows: readonly T[], kept: readonly T[]): number {
+  const shown = new Set(kept);
+  return rows.filter((r) => !shown.has(r) && !isOrganismVisibilityWord(r.visibility)).length;
+}
+
+/** `omitted` and READ_AS_OWNER_NOTE for an answer that left `omitted` records out, nothing when it left none. */
+export function readAsOwnerOmitted(omitted: number): { omitted: number; note: string } | Record<string, never> {
+  return omitted > 0 ? { omitted, note: READ_AS_OWNER_NOTE } : {};
+}
+
+/** The code a read of one same-owner record answers when only the record's visibility hides it from the caller. */
+export const READ_AS_OWNER_REQUIRED = 'READ_AS_OWNER_REQUIRED';
+
+/**
+ * The refusal for a read of `key` with owner_scope when the record is there and the caller may not read
+ * it as the owner: a private, group or workspace record of the owner or of a sibling agent. "Not found"
+ * was false and sent an agent that had just written the record with owner_scope off to look for a fault
+ * (seventh chat walk, 2026-12-15). The caller learns only that a record of its own owner exists, which
+ * the owner-scope write and hiddenRecordRelabel already tell it; a record of another account is never
+ * reached on this code path. MCP aimeat_memory_read and GET /v1/memory/:key answer it alike. The allow
+ * address is where the person grants the word (services/permission-ask.ts): the word is outside every
+ * wildcard, so it is the agent's own page with its own tick, never a one-press page.
+ *
+ * Null for a record kept at `organism:<id>`: the organism's membership hides it, not this agent's
+ * permission, so it stays absent, as it did when its owner left the organism.
+ */
+export function hiddenOwnerRecordRefusal(record: { key: string; visibility: string }, principal: string, baseUrl: string): {
+  error: typeof READ_AS_OWNER_REQUIRED; message: string; how_to_fix: string; allow_url?: string; one_press: boolean;
+} | null {
+  if (isOrganismVisibilityWord(record.visibility)) return null;
+  const ask = serviceAsk(principal, [READ_AS_OWNER_SCOPE], baseUrl);
+  const onePress = oneClickWords([READ_AS_OWNER_SCOPE]);
+  return {
+    error: READ_AS_OWNER_REQUIRED,
+    message: `"${record.key}" is a record the owner or another of their agents keeps ${record.visibility}, so you may not read it, even when you wrote it. `
+      + `Reading it needs the "${READ_AS_OWNER_SCOPE}" permission, which full access does not include. `
+      + 'A record written with owner_scope at visibility "owner" is one every agent of the owner reads.',
+    how_to_fix: ask ? ask.text : 'The owner grants it per agent in Settings & Controls > Agents > this agent > permissions > Memory.',
+    ...(ask?.allow_url ? { allow_url: ask.allow_url } : {}),
+    one_press: onePress,
+  };
+}

@@ -11,6 +11,7 @@
  *   import { memoryEntryOutput } from './output-schemas.js';
  *   mcp.registerTool('aimeat_memory_read', { description, inputSchema, outputSchema: memoryEntryOutput, annotations }, handler)
  * @version-history
+ *   v1.6.0 -- 2026-12-15 -- memoryListOutput declares omitted (records an owner_scope listing left out).
  *   v1.5.0 -- 2026-12-13 -- memoryEntryOutput declares pending_publish_request.
  *   v1.4.0 -- 2026-11-21 -- contentRiskOutput, and memoryEntryOutput declares content_risk and
  *     content_risk_warning (the content risk marks), or the schema would strip them.
@@ -88,6 +89,8 @@ export const memoryListOutput = {
     values_omitted: z.boolean().optional(),
     /** How to actually read a value that belongs to another same-owner identity. */
     note: z.string().optional(),
+    /** With owner_scope: how many same-owner records were left out because the caller does not read as the owner. */
+    omitted: z.number().optional(),
     /** With `cursor`: the cursor of the next page, or null when the listing ended. */
     next_cursor: z.string().nullable().optional(),
 };
