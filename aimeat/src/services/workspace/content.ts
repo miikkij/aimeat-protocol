@@ -21,6 +21,11 @@
  *   const got = await loadWorkspaceContent({ storage, config }, reader, { sub, ownerName, accessorGaii }, { organismId, ws });
  *   if (!got.ok) return refuse(got.status, got.code, got.message);
  * @version-history
+ *   2026-12-16 — archived:'only' asks storage for archived rows alone and reads the active manifest
+ *     and readme by their keys. One window of 5000 rows held active and archived rows together and
+ *     the archived ones were kept after it, so past 5000 active rows the archive read and the
+ *     overview's archived count lost archived records whose keys sort later. The active read and its
+ *     window are unchanged.
  *   2026-12-13 — The organism-level read decides on the organism manifest's copy that counts
  *     (readOrganismMetaCopy), not on the first copy stored, and leaves out the named workspaces'
  *     rows, which each workspace's own read decides: a demoted admin's own copy opened the read and
@@ -130,20 +135,24 @@ export async function loadWorkspaceContent(
   // excludeVersionRows: a read collapses each instance to `.latest`/`.draft`/bare and never surfaces
   // `.version.N` history, so those rows are dropped in SQL rather than loaded to be skipped.
   const lazy = !!args.valuesOnDemand && !!ws;
-  const listOpts = { prefix: root, limit: WORKSPACE_READ_ROWS, excludeVersionRows: true, ...(args.archived ? { archived: 'include' as const } : {}) };
-  const window = lazy
-    ? await storage.listAllMemoryMeta(listOpts).then(r => ({ items: r.items.map(metaAsRecord), total: r.total }))
-    : await storage.listAllMemory(listOpts);
+  const list = (opts: ListOpts): Promise<{ items: MemoryRecord[]; total: number }> => lazy
+    ? storage.listAllMemoryMeta(opts).then(r => ({ items: r.items.map(metaAsRecord), total: r.total }))
+    : storage.listAllMemory(opts);
+  // Archived-only asks storage for the archived rows alone, so the window of WORKSPACE_READ_ROWS
+  // holds archived rows only. It read active and archived rows in one window and kept the archived
+  // ones after it, so past 5000 active rows an archived record whose key sorts later was left out of
+  // the archive read and the overview's archived count (archivedRecordCount).
+  const window = await list({ prefix: root, limit: WORKSPACE_READ_ROWS, excludeVersionRows: true, ...(args.archived ? { archived: args.archived } : {}) });
+  // Archived-only keeps the active manifest and readme so the workspace shell renders, read by their
+  // own keys (an archived copy is in the window). EXACT keys, not a `meta.` prefix: an objectType
+  // namespace can itself start with `meta.`.
+  const shell = args.archived === 'only' ? await shellRows(list, root) : [];
+  const rows = shell.length ? [...window.items, ...shell].sort(byKeyThenOwner) : window.items;
   // The legacy root holds every named workspace's rows too (`organism.{id}.w.{ws}.…`). Those are read
   // per workspace, each with its own decision, so the root's one decision admits none of them, as its
   // schema and publish paths already treat them (F-3d481db4d2).
-  const all = ws ? window.items : window.items.filter(r => !r.key.startsWith(`${root}w.`));
+  const loaded = ws ? rows : rows.filter(r => !r.key.startsWith(`${root}w.`));
   const truncated = window.total > window.items.length;
-  // Archived-only keeps the manifest and the readme so the workspace shell renders. EXACT keys, not
-  // a `meta.` prefix: an objectType namespace can itself start with `meta.`.
-  const loaded = args.archived === 'only'
-    ? all.filter(r => r.archived || r.key === `${root}meta.manifest` || r.key === `${root}meta.readme`)
-    : all;
   // Every value handed out passes the credential mask (services/secret/records.ts), the half of
   // presentMemories the reader does not do: the share record shows has_password, never its hash.
   const hydrate = lazy ? async (rows: MemoryRecord[]) => (await hydrateRows(storage, rows)).map(masked) : async (rows: MemoryRecord[]) => rows;
@@ -181,6 +190,24 @@ export async function loadWorkspaceContent(
     descriptor: { manifest: shownManifest, readme: await shownOne(readme) },
     truncated, hydrate,
   };
+}
+
+type ListOpts = NonNullable<Parameters<Storage['listAllMemory']>[0]>;
+
+/** The active manifest and readme rows of `root` (every owner's copy), exact keys only. */
+async function shellRows(list: (opts: ListOpts) => Promise<{ items: MemoryRecord[] }>, root: string): Promise<MemoryRecord[]> {
+  const out: MemoryRecord[] = [];
+  for (const key of [`${root}meta.manifest`, `${root}meta.readme`]) {
+    const { items } = await list({ prefix: key, limit: 100, excludeVersionRows: true });
+    out.push(...items.filter(r => r.key === key));
+  }
+  return out;
+}
+
+/** The order the storage reads answer in: key, then owner, as BINARY (COLLATE "C" on PostgreSQL). */
+function byKeyThenOwner(a: MemoryRecord, b: MemoryRecord): number {
+  if (a.key !== b.key) return a.key < b.key ? -1 : 1;
+  return a.ownerGaii < b.ownerGaii ? -1 : a.ownerGaii > b.ownerGaii ? 1 : 0;
 }
 
 /** The row with its value as a generic door may show it; the same object when the mask changes nothing. */

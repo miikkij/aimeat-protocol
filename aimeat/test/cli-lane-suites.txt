@@ -35,6 +35,7 @@ e2e-appdev-overview
 e2e-approval-context
 e2e-approvals-export
 e2e-archived-count
+e2e-archived-count-scale
 e2e-audience-memory-files
 e2e-booking
 e2e-broadcast
