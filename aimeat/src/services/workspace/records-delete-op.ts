@@ -7,11 +7,14 @@
  *   services/workspace/tool-ops.ts when that file reached the line ceiling; it re-exports every name,
  *   so no importer changes.
  * @structure BATCH_DELETE_MAX · DeleteRecordsBatchArgs · DeleteRecordsBatchData · deleteRecordsBatchOp() ·
- *   afterRecordsGone()
+ *   afterRecordsGone() · afterDocumentKeyGone()
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
  *   await afterRecordsGone(deps, caller.principalView, { orgId, ws, namespace, ids: [id] });
  * @version-history
+ *   2026-12-16 — afterDocumentKeyGone(): DELETE /v1/memory/:key and aimeat_memory_delete on a workspace
+ *     document's copy run afterRecordsGone as the batch delete does; they left the shared fingerprint and
+ *     the section filing behind (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   2026-12-13 — afterRecordsGone(): what a record's delete takes with it, one function for this batch and
  *     aimeat_workspace_object_delete: the document's shared fingerprint and content risk marks once no
  *     published copy is left, and its id in the space's section index. The batch delete left all three
@@ -50,6 +53,9 @@ import { teamDeleteGate } from '../team/action-gate.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { isOrganismNamespace } from '../organism/own-namespace.js';
 import { managesPlaceHeld } from './place-held.js';
+import { readWorkspaceManifest } from './meta.js';
+import { instanceFromKey } from './record-key.js';
+import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
 import {
     refuse, denyReason, fencedOpRefusal,
     type WorkspaceOpsDeps, type WorkspaceOpsCaller, type WorkspaceOpResult,
@@ -237,5 +243,30 @@ export async function afterRecordsGone(
         for (const docId of ids) await unfileDeletedDocument({ storage: deps.storage, config: deps.config }, caller, { orgId, ws, namespace, docId });
     } catch (err) {
         logger.warn('afterRecordsGone: the delete stands, a mark or an index entry may stay', { error: String(err) });
+    }
+}
+
+/**
+ * afterRecordsGone for one deleted memory key, for the doors that delete a key and not a record
+ * (DELETE /v1/memory/:key and aimeat_memory_delete, services/memory/bin.ts deleteMemoryRecord). A key
+ * that is no copy of a workspace document (content/shared-profile-key.ts workspaceDocCopyOfKey) is
+ * left alone. The manifest names the space and the id; a key in no declared space has no fingerprint
+ * or filing, and only its marks go. Never throws.
+ */
+export async function afterDocumentKeyGone(deps: WorkspaceOpsDeps, caller: ChangeCaller, key: string): Promise<void> {
+    const at = workspaceDocCopyOfKey(key);
+    if (!at) return;
+    try {
+        const root = rootOf(at.organismId, at.ws);
+        const manifest = await readWorkspaceManifest(deps.storage, at.organismId, at.ws, deps.config.nodeId);
+        const namespaces = (manifest?.objectTypes ?? []).flatMap(o => (typeof o?.namespace === 'string' && o.namespace ? [o.namespace] : []));
+        const inst = instanceFromKey(root, namespaces, key);
+        if (inst) {
+            await afterRecordsGone(deps, caller, { orgId: at.organismId, ws: at.ws, namespace: inst.namespace, ids: [inst.instance] });
+            return;
+        }
+        await dropDeletedDocumentMarks(deps.storage, deps.config.nodeId, [`${root}.${at.rest}`]);
+    } catch (err) {
+        logger.warn('afterDocumentKeyGone: the delete stands, a mark or an index entry may stay', { key, error: String(err) });
     }
 }

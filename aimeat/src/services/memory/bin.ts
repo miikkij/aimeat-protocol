@@ -21,8 +21,9 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
- *   2026-12-16 — A delete of a workspace document's copy (published, draft or bare) removes its content
- *     risk entry from the workspace's record when no copy is left at the key
+ *   2026-12-16 — A delete of a workspace document's copy (published, draft or bare) runs what the batch
+ *     delete runs (records-delete-op.ts afterDocumentKeyGone): its content risk entry, the document's
+ *     shared fingerprint and its section filing go; the fingerprint stayed under the deleted key
  *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   v1.8.0 — 2026-12-12 — The bin answers to the write path's value rules through their one home each: a
  *     restore asks the crew browser site rule (crewSitesWriteRefusal) and the owner's questions
@@ -140,8 +141,7 @@ import { moveManifestEntryValues } from '../knowledge/manifest-entry-values.js';
 import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../workspace/workflow-space.js';
 import { crewSitesWriteRefusal } from '../crews/def-envelope.js';
 import { memoryWriteAsks } from './write-asks.js';
-import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
-import { dropDocumentCopyRiskEntries } from '../content/risk-keys.js';
+import { afterDocumentKeyGone } from '../workspace/records-delete-op.js';
 
 /**
  * A workspace workflow's record: organism.<org>.w.<ws>.shared.workflows.<id>.<latest|draft|version.N>,
@@ -459,12 +459,11 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
   // asked about is gone, and a write at the same key afterwards starts again at version 1, so the old
   // request must not publish it (secaudit 2026-10, apply-memory.ts:applyMemoryPublish:version-restarts-on-bin-takeover).
   await settleRequestsForBinnedRecord(deps, ownerGhiiOf(found), found, req.key);
-  // A workspace document's copy (published, draft or bare) keeps its content risk marks in the
-  // workspace's record (content/risk-store.ts homeOf): they go when no copy is left at the key.
-  if (workspaceDocCopyOfKey(req.key) && !(await deps.storage.getMemoryByKeysAnyOwner([req.key])).length) {
-    await dropDocumentCopyRiskEntries(deps.storage, deps.config.nodeId, [req.key]).catch((e: unknown) =>
-      logger.warn('memory delete: the content risk entry of a deleted workspace document stays', { key: req.key, error: String((e as Error)?.message ?? e) }));
-  }
+  // A workspace document's copy (published, draft or bare) takes with it what the batch delete and
+  // aimeat_workspace_object_delete take: the shared fingerprint and the content risk marks once that
+  // copy is gone under everyone, and the section filing once no copy is left
+  // (services/workspace/records-delete-op.ts afterRecordsGone). Never throws.
+  await afterDocumentKeyGone(deps, { principal: req.caller, owner: req.ownerName, roles: req.roles ?? [], scopes: req.scopes }, req.key);
   const graceDays = deps.config.memoryDeleteGraceDays;
   return {
     ok: true, key: req.key, ownerGaii: found, graceDays,

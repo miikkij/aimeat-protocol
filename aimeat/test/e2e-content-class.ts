@@ -37,6 +37,9 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-content-class.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-content-class.ts
  * @version-history
+ *   2026-12-16 — Test 13b: DELETE /v1/memory/:key and aimeat_memory_delete on a published document take its
+ *     shared fingerprint, so a new document under the same id has none; a member's refused delete leaves
+ *     the document and its fingerprint (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   2026-12-14 — aimeat_content_correct read back on GET /v1/content/facts; aimeat_content_settings changed by an
  *     agent holding memory:write-reserved and read back on the owner's REST settings (the refusal without the word stays).
  *   2026-11-13 — Test 12c: the person's AI makes the fingerprint of the person's context by its key
@@ -806,6 +809,39 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
     assert((await facts(W)).status === 404, 'the fingerprint of a deleted document');
     const left = await list(W);
     assert(left.body.data.items.every((i: any) => i.id !== 'fp1'), `the listing after the delete ${JSON.stringify(left.body.data.items.map((i: any) => i.id))}`);
+  });
+
+  await test('13b. a document deleted by its key (REST and MCP) takes its fingerprint; a new document under the id has none; a member\'s refused delete changes nothing', async () => {
+    const [W, V] = [await setupOwner('kw'), await setupOwner('kv')];
+    const org = (await json('/v1/organisms', { method: 'POST', headers: auth(W.token), body: JSON.stringify({ name: `Key delete ${Date.now()}`, description: 'x', type: 'project', join_policy: 'open', visibility: 'private' }) })).body.data.organism.id as string;
+    assert((await json(`/v1/organisms/${org}/join`, { method: 'POST', headers: auth(V.token), body: '{}' })).status === 201, 'V joins');
+    const ws = (await json(`/v1/organisms/${org}/workspaces`, { method: 'POST', headers: auth(W.token), body: JSON.stringify({ name: 'Sivut', manifest: { manifestVersion: '1', name: 'Sivut', kind: 'project',
+      objectTypes: [{ name: 'page', namespace: 'shared.pages', mode: 'document', backing: 'memory', writeRole: 'member', schemaRef: 'schema:page@1' }] } }) })).body.data.ws as string;
+    assert((await json(`/v1/organisms/${org}/workspace-access/grant`, { method: 'POST', headers: auth(W.token), body: JSON.stringify({ ws, grantee: V.name, role: 'contributor' }) })).status === 200, 'grant V');
+    const wAgent = await connectAgent(W, `cckeydel${Date.now()}`, ['*']);
+    for (const [id, door] of [['kd1', 'rest'], ['kd2', 'mcp']] as const) {
+      const key = `organism.${org}.w.${ws}.shared.pages.${id}.latest`;
+      const publish = async (extra: string) => {
+        assert((await json(`/v1/organisms/${org}/workspace/drafts`, { method: 'POST', headers: auth(W.token), body: JSON.stringify({ ws, space: 'page', id, value: { title: id, markdown: fingerprintDoc(extra) } }) })).status === 200, `draft ${id}`);
+        assert((await json(`/v1/organisms/${org}/publish`, { method: 'POST', headers: auth(W.token), body: JSON.stringify({ ws, namespace: 'shared.pages', id }) })).status === 200, `publish ${id}`);
+      };
+      const facts = () => json(factsPath(key, 'memory'), { headers: auth(W.token) });
+      await publish('');
+      const made = await json('/v1/content/inspect', { method: 'POST', headers: auth(W.token), body: JSON.stringify({ source: { kind: 'memory', key }, stages: ['profile'], force: true }) });
+      assert(made.status === 200 && made.body.data.shared?.made_by === W.gaii, `${id} fingerprint ${made.status} ${JSON.stringify(made.body?.error ?? made.body?.data?.skipped)}`);
+      // Another member may not delete W's document by its key; the document and its fingerprint stay.
+      const refused = await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(V.token) });
+      assert(refused.status >= 400 && refused.status < 500, `V deletes W's document ${refused.status}`);
+      const kept = await facts();
+      assert(kept.status === 200 && kept.body.data.shared?.made_by === W.gaii, `${id} after the refusal ${kept.status} ${JSON.stringify(kept.body?.data?.shared ?? kept.body?.error)}`);
+      const del = door === 'rest' ? await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(W.token) })
+        : await mcpCall(wAgent, 'aimeat_memory_delete', { key, owner_scope: true });
+      assert(door === 'rest' ? del.status === 200 : !del?.result?.isError, `${door} delete ${JSON.stringify(del.body ?? toolText(del)).slice(0, 200)}`);
+      // A new document under the same id is not given the deleted one's fingerprint.
+      await publish(' Uusi asiakirja samalla tunnuksella.');
+      const after = await facts();
+      assert(after.status === 404, `${door}: the deleted document's fingerprint stayed ${after.status} ${JSON.stringify(after.body?.data?.shared)}`);
+    }
   });
 
   await stopServer(server);
