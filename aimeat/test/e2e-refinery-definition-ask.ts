@@ -11,6 +11,7 @@
  *   holding the run permissions, and every change to the other fields write at once, as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=refinery-definition-ask
  * @version-history
+ *   2026-12-15 -- Rule 2b: another account's refused decision leaves the request awaiting the owner.
  *   2026-10-27 -- Initial (secaudit2026oct26).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -128,6 +129,8 @@ await test('Another account neither reads nor decides the owner\'s request', asy
   assert(r.status === 404 || r.status === 403, `read: ${r.status}`);
   const d = await json(`/v1/publish-requests/${firstRequest}/decision`, { method: 'POST', headers: auth(other.token), body: JSON.stringify({ decision: 'decline' }) });
   assert(d.status === 404 || d.status === 403, `decide: ${d.status}`);
+  const still = await json(`/v1/publish-requests/${firstRequest}`, { headers: auth(narrow.token) });
+  assert(still.status === 200 && !JSON.stringify(still.body.data).includes(`rdb${stamp}`), `another account's decision is on the request: ${still.status} ${JSON.stringify(still.body.data ?? still.body.error)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

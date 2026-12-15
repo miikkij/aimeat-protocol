@@ -26,6 +26,7 @@
  *         the open request answers as before; with classification off A reads the mix CSV everywhere.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-file-label-reads
  * @version-history
+ *   2026-12-15 — Rule 2b: after C's refused relabel and product, A's label reads hr and C has no product.
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08b round 15b).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -182,6 +183,10 @@ await test('L1. C, outside hr, starts a wallet signature on the mix request: the
     // Nor can C copy A's private record into a package of its own.
     const copy = await call('PUT', `/v1/dataproducts/${N('cmem')}`, C.token, { visibility: 'private', sources: [{ kind: 'memory', owner: A.name, key: PRIVATE_NOTE }] });
     assert(copy.status === 403 && !copy.text.includes(HR), `C's product over A's private record: ${show(copy)}`);
+    const label = await call('GET', `/v1/classification/label?kind=memory&key=${encodeURIComponent(recordKey('shared.signals', 's2'))}`, A.token);
+    assert(label.status === 200 && label.text.includes('"hr"') && !label.text.includes('"fin"'), `the refused relabel changed A's label: ${show(label)}`);
+    const product = await call('GET', `/v1/dataproducts/${N('cmem')}`, C.token);
+    assert(product.status === 404, `the refused product was stored: ${show(product)}`);
 });
 
 await test('U1. C\'s wallet start on the open request answers as before', async () => {

@@ -13,6 +13,7 @@
  *        (INVALID_INPUT), and an agent without organism:write is refused the request (SCOPE_DENIED).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-approvals-mcp
  * @version-history
+ *   2026-12-15 — Rule 2b: after the outsider's refused request, the creator's pending inbox is empty.
  *   v1.0.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 4.4 item 1).
  */
@@ -87,6 +88,9 @@ await test('3a. An outsider\'s agent is refused both tools', async () => {
   assert(list.isError && /^ACCESS_DENIED: /.test(list.text), `list: ${list.text.slice(0, 200)}`);
   const missing = await callTool(s, 'aimeat_organism_approvals', { organism_id: 'no-such-organism' });
   assert(missing.isError && /^NOT_FOUND: /.test(missing.text), `unknown organism: ${missing.text.slice(0, 200)}`);
+  const cs = await openSession(BASE, creatorAgent.token, 'e2e-approvals-after-outsider');
+  const pending = await callTool(cs, 'aimeat_organism_approvals', { organism_id: orgId, status: 'pending' });
+  assert(!pending.isError && (pending.data.approvals ?? []).length === 0, `a refused request is pending: ${short(pending.data)}`);
 });
 
 await test('3b. A publish is asked through the publish route, never here', async () => {

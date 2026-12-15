@@ -21,6 +21,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-format-md
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused publish naming another owner's extension is not on B's app list.
  *   v1.2.0 — 2026-10-25 — Cases 17 and 18: ?lang= reaches the action as input.lang, cached per language;
  *     a value that is not a language tag is dropped.
  *   v1.1.1 — 2026-10-22 — Case 8b: the developer of another account is refused with a 403
@@ -125,6 +126,8 @@ await test('3. FAILURE: another owner cannot name the first owner\'s extension',
     const r = await publish(b.token, 'borrowed-md.html', page(meta(`/v1/ext/${EXT}/render`)));
     assert(r.status === 422 && r.body.error?.code === 'APP_FORMAT_MD_INVALID', `${r.status} ${JSON.stringify(r.body.error)}`);
     assert(/another owner/.test(r.body.error.message), `says why: ${r.body.error.message}`);
+    const listed = await json('/v1/apps', auth(b.token));
+    assert(listed.status === 200 && !(listed.body.data.apps ?? []).some((a: any) => a.filename === 'borrowed-md.html'), 'a refused publish is listed');
 });
 
 await test('4. FAILURE: an action the extension does not have is refused', async () => {

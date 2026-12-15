@@ -14,6 +14,7 @@
  *   - A published action behaves as today: its answer decides.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=hook-when-missing
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused when_missing on a notify hook leaves post_settlement as it was.
  *   v1.1.0 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); a refused registration is
  *     held to 403 HOOK_REJECTED and the non-operator to 403 ACCESS_DENIED, not to any 4xx.
  *   v1.0.0 — 2026-11-19 — Initial.
@@ -142,6 +143,8 @@ await test('over MCP, when_missing alone sets the hook back to letting events th
     assert(r.status === 201, `the registration goes through again: ${show(r)}`);
     const wrong = await callTool(s, 'aimeat_admin_hook_set', { hook: 'post_settlement', when_missing: 'refuse' });
     assert(wrong.isError && wrong.text.includes('INVALID_INPUT'), `a notify hook over MCP: ${wrong.text.slice(0, 200)}`);
+    const ps = await row('post_settlement');
+    assert(!!ps && ps.when_missing !== 'refuse', `a refused when_missing was stored: ${JSON.stringify(ps)}`);
 });
 
 await test('cleanup: the operator clears the hook', async () => {

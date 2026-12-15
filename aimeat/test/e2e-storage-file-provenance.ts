@@ -25,6 +25,7 @@
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-storage-file-provenance
  * @version-history
+ *   2026-12-15 -- Rule 2b: the copy uploaded over MCP is served with its record, as the REST copy is.
  *   v1.2.0 -- 2026-10-18 -- B10: the portfolio page's record resolves while the page is on and answers
  *     404 once it is switched off. It answered 404 while on since the page file became owner-only
  *     (plan doc-mvcn6c7e4e5q V0.3); services/served-page-provenance.ts is the source fix.
@@ -224,6 +225,8 @@ try {
     const r = await invoke('aimeat_storage_upload', { key: 'copies/mcp.mp3', data_base64: clip.bytes.toString('base64'), mime_type: 'audio/mpeg', visibility: 'public', ai_provenance_id: clip.id });
     assert(!r.isError, r.text);
     assert(JSON.parse(r.text).ai_provenance?.id === clip.id, `MCP attach: ${r.text}`);
+    const res = await fetch(`${BASE}/v1/storage/copies/mcp.mp3`, { headers: { Authorization: `Bearer ${token}` } });
+    assert(res.status === 200 && (res.headers.get('link') ?? '').includes(clip.id), `the MCP copy is served with the record: ${res.status} link=${res.headers.get('link')}`);
   });
 
   await test('another owner\'s record is refused 404 inline and at the presigned mint, and nothing is stored', async () => {

@@ -4,6 +4,7 @@
  *   Tests knowledge package listing, reading, entry contribution, links, and the
  *   knowledge resource template.
  * @version-history
+ *   2026-12-15 — Rule 2b: the contributed plain text reads back with aimeat_knowledge_get.
  *   2026-11-25 — Phase 7's manifests meet the knowledge manifest schema, which a memory write now checks.
  *   2026-10-21 — Test 20b: what the visibility rule left out is named with memory:read-as-owner on
  *     aimeat_knowledge_get, _links, _list (a second text part, the array kept) and the resource; no
@@ -383,6 +384,8 @@ await test('9. Contribute plain text content', async () => {
     assert(!body.result.isError, `unexpected error: ${body.result.content?.[0]?.text}`);
     const result = JSON.parse(body.result.content[0].text);
     assert(result.updated === true, 'updated');
+    const got = await mcpRpc('tools/call', { name: 'aimeat_knowledge_get', arguments: { package_id: packageId } }, 9107);
+    assert(String(got.body.result?.content?.[0]?.text ?? '').includes('These are plain text notes'), 'the contributed text does not read back');
 });
 
 await test('10. Contribute to non-existent package fails', async () => {

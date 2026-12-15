@@ -22,6 +22,7 @@
  *   e2e-x402-testnet.ts, opted into by setting AIMEAT_X402_TEST_FACILITATOR=false.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=x402
  * @version-history
+ *   2026-12-15 -- Rule 2b: the refused token-contract address is not the stored payTo.
  *   v1.5.0 -- 2026-10-25 -- 5d: a settlement the payment service does not answer is 502
  *     X402_SETTLE_UNKNOWN, the buyer is told not to pay again, and the seller has a possible-payment
  *     record and a notice (secaudit2026oct22, lead 4432).
@@ -479,6 +480,9 @@ await test('The USDC token contract is refused as a payout address', async () =>
   assert(r.status === 400 && r.body?.error?.code === 'ADDRESS_IS_TOKEN_CONTRACT',
     `expected ADDRESS_IS_TOKEN_CONTRACT, got ${r.status}/${JSON.stringify(r.body?.error)}`);
   assert(/USDC/.test(r.body.error.message), `the message names the token: ${r.body.error.message}`);
+  const rec = await json('/v1/memory/commerce.psp', { headers: auth(seller.token) });
+  const v = (rec.body.data?.value ?? rec.body.data?.record?.value) as any;
+  assert(!!v?.payTo && String(v.payTo).toLowerCase() !== '0x036cbd53842c5426634e7929541ec2318f3dcf7e', `the refused address was stored: ${JSON.stringify(v?.payTo)}`);
 });
 
 await test('A mistyped address is caught by its EIP-55 checksum', async () => {
