@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:0969778af1f5d2a23705ab8f"
+      "digest": "sha256:f5797747d8feba13b912fced"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-15",
@@ -861,10 +861,10 @@
       "aimeat/src/services/login-link.ts": "43257f552e081713",
       "aimeat/src/services/totp.ts": "9a92ca37a4cb195c",
       "aimeat/src/services/saml-sp.ts": "9580ff2429ac2ab0",
-      "aimeat/src/services/scim-users.ts": "f2fdd2bc5e148346",
+      "aimeat/src/services/scim-users.ts": "2940c81e88eef7b9",
       "aimeat/src/services/sso/adoption-notice.ts": "1629546205fdf48e",
       "aimeat/src/services/sso/agents-visible.ts": "b5e4a5b3584ec5e6",
-      "aimeat/src/services/sso/connections.ts": "98a792f589b0b655",
+      "aimeat/src/services/sso/connections.ts": "b86c6f9dc442467e",
       "aimeat/src/services/sso/directory-groups.ts": "b13af0752f0665a5",
       "aimeat/src/services/sso/ema/assertion.ts": "6d604143c236ce6e",
       "aimeat/src/services/sso/ema/grant.ts": "39bd3b49f1beedbf",
