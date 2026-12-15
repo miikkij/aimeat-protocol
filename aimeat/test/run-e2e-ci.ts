@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-15 -- e2e-mcp-workspace-twins.ts joins the list (not the guard tier): a workspace act through an
+ *     MCP tool and its REST twin (security review M16, portion 15).
  *   2026-12-15 -- e2e-organism-delete-tools.ts joins the list (not the guard tier): aimeat_organism_delete
  *     and aimeat_workspace_delete on three surfaces.
  *   2026-12-15 -- e2e-agent-connector-move-stream.ts and e2e-mcp-proxy-flatten-chain.ts join the list (not the guard
@@ -362,6 +364,8 @@
  *   2026-10-21 -- PURPOSE_SUITES and --purpose: the purpose tier, eleven suites that prove what AIMEAT
  *     is for still works, five of them new (test/e2e-purpose-*.ts); pnpm gate runs it with the guard
  *     tier, and a skipped test in it is red as in the guard tier (docs/pitfalls.md §126).
+ *   2026-12-15 -- e2e-mcp-message-reads.ts joins the list (not the guard tier): an agent's MCP reads and
+ *     writes give what their REST twins give (F-93689d5dd5; coherence C1 and C3 of portion 15).
  *   2026-11-21 -- e2e-content-risk.ts joins the list (not the guard tier): the content risk marks on the
  *     runner's server (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  *   2026-10-21 -- e2e-content-class.ts joins the list (not the guard tier): content classes on their
@@ -1914,6 +1918,9 @@ const ALL_SUITES = [
     // Guessing limits that slow a guesser and never lock the rightful user out (share password, pickup
     // code), and the bounds on a comment batch and a workspace access request (unit review 2026-12-10).
     'test/e2e-guess-limits.ts',
+    // A workspace act through an MCP tool and its REST twin: the access request's notice and cut, the
+    // workspace-writes limit counted on both, and a workflow record's key checked as built (M16).
+    'test/e2e-mcp-workspace-twins.ts',
     // Ask someone who knows: a question to the helper whose topics match, the AI's draft and its own
     // answer, solved with thanks and morsels once, the kept answer found, a pass, the shared list,
     // the operator's report, and the feature switched off.
@@ -2487,6 +2494,9 @@ const ALL_SUITES = [
     'test/e2e-group-chat.ts',
     'test/e2e-dm-delete-as-owner.ts',
     'test/e2e-dm-read-as-owner.ts',
+    // An agent's MCP reads and writes as their REST twins: content risk on the owner's mailbox, a
+    // stopped agent's own reads, the after-write effects of a value write (portion 15, 2026-12-15).
+    'test/e2e-mcp-message-reads.ts',
     'test/e2e-inbox-organize.ts',
     'test/e2e-federated-namesake.ts',
     'test/e2e-federated-members-reads.ts',

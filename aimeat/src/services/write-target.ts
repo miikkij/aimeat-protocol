@@ -29,6 +29,9 @@
  *   const t = resolveWriteTarget(req, config, body.owner_scope === true);
  *   if ('deny' in t) { res.status(403).json(error(...t.deny)); return; }
  * @version-history
+ *   v1.4.1 — 2026-12-15 — resolveWriteTarget and resolveMcpWriteTarget ask one ownerScopeOutcome, which
+ *     the two copies had written twice and once let drift (portion 15 coherence remark 18). Each still
+ *     renders its own refusal; no change in behaviour.
  *   v1.4.0 — 2026-12-14 — resolveMcpWriteTarget: the person's own session asking owner_scope writes
  *     their memory, as resolveWriteTarget does; it answered SCOPE_DENIED or NO_OWNER.
  *   v1.3.0 — 2026-12-13 — A refused write with owner_scope hands an agent the address where its person
@@ -104,6 +107,17 @@ export function hasWriteReserved(scopes: string[] | undefined): boolean {
 }
 
 /**
+ * The owner_scope decision both surfaces render (resolveWriteTarget, resolveMcpWriteTarget): the
+ * caller's own namespace when it did not ask; its own when it is the person in person, for whom the flag
+ * adds nothing; a refusal for want of memory:write-as-owner; else the owner's namespace.
+ */
+function ownerScopeOutcome(requested: boolean, inPerson: boolean, scopes: string[] | undefined): 'own' | 'in-person' | 'needs-word' | 'owner' {
+    if (!requested) return 'own';
+    if (inPerson) return 'in-person';
+    return hasWriteAsOwner(scopes) ? 'owner' : 'needs-word';
+}
+
+/**
  * Decide where a memory write lands.
  *
  * Returns the caller's own namespace unless they explicitly asked to write as the owner AND hold the
@@ -115,25 +129,23 @@ export function resolveWriteTarget(
 ): WriteTarget | WriteTargetDenied {
     const own = resolveIdentity(req.auth!, config.nodeId);
     const roles = req.auth!.roles ?? [];
-    const isOwnerSession = isOwnerInPerson(req.auth);
-
-    if (!ownerScopeRequested) {
-        return { gaii: own, delegatedOwnerWrite: false, reservedAllowed: false };
-    }
-
-    // An owner session already writes to the owner namespace; the flag adds nothing.
-    if (isOwnerSession) return { gaii: own, delegatedOwnerWrite: false, reservedAllowed: true };
 
     // An ecosystem app writes into its own `eco:` namespace and never the owner's. That boundary is
-    // stated in utils/gaii.ts and this flag must not become the way around it.
-    if (roles.includes('ecosystem')) {
+    // stated in utils/gaii.ts and this flag must not become the way around it. (An ecosystem session
+    // is never the person in person, so asking this first decides what asking it after did.)
+    if (ownerScopeRequested && roles.includes('ecosystem')) {
         return { deny: {
             code: 'FORBIDDEN',
             message: 'An ecosystem app writes into its own namespace. Owner-area access is granted through data areas, not this flag.',
         } };
     }
 
-    if (!hasWriteAsOwner(req.auth!.scopes)) {
+    const outcome = ownerScopeOutcome(ownerScopeRequested, isOwnerInPerson(req.auth), req.auth!.scopes);
+    if (outcome === 'own') return { gaii: own, delegatedOwnerWrite: false, reservedAllowed: false };
+    // An owner session already writes to the owner namespace; the flag adds nothing.
+    if (outcome === 'in-person') return { gaii: own, delegatedOwnerWrite: false, reservedAllowed: true };
+
+    if (outcome === 'needs-word') {
         // An agent hands its person the address where they allow it with one press (services/permission-ask.ts).
         const ask = serviceAsk(own, [WRITE_AS_OWNER_SCOPE], config.baseUrl);
         return { deny: {
@@ -162,13 +174,13 @@ export function resolveMcpWriteTarget(args: {
     agentGaii: string; ownerName: string | null; nodeId: string; baseUrl: string;
     scopes: string[]; key: string; ownerScope: boolean;
 }): { gaii: string } | { deny: { error: string; message: string; how_to_fix: string; allow_url?: string; your_scopes?: string[] } } {
-    if (!args.ownerScope) return { gaii: args.agentGaii };
     // The person's own session already writes their memory, so the flag adds nothing, as on the REST
     // surface (resolveWriteTarget above). The handbook tells every chat to pass it for the person's
     // memory, and it answered a person SCOPE_DENIED or NO_OWNER.
-    if (!parseGAII(args.agentGaii) && isValidGHII(args.agentGaii)) return { gaii: args.agentGaii };
+    const outcome = ownerScopeOutcome(args.ownerScope, !parseGAII(args.agentGaii) && isValidGHII(args.agentGaii), args.scopes);
+    if (outcome === 'own' || outcome === 'in-person') return { gaii: args.agentGaii };
 
-    if (!hasWriteAsOwner(args.scopes)) {
+    if (outcome === 'needs-word') {
         // The address where the person allows it with one press, and the sentence to hand them
         // (services/permission-ask.ts); the settings path only when the caller is not an agent.
         const ask = serviceAsk(args.agentGaii, [WRITE_AS_OWNER_SCOPE], args.baseUrl);

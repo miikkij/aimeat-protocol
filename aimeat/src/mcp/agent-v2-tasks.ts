@@ -14,6 +14,8 @@
  * @structure registerAgentV2TaskTools(mcp, storage, config, getAgentGaii, getOwner, caller?)
  * @usage registerAgentV2TaskTools(mcp, storage, config, () => agentGaii, () => owner, caller);
  * @version-history
+ *   2026-12-15 — Answers with reply() from agent-v2-messaging.ts, which was copied here (portion 15
+ *     coherence remark 17). No change in behaviour.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-05 — The caller is the session's CallerContext (services/caller-context.ts) instead of an object built here (secaudit 2026-10, C9).
@@ -29,19 +31,10 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse } from '../tool-catalog/shape.js';
 import { publicTask } from '../models/agent-v2-task.js';
 import { createTask, listTasks, getTask, setTaskStatus, cancelTask } from '../services/agent/v2-tasks-ops.js';
-import type { Principal, OpResult } from '../services/agent/v2-messaging-ops.js';
+import type { Principal } from '../services/agent/v2-messaging-ops.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
-
-function reply<T>(out: OpResult<T>, shape: (value: T) => unknown) {
-  if (!out.ok) {
-    return {
-      content: [{ type: 'text' as const, text: JSON.stringify({ code: out.code, message: out.message, details: out.details }) }],
-      isError: true,
-    };
-  }
-  return { content: [{ type: 'text' as const, text: JSON.stringify(shape(out.value)) }] };
-}
+import { reply } from './agent-v2-messaging.js';
 
 export function registerAgentV2TaskTools(
   mcp: McpServer,

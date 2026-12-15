@@ -6,10 +6,13 @@
  *   connected (MCP Enterprise-Managed Authorization): which organisation manages it, through which
  *   groups, and the most it may do right now. The agent list (GET /v1/agents, aimeat_agents_list)
  *   carries it as `managed_by`, so a page and an AI can say "your organisation manages this".
- * @structure ManagedMark · managedMarks(storage, config, agents) · ownerAnswerable(fields, mark)
+ * @structure ManagedMark · managedMarks(storage, config, agents) · effectiveScopesOf(agent, marks) ·
+ *   ownerAnswerable(fields, mark)
  * @usage const marks = await managedMarks(storage, config, agents);
  *        managed_by: marks.get(agent.gaii) ?? null
  * @version-history
+ *   v1.2.0 — 2026-12-15 — effectiveScopesOf: what an agent may do now, written once for GET /v1/agents and
+ *     aimeat_agents_list, which each wrote it three times (portion 15 coherence remark 11).
  *   v1.1.0 — 2026-12-05 — ownerAnswerable: the agent list leaves out a managed agent's refusal the
  *     organisation's groups withhold, so the owner is not told to look at what the owner cannot allow.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
@@ -60,6 +63,15 @@ export async function managedMarks(
     });
   }
   return out;
+}
+
+/**
+ * What an agent may do now, as the agent list (GET /v1/agents, aimeat_agents_list) answers it: for an
+ * agent its organisation manages, its own list within what the groups give now; else its own list,
+ * and `*` when it has none.
+ */
+export function effectiveScopesOf(agent: Pick<AgentRecord, 'gaii' | 'defaultScopes'>, marks: ReadonlyMap<string, ManagedMark>): string[] {
+  return marks.get(agent.gaii)?.scopes_now ?? agent.defaultScopes ?? ['*'];
 }
 
 /**

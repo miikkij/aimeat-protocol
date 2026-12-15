@@ -30,6 +30,8 @@
  *   cd aimeat && pnpm check:shared-impl            # report
  *   cd aimeat && pnpm check:shared-impl --strict   # the hook/CI gate
  * @version-history
+ *   v1.6.15 — 2026-12-15 — src/mcp/agent-messages.ts leaves CEILINGS: aimeat_message_inbox reads through
+ *     services/agent/own-work-reads.ts, its last direct storage call (portion 15 coherence C3).
  *   v1.6.14 — 2026-12-15 — src/mcp/oauth-register.ts joins NOT_A_TOOL_SURFACE: the OAuth server's
  *     client registration endpoint, moved out of oauth.ts (max-file-lines).
  *   v1.6.13 — 2026-12-13 — src/mcp/oauth-token-revoke.ts joins NOT_A_TOOL_SURFACE: the OAuth server's
@@ -151,7 +153,6 @@ const NOT_A_TOOL_SURFACE = new Set<string>([
  * it reaches zero, and never add one: a tool written after the rule calls a service.
  */
 const CEILINGS: Record<string, number> = {
-    'src/mcp/agent-messages.ts': 1,
     'src/mcp/agent-schedules.ts': 1,
     'src/mcp/agent-tasks.ts': 2,
     'src/mcp/apps.ts': 3,

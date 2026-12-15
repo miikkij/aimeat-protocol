@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task create + read routes (POST create, GET list, GET detail). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — A stopped agent's own status poll reads services/agent/own-work-reads.ts, the rule
+ *     aimeat_task_list reads too (portion 15 coherence C3). No change in behaviour.
  *   2026-12-14 — GET /v1/agents/:name/tasks answers 404 NOT_FOUND to a sibling agent that does not exist,
  *     as aimeat_task_list does; it answered an empty list.
  *   v1.10.0 — 2026-11-21 — POST /v1/agents/:name/tasks answers `ignored_fields`: the body's fields a
@@ -63,6 +65,7 @@ import { taskOutcome } from '../../services/task/outcome.js';
 import { startCallerOf, type TaskRouteHelpers } from './helpers.js';
 import { respondDeduplicated } from './dedupe.js';
 import { agentIsStopped } from '../../services/agent/stop.js';
+import { ownTaskPageWhileStopped } from '../../services/agent/own-work-reads.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { taskCreateTarget } from '../../services/agent/task-access.js';
 
@@ -251,8 +254,8 @@ export function registerTaskCreateReadRoutes(
       // read of the same list is untouched. The flag comes from the agent's live socket when it has
       // one, so this poll, the hottest read on the node, costs no second query for a connected agent.
       if (stoppedSelf) {
-        const held = status === 'queued';
-        const r = held ? { tasks: [], total: 0 } : await storage.listAgentTasks(agentGaii, { status, page, perPage });
+        // The rule aimeat_task_list reads too (services/agent/own-work-reads.ts).
+        const r = await ownTaskPageWhileStopped(storage, agentGaii, { status, page, perPage });
         res.json(success(config.nodeId, { tasks: r.tasks, total: r.total, counts: { recent: 0, keep: 0, archive: 0 }, page, per_page: perPage, agent_stopped: true }));
         return;
       }

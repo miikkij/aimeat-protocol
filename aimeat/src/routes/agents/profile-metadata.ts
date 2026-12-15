@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — GET /v1/agents reads an agent's permissions now from effectiveScopesOf
+ *     (services/sso/ema/marks.ts), the one copy aimeat_agents_list reads too (portion 15 coherence
+ *     remark 11). No change in behaviour.
  *   2026-12-05 — GET /v1/agents carries managed_by: { connection, name, groups, scopes_at_most, active }
  *     for an agent an organisation's identity provider connected (services/sso/ema/marks.ts), null otherwise.
  *   2026-11-26 — PATCH runtime-source passes the caller's principal too (operator services review, S10).
@@ -123,7 +126,7 @@ import { stoppedView } from '../../services/agent/stop-rules.js';
 import { invitesPeople } from '../../services/agent/invites.js';
 import { avatarView, readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { operatorServiceMarks } from '../../services/operator-services/marks.js';
-import { managedMarks, ownerAnswerable } from '../../services/sso/ema/marks.js';
+import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../../services/sso/ema/marks.js';
 
 /** HTTP status for a refusal from services/agent/profile-write.ts. */
 function agentWriteStatus(code: AgentWriteRefusal['code']): number {
@@ -328,10 +331,10 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         languages: a.languages ?? [],
         // What the agent may do. For an agent the person's organisation manages: its own list within
         // what the organisation's groups give now, which is what every request holds it to.
-        default_scopes: managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'],
+        default_scopes: effectiveScopesOf(a, managedBy),
         // May it invite people into organisms, where an invitation can create an account? Read from
         // the permissions above on every call, so it is always true (services/agent/invites.ts).
-        invites_people: invitesPeople(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*']),
+        invites_people: invitesPeople(effectiveScopesOf(a, managedBy)),
         trust_score: a.trustScore,
         morsel_balance: a.morselBalance,
         created_at: a.createdAt,
@@ -395,7 +398,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         enrolled_at: a.enrolledAt ?? null,
         ...(wantCredentials ? { credential: credentialHealth[a.gaii] } : {}),
         // A managed agent's refusal its organisation withholds is not the owner's to answer (ownerAnswerable).
-        ...(access ? ownerAnswerable(agentAccessFields(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'], access, a.name), managedBy.get(a.gaii)) : {}),
+        ...(access ? ownerAnswerable(agentAccessFields(effectiveScopesOf(a, managedBy), access, a.name), managedBy.get(a.gaii)) : {}),
         schedule_constraint_defaults: a.scheduleConstraintDefaults ?? [],
         ...(wantStats ? {
           stats: {

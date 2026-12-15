@@ -8,6 +8,11 @@
  * @usage
  *   import { registerAgentMessageTools } from './agent-messages.js';
  * @version-history
+ *   2026-12-15 — aimeat_message_inbox gives a stopped agent no waiting message and says agent_stopped, as
+ *     GET /v1/agents/:name/messages/inbox does (services/agent/own-work-reads.ts, portion 15 coherence C3);
+ *     its content risk marks come from the same service, which the REST read now applies too.
+ *     aimeat_message_history carries each message's content_risk from services/agent/message-history.ts,
+ *     as GET /v1/agents/:name/messages does (remark 20).
  *   2026-11-21 — aimeat_message_inbox carries each message's content_risk and leaves a held one's content out.
  *   2026-11-13 — aimeat_message_history reads through services/agent/message-history.ts, the gate and
  *     read GET /v1/agents/:name/messages calls (structure programme 2026-11, unit 2b).
@@ -54,7 +59,8 @@ import { messageHistoryFor } from '../services/agent/message-history.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import { localAccountName } from '../utils/gaii.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { riskForRead, agentMessageRiskItems, withRisk } from '../services/content/risk-read.js';
+import { withRisk } from '../services/content/risk-read.js';
+import { ownPendingMessages } from '../services/agent/own-work-reads.js';
 
 export function registerAgentMessageTools(
     mcp: McpServer,
@@ -82,24 +88,28 @@ export function registerAgentMessageTools(
             annotations: annotationsFor('aimeat_message_inbox'),
         },
         async () => {
-            const messages = await storage.listPendingMessages(agentGaii);
+            // A stopped agent's own read gives no waiting message and says why, as GET
+            // /v1/agents/:name/messages/inbox does (services/agent/own-work-reads.ts, coherence C3).
+            // The content risk marks travel with each message from the same service, and a held one's
+            // content is left out (services/content/risk-read.ts).
+            const { messages, agentStopped, contentRiskWarning } = await ownPendingMessages({ storage, config }, sessionCaller(), agentGaii);
+            if (agentStopped) {
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ pending_messages: [], count: 0, agent_stopped: true }) }] };
+            }
             const provFor = await readProvenanceMany(storage, config, messages.map(m => m.aiProvenanceId));
-            // The content risk marks travel with each message; a held one's content is left out
-            // (services/content/risk-read.ts).
-            const rr = await riskForRead({ storage, config }, sessionCaller(), agentMessageRiskItems(messages));
             return {
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
-                        ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
-                        pending_messages: messages.map((m, i) => withRisk({
+                        ...(contentRiskWarning ? { content_risk_warning: contentRiskWarning } : {}),
+                        pending_messages: messages.map(m => withRisk({
                             id: m.id,
                             thread_id: m.threadId,
                             from: m.senderGaii,
                             content: m.content,
                             created_at: m.createdAt,
                             ...provFor(m.aiProvenanceId),
-                        } as Record<string, unknown>, rr.items[i] ?? null, ['content'])),
+                        } as Record<string, unknown>, m.content_risk ?? null, ['content'])),
                         count: messages.length,
                     }),
                 }],
@@ -182,7 +192,9 @@ export function registerAgentMessageTools(
         async ({ thread_id, page, per_page, direction }) => {
             // The gate and the read are services/agent/message-history.ts, which GET
             // /v1/agents/:name/messages calls too. The session is the agent itself, so the gate passes.
-            const result = await messageHistoryFor({ storage, config }, sessionCaller().auth, agentGaii, {
+            // The content risk step is the service's too, as on GET /v1/agents/:name/messages (remark 20).
+            const session = sessionCaller();
+            const result = await messageHistoryFor({ storage, config }, session.auth, session, agentGaii, {
                 threadId: thread_id,
                 // The same read filter GET /v1/agents/:name/messages passes (unit 3b).
                 ...(direction ? { direction } : {}),
@@ -201,7 +213,8 @@ export function registerAgentMessageTools(
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
-                        messages: ordered.map(m => ({
+                        ...(result.contentRiskWarning ? { content_risk_warning: result.contentRiskWarning } : {}),
+                        messages: ordered.map(m => withRisk({
                             id: m.id,
                             thread_id: m.threadId,
                             direction: m.direction,
@@ -210,7 +223,7 @@ export function registerAgentMessageTools(
                             metadata: m.metadata,
                             created_at: m.createdAt,
                             ...provFor(m.aiProvenanceId),
-                        })),
+                        } as Record<string, unknown>, m.content_risk ?? null, ['content'])),
                         total: result.total,
                     }),
                 }],

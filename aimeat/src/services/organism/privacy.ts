@@ -12,11 +12,17 @@
  *   (the "who can touch this organism must be enumerable" audit principle, kept for the people
  *   who govern it). This is ROSTER privacy only: content attribution (comments, versions,
  *   activity) is deliberately out of scope — writers are visible; read-only members are not.
- * @structure memberVisibilityOf, canSeeMembers, rosterAgentsFor, writesPastAppRules, redactOrganism
+ * @structure memberVisibilityOf, canSeeMembers, rosterAgentsFor, writesPastAppRules, redactOrganism,
+ *   accountabilityRows
  * @usage
  *   const canSee = await canSeeMembers(storage, organism, await rosterCallerFromAuth(storage, req.auth));
  *   res.json({ organism: redactOrganism(organism, canSee), members_hidden: !canSee });
  * @version-history
+ *   v1.4.0 — 2026-12-15 — accountabilityRows: the rows a hidden roster still shows, one rule for GET
+ *     /v1/organisms/:id/members, aimeat_organism_get, aimeat_organism_members and the organism resource.
+ *     The MCP copies had fewer terms than the route (an owner or admin on the organism's lists whose
+ *     membership role says otherwise); today the role and the lists agree, so no answer changes
+ *     (coherence remark 12, security review M16).
  *   v1.3.0 — 2026-11-19 — writesPastAppRules: whether an admitted agent's grant covers organism:direct,
  *     shown beside it on the member list.
  *   v1.2.0 — 2026-11-13 — rosterAgentsFor: the agents a roster names, for the members route and
@@ -117,6 +123,17 @@ export async function rosterAgentsFor(
  */
 export function writesPastAppRules(agent: Pick<AgentRecord, 'defaultScopes'>): boolean {
   return scopeIsCovered(agent.defaultScopes ?? [], DIRECT_WRITE_SCOPE);
+}
+
+/**
+ * The rows a roster the caller may not see still shows (accountability): every creator and admin, by
+ * membership role or on the organism's owners and admins lists, and the caller's own row. `ownerName`
+ * is the caller's bare account name, or null for a caller with none.
+ */
+export function accountabilityRows<T extends { role: string; ghii: string }>(organism: OrganismRecord, members: T[], ownerName: string | null | undefined): T[] {
+  return members.filter(m => m.role === 'creator' || m.role === 'admin'
+    || isOrganismOwner(organism, m.ghii) || (organism.admins ?? []).includes(m.ghii)
+    || (!!ownerName && m.ghii === ownerName));
 }
 
 /** The organism record with the roster fields redacted when the caller may not see them.

@@ -11,6 +11,10 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-15 — aimeat_memory_write with a value passes the writer what POST /v1/memory passes: the peers
+ *     for replication, and the agent and its owner for the account's activation (portion 15 coherence C1).
+ *     aimeat_agents_list reads an agent's permissions now from effectiveScopesOf (services/sso/ema/marks.ts,
+ *     remark 11), with no change in behaviour.
  *   2026-12-15 — aimeat_memory_read of a same-owner record only its visibility hides answers
  *     READ_AS_OWNER_REQUIRED with memory:read-as-owner and the allow address, not "Memory not found";
  *     aimeat_memory_list with owner_scope says how many records it left out and why (seventh chat walk:
@@ -265,7 +269,7 @@ import { memoryVisibilityDefault } from '../services/content-defaults.js';
 import { invitesPeople } from '../services/agent/invites.js';
 import { avatarView, readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { operatorServiceMarks } from '../services/operator-services/marks.js';
-import { managedMarks, ownerAnswerable } from '../services/sso/ema/marks.js';
+import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../services/sso/ema/marks.js';
 import { riskForRead } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
 
@@ -501,9 +505,9 @@ export function registerCoreTools(
                     // started again, and a runtime reads that here (services/agent/stop-rules.ts).
                     ...stoppedView(a),
                     // For an agent the person's organisation manages: its own list within what the groups give now.
-                    default_scopes: managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'],
-                    invites_people: invitesPeople(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*']),
-                    ...ownerAnswerable(agentAccessFields(managedBy.get(a.gaii)?.scopes_now ?? a.defaultScopes ?? ['*'], access, a.name), managedBy.get(a.gaii)),
+                    default_scopes: effectiveScopesOf(a, managedBy),
+                    invites_people: invitesPeople(effectiveScopesOf(a, managedBy)),
+                    ...ownerAnswerable(agentAccessFields(effectiveScopesOf(a, managedBy), access, a.name), managedBy.get(a.gaii)),
                 })),
             });
         },
@@ -638,7 +642,12 @@ export function registerCoreTools(
             }
             const writeGaii = target.gaii;
 
-            const written = await writeMemoryRecord({ storage, config }, {
+            // What the write sets off, as POST /v1/memory passes it: replication to the peers, and the
+            // account's activation for an agent's write (coherence C1). The directory refresh is the
+            // writer's own; the node's counters have no handle in an MCP session.
+            const written = await writeMemoryRecord({
+                storage, config, peers, fromAgent: caller().kind === 'agent', ownerName: caller().owner,
+            }, {
                 ...caller().principalView,
                 targetGaii: writeGaii,
             }, {

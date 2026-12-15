@@ -11,6 +11,12 @@
  *   Access and grant live together because they are the two halves of ONE membership decision —
  *   someone asks, someone decides — and both were already reaching for the same role helpers.
  * @version-history
+ *   2026-12-15 — aimeat_workspace_access request runs services/workspace/access-request.ts, the request
+ *     POST /v1/organisms/:id/workspace-access makes: the message is kept to 1000 characters, the
+ *     workspace's creator (or the organism's owners and admins) is told, once while the request waits
+ *     (answer `already_pending: true` on a repeat), and the call counts in the route's limit
+ *     (mcp/area-rate-limit.ts). It wrote the record and told nobody (security review M16,
+ *     F-66e36c94a7, coherence C2). The record stays under the person's GHII.
  *   2026-12-13 — aimeat_workspace_access list and decide ask mayManageAccessRequests
  *     (services/organism-read/workspace-access-requests.ts), the rule the REST routes ask, instead of
  *     writing it out; the answers are the same (coherence review 2026-12-13, remark 13).
@@ -36,6 +42,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
 import { granteeOwner, listWorkspaceMemberRoles, type WsRole } from '../services/workspace/roles.js';
 import { decideAccessRequest, requestStatus } from '../services/workspace/access-decision.js';
+import { requestWorkspaceAccess } from '../services/workspace/access-request.js';
 import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../services/organism-read/workspace-access-requests.js';
 import { membershipAfterGrant } from '../services/invitations.js';
 import type { Storage } from '../storage/interface.js';
@@ -57,8 +64,8 @@ export interface WorkspaceMemberToolsCtx {
     findWsEntry: (orgId: string, ws: string) => Promise<{ createdBy: string; ownerGaii: string; name?: string } | null>;
     /** The caller's role in the organism ('creator' | 'admin' | …), or null. */
     roleOf: (orgId: string) => Promise<string | null>;
-    writeRecord: (key: string, value: unknown, prev: null, owner?: string) => Promise<void>;
-    ensureConsent: (granteeGhii: string, keyPattern: string, scope: string, purpose: string) => Promise<unknown>;
+    /** The session's principal: who writes an access request, for the write tally. */
+    agentGaii: string;
     /** The bare owner name inside a GHII/GAII. */
     bareOwner: (gaii: string) => string;
 }
@@ -70,7 +77,7 @@ export function registerWorkspaceMemberTools(
     ctx: WorkspaceMemberToolsCtx,
 ): void {
     const { ownerName, ownerGhii, ok, fail, denyReason, wsManager, setWsRole, revokeWsRole,
-        findWsEntry, roleOf, writeRecord, ensureConsent, bareOwner } = ctx;
+        findWsEntry, roleOf, agentGaii, bareOwner } = ctx;
 
     // ── aimeat_workspace_access ── (request access · list requests+members · decide one)
     // Registered FIRST, before the grant tools, to preserve the tool order this surface had while it
@@ -87,11 +94,15 @@ export function registerWorkspaceMemberTools(
             const isManager = async () => mayManageAccessRequests(await roleOf(organism_id), entry.createdBy, ownerName);
 
             if (action === 'request') {
-                if (entry.createdBy === ownerName) return fail('You created this workspace.');
-                await writeRecord(`organism.${organism_id}.w.${ws}.access.request.${ownerName}`, { ws, requester: ownerName, requester_gaii: ownerGhii, message: message ?? '', status: 'pending', createdAt: new Date().toISOString() }, null, ownerGhii);
-                await ensureConsent(ownerGhii, `organism.${organism_id}.w.${ws}.**`, `organism.${organism_id}`, 'workspace-contribution');
-                emitChange('organisms');
-                return ok({ status: 'requested', ws, workspace_creator: entry.createdBy });
+                // The request POST /v1/organisms/:id/workspace-access makes: the 1000-character cut,
+                // the record, the consent and the notice to the deciders, once while it waits
+                // (services/workspace/access-request.ts). The limit is counted at the registration
+                // (mcp/area-rate-limit.ts). The record stays under the person's GHII, as it was here.
+                const r = await requestWorkspaceAccess({ storage, config }, {
+                    orgId: organism_id, ws, entry, requester: ownerName, holderGaii: ownerGhii, principal: agentGaii, message,
+                });
+                if (!r.ok) return fail(r.code === 'OWN_WORKSPACE' ? 'You created this workspace.' : r.message);
+                return ok(r.answer);
             }
             if (action === 'list') {
                 if (!(await isManager())) return fail('Only the workspace creator or an org admin can see access requests.');

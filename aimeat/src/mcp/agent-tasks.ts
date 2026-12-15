@@ -9,6 +9,8 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-15 — aimeat_task_list gives a stopped agent's own list no queued task and says agent_stopped,
+ *     as GET /v1/agents/:name/tasks does (services/agent/own-work-reads.ts, portion 15 coherence C3).
  *   2026-12-13 — aimeat_task_get asks services/agent/task-access.ts mayReadTask, the rule the REST
  *     task reads ask, in place of its own copy of the orderer rule.
  *   2026-12-08 — aimeat_task_complete takes `cost_usd`, what the agent reports the work cost, as POST …/complete does (L4b).
@@ -116,7 +118,8 @@ import { removeAgent } from '../services/agents/remove-agent.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
 import { setAgentTaskStart, setAgentTaskStartSettings, taskStartView } from '../services/agent/task-start-write.js';
 import { narrowOwnAgent } from '../services/agent/narrow-own-agent.js';
-import { setAgentStopped } from '../services/agent/stop.js';
+import { setAgentStopped, agentIsStopped } from '../services/agent/stop.js';
+import { ownTaskPageWhileStopped } from '../services/agent/own-work-reads.js';
 import { stopReach } from '../services/agent/stop-all.js';
 import type { StopReach } from '../services/agent/stop-report.js';
 import { stoppedView } from '../services/agent/stop-rules.js';
@@ -303,11 +306,12 @@ export function registerAgentTaskTools(
             const ofSibling = sibling ? await listSiblingTasks({ storage, config }, startCaller, target_agent_name, { status, page: pageNum, perPage }) : null;
             if (ofSibling && !ofSibling.ok) return { ...toolError(ofSibling.code, ofSibling.message) };
 
-            const result = ofSibling ?? await storage.listAgentTasks(agentGaii, {
-                status,
-                page: pageNum,
-                perPage,
-            });
+            // The agent's own list while it is stopped carries no queued task and says why, as GET
+            // /v1/agents/:name/tasks does (services/agent/own-work-reads.ts, coherence C3).
+            const stopped = !ofSibling && await agentIsStopped(storage, agentGaii);
+            const result = ofSibling ?? (stopped
+                ? await ownTaskPageWhileStopped(storage, agentGaii, { status, page: pageNum, perPage })
+                : await storage.listAgentTasks(agentGaii, { status, page: pageNum, perPage }));
 
             return {
                 content: [{
@@ -334,6 +338,7 @@ export function registerAgentTaskTools(
                         total: result.total,
                         page: pageNum,
                         per_page: perPage,
+                        ...(stopped ? { agent_stopped: true } : {}),
                     }),
                 }],
             };

@@ -21,6 +21,9 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-15 — GET /v1/messages/inbox, /conversations, /conversations/:id and /overview give an app or
+ *     an agent reading in the owner's name the content risk marks of an outside sender's words and the
+ *     `content_risk_warning` line, as /agent-inbox and /agent-thread do (F-93689d5dd5).
  *   2026-12-12 — POST /v1/messages tells the send whether the person sends in person, so an app's or an
  *     agent's reply in a question's thread answers it only as the helper's AI level allows (F-ca19a903fa).
  *   2026-12-12 — POST /v1/messages, GET /v1/messages/overview (without compact), /conversations/:id,
@@ -152,7 +155,7 @@ import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { broadcastFromPrincipal, broadcastProvenanceStamp, broadcastSummary } from '../services/message/broadcast.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { duplicateMessageAttachments } from '../services/attachment-duplication.js';
-import { mailboxReaderOf, readOwnerInbox, readOwnerConversations, readOwnerThread, readOwnerOverview } from '../services/owner/mailbox-reads.js';
+import { mailboxReaderOf, readOwnerInbox, readOwnerConversations, readOwnerThread, readOwnerOverview, riskWarningField } from '../services/owner/mailbox-reads.js';
 import { createMessagesInboxService } from '../services/db/messages-inbox-db-service.js';
 import { requireOwnerMailboxRead } from '../auth/owner-mailbox-gate.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
@@ -523,8 +526,10 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
     // Each message says which model wrote it, when an agent wrote it and said so. A person reading
     // AI-written text addressed to them has been able to see THAT since TARGET-058 and not WHICH.
-    const { messages, total, unread } = await readOwnerInbox(storage, readerOf(req), { unreadOnly, page, perPage, config });
-    res.json(success(config.nodeId, { messages, total, unread, page, per_page: perPage }));
+    // An app or an agent reading in the owner's name gets the content risk marks of an outside
+    // sender's words (services/owner/mailbox-reads.ts, F-93689d5dd5).
+    const { messages, total, unread, contentRiskWarning } = await readOwnerInbox({ storage, config }, readerOf(req), { unreadOnly, page, perPage, records: true });
+    res.json(success(config.nodeId, { ...riskWarningField(contentRiskWarning), messages, total, unread, page, per_page: perPage }));
   });
 
   /* ── GET /v1/messages/conversations — thread list (accepted) ──
@@ -533,7 +538,8 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
    * the agent fleet once and batches the owner + per-agent conversations read into ONE call (was one
    * listConversations per agent). Owner is server-derived → only this owner's agents (no cross-owner leak). */
   router.get('/v1/messages/conversations', requireAuth(), requireLocalSession(), requireOwnerMailboxRead(config.nodeId), async (req, res) => {
-    const { conversations } = await readOwnerConversations(storage, readerOf(req));
+    const { conversations, contentRiskWarning } = await readOwnerConversations({ storage, config }, readerOf(req));
+    const warned = riskWarningField(contentRiskWarning);
     // Additive, for the Home's "waiting for your answer" band, which showed five threads out of a
     // 236 kB answer: waiting=true keeps the threads whose last message came in, outside the agents'
     // own mailboxes; since keeps those updated at or after it; limit hands out the first ones in the
@@ -545,7 +551,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const limitRaw = parseInt(String(req.query.limit ?? ''), 10);
     const previewRaw = parseInt(String(req.query.preview ?? ''), 10);
     if (!waiting && !since && !Number.isFinite(limitRaw) && !Number.isFinite(previewRaw)) {
-      res.json(success(config.nodeId, { conversations }));
+      res.json(success(config.nodeId, { ...warned, conversations }));
       return;
     }
     const matching = waiting ? conversations.filter(c => c.lastDirection === 'inbound' && !c.viaAgent) : conversations;
@@ -553,6 +559,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const page = Number.isFinite(limitRaw) ? kept.slice(0, Math.min(200, Math.max(1, limitRaw))) : kept;
     const preview = Number.isFinite(previewRaw) ? Math.min(2000, Math.max(1, previewRaw)) : 0;
     res.json(success(config.nodeId, {
+      ...warned,
       conversations: preview ? page.map(c => ({ ...c, lastMessage: String(c.lastMessage ?? '').slice(0, preview) })) : page,
       total: kept.length,
       // Before `since`: the band shows itself when threads wait outside the chosen window too.
@@ -568,13 +575,14 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   router.get('/v1/messages/overview', requireAuth(), requireLocalSession(), requireOwnerMailboxRead(config.nodeId), async (req, res) => {
     const limitRaw = parseInt(String(req.query.limit ?? ''), 10);
     const compact = req.query.compact === 'true';
-    const data = await readOwnerOverview(storage, readerOf(req), {
+    const { contentRiskWarning, ...data } = await readOwnerOverview({ storage, config }, readerOf(req), {
       unreadOnly: req.query.unread === 'true',
       compact,
       ...(Number.isFinite(limitRaw) ? { limit: Math.min(200, Math.max(1, limitRaw)) } : {}),
     });
     // A reader outside the page (an AI over the connector, a script) gets each row's address.
-    res.json(success(config.nodeId, compact ? data : {
+    res.json(success(config.nodeId, compact ? { ...riskWarningField(contentRiskWarning), ...data } : {
+      ...riskWarningField(contentRiskWarning),
       ...data,
       conversations: withConversationAddress(config.baseUrl, data.conversations),
       requests: withConversationAddress(config.baseUrl, data.requests),
@@ -589,14 +597,15 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
     const perPage = Math.min(200, Math.max(1, parseInt(req.query.per_page as string || '50', 10)));
     const asAgent = String(req.query.agent || '').trim();
-    const result = await readOwnerThread(storage, readerOf(req), conversationId, {
-      page, perPage, config, ...(asAgent ? { agentGaii: asAgent } : {}),
+    const result = await readOwnerThread({ storage, config }, readerOf(req), conversationId, {
+      page, perPage, records: true, ...(asAgent ? { agentGaii: asAgent } : {}),
     });
     if (!result.ok) {
       res.status(403).json(error(config.nodeId, result.code, result.message));
       return;
     }
     res.json(success(config.nodeId, {
+      ...riskWarningField(result.contentRiskWarning),
       url: conversationAddress(config.baseUrl, conversationId),
       messages: withMessageAddresses(config.baseUrl, conversationId, result.messages),
       total: result.total, page, per_page: perPage,

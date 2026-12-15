@@ -32,6 +32,8 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-15 — A reply row whose last message came from outside the account carries its content risk
+ *     marks for an AI reader, from the conversation list (services/owner/mailbox-reads.ts, F-93689d5dd5).
  *   2026-12-13 — The invitations source leaves out an organism that does not admit the calling agent
  *     (organism-read/name-invitations.ts, F-a5f3e4fbf8).
  *   v1.4.0 — 2026-12-13 — `from_kind` says what `from` names (an agent, an app, a person) on agent
@@ -288,8 +290,10 @@ const replies: WaitingSource = {
     readable: (c, deps) => !!mailboxReaderOf(c.auth, deps.config.nodeId),
     async read(deps, caller) {
         const reader = mailboxReaderOf(caller.auth, deps.config.nodeId)!;
-        const { conversations } = await readOwnerConversations(deps.storage, reader);
-        return conversations.filter(c => c.lastDirection === 'inbound' && !c.viaAgent).map(c => ({
+        // A row whose last message came from outside the account carries its content risk marks for
+        // an AI reader, as the conversation list does (services/owner/mailbox-reads.ts, F-93689d5dd5).
+        const { conversations } = await readOwnerConversations(deps, reader);
+        return conversations.filter(c => c.lastDirection === 'inbound' && !c.viaAgent).map(c => withRisk({
             kind: 'reply' as const, id: c.conversationId, group: 'answer' as const,
             ...(c.groupAlias ? { from: c.groupAlias } : { fromAccount: c.peerGhii }),
             subject: clip(c.subject, DETAIL_MAX) || clip(c.lastMessage, SUBJECT_FROM_TEXT),
@@ -298,7 +302,7 @@ const replies: WaitingSource = {
             href: conversationPath(c.conversationId),
             url: conversationAddress(deps.config.baseUrl, c.conversationId),
             act_with: 'aimeat_dm_send_as_owner',
-        }));
+        }, c.content_risk ?? null, ['subject', 'detail']));
     },
 };
 
@@ -523,7 +527,7 @@ const unread: WaitingSource = {
     readable: (c, deps) => !!mailboxReaderOf(c.auth, deps.config.nodeId),
     async read(deps, caller) {
         const reader = mailboxReaderOf(caller.auth, deps.config.nodeId)!;
-        const { unread: count } = await readOwnerInbox(deps.storage, reader, { page: 1, perPage: 1 });
+        const { unread: count } = await readOwnerInbox(deps, reader, { page: 1, perPage: 1 });
         return count > 0 ? [{
             kind: 'unread', id: 'unread', group: 'look', subject: '', count, href: '/v1/profile?tab=messages',
             act_with: 'aimeat_dm_inbox_as_owner',

@@ -7,6 +7,9 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — GET /:id/members takes the rows a hidden roster shows from accountabilityRows
+ *     (services/organism/privacy.ts), the rule the MCP organism tools ask too; the answer is the same
+ *     (coherence remark 12, security review M16).
  *   2026-12-13 — GET /invitations/mine leaves out an organism that does not admit the calling agent
  *     (name-invitations.ts, F-a5f3e4fbf8).
  *   2026-12-11 — POST and DELETE /:id/admins change the admins list by one name in one statement
@@ -79,7 +82,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, optionalAuth } from '../../auth/middleware.js';
 import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
-import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules } from '../../services/organism/privacy.js';
+import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules, accountabilityRows } from '../../services/organism/privacy.js';
 import { handOverOwnership, addOrganismOwner, removeOrganismOwner, isOrganismOwner } from '../../services/organism/ownership.js';
 import { organismForManager, organismForOwner } from '../../services/organism-read/manager.js';
 import { nameInvitationsOf, nameInvitationTo } from '../../services/organism-read/name-invitations.js';
@@ -126,9 +129,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     // rows — creator/admins + the caller's own row — while the TRUE total stays (count ≠ identity).
     const canSeeRoster = await canSeeMembers(storage, organism, rosterCaller);
     if (!canSeeRoster) {
-      const visible = members.filter(m => m.role === 'creator' || m.role === 'admin'
-        || isOrganismOwner(organism, m.ghii) || organism.admins.includes(m.ghii)
-        || (rosterCaller.ownerName && m.ghii === rosterCaller.ownerName));
+      const visible = accountabilityRows(organism, members, rosterCaller.ownerName);
       res.json(success(config.nodeId, { members: visible, total: members.length, members_hidden: true }));
       return;
     }

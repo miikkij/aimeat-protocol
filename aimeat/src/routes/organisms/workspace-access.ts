@@ -6,6 +6,10 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — POST /:id/workspace-access runs services/workspace/access-request.ts, the request
+ *     aimeat_workspace_access runs too (the cut, the record, the consent, the notice), and its limit is
+ *     named (workspace.access-request) so the tool counts in it (security review M16, F-66e36c94a7,
+ *     coherence C2 and C4). The answers are the same; the record now also announces the memory change.
  *   2026-12-15 — POST /v1/organisms/:id/invitations/email takes dry_run: the preview of what would be
  *     sent (services/invitation/email.ts), writing and sending nothing; a dry_run that is not a boolean
  *     is refused (400 INVALID_INPUT), never read as a send.
@@ -133,7 +137,7 @@ import { organismLink } from '../../services/notifications/links.js';
 import { hashPassword } from '../../services/password.js';
 import { provisionOwner, ProvisionEmailTakenError, RegistrationClosedError, emailHashOf } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
-import { isOrganismOwner, organismOwners } from '../../services/organism/ownership.js';
+import { isOrganismOwner } from '../../services/organism/ownership.js';
 import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/enrichment.js';
 import { isOrgManager } from '../../services/workspace/access.js';
 import { workspaceMetaReader } from '../../services/workspace/meta.js';
@@ -141,6 +145,7 @@ import { workspaceRegistrations } from '../../services/workspace/meta-read.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { decideAccessRequest, requestStatus } from '../../services/workspace/access-decision.js';
+import { requestWorkspaceAccess } from '../../services/workspace/access-request.js';
 import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../../services/organism-read/workspace-access-requests.js';
 import { pendingEmailInvitationsFor } from '../../services/organism-read/manager.js';
 import { servedDomain } from '../../services/app-domains/registry.js';
@@ -173,7 +178,7 @@ function keyLandingTarget(raw: unknown, config: AimeatConfig): string | null {
 
 export function registerOrganismWorkspaceAccessRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
   const {
-    memberRole, bareOwner, canReadWsManifest, readWsManifests, findWsEntry, ensureConsent,
+    memberRole, bareOwner, canReadWsManifest, readWsManifests, findWsEntry,
     memberRolesForWs, setWorkspaceRole, revokeWorkspaceRole,
     requireWsManager, requireOrgAdmin, refuseOrgAdmin, requireMember, requireOrgMember, codeInviteGuards,
   } = H;
@@ -316,61 +321,28 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
   /* ── POST /v1/organisms/:id/workspace-access — request access to a workspace. Records the request
    * and grants the requester's OWN contributions to the organism, so once approved their additions
    * are visible to the creator + other members. Body: { ws, message? }. ── */
-  router.post('/v1/organisms/:id/workspace-access', requireAuth(), requireRestScope('organism:invite'), requireRole('agent'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.25 })), async (req, res) => {
+  router.post('/v1/organisms/:id/workspace-access', requireAuth(), requireRestScope('organism:invite'), requireRole('agent'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.25 }), undefined, 'workspace.access-request'), async (req, res) => {
     const id = req.params.id as string;
     const { ws } = req.body ?? {};
-    // The message is kept to 1000 characters, as a code key's message is (F-1906e6efa9).
-    const message = typeof req.body?.message === 'string' ? (req.body.message as string).slice(0, 1000) : '';
     const organism = await storage.getOrganism(id);
     if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
     if (!(await memberRole(req, organism, id))) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
     if (!ws || typeof ws !== 'string') { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'ws is required')); return; }
     const entry = await findWsEntry(id, ws);
     if (!entry) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Workspace not found')); return; }
+    // The message cut, the record, the consent, the pending dedupe and the notice to the deciders:
+    // services/workspace/access-request.ts, which aimeat_workspace_access request runs too. The
+    // record holder is this session's identity, as it was here (an agent's own GAII).
     const callerGaii = resolveIdentity(req.auth!, config.nodeId);
-    const ownerName = req.auth!.owner as string;
-    const createdBy = entry.createdBy ?? bareOwner(entry.ownerGaii);
-    if (createdBy === ownerName) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'You created this workspace')); return; }
-    const now = new Date().toISOString();
-    // A request of this person that still waits was already told to the deciders: a repeat refreshes
-    // the record and sends no second notice (F-1906e6efa9). A decided one notifies again.
-    const requestKey = `organism.${id}.w.${ws}.access.request.${ownerName}`;
-    const alreadyPending = (await storage.listAllMemory({ prefix: requestKey, limit: 20 })).items
-      .some(r => r.key === requestKey && localAccountName(r.ownerGaii) === ownerName && (r.value as { status?: unknown } | null)?.status === 'pending');
-    await storage.setMemory({
-      key: requestKey, ownerGaii: callerGaii,
-      value: { ws, requester: ownerName, requester_gaii: callerGaii, message: typeof message === 'string' ? message : '', status: 'pending', createdAt: now },
-      visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+    const r = await requestWorkspaceAccess({ storage, config }, {
+      orgId: id, ws, entry: { createdBy: entry.createdBy ?? bareOwner(entry.ownerGaii), ...(entry.name ? { name: entry.name } : {}) },
+      requester: req.auth!.owner as string, holderGaii: callerGaii, principal: callerGaii, message: req.body?.message,
     });
-    // Share the requester's own future contributions with the organism (read).
-    await ensureConsent(callerGaii, `organism.${id}.w.${ws}.**`, `organism.${id}`, 'workspace-contribution');
-    if (alreadyPending) {
-      res.status(201).json(success(config.nodeId, { status: 'requested', ws, workspace_creator: createdBy, already_pending: true }));
-      return;
+    if (!r.ok) {
+      if (r.code === 'NOT_FOUND') { res.status(404).json(error(config.nodeId, 'NOT_FOUND', r.message)); return; }
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', r.message)); return;
     }
-    // Notify the workspace creator so the request doesn't go unnoticed. Approve/Deny buttons post the
-    // decision endpoint with the clicker's (creator/admin) JWT — the route re-authorizes, so a stale
-    // click just 403s/no-ops.
-    const wsDecision = `/v1/organisms/${id}/workspace-access/decision`;
-    // A workspace whose creator's account was erased, or who left, names no account as its creator
-    // (an erasure pseudonym, or the organism's own namespace): the request then goes to the
-    // organism's owners and admins, who decide it.
-    const deciders = createdBy.includes(':')
-      ? [...new Set([...organismOwners(organism), ...(organism.admins ?? [])])].filter(o => !o.includes(':'))
-      : [createdBy];
-    for (const decider of deciders) await notify(storage, `${decider}@${config.nodeId}`, {
-      type: 'workspace_access_request',
-      title: `${ownerName} requested access to "${entry.name ?? ws}"`,
-      body: typeof message === 'string' ? message : '',
-      link: organismLink(id, ws),
-      i18n: { key: 'workspace_access_request', vars: { who: ownerName, ws: entry.name ?? ws, message: typeof message === 'string' ? message : '' } },
-      actions: [
-        { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: wsDecision, body: { ws, requester: ownerName, decision: 'approve' }, style: 'primary' },
-        { id: 'deny', label: 'Deny', kind: 'api', method: 'POST', endpoint: wsDecision, body: { ws, requester: ownerName, decision: 'deny' }, style: 'danger', confirm: true },
-      ],
-    });
-    emitChange('notifications');
-    res.status(201).json(success(config.nodeId, { status: 'requested', ws, workspace_creator: createdBy }));
+    res.status(201).json(success(config.nodeId, r.answer));
   });
 
   // requestStatus (what a request record says about itself) and the decision itself live in

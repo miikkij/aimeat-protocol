@@ -10,6 +10,9 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-15 — A limit mounted on one route can be named (RouteLimit), and countAreaCall answers it,
+ *     so the route's MCP twin counts in the route's own store; the workspace-writes routes name theirs
+ *     (coherence C4, security review M16). An unnamed limiter is counted as before.
  *   2026-12-15 — Every signed-in request also counts against its address (IPv6 by its /64), with a
  *     limit ten times the caller's own. Each identity had only its own count, so one address that
  *     made many accounts multiplied its limit by their number. Ten times, so an office whose people
@@ -89,17 +92,28 @@ export type RateLimitOptions = Partial<RateLimitTier> & { keyBy?: 'auto' | 'ip' 
  */
 export type RateArea = 'memory' | 'work' | 'boards' | 'flags' | 'appeals' | 'catalogue';
 
+/**
+ * The limits mounted on ONE route rather than on a path prefix, each named so that the route's MCP
+ * twin counts in the same store (mcp/area-rate-limit.ts ROUTE_LIMIT_OF_TOOL). Each route keeps its own
+ * store, as it had: the name only lets the twin reach it (coherence C4, security review M16).
+ */
+export type RouteLimit =
+    | 'workspace.drafts' | 'workspace.doc-append' | 'workspace.doc-section'
+    | 'workspace.spaces-add' | 'workspace.sections-set' | 'workspace.suggestion-decide'
+    | 'workspace.rows-append' | 'workspace.row-restore' | 'workspace.access-request';
+
 /** One count against an area's limit, with the window the limit counts in. */
 export type AreaTake = RateTake & { windowMs: number };
 
-// process-local: one counter per area for REST and MCP in this process; with a second process each counts its own requests, as the REST limiters already do.
-const areaCounters = new Map<RateArea, (principal: { sub: string; roles: readonly string[] }) => AreaTake>();
+// process-local: one counter per area and per named route limit for REST and MCP in this process; with a second process each counts its own requests, as the REST limiters already do.
+const areaCounters = new Map<RateArea | RouteLimit, (principal: { sub: string; roles: readonly string[] }) => AreaTake>();
 
 /**
- * Count one call of `area` for an identified principal against the area's limit, the store its REST
- * paths count in. Null when no limiter of that area is mounted in this process (a unit harness).
+ * Count one call of `area` (or of a named route limit) for an identified principal against its limit,
+ * the store its REST path counts in. Null when no limiter of that name is mounted in this process (a
+ * unit harness).
  */
-export function countAreaCall(area: RateArea, principal: { sub: string; roles: readonly string[] }): AreaTake | null {
+export function countAreaCall(area: RateArea | RouteLimit, principal: { sub: string; roles: readonly string[] }): AreaTake | null {
     return areaCounters.get(area)?.(principal) ?? null;
 }
 
@@ -110,7 +124,7 @@ export function countAreaCall(area: RateArea, principal: { sub: string; roles: r
  *   so a setting saved on the Config endpoint takes effect on the next request. The numbers were
  *   copied when the limiter was built, so a saved limit waited for a restart (2026-10-11).
  */
-export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}, roleMultipliers?: RoleMultipliers, area?: RateArea) {
+export function rateLimit(opts: RateLimitOptions | (() => RateLimitOptions) = {}, roleMultipliers?: RoleMultipliers, area?: RateArea | RouteLimit) {
     const read = typeof opts === 'function' ? opts : () => opts;
     const keyBy = read().keyBy ?? 'auto';
 

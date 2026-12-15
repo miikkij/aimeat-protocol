@@ -29,12 +29,17 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-15 — The MCP twins of the workspace-writes routes count in their route's own limit
+ *     (ROUTE_LIMIT_OF_TOOL): a workspace draft, document edit, space, section index, suggestion
+ *     decision, row append, row restore and access request met only the global limit over MCP
+ *     (coherence C4, F-66e36c94a7; security review M16). aimeat_workspace_access counts a request
+ *     only, aimeat_workspace_suggestions a decision only, once per call.
  *   2026-12-15 — The storage tools (aimeat_storage_upload, _download, _delete) are in the memory area,
  *     as /v1/memory/files is; areaLimitRefusal() is the one count, which the resource gate asks too
  *     (security review M15, F-93a447f2a2).
  *   v1.0.0 — 2026-12-14 — Initial (coherence C-7).
  */
-import { countAreaCall, type RateArea } from '../middleware/rate-limit.js';
+import { countAreaCall, type RateArea, type RouteLimit } from '../middleware/rate-limit.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { parseGaiiLoose } from '../utils/gaii.js';
 import { toolError } from './tool-error.js';
@@ -62,6 +67,41 @@ const AREA_OF_TOOL: ReadonlyMap<string, RateArea> = new Map(
   (Object.entries(AREAS) as Array<[RateArea, readonly string[]]>).flatMap(([area, tools]) => tools.map(t => [t, area] as [string, RateArea])),
 );
 
+/** A tool whose REST twin is ONE route with a limit of its own, and the calls of the tool that are that route's act. */
+interface RouteLimitOfTool { limit: RouteLimit; counts?: (args: Record<string, unknown>) => boolean }
+
+/**
+ * The tools whose REST twin carries a named route limit (middleware/rate-limit.ts RouteLimit): the
+ * workspace-writes routes. A tool that does more than its twin's act counts only the calls that are
+ * that act: aimeat_workspace_access only a request, aimeat_workspace_suggestions only a decision, as
+ * the list routes beside them have no limit (coherence C4, security review M16). aimeat_contact_invite
+ * is not here: its twin's per-principal limit is the same number in the same window as the account-wide
+ * count the invitation service itself takes on both surfaces (services/contact/invitations.ts
+ * takeEmailLookup), which every principal of the account fills first.
+ */
+// process-local: nothing breaks; a constant table built from the source, the same in every process.
+const ROUTE_LIMIT_OF_TOOL: ReadonlyMap<string, RouteLimitOfTool> = new Map<string, RouteLimitOfTool>([
+  ['aimeat_workspace_write', { limit: 'workspace.drafts' }],
+  ['aimeat_workspace_doc_append', { limit: 'workspace.doc-append' }],
+  ['aimeat_workspace_doc_section_replace', { limit: 'workspace.doc-section' }],
+  ['aimeat_workspace_space_add', { limit: 'workspace.spaces-add' }],
+  ['aimeat_workspace_sections_set', { limit: 'workspace.sections-set' }],
+  ['aimeat_workspace_suggestions', { limit: 'workspace.suggestion-decide', counts: (a) => a.action === 'decide' }],
+  ['aimeat_workspace_rows_append', { limit: 'workspace.rows-append' }],
+  ['aimeat_workspace_rows_restore', { limit: 'workspace.row-restore' }],
+  ['aimeat_workspace_access', { limit: 'workspace.access-request', counts: (a) => a.action === 'request' }],
+]);
+
+/** The limit one call of `tool` with `args` counts in: its area's, its route's, or none. */
+function limitOfCall(tool: string, args: unknown): RateArea | RouteLimit | null {
+  const area = AREA_OF_TOOL.get(tool);
+  if (area) return area;
+  const route = ROUTE_LIMIT_OF_TOOL.get(tool);
+  if (!route) return null;
+  const given = args && typeof args === 'object' ? args as Record<string, unknown> : {};
+  return !route.counts || route.counts(given) ? route.limit : null;
+}
+
 export interface AreaRateLimitDeps {
   principal: () => string;
   /** The roles of this request's token, for the role multiplier; empty when the caller has none. */
@@ -75,11 +115,12 @@ function rolesByShape(principal: string): string[] {
 }
 
 /**
- * Count one call of the area `tool` belongs to, for this principal. The sentence the REST 429 gives
- * when the call is over the limit; null when it is within it, or the tool is in no area.
+ * Count one call of the area `tool` belongs to (or of its REST twin's route limit, for the call's
+ * `args`), for this principal. The sentence the REST 429 gives when the call is over the limit; null
+ * when it is within it, or the call is in no limit.
  */
-export function areaLimitRefusal(tool: string, deps: AreaRateLimitDeps): string | null {
-  const area = AREA_OF_TOOL.get(tool);
+export function areaLimitRefusal(tool: string, deps: AreaRateLimitDeps, args?: unknown): string | null {
+  const area = limitOfCall(tool, args);
   const sub = deps.principal();
   if (!area || !sub || isAnonymousPrincipal({ sub })) return null;
   const given = deps.roles?.() ?? [];
@@ -95,9 +136,10 @@ export function withAreaRateLimit(register: AnyFn, deps: AreaRateLimitDeps): Any
     const name = args[0] as string;
     const last = args.length - 1;
     const handler = args[last];
-    if (typeof handler !== 'function' || !AREA_OF_TOOL.has(name)) return register(...args);
+    if (typeof handler !== 'function' || (!AREA_OF_TOOL.has(name) && !ROUTE_LIMIT_OF_TOOL.has(name))) return register(...args);
     const wrapped = (...handlerArgs: unknown[]): unknown => {
-      const over = areaLimitRefusal(name, deps);
+      // Once per call: the tool's arguments decide whether this call is its twin route's act.
+      const over = areaLimitRefusal(name, deps, handlerArgs[0]);
       if (over) return toolError('RATE_LIMITED', over);
       return (handler as AnyFn)(...handlerArgs);
     };

@@ -6,6 +6,9 @@
  *   and the REST side is the limiter server.ts mounts on /v1/memory. A call within the limit runs the
  *   tool (the designed use); a tool outside every area is not counted.
  * @version-history
+ *   2026-12-15 — The MCP twins of the named workspace-writes route limits count in them: an access
+ *     request only, and a draft write once per call (coherence C4, security review M16); both tests
+ *     failed before the fix.
  *   2026-12-15 — The storage tools and the aimeat://memory and aimeat://storage resource reads count
  *     against the memory limit (security review M15, F-93a447f2a2); both tests failed before the fix.
  *   v1.0.0 — 2026-12-14 — Initial.
@@ -126,6 +129,43 @@ describe('MCP area rate limit (coherence C-7)', () => {
         expect(over.content[0].text).toMatch(/^RATE_LIMITED: Too many requests\. Limit: 3 per 60s\./);
         expect(runs.download).toHaveBeenCalledTimes(1);
         expect(restCall(limiter, agent)).toBe(429);
+    });
+
+    // Coherence C4 (security review M16): a route-level limit, named, is counted by its MCP twin.
+    it('aimeat_workspace_access counts a request in the limit of POST /workspace-access, and nothing else of the tool', async () => {
+        const limiter = rateLimit({ max: 2, windowMs: 60_000 }, undefined, 'workspace.access-request');
+        const agent = 'asker#erin@area-test-node';
+        const { register, handlers } = capture();
+        const run = vi.fn(async () => ({ content: [{ type: 'text', text: 'requested' }] }));
+        toolRegistrar(register, { scopes: () => ['*'], principal: () => agent, roles: () => ['agent'], storage, config, declareAnswerSize: false })(
+            'aimeat_workspace_access', { description: 'access' }, run);
+        const tool = handlers.get('aimeat_workspace_access')!;
+
+        expect(((await tool({ action: 'request', ws: 'w1' }, {})) as { isError?: boolean }).isError).toBeFalsy();
+        // A list and a decision are not the route's act: not counted.
+        for (let n = 0; n < 4; n++) await tool({ action: 'list', ws: 'w1' }, {});
+        expect(restCall(limiter, agent)).toBe(200);
+        const over = await tool({ action: 'request', ws: 'w1' }, {}) as { isError?: boolean; content: Array<{ text: string }> };
+        expect(over.isError).toBe(true);
+        expect(over.content[0].text).toMatch(/^RATE_LIMITED: Too many requests\. Limit: 2 per 60s\./);
+        expect(run).toHaveBeenCalledTimes(5);
+        expect(restCall(limiter, agent)).toBe(429);
+        // A list still runs while requests are over the limit.
+        await tool({ action: 'list', ws: 'w1' }, {});
+        expect(run).toHaveBeenCalledTimes(6);
+    });
+
+    it('aimeat_workspace_write counts in the drafts route\'s limit, once per call', async () => {
+        const limiter = rateLimit({ max: 2, windowMs: 60_000 }, undefined, 'workspace.drafts');
+        const agent = 'writer#erin@area-test-node';
+        const { register, handlers } = capture();
+        const run = vi.fn(async () => ({ content: [{ type: 'text', text: 'written' }] }));
+        toolRegistrar(register, { scopes: () => ['*'], principal: () => agent, roles: () => ['agent'], storage, config, declareAnswerSize: false })(
+            'aimeat_workspace_write', { description: 'write' }, run);
+        expect(((await handlers.get('aimeat_workspace_write')!({ ws: 'w1' }, {})) as { isError?: boolean }).isError).toBeFalsy();
+        expect(restCall(limiter, agent)).toBe(200);
+        expect(((await handlers.get('aimeat_workspace_write')!({ ws: 'w1' }, {})) as { isError?: boolean }).isError).toBe(true);
+        expect(run).toHaveBeenCalledTimes(1);
     });
 
     it('a resource read of aimeat://memory or aimeat://storage counts as its read tool, once per read', async () => {

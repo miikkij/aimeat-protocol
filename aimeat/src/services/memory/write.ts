@@ -29,6 +29,9 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-15 — The directory refresh on profile.<x>.interests|location falls back to
+ *     notifyDirectoryChange (services/directory.ts) when the caller passes no onDirectoryChange, so
+ *     aimeat_memory_write refreshes it as POST /v1/memory does (portion 15 coherence C1).
  *   2026-12-14 — A change of a public record held for the owner records the writer's app, and
  *     `input.writtenByApp` marks the record with it when the owner's approval writes it; the approval
  *     kept the mark of the value it replaced (F-e3bb6cd709).
@@ -206,6 +209,7 @@ import { nodeContext } from '../node/context.js';
 import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
 import { runAutomationRecipesForWrite } from '../ecosystem/automation.js';
 import { logger } from '../../utils/logger.js';
+import { notifyDirectoryChange } from '../directory.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { misdirectedCrewKey, crewSitesWriteRefusal } from '../crews/def-envelope.js';
@@ -793,8 +797,10 @@ export async function afterMemoryWrite(
         logger.warn('memory write: an MCP change notification failed, the write stands', { key, error: String(err) });
     }
 
-    // The directory refreshes on the two profile keys it indexes.
-    if (deps.onDirectoryChange && /^profile\.[^.]+\.(interests|location)$/.test(key)) deps.onDirectoryChange();
+    // The directory refreshes on the two profile keys it indexes. A caller with no handle of its own
+    // (an MCP tool) reaches the node's directory through notifyDirectoryChange, as the consent writer
+    // does (services/consent/write.ts), so no surface can leave the refresh out (coherence C1).
+    if (/^profile\.[^.]+\.(interests|location)$/.test(key)) (deps.onDirectoryChange ?? notifyDirectoryChange)();
 
     deps.stats?.increment('memory_writes');
 

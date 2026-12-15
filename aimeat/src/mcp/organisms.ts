@@ -11,6 +11,10 @@
  *   import { registerOrganismsTools } from './organisms.js';
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-15 — The organism resource, aimeat_organism_get and aimeat_organism_members take the rows a
+ *     hidden roster shows from accountabilityRows (services/organism/privacy.ts), the rule GET
+ *     /v1/organisms/:id/members asks; each carried its own copy with fewer terms. The answers are the
+ *     same today (coherence remark 12, security review M16).
  *   2026-12-03 — aimeat_organism_update takes agent_policy, the organism's AI rules, as PUT
  *     /v1/organisms/:id does (services/organism/agent-policy-set.ts).
  *   2026-11-21 — aimeat_organism_get carries the organism's own `objectives` for a member, with level,
@@ -150,7 +154,7 @@ import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { provenanceForWrite } from '../services/ai/provenance.js';
 import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../services/organism/lifecycle.js';
-import { canSeeMembers, rosterAgentsFor, writesPastAppRules, type RosterCaller } from '../services/organism/privacy.js';
+import { canSeeMembers, rosterAgentsFor, writesPastAppRules, accountabilityRows, type RosterCaller } from '../services/organism/privacy.js';
 import { emitChange } from '../services/event-bus.js';
 import { ZipSecurityError } from '../services/safe-zip.js';
 import { recordSecurityIncident } from '../services/security-incident.js';
@@ -230,7 +234,7 @@ export function registerOrganismsTools(
             // Roster privacy (memberVisibility): below the tier only creator/admin rows + own row.
             const canSeeRoster = await canSeeMembers(storage, organism, await rosterCaller());
             const members = canSeeRoster ? allMembers
-                : allMembers.filter(m => m.role === 'creator' || m.role === 'admin' || m.ghii === getOwnerName());
+                : accountabilityRows(organism, allMembers, getOwnerName());
             return {
                 contents: [{
                     uri: uri.toString(),
@@ -331,7 +335,7 @@ export function registerOrganismsTools(
             // Roster privacy (memberVisibility): below the tier only creator/admin rows + own row.
             const canSeeRoster = await canSeeMembers(storage, organism, await rosterCaller());
             const members = canSeeRoster ? allMembers
-                : allMembers.filter(m => m.role === 'creator' || m.role === 'admin' || m.ghii === getOwnerName());
+                : accountabilityRows(organism, allMembers, getOwnerName());
 
             return {
                 content: [{
@@ -453,7 +457,7 @@ export function registerOrganismsTools(
             const caller = await rosterCaller();
             const canSeeRoster = await canSeeMembers(storage, organism, caller);
             const members = canSeeRoster ? allMembers
-                : allMembers.filter(m => m.role === 'creator' || m.role === 'admin' || m.ghii === getOwnerName());
+                : accountabilityRows(organism, allMembers, getOwnerName());
 
             // Same-owner agents inherit a member's access implicitly, so "who can touch this
             // organism" is enumerable: the agents per member, to whom and which ones, are the REST

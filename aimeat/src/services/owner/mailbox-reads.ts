@@ -31,13 +31,23 @@
  *   A FEDERATED session is refused as well. Its `owner` is the local part of a name that belongs to
  *   another node, so the mailbox it resolves to is whichever local account happens to share that
  *   name.
+ *
+ *   CONTENT RISK. An app or an agent reading in the owner's name is an AI reader: every message,
+ *   conversation row and first-contact request whose words came from someone outside the account
+ *   carries `content_risk` (services/content/risk-read.ts), and each read answers the warning line as
+ *   `contentRiskWarning`. The owner in person gets no field. A row's last message and a request's
+ *   first message are read as outside items (subject kind 'external'), because the row does not carry
+ *   the message id the stored marks are kept under; the thread read gives the message's own marks.
  * @structure MESSAGES_READ_AS_OWNER_SCOPE · mailboxReaderOf · delegateReaderFor · readOwnerInbox ·
  *   readOwnerConversations · readOwnerThread · readOwnerOverview · noteDelegatedRead
  * @usage
  *   const reader = mailboxReaderOf(req.auth!, config.nodeId);
  *   if (!reader) → 403
- *   const { conversations } = await readOwnerConversations(storage, reader);
+ *   const { conversations, contentRiskWarning } = await readOwnerConversations({ storage, config }, reader);
  * @version-history
+ *   v1.5.0 — 2026-12-15 — The four reads take { storage, config } and mark an outside sender's words for an
+ *     app or an agent reading in the owner's name, as aimeat_dm_thread and the agent's own reads do; the
+ *     records of a message's provenance come with `records: true` (F-93689d5dd5).
  *   v1.4.1 — 2026-10-27 — readOwnerThread of an agent's thread asks readAgentDmThread for the owner's
  *     whole merge, which an agent of its own now gets only with messages:read-as-owner (secaudit2026oct26).
  *   v1.4.0 — 2026-10-26 — readOwnerThread: each message carries its reactions (services/message-reactions.ts).
@@ -56,7 +66,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, DirectMessageRecord, ConversationRecord } from '../../storage/interface.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { isForeignPrincipal, isSameOwner, localAccountName } from '../../utils/gaii.js';
+import { isForeignPrincipal, isSameOwner, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { createMessagingDbService, type OwnerConversation } from '../db/messaging-db-service.js';
 import { createMessagesInboxService, type InboxOverview } from '../db/messages-inbox-db-service.js';
 import type { AgentRecordView } from '../agent/record-view.js';
@@ -64,7 +74,82 @@ import { withMessageProvenance } from '../message/provenance.js';
 import { readAgentDmThread } from '../agent/dm-reads.js';
 import { withReactions } from '../message/reactions.js';
 import { isParticipant } from '../conversation/group.js';
+import { riskForRead, messageRiskItems, withRisk, type ReadItem, type RiskReader } from '../content/risk-read.js';
+import type { ContentRisk } from '../content/risk-types.js';
+import type { InboxRequest } from '../db/messages-inbox-db-service.js';
 import { logger } from '../../utils/logger.js';
+
+type MailboxDeps = { storage: Storage; config: AimeatConfig };
+
+/** A message, row or request as the reads answer it: with `content_risk` for an AI reader. */
+export type WithContentRisk<T> = T & { content_risk?: ContentRisk };
+
+/** The answer's warning line under the field name every read answers it with, or nothing. */
+export function riskWarningField(warning: string | null): { content_risk_warning?: string } {
+  return warning ? { content_risk_warning: warning } : {};
+}
+
+/** The reader the content risk read asks: anyone but the owner in person is an AI reader. */
+function riskReaderOfMailbox(reader: MailboxReader): RiskReader {
+  return { principal: reader.actor, ownerGhii: reader.ownerGhii, inPerson: reader.kind === 'owner' };
+}
+
+const MESSAGE_WORDS = ['subject', 'body', 'attachments', 'interactive'] as const;
+
+/** The messages of one answer with their marks, and the answer's warning line. */
+async function markMessages<T extends DirectMessageRecord>(
+  deps: MailboxDeps, reader: MailboxReader, messages: T[],
+): Promise<{ messages: Array<WithContentRisk<T>>; contentRiskWarning: string | null }> {
+  const rr = await riskForRead(deps, riskReaderOfMailbox(reader), messageRiskItems(messages));
+  return {
+    messages: messages.map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, MESSAGE_WORDS) as unknown as WithContentRisk<T>),
+    contentRiskWarning: rr.warning,
+  };
+}
+
+/** Whether words written by `who` came from outside the reader's account (an unknown writer does not). */
+function fromOutside(who: string | undefined, reader: MailboxReader): boolean {
+  return !!who && ownerGhiiOf(who) !== reader.ownerGhii;
+}
+
+/**
+ * Conversation rows (and the rows folded into them) and first-contact requests with their marks: a
+ * row whose last message, and a request whose first message, someone outside the account wrote.
+ */
+async function markRowsAndRequests<R extends OwnerConversation>(
+  deps: MailboxDeps, reader: MailboxReader, rows: R[], requests: InboxRequest[] = [],
+): Promise<{ rows: Array<WithContentRisk<R>>; requests: Array<WithContentRisk<InboxRequest>>; contentRiskWarning: string | null }> {
+  const flat: OwnerConversation[] = [];
+  const walk = (list: readonly OwnerConversation[]) => { for (const c of list) { flat.push(c); if (c.folded) walk(c.folded); } };
+  walk(rows);
+  const items: ReadItem[] = [];
+  const at = new Map<object, number>();
+  for (const c of flat) {
+    if (!fromOutside(c.lastSenderGhii, reader)) continue;
+    at.set(c, items.length);
+    items.push({
+      subject: { kind: 'external', owner: reader.ownerGhii, ref: `conversation:${c.conversationId}:last` },
+      text: [c.subject ?? '', c.lastMessage ?? ''].filter(s => s.trim()).join('\n\n'),
+    });
+  }
+  for (const r of requests) {
+    if (!fromOutside(r.contactId, reader)) continue;
+    at.set(r, items.length);
+    items.push({ subject: { kind: 'external', owner: reader.ownerGhii, ref: `request:${r.conversationId}` }, text: r.body });
+  }
+  if (!items.length) return { rows, requests, contentRiskWarning: null };
+  const rr = await riskForRead(deps, riskReaderOfMailbox(reader), items);
+  const riskOf = (o: object): ContentRisk | null => (at.has(o) ? rr.items[at.get(o)!] ?? null : null);
+  const markRow = <C extends OwnerConversation>(c: C): C => {
+    const marked = withRisk(c as unknown as Record<string, unknown>, riskOf(c), ['subject', 'lastMessage']) as unknown as C;
+    return c.folded ? { ...marked, folded: c.folded.map(markRow) } : marked;
+  };
+  return {
+    rows: rows.map(markRow),
+    requests: requests.map(r => withRisk(r as unknown as Record<string, unknown>, riskOf(r), ['preview', 'body']) as unknown as InboxRequest),
+    contentRiskWarning: rr.warning,
+  };
+}
 
 /**
  * Read the owner's mailbox as the owner. Outside every wildcard (utils/scope-coverage.ts): "Full
@@ -137,34 +222,37 @@ export function noteDelegatedRead(reader: MailboxReader, what: string, detail: R
 
 /** Inbound messages from accepted contacts, newest first. Pending first-contact senders stay out. */
 export async function readOwnerInbox(
-  storage: Storage,
+  deps: MailboxDeps,
   reader: MailboxReader,
-  /** `config`: each message then carries its record ({ id, record, record_url }), not only the summary. */
-  opts: { unreadOnly?: boolean; page: number; perPage: number; config?: AimeatConfig },
-): Promise<{ messages: DirectMessageRecord[]; total: number; unread: number }> {
+  /** `records`: each message then carries its record ({ id, record, record_url }), not only the summary. */
+  opts: { unreadOnly?: boolean; page: number; perPage: number; records?: boolean },
+): Promise<{ messages: Array<WithContentRisk<DirectMessageRecord>>; total: number; unread: number; contentRiskWarning: string | null }> {
+  const { storage } = deps;
   const { messages, total, unread } = await storage.listInbox(reader.ownerGhii, {
     unreadOnly: opts.unreadOnly ?? false, page: opts.page, perPage: opts.perPage,
   });
   const pending = new Set((await storage.listContacts(reader.ownerGhii, { state: 'pending' })).map(c => c.contactId));
   const visible = messages.filter(m => !pending.has(m.senderGhii));
   noteDelegatedRead(reader, 'inbox', { page: opts.page });
-  return { messages: await withMessageProvenance(storage, visible, opts.config), total, unread };
+  const marked = await markMessages(deps, reader, await withMessageProvenance(storage, visible, opts.records ? deps.config : undefined));
+  return { messages: marked.messages, total, unread, contentRiskWarning: marked.contentRiskWarning };
 }
 
 /** The conversation list. The owner in person also sees their agents' threads with other people. */
 export async function readOwnerConversations(
-  storage: Storage,
+  deps: MailboxDeps,
   reader: MailboxReader,
-): Promise<{ conversations: OwnerConversation[] }> {
-  const result = await createMessagingDbService(storage).ownerConversations(reader.ownerGhii, reader.ownerName, {
+): Promise<{ conversations: Array<WithContentRisk<OwnerConversation>>; contentRiskWarning: string | null }> {
+  const result = await createMessagingDbService(deps.storage).ownerConversations(reader.ownerGhii, reader.ownerName, {
     agentThreads: reader.kind === 'owner',
   });
   noteDelegatedRead(reader, 'conversations', { count: result.conversations.length });
-  return result;
+  const marked = await markRowsAndRequests(deps, reader, result.conversations);
+  return { conversations: marked.rows, contentRiskWarning: marked.contentRiskWarning };
 }
 
 export type OwnerThreadResult =
-  | { ok: true; messages: DirectMessageRecord[]; total: number;
+  | { ok: true; messages: Array<WithContentRisk<DirectMessageRecord>>; total: number; contentRiskWarning: string | null;
       conversation: { id: string; kind: ConversationRecord['kind']; subject?: string; participants: string[]; alias?: string; created_by: string; invited: string[]; you_manage: boolean } | null }
   | { ok: false; code: 'FORBIDDEN'; message: string };
 
@@ -176,12 +264,13 @@ export type OwnerThreadResult =
  * OWN agent, verified before anything is read under that identity.
  */
 export async function readOwnerThread(
-  storage: Storage,
+  deps: MailboxDeps,
   reader: MailboxReader,
   conversationId: string,
-  /** `config`: each message then carries its record ({ id, record, record_url }), not only the summary. */
-  opts: { page: number; perPage: number; agentGaii?: string; config?: AimeatConfig },
+  /** `records`: each message then carries its record ({ id, record, record_url }), not only the summary. */
+  opts: { page: number; perPage: number; agentGaii?: string; records?: boolean },
 ): Promise<OwnerThreadResult> {
+  const { storage } = deps;
   let readAs = reader.ownerGhii;
   if (opts.agentGaii) {
     if (reader.kind !== 'owner') {
@@ -211,10 +300,12 @@ export async function readOwnerThread(
   const found = await storage.getConversation(conversationId);
   const conversation = found && isParticipant(found, readAs) ? found : null;
   noteDelegatedRead(reader, 'thread', { conversationId, page: opts.page });
+  const marked = await markMessages(deps, reader, await withMessageProvenance(storage, result.messages, opts.records ? deps.config : undefined));
   return {
     ok: true,
-    messages: await withMessageProvenance(storage, result.messages, opts.config),
+    messages: marked.messages,
     total: result.total,
+    contentRiskWarning: marked.contentRiskWarning,
     conversation: conversation ? {
       id: conversation.id, kind: conversation.kind, subject: conversation.subject,
       participants: conversation.participants, alias: conversation.alias, created_by: conversation.createdBy,
@@ -242,20 +333,28 @@ export async function readOwnerThread(
  * it off and gets the whole body.
  */
 export async function readOwnerOverview(
-  storage: Storage,
+  deps: MailboxDeps,
   reader: MailboxReader,
   opts: { unreadOnly?: boolean; limit?: number; compact?: boolean } = {},
-): Promise<Omit<InboxOverview, 'agents'> & { agents: Array<AgentRecordView | AgentNames>; conversationsTotal: number }> {
-  const data = await createMessagesInboxService(storage).overview(reader.ownerGhii, reader.ownerName, {
+): Promise<Omit<InboxOverview, 'agents' | 'conversations' | 'requests'> & {
+  conversations: Array<WithContentRisk<OwnerConversation>>; requests: Array<WithContentRisk<InboxRequest>>;
+  agents: Array<AgentRecordView | AgentNames>; conversationsTotal: number; contentRiskWarning: string | null;
+}> {
+  const data = await createMessagesInboxService(deps.storage).overview(reader.ownerGhii, reader.ownerName, {
     inPerson: reader.kind === 'owner',
   });
   const matching = opts.unreadOnly ? data.conversations.filter(c => c.unread > 0) : data.conversations;
-  const conversations = opts.limit ? matching.slice(0, opts.limit) : matching;
-  noteDelegatedRead(reader, 'overview', { conversations: conversations.length });
-  if (!opts.compact) return { ...data, conversations, conversationsTotal: matching.length };
+  const shown = opts.limit ? matching.slice(0, opts.limit) : matching;
+  noteDelegatedRead(reader, 'overview', { conversations: shown.length });
+  // The marks read the whole words, before a compact row cuts them to a preview.
+  const marked = await markRowsAndRequests(deps, reader, shown, data.requests);
+  const conversations = marked.rows;
+  const risk = { requests: marked.requests, contentRiskWarning: marked.contentRiskWarning };
+  if (!opts.compact) return { ...data, conversations, ...risk, conversationsTotal: matching.length };
   return {
     ...data,
     conversations: conversations.map(previewRow),
+    ...risk,
     agents: data.agents.map((a): AgentNames => ({ gaii: a.gaii, name: a.name, displayName: a.displayName })),
     conversationsTotal: matching.length,
   };

@@ -12,6 +12,11 @@
  * @structure registerDmMessageTools(mcp, storage, config, getAgentGaii, peers, scopes, caller)
  * @usage import { registerDmMessageTools } from './dm-messages.js';
  * @version-history
+ *   2026-12-15 — aimeat_dm_thread_as_owner and aimeat_dm_inbox_as_owner carry the content risk marks of an
+ *     outside sender's words and the warning line, from the shared mailbox reads, as their REST twins
+ *     and aimeat_dm_thread do (F-93689d5dd5). Moves with no change in behaviour (portion 15 coherence
+ *     remarks 3, 4 and 7): one thread row for both thread tools, one refusal and one set of sender facts
+ *     for aimeat_dm_send and aimeat_dm_ask, and ownerGhiiOf from utils/gaii.ts.
  *   2026-12-12 — aimeat_dm_send and aimeat_dm_ask tell the send who sends (senderInPerson, senderScopes),
  *     as POST /v1/messages does, for a reply in a question's thread (F-ca19a903fa).
  *   2026-12-12 — Every conversation and message these tools return carries `url`, the address that opens
@@ -98,16 +103,18 @@ import { toolError } from './tool-error.js';
 import { resolveGroupTarget, soleParticipantNote } from '../services/message/alias.js';
 import { readAgentDmInbox, readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
 import { deleteOwnerMessage } from '../services/direct-message-delete.js';
-import { delegateReaderFor, readOwnerOverview, readOwnerThread, MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reads.js';
+import { delegateReaderFor, readOwnerOverview, readOwnerThread, riskWarningField, MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reads.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { sendGroupMessage } from '../services/conversation/group.js';
 import { broadcastFromPrincipal, broadcastProvenanceStamp, broadcastSummary } from '../services/message/broadcast.js';
 import type { DeliveryCtx } from '../services/message/delivery.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { parseGaiiLoose, localAccountName } from '../utils/gaii.js';
+// ownerGhiiOf: the GHII whose mailbox holds an agent's DMs (a message to `agent#alice@node` lands under `alice@node`).
+import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { fileRefFor } from '../services/file-refs.js';
-import type { DirectMessageAttachment } from '../storage/interface.js';
+import type { DirectMessageAttachment, DirectMessageRecord } from '../storage/interface.js';
+import type { ContentRisk } from '../services/content/risk-types.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../services/ai/provenance-result.js';
 import { mintMessageProvenance } from '../services/message/provenance.js';
@@ -132,12 +139,6 @@ import { conversationAddress } from '../services/message/address.js';
  * copy, whose readability depends on its visibility / a consent grant. `origin_ref` always names the
  * sender's copy so the agent can tell the two apart.
  */
-/** The GHII whose mailbox holds an agent's DMs — a message to `agent#alice@node` lands under `alice@node`. */
-function ownerGhiiOf(agentGaii: string): string {
-    const p = parseGaiiLoose(agentGaii);
-    return `${p.owner}@${p.node}`;
-}
-
 function attachmentView(a: DirectMessageAttachment, mailboxOwnerGhii: string): Record<string, unknown> {
     const originRef = fileRefFor(a.ownerGhii, a.storageKey);
     const localRef = a.mode === 'duplicate' && a.localKey ? fileRefFor(mailboxOwnerGhii, a.localKey) : undefined;
@@ -154,6 +155,32 @@ function attachmentView(a: DirectMessageAttachment, mailboxOwnerGhii: string): R
         expired: a.expired ?? false,
         note: 'Open it with aimeat_storage_download using this ref (key="<owner@node>/<key>" or owner + key). MCP never sends the bytes.',
     };
+}
+
+/**
+ * One message of a thread as aimeat_dm_thread and aimeat_dm_thread_as_owner show it, with its content
+ * risk marks; a held message's words are left out. The owner's read adds `read_at`.
+ */
+function threadRow(
+    baseUrl: string, m: DirectMessageRecord, conversationId: string, mailboxOwnerGhii: string,
+    provenance: object, risk: ContentRisk | null, withReadAt: boolean,
+): Record<string, unknown> {
+    return withRisk({
+        id: m.id,
+        url: conversationAddress(baseUrl, conversationId, m.id),
+        direction: m.direction,
+        from: m.senderGhii,
+        // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
+        ...(m.sentByAgent ? { sent_by_agent: m.sentByAgent, sent_by_agent_name: m.sentByAgentName ?? null } : {}),
+        to: m.recipientGhii,
+        subject: m.subject ?? null,
+        body: m.body,
+        attachments: m.attachments?.map(a => attachmentView(a, mailboxOwnerGhii)) ?? [],
+        interactive: m.interactive ?? null,
+        ...(withReadAt ? { read_at: m.readAt ?? null } : {}),
+        created_at: m.createdAt,
+        ...provenance,
+    } as Record<string, unknown>, risk, ['subject', 'body', 'attachments', 'interactive']);
 }
 
 export function registerDmMessageTools(
@@ -175,6 +202,21 @@ export function registerDmMessageTools(
     const sendLimitRefused = (wait: { message?: string }) => ({
         ...toolError('RATE_LIMITED', wait.message ?? 'This account has sent as many messages as it may this minute.'),
     });
+
+    /** Who sends, as POST /v1/messages tells the send (F-ca19a903fa): aimeat_dm_send and aimeat_dm_ask alike. */
+    const senderFacts = () => ({
+        senderReadsOwnerMailbox: scopeIsCovered(caller().scopes, MESSAGES_READ_AS_OWNER_SCOPE),
+        senderInPerson: caller().inPerson, senderScopes: caller().scopes,
+    });
+
+    /** A refused 1:1 send of aimeat_dm_send or aimeat_dm_ask, in the one shape both answer. */
+    const sendRefused = (result: { code?: string; reason?: string }, recipientGhii: string) => {
+        if (result.code === 'RATE_LIMITED') return sendLimitRefused({ message: result.reason });
+        const msg = result.reason ?? (result.code === 'RECIPIENT_NOT_FOUND'
+            ? `No such recipient: ${recipientGhii}`
+            : 'The recipient is not accepting messages from you (blocked or pending first-contact approval).');
+        return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: msg, code: result.code }) }] };
+    };
 
     // ── aimeat_dm_send — send a federated direct message from this agent to anyone ──
     mcp.registerTool(
@@ -283,17 +325,10 @@ export function registerDmMessageTools(
             const result = await sendDirectMessage(ctx, {
                 senderGhii, recipientGhii, body: body ?? '', replyToId: reply_to, attachments: mapped,
                 conversationId: conversation_id, subject, aiProvenanceId, sendLimit: turn,
-                senderReadsOwnerMailbox: scopeIsCovered(caller().scopes, MESSAGES_READ_AS_OWNER_SCOPE),
-                senderInPerson: caller().inPerson, senderScopes: caller().scopes,
+                ...senderFacts(),
             });
 
-            if (!result.ok) {
-                if (result.code === 'RATE_LIMITED') return sendLimitRefused({ message: result.reason });
-                const msg = result.reason ?? (result.code === 'RECIPIENT_NOT_FOUND'
-                    ? `No such recipient: ${recipientGhii}`
-                    : 'The recipient is not accepting messages from you (blocked or pending first-contact approval).');
-                return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: msg, code: result.code }) }] };
-            }
+            if (!result.ok) return sendRefused(result, recipientGhii);
 
             await prov.store();
             mandateLanded?.();
@@ -508,12 +543,15 @@ export function registerDmMessageTools(
         },
         async ({ limit, unread_only }) => {
             const reader = delegateReaderFor(getAgentGaii(), config.nodeId);
-            const data = await readOwnerOverview(storage, reader, { unreadOnly: unread_only ?? false, limit: limit ?? 30 });
+            // A row's last message and a request's first message from outside the account carry their
+            // content risk marks, as GET /v1/messages/overview gives them (F-93689d5dd5).
+            const data = await readOwnerOverview({ storage, config }, reader, { unreadOnly: unread_only ?? false, limit: limit ?? 30 });
             return {
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
-                        conversations: data.conversations.map(c => ({
+                        ...riskWarningField(data.contentRiskWarning),
+                        conversations: data.conversations.map(c => withRisk({
                             conversation_id: c.conversationId,
                             url: conversationAddress(config.baseUrl, c.conversationId),
                             with: c.peerGhii,
@@ -532,13 +570,13 @@ export function registerDmMessageTools(
                             ...(c.group ? { heading: c.group } : {}),
                             ...(c.archived ? { archived: { reason: c.archived.reason, since: c.archived.since, ...(c.archived.rule ? { rule: c.archived.rule } : {}) } } : {}),
                             ...(c.fold ? { stands_for: c.fold.count, folded_by: c.fold.kind, fold_label: c.fold.label } : {}),
-                        })),
+                        } as Record<string, unknown>, c.content_risk ?? null, ['subject', 'last_message'])),
                         conversations_total: data.conversationsTotal,
-                        requests: data.requests.map(r => ({
+                        requests: data.requests.map(r => withRisk({
                             from: r.contactId, from_name: data.peerNames[r.contactId] || null,
                             conversation_id: r.conversationId, preview: r.preview, created_at: r.createdAt,
                             ...(r.conversationId ? { url: conversationAddress(config.baseUrl, r.conversationId) } : {}),
-                        })),
+                        } as Record<string, unknown>, r.content_risk ?? null, ['preview'])),
                         important_message_ids: data.important,
                         note: 'Read one conversation with aimeat_dm_thread_as_owner. Reading marks nothing as read. url opens the conversation on the owner\'s Messages page.',
                     }),
@@ -558,7 +596,9 @@ export function registerDmMessageTools(
         },
         async ({ conversation_id, page, per_page }) => {
             const reader = delegateReaderFor(getAgentGaii(), config.nodeId);
-            const result = await readOwnerThread(storage, reader, conversation_id, { page: page ?? 1, perPage: per_page ?? 50 });
+            // Each message from outside the account carries its content risk marks, as GET
+            // /v1/messages/conversations/:id and aimeat_dm_thread give them (F-93689d5dd5).
+            const result = await readOwnerThread({ storage, config }, reader, conversation_id, { page: page ?? 1, perPage: per_page ?? 50 });
             if (!result.ok) {
                 return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: result.message, code: result.code }) }] };
             }
@@ -568,25 +608,11 @@ export function registerDmMessageTools(
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
+                        ...riskWarningField(result.contentRiskWarning),
                         conversation_id,
                         url: conversationAddress(config.baseUrl, conversation_id),
                         ...(result.conversation ? { conversation: result.conversation } : {}),
-                        messages: ordered.map(m => ({
-                            id: m.id,
-                            url: conversationAddress(config.baseUrl, conversation_id, m.id),
-                            direction: m.direction,
-                            from: m.senderGhii,
-                            // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
-                            ...(m.sentByAgent ? { sent_by_agent: m.sentByAgent, sent_by_agent_name: m.sentByAgentName ?? null } : {}),
-                            to: m.recipientGhii,
-                            subject: m.subject ?? null,
-                            body: m.body,
-                            attachments: m.attachments?.map(a => attachmentView(a, reader.ownerGhii)) ?? [],
-                            interactive: m.interactive ?? null,
-                            read_at: m.readAt ?? null,
-                            created_at: m.createdAt,
-                            ...provFor(m.aiProvenanceId),
-                        })),
+                        messages: ordered.map(m => threadRow(config.baseUrl, m, conversation_id, reader.ownerGhii, provFor(m.aiProvenanceId), m.content_risk ?? null, true)),
                         total: result.total,
                     }),
                 }],
@@ -629,16 +655,9 @@ export function registerDmMessageTools(
             const result = await sendDirectMessage(ctx, {
                 senderGhii, recipientGhii, body: body ?? '', conversationId: conversation_id, subject,
                 interactive, aiProvenanceId, sendLimit: turn,
-                senderReadsOwnerMailbox: scopeIsCovered(caller().scopes, MESSAGES_READ_AS_OWNER_SCOPE),
-                senderInPerson: caller().inPerson, senderScopes: caller().scopes,
+                ...senderFacts(),
             });
-            if (!result.ok) {
-                if (result.code === 'RATE_LIMITED') return sendLimitRefused({ message: result.reason });
-                const msg = result.reason ?? (result.code === 'RECIPIENT_NOT_FOUND'
-                    ? `No such recipient: ${recipientGhii}`
-                    : 'The recipient is not accepting messages from you (blocked or pending first-contact approval).');
-                return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: msg, code: result.code }) }] };
-            }
+            if (!result.ok) return sendRefused(result, recipientGhii);
             await prov.store();
             return {
                 content: [{
@@ -733,21 +752,7 @@ export function registerDmMessageTools(
                         ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
                         conversation_id,
                         url: conversationAddress(config.baseUrl, conversation_id),
-                        messages: ordered.map((m, i) => withRisk({
-                            id: m.id,
-                            url: conversationAddress(config.baseUrl, conversation_id, m.id),
-                            direction: m.direction,
-                            from: m.senderGhii,
-                            // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
-                            ...(m.sentByAgent ? { sent_by_agent: m.sentByAgent, sent_by_agent_name: m.sentByAgentName ?? null } : {}),
-                            to: m.recipientGhii,
-                            subject: m.subject ?? null,
-                            body: m.body,
-                            attachments: m.attachments?.map(a => attachmentView(a, mailboxOwnerGhii)) ?? [],
-                            interactive: m.interactive ?? null,
-                            created_at: m.createdAt,
-                            ...provFor(m.aiProvenanceId),
-                        } as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive'])),
+                        messages: ordered.map((m, i) => threadRow(config.baseUrl, m, conversation_id, mailboxOwnerGhii, provFor(m.aiProvenanceId), rr.items[i] ?? null, false)),
                         total,
                         ...withheldOwnerMessagesFields(config.baseUrl, agentGaii, 'aimeat_dm_thread', ownerMessagesWithheld),
                     }),

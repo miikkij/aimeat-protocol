@@ -19,6 +19,11 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-15 — aimeat_workspace_object_delete asks the workflow check of the key it removes as well
+ *     (workflowKeyRefusal), so a dotted ws or a space name in place of the namespace no longer deletes
+ *     a workflow record past the workflow service (security review M16, F-f573d38502, coherence K2).
+ *     The access request's record write and consent moved to services/workspace/access-request.ts with
+ *     the request itself, so the local writeRecord and ensureConsent helpers are gone.
  *   2026-12-14 — aimeat_workspace_publish with the publish review gate on files the approval the REST
  *     publish files (services/organism/publish-approval.ts) and answers `PUBLISH_APPROVAL_REQUIRED: …`
  *     with the approval's id and where it is decided; it answered GATE_ENABLED and filed nothing.
@@ -230,7 +235,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, MemoryRecord } from '../storage/interface.js';
+import type { Storage } from '../storage/interface.js';
 import { canWriteNamespaceRule } from '../services/organism/record-helpers.js';
 import { createOrganismGate } from '../services/organism/gate.js';
 import { registerWorkspaceCreateTool } from './workspace-create.js';
@@ -238,7 +243,7 @@ import { registerWorkspaceRowTools } from './workspace-rows.js';
 import { registerWorkspaceDocumentTools } from './workspace-documents.js';
 import { archivedRefusal } from '../services/workspace/write-guards.js';
 import { resolveSpaceNamespace } from '../services/workspace/write-items.js';
-import { workflowSpaceRefusal } from '../services/workspace/workflow-space.js';
+import { workflowSpaceRefusal, workflowKeyRefusal } from '../services/workspace/workflow-space.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -251,7 +256,7 @@ import { emitChange, workspaceOfKey } from '../services/event-bus.js';
 import { updateOrganismStructure } from '../services/structure/snapshot.js';
 import { workspaceTarget } from '../services/classification/containers.js';
 import { classifyContainerAfterWrite } from '../services/classify-on-write.js';
-import { writeWorkspaceRecord, deleteWorkspaceInstance, workspaceInstanceHasRows } from '../services/workspace/write.js';
+import { deleteWorkspaceInstance, workspaceInstanceHasRows } from '../services/workspace/write.js';
 import { managesPlaceHeld } from '../services/workspace/place-held.js';
 import { workspaceCallerOf, readWorkspaceOp, writeWorkspaceDraftsOp, publishWorkspaceOp, type WorkspaceOpsCaller } from '../services/workspace/tool-ops.js';
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, type WsRole } from '../services/workspace/roles.js';
@@ -367,19 +372,6 @@ export function registerWorkspaceTools(
         return gate.code === 'NOT_FOUND' ? 'Organism not found' : 'Not an active member of this organism';
     }
 
-    /** Write one workspace record: ONE owner per key, forked copies collapsed, and the fan-out every
-     *  other write surface runs. The whole of it is services/workspace/write.ts; `owner` defaults to
-     *  the member GHII and is named explicitly only for META that must stay under a given identity. */
-    const writeRecord = (
-        key: string, value: unknown, prev: MemoryRecord | null, owner: string = ownerGhii,
-        aiProvenanceId?: string,
-    ): Promise<void> => writeWorkspaceRecord({ storage, config },
-        // `owner` is the namespace, `principal` is the hand. An agent writing a member's record is
-        // both, and the write tally is what tells them apart.
-        // The outcome is dropped on purpose: with no `ifVersion` the write cannot be refused, so
-        // there is nothing here to check. The in-place document edits pass one and do check.
-        { key, value, owner, prev, aiProvenanceId, principal: agentGaii }).then(() => undefined);
-
     // ── workspace-access helpers (shared with the GET/POST workspace-access routes) ──
     const bareOwner = (gaii: string) => localAccountName(gaii);
     /** Find a workspace's registry entry: the gate's lookup, so the copy that counts names the creator
@@ -397,9 +389,6 @@ export function registerWorkspaceTools(
         const gate = await organismMemberGate(storage, orgId, { sub: agentGaii, owner: ownerName });
         return gate.ok ? gate.role : null;
     };
-    /** Create a consent grant if no equivalent active one exists (idempotent) — the same function the
-     *  workspace-access REST routes call, so the request half of membership has one implementation. */
-    const ensureConsent = H.ensureConsent;
     // ── Workspace member roles: viewer = read, contributor = read+write, as a consent the workspace
     //    CREATOR owns on organism.{id}.w.{ws}.**. Delegates to the ONE shared service so the MCP tools,
     //    the REST routes, and the invite-accept path share a single authority path (no ad-hoc fork). ──
@@ -651,10 +640,15 @@ export function registerWorkspaceTools(
         async ({ organism_id, ws, namespace, id }): Promise<TextResult> => {
             const deny = await denyReason(organism_id); if (deny) return fail(deny);
             // A workspace workflow's record goes with its running copy, through the workflow tools (workflow-space.ts).
-            const heldWorkflow = workflowSpaceRefusal(await resolveSpaceNamespace(storage, organism_id, ws, namespace), 'delete', id);
-            if (heldWorkflow) return failRefusal(heldWorkflow);
+            // Asked of the space the name resolves to AND of the key the delete removes, read after the
+            // workspace root, as the batch delete asks it (workflowKeyRefusal): a ws with a dot in it,
+            // or a space's name given in place of its namespace, built a workflow record's key that the
+            // first test did not see (F-f573d38502, coherence K2).
             const root = wsRoot(organism_id, ws);
             const base = `${root}.${namespace}.${id}`;
+            const heldWorkflow = workflowSpaceRefusal(await resolveSpaceNamespace(storage, organism_id, ws, namespace), 'delete', id)
+                ?? workflowKeyRefusal(base, 'delete', id);
+            if (heldWorkflow) return failRefusal(heldWorkflow);
             // Removing a record is a write: the workspace's creator, an organism manager, or a member
             // holding the creator's contributor role (services/organism/namespace-access.ts), the rule
             // aimeat_workspace_write and DELETE /v1/memory/:key ask. Organism membership alone let a
@@ -715,7 +709,7 @@ export function registerWorkspaceTools(
     // concern the grant tools serve. Registered here to preserve tool order.
 
     registerWorkspaceMemberTools(mcp, storage, config, { ownerName, ownerGhii, ok, fail, denyReason,
-        wsManager, setWsRole, revokeWsRole, findWsEntry, roleOf, writeRecord, ensureConsent, bareOwner });
+        wsManager, setWsRole, revokeWsRole, findWsEntry, roleOf, agentGaii, bareOwner });
 
     // ── aimeat_workspace_space_add / _sections_set / _suggestions ── a member's change to a
     // workspace, and a manager's decision on a member's suggestion. ./workspace-member-changes.ts,

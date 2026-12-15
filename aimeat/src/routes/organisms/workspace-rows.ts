@@ -19,6 +19,8 @@
  * @structure registerOrganismWorkspaceRowRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceRowRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-15 — The append and restore limits are named (workspace.rows-append, workspace.row-restore),
+ *     so aimeat_workspace_rows_append and _rows_restore count in them too (coherence C4, security review M16).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-07 — A refusal carries the service's `details`: an append or a restore refused by the
  *     space's JSON Schema answers 422 SCHEMA_VALIDATION_FAILED with the violations of each row
@@ -100,7 +102,7 @@ export function registerOrganismWorkspaceRowRoutes(
   // (services/workspace-rows/row-service.ts, authorizeApp).
   router.post('/v1/organisms/:id/workspace/rows/:space',
     requireAuth(), requireAnyScope('organism:write', 'organism:rows'),
-    rateLimit(usageLimitOptions(config, 'workspaceWrites')),
+    rateLimit(usageLimitOptions(config, 'workspaceWrites'), undefined, 'workspace.rows-append'),
     async (req: Request, res: Response) => {
       const ws = wsOf(req);
       if (!needWs(res, ws)) return;
@@ -262,7 +264,7 @@ export function registerOrganismWorkspaceRowRoutes(
   /** Put one kept revision back as the row's content; the content it replaces is kept in turn. */
   router.post('/v1/organisms/:id/workspace/rows/:space/:rowId/revisions/:revisionId/restore',
     requireAuth(), requireScope('organism:write', 'memory:purge'),
-    rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.5 })),
+    rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.5 }), undefined, 'workspace.row-restore'),
     async (req: Request, res: Response) => {
       const ws = wsOf(req);
       if (!needWs(res, ws)) return;

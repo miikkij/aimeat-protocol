@@ -10,6 +10,10 @@
  *   - GET    /v1/agents/:name/messages         -- List message history
  *   - PATCH  /v1/agents/:name/messages/:id     -- Update message status
  * @version-history
+ *   2026-12-15 — The agent's own GET /v1/agents/:name/messages/inbox reads through
+ *     services/agent/own-work-reads.ts and carries each message's content_risk and the warning line,
+ *     as aimeat_message_inbox does, and GET /v1/agents/:name/messages takes its content risk step
+ *     from services/agent/message-history.ts, which the MCP tools read too (portion 15 coherence C3, 20).
  *   2026-11-21 — GET /v1/agents/:name/messages carries each message's content_risk to an AI reader.
  *   2026-11-13 — GET /v1/agents/:name/messages reads through services/agent/message-history.ts, the gate and
  *     read aimeat_message_history calls (structure programme 2026-11, unit 2b).
@@ -60,10 +64,9 @@ import { AgentMessageStatusSchema } from '../models/agent-message-schemas.js';
 import { createAgentMessagesOverviewService } from '../services/db/agent-messages-overview-db-service.js';
 import { loadServedProvenanceMany, provenanceItemBlock } from '../services/ai/provenance-marks.js';
 import { sendAgentMessage } from '../services/agent/message-send.js';
-import { agentIsStopped } from '../services/agent/stop.js';
+import { ownPendingMessages } from '../services/agent/own-work-reads.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
-import { riskForRead, agentMessageRiskItems, withRisk } from '../services/content/risk-read.js';
 import { callerOf } from '../middleware/caller.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
@@ -176,8 +179,18 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
     // A stopped agent reading its OWN pending messages gets none, and is told why: they wait until
     // it is started (services/agent/stop-rules.ts). The owner's read of the same list, and a
     // sibling agent's, are unchanged.
-    if (resolveIdentity(req.auth!, config.nodeId) === agentGaii && await agentIsStopped(storage, agentGaii)) {
-      res.json(success(config.nodeId, { messages: [], agent_stopped: true }));
+    // The agent's own read is services/agent/own-work-reads.ts, which aimeat_message_inbox reads too.
+    if (resolveIdentity(req.auth!, config.nodeId) === agentGaii) {
+      const own = await ownPendingMessages({ storage, config }, callerOf(req, config.nodeId, storage), agentGaii);
+      if (own.agentStopped) {
+        res.json(success(config.nodeId, { messages: [], agent_stopped: true }));
+        return;
+      }
+      // Each message carries its content risk marks, as aimeat_message_inbox gives them.
+      res.json(success(config.nodeId, {
+        ...(own.contentRiskWarning ? { content_risk_warning: own.contentRiskWarning } : {}),
+        messages: await withProvenance(own.messages),
+      }));
       return;
     }
     const messages = await storage.listPendingMessages(agentGaii);
@@ -235,18 +248,17 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
 
     // Who may read (canAccessAgent's rule) and the read are services/agent/message-history.ts, which
     // aimeat_message_history calls too.
-    const result = await messageHistoryFor({ storage, config }, req.auth, agentGaii, { direction, threadId, page, perPage });
+    // The content risk marks travel with each message to an AI reader; a held one's content is left out
+    // (services/content/risk-read.ts). The step is the service's, which aimeat_message_history reads too.
+    const result = await messageHistoryFor({ storage, config }, req.auth, callerOf(req, config.nodeId, storage), agentGaii, { direction, threadId, page, perPage });
     if (!result.ok) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
 
-    // The content risk marks travel with each message to an AI reader; a held one's content is left out
-    // (services/content/risk-read.ts).
-    const rr = await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), agentMessageRiskItems(result.messages));
     res.json(success(config.nodeId, {
-      ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
-      messages: (await withProvenance(result.messages)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['content'])),
+      ...(result.contentRiskWarning ? { content_risk_warning: result.contentRiskWarning } : {}),
+      messages: await withProvenance(result.messages),
       total: result.total,
       page,
       per_page: perPage,

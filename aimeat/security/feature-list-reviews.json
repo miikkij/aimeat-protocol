@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:f5797747d8feba13b912fced"
+      "digest": "sha256:52b6729c4a722a15171da3c6"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-15",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:f5efb4dc1fe475132ea9eb26"
+      "digest": "sha256:30302f72642a2339bd9425ee"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-15",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:a0ce21280373c9122a239757"
+      "digest": "sha256:541fce5a6ee9f6bf56324f63"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-14",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:816baacb79646775471487d2"
+      "digest": "sha256:76191fa0fe361d4cee45cbe1"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-15",
@@ -869,7 +869,7 @@
       "aimeat/src/services/sso/ema/assertion.ts": "6d604143c236ce6e",
       "aimeat/src/services/sso/ema/grant.ts": "39bd3b49f1beedbf",
       "aimeat/src/services/sso/ema/jwks.ts": "6f4fd416ef636a5d",
-      "aimeat/src/services/sso/ema/marks.ts": "1522c4f824e8c9db",
+      "aimeat/src/services/sso/ema/marks.ts": "79cb722782fcf80e",
       "aimeat/src/services/sso/ema/scopes.ts": "153560c71abecb6c",
       "aimeat/src/services/sso/ema/trust.ts": "325553babacdca94",
       "aimeat/src/services/sso/identity-keys.ts": "58d17e74e0c687d9",
@@ -976,8 +976,8 @@
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "29d68da95f09792c",
-      "aimeat/src/routes/organisms/membership.ts": "66f475a284422abe",
-      "aimeat/src/routes/organisms/workspace-rows.ts": "18f4d61b9bef92a9",
+      "aimeat/src/routes/organisms/membership.ts": "940add3ee485d3bf",
+      "aimeat/src/routes/organisms/workspace-rows.ts": "d4edfefbc30d9299",
       "aimeat/src/routes/organisms/intake.ts": "c75fd82170a01d18",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "cd55b167fcd90e26",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce",
@@ -1027,7 +1027,7 @@
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
       "aimeat/src/routes/agent-tasks/completion.ts": "06ce23d153f802c0",
-      "aimeat/src/routes/agent-tasks/create-read.ts": "41720bed2e6e9936",
+      "aimeat/src/routes/agent-tasks/create-read.ts": "b29d77c578a720a8",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "bbfe9654cd06d631",
       "aimeat/src/routes/agent-tasks/helpers.ts": "8e532f5f296ce335",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "e721781e12c40bd8",
@@ -1372,7 +1372,7 @@
     },
     "20. Security": {
       "aimeat/src/middleware/app-origin-sign-in.ts": "ce5c3b0348c532d1",
-      "aimeat/src/middleware/rate-limit.ts": "f390fcad07363a23",
+      "aimeat/src/middleware/rate-limit.ts": "40c1d13217745229",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/utils/url-validator.ts": "d708733642f5456b",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",

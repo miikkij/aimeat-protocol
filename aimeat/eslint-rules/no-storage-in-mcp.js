@@ -41,6 +41,8 @@
  * @usage
  *   'aimeat/no-storage-in-mcp': 'error'
  * @version-history
+ *   v1.3.9 — 2026-12-15 — src/mcp/agent-messages.ts leaves EXEMPT: it calls storage directly no more
+ *     (services/agent/own-work-reads.ts, portion 15 coherence C3).
  *   v1.3.8 — 2026-12-15 — oauth-register.ts inherits oauth.ts's line: POST /v1/mcp/register moved there
  *     (max-file-lines); the OAuth server's storage calls are the same ones, in one more file.
  *   v1.3.7 — 2026-12-13 — oauth-token-revoke.ts inherits oauth.ts's line: POST /v1/mcp/token/revoke moved
@@ -90,7 +92,6 @@
  * it came out of, so the pair can be cleared together.
  */
 const EXEMPT = new Set([
-  'src/mcp/agent-messages.ts',
   'src/mcp/agent-schedules.ts',
   'src/mcp/agent-tasks.ts',
   'src/mcp/apps.ts',

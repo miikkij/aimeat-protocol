@@ -17,6 +17,8 @@
  * @structure registerOrganismWorkspaceMemberChangeRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceMemberChangeRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-15 — The three limits are named (workspace.spaces-add, workspace.sections-set,
+ *     workspace.suggestion-decide), so the MCP twins count in them too (coherence C4, security review M16).
  *   2026-12-13 — POST …/suggestions/:sid passes `revision`, the suggestion's revision the decider read
  *     (F-2d7eca441f).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
@@ -68,7 +70,7 @@ export function registerOrganismWorkspaceMemberChangeRoutes(
 
     /** Add one or more spaces. Body: { spaces: { name, namespace, mode } | [...], schemas? }. */
     router.post('/v1/organisms/:id/workspace/spaces',
-        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.5 })),
+        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.5 }), undefined, 'workspace.spaces-add'),
         async (req: Request, res: Response) => {
             const ws = wsOf(req);
             if (!needWs(res, ws)) return;
@@ -84,7 +86,7 @@ export function registerOrganismWorkspaceMemberChangeRoutes(
 
     /** Replace one document space's section index. Body: { sections: [{ id, name, parentId, documents, color? }] }. */
     router.put('/v1/organisms/:id/workspace/sections/:space',
-        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites')),
+        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites'), undefined, 'workspace.sections-set'),
         async (req: Request, res: Response) => {
             const ws = wsOf(req);
             if (!needWs(res, ws)) return;
@@ -111,7 +113,7 @@ export function registerOrganismWorkspaceMemberChangeRoutes(
 
     /** Approve or decline one suggestion. Body: { decision: 'approve' | 'decline', note?, revision? }. */
     router.post('/v1/organisms/:id/workspace/suggestions/:sid',
-        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites')),
+        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites'), undefined, 'workspace.suggestion-decide'),
         async (req: Request, res: Response) => {
             const orgId = req.params.id as string;
             const body = req.body ?? {};

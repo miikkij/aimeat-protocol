@@ -48,7 +48,8 @@
  *        goal whose workplace is a stopped place gives agents nothing (goals-advance.ts, placeStopOf);
  *     8. a crew's trial run: crews/ops.ts → isStopped;
  *     9. the agent's own reads of new work: routes/agent-tasks/create-read.ts, routes/agent-messages.ts,
- *        routes/agent-integration.ts, routes/prompts-agent-handbook.ts → isStopped;
+ *        routes/agent-integration.ts, routes/prompts-agent-handbook.ts, and the MCP tools
+ *        aimeat_message_inbox and aimeat_task_list (agent/own-work-reads.ts) → isStopped;
  *    10. a write into a shared place: organism/namespace-access.ts placeStopRefusal → placeStopOf,
  *        refused with PLACE_AGENTS_STOPPED for every caller that is not a person signed in. An incoming
  *        webhook decides as its owner in person and so asks placeStopRefusal itself, for a row space
@@ -59,6 +60,8 @@
  *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
+ *   2026-12-15 — A comment only: point 9 names the two MCP tools that read the agent's own new work
+ *     (services/agent/own-work-reads.ts, portion 15 coherence C3).
  *   2026-12-13 — A comment only: point 10 names the incoming webhook's two code paths that ask the place stop,
  *     and the company booking it keeps (F-2bbf6fb531, decided 2026-12-13). Round 2: only the visitor's
  *     confirmation and the owner's decision in person; an agent's decision on a booking is refused.

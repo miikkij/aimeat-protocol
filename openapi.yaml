@@ -7323,6 +7323,8 @@ components:
             when nobody has reacted.
           items:
             $ref: '#/components/schemas/MessageReactionSummary'
+        content_risk:
+          $ref: '#/components/schemas/ContentRisk'
 
     MessageReactionResult:
       allOf:
@@ -7555,6 +7557,13 @@ components:
             kind: { type: string, enum: [subject, rule] }
             count: { type: integer }
             label: { type: string }
+        content_risk:
+          allOf:
+            - $ref: '#/components/schemas/ContentRisk'
+          description: >-
+            For an app or an agent reading in the owner's name: the marks of the last message and the
+            subject when someone outside the account wrote them, read as a live item (no `ref`). The
+            owner in person gets no field.
 
     InboxOrganizeRule:
       type: object
@@ -85696,7 +85705,10 @@ paths:
         agent holding `messages:read-as-owner`, which no wildcard includes. The last two read the
         owner's own mailbox only: no agent's threads, agent list, groups or tracked-response rules.
         An agent holding only `messages:read` is refused here; that scope reads the agent's own
-        messages at /v1/messages/agent-inbox. A federated session is refused.
+        messages at /v1/messages/agent-inbox. A federated session is refused. For an app or an agent,
+        each message, conversation row and request whose words came from outside the account carries
+        `content_risk`, and the answer `content_risk_warning` when one is marked and the reader's
+        setting warns (all four reads); the owner in person gets neither.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -85723,6 +85735,7 @@ paths:
                       data:
                         type: object
                         properties:
+                          content_risk_warning: { type: string, description: 'For an app or an agent: one line when a message is marked (see the description).' }
                           messages:
                             type: array
                             items:
@@ -85778,6 +85791,7 @@ paths:
                       data:
                         type: object
                         properties:
+                          content_risk_warning: { type: string, description: 'For an app or an agent: one line when a row is marked (see GET /v1/messages/inbox).' }
                           conversations:
                             type: array
                             items:
@@ -85842,11 +85856,16 @@ paths:
                       data:
                         type: object
                         properties:
+                          content_risk_warning: { type: string, description: 'For an app or an agent: one line when a row or a request is marked (see GET /v1/messages/inbox).' }
                           requests:
                             type: array
                             items:
                               type: object
                               properties:
+                                content_risk:
+                                  allOf:
+                                    - $ref: '#/components/schemas/ContentRisk'
+                                  description: For an app or an agent, the marks of the first message, read as a live item (no `ref`).
                                 contactId: { type: string }
                                 conversationId: { type: string }
                                 url: { type: string, description: 'Without `compact`: the address that opens the Messages page at this request (`...&conversation={conversationId}`), where it is accepted or blocked.' }
@@ -85885,7 +85904,8 @@ paths:
       operationId: getConversation
       summary: Get a full conversation thread
       description: >-
-        Same readers as GET /v1/messages/inbox. `agent` is for the owner in person only.
+        Same readers as GET /v1/messages/inbox. `agent` is for the owner in person only. For an app or an
+        agent each message from outside the account carries `content_risk`, as on /agent-thread.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -85922,6 +85942,7 @@ paths:
                       data:
                         type: object
                         properties:
+                          content_risk_warning: { type: string, description: 'For an app or an agent: one line when a message is marked (see GET /v1/messages/inbox).' }
                           url:
                             type: string
                             description: The address that opens this conversation on the owner's Messages page, ids only; each message carries its own `url` too.
