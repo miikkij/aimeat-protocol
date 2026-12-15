@@ -4,6 +4,22 @@
     {
       "date": "2026-12-15",
       "kind": "feature",
+      "id": "2026-12-15-publish-an-application-on-microservices-central-and-show-it-in-your-app",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "Publish an application on Microservices Central and show it in your app", "fi": "Julkaise sovellus Microservices Centralissa ja näytä se sovelluksessasi" },
+      "body": {
+        "en": "Your AI can put an application made elsewhere online on its own address and show it inside one of your apps here, when this server offers a Microservices Central. It checks first whether the application fits, publishes it, builds the app that shows it and moves your data there on your yes. A server without a Central does not offer it.",
+        "fi": "Tekoälysi voi viedä muualla tehdyn sovelluksen verkkoon omaan osoitteeseensa ja näyttää sen sovelluksessasi täällä, kun tämä palvelin tarjoaa Microservices Centralin. Se tarkistaa ensin, sopiiko sovellus, julkaisee sen, tekee sovelluksen, joka näyttää sen, ja siirtää tietosi sinne, kun annat luvan. Palvelin, jossa Centralia ei ole, ei tarjoa tätä."
+      },
+      "summary": {
+        "en": "Your AI can put an application online on its own address and show it inside your app here.",
+        "fi": "Tekoälysi voi viedä sovelluksen omaan osoitteeseensa ja näyttää sen sovelluksessasi täällä."
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "kind": "feature",
       "id": "2026-12-15-show-an-application-from-its-own-address-inside-your-app",
       "highlight": false,
       "audience": ["user", "developer"],
