@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:c3c8140ad92fd97058a8f3ed"
+      "digest": "sha256:f5efb4dc1fe475132ea9eb26"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-15",
@@ -972,7 +972,7 @@
       "aimeat/src/services/open-items.ts": "7f41fc9dab8fd03a"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "ec1ea6a106fe21e6",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "961fa4b88b837377",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "29d68da95f09792c",
