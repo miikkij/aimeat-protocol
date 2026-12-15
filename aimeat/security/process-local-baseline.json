@@ -33,6 +33,10 @@
       "count": 1,
       "reason": "One counter per rate-limit area, shared by the REST routes and the MCP tools of that area in this process. With a second process each counts its own requests, as the REST limiters already did, so the limit applies per process."
     },
+    "src/services/settlement-ceiling.ts :: let :: ceilingQueue": {
+      "count": 1,
+      "reason": "The one-at-a-time section around the daily ceiling on morsels another server adds, shared by the settle route and the delivery of work another server asked for (federation phase 5.3; the settle route kept the same queue inside its router before). A second process has its own queue, so two writers in two processes can still both take the last of the room; the ceiling then holds per process."
+    },
     "src/services/peer/registry.ts :: map :: liveByNode": {
       "count": 1,
       "reason": "Each node's live peer map, filed by its id when server-bootstrap makes it, for a sender with no request in hand (federation phase 5, M4). Every process makes and files its own map at boot from the same stored peers, so a second process finds its own; nothing is lost between processes."

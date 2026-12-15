@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:b4207e5cfc7977502ab26918"
+      "digest": "sha256:89dbc335cd265d7de63285aa"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1299,7 +1299,7 @@
     "18. Federation and your own node": {
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
       "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
-      "aimeat/src/services/settlement-ceiling.ts": "e16728bba38e23e7",
+      "aimeat/src/services/settlement-ceiling.ts": "d1d7c1f6e4ad5e30",
       "aimeat/src/routes/federation-peer/agreements.ts": "d18c81d17150f4d6",
       "aimeat/src/routes/federation-peer/introduce.ts": "ca744c687d7f8d89",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
@@ -1311,7 +1311,7 @@
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
       "aimeat/src/routes/federation-peer/relay-schemas.ts": "cd3ca2c0e51c75f1",
       "aimeat/src/routes/federation-auth.ts": "87e92600a3e09250",
-      "aimeat/src/routes/federation-settlements.ts": "10594db6e581733a",
+      "aimeat/src/routes/federation-settlements.ts": "50bd180f426896ca",
       "aimeat/src/routes/federation-genesis.ts": "88f1fb83d7e3bc7f",
       "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645",
       "aimeat/src/services/federation/network/admission.ts": "a8d89b0b5bb92b7b",

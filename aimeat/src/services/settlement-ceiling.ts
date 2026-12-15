@@ -53,6 +53,7 @@ import { logger } from '../utils/logger.js';
  */
 export const PEER_ADDED_TYPES = ['federation_settlement', 'federation_work_earned'] as const;
 
+// process-local: a second process has its own queue, so a settlement or delivery there can take the last of the room beside one here, as the settle route's own queue could before it moved here.
 let ceilingQueue: Promise<unknown> = Promise.resolve();
 /**
  * Run `fn`, which reads the ceiling's room and writes what another server adds, one at a time in this

@@ -30,6 +30,7 @@
  *   v1.3.22 — 2026-12-15 — Section 6: a group the person alone owns goes to the first admin or member with
  *     an active account here (services/owner/erasure-organisms.ts), and a record a session of theirs wrote
  *     during the erasure is deleted after it (services/owner/erasure.ts; F-1d2631d8c2).
+ *   v1.3.23 — 2026-12-15 — Erasure: work with another server, the other server told and the signed steps gone (federation phase 5.3).
  *   v1.3.21 — 2026-12-14 — Section 6: moving with the move key when the old server is gone (4.3).
  *   v1.3.20 — 2026-12-14 — Section 6: moving the home to another server, keeping the account and its
  *     identifier (federation phase 4, 4.2).
@@ -522,7 +523,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   the use of other people's AI functions shared with them by name and their run counts on those
   functions, and the operator's check that they may be paid as a beneficiary included. What stays, under a
   pseudonym: finished work and disputes (the other party has a right to them), other people's ledger
-  lines and receipts, and AI provenance records. Their packages stay for the people and nodes that
+  lines and receipts, and AI provenance records. Work with a person or agent of another server is
+  treated the same way, and that server is told that the open items ended; the signed record of each
+  work item's steps, which names the person and holds what was asked, goes. Their packages stay for the people and nodes that
   got or bought them, with a pseudonym as the author, so nobody can publish a new version of one or
   change who may pull it; a purchase they made stays in the seller's sales under a pseudonym. Their
   list of the nodes that sell their packages and their package subscriptions, with the saved
