@@ -113,9 +113,12 @@ const OUTSIDE_LOCATIONS: ReadonlySet<string> = new Set(['external-service', 'ano
 /** The rows of an app's data map whose data is outside this server. This node never connects there. */
 export function outsideOf(map: DataMap | null): OutsideRow[] {
   if (!map || !Array.isArray(map.held)) return [];
+  // A map's rows are stored as the writer sent them, so every field is read as text or left empty:
+  // a malformed row must never stop the plan, which the account erasure itself reads.
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
   return map.held
-    .filter(r => r && OUTSIDE_LOCATIONS.has(r.where))
-    .map(r => ({ what: String(r.what ?? ''), holds: String(r.holds ?? ''), where: r.where as OutsideRow['where'], at: typeof r.whereExactly === 'string' ? r.whereExactly : '' }));
+    .filter(r => !!r && typeof r === 'object' && OUTSIDE_LOCATIONS.has(text(r.where)))
+    .map(r => ({ what: text(r.what), holds: text(r.holds), where: r.where as OutsideRow['where'], at: text(r.whereExactly) }));
 }
 
 /** Per app of the account, what its erasure will do, and why. Read by the plan route and by the erasure itself. */
