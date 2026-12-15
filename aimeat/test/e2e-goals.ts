@@ -14,6 +14,8 @@
  *   rounds that keeps what it does not name, on REST and over MCP, and a clock round's empty cron
  *   refused on update.
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner reads the goal after the refused claim and answer (the work
+ *     unchanged), after the person's AI answers, and after the asked-again result.
  *   v1.4.2 — 2026-12-03 — Test 6 waits for the writer's work to carry its task id, not only to be
  *     claimed: the claim and the task id are two writes, and the nightly read the task between them.
  *   v1.4.1 — 2026-11-15 — Test 20 waits for the goal's status, which the advance pass writes after
@@ -174,6 +176,8 @@ await test('3. the first agent to take a work gets the task; the second is told 
 await test('4. an agent without the skill may not take the work', async () => {
   const r = await json(`/v1/goals/${goalId}/works/${w2}/actions/claim`, { method: 'POST', headers: auth(writer.token), body: '{}' });
   assert(r.status === 403, `writer claim: ${r.status} ${JSON.stringify(r.body.error)}`);
+  const kept = (await readGoal(tokenA, goalId)).works.find((w: any) => w.id === w2);
+  assert(kept && kept.status !== 'claimed' && !kept.task_id, `the refused claim took the work: ${JSON.stringify(kept)}`);
 });
 
 await test('5. the task carries the goal, and a taken work names its task and taker', async () => {
@@ -235,6 +239,8 @@ await test('8. a choose step waits for the person and is listed as waiting', asy
 await test('9. an agent that is not the person\'s own AI may not answer it', async () => {
   const r = await json(`/v1/goals/${stepGoal}/works/${stepWork}/answer`, { method: 'POST', headers: auth(grok1.token), body: JSON.stringify({ options: ['t1'] }) });
   assert(r.status === 403, `grok1 answer: ${r.status} ${JSON.stringify(r.body.error)}`);
+  const step = (await readGoal(tokenA, stepGoal)).works[0];
+  assert(step.status !== 'done' && !step.result, `the refused answer was stored: ${JSON.stringify(step)}`);
 });
 
 await test('10. the person\'s own AI answers it for them, and an unknown option is refused first', async () => {
@@ -245,6 +251,8 @@ await test('10. the person\'s own AI answers it for them, and an unknown option 
   const w = r.body.data.goal.works[0];
   assert(w.status === 'done' && JSON.stringify(w.result.answer.options) === '["t1","t2"]', `answered: ${JSON.stringify(w)}`);
   assert(r.body.data.goal.status === 'done', 'the goal of one step is done');
+  const stored = await readGoal(tokenA, stepGoal);
+  assert(stored.status === 'done' && JSON.stringify(stored.works[0].result?.answer?.options) === '["t1","t2"]', `the owner reads the answer: ${JSON.stringify(stored.works[0])}`);
 });
 
 console.log('\nLeaving the next work, the chain limit, asking again');
@@ -291,6 +299,9 @@ await test('13. the owner asks a finished result again with a reason, and the ne
   const retry = r.body.data.goal.works.find((w: any) => w.retry_of === done.id);
   assert(retry && retry.reason === 'The prices are from last year.', `retry: ${JSON.stringify(retry)}`);
   assert(r.body.data.goal.works.find((w: any) => w.id === done.id).status === 'declined', 'the old result is marked asked again');
+  const after = await readGoal(tokenA, chainGoal);
+  assert(after.works.find((w: any) => w.id === done.id)?.status === 'declined' && after.works.some((w: any) => w.retry_of === done.id && w.reason === 'The prices are from last year.'),
+    `the owner reads the asked-again result: ${JSON.stringify(after.works.map((w: any) => [w.title, w.status, w.retry_of]))}`);
 });
 
 await test('14. a paused goal refuses a take; resumed, it moves again', async () => {

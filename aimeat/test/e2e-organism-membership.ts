@@ -5,6 +5,8 @@
  *   and creator/admin revoking (removing) a member → removed-member notification. Also covers the
  *   guardrails: the creator cannot be removed, and a non-admin cannot review or remove.
  * @version-history
+ *   2026-12-15 — Rule 2b: the roster is read after the refused removals, the declined invitation,
+ *     the banned person's refused join and invitation; the organism after an agent is detached.
  *   2026-12-13 — 18b: a roster reader who does not manage the organism lists no banned or invited rows but
  *     their own; the creator lists them and the active roster is unchanged (F-552e80ee89).
  *   2026-12-07 — 16b: accepting again as an active member answers 200 already_member; a stranger 404.
@@ -169,11 +171,15 @@ await test('7. C requests, A rejects → C is NOT a member, C notified', async (
 await test('8. B (non-admin) cannot remove a member (403)', async () => {
     const r = await json(`/v1/organisms/${orgId}/members/${encodeURIComponent(A.name)}`, { method: 'DELETE', headers: auth(B.token) });
     assert(r.status === 403, `expected 403, got ${r.status}`);
+    const m = await json(`/v1/organisms/${orgId}/members`, { headers: auth(A.token) });
+    assert((m.body.data.members || []).some((x: any) => x.ghii === A.name), 'the refused removal took A off the roster');
 });
 
 await test('9. A cannot remove the creator (400)', async () => {
     const r = await json(`/v1/organisms/${orgId}/members/${encodeURIComponent(A.name)}`, { method: 'DELETE', headers: auth(A.token) });
     assert(r.status === 400, `expected 400, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+    const m = await json(`/v1/organisms/${orgId}/members`, { headers: auth(A.token) });
+    assert((m.body.data.members || []).some((x: any) => x.ghii === A.name), 'the refused removal took the creator off the roster');
 });
 
 await test('10. A removes (revokes) B → B no longer a member, B notified', async () => {
@@ -275,6 +281,8 @@ await test('18b. F-552e80ee89: a roster reader who does not manage the organism 
     assert(active.status === 200 && (active.body.data.members || []).some((x: any) => x.ghii === A.name), `the active roster: ${JSON.stringify(active.body.data?.members)}`);
     const dec = await json(`/v1/organisms/${org2}/invitations/decline`, { method: 'POST', headers: auth(E.token), body: '{}' });
     assert(dec.status === 200, `E declines ${dec.status}`);
+    const after = await json(`/v1/organisms/${org2}/members?status=invited`, { headers: auth(A.token) });
+    assert(!(after.body.data.members || []).some((x: any) => x.ghii === E.name), `E's declined invitation is still listed: ${JSON.stringify(after.body.data?.members)}`);
 });
 
 await test('19. Banned B cannot re-join or be re-invited', async () => {
@@ -282,6 +290,10 @@ await test('19. Banned B cannot re-join or be re-invited', async () => {
     assert(j.status === 403 && j.body.error?.code === 'BANNED', `join should be BANNED, got ${j.status} ${j.body.error?.code}`);
     const inv = await json(`/v1/organisms/${org2}/invitations`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ invitee: B.name }) });
     assert(inv.status === 409 && inv.body.error?.code === 'BANNED', `invite should be 409 BANNED, got ${inv.status} ${inv.body.error?.code}`);
+    for (const status of ['active', 'invited']) {
+        const m = await json(`/v1/organisms/${org2}/members${status === 'active' ? '' : '?status=invited'}`, { headers: auth(A.token) });
+        assert(!(m.body.data.members || []).some((x: any) => x.ghii === B.name), `the banned B is on the ${status} roster: ${JSON.stringify(m.body.data?.members)}`);
+    }
 });
 
 await test('20. A lifts the ban → B can be invited again and accepts', async () => {
@@ -316,6 +328,8 @@ await test('22. Old creator A can no longer transfer; new creator B can attach +
     assert((org.body.data.organism.agentGaiis || []).includes(gaii), 'agentGaiis includes the attached agent');
     const det = await json(`/v1/organisms/${org2}/agents/${encodeURIComponent(gaii)}`, { method: 'DELETE', headers: auth(B.token) });
     assert(det.status === 200 && det.body.data.detached === gaii, `detach ${det.status}`);
+    const after = await json(`/v1/organisms/${org2}`, { headers: auth(B.token) });
+    assert(!(after.body.data.organism.agentGaiis || []).includes(gaii), 'agentGaiis still includes the detached agent');
 });
 
 await test('23. Cannot attach an agent you do not own', async () => {

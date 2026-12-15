@@ -8,6 +8,8 @@
  *   another owner's organism (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=input-validation
  * @version-history
+ *   2026-12-15 — Rule 2b: the organism, the profile and the organism list are read back after the
+ *     valid writes, and the organism after another owner's refused update.
  *   v1.0.0 — 2026-10-27 — Initial. Seen red on origin/main 8d3a2c696 (SQLite): 10 of 13 failed, the
  *     three positive controls passed; a 201-character name, a control character, a lone surrogate
  *     and NUL in the query were all stored or answered 200/201.
@@ -97,17 +99,23 @@ async function run() {
     assert(r.status === 201 || r.status === 202, `create should succeed, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
     orgId = r.body.data?.organism?.id;
     assert(!!orgId, 'the answer should carry the organism id');
+    const read = await call(`/v1/organisms/${orgId}`, { headers: asAlice() });
+    assert(read.body.data?.organism?.description === 'Line one\nLine two\twith a tab', `the stored description: ${JSON.stringify(read.body).slice(0, 300)}`);
   });
 
   await test('An update with a too-long description is refused; a valid one is saved', async () => {
     refusedOn(await call(`/v1/organisms/${orgId}`, { method: 'PUT', headers: asAlice(), body: { description: 'd'.repeat(10_001) } }), 'description', 'too_long');
     const ok = await call(`/v1/organisms/${orgId}`, { method: 'PUT', headers: asAlice(), body: { description: 'A short description.' } });
     assert(ok.status === 200, `a valid update should be 200, got ${ok.status}: ${JSON.stringify(ok.body).slice(0, 300)}`);
+    const read = await call(`/v1/organisms/${orgId}`, { headers: asAlice() });
+    assert(read.body.data?.organism?.description === 'A short description.', `the saved description: ${read.body.data?.organism?.description}`);
   });
 
   await test('Another owner is still refused on the organism with a valid body', async () => {
     const r = await call(`/v1/organisms/${orgId}`, { method: 'PUT', headers: asBob(), body: { description: 'Not mine to change.' } });
     assert(r.status === 403, `another owner should get 403, got ${r.status}`);
+    const read = await call(`/v1/organisms/${orgId}`, { headers: asAlice() });
+    assert(read.body.data?.organism?.description === 'A short description.', `the refused update changed it: ${read.body.data?.organism?.description}`);
   });
 
   await test('A NUL in a workspace draft write is a 400 naming the field, not a 500', async () => {
@@ -129,6 +137,8 @@ async function run() {
     refusedOn(await call('/v1/ghii', { method: 'PUT', headers: asAlice(), body: { display_name: 'x'.repeat(201) } }), 'display_name', 'too_long');
     const ok = await call('/v1/ghii', { method: 'PUT', headers: asAlice(), body: { display_name: 'Alice Valid' } });
     assert(ok.status === 200, `a valid profile save should be 200, got ${ok.status}: ${JSON.stringify(ok.body).slice(0, 300)}`);
+    const read = await call(`/v1/ghii/${encodeURIComponent(`${alice.name}@${ok.body.node}`)}`, { headers: asAlice() });
+    assert(read.body.data?.display_name === 'Alice Valid', `the saved profile: ${JSON.stringify(read.body).slice(0, 300)}`);
   });
 
   await test('A contact with a control character in its note is refused', async () => {
@@ -146,6 +156,9 @@ async function run() {
     assert(nul.text.includes('nul_byte'), `the refusal should name the reason: ${nul.text.slice(0, 300)}`);
     const ok = await callTool(s, 'aimeat_organism_create', { name: `MCP org ${stamp}`, visibility: 'private' });
     assert(!ok.isError, `a valid create over MCP should work: ${ok.text.slice(0, 300)}`);
+    const list = await call(`/v1/organisms?member=${encodeURIComponent(alice.name)}`, { headers: asAlice() });
+    const names = ((list.body.data?.organisms ?? []) as any[]).map((o) => String(o.name));
+    assert(names.includes(`MCP org ${stamp}`) && !names.some((n) => n.length > 200 || n.includes('\u0000')), `alice's organisms: ${JSON.stringify(names)}`);
   });
 
   console.log('\n' + '─'.repeat(48));
