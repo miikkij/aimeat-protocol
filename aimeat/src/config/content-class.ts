@@ -24,6 +24,7 @@
  *   import { contentClassDefaults } from './content-class.js';
  *   const config = { ...contentClassDefaults(), ... };
  * @version-history
+ *   v1.5.1 — 2026-12-15 — CONTENT_RISK_KIND_NAMES names the seventh kind, `secret`.
  *   v1.5.0 — 2026-11-21 — contentRiskAccept (content_risk.accept): whether a marked item may be accepted
  *     (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.4.0 — 2026-11-21 — The content risk marks' node settings (content_risk.*): the switch, the
@@ -108,8 +109,8 @@ export interface ContentClassConfig {
 /** A content risk point's behaviour (services/content/risk-types.ts RiskBehaviour). */
 export type ContentRiskBehaviour = 'off' | 'mark' | 'mark+warn' | 'hold';
 export type ContentRiskDetect = 'rules' | 'rules+ai';
-/** The six kinds (risk-types.ts RISK_KINDS), named here because config sits below services. */
-export const CONTENT_RISK_KIND_NAMES = ['ai-instruction', 'hidden-text', 'false-role', 'exfil-link', 'other-person-data', 'encoded-block'] as const;
+/** The seven kinds (risk-types.ts RISK_KINDS), named here because config sits below services. */
+export const CONTENT_RISK_KIND_NAMES = ['ai-instruction', 'hidden-text', 'false-role', 'exfil-link', 'other-person-data', 'encoded-block', 'secret'] as const;
 
 function behaviourOr(v: unknown, fallback: ContentRiskBehaviour, read = false): ContentRiskBehaviour {
   const ok = read ? ['off', 'mark', 'mark+warn'] : ['off', 'mark', 'mark+warn', 'hold'];

@@ -6504,7 +6504,7 @@ components:
       description: One possible risk in an item's words. Offsets are UTF-16 code units in the text the reader got.
       required: [kind, rule, by, start, end, excerpt]
       properties:
-        kind: { type: string, enum: [ai-instruction, hidden-text, false-role, exfil-link, other-person-data, encoded-block] }
+        kind: { type: string, enum: [ai-instruction, hidden-text, false-role, exfil-link, other-person-data, encoded-block, secret], description: '`secret` is a password, key or token written in clear text; its excerpt shows `[secret hidden]` in place of the value.' }
         rule: { type: string, description: 'The rule that matched, such as ai-instruction.ignore-previous, or `model`.' }
         by: { type: string, enum: [rules, model] }
         start: { type: integer }
@@ -6603,7 +6603,7 @@ components:
         kinds:
           type: object
           additionalProperties: { type: boolean }
-          description: Each of ai-instruction, hidden-text, false-role, exfil-link, other-person-data, encoded-block on or off.
+          description: Each of ai-instruction, hidden-text, false-role, exfil-link, other-person-data, encoded-block, secret on or off.
         locked: { type: boolean, description: An organism or a workspace only. }
     ResolvedContentRisk:
       type: object

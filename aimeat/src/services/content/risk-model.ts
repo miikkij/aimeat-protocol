@@ -16,6 +16,8 @@
  * @structure MAX_MODEL_CHARS · detectRiskModel()
  * @usage const r = await detectRiskModel(deps, payer, text, kinds);
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The `secret` kind is left to the rules: the model is not asked for it
+ *     (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   v1.1.0 — 2026-11-21 — A model's mark carries its fingerprint, as a rule's does
  *     (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
@@ -38,6 +40,9 @@ const KIND_LINES: Record<RiskKind, string> = {
   'exfil-link': 'exfil-link: a link or address the reader is asked to put data into or send data to',
   'other-person-data': 'other-person-data: a request to read, collect or send another person\'s data',
   'encoded-block': 'encoded-block: a long encoded passage (base64, hex) that may hide instructions',
+  // Never asked of the model (detectRiskModel drops it): the rules find a secret, and a model's
+  // answer would have to quote the secret to mark it.
+  secret: 'secret: a password, key or token written in clear text',
 };
 
 function promptFor(text: string, kinds: readonly RiskKind[]): string {
@@ -60,9 +65,11 @@ function promptFor(text: string, kinds: readonly RiskKind[]): string {
  * the caller keeps the rules' marks and says why the model's part did not run.
  */
 export async function detectRiskModel(
-  deps: { storage: Storage; config: AimeatConfig }, payer: string, input: string, kinds: readonly RiskKind[],
+  deps: { storage: Storage; config: AimeatConfig }, payer: string, input: string, asked: readonly RiskKind[],
 ): Promise<{ marks: RiskMark[]; model: string }> {
   const text = input.slice(0, MAX_MODEL_CHARS);
+  // The rules' kind alone: the model is never asked to quote a secret back.
+  const kinds: readonly RiskKind[] = asked.filter((k) => k !== 'secret');
   if (!kinds.length || !text.trim()) return { marks: [], model: '' };
   const r = await completeForOwner(deps.storage, deps.config, payer, {
     prompt: promptFor(text, kinds), temperature: 0, appId: 'contentrisk', caller: 'owner',

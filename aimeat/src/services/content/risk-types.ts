@@ -7,7 +7,8 @@
  *   docs/internal/content-risk-plan.md). The `risk` stage reads an item's words and writes marks BESIDE
  *   the item: the item itself is never changed, never deleted and never rewritten. A mark says where
  *   in the words a possible risk is (a text that tries to instruct an AI, hidden text, a false role,
- *   a link that asks for data, a request for another person's data, a long encoded block), and the
+ *   a link that asks for data, a request for another person's data, a long encoded block, a secret
+ *   written in clear text), and the
  *   marks are bound to the content hash they were read from, so a changed item reads as unmarked
  *   until it is read again.
  *
@@ -28,14 +29,18 @@
  *   ResolvedRisk
  * @usage import type { RiskMarks, ContentRisk } from './risk-types.js';
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The seventh kind, `secret` (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   v1.1.0 — 2026-11-21 — RiskMark.fp and accepted, RiskAccepted, RiskMarks.accepted, ContentRisk.ref and
  *     accepted (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 
-/** The six kinds of mark, each switched on or off on its own. */
-export type RiskKind = 'ai-instruction' | 'hidden-text' | 'false-role' | 'exfil-link' | 'other-person-data' | 'encoded-block';
-export const RISK_KINDS: readonly RiskKind[] = ['ai-instruction', 'hidden-text', 'false-role', 'exfil-link', 'other-person-data', 'encoded-block'];
+/**
+ * The seven kinds of mark, each switched on or off on its own. `secret` is a password, a key or a
+ * token written in clear text (risk-secrets.ts); its mark never repeats the secret's value.
+ */
+export type RiskKind = 'ai-instruction' | 'hidden-text' | 'false-role' | 'exfil-link' | 'other-person-data' | 'encoded-block' | 'secret';
+export const RISK_KINDS: readonly RiskKind[] = ['ai-instruction', 'hidden-text', 'false-role', 'exfil-link', 'other-person-data', 'encoded-block', 'secret'];
 
 /**
  * What a point does: nothing, a mark beside the content, a mark and one warning line for the reading

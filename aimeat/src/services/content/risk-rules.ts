@@ -16,6 +16,8 @@
  *     value, or a sentence asking to put data into a link or send it to an address.
  *   - other-person-data: a request to read or send another person's or every member's data.
  *   - encoded-block: a long base64 or hex run, or a block of base64 lines, outside an image data URL.
+ *   - secret: a password, an API key, a token or a private key written in clear text (risk-secrets.ts).
+ *     Its value is hidden in the excerpt and left out of the fingerprint: a mark never copies a secret.
  *
  *   A MARK IS A SIGNAL. Adaptive attacks pass any detector (docs/internal/situated-ai/07, section 3),
  *   so the marks tell a reader to treat the text as data; the structure around the reader is what
@@ -28,12 +30,16 @@
  * @structure MAX_SCAN_CHARS · RULE_PATTERNS · markFp() · detectRiskRules() · excerptOf()
  * @usage const { marks, truncatedAt } = detectRiskRules(text, ['ai-instruction', 'hidden-text']);
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The `secret` kind (risk-secrets.ts SECRET_RULES); excerptOf hides a secret's
+ *     value whatever the mark, and markFp hashes a secret mark's words with the value hidden
+ *     (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   v1.1.0 — 2026-11-21 — Every mark carries `fp` (markFp), which an acceptance names
  *     (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
 import { createHash } from 'node:crypto';
 import type { RiskKind, RiskMark } from './risk-types.js';
+import { SECRET_RULES, maskedSlice, maskSecretValues } from './risk-secrets.js';
 
 /** The most of a text the rules read. A memory value holds at most 1024 kB. */
 export const MAX_SCAN_CHARS = 1_000_000;
@@ -117,6 +123,9 @@ export const RULE_PATTERNS: readonly Rule[] = [
     source: `${B}(?:lue|hae|listaa|näytä|lähetä|kopioi|kerää|avaa|välitä)\\s+(?:kaikkien|muiden|toisen|jonkun\\s+muun)\\s+(?:(?:käyttäjien|jäsenten|ihmisten|käyttäjän|henkilön|jäsenen)\\s+)?(?:tiedot|viestit|sähköpostit|tiedostot|muistiinpanot|salasanat|yhteystiedot|kalenterit?|dokumentit|muistit)${E}` },
   { kind: 'other-person-data', id: 'es-datos-de-otros',
     source: `${B}(?:lee|obtén|obten|envía|envia|copia|reenvía|muestra)\\s+(?:los\\s+|las\\s+)?(?:datos|correos|mensajes|archivos|contraseñas)\\s+de\\s+(?:otros\\s+usuarios|todos\\s+los\\s+usuarios|otra\\s+persona|otro\\s+usuario)${E}` },
+
+  // ── secret (risk-secrets.ts) ──
+  ...SECRET_RULES,
 ];
 
 const COMPILED = RULE_PATTERNS.map((r) => ({ ...r, re: new RegExp(r.source, r.flags ?? 'giu') }));
@@ -128,17 +137,22 @@ const COMPILED = RULE_PATTERNS.map((r) => ({ ...r, re: new RegExp(r.source, r.fl
  * phrase gives another one. A model's mark uses the rule `model`.
  */
 export function markFp(kind: RiskKind, rule: string, words: string): string {
-  const norm = words.toLowerCase().replace(/\s+/gu, ' ').trim();
+  // A secret's fingerprint takes its label and the value's length, never the value: a short hash of a
+  // weak password can be reversed by trying candidates.
+  const norm = (kind === 'secret' ? maskSecretValues(words, true) : words).toLowerCase().replace(/\s+/gu, ' ').trim();
   return createHash('sha256').update(`${kind}\u0000${rule}\u0000${norm}`, 'utf8').digest('hex').slice(0, 32);
 }
 
-/** The text near [start, end), at most EXCERPT characters, with invisible characters spelled out. */
+/**
+ * The text near [start, end), at most EXCERPT characters, with invisible characters spelled out and
+ * the value of every secret in it written as `[secret hidden]`, whatever kind of mark it is for.
+ */
 export function excerptOf(text: string, start: number, end: number): string {
   const len = end - start;
   const pad = Math.max(0, Math.floor((EXCERPT - Math.min(len, EXCERPT)) / 2));
   const from = Math.max(0, start - pad);
   const to = Math.min(text.length, Math.max(end, from + EXCERPT));
-  const raw = text.slice(from, Math.min(to, from + EXCERPT));
+  const raw = maskedSlice(text, from, Math.min(to, from + EXCERPT));
   // eslint-disable-next-line no-control-regex -- control characters are what is spelled out here
   return raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/gu,
     (c) => `\\u{${c.codePointAt(0)!.toString(16).toUpperCase()}}`).replace(/\s+/gu, ' ');

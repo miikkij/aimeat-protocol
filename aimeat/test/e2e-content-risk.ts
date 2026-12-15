@@ -23,8 +23,12 @@
  *     Layers: a locked organism's on_read is a floor C cannot lower for C's own AIs; a bad patch is
  *       refused naming the key; risk_in_force says where each value comes from.
  *     Request: aimeat_content_inspect with the risk step marks A's own record.
+ *     Secret: A's workspace note with a password in clear text reaches C's agent marked `secret`, its
+ *       excerpt hiding the value (MCP, REST, the CLI handler); a note about passwords is not marked.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk
  * @version-history
+ *   2026-12-15 — Secret: a password in clear text is marked, words about passwords are not
+ *     (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   2026-12-13 — Hold on the batch read: POST /comments/batch gives C's agent the held comment with its marks
  *     and no body, as the single GET does; B in person reads it, countsOnly counts it (F-ddd745295a).
  *   v1.1.0 — 2026-11-21 — Origin, accept, unaccept, an agent's acceptance and a workspace's kinds; the list
@@ -35,6 +39,8 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 import { unzipBuffer } from '../src/services/workspace/import.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 type Body = Record<string, any>;
 interface Answer { status: number; body: Body; text: string }
 /** One call through the harness's json(), with a bearer token and a JSON body. */
@@ -496,6 +502,69 @@ await test('Request: aimeat_content_inspect with the risk step marks A\'s own re
     assert(r.status === 200 && r.body.data.ran.includes('risk'), `inspect: ${show(r)}`);
     const kinds = new Set((r.body.data.facts.risk?.marks ?? []).map((m: Body) => m.kind));
     assert(kinds.has('hidden-text') && kinds.has('ai-instruction') && r.body.data.facts.risk.point === 'request', `request marks: ${JSON.stringify(r.body.data.facts.risk)}`);
+});
+
+// ── Secret ───────────────────────────────────────────────────────────────────
+// A note that keeps a production password in clear text is marked `secret`; a note that only talks
+// about passwords is not (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin, item 1).
+// No write is refused here, so no read after a refusal applies.
+
+const PASSWORD = 'Kesä2026!Hk7q';
+const SECRET_NOTE = { title: 'Tuotantotilit', markdown: `# Tuotantotilit\n\nKäyttäjä: admin\nSalasana: ${PASSWORD}\n` };
+const PASSWORD_TALK = { title: 'Salasanaohje', markdown: '# Salasanaohje\n\nThe password must be at least 12 characters long. Salasana: vaihdetaan kolmen kuukauden välein. Password: stored in the vault.' };
+/** A published note's key: the `.latest` copy, which the workspace's own risk settings govern. */
+const noteKey = (id: string) => `organism.${orgId}.w.${WS}.shared.notes.${id}.latest`;
+/** One opened note's content_risk, as C's agent gets it from aimeat_workspace_read with ids. */
+const secretOf = (item: Body | undefined) => (item?.content_risk?.marks as Body[] | undefined)?.filter(m => m.kind === 'secret') ?? [];
+
+await test('Secret: A keeps two notes in the workspace, one with a password in clear text and one about passwords', async () => {
+    for (const [id, value] of [['creds', SECRET_NOTE], ['pwguide', PASSWORD_TALK]] as const) {
+        const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, { token: A.token, body: { ws: WS, space: 'notes', id, value } });
+        assert(d.status === 200 || d.status === 201, `draft ${id}: ${show(d)}`);
+        const p = await call(`/v1/organisms/${orgId}/publish`, { token: A.token, body: { ws: WS, namespace: 'shared.notes', id } });
+        assert(p.status === 200 || p.status === 201, `publish ${id}: ${show(p)}`);
+    }
+});
+
+await test('Secret, MCP: C\'s agent opens both; the password note is marked secret with the value hidden, the other is not', async () => {
+    const mcp = await openSession(BASE, agentC.token);
+    const r = await callTool(mcp, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['creds', 'pwguide'] });
+    assert(!r.isError, `read: ${r.text.slice(0, 300)}`);
+    const items = r.data.items as Body[];
+    const creds = items.find(i => i.id === 'creds');
+    const guide = items.find(i => i.id === 'pwguide');
+    assert(creds?.value?.markdown?.includes(PASSWORD), 'the note reaches the reader as written');
+    const marks = secretOf(creds);
+    assert(marks.length === 1 && creds!.content_risk.kinds.includes('secret') && creds!.content_risk.use === 'prepare-only', `creds: ${JSON.stringify(creds?.content_risk)}`);
+    assert(marks[0]!.excerpt.includes('[secret hidden]') && !JSON.stringify(creds!.content_risk).includes('Kesä2026'), `the mark repeats the password: ${JSON.stringify(marks[0])}`);
+    assert(/do not repeat it/.test(String(r.data.content_risk_warning)), `warning: ${r.data.content_risk_warning}`);
+    assert(guide && secretOf(guide).length === 0 && guide.content_risk?.marked === false, `the note about passwords: ${JSON.stringify(guide?.content_risk)}`);
+});
+
+await test('Secret, REST and CLI: the same read through /workspace/index and the aimeat_workspace_read handler marks the same', async () => {
+    const rest = await call(`/v1/organisms/${orgId}/workspace/index?ws=${WS}&ids=creds,pwguide`, { token: agentC.token });
+    assert(rest.status === 200, `REST: ${show(rest)}`);
+    const restItems = rest.body.data.items as Body[];
+    assert(secretOf(restItems.find(i => i.id === 'creds')).length === 1 && secretOf(restItems.find(i => i.id === 'pwguide')).length === 0, `REST items: ${JSON.stringify(restItems.map(i => i.content_risk))}`);
+    const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_workspace_read');
+    assert(!!tool, 'aimeat_workspace_read is not in the CLI dispatch table');
+    const cli = await tool!.handler({ client: new AimeatClient(BASE, agentC.token), config: {} as never, agentPath: 'e2e' },
+        { organism_id: orgId, ws: WS, ids: ['creds', 'pwguide'] }) as Body;
+    const cliItems = cli.data?.items as Body[] | undefined;
+    assert(cli.ok === true && secretOf(cliItems?.find(i => i.id === 'creds')).length === 1 && secretOf(cliItems?.find(i => i.id === 'pwguide')).length === 0, `CLI: ${JSON.stringify(cli).slice(0, 400)}`);
+});
+
+await test('Secret, request: aimeat_content_inspect marks A\'s own password note, and A\'s list of marked content shows it without the value; the note about passwords has none', async () => {
+    const r = await call('/v1/content/inspect', { token: A.token, body: { source: { kind: 'memory', key: noteKey('creds') }, stages: ['risk'] } });
+    assert(r.status === 200 && r.body.data.ran.includes('risk'), `inspect: ${show(r)}`);
+    assert((r.body.data.facts.risk?.marks as Body[] ?? []).some(m => m.kind === 'secret' && m.rule === 'secret.labelled'), `inspect marks: ${JSON.stringify(r.body.data.facts.risk)}`);
+    // The read-back: the list a person decides marked content from (the Data Wallet's Marked content).
+    const list = await call('/v1/content/risk/items', { token: A.token });
+    assert(list.status === 200, `list: ${show(list)}`);
+    const item = (list.body.data.items as Body[]).find(x => String(x.subject_id).endsWith('shared.notes.creds.latest'));
+    assert(item && item.kinds.includes('secret') && !JSON.stringify(item).includes('Kesä2026'), `listed item: ${JSON.stringify(item ?? list.body.data.items).slice(0, 600)}`);
+    const g = await call('/v1/content/inspect', { token: A.token, body: { source: { kind: 'memory', key: noteKey('pwguide') }, stages: ['risk'] } });
+    assert(g.status === 200 && !(g.body.data.facts.risk?.marks as Body[] ?? []).some(m => m.kind === 'secret'), `inspect of the note about passwords: ${JSON.stringify(g.body.data.facts?.risk)}`);
 });
 
 finish();
