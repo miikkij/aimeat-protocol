@@ -107,7 +107,7 @@
       "digest": "sha256:3de822b8b0e74c38507d6047"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:19503d069757d174f92cc910"
+      "digest": "sha256:a0ff8f24b6a278967d2de068"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-15",
@@ -172,7 +172,7 @@
       "digest": "sha256:1584e7f085e6284776047f99"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:db06107aa3e3566c90121452"
+      "digest": "sha256:3658b0d8d6dc196490620b18"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-14",
@@ -995,6 +995,7 @@
       "aimeat/src/services/knowledge/package-entry.ts": "f905a62fc6b0c5f4",
       "aimeat/src/services/knowledge/package-import.ts": "c585e3ef02995979",
       "aimeat/src/services/knowledge/package-links.ts": "5a87a3b7dcd501e0",
+      "aimeat/src/services/knowledge/package-read.ts": "4f9cae89a676470a",
       "aimeat/src/services/knowledge/package-write.ts": "e918c5087bb154b7",
       "aimeat/src/services/knowledge/publish-ask.ts": "1b743e7f5fc92eee",
       "aimeat/src/services/knowledge/restrict-audience-keep.ts": "a02ed75567223728",
@@ -1088,7 +1089,7 @@
       "aimeat/src/routes/ai-providers.ts": "223c9be9d18fb28c",
       "aimeat/src/routes/ai-decide.ts": "a24ebb94effd126a",
       "aimeat/src/routes/ai-decide-rules.ts": "b365b7b7be6079ea",
-      "aimeat/src/routes/ai-jobs.ts": "1bb6c75e47697907",
+      "aimeat/src/routes/ai-jobs.ts": "df04ef5a12faa391",
       "aimeat/src/routes/calibrator.ts": "32cddc001776de08",
       "aimeat/src/routes/living.ts": "e1a23e862add5ae0",
       "aimeat/src/tool-catalog/definitions/ai-models.ts": "483ec4bb385c5321",

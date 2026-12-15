@@ -23,12 +23,14 @@
  * @structure AiJobReach · aiJobReachOf(storage, caller) · listJobsInReach · getJobInReach · cancelJobInReach
  * @usage const reach = await aiJobReachOf(storage, callerOf(req, nodeId, storage)); await getJobInReach(service, reach, id);
  * @version-history
+ *   v1.0.1 — 2026-12-15 — The owner's agents are read through loadOwnerAgents (check:owner-agent-reads).
  *   v1.0.0 — 2026-12-15 — Initial: the REST reads reach the account's GHII as the node MCP does, and an
  *     owner-reader reaches its agents' namespaces (wish-cli-surface-lane-the-mcp-suites-run-through-the-cli-handlers).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { readsAsOwner } from '../owner/scope-read.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { AiJobError, type AiJobService } from './index.js';
 import type { AiJobLogEntry, AiJobRecord, AiJobState, AiJobViewer } from './types.js';
 
@@ -44,14 +46,14 @@ export interface AiJobReach {
 }
 
 /** Where this caller's job reads reach. One agent list read for an owner-reader, nothing else. */
-export async function aiJobReachOf(storage: Pick<Storage, 'getAgentsByOwner'>, caller: CallerContext): Promise<AiJobReach> {
+export async function aiJobReachOf(storage: Storage, caller: CallerContext): Promise<AiJobReach> {
     if (caller.visitor || caller.anonymous || (caller.kind !== 'owner' && caller.kind !== 'agent')) {
         return { first: caller.principal, also: [] };
     }
     const all = readsAsOwner(caller);
     const also = caller.principal === caller.ownerGhii ? [] : [caller.principal];
     if (all) {
-        for (const agent of await storage.getAgentsByOwner(caller.owner)) {
+        for (const agent of await loadOwnerAgents(storage, caller.owner)) {
             if (agent.gaii && !also.includes(agent.gaii) && agent.gaii !== caller.ownerGhii) also.push(agent.gaii);
         }
     }

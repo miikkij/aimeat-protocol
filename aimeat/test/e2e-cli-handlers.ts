@@ -17,6 +17,7 @@
  *     5. aimeat_privacy_proof: read without an id and an action outside the four are refused INVALID_INPUT.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-handlers
  * @version-history
+ *   2026-12-15 — 2: POST /v1/ai/config refuses the agent with memory:read alone with 403, as its handler does.
  *   2026-12-15 — Initial, with the fixes of the five handlers.
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -89,6 +90,9 @@ await test('2. operator_ai_config: a budget alone is proposed and the budget sta
         const r = await cli('aimeat_operator_ai_config', lesser.token, input);
         assert(r.ok === false && r.error?.code === 'SCOPE_DENIED', `an agent with memory:read alone, ${short(input)}: ${short(r)}`);
     }
+    // The route the handler now calls refuses the same agent with the same status.
+    const rest = await json('/v1/ai/config', auth(lesser.token, { method: 'POST', body: JSON.stringify({ daily_budget_usd: 7 }) }));
+    assert(rest.status === 403 && rest.body.error?.code === 'SCOPE_DENIED', `POST /v1/ai/config as the agent with memory:read alone: ${rest.status} ${short(rest.body.error)}`);
     assert(await budgetOf() === 1, 'a refused call changed the budget');
 });
 

@@ -21,6 +21,8 @@
  *        tool does, and changes nothing; another owner finds no app.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-routes
  * @version-history
+ *   2026-12-15 — 3b, 4b: the two new routes refuse an agent of the owner without the word (403) and
+ *     answer the rightful caller.
  *   2026-12-15 — Initial.
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -179,6 +181,7 @@ try {
     // ── 3. Knowledge package entries ──
     const writer = await makeAgent(BASE, owner, ['memory:read', 'memory:write'], `clrkw${STAMP}`);
     const stranger = await makeAgent(BASE, other, ['memory:read', 'memory:write', 'memory:read-as-owner'], `clrks${STAMP}`);
+    let packageId = '';
 
     await test('3. knowledge_get over the CLI answers the entries with their values, as the node MCP tool does', async () => {
         const made = await cli('aimeat_knowledge_create', writer.token, {
@@ -195,6 +198,16 @@ try {
         assert(!viaMcp.isError && JSON.stringify(viaMcp.data) === JSON.stringify(r.data), `the two answers differ: MCP ${viaMcp.text.slice(0, 300)} CLI ${short(r.data)}`);
         const refused = await cli('aimeat_knowledge_get', stranger.token, { package_id: id });
         assert(refused.ok === false && refused.error?.code === 'NOT_FOUND' && !JSON.stringify(refused).includes(`Three findings ${STAMP}`), `another owner's agent: ${short(refused)}`);
+        packageId = id;
+    });
+
+    await test('3b. GET /v1/knowledge/{id}/entries is refused to an agent of the owner without memory:read; the writer reads it', async () => {
+        const unread = await makeAgent(BASE, owner, ['ai:use'], `clrkn${STAMP}`);
+        const noWord = await json(`/v1/knowledge/${encodeURIComponent(packageId)}/entries`, auth(unread.token));
+        assert(noWord.status === 403 && noWord.body.error?.code === 'SCOPE_DENIED' && !JSON.stringify(noWord.body).includes(`Three findings ${STAMP}`),
+            `an agent without memory:read: ${noWord.status} ${short(noWord.body)}`);
+        const own = await json(`/v1/knowledge/${encodeURIComponent(packageId)}/entries`, auth(writer.token));
+        assert(own.status === 200 && JSON.stringify(own.body.data).includes(`Three findings ${STAMP}`), `the writer: ${own.status} ${short(own.body)}`);
     });
 
     // ── 4. App search status ──
@@ -214,6 +227,13 @@ try {
         assert(JSON.stringify(after.body.data?.entries ?? after.body.data) === JSON.stringify(before.body.data?.entries ?? before.body.data), 'a read wrote to the app\'s audit log');
         const refused = await cli('aimeat_app_manage', other.token, { action: 'seo', filename: FILE });
         assert(refused.ok === false && refused.error?.code === 'NOT_FOUND', `another owner: ${short(refused)}`);
+    });
+
+    await test('4b. GET /v1/apps/me/{filename}/seo is refused to an agent of the owner without app:write; the owner reads it', async () => {
+        const noWord = await json(`/v1/apps/me/${encodeURIComponent(FILE)}/seo`, auth(sibling.token));
+        assert(noWord.status === 403 && noWord.body.error?.code === 'SCOPE_DENIED', `an agent without app:write: ${noWord.status} ${short(noWord.body)}`);
+        const own = await json(`/v1/apps/me/${encodeURIComponent(FILE)}/seo`, auth(owner.token));
+        assert(own.status === 200 && own.body.data?.filename === FILE && typeof own.body.data?.state === 'string', `the owner: ${own.status} ${short(own.body)}`);
     });
 } finally {
     await stub.close();
