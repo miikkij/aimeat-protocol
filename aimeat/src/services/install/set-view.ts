@@ -21,9 +21,11 @@
  *   without their word, and their word for it is the delete on the Shared places page. set-remove.ts
  *   carries the plan out.
  * @structure SetSpaceState · SetWorkspaceState · SetPlaceState · SetInstallState · RemovalPlan ·
- *   setIdOf() · ownerSetRecords() · readSetState() · ownerSetInstalls() · removalOf()
+ *   setIdOf() · ownerSetRecords() · readSetState() · nextStepOf() · ownerSetInstalls() · removalOf()
  * @usage const sets = await ownerSetInstalls({ storage, config }, owner);
  * @version-history
+ *   v1.0.2 — 2026-12-15 — nextStepOf: `none` with nothing written says nothing is written yet and names
+ *     the fill skill; it said the place held the owner's own details (ninth walk, 15.12).
  *   v1.0.1 — 2026-12-06 — Comment: GET /v1/set-installs is gone, GET /v1/instances `sets` is the list.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 11).
  */
@@ -241,18 +243,21 @@ export async function readSetState(deps: Deps, key: string, record: AppliedRecor
         installed_at: record.created_at,
         packages: Object.values(record.packages ?? {}).map(p => ({ group_id: p.group_id, ...(p.instance_id ? { instance_id: p.instance_id } : {}), result: p.result })),
         places, example_rows: written, examples_left: left, own_rows: ownRows, own_records: ownRecords, fill,
-        next_step: nextStepOf(fill, left, places),
+        next_step: nextStepOf(fill, left, own, places),
     };
     return { ...state, removal: removalOf(state) };
 }
 
-function nextStepOf(fill: SetInstallState['fill'], left: number, places: SetPlaceState[]): string {
+/** What the person's AI does next, from the fill state and what is written (`own`: rows and records). */
+export function nextStepOf(fill: SetInstallState['fill'], left: number, own: number, places: SetPlaceState[]): string {
     const where = places.filter(p => p.exists).map(p => `"${p.name}"`).join(', ');
     if (!where) return 'The places this install made are gone. Remove the install, or install the package again.';
     if (fill === 'examples' || fill === 'partly') {
         return `${left} example row${left === 1 ? ' is' : 's are'} still in ${where}. Load the skill ${FILL_SKILL} (aimeat_skill_get) and replace them with your owner's own details.`;
     }
     if (fill === 'empty') return `The examples are gone and nothing is written yet in ${where}. Load the skill ${FILL_SKILL} (aimeat_skill_get) and write your owner's own details.`;
+    // A package with no example rows and nothing written yet: a fresh install, not a filled one.
+    if (fill === 'none' && own === 0) return `Nothing is written yet in ${where}. Load the skill ${FILL_SKILL} (aimeat_skill_get) and write your owner's own details.`;
     return `${where} holds your owner's own details. Keep it current through the workspace tools.`;
 }
 

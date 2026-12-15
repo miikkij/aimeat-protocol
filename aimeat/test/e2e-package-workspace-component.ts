@@ -18,6 +18,8 @@
  *   nothing is removed; another owner neither sees nor removes the install (404); an unknown set id
  *   is 404; set_id with neither clear_examples nor remove is INVALID_INPUT.
  * @version-history
+ *   v1.2.0 — 2026-12-15 — 16: a package with no example rows reads `fill: none` with a next step that
+ *     says nothing is written yet and names the fill skill, on REST and MCP (ninth walk, 15.12).
  *   v1.1.0 — 2026-12-07 — 15: a package whose place key another package of the owner already made is
  *     planned with `joins` naming that place, and installs into it; a key of its own plans a new place.
  *   v1.0.1 — 2026-12-06 — The list is read from GET /v1/instances `sets`; GET /v1/set-installs is gone,
@@ -247,6 +249,32 @@ await test('15. a package whose place key another package already made: the dry 
     const r = await del(`/v1/set-installs/${encodeURIComponent(d.set_id)}`, alice.token);
     assert(r.status === 200, `remove ${d.set_id}: ${show(r)}`);
   }
+});
+
+await test('16. a package with no example rows: right after the install nothing is written, and the next step says so on REST and MCP', async () => {
+  const name = `noexamples${stamp}`;
+  const bundle = JSON.stringify({
+    spec: 'aimeat.install-bundle/1', name: 'No examples', packages: [], agents: [],
+    organisms: [{ key: `bare-${stamp}`, name: 'Bare place', workspaces: [{ key: 'notes', name: 'Notes', manifest: { manifestVersion: '1.0', id: '', name: 'Notes', kind: 'project', status: 'active', objectTypes: [{ name: 'page', namespace: 'shared.pages', mode: 'document', backing: 'memory', writeRole: 'member' }] } }] }],
+  });
+  const p = await post('/v1/packages', alice.token, {
+    name, description: 'A place package with no example rows', category: 'business', visibility: 'private',
+    components: [{ id: 'install-bundle', type: 'memory', label: 'What the install makes', content: bundle, dependencies: [] }],
+  });
+  assert(p.status === 201, `publish ${show(p)}`);
+  const group = `${name}::${alice.name}`;
+  const r = await post(`/v1/packages/${encodeURIComponent(group)}/install`, alice.token, {});
+  assert(r.status === 201 && r.body.data.set === true, `install ${show(r)}`);
+  // Read back as the person's AI reads it: the list on REST, and the agent's tool over MCP.
+  const s = ((await get('/v1/instances', alice.token)).body.data.sets as Body[]).find(x => x.set_id === r.body.data.set_id)!;
+  const fresh = (x: Body | undefined) => x?.fill === 'none' && x.example_rows === 0 && x.own_rows === 0 && x.own_records === 0
+    && /^Nothing is written yet in "Bare place"/.test(x.next_step) && x.next_step.includes('aimeat-package-fill') && !/holds your owner's own details/.test(x.next_step);
+  assert(fresh(s), `REST state ${JSON.stringify({ fill: s?.fill, next: s?.next_step })}`);
+  const t = await callTool(readAgent, 'aimeat_package_instances', {});
+  const m = (t.data.sets as Body[] | undefined)?.find(x => x.set_id === r.body.data.set_id);
+  assert(!t.isError && fresh(m), `MCP state ${JSON.stringify({ fill: m?.fill, next: m?.next_step })}`);
+  const gone = await del(`/v1/set-installs/${encodeURIComponent(r.body.data.set_id)}`, alice.token);
+  assert(gone.status === 200 && gone.body.data.removed?.places === 1, `remove ${show(gone)}`);
 });
 
 await test('Cleanup: alice deletes the place she kept', async () => {
