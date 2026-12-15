@@ -16,11 +16,13 @@
  *   the check of the object delete (F-f573d38502, K2). Leads shown not real: a publish through a
  *   dotted ws is refused by the undeclared-space check, and a reopen by the workspace read check,
  *   before anything is published or reopened (gates.ts:217, :361).
- *   Evidence for the owner's decision (F-2c0686b4f4, K1): a workspace and an organism restored by an
- *   agent are held by the person over MCP and by the agent over REST.
+ *   The owner's decision on F-2c0686b4f4 (K1, 2026-12-15): a workspace and an organism restored by an
+ *   agent are held by the person on both surfaces, and the trail names the agent; REST filed them
+ *   under the agent before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-workspace-twins
  * @version-history
  *   v1.0.0 — 2026-12-15 — Initial (security review M16, portion 15).
+ *   v1.1.0 — 2026-12-16 — Tests 10 and 11 hold the decision: the person holds the restore on REST too.
  */
 import { BASE, assert, finish, test } from './helpers/harness.js';
 import { bootNode } from './helpers/boot-node.js';
@@ -243,7 +245,14 @@ async function manifestHolder(org: string, wsId: string): Promise<string[]> {
     return (await node.storage.listAllMemory({ prefix: key, limit: 10 })).items.filter(r => r.key === key).map(r => r.ownerGaii);
 }
 
-await test('10. a workspace an agent restores is held by the person over MCP and by the agent over REST (K1)', async () => {
+/** The owner's trail entries for one route or tool, by the actor that made them (GET /v1/build-with-you/trail). */
+async function trailActors(code: string): Promise<string[]> {
+    const r = await call('GET', '/v1/build-with-you/trail?limit=200', bob.token);
+    assert(r.status === 200, `the trail reads: ${r.status} ${short(r.body)}`);
+    return ((r.body.data?.entries ?? []) as Array<{ code: string; actor: string }>).filter(e => e.code === code).map(e => e.actor);
+}
+
+await test('10. a workspace an agent restores is held by the person on both surfaces, and the trail names the agent (K1)', async () => {
     const exp = await call('GET', `/v1/organisms/${orgId}/workspace/export?ws=${ws}`, alice.token);
     assert(exp.status === 200 && exp.raw, `export ${exp.status} ${short(exp.body)}`);
     const zip = Buffer.from(exp.raw!).toString('base64');
@@ -256,10 +265,13 @@ await test('10. a workspace an agent restores is held by the person over MCP and
     assert(ids.includes(viaTool.data.ws) && ids.includes(viaRest.body.data.ws), `the restored workspaces are listed: ${ids.slice(0, 300)}`);
     const personGhii = `${bob.name}@${node.config.nodeId}`;
     assert(short(await manifestHolder(orgId, viaTool.data.ws)) === short([personGhii]), `MCP holder: ${short(await manifestHolder(orgId, viaTool.data.ws))}`);
-    assert(short(await manifestHolder(orgId, viaRest.body.data.ws)) === short([fifth.agent.gaii]), `REST holder: ${short(await manifestHolder(orgId, viaRest.body.data.ws))}`);
+    assert(short(await manifestHolder(orgId, viaRest.body.data.ws)) === short([personGhii]), `REST holder: ${short(await manifestHolder(orgId, viaRest.body.data.ws))}`);
+    // The person holds it, and who did it stays on record: the trail names the agent on both surfaces.
+    assert((await trailActors('POST /v1/organisms/:id/workspace/import')).includes(fifth.agent.gaii), `the REST restore on the trail: ${short(await trailActors('POST /v1/organisms/:id/workspace/import'))}`);
+    assert((await trailActors('aimeat_workspace_transfer')).includes(fifth.agent.gaii), `the MCP restore on the trail: ${short(await trailActors('aimeat_workspace_transfer'))}`);
 });
 
-await test('11. an organism an agent restores: its workspaces are held the same way, the person over MCP and the agent over REST (K1)', async () => {
+await test('11. an organism an agent restores: its workspaces are held by the person on both surfaces (K1)', async () => {
     const exp = await call('GET', `/v1/organisms/${orgId}/export`, alice.token);
     assert(exp.status === 200 && exp.raw, `export ${exp.status} ${short(exp.body)}`);
     const zip = Buffer.from(exp.raw!).toString('base64');
@@ -273,7 +285,8 @@ await test('11. an organism an agent restores: its workspaces are held the same 
     const toolWs = viaTool.data.workspaces[0].ws as string;
     const restWs = viaRest.body.data.workspaces[0].ws as string;
     assert(short(await manifestHolder(viaTool.data.organism_id, toolWs)) === short([personGhii]), `MCP holder: ${short(await manifestHolder(viaTool.data.organism_id, toolWs))}`);
-    assert(short(await manifestHolder(viaRest.body.data.organism_id, restWs)) === short([fifth.agent.gaii]), `REST holder: ${short(await manifestHolder(viaRest.body.data.organism_id, restWs))}`);
+    assert(short(await manifestHolder(viaRest.body.data.organism_id, restWs)) === short([personGhii]), `REST holder: ${short(await manifestHolder(viaRest.body.data.organism_id, restWs))}`);
+    assert((await trailActors('POST /v1/organisms/import')).includes(fifth.agent.gaii), `the REST restore on the trail: ${short(await trailActors('POST /v1/organisms/import'))}`);
 });
 
 await new Promise<void>((r) => node.server.close(() => r()));

@@ -28,6 +28,9 @@
  *     limit for one row, the size of a section index, and a schema lock only for a declared space
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workspace-transfer-gates
  * @version-history
+ *   2026-12-16 — The restore an agent asks for is held by its person (decision of 2026-12-15 on
+ *     F-2c0686b4f4): the read-backs read as the holder, the named-organism read names the holder,
+ *     and a new case shows the agent reads the restored workspace through the workspace route.
  *   2026-12-13 — Phase 6 (security audit 2026-12-13: F-8c0ad3864f, F-91a6098ed6, F-9cd5b98e1e and the
  *     import half of F-8f628ee7ce), each refusal red on the tree before the fix, with a use-kept case.
  *   2026-10-20 — Initial (secaudit 2026-10: workspace-import:restore-skips-write-gates,
@@ -197,8 +200,9 @@ await test('two owners, an organism each and a workspace in each', async () => {
     assert(up.status === 201, `image ${up.status}: ${short(up.body)}`);
 });
 
-// memory:read and storage:read are in the list only so the test can read back what the restore
-// stored under the agent. Neither writes, and neither publishes, which is what this suite is about.
+// memory:read and storage:read are in the list so the agent's token can look for the planted file;
+// the restore itself is held by the person. Neither writes, and neither publishes, which is what
+// this suite is about.
 await test('an agent of the owner with organism:read + organism:write and nothing that writes', async () => {
     const agent = await json('/v1/agents', {
         method: 'POST', headers: bearer(ownerToken),
@@ -318,24 +322,33 @@ await test('nothing is stored at the app-owned key, in either namespace', async 
         const r = await fetch(`${BASE}/v1/storage/${encodeURIComponent(EVIL_KEY())}`, { headers: bearer(token) });
         assert(r.status !== 200, `${who} found the planted file at ${EVIL_KEY()}: ${r.status}`);
     }
-    const good = await fetch(`${BASE}/v1/storage/${encodeURIComponent(`organism.${orgA}.w.${agentWs}.img.good`)}`, { headers: bearer(agentToken) });
-    assert(good.status === 200, `the agent's token does read a file the restore DID store: ${good.status}`);
+    // The restore is held by the person whose agent asked for it (decision of 2026-12-15 on
+    // F-2c0686b4f4), so the holder's token is the one that reads the file the restore DID store.
+    const good = await fetch(`${BASE}/v1/storage/${encodeURIComponent(`organism.${orgA}.w.${agentWs}.img.good`)}`, { headers: bearer(ownerToken) });
+    assert(good.status === 200, `the holder's token does read a file the restore DID store: ${good.status}`);
 });
 
 await test('the record the archive addressed to another organism is private, and its members cannot read it', async () => {
     const key = `organism.${orgA}.w.${agentWs}.${ITEM_NS}.foreign.latest`;
-    const mine = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(agentToken) });
+    const mine = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(ownerToken) });
     assert(mine.status === 200, `the record was restored: ${mine.status} ${short(mine.body)}`);
     assert(mine.body.data.visibility === 'private', `stored at ${mine.body.data.visibility}, not private`);
-    const theirs = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/${encodeURIComponent(key)}`, { headers: bearer(strangerToken) });
+    const theirs = await json(`/v1/memory/${encodeURIComponent(`${ownerName}@${NODE_ID}`)}/${encodeURIComponent(key)}`, { headers: bearer(strangerToken) });
     assert(theirs.status !== 200, `a member of the named organism read it: ${theirs.status} ${short(theirs.body)}`);
 });
 
 await test('the record the archive asked to make public is private, because the gate asks the owner', async () => {
     const key = `organism.${orgA}.w.${agentWs}.${ITEM_NS}.openone.latest`;
-    const mine = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(agentToken) });
+    const mine = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(ownerToken) });
     assert(mine.status === 200, `the record was restored: ${mine.status} ${short(mine.body)}`);
     assert(mine.body.data.visibility === 'private', `stored at ${mine.body.data.visibility}, not private`);
+});
+
+await test('the agent that restored the workspace reads it as a member of the organism', async () => {
+    const ws = await json(`/v1/organisms/${orgA}/workspace?ws=${encodeURIComponent(agentWs)}`, { headers: bearer(agentToken) });
+    assert(ws.status === 200, `the agent reads the restored workspace: ${ws.status} ${short(ws.body)}`);
+    const text = JSON.stringify(ws.body.data ?? {});
+    assert(text.includes('foreign') && text.includes('openone'), `the restored records are in the agent's read: ${text.slice(0, 400)}`);
 });
 
 await test('the positive control: the owner in person restores the same archive and keeps the public record public', async () => {

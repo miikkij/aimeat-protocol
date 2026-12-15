@@ -34,8 +34,12 @@
  *   v1.1.0 -- 2026-09-29 -- Both exports pass the caller's classification reader (TARGET-082).
  *   v1.2.0 -- 2026-09-29 -- TARGET-082 review: the base64 answers of both exports carry `left_out`,
  *     what the classification kept out, as the bundle's own JSON does.
+ *   v1.3.0 -- 2026-12-16 -- Both imports file the restore under the caller's owner (holderOf), as the
+ *     node MCP tools do and as a new workspace is held; an agent's restore was held by the agent here
+ *     (security review portion 15, F-2c0686b4f4, decided as recommended 2026-12-15). The trail
+ *     keeps the agent as the one who did it.
  */
-import { raw, type Router } from 'express';
+import { raw, type Request, type Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -61,11 +65,17 @@ import { organismForActiveMember } from '../../services/organism-read/member.js'
 export function registerOrganismWorkspaceTransferRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
   const { memberRole, findWsEntry, bareOwner } = H;
 
+  /** The person a restore goes under: the owner of the caller, as aimeat_workspace_transfer and
+   *  aimeat_organism_import file it and as a new workspace is held (services/workspace/provision.ts).
+   *  An agent's restore is its owner's; the trail keeps the agent as the one who did it. */
+  const holderOf = (req: Request): string => callerOf(req, config.nodeId, storage).ownerGhii;
+
   /** The session's own facts, which the restore's write rules read (services/workspace/import-gates.ts). */
-  const importCaller = (auth: VerifiedToken): ImportCaller => {
+  const importCaller = (req: Request): ImportCaller => {
+    const auth = req.auth! as VerifiedToken;
     const principal = resolveIdentity(auth, config.nodeId);
     return {
-      principal, targetGaii: principal, owner: String(auth.owner ?? ''),
+      principal, targetGaii: holderOf(req), owner: String(auth.owner ?? ''),
       roles: auth.roles ?? [], scopes: auth.scopes ?? [],
       ...(auth.federated !== undefined ? { federated: auth.federated } : {}),
       ...(auth.app ? { app: auth.app } : {}),
@@ -131,7 +141,7 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
     const buf = Buffer.isBuffer(req.body) ? req.body : (typeof b64 === 'string' ? Buffer.from(b64, 'base64') : null);
     if (!buf || buf.length === 0) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Send the workspace ZIP as the raw body (Content-Type: application/zip) or JSON { zip_base64 }')); return; }
     try {
-      const result = await importWorkspace(storage, config, { orgId: id, importerGaii: resolveIdentity(req.auth!, config.nodeId), importerOwner: req.auth!.owner as string, caller: importCaller(req.auth!), zip: buf });
+      const result = await importWorkspace(storage, config, { orgId: id, importerGaii: holderOf(req), importerOwner: req.auth!.owner as string, caller: importCaller(req), zip: buf });
       emitChange('organisms');
       res.status(201).json(success(config.nodeId, result));
     } catch (e) {
@@ -205,7 +215,7 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
         res.json(success(config.nodeId, await previewOrganismImport(config, buf, options)));
         return;
       }
-      const result = await importOrganism(storage, config, { importerGaii: resolveIdentity(req.auth!, config.nodeId), importerOwner: req.auth!.owner as string, caller: importCaller(req.auth!), zip: buf, options });
+      const result = await importOrganism(storage, config, { importerGaii: holderOf(req), importerOwner: req.auth!.owner as string, caller: importCaller(req), zip: buf, options });
       emitChange('organisms');
       res.status(201).json(success(config.nodeId, result));
     } catch (e) {
