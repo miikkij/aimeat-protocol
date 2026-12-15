@@ -40,9 +40,21 @@
  *   never a client-supplied id, so a stranger asking after somebody else's job simply finds nothing.
  *   That is a 404 rather than a 403 on purpose: whose jobs exist is not a stranger's business, and a
  *   403 would answer that question.
+ *
+ *   `owner_scope: true` ON A START stores the job under the account's GHII, where the node MCP tools
+ *   store every job, with the agent as `created_by`: the answer lands in the owner's namespace and a
+ *   transcription reads the owner's audio. The CLI dispatch and the connector MCP send it, so all three
+ *   tool surfaces store a job in one place. Without it a job stays under the caller's own identity, as
+ *   it always did. The three reads reach both places (services/ai-jobs/reach.ts), and a caller that
+ *   reads as the owner also reaches the namespaces of the account's agents.
  * @structure aiJobsRouter(config, storage, service)
  * @usage app.use(aiJobsRouter(config, storage, aiJobService));
  * @version-history
+ *   v1.7.0 — 2026-12-15 — POST /v1/ai/jobs takes `owner_scope`: an agent's job is stored under the
+ *     account's GHII as the node MCP tools store it. List, get and cancel read through
+ *     services/ai-jobs/reach.ts: the account's GHII with the MCP tools' viewer, the caller's own
+ *     namespace, and for an owner-reader the account's agents' namespaces. The owner read 404 on a
+ *     job the CLI had started for their agent.
  *   v1.6.0 — 2026-12-12 — POST /v1/ai/jobs takes `function: { id, version?, input }`: the job runs an AI function (AI functions phase 1).
  *   v1.5.0 — 2026-10-05 — The AI call limit is counted per account in the service, so the MCP tools share it (secaudit 2026-10, C5).
  *     POST /v1/ai/jobs has no path limiter: startJob counts, as it does for aimeat_ai_job_start.
@@ -76,10 +88,14 @@ import { AiJobError } from '../services/ai-jobs/index.js';
 import { startedByOf } from '../services/ai-jobs/starter.js';
 import type { AiJobService } from '../services/ai-jobs/index.js';
 import type { AiJobState } from '../services/ai-jobs/types.js';
+import { callerOf } from '../middleware/caller.js';
+import { aiJobReachOf, cancelJobInReach, getJobInReach, listJobsInReach } from '../services/ai-jobs/reach.js';
 
 export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: AiJobService): Router {
     const router = Router();
     const resolve = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
+    /** The job namespaces this caller's reads reach (services/ai-jobs/reach.ts). */
+    const reachOf = (req: Request) => aiJobReachOf(storage, callerOf(req, config.nodeId, storage));
     // No path limiter: startJob counts the account's AI call limit (services/account/limits.ts),
     // which aimeat_ai_job_start shares, and answers AiJobError RATE_LIMITED with a Retry-After.
 
@@ -105,7 +121,20 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
                 op?: string; provider?: string; audio_key?: string; language?: string; size?: string;
                 role?: unknown;
                 function?: { id?: unknown; version?: unknown; input?: unknown };
+                owner_scope?: unknown;
             };
+
+            // `owner_scope`: the job goes under the account's GHII, as the node MCP tools store it. For
+            // the owner in person that is their own namespace already; an app, an ecosystem app or a
+            // visitor acts for no account here, so the field is refused rather than ignored.
+            if (body.owner_scope !== undefined && typeof body.owner_scope !== 'boolean') {
+                return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'owner_scope must be true or false.'));
+            }
+            const caller = callerOf(req, config.nodeId, storage);
+            if (body.owner_scope === true && (caller.visitor || caller.anonymous || (caller.kind !== 'agent' && caller.kind !== 'owner'))) {
+                return res.status(400).json(error(config.nodeId, 'INVALID_BODY', 'owner_scope is for a person and their own agents.'));
+            }
+            const jobOwner = body.owner_scope === true ? caller.ownerGhii : resolve(req);
 
             if (body.input_keys !== undefined
                 && (!Array.isArray(body.input_keys) || body.input_keys.some(k => typeof k !== 'string'))) {
@@ -149,7 +178,8 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
                     // Both are the RESOLVED principal: an agent's GAII as it is, an owner session's
                     // bare name turned into their GHII, so the trail names the same identity every
                     // other record on this node names (and the MCP door writes the agent's GAII).
-                    ownerGhii: resolve(req),
+                    // With owner_scope the job's owner is the account's GHII, as on the node MCP.
+                    ownerGhii: jobOwner,
                     createdBy: resolve(req),
                     // The verified credential's facts, so the job reads its inputs as this caller
                     // (services/ai-jobs/starter.ts). Never from the body; grants the job nothing.
@@ -180,7 +210,7 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
             const limit = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : undefined;
 
             try {
-                const jobs = await service.listJobs(resolve(req), {
+                const jobs = await listJobsInReach(service, await reachOf(req), {
                     ...(stateParam ? { state: stateParam as AiJobState | 'live' | 'all' } : {}),
                     ...(Number.isFinite(limit) ? { limit: limit as number } : {}),
                 });
@@ -196,7 +226,7 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
         async (req: Request, res: Response) => {
             if (!assertAiUseAllowed(req, res, config.nodeId)) return;
             try {
-                const job = await service.getJob(resolve(req), req.params.id as string);
+                const job = await getJobInReach(service, await reachOf(req), req.params.id as string);
                 // 404 and not 403 on another owner's id: see the file header.
                 if (!job) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such job.'));
                 return res.json(success(config.nodeId, job));
@@ -211,13 +241,12 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
         async (req: Request, res: Response) => {
             if (!assertAiUseAllowed(req, res, config.nodeId)) return;
             try {
-                const job = await service.cancelJob(resolve(req), req.params.id as string);
+                const job = await cancelJobInReach(service, await reachOf(req), req.params.id as string);
                 return res.json(success(config.nodeId, job));
             } catch (e) {
                 return fail(res, e);
             }
         });
 
-    void storage;
     return router;
 }

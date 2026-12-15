@@ -11,6 +11,9 @@
  *   import { registerKnowledgeTools } from './knowledge.js';
  *   registerKnowledgeTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-15 — The read of one package and the answer of aimeat_knowledge_get moved unchanged to
+ *     services/knowledge/package-read.ts, which GET /v1/knowledge/:id/entries asks too, so the CLI
+ *     dispatch answers the entries with their values as this tool does.
  *   2026-12-13 — aimeat_knowledge_get and the knowledge resource take the manifest from ownPackageCopy
  *     (services/knowledge/package-copy.ts), the rule GET /v1/knowledge/:id and its siblings read the
  *     owner's package by too, so the two surfaces answer alike (decision 1 of 2026-12-13).
@@ -76,14 +79,15 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { listOwnerScopeShown } from '../services/appdev/kb.js';
 import { readerForAgent } from '../services/classification/reader.js';
-import { classificationWarningOf, presentMemory } from '../services/classification/present-memory.js';
-import { ownPackageCopy } from '../services/knowledge/package-copy.js';
+import {
+    readOwnKnowledgePackage, knowledgePackageView, packageNotFoundMessage, warningOf, omittedNote,
+} from '../services/knowledge/package-read.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
-import { writeProvenanceEcho, readProvenanceMany } from '../services/ai/provenance-result.js';
+import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import {
     addKnowledgePackageEntry, type KnowledgeManifestValue,
 } from '../services/knowledge/package-entry.js';
@@ -133,12 +137,6 @@ export function registerKnowledgeTools(
         const records = await listOwnerScopeShown(storage, config, reader(), { prefix: 'packages/', tags: ['knowledge-package'] }, view(omitted));
         return { records, omitted: omitted.count };
     };
-    /** What an answer adds when the visibility rule left records out. */
-    const omittedNote = (omitted: number) => (omitted > 0 ? { omitted, note: READ_AS_OWNER_NOTE } : {});
-    const warningOf = (record: object) => {
-        const w = classificationWarningOf(record);
-        return w ? { classificationWarning: w } : {};
-    };
     // ONE PACKAGE, FOUND THE WAY THE LIST FINDS IT. aimeat_knowledge_list reads the owner's identities
     // and the read of one package read the agent's own namespace only, so the list named a package
     // the owner had imported in person and the get answered "Package not found" for that id (found
@@ -147,20 +145,11 @@ export function registerKnowledgeTools(
     // not exist.
     // The manifest is the copy the one package rule picks of the account's own (services/knowledge/
     // package-copy.ts ownPackageCopy), the rule GET /v1/knowledge/:id and its export, reputation and
-    // links read the owner's package by too (decision 1 of 2026-12-13).
-    const readPackage = async (packageId: string) => {
-        const manifestKey = `packages/${packageId}/manifest`;
-        const omitted = { count: 0 };
-        const shownBy = reader();
-        const records = await listOwnerScopeShown(storage, config, shownBy, { prefix: `packages/${packageId}/` }, view(omitted));
-        const own = await ownPackageCopy(storage, caller(), manifestKey);
-        const manifest = own.record ? await presentMemory(shownBy, own.record) : null;
-        if (!manifest && own.omitted && omitted.count === 0) omitted.count = 1;
-        return { found: manifest ? { manifest, entries: records.filter(e => e.key !== manifestKey) } : null, omitted: omitted.count };
-    };
+    // links read the owner's package by too (decision 1 of 2026-12-13). The read is
+    // services/knowledge/package-read.ts, which GET /v1/knowledge/:id/entries asks too.
+    const readPackage = (packageId: string) => readOwnKnowledgePackage({ storage, config }, reader(), caller(), packageId);
     /** The "not found" answer, with the reason when the visibility rule left the package out. */
-    const notFoundText = (packageId: string, omitted: number) =>
-        `Package not found: ${packageId}${omitted > 0 ? `. ${READ_AS_OWNER_NOTE}` : ''}`;
+    const notFoundText = packageNotFoundMessage;
 
     // ── Resource: knowledge package ──
     mcp.registerResource(
@@ -271,34 +260,16 @@ export function registerKnowledgeTools(
                     isError: true,
                 };
             }
-            // The listing returns FULL records (SELECT *), so each entry already carries its value —
-            // no getMemory per entry needed (was a redundant re-fetch of data already in hand). Each
-            // entry passes the reader on its own label: a package can hold entries of mixed labels.
-            const { manifest, entries } = found;
-            // TARGET-058: how each entry was made, in ONE query for the whole package. A knowledge
-            // package is exactly the material an agent later quotes back to a person as if it were
-            // established fact, so per-entry origin is the difference between citing a source and
-            // laundering a model's output through a package name.
-            const provFor = await readProvenanceMany(storage, config, entries.map(e => e.aiProvenanceId));
-            const entryDetails = entries
-                .map(e => ({
-                    key: e.key,
-                    visibility: e.visibility,
-                    value: e.value ?? null,
-                    tags: e.tags,
-                    ...provFor(e.aiProvenanceId),
-                    ...warningOf(e),
-                }));
+            // The listing returns FULL records (SELECT *), so each entry already carries its value.
+            // Each entry passes the reader on its own label: a package can hold entries of mixed
+            // labels. TARGET-058: how each entry was made, in ONE query for the whole package, so an
+            // agent quoting a package can cite how each entry was made. The answer is
+            // knowledgePackageView (services/knowledge/package-read.ts), which GET
+            // /v1/knowledge/:id/entries answers too.
             return {
                 content: [{
                     type: 'text' as const,
-                    text: JSON.stringify({
-                        package_id,
-                        manifest: presentKnowledgeManifest(manifest.value),
-                        ...warningOf(manifest),
-                        entries: entryDetails,
-                        ...omittedNote(omitted),
-                    }),
+                    text: JSON.stringify(await knowledgePackageView({ storage, config }, package_id, found, omitted)),
                 }],
             };
         },

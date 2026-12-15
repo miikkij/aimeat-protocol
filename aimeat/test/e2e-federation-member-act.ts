@@ -31,6 +31,9 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-act
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The CLI dispatch handlers on H reach V's organism with no `node` named, as the node
+ *     MCP does: list, write (read back by the reader over the node MCP), the reader's refused write that
+ *     leaves nothing on V, and aimeat_discover with V's findings under `other_servers`.
  *   v1.1.0 — 2026-12-14 — The persistent identifier on a forwarded call: found by it, and refused when H does not
  *     vouch for it (federation phase 4, 4.1).
  *   v1.0.1 — 2026-12-14 — The former person's account holds another persistent identifier too, as the
@@ -56,6 +59,8 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
 const stamp = Date.now().toString(36);
 const H_ID = `aimeat-home-fa-${stamp}`;
@@ -214,6 +219,28 @@ try {
         assert(JSON.stringify(back.data.result ?? '').includes('Hello from H.'), `the document is on V: ${back.text.slice(0, 400)}`);
         const refused = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(reader.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_write', input: { organism_id: orgId, ws: WS, space: 'notes', id: 'nope', value: { title: 'x', markdown: 'x' } } }) });
         assert(refused.status === 403 && refused.body.error?.code === 'SCOPE_DENIED', `reader write: ${refused.status} ${JSON.stringify(refused.body)}`);
+    });
+
+    await test('the CLI handlers on H reach V\'s organism with no node named, as the node MCP does; the reader\'s write is refused and V holds nothing of it', async () => {
+        const cli = (tool: string, token: string, input: Record<string, unknown>): Promise<any> => {
+            const def = CONNECT_CLI_TOOLS.find(t => t.name === tool);
+            assert(def !== undefined, `${tool} is not in the CLI dispatch table`);
+            return def.handler({ client: new AimeatClient(H.baseUrl, token), config: { node_url: H.baseUrl, agent: 'e2e', owner: person.name }, agentPath: 'e2e' }, input);
+        };
+        const list = await cli('aimeat_workspace_list', reader.token, { organism_id: orgId });
+        assert(list.ok === true && list.data.node === V_ID && JSON.stringify(list.data.result).includes(WS), `CLI list: ${JSON.stringify(list).slice(0, 400)}`);
+        const w = await cli('aimeat_workspace_write', writer.token, { organism_id: orgId, ws: WS, space: 'notes', id: 'from-cli', value: { title: 'Written over the CLI', markdown: `Hello over the CLI ${stamp}.` } });
+        assert(w.ok === true && w.data.node === V_ID, `CLI write: ${JSON.stringify(w).slice(0, 400)}`);
+        const back = await callTool(readerSession, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['from-cli'] });
+        assert(!back.isError && JSON.stringify(back.data.result ?? '').includes(`Hello over the CLI ${stamp}.`), `the reader reads it on V: ${back.text.slice(0, 400)}`);
+        const refused = await cli('aimeat_workspace_write', reader.token, { organism_id: orgId, ws: WS, space: 'notes', id: 'cli-refused', value: { title: 'x', markdown: `Refused over the CLI ${stamp}.` } });
+        assert(refused.ok === false && refused.error?.code === 'SCOPE_DENIED', `the reader's CLI write: ${JSON.stringify(refused).slice(0, 400)}`);
+        const none = await callTool(writerSession, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['cli-refused'] });
+        assert(!JSON.stringify(none.data ?? none.text).includes(`Refused over the CLI ${stamp}.`), `V holds the refused write: ${none.text.slice(0, 400)}`);
+        const d = await cli('aimeat_discover', reader.token, { q: 'Lingonberry', scope: 'shared' });
+        const other = d.data?.other_servers;
+        assert(d.ok === true && other && other.servers.some((s: any) => s.node === V_ID), `CLI discover asked V: ${JSON.stringify(d).slice(0, 400)}`);
+        assert(other.entries.some((e: any) => e.node === V_ID && JSON.stringify(e).includes('Lingonberry')), `the entry names V: ${JSON.stringify(other).slice(0, 600)}`);
     });
 
     await test('V\'s scope list for H narrows even the person in person, and a narrowed write is V\'s refusal', async () => {

@@ -12,6 +12,8 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-15 -- seo with no field reads GET /v1/apps/me/:filename/seo, the status the node MCP tool answers;
+ *     it sent an empty PATCH, which the route refuses.
  *   2026-12-12 -- marks forwards `feedback`.
  *   2026-12-07 -- structure_clear reaches DELETE /v1/apps/:owner/:filename/structure.
  *   2026-12-03 -- face_set reaches PUT /v1/apps/me/:filename/agent-face, which writes the face in the
@@ -99,8 +101,12 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
     switch (checked.action) {
         case 'settings':
             return client.patch(`/v1/apps/${file}`, pick(input, ['owner', 'name', 'description', 'descriptions', 'about', 'about_lang', 'listing', 'parked', 'forkable', 'access_code', 'open_to', 'screenshot_public', 'tour_invite', 'protection']));
-        case 'seo':
-            return client.patch(`/v1/apps/${file}`, { seo: pick(input, ['index', 'title', 'description', 'keywords', 'image', 'lang']) });
+        case 'seo': {
+            // No field is a question: where the app stands, as the node MCP tool answers it (ownerAppSeo).
+            const seo = pick(input, ['index', 'title', 'description', 'keywords', 'image', 'lang']);
+            if (Object.keys(seo).length === 0) return client.get(`/v1/apps/me/${file}/seo`);
+            return client.patch(`/v1/apps/${file}`, { seo });
+        }
         case 'marks':
             return client.patch(`/v1/apps/${file}`, { marks: pick(input, ['badge', 'install', 'aiUse', 'info', 'tucked', 'feedback']) });
         case 'legal': {

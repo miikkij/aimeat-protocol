@@ -18,6 +18,9 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.5.0 — 2026-12-15 — GET .../space/files/* with `?details=true` answers the file's details as JSON,
+ *     and the text of a small text file (spaceFileDetails, the answer of aimeat_app_space_read), so the
+ *     CLI dispatch reads a file as the node MCP tool does.
  *   v1.4.0 — 2026-12-14 — GET .../space/files/* is served through serveStoredFile: byte ranges, HEAD
  *     without the bytes, ETag and Last-Modified, a large file in an object store by a signed address.
  *     It read the whole file and answered 200 to a Range, so Safari played no audio from an app space.
@@ -41,7 +44,7 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { listSpaceKeys, readSpaceKey, writeSpaceKey, deleteSpaceKey } from '../../services/app-space/memory.js';
-import { listSpaceFiles, locateSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../../services/app-space/files.js';
+import { listSpaceFiles, locateSpaceFile, spaceFileDetails, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../../services/app-space/files.js';
 import { spaceUsageView } from '../../services/app-space/usage.js';
 import { spaceOverview } from '../../services/app-space/overview.js';
 import { promoteSpace } from '../../services/app-space/promote.js';
@@ -181,6 +184,14 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
   // ETag and Last-Modified revalidate. Safari plays no audio or video from an address without ranges,
   // and no browser seeks in one.
   router.get('/v1/apps/:appId/space/files/{*path}', async (req, res) => {
+    // `?details=true`: the file's details as JSON, and the text of a small text file, as
+    // aimeat_app_space_read answers them (spaceFileDetails); the CLI dispatch reads this.
+    if (req.query.details === 'true') {
+      const details = await spaceFileDetails(deps, { ...askOf(req), path: pathOf(req) });
+      if (!details.ok) return refuse(res, details);
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.json(success(config.nodeId, details.details));
+    }
     const out = await locateSpaceFile(deps, { ...askOf(req), path: pathOf(req) });
     if (!out.ok) return refuse(res, out);
     const shared = out.audience === 'public' && out.side === 'live';

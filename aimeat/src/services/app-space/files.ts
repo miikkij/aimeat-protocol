@@ -14,10 +14,14 @@
  *
  *   FENCES (plan G1 to G3): every file is `private` and stored under `appspace/<path>`; the audience of
  *   a path comes from the app's data map, never from the file row.
- * @structure SPACE_FILE_PREFIX · isSpacePath · listSpaceFiles · locateSpaceFile · readSpaceFile · uploadSpaceFile ·
- *   spaceUploadUrl · deleteSpaceFile
+ * @structure SPACE_FILE_PREFIX · isSpacePath · listSpaceFiles · locateSpaceFile · spaceFileDetails ·
+ *   uploadSpaceFile · spaceUploadUrl · deleteSpaceFile
  * @usage const out = await uploadSpaceFile(deps, { caller, appId, path: 'art/ship.png', data, mimeType });
  * @version-history
+ *   v1.3.0 — 2026-12-15 — spaceFileDetails: a file's details and the text of a small text file, the answer
+ *     aimeat_app_space_read gave in its own handler, for that tool and GET .../space/files/{path}?details=true,
+ *     which the CLI dispatch reads (it had fetched the bytes and parsed them as JSON). It replaces
+ *     readSpaceFile and reads the bytes only for that text.
  *   v1.2.0 — 2026-12-14 — locateSpaceFile: the access decision and the file's metadata without its
  *     bytes, so the GET route answers byte ranges; readSpaceFile builds on it for the MCP read.
  *   v1.1.0 — 2026-12-13 — The upload address and the inline upload name the writer (`provenance.actor`,
@@ -115,15 +119,35 @@ export async function locateSpaceFile(
 const spaceFileMissing = (path: string, side: string): Refusal =>
   ({ ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no file "${path}" on its ${side} side.` });
 
-/** One file with its bytes, for the MCP read. */
-export async function readSpaceFile(
+/** A text file this size or smaller is answered with its text. */
+const INLINE_TEXT_MAX = 100 * 1024;
+const TEXT_TYPE = /^(text\/|application\/(json|xml|javascript|csv)|image\/svg\+xml)/i;
+
+export interface SpaceFileDetails {
+  side: string; path: string; size: number; mime_type: string; audience: string | null; url: string; text?: string;
+}
+
+/**
+ * One file's details, as aimeat_app_space_read and GET .../space/files/{path}?details=true answer
+ * them: its side, size, type, audience and address, and the text of a text file of at most 100 kB.
+ * The bytes are read only for that text.
+ */
+export async function spaceFileDetails(
   deps: Deps, ask: Ask & { path: string },
-): Promise<{ ok: true; side: string; file: StorageFileRecord; audience: string | null } | Refusal> {
+): Promise<{ ok: true; details: SpaceFileDetails } | Refusal> {
   const at = await locateSpaceFile(deps, ask);
   if (!at.ok) return at;
-  const file = await deps.storage.getStorageFile(at.owner, at.key);
-  if (!file) return spaceFileMissing(ask.path, at.side);
-  return { ok: true, side: at.side, file, audience: at.audience };
+  const inline = at.file.size <= INLINE_TEXT_MAX && TEXT_TYPE.test(at.file.mimeType);
+  const bytes = inline ? (await deps.storage.getStorageFile(at.owner, at.key))?.data : undefined;
+  if (inline && !bytes) return spaceFileMissing(ask.path, at.side);
+  const url = `${deps.config.baseUrl}/v1/apps/${ask.appId}/space/files/${ask.path.split('/').map(encodeURIComponent).join('/')}${at.side === 'draft' ? '?side=draft' : ''}`;
+  return {
+    ok: true,
+    details: {
+      side: at.side, path: ask.path, size: at.file.size, mime_type: at.file.mimeType, audience: at.audience, url,
+      ...(bytes ? { text: Buffer.from(bytes).toString('utf8') } : {}),
+    },
+  };
 }
 
 /** Store one file whose bytes the caller sent. */

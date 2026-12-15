@@ -14,6 +14,9 @@
  * @structure aiJobTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { aiJobTools } from './tool-call-defs-ai-jobs.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-15 -- aimeat_ai_job_start sends `owner_scope: true`: the job is stored under the
+ *     account's GHII, as the node MCP tool stores it, so the owner reads it and a transcription reads
+ *     the owner's audio. The CLI stored it under the agent's GAII.
  *   v1.3.0 -- 2026-12-12 -- aimeat_ai_job_start forwards `function` (AI functions phase 1).
  *   v1.2.1 -- 2026-10-19 -- aimeat_ai_job_get's description names finish_reason and truncated (wish
  *     ai-jobs-run-uncapped-and-report-a-cut-answer).
@@ -56,7 +59,9 @@ export const aiJobTools: ConnectCliToolDefinition[] = [
             const inputKeys = optionalArray(input, 'input_keys');
             const onDone = optionalRecord(input, 'on_done');
             const json = optionalBoolean(input, 'json');
-            const body: JsonObject = { result_key: requiredString(input, 'result_key') };
+            // owner_scope: the job goes under the account's GHII, where aimeat_ai_job_start on the node
+            // MCP puts it (routes/ai-jobs.ts); the route decides who may ask for it.
+            const body: JsonObject = { result_key: requiredString(input, 'result_key'), owner_scope: true };
             const prompt = optionalString(input, 'prompt');
             const promptKey = optionalString(input, 'prompt_key');
             const visibility = optionalString(input, 'result_visibility');

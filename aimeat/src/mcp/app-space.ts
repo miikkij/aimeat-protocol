@@ -9,6 +9,8 @@
  * @structure registerAppSpaceTools(mcp, storage, config, caller)
  * @usage import { registerAppSpaceTools } from './app-space.js';
  * @version-history
+ *   v1.3.1 — 2026-12-15 — aimeat_app_space_read by path answers services/app-space/files.ts spaceFileDetails, where
+ *     its answer moved unchanged, so GET .../space/files/{path}?details=true answers the same (the CLI dispatch).
  *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt: plan, copy and release (services/app-space/adopt.ts; phase 5).
  *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage with by_part answers the space part by part (overview.ts).
  *   v1.1.0 — 2026-12-08 — The row tools: aimeat_app_space_rows_append, _rows_read and _rows_delete (services/app-space/rows.ts).
@@ -23,7 +25,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { listSpaceKeys, readSpaceKey, writeSpaceKey, deleteSpaceKey } from '../services/app-space/memory.js';
-import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../services/app-space/files.js';
+import { listSpaceFiles, spaceFileDetails, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../services/app-space/files.js';
 import { spaceUsageView } from '../services/app-space/usage.js';
 import { spaceOverview } from '../services/app-space/overview.js';
 import { promoteSpace } from '../services/app-space/promote.js';
@@ -31,9 +33,6 @@ import { adoptPlan, adoptCopy, adoptRelease } from '../services/app-space/adopt.
 import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../services/app-space/rows.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
-/** A text file this size or smaller is answered with its text. */
-const INLINE_TEXT_MAX = 100 * 1024;
-const TEXT_TYPE = /^(text\/|application\/(json|xml|javascript|csv)|image\/svg\+xml)/i;
 
 type Out = { ok: true } | { ok: false; code: string; message: string };
 const answer = <T extends Out>(out: T, view: (o: Extract<T, { ok: true }>) => unknown) =>
@@ -52,8 +51,6 @@ export function registerAppSpaceTools(
     caller: caller(), appId: String(input.app_id ?? ''),
     ...(input.side === 'draft' || input.side === 'live' ? { side: input.side as 'draft' | 'live' } : {}),
   });
-  const fileUrl = (appId: string, path: string, side: string) =>
-    `${config.baseUrl}/v1/apps/${appId}/space/files/${path.split('/').map(encodeURIComponent).join('/')}${side === 'draft' ? '?side=draft' : ''}`;
   const oneOf = (key: unknown, path: unknown) => (typeof key === 'string' && key) ? (typeof path === 'string' && path ? null : 'key')
     : (typeof path === 'string' && path ? 'path' : null);
 
@@ -69,15 +66,9 @@ export function registerAppSpaceTools(
     const which = oneOf(input.key, input.path);
     if (!which) return toolError('INVALID_INPUT', 'Give key or path, not both.');
     if (which === 'key') return answer(await readSpaceKey(deps, { ...askOf(input), key: String(input.key) }), without);
-    const out = await readSpaceFile(deps, { ...askOf(input), path: String(input.path) });
+    const out = await spaceFileDetails(deps, { ...askOf(input), path: String(input.path) });
     if (!out.ok) return toolError(out.code, out.message);
-    const f = out.file;
-    const inline = f.size <= INLINE_TEXT_MAX && TEXT_TYPE.test(f.mimeType);
-    return text({
-      side: out.side, path: String(input.path), size: f.size, mime_type: f.mimeType, audience: out.audience,
-      url: fileUrl(String(input.app_id), String(input.path), out.side),
-      ...(inline ? { text: Buffer.from(f.data).toString('utf8') } : {}),
-    });
+    return text(out.details);
   });
 
   mcp.registerTool('aimeat_app_space_write', reg('aimeat_app_space_write'), async (input) => {

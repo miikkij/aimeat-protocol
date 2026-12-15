@@ -36,6 +36,9 @@
  * @usage
  *   if (!appSeoIndexable(app, config)) return disallowRobots();
  * @version-history
+ *   2026-12-15 — ownerAppSeoStatus: the "named nothing, here is where it stands" answer of ownerAppSeo,
+ *     moved out unchanged and taking the account, so GET /v1/apps/me/:filename/seo answers it for the
+ *     owner in person as well as for an agent.
  *   2026-11-13 — resolveAppOwnerScope is imported from app-owner-scope.ts, where it lives, and not
  *     through the re-export in app-lifecycle.ts, which closed the cycle app-lifecycle → app-publish →
  *     app-seo → app-lifecycle (structure programme 2026-11, unit 4).
@@ -350,6 +353,25 @@ export function thinPageNote(words: number): string {
 }
 
 /**
+ * Where the account's app stands in search engines, read without a change: its state, the note that
+ * goes with it, its SEO fields and how much of its own text the page carries. ownerAppSeo answers it
+ * for a call that names no field, and GET /v1/apps/me/:filename/seo for the account it signs in.
+ */
+export async function ownerAppSeoStatus(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, filename: string,
+): Promise<{ state: AppSeoState; note?: string; seo: AppSeo; own_words: number; own_words_min: number } | { error: string }> {
+  const app = await storage.getApp(ownerGhii, filename);
+  if (!app) return { error: `No app named "${filename}" in your catalogue.` };
+  const ownWords = appOwnWords(app);
+  const state = appSeoState(app, config);
+  // How much of its own text the page carries, and what to write when it is short: switching on
+  // needs APP_OWN_WORDS_MIN words, and an app already on is not announced below it.
+  const note = ownWords >= APP_OWN_WORDS_MIN ? undefined
+    : state === 'on' ? thinPageNote(ownWords) : thinPageRefusal(ownWords);
+  return { state, ...(note ? { note } : {}), seo: app.manifest?.seo ?? {}, own_words: ownWords, own_words_min: APP_OWN_WORDS_MIN };
+}
+
+/**
  * The same capability addressed the way an AGENT holds it: by the caller's own identity and an app
  * name, with no owner bucket to resolve and no storage to reach for.
  *
@@ -366,21 +388,13 @@ export async function ownerAppSeo(
   const scope = await resolveAppOwnerScope(storage, config, args.callerGaii);
   if (!scope) return { error: 'This connection is not acting for an owner, so it has no app catalogue to change.' };
 
-  const app = await storage.getApp(scope.ownerGhii, args.filename);
-  if (!app) return { error: `No app named "${args.filename}" in your catalogue.` };
-
   // Named nothing to change: report where the app stands rather than writing an empty update. An
   // agent asking "is my app findable" and an agent saying "make it findable" are the same call with
   // and without a field, and answering the first with a write would be surprising.
-  if (!args.seo || Object.keys(args.seo).length === 0) {
-    const ownWords = appOwnWords(app);
-    const state = appSeoState(app, config);
-    // How much of its own text the page carries, and what to write when it is short: switching on
-    // needs APP_OWN_WORDS_MIN words, and an app already on is not announced below it.
-    const note = ownWords >= APP_OWN_WORDS_MIN ? undefined
-      : state === 'on' ? thinPageNote(ownWords) : thinPageRefusal(ownWords);
-    return { state, ...(note ? { note } : {}), seo: app.manifest?.seo ?? {}, own_words: ownWords, own_words_min: APP_OWN_WORDS_MIN };
-  }
+  if (!args.seo || Object.keys(args.seo).length === 0) return ownerAppSeoStatus(storage, config, scope.ownerGhii, args.filename);
+
+  const app = await storage.getApp(scope.ownerGhii, args.filename);
+  if (!app) return { error: `No app named "${args.filename}" in your catalogue.` };
 
   return applyOwnerSeoUpdate(storage, config,
     { ownerGaii: scope.ownerGhii, ownerName: scope.ownerName, filename: args.filename }, args.seo);

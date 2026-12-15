@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-15 -- aimeat_knowledge_get reads GET /v1/knowledge/:id/entries: the package with its entries and their
+ *     values, as the node MCP tool answers. GET /v1/knowledge/:id answered the manifest only.
  *   2026-12-15 -- aimeat_memory_write with `patch` sends ai_provenance and ai_provenance_id to PATCH /v1/memory/:key.
  *   2026-12-14 -- aimeat_capabilities_list reads `callable` once, with optionalBoolean, which takes true and "true";
  *     the text read beside it refused a boolean once the helpers refused a wrong type.
@@ -850,8 +852,9 @@ export const coreTools: ConnectCliToolDefinition[] = [
         handler: ({ client }) => client.get('/v1/catalogue/knowledge'),
     },
     {
+        // The entries with their values, as aimeat_knowledge_get on the node MCP (services/knowledge/package-read.ts).
         name: 'aimeat_knowledge_get',
-        handler: ({ client }, input) => client.get(`/v1/knowledge/${encodeURIComponent(requiredString(input, 'package_id'))}`),
+        handler: ({ client }, input) => client.get(`/v1/knowledge/${encodeURIComponent(requiredString(input, 'package_id'))}/entries`),
     },
     {
         // A proxy over POST /v1/knowledge/import: the route normalises the package, checks it and

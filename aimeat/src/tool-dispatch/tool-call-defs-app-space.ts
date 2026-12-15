@@ -8,6 +8,8 @@
  * @structure appSpaceCliTools[]
  * @usage import { appSpaceCliTools } from './tool-call-defs-app-space.js';
  * @version-history
+ *   v1.3.2 — 2026-12-15 — aimeat_app_space_read by path asks the file route with `details=true` and answers the
+ *     file's details, as the node MCP tool does; it fetched the bytes and failed to parse them as JSON.
  *   v1.3.1 — 2026-12-15 — aimeat_app_space_adopt refuses an action other than plan, copy or release
  *     (INVALID_INPUT), as the node MCP does; any other word was read as plan.
  *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt over /v1/apps/{appId}/space/adopt (app space phase 5).
@@ -37,14 +39,16 @@ export const appSpaceCliTools: ConnectCliToolDefinition[] = [
     },
   },
   {
-    // → GET /v1/apps/:appId/space/keys/:key | /files/:path
+    // → GET /v1/apps/:appId/space/keys/:key | /files/:path?details=true
     name: 'aimeat_app_space_read',
     handler: ({ client }, input) => {
       const key = optionalString(input, 'key');
-      const q = query({ side: optionalString(input, 'side') });
+      const side = optionalString(input, 'side');
+      // A file is read as its details (and the text of a small text file), as the node MCP tool
+      // answers; the bare file route answers the bytes, which this JSON client cannot parse.
       return key
-        ? client.get(`${base(requiredString(input, 'app_id'))}/keys/${enc(key)}${q}`)
-        : client.get(`${base(requiredString(input, 'app_id'))}/files/${filePath(requiredString(input, 'path'))}${q}`);
+        ? client.get(`${base(requiredString(input, 'app_id'))}/keys/${enc(key)}${query({ side })}`)
+        : client.get(`${base(requiredString(input, 'app_id'))}/files/${filePath(requiredString(input, 'path'))}${query({ side, details: true })}`);
     },
   },
   {

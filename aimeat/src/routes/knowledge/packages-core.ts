@@ -6,6 +6,9 @@
  *   (create/list/delete/broken-links). Extracted from src/routes/knowledge.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-15 — GET /v1/knowledge/:id/entries: a package of the caller's own account with its entries and
+ *     their values, through services/knowledge/package-read.ts, the read aimeat_knowledge_get answers. The
+ *     CLI dispatch had only the manifest of GET /v1/knowledge/:id.
  *   2026-12-13 — The comment of GET /v1/knowledge/:id names the one package rule it reads by
  *     (readablePackageCopy, decisions 1 and 2 of 2026-12-13); the code is unchanged.
  *   2026-12-13 — POST /v1/knowledge/:id/link writes the manifest's new link through the shared memory
@@ -97,6 +100,8 @@ import { addKnowledgePackageEntry } from '../../services/knowledge/package-entry
 import { toDeclaredProvenance } from '../../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../../services/ai/provenance-result.js';
 import { zodShapeFor } from '../../tool-catalog/zod-shape.js';
+import { readerFor } from '../../services/classification/reader.js';
+import { readOwnKnowledgePackage, knowledgePackageView, packageNotFoundMessage } from '../../services/knowledge/package-read.js';
 import { z } from 'zod';
 
 /** POST /v1/knowledge/:id/entries reads the input of aimeat_knowledge_contribute, its MCP form. */
@@ -193,6 +198,25 @@ export function registerPackagesCoreRoutes(
       created_at: manifest.createdAt,
       updated_at: manifest.updatedAt,
     }, undefined, envelopeMeta(prov)));
+  });
+
+  /* ── GET /v1/knowledge/:id/entries — One package of the caller's own account, with its entries' values ── */
+  // The answer of aimeat_knowledge_get, from the same service (services/knowledge/package-read.ts):
+  // the account's own copy of the package, and its entries across the owner's identities as the
+  // classification reader shows them, held to the visibility rule for an agent that does not read as
+  // the owner. GET /v1/knowledge/:id stays the manifest of any package the caller may read.
+  router.get('/v1/knowledge/:id/entries', requireAuth(), refuseAnonymousPrincipal(), requireScope('memory:read'), async (req, res) => {
+    const packageId = req.params.id as string;
+    const caller = callerOf(req, config.nodeId, storage);
+    // A visitor from another node has no account here, so it has no own package here either.
+    const { found, omitted } = caller.visitor
+      ? { found: null, omitted: 0 }
+      : await readOwnKnowledgePackage({ storage, config }, readerFor({ storage, config }, req.auth), caller, packageId);
+    if (!found) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', packageNotFoundMessage(packageId, omitted)));
+      return;
+    }
+    res.json(success(config.nodeId, await knowledgePackageView({ storage, config }, packageId, found, omitted)));
   });
 
   /* ── POST /v1/knowledge/:id/link — Create a link from this package to another memory ── */

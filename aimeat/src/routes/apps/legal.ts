@@ -13,6 +13,7 @@
  *                                                  ?archive=<year> reads that year's archive
  *   POST /v1/apps/:owner/:filename/audit/archive   move the entries before a date into the archive
  *   GET|PUT /v1/audit/apps/settings                how much of each app's log the owner keeps
+ *   GET /v1/apps/me/:filename/seo                  where the owner's app stands in search engines
  *
  *   A legal page is pre-contract information, so it is served without the app's access code and
  *   for a parked app; only an operator-hidden app is a 404 to anyone but its owner, the same rule
@@ -20,6 +21,9 @@
  *   the MCP tool, both through services/app/legal.ts.
  * @structure registerLegalRoutes(router, config, storage, canonicalOwner)
  * @version-history
+ *   2026-12-15 — GET /v1/apps/me/:filename/seo: the app's search status and own_words, the answer
+ *     aimeat_app_manage action seo gives with no field (ownerAppSeoStatus). The CLI dispatch had no read for it
+ *     and sent an empty PATCH, which is refused.
  *   2026-12-08 — A legal page of an organism's app names the organism (legalOrganismOf; app space phase 3b).
  *   2026-11-28 — GET …/audit no longer takes `?playtest=true`: the node opens no app in a browser of
  *     its own for a test (Jouni, 2026-11-28, after secaudit2026nov26). The builder verifies in a
@@ -79,6 +83,7 @@ import { applyServeMarks } from '../../services/app/serve-marks.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { appReviewedBy } from '../../services/app/marks.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { ownerAppSeoStatus } from '../../services/app/seo.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import type { CanonicalOwner } from './helpers.js';
 import { operatorOverride } from '../../services/operator/override.js';
@@ -135,6 +140,22 @@ export function registerLegalRoutes(
     // The query travels with the redirect: `?limit=1` dropped here answered oldest-first and
     // handed an agent the first entry as if it were the latest.
     res.redirect(307, `/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(req.params.filename as string)}/audit${query(req)}`);
+  });
+  // Where the app stands in search engines, read without a change: the answer aimeat_app_manage
+  // action seo gives when it names no field (services/app/seo.ts ownerAppSeoStatus), with own_words,
+  // for the account `me` names, as the other `me` reads resolve it.
+  router.get('/v1/apps/me/:filename/seo', requireAuth(), requireScope('app:write'), async (req, res) => {
+    const filename = req.params.filename as string;
+    const { ownerGhii } = await canonicalOwner(req);
+    const out = await ownerAppSeoStatus(storage, config, ownerGhii, filename);
+    if ('error' in out) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', out.error));
+      return;
+    }
+    res.json(success(config.nodeId, {
+      filename, state: out.state, ...(out.note ? { note: out.note } : {}), seo: out.seo,
+      own_words: out.own_words, own_words_min: out.own_words_min,
+    }));
   });
 
   router.get('/v1/apps/:owner/:filename/legal', optionalAuth(), async (req, res) => {

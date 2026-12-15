@@ -8,7 +8,9 @@
  *
  *   POST /v1/federation/forward (on the home node): a person of this node or their agent sends one
  *   tool call to another node: `{ node, tool, input }`. The connector MCP and the CLI dispatch call
- *   this when a forwarded tool names `node`; the node MCP calls the same service in process
+ *   this when a forwarded tool names `node`, and without `node` when it names an `organism_id`: then
+ *   this node picks the node as the node MCP does (nodeForCall), and answers `forwarded: false` when
+ *   the call stays here, for the caller to run it here. The node MCP calls the same service in process
  *   (services/federation/member-act/forward.ts). The answer is the other node's result, or its refusal
  *   with its status and code.
  *
@@ -22,6 +24,10 @@
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   v1.1.0 — 2026-12-15 — POST /v1/federation/forward takes a call without `node` and picks the node from the
+ *     person's membership map, as the node MCP does; `forwarded` says whether it went. The CLI dispatch
+ *     answered NOT_FOUND for an organism on the person's other node. aimeat_discover without `node`
+ *     answers the person's other nodes' findings as `other_servers`, which the node MCP adds to its answer.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import type { Router } from 'express';
@@ -40,12 +46,14 @@ import { logger } from '../../utils/logger.js';
 import { NODE_ID_SCHEMA } from '../../tool-catalog/member-node.js';
 import { actBodySchema } from '../../services/federation/member-act/wire.js';
 import { runMemberAct } from '../../services/federation/member-act/act.js';
-import { forwardToolCall } from '../../services/federation/member-act/forward.js';
+import { forwardToolCall, nodeForCall } from '../../services/federation/member-act/forward.js';
+import { isMemberNodeTool } from '../../tool-catalog/member-node.js';
+import { discoverOnMemberNodes } from '../../services/federation/member-act/discover.js';
 import { recordMemberships, MAX_ORGANISMS_PER_NODE } from '../../services/federation/member-act/memberships.js';
 import { hasNodeAuthConsent } from '../../services/federation/auth-consent.js';
 
 const ForwardBody = z.object({
-  node: NODE_ID_SCHEMA,
+  node: NODE_ID_SCHEMA.optional(),
   tool: z.string().min(3).max(120),
   input: z.record(z.string(), z.unknown()).default({}),
 }).strict();
@@ -62,11 +70,26 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
     const caller = callerOf(req, config.nodeId, storage);
     // A person of this node or their own agent. A visitor's home is another node, and an app or an
     // ecosystem app acts on this node only.
-    if (caller.visitor || caller.anonymous || (caller.kind !== 'owner' && caller.kind !== 'agent')) {
+    const mayForward = !(caller.visitor || caller.anonymous || (caller.kind !== 'owner' && caller.kind !== 'agent'));
+    const { node: named, tool, input } = req.body as z.infer<typeof ForwardBody>;
+    // No `node`: this node decides, as the node MCP does (nodeForCall: an organism this node does not
+    // hold that the person's membership map places on another node). When the call stays here the
+    // answer says so and nothing runs: the caller runs the tool here, so a caller that may not
+    // forward is answered the same and keeps every right it has on this node.
+    const node = named ?? (mayForward && isMemberNodeTool(tool) ? await nodeForCall({ storage, config }, caller.ownerGhii, input) : null);
+    if (!node) {
+      // aimeat_discover also asks the person's other nodes, as the node MCP adds them under
+      // `other_servers` (member-act/discover.ts); the caller adds them to its own answer here.
+      const other = mayForward && tool === 'aimeat_discover'
+        ? await discoverOnMemberNodes({ storage, config, peers }, { principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(req.auth!) }, input)
+        : null;
+      res.json(success(config.nodeId, { forwarded: false, node: config.nodeId, ...(other ? { other_servers: other } : {}) }));
+      return;
+    }
+    if (!mayForward) {
       res.status(403).json(error(config.nodeId, 'NOT_FORWARDED', 'Only a person of this node, or their own agent, sends a call to another node from here.'));
       return;
     }
-    const { node, tool, input } = req.body as z.infer<typeof ForwardBody>;
     const out = await forwardToolCall({ storage, config, peers }, {
       // The person in person holds every word a person may hold (auth/effective-scopes.ts heldScopes).
       principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(req.auth!),
@@ -75,7 +98,7 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details !== undefined ? { ...(out.details as object), node: out.node } : { node: out.node }));
       return;
     }
-    res.json(success(config.nodeId, { node: out.node, request_id: out.request_id, result: out.result }));
+    res.json(success(config.nodeId, { forwarded: true, node: out.node, request_id: out.request_id, result: out.result }));
   });
 
   router.post('/v1/federation/act', nodeRate, validateBody(actBodySchema, config.nodeId), acceptCredential('member-act', { config, storage, peers }), async (req, res) => {

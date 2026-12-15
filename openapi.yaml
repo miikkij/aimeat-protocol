@@ -26535,6 +26535,16 @@ paths:
                 provider:
                   type: string
                   description: One of the caller's provider ids, or a type. No fallback then.
+                owner_scope:
+                  type: boolean
+                  default: false
+                  description: >
+                    Store the job under the account's GHII, where the node MCP tool
+                    aimeat_ai_job_start stores every job: the answer lands in the owner's namespace,
+                    a transcription reads `audio_key` from the owner's storage, and `created_by` names
+                    the agent. The CLI dispatch and the connector MCP send it. Without it a job is
+                    stored under the caller's own identity. For a person and their own agents only:
+                    anyone else is refused 400 `INVALID_BODY`.
                 role:
                   $ref: '#/components/schemas/AiCallRole'
                 function:
@@ -26663,6 +26673,12 @@ paths:
         node's per-principal key ceiling in weeks.
 
 
+        Which jobs: an agent sees the jobs it started, whether they are stored under its own identity
+        or under the account (`owner_scope`, and every job the node MCP tools start). The owner in
+        person, and an agent holding `memory:read-as-owner`, also see the jobs of the account's other
+        agents, wherever they are stored. This list, the read and the stop answer from the same set.
+
+
         Requires an owner session or a token with `ai:use`.
       tags: [Memory]
       security:
@@ -26697,7 +26713,9 @@ paths:
       description: >
         The record, live or finished. Reachable only by its owner, resolved server-side and never
         from anything the caller sends; another owner's id is a 404 rather than a 403, because whose
-        jobs exist is not a stranger's business. `classification_warnings` (ClassificationWarnings)
+        jobs exist is not a stranger's business. The jobs this reaches are the ones GET /v1/ai/jobs
+        lists: an agent's own, and for the owner in person or `memory:read-as-owner` the account's
+        agents' too. `classification_warnings` (ClassificationWarnings)
         names the warning-classified items the job gave its model: the prompt's records, and a
         transcription's audio once it ran. A failed job's `error` is { code, message, status?,
         details? }: the status and details a REST call would have answered (a provider's refusal is
@@ -26758,7 +26776,8 @@ paths:
 
 
         A job that has already finished answers 409: there is nothing left to stop. Another owner's
-        id is a 404.
+        id is a 404, and so is a job of a sibling agent for an agent without `memory:read-as-owner`;
+        that job keeps running.
 
 
         Requires an owner session or a token with `ai:use`.
@@ -44463,7 +44482,13 @@ paths:
         receipt checked out. The node MCP forwards the same way without this route, and also when
         the call names an organism this node does not hold and the person's membership map places on
         another node. The connector MCP and the CLI dispatch call this route when a forwarded tool
-        names `node`. A visitor, an app and an ecosystem app are refused.
+        names `node`, and without `node` when it names an `organism_id`: then this node picks the node
+        the same way (an organism it does not hold, placed on another node by the membership map). A
+        call that stays on this node answers 200 `{ forwarded: false, node }` with `node` this node's
+        id, runs nothing, and the caller runs the tool here; any caller gets that answer. For
+        `aimeat_discover` without `node` it also asks the person's other nodes and answers their
+        findings as `other_servers` (`{ entries, servers, unreached }`), which the node MCP adds to the
+        tool's own answer. With `node`, a visitor, an app and an ecosystem app are refused.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -44473,15 +44498,15 @@ paths:
           application/json:
             schema:
               type: object
-              required: [node, tool]
+              required: [tool]
               additionalProperties: false
               properties:
-                node: { type: string, description: The other node's id. }
+                node: { type: string, description: "The other node's id. Without it this node picks the node from the call's `organism_id`." }
                 tool: { type: string, description: 'The tool name, such as aimeat_workspace_read.' }
                 input: { type: object, additionalProperties: true, description: "The tool's own input, without `node`." }
       responses:
         '200':
-          description: '`node`, `request_id` and `result`: the tool''s answer on the other node.'
+          description: '`forwarded: true`, `node`, `request_id` and `result`: the tool''s answer on the other node. Or `forwarded: false` and this node''s id: the call stays here.'
           content:
             application/json:
               schema:
@@ -44492,6 +44517,7 @@ paths:
                       data:
                         type: object
                         properties:
+                          forwarded: { type: boolean }
                           node: { type: string }
                           request_id: { type: string }
                           result: {}
@@ -48527,13 +48553,17 @@ paths:
         The bytes, with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src
         'none'; sandbox`, so a page stored in a space never runs on this node's origin. A public part's
         file may be cached and read from another origin; any other part is `private, no-store`.
+        With `details=true` the answer is JSON in place of the bytes, the one aimeat_app_space_read
+        gives: `{ side, path, size, mime_type, audience, url }`, and `text` for a text file of at most
+        100 kB. The same access decision answers both.
       tags: [Apps]
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
         - { name: path, in: path, required: true, schema: { type: string } }
         - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+        - { name: details, in: query, schema: { type: string, enum: ['true'] }, description: 'The file''s details as JSON in place of its bytes.' }
       responses:
-        '200': { description: The file's bytes }
+        '200': { description: 'The file''s bytes; with details=true, the envelope with the file''s details' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: FORBIDDEN or SCOPE_DENIED }
         '404': { description: APP_NOT_FOUND or NOT_FOUND }
@@ -70856,6 +70886,32 @@ paths:
           $ref: '#/components/responses/NotFound'
 
   /v1/knowledge/{id}/entries:
+    get:
+      operationId: readOwnKnowledgePackageEntries
+      summary: Read a package of your own account with its entries and their values
+      description: >
+        The REST form of the MCP tool aimeat_knowledge_get, with the same answer: `{ package_id,
+        manifest, entries, classificationWarning?, omitted?, note? }`, each entry `{ key, visibility,
+        value, tags }` with how it was made (`ai_provenance`) and its classification warning. The
+        package is your account's own: the copy under your identity or your agents', with its entries
+        across the owner's identities as the classification reader shows them. An agent without
+        `memory:read-as-owner` sees the owner's and its siblings' entries only as their visibility
+        admits; `omitted` counts what was left out and `note` names the permission. GET
+        /v1/knowledge/{id} answers the manifest of any package you may read.
+      tags: [Knowledge]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+        '401':
+          $ref: '#/components/responses/AimeatError'
+        '403':
+          $ref: '#/components/responses/AimeatError'
+        '404':
+          description: NOT_FOUND — no package of that id in your account, or none you may see.
     post:
       x-aimeat-scope: { word: 'memory:write', enforcedIn: '4.0.0' }
       operationId: addKnowledgePackageEntry
@@ -109396,6 +109452,34 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /v1/apps/me/{filename}/seo:
+    get:
+      operationId: getOwnAppSeo
+      summary: Where the signed-in account's own app stands in search engines
+      description: >-
+        The answer the MCP tool aimeat_app_manage gives for action `seo` with no field, read without a
+        change: `{ filename, state, note?, seo, own_words, own_words_min }`. `state` is the app's search
+        state (services/app/seo.ts AppSeoState); `own_words` counts the page's own text, and switching search on needs `own_words_min`
+        words. Changes go to PATCH /v1/apps/{filename} with `seo`. An agent needs `app:write`, as for
+        the app's other settings.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: NOT_FOUND — no app of that name in your catalogue.
 
   /v1/apps/{owner}/{filename}/members/seen/{account}:
     delete:
