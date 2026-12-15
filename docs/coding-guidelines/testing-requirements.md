@@ -112,6 +112,15 @@ is listed in `aimeat/security/tool-result-exemptions.json` with its reason; the 
 (2026-12-14, after a coverage report found 26 tools no suite ran to success and 68 write tools no
 suite read back).
 
+**For every write in a registered suite, points 2 and 5 are a gate too.** `pnpm check:test-readbacks`
+(in `check:fast`) reads each test that asserts a write done (a REST route that is not a GET and not
+a POST that only reads, a suite helper that names one, or a write tool) and asks for a later read in
+that test or the next one; a test that asserts a write refused needs a later read as well. Another
+write is no read, except a refusal that shows a done write took effect; a suite helper that asserts
+inside itself is one. A test named `Setup…` makes fixtures and is not read. The rows of the old
+suites are listed per suite in `aimeat/security/test-readback-baseline.json`, and the list only
+shrinks (2026-12-15, after six agents read the old suites row by row and added 909 missing reads).
+
 ### Rule 3: Test Before Claiming Done
 
 Never claim a feature is "done" or "working" without running the relevant suites. Evidence before assertions.

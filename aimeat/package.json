@@ -207,6 +207,8 @@
     "check:design-language-publish": "tsx scripts/check-design-language-publish.ts",
     "check:mcp-test-calls": "tsx scripts/check-mcp-test-calls.ts --strict",
     "check:mcp-test-calls:report": "tsx scripts/check-mcp-test-calls.ts",
+    "check:test-readbacks": "tsx scripts/check-test-readbacks.ts --strict",
+    "check:test-readbacks:report": "tsx scripts/check-test-readbacks.ts",
     "check:route-scopes:report": "tsx scripts/check-route-scopes.ts",
     "check:outbound-fetch": "tsx scripts/check-outbound-fetch.ts --strict",
     "check:peer-paths": "tsx scripts/check-peer-paths.ts --strict",

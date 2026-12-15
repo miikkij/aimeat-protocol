@@ -8,6 +8,8 @@
  *   read-back, a later read is, a refusal is not a success, a removal's read may be a refused read,
  *   a harness's `h.test(` is a test block, and a stand-in's recorded state is a read.
  * @version-history
+ *   v1.1.0 — 2026-12-15 — The Rule 2b mode of check:test-readbacks: a refused write needs a read, the
+ *     next test's read counts, another write is no read, an asserting helper is, a setup test is no row.
  *   v1.0.0 — 2026-12-14 — Initial, with the second question.
  */
 import { describe, expect, it } from 'vitest';
@@ -113,5 +115,62 @@ describe('analyzeSuite', () => {
             const id = JSON.parse(toolText(created)).thing?.id;
             assert(/^th-/.test(id ?? ''), 'an id');
         });`)).toBe('success');
+    });
+});
+
+describe('analyzeSuite in Rule 2b mode (check:test-readbacks)', () => {
+    const WRITES = new Set(['aimeat_thing_set', 'aimeat_thing_delete']);
+    const keysOf = (s: string): string[] => [...new Set((s.match(/\baimeat_[a-z_]+\b/g) ?? []).filter(t => WRITES.has(t)))];
+    /** Each row of the text: `<cls>:<read back?>` per write hit. */
+    const rows = (text: string): string[] => [...analyzeSuite('e2e-fixture.ts', text, new Set(), new Set(), { keysOf, rule2b: true }).values()]
+        .flat().filter(h => h.cls !== 'unasserted').map(h => `${h.cls}:${h.readBack}`);
+
+    it('a write done with no later read is a row, and a read in the next test reads it back', () => {
+        expect(rows(`await test('a', async () => {
+            const r = await callTool(s, 'aimeat_thing_set', { name: 'x' });
+            assert(!r.isError, r.text);
+        });`)).toEqual(['success:false']);
+        expect(rows(`await test('a', async () => {
+            const r = await callTool(s, 'aimeat_thing_set', { name: 'x' });
+            assert(!r.isError, r.text);
+        });
+        await test('b', async () => {
+            const got = await callTool(s, 'aimeat_thing_get', {});
+            assert(got.data.name === 'x', 'stored');
+        });`)).toEqual(['success:true']);
+    });
+    it('a refused write needs a later read, and another write is no read', () => {
+        expect(rows(`await test('t', async () => {
+            const r = await callTool(other, 'aimeat_thing_set', { name: 'x' });
+            assert(r.isError, 'refused');
+            const got = await callTool(s, 'aimeat_thing_get', {});
+            assert.equal(got.data.name, 'old');
+        });`)).toEqual(['refusal:true']);
+        expect(rows(`await test('t', async () => {
+            const r = await callTool(other, 'aimeat_thing_set', { name: 'x' });
+            assert(r.isError, 'refused');
+            const d = await callTool(s, 'aimeat_thing_delete', { name: 'y' });
+            assert(!d.isError, 'removed');
+        });`)).toContain('refusal:false');
+    });
+    it('a helper that asserts inside itself is a read, and a setup test is no row', () => {
+        expect(rows(`async function readName(v) { const g = await callTool(s, 'aimeat_thing_get', {}); assert(g.data.name === v, 'stored'); }
+        await test('t', async () => {
+            const r = await callTool(s, 'aimeat_thing_set', { name: 'x' });
+            assert(!r.isError, r.text);
+            await readName('x');
+        });`)).toEqual(['success:true']);
+        expect(rows(`await test('Setup: a thing', async () => {
+            const r = await callTool(s, 'aimeat_thing_set', { name: 'x' });
+            assert(!r.isError, r.text);
+        });`)).toEqual([]);
+    });
+    it('after a write done, a refused call of another write shows its effect', () => {
+        expect(rows(`await test('t', async () => {
+            const off = await callTool(s, 'aimeat_thing_set', { enabled: false });
+            assert(!off.isError, off.text);
+            const d = await callTool(s, 'aimeat_thing_delete', { name: 'y' });
+            assert(d.isError, 'disabled');
+        });`)).toContain('success:true');
     });
 });

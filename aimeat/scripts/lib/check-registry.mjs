@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-15: check:test-readbacks, Rule 2b in the registered E2E suites: no new write asserted done without a read-back, and no new refused write without a later read (security/test-readback-baseline.json).
  *  - 2026-12-14: check:mcp-test-calls asks a second question: every tool run to a successful result in an E2E test, and a write tool read back (security/tool-result-exemptions.json).
  *  - 2026-12-14: check:load-dependent-timing, no production code under src/ inflates in 16 KB steps, reads a ZIP entry through yauzl's own inflate, charges a work budget with the wall clock, or runs a synchronous loop until a wall-clock deadline.
  *  - 2026-12-14: check:unit-clock-bounds, no unit test asserts an upper bound on real elapsed time (a work counter, thread CPU time or fake timers instead).
@@ -129,6 +130,8 @@ export const FAST_CHECKS = [
     // QA audit 2026-10, W27: 138 of 431 catalog MCP tools were named by no E2E suite, so a handler's
     // own access check could be removed with every suite green. The list may only shrink.
     { script: 'check:mcp-test-calls', label: 'Every MCP tool is called by an E2E suite and run to its result, a write tool read back, or listed with a reason; both lists only shrink' },
+    // Rule 2b over the old suites (2026-12-15): six agents added 909 missing reads; the rest is listed.
+    { script: 'check:test-readbacks', label: 'A write a test asserts done is read back, and a refused write is followed by a read; the list of old rows only shrinks' },
     { script: 'check:suite-ports', label: 'No two E2E suites write down the same port' },
     { script: 'check:unit-ports', label: 'No unit test listens on, connects to or names as dead a fixed port' },
     // Wish wish-ep-vakaiden-testien-juurisyy-kelloon-sidotut-aikarajat-pois- (2026-12-14): millisecond
