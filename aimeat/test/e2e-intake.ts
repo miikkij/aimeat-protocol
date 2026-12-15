@@ -9,6 +9,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=intake
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's crm.leads list is read around the two refused submissions and
+ *     after the submission into the re-locked schema; the refused extra-fields form reads 404.
  *   v1.2.2 — 2026-11-15 — Audit L061: the BEL case reads the stored record back (BEL gone, tab kept).
  *   v1.2.1 — 2026-10-28 — Setup no longer matched production: the NUL case expected the route to strip
  *     it, and the input-junk middleware (7da750c31) now refuses it with 400 nul_byte first. The NUL
@@ -164,15 +166,28 @@ async function main() {
         assert(v.omistaja === ownerGhii, 'client cannot override omistaja (not in allow-list → default wins)');
     });
 
+    // The keys of the workspace's crm.leads records as the owner lists them (Rule 2b: a refused
+    // submission leaves the list as it was).
+    const leadKeys = async (w: string): Promise<string[]> => {
+        const r = await json(`/v1/memory?prefix=${encodeURIComponent(`organism.${orgId}.w.${w}.crm.leads.`)}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        return (((r.body.data as { items?: Array<{ key: string }> })?.items) ?? []).map(i => i.key);
+    };
+
     await test('missing required field → 400', async () => {
+        const before = await leadKeys(ws);
         const r = await json(`/v1/intake/${orgId}/${ws}/${formId}`, { method: 'POST', body: JSON.stringify({ email: 'no-name@ex.fi' }) });
         assert(r.status === 400, `expected 400, got ${r.status}`);
+        const after = await leadKeys(ws);
+        assert(after.length === before.length, `the refused submission wrote a record (before ${before.length}, after ${after.length})`);
     });
 
     await test('schema-lock backstop: an allow-listed field that violates the schema → 422', async () => {
+        const before = await leadKeys(ws);
         // 'tila' is allow-listed; the locked schema enum is [uusi, asiakas] → 'bogus' is rejected
         const r = await json(`/v1/intake/${orgId}/${ws}/${formId}`, { method: 'POST', body: JSON.stringify({ nimi: 'Bad Enum', tila: 'bogus' }) });
         assert(r.status === 422, `expected 422, got ${r.status} ${JSON.stringify(r.body.error)}`);
+        const after = await leadKeys(ws);
+        assert(after.length === before.length, `the refused submission wrote a record (before ${before.length}, after ${after.length})`);
     });
 
     await test('unknown form → 404', async () => {
@@ -275,6 +290,8 @@ async function main() {
         const missing = ((r.body.error as { details?: { missing_properties?: string[] } })?.details?.missing_properties) ?? [];
         assert(missing.includes('puhelin') && missing.includes('kampanja'), `names both, got ${JSON.stringify(missing)}`);
         assert(!missing.includes('id') && !missing.includes('nimi'), `names only what is missing, got ${JSON.stringify(missing)}`);
+        const stored = await json(`/v1/intake/${orgId}/${ws}/extra-fields`);
+        assert(stored.status === 404, `a refused definition must not be stored, got ${stored.status}`);
     });
 
     await test('fixed in place: re-lock the schema with "id", and the same form defines and takes a submission', async () => {
@@ -290,6 +307,8 @@ async function main() {
         assert(def.status === 200, `define after re-lock: ${def.status} ${JSON.stringify(def.body.error)}`);
         const sub = await json(`/v1/intake/${orgId}/${noIdWs}/no-id`, { method: 'POST', body: JSON.stringify({ nimi: 'Fixed In Place' }) });
         assert(sub.status === 200 && sub.body.ok === true, `submit: ${sub.status} ${JSON.stringify(sub.body.error)}`);
+        const id = (sub.body.data as { id: string }).id;
+        assert((await leadKeys(noIdWs)).some(k => k.startsWith(`organism.${orgId}.w.${noIdWs}.crm.leads.${id}.`)), `the submission is not in the owner's list: ${id}`);
     });
 
     await test('a namespace with no schema lock takes any form (positive control)', async () => {

@@ -12,6 +12,8 @@
  *   says so in `app_hints` (services/app/version-label.ts, curated pitfall display-version-carried).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-version-label
  * @version-history
+ *   2026-12-15 — Rule 2b: each publish and the refused draft publish read the label back from the
+ *     owner's app list (GET /v1/apps?own=true).
  *   v1.1.0 — 2026-11-21 — The shared harness (test/helpers/harness.ts); a second owner's draft publish
  *     over the app is refused; the cleanup calls DELETE /v1/apps/:filename, the route that exists.
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round A6).
@@ -32,6 +34,12 @@ async function publish(content: string, extra: Record<string, unknown> = {}) {
         body: JSON.stringify({ filename: APP, content: b64(content), description: 'Display version label probe.', ...extra }),
     });
 }
+// The label the owner's own app list shows for APP (Rule 2b: the stored label, not the publish answer).
+async function labelOf(): Promise<string | undefined> {
+    const r = await json('/v1/apps?own=true', { headers: { Authorization: `Bearer ${owner.token}` } });
+    const app = ((r.body.data?.apps ?? []) as any[]).find(a => a.filename === APP);
+    return app?.manifest?.version ?? app?.version;
+}
 const carriedHint = (body: any) => ((body.data?.app_hints ?? []) as any[]).find(h => h.pitfall === 'display-version-carried');
 
 await test('0. an owner', async () => {
@@ -44,6 +52,7 @@ await test('1. A first publish that names a version keeps it and says nothing ab
     assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
     assert(r.body.data.manifest.version === '1.1.0', `version ${r.body.data.manifest.version}`);
     assert(!carriedHint(r.body), 'no label warning on a stated version');
+    assert(await labelOf() === '1.1.0', `the owner's list shows ${await labelOf()}`);
 });
 
 await test('2. A publish that names none takes the version the page\'s head names', async () => {
@@ -51,11 +60,13 @@ await test('2. A publish that names none takes the version the page\'s head name
     assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
     assert(r.body.data.manifest.version === '1.2.0', `the page's 1.2.0 should be the label, got ${r.body.data.manifest.version}`);
     assert(!carriedHint(r.body), 'no label warning when the page names the version');
+    assert(await labelOf() === '1.2.0', `the owner's list shows ${await labelOf()}`);
 });
 
 await test('3. A version the call names wins over the page\'s', async () => {
     const r = await publish(page('<p>three</p>', meta('1.2.0')), { version: '1.3.0' });
     assert(r.status === 201 && r.body.data.manifest.version === '1.3.0', `stated version: ${r.body.data?.manifest?.version}`);
+    assert(await labelOf() === '1.3.0', `the owner's list shows ${await labelOf()}`);
 });
 
 await test('4. Changed bytes under a carried label are said in app_hints, with how to set the version', async () => {
@@ -66,11 +77,13 @@ await test('4. Changed bytes under a carried label are said in app_hints, with h
     assert(hint && hint.severity === 'warn', `a carried-label warning is expected: ${JSON.stringify(r.body.data.app_hints)}`);
     assert(String(hint.message).includes('1.3.0') && String(hint.message).includes('aimeat-app-version'), `the message names the label and the meta: ${hint.message}`);
     assert(hint.url === '/v1/appdev/pitfalls/display-version-carried', `url ${hint.url}`);
+    assert(await labelOf() === '1.3.0', `the owner's list shows ${await labelOf()}`);
 });
 
 await test('5. The same bytes again carry the label without a warning', async () => {
     const r = await publish(page('<p>four, and different</p>'));
     assert(r.status === 201 && !carriedHint(r.body), `identical bytes should not warn: ${JSON.stringify(r.body.data?.app_hints)}`);
+    assert(await labelOf() === '1.3.0', `the owner's list shows ${await labelOf()}`);
 });
 
 await test('6. A page meta that is not a version is not used, and the warning says why', async () => {
@@ -79,6 +92,7 @@ await test('6. A page meta that is not a version is not used, and the warning sa
     assert(r.body.data.manifest.version === '1.3.0', `an unusable meta must not become the label: ${r.body.data.manifest.version}`);
     const hint = carriedHint(r.body);
     assert(hint && String(hint.message).includes('not a display version'), `the warning names the bad meta: ${JSON.stringify(r.body.data.app_hints)}`);
+    assert(await labelOf() === '1.3.0', `the owner's list shows ${await labelOf()}`);
 });
 
 await test('7. A second owner cannot publish a draft over the first owner\'s app, so the label stays theirs', async () => {
@@ -87,6 +101,7 @@ await test('7. A second owner cannot publish a draft over the first owner\'s app
         method: 'POST', headers: { Authorization: `Bearer ${bob.token}` }, body: JSON.stringify({ version: '9.9.9' }),
     });
     expectRefusal(r, 403);
+    assert(await labelOf() === '1.3.0', `the refused draft publish changed the label: ${await labelOf()}`);
     const gone = await json(`/v1/apps/${APP}`, { method: 'DELETE', headers: { Authorization: `Bearer ${owner.token}` } });
     assert(gone.status === 200, `cleanup: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
 });
