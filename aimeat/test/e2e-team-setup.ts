@@ -18,6 +18,7 @@
  * @structure t01..t16 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-setup
  * @version-history
+ *   2026-12-15 — Rule 2b: t17 reads the lead's teams after the refused setup.
  *   v1.1.0 — 2026-11-14 — t13: team types add their spaces, named in every language; status names the type.
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n).
  */
@@ -298,6 +299,8 @@ await test('t17 the REST routes refuse an agent without the permission word and 
     const noWords = await makeAgent(BASE, lead, ['memory:read']);
     const setup = await json('/v1/teams/setup', { method: 'POST', headers: auth(noWords.token), body: JSON.stringify({ teams: [{ name: 'X' }] }) });
     assert(setup.status === 403, `setup without organism:write: ${setup.status}`);
+    const st = await json('/v1/teams/status', { headers: auth(lead.token) });
+    assert(st.status === 200 && !(st.body.data.teams as any[]).some((t) => t.name === 'X'), `the refused setup made a team: ${JSON.stringify(st.body).slice(0, 200)}`);
     const status = await json('/v1/teams/status', { headers: auth(noWords.token) });
     assert(status.status === 403, `status without organism:read: ${status.status}`);
     const anon = await json('/v1/teams/status');

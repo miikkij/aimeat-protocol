@@ -28,6 +28,7 @@
  *   The extension re-ingest and the refinery batch are held by test/e2e-extension-rows.ts and
  *   test/e2e-refinery.ts, and the family rule for an extension by test/unit/workspace-row-revisions.test.ts.
  * @version-history
+ *   2026-12-15 — Rule 2b: after the agent's refused restores the row is read and still holds B's write.
  *   2026-12-13 — Two other writer families flooding A's row past the cap of 20 keep A's content, which A
  *     restores; the row holds the newest 20 and the newest of each writer they pushed out (F-58720ed061).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v80).
@@ -237,6 +238,9 @@ await test('The agent without memory:purge is refused the list and the restore, 
     assert(mcpList.isError && !mcpList.text.includes('original written by A'), `MCP list: ${mcpList.text.slice(0, 200)}`);
     const mcpRestore = await callTool(sessionB, 'aimeat_workspace_rows_restore', { organism_id: orgId, ws: WS, space: 'log', row_id: 'r-1', revision_id: firstRevision || 'x' });
     assert(mcpRestore.isError, `MCP restore: ${mcpRestore.text.slice(0, 200)}`);
+    // Rule 2b: the row still holds B's write, not the original the refused restores asked for.
+    const row = await json(`/v1/organisms/${orgId}/workspace/rows/log/r-1?ws=${WS}`, { headers: bearer(A.token) });
+    assert(row.status === 200 && !JSON.stringify(row.body.data).includes('original written by A'), `the refused restore took: ${row.status} ${JSON.stringify(row.body.data ?? row.body.error).slice(0, 200)}`);
 });
 
 await test('A stranger in person is refused the list and the restore', async () => {

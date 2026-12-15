@@ -12,6 +12,7 @@
  *   publish:public, the gate off, and the owner's one-press approval that makes the change.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=publish-gate-copy-roster
  * @version-history
+ *   2026-12-15 -- Rule 2b: the organism is read after the refused widening of its member list.
  *   2026-12-12 -- Initial (unit review 2026-12-10, F-05a91f4298, F-2e3968a51c, F-dd805dccdc).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -192,6 +193,8 @@ await test('With the default label capped at signed-in, a create with a public m
   assert(ok.status === 201, `usage, a narrower list: ${ok.status} ${JSON.stringify(ok.body.error)}`);
   const u = await call(`/v1/organisms/${orgOf(ok.body).id}`, { token: alice.token, method: 'PUT', body: { member_visibility: 'public' } });
   assert(u.status === 409 && u.body.error?.code === 'LABEL_CAPS_AUDIENCE', `update: ${u.status} ${JSON.stringify(u.body.error)}`);
+  const kept = orgOf((await call(`/v1/organisms/${orgOf(ok.body).id}`, { token: alice.token })).body);
+  assert(kept.memberVisibility === 'members', `the refused update widened the member list: ${JSON.stringify(kept.memberVisibility)}`);
 });
 
 await test('Cleanup: classification off', async () => {

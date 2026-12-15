@@ -30,6 +30,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-catalogue-classification
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-catalogue-classification
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator reads the node policy after the member's refused rewrite.
  *   2026-11-25 — The package manifests meet the knowledge manifest schema, which a memory write now checks.
  *   2026-10-20 — Initial (secaudit 2026-10, catalogue.ts:GET-v1-catalogue-knowledge:no-classification-reader).
  */
@@ -150,6 +151,9 @@ try {
         // second signed-in principal for it. alice is a member of this node and nothing more.
         const put = await call('PUT', '/v1/classification/policy', alice.token, { level: 'node', policy: { labels: [], defaultLabel: 'julkinen' } });
         assert(put.status === 403, `a member rewrote the node policy: ${put.status} ${short(put.body)}`);
+        const back = await call('GET', '/v1/classification/policy?level=node', op.token);
+        const kept = (back.body.data.effective.labels as Body[]).find(l => l.id === NO_AI);
+        assert(kept?.aiVisibility === 'hidden', `the refused write changed the node policy: ${short(back.body.data.effective)}`);
     });
 
     console.log('\nPhase 2 — two public manifests, one labelled hidden from AI');

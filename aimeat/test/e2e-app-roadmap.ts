@@ -10,6 +10,7 @@
  *   shared app the person who loses by the silence is somebody else.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-roadmap
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner reads the roadmap after the anonymous write is refused.
  *   2026-12-14 — aimeat_app_draft_seed seeds the shared draft from version 1 over the node MCP and the owner reads
  *     it on GET /v1/apps/:owner/:filename/draft; a stranger's agent is refused and the draft is read unchanged
  *     (Rule 2b, stub scan batch A).
@@ -260,6 +261,8 @@ await test('roadmap writes require an existing app', async () => {
 await test('roadmap writes need a signed-in caller', async () => {
     const result = await json(`/v1/apps/${owner.name}/${APP}/roadmap`, { method: 'POST', body: JSON.stringify({ what: 'Nobody signed in.' }) });
     assert(result.status === 401, `anonymous POST ${result.status}`);
+    const r = await json(road(), { headers: auth(owner.token) });
+    assert(r.status === 200 && !(r.body.data.roadmap.entries as any[]).some(e => e.what === 'Nobody signed in.'), `the refused line is on the roadmap: ${r.status}`);
 });
 
 // A new app named `a.b.html` is refused since 2026-12-03 (services/app/new-app-name.ts: a new app's

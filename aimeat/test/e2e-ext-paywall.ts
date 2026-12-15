@@ -8,6 +8,7 @@
  *   free (non-commercial) public call; refund-on-throw; and install-time C1/no-mint validation.
  * @usage cd aimeat && AIMEAT_EXTENSIONS_ENABLED=true pnpm exec tsx test/e2e-ext-paywall.ts
  * @version-history
+ *   2026-12-15 — Rule 2b: a token refused for the wrong action still pays for its own action.
  *   v1.5.0 — 2026-11-15 — Audit L050: a forged x-aimeat-internal-pass header from outside is charged the
  *     toll as if absent; single use and randomness are held in test/unit/internal-pass.test.ts.
  *   v1.4.0 — 2026-10-12 — Node 4.0.0 refuses `commercial.payMorsels` (MORSEL_PRICE_REMOVED), so the shared
@@ -254,6 +255,11 @@ if (!moneyEnabled) {
       method: 'POST', headers: { ...auth(caller.token), 'x-aimeat-pay-token': t }, body: JSON.stringify({ hi: 1 }),
     });
     assert(wrongAction.status === 402, `a moneycall token paid for moneycall2: ${wrongAction.status}`);
+    // Rule 2b: the refused spend did not burn the token; it still pays for the action it was bought for.
+    const stillGood = await json(`/v1/ext/${EXT}/moneycall`, {
+      method: 'POST', headers: { ...auth(caller.token), 'x-aimeat-pay-token': t }, body: JSON.stringify({ hi: 1 }),
+    });
+    assert(stillGood.status === 200, `the refused spend burned the token: ${stillGood.status} ${JSON.stringify(stillGood.body?.error)}`);
   });
 
   await test('Money chain: a token bought by one buyer does not pay for another buyer', async () => {

@@ -16,6 +16,7 @@
  *   so a member reads and posts and a non-member is refused; a public organism's board is public; a
  *   change of the organism's visibility moves the board, unless its keeper set the level by hand.
  * @version-history
+ *   2026-12-15 — Rule 2b: the board's owner reads each member's post on the organism board.
  *   v1.1.0 — 2026-10-18 — O1-O6: the organism's own board follows the organism's visibility (V3.5).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V3.5 and V3.9).
  */
@@ -276,6 +277,8 @@ await test('O1. A private organism\'s board is at organism:<id>: a member and th
         assert(list.status === 200, `${who} reads the organism board: ${list.status} ${JSON.stringify(list.body.error)}`);
         const p = await json(`/v1/boards/${privOrgBoard}/posts`, { method: 'POST', headers: auth(tok), body: JSON.stringify({ title: `From ${who}`, body: 'A member posts on the organism board.' }) });
         assert(p.status === 201, `${who} posts on the organism board: ${p.status} ${JSON.stringify(p.body.error)}`);
+        const after = await json(`/v1/boards/${privOrgBoard}/posts`, { headers: auth(A.token) });
+        assert(JSON.stringify(after.body.data).includes(`From ${who}`), `the board's owner reads ${who}'s post: ${after.status}`);
     }
 });
 

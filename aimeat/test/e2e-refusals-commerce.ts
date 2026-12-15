@@ -17,6 +17,7 @@
  *   reaches them only on the permission word its owner gave it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-commerce
  * @version-history
+ *   2026-12-15 — Rule 2b: alice reads back her own portfolio removal, credit note and fiscal year.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
@@ -134,6 +135,8 @@ await test('DELETE /v1/companies/{id}/portfolio: bob gets 404, the agent 403, th
     assert(kept.body.data.portfolio.published === true, `the refused removals took the page: ${short(kept.body)}`);
     const own = await call(alice, 'DELETE', `/v1/companies/${companyId}/portfolio`);
     assert(own.status === 200 && own.body.data.company.frontPage.kind === 'none', `alice DELETE portfolio: ${own.status} ${short(own.body)}`);
+    const gone = await call(alice, 'GET', `/v1/companies/${companyId}/portfolio`);
+    assert(gone.body.data?.portfolio?.published !== true, `alice's removal did not take the page: ${short(gone.body)}`);
 });
 
 // ── Finance ──────────────────────────────────────────────────────────────────
@@ -286,6 +289,8 @@ await test('POST /v1/finance/invoices/{id}/credit-note: bob gets 404, the agent 
     assert(await count() === before, 'a refused call made a credit note');
     const own = await call(alice, 'POST', `/v1/finance/invoices/${sentId}/credit-note`, {});
     assert(own.status === 201 && own.body.data.invoice.type === 'credit_note', `alice credit-note: ${own.status} ${short(own.body)}`);
+    const note = await call(alice, 'GET', `/v1/finance/invoices/${own.body.data.invoice.id}`);
+    assert(note.status === 200 && note.body.data.invoice.type === 'credit_note' && await count() === before + 1, `alice reads her credit note: ${note.status} ${short(note.body)}`);
 });
 
 await test('POST /v1/finance/invoices/{id}/deliver-finvoice and /refresh-delivery: bob gets 404, the agent 403', async () => {
@@ -330,6 +335,8 @@ await test('POST /v1/finance/fiscal-years: the agent is refused and no year is m
     assert(await count() === before, 'the refused call made a fiscal year');
     const own = await call(alice, 'POST', '/v1/finance/fiscal-years', year);
     assert(own.status === 201 && own.body.data.fiscal_year.label === year.label, `alice fiscal-years: ${own.status} ${short(own.body)}`);
+    const years = (await call(alice, 'GET', '/v1/finance/fiscal-years')).body.data.fiscal_years as Array<{ label?: string }>;
+    assert(years.length === before + 1 && years.some((y) => y.label === year.label), `alice reads her fiscal year: ${short(years)}`);
 });
 
 finish();

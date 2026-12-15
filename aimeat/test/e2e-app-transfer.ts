@@ -16,6 +16,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-transfer
  * @version-history
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
+ *   2026-12-15 — Rule 2b: after the refused offer the named recipient's incoming list holds no offer.
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
@@ -189,6 +190,8 @@ type Who = { name: string; token: string };
     const stranger = await openSession(BASE, (await makeAgent(BASE, user, ['memory:read', 'app:write'])).token);
     const offer = await callTool(stranger, 'aimeat_app_transfer', { action: 'offer', app_id: appId, to: user.name });
     assert(offer.isError && /FORBIDDEN/.test(offer.text), `another person's agent offered the app: ${offer.text}`);
+    const incoming = await callTool(stranger, 'aimeat_app_transfer', { action: 'list' });
+    assert(!incoming.isError && !JSON.stringify(incoming.data?.incoming ?? []).includes(appId), `the refused offer reached its recipient: ${incoming.text.slice(0, 300)}`);
     const noWord = await openSession(BASE, (await makeAgent(BASE, rcpt, ['task:read'])).token);
     const refused = await callTool(noWord, 'aimeat_owner_erasure_plan', {});
     assert(refused.isError, `an agent without memory:read read the plan: ${refused.text}`);

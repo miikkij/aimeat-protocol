@@ -21,6 +21,7 @@
  *   made appeared under "asking to join" with Approve and Refuse beside it, naming this node as the
  *   asker. Found by driving the browser on 2026-09-12.
  * @version-history
+ *   2026-12-15 -- Rule 2b: the peer list is read after the ceiling is handed back to the node's.
  *   2026-11-15 -- The peers are made with a generated Ed25519 key: 32 bytes of 'a' are not a curve
  *     point, and a peer key must be one since audit 2026-11 L056. No assertion changed.
  *   2026-10-31 -- aimeat_admin_federation_settlement_ceiling_set: the operator's agent gives a peer a
@@ -420,6 +421,9 @@ await test("In chat, the operator's agent sets a peer's daily settlement ceiling
     assert(row?.settlement_ceiling === 500, `the peer list shows it: ${JSON.stringify(row)}`);
     const back = await mcpRpc('tools/call', { name: 'aimeat_admin_federation_settlement_ceiling_set', arguments: { node_id: 'peer-waiting-001', settlement_ceiling: 'node' } }, 8);
     assert(JSON.parse(back.result.content[0].text).settlement_ceiling.setting === null, `back to the node's: ${back.result.content[0].text}`);
+    const backList = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${opToken}` } });
+    const backRow = (backList.body.data?.peers ?? []).find((p: any) => p.node_id === 'peer-waiting-001');
+    assert(backRow && backRow.settlement_ceiling !== 500, `the peer list still shows the peer's own ceiling: ${JSON.stringify(backRow)}`);
     const ghost = await mcpRpc('tools/call', { name: 'aimeat_admin_federation_settlement_ceiling_set', arguments: { node_id: 'peer-nobody-001', settlement_ceiling: 'none' } }, 9);
     assert(ghost?.result?.isError === true && String(ghost.result.content[0].text).startsWith('NOT_FOUND'), `an unknown peer: ${JSON.stringify(ghost?.result).slice(0, 300)}`);
 });

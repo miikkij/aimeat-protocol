@@ -18,6 +18,7 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-15 — Rule 2b: the run's row is read after the owner's refused hand write.
  *   2026-12-14 — aimeat_organism_groups_settings: the mode the admin's agent kept is read on GET
  *     /v1/organisms/:id/groups (manual is the only mode without an identity provider).
  *   2026-12-07 — "A row that lands starts one run" waits until both runs' steps wait for the role, not only
@@ -741,6 +742,9 @@ await test('a named owner who is no manager publishes the next version, and one 
     assert(ownRow?.body?.status === 'waiting-step', `the owner-held run has no row: ${short((ownRows.body.data.rows ?? []).map((r: any) => r.rowId))}`);
     const byHand = await json(`/v1/organisms/${org2}/workspace/rows/workflow-run?ws=${ws2}`, { method: 'POST', headers: bearer(D.token), body: JSON.stringify({ rows: [{ rowId: run.body.data.runId, body: { status: 'forged' } }] }) });
     assert(byHand.status === 403, `the owner rewrote the run's row by hand: ${byHand.status} ${short(byHand.body)}`);
+    const rowsAfter = await get(A, `/v1/organisms/${org2}/workspace/rows/workflow-run?ws=${ws2}`);
+    const rowAfter = (rowsAfter.body.data.rows ?? []).find((r: any) => r.rowId === run.body.data.runId);
+    assert(rowAfter?.body?.status === 'waiting-step', `the refused hand write changed the run's row: ${short(rowAfter)}`);
     await post(D, `/v1/workflows/omistettu/runs/${run.body.data.runId}/cancel?${q2()}`);
 });
 

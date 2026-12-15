@@ -13,6 +13,7 @@
  * @structure t01..t12 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
  * @version-history
+ *   2026-12-15 — Rule 2b: t09 reads back the write alice makes in person.
  *   v1.3.0 — 2026-12-07 — t13: agent_policy { level: null } over REST removes the level, and a held act
  *     then runs (wish-agent-policy-level-null-removes-the-ai-level-as-documented).
  *   v1.2.0 — 2026-12-06 — t12: no approval for a publish with no draft, a reopen that cannot happen or a
@@ -137,6 +138,8 @@ await test('t08 an agent\'s change that lets AIs do more waits for a person, on 
 await test('t09 the person in person is not held', async () => {
     const own = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key: `organism.${orgId}.w.${wsId}.shared.notes.mine-${stamp}.draft`, value: { title: 'mine', markdown: 'x' } }) });
     assert(own.status === 201 || own.status === 200, `alice's own write ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
+    const read = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${wsId}.shared.notes.mine-${stamp}.draft`)}`, { headers: auth(alice.token) });
+    assert(read.status === 200 && read.body.data?.value?.title === 'mine', `alice reads her own write: ${read.status} ${JSON.stringify(read.body.data?.value ?? read.body.error)}`);
 });
 
 await test('t10 the node\'s floor holds where nothing else is set, and only tightens', async () => {

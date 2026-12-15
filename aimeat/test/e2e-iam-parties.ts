@@ -16,6 +16,7 @@
  *   0. The node serves aimeat-parties.js at all: it answered 404 from D4 until WP9d.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=iam-parties
  * @version-history
+ *   2026-12-15 — Rule 2b: after the refused party_stop the person still passes the gate.
  *   v1.0.0 — 2026-11-01 — Initial (WP9d). Every test but the account holder's fails on the code before
  *     WP9d: members/me and /v1/ext answered an app party token 401, and parties/{name}/stop did not exist.
  */
@@ -312,6 +313,7 @@ async function run(): Promise<void> {
         const rs = await openSession(BASE, reader.token, 'iam-parties-reader');
         const refused = await callTool(rs, 'aimeat_app_manage', { action: 'party_stop', filename: APP, party_name: X.name });
         assert(refused.isError && /SCOPE_DENIED|FORBIDDEN|app:manage/.test(refused.text), `without app:manage: ${refused.text.slice(0, 300)}`);
+        assert((await ext(GATE, 'check', X.token)).status === 200, 'the refused stop stopped the person');
     });
 
     console.log(`\n${passed} passed, ${failed} failed\n`);
