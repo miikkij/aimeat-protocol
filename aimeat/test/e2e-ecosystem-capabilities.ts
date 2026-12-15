@@ -9,6 +9,7 @@
  *   grant, a write-only GEAI is denied, and a GEAI's own flat namespace stays free.
  *   Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ecosystem-capabilities
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner reads the keys of the two refused GEAI writes (404).
  *   v1.0.0 — 2026-06-14 — Initial creation (ecosystem capability & data-access, chunk 3).
  *   v1.1.0 — 2026-07-02 — Phase 6: data-area READ allowlist (ecoMayReadKey, model A / strict).
  *   v1.2.0 — 2026-10-22 — Phase 7: another account's capability over the caller's own outside app is
@@ -281,6 +282,8 @@ async function run() {
       `the grant reached another organism: ${outside.status} ${JSON.stringify(outside.body?.data ?? outside.body?.error)}`);
     assert(outside.body.error?.code === 'DATA_AREA_DENIED',
       `refused, but not as a data-area denial: ${outside.body.error?.code}`);
+    const escaped = await json(`/v1/memory/${encodeURIComponent(`organism.${otherOrgId}.w.${WS}.escaped`)}`, { headers: auth });
+    assert(escaped.status === 404, `the refused write is stored: ${escaped.status} ${JSON.stringify(escaped.body?.data ?? escaped.body?.error).slice(0, 200)}`);
   });
 
   await test('A GEAI WITHOUT the grant is denied (DATA_AREA_DENIED)', async () => {
@@ -288,6 +291,8 @@ async function run() {
     const r = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${g.token}` }, body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.sneaky`, value: { bad: 1 }, visibility: 'owner' }) });
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body)}`);
     assert(r.body.error?.code === 'DATA_AREA_DENIED', `expected DATA_AREA_DENIED, got ${r.body.error?.code}`);
+    const sneaky = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${WS}.sneaky`)}`, { headers: auth });
+    assert(sneaky.status === 404, `the refused write is stored: ${sneaky.status} ${JSON.stringify(sneaky.body?.data ?? sneaky.body?.error).slice(0, 200)}`);
   });
 
   // ── Phase 5: read-through reference ──

@@ -18,6 +18,8 @@
  *   under the share, and every limit at 0.
  * @version-history
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10).
+ *   2026-12-15 — Rule 2b: the owner's schedule list, the schedule and the workflow are read after
+ *     each refused and each accepted create or edit, and the room list after the refused room.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-load-limits
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
@@ -40,6 +42,10 @@ async function json(path: string, opts: RequestInit = {}) {
     return { status: res.status, body };
 }
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+// The display names of the owner's schedules, as GET /v1/schedules lists them (Rule 2b read-back).
+const scheduleNames = async (t: string): Promise<string[]> =>
+    (((await json('/v1/schedules', { headers: auth(t) })).body?.data?.managed ?? []) as Array<{ displayName?: string }>).map((s) => String(s.displayName));
+const scheduleOf = async (t: string, id: string) => (await json(`/v1/schedules/${id}`, { headers: auth(t) })).body?.data?.schedule;
 
 const stamp = Date.now().toString(36);
 let operator = { name: '', token: '' };
@@ -102,6 +108,8 @@ await test('Usage: a once-a-minute and a daily schedule are made as before (REST
         const r = await createSchedule(owner.token, aiSchedule(cron, `ok ${cron}`));
         assert(r.status === 201, `${cron}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     }
+    const names = await scheduleNames(owner.token);
+    assert(['* * * * *', '0 7 * * *', '*/5 * * * *'].every((cron) => names.includes(`ok ${cron}`)), `the owner's list: ${names.join(', ')}`);
 });
 
 let perSecondId = '';
@@ -110,12 +118,14 @@ await test('Refused: a schedule that runs every second (REST, owner), with a mes
     assert(r.status === 400, `expected 400, got ${r.status}: ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
     assert(r.body?.error?.code === 'SCHEDULE_TOO_FREQUENT', `code ${r.body?.error?.code}`);
     assert(String(r.body?.error?.message).includes('schedules.min_interval_seconds'), `the message names the setting: ${r.body?.error?.message}`);
+    assert(!(await scheduleNames(owner.token)).includes('every second'), 'the refused schedule is in the owner\'s list');
 });
 
 await test('Refused: an every-30-seconds schedule through the MCP tool (the owner\'s agent)', async () => {
     const s = await openSession(BASE, agentToken, 'load-limits');
     const r = await callTool(s, 'aimeat_schedule_create', { kind: 'ai', cron: '*/30 * * * * *', display_name: 'half-minute', prompt: 'Say hello.' });
     assert(r.isError && r.text.includes('SCHEDULE_TOO_FREQUENT'), `expected SCHEDULE_TOO_FREQUENT, got ${r.text.slice(0, 300)}`);
+    assert(!(await scheduleNames(owner.token)).includes('half-minute'), 'the refused schedule is in the owner\'s list');
 });
 
 await test('Refused: an edit that gives a schedule a per-second time; Usage: an edit that keeps the time', async () => {
@@ -124,15 +134,23 @@ await test('Refused: an edit that gives a schedule a per-second time; Usage: an 
     const id = made.body.data.schedule.id;
     const bad = await json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ cron: '*/10 * * * * *' }) });
     assert(bad.status === 400 && bad.body?.error?.code === 'SCHEDULE_TOO_FREQUENT', `re-time ${bad.status} ${JSON.stringify(bad.body?.error)}`);
+    const unchanged = await scheduleOf(owner.token, id);
+    assert(unchanged?.cron === '0 8 * * *', `the refused re-time changed the schedule: ${JSON.stringify(unchanged)?.slice(0, 300)}`);
     const ok = await json(`/v1/schedules/${id}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ cron: '0 8 * * *', display_name: 'renamed' }) });
     assert(ok.status === 200, `same time ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    const renamed = await scheduleOf(owner.token, id);
+    assert(renamed?.displayName === 'renamed' && renamed?.cron === '0 8 * * *', `the edit read back: ${JSON.stringify(renamed)?.slice(0, 300)}`);
 });
 
 await test('Refused: a workflow whose scheduled trigger runs every second; Usage: a daily one is saved', async () => {
     const bad = await json(`/v1/workflows/loadwf-${stamp}`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(workflow('* * * * * *')) });
     assert(bad.status === 400 && JSON.stringify(bad.body).includes('schedules.min_interval_seconds'), `per-second workflow ${bad.status} ${JSON.stringify(bad.body).slice(0, 300)}`);
+    const none = await json(`/v1/workflows/loadwf-${stamp}`, { headers: auth(owner.token) });
+    assert(none.status === 404, `the refused workflow was stored: ${none.status} ${JSON.stringify(none.body).slice(0, 200)}`);
     const ok = await json(`/v1/workflows/loadwf-${stamp}`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(workflow('0 6 * * *')) });
     assert(ok.status === 200, `daily workflow ${ok.status} ${JSON.stringify(ok.body).slice(0, 300)}`);
+    const saved = await json(`/v1/workflows/loadwf-${stamp}`, { headers: auth(owner.token) });
+    assert(saved.status === 200 && JSON.stringify(saved.body?.data).includes('0 6 * * *'), `the daily workflow read back: ${saved.status} ${JSON.stringify(saved.body).slice(0, 300)}`);
     await json(`/v1/workflows/loadwf-${stamp}`, { method: 'DELETE', headers: auth(owner.token) });
 });
 
@@ -148,6 +166,8 @@ await test('Usage: with the gap at 0 (no limit) a per-second schedule is made, a
     }
     const keep = await json(`/v1/schedules/${perSecondId}`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ cron: '* * * * * *', display_name: 'kept' }) });
     assert(keep.status === 200, `an existing schedule keeps its time: ${keep.status} ${JSON.stringify(keep.body?.error)}`);
+    const kept = await scheduleOf(owner.token, perSecondId);
+    assert(kept?.cron === '* * * * * *' && kept?.displayName === 'kept', `the kept time read back: ${JSON.stringify(kept)?.slice(0, 300)}`);
     await json(`/v1/schedules/${perSecondId}`, { method: 'DELETE', headers: auth(owner.token) });
 });
 
@@ -164,6 +184,8 @@ await test('Refused: a schedule past schedules.max_per_owner, the agent\'s count
         const past = await createSchedule(owner.token, aiSchedule('0 10 * * *', 'one too many'));
         assert(past.status === 409 && past.body?.error?.code === 'SCHEDULE_LIMIT', `past the limit ${past.status} ${JSON.stringify(past.body?.error)}`);
         assert(String(past.body?.error?.message).includes('schedules.max_per_owner'), 'the message names the setting');
+        const names = await scheduleNames(owner.token);
+        assert(names.includes('agent one') && !names.includes('one too many'), `the owner's list after the refusal: ${names.join(', ')}`);
         const theirs = await createSchedule(other.token, aiSchedule('0 10 * * *', 'another owner'));
         assert(theirs.status === 201, `another owner: ${theirs.status} ${JSON.stringify(theirs.body?.error)}`);
     } finally {
@@ -186,6 +208,8 @@ await test('Refused: a room past realtime.rooms_per_owner, the agent\'s counted 
         const c = await createRoom(owner.token, `ll-c-${stamp}`);
         assert(c.status === 429 && c.body?.error?.code === 'OWNER_ROOM_LIMIT', `third ${c.status} ${JSON.stringify(c.body?.error)}`);
         assert(String(c.body?.error?.message).includes('realtime.rooms_per_owner'), 'the message names the setting');
+        const rooms = ((await json('/v1/realtime/rooms', { headers: auth(owner.token) })).body?.data?.rooms ?? []) as Array<{ name: string }>;
+        assert(rooms.some((r) => r.name === `ll-a-${stamp}`) && !rooms.some((r) => r.name === `ll-c-${stamp}`), `the room list after the refusal: ${rooms.map((r) => r.name).join(', ')}`);
         const d = await createRoom(other.token, `ll-d-${stamp}`);
         assert(d.status === 201, `another owner ${d.status} ${JSON.stringify(d.body?.error)}`); opened.push({ id: d.body.data.id, token: other.token });
         // Closing one frees the share.

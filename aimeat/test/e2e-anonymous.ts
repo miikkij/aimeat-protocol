@@ -1,7 +1,13 @@
-// E2E tests for Anonymous Node Mode (AIMEAT_ANONYMOUS=true)
-// Requires server running with AIMEAT_ANONYMOUS=true on port 40251
-// Run: cd aimeat && AIMEAT_ANONYMOUS=true PORT=40251 npx tsx src/index.ts
-// Then: cd aimeat && npx tsx test/e2e-anonymous.ts
+/**
+ * @file e2e-anonymous.ts
+ * @description E2E tests for Anonymous Node Mode (AIMEAT_ANONYMOUS=true).
+ *   Requires server running with AIMEAT_ANONYMOUS=true on port 40251
+ *   Run: cd aimeat && AIMEAT_ANONYMOUS=true PORT=40251 npx tsx src/index.ts
+ *   Then: cd aimeat && npx tsx test/e2e-anonymous.ts
+ * @version-history
+ *   2026-12-15 — Rule 2b: the refused minted-token writes on an existing record read it back
+ *     unchanged: the docsign request, the Design Book part, the knowledge entry and the company.
+ */
 
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
@@ -433,6 +439,7 @@ await test('POST /v1/docsign/requests/:id/sign: the minted token is 403 as a nam
     const id = made.body.data.request.id;
     const anon = await json(`/v1/docsign/requests/${id}/sign`, anonAuth({ method: 'POST', body: JSON.stringify({ method: 'session' }) }));
     assert(anon.status === 403 && anon.body.error?.code === 'FORBIDDEN', `minted token sign: ${anon.status} ${JSON.stringify(anon.body.error ?? anon.body.data).slice(0, 200)}`);
+    assert(Object.keys((await json(`/v1/docsign/requests/${id}`, ownerAuth())).body.data?.request?.signatures ?? { x: 1 }).length === 0, 'the refused sign stored a signature');
     const own = await json(`/v1/docsign/requests/${id}/sign`, ownerAuth({ method: 'POST', body: JSON.stringify({ method: 'session' }) }));
     assert(own.status === 200, `owner sign: ${own.status} ${JSON.stringify(own.body.error)}`);
 });
@@ -458,6 +465,7 @@ await test('POST /v1/designbook: the minted token is 401, the owner proposes (20
 await test('POST /v1/designbook/:id/status: the minted token is 401, the proposer retires their own (200)', async () => {
     const anon = await json(`/v1/designbook/${ownPart}/status`, anonAuth({ method: 'POST', body: JSON.stringify({ status: 'retired' }) }));
     assert(anon.status === 401 && anon.body.error?.code === 'AUTH_REQUIRED', `minted token status: ${anon.status} ${JSON.stringify(anon.body.error ?? anon.body.data).slice(0, 200)}`);
+    assert(((await json(`/v1/designbook/${ownPart}`, ownerAuth())).body.data?.part?.status ?? 'retired') !== 'retired', 'the refused status change took');
     const own = await json(`/v1/designbook/${ownPart}/status`, ownerAuth({ method: 'POST', body: JSON.stringify({ status: 'retired' }) }));
     assert(own.status === 200, `owner retire: ${own.status} ${JSON.stringify(own.body.error)}`);
     await json(`/v1/designbook/${ownPart}`, ownerAuth({ method: 'DELETE' }));
@@ -507,6 +515,7 @@ await test('POST /v1/knowledge/import: the minted token is 401, the owner import
     assert(sharing.status === 401, `minted token sharing: ${sharing.status} ${JSON.stringify(sharing.body.error)}`);
     const entry = await json(`/v1/knowledge/${id}/entries/facts/visibility`, anonAuth({ method: 'PATCH', body: JSON.stringify({ visibility: 'public' }) }));
     assert(entry.status === 401, `minted token entry visibility: ${entry.status} ${JSON.stringify(entry.body.error)}`);
+    assert(((m) => m?.entries?.[0]?.visibility === 'owner' && m?.sharing?.catalog_listed === false)((await json(`/v1/knowledge/${id}`, ownerAuth())).body.data?.manifest), 'the refused sharing or entry visibility change took');
 });
 
 await test('The anonymous token still writes its own memory after the Phase 3d refusals', async () => {
@@ -561,6 +570,7 @@ await test('Company page: the minted token is refused on REST and MCP, the owner
     const anonPage = await json(`/v1/companies/${id}/portfolio`, anonAuth({ method: 'PUT', body: JSON.stringify({ html: '<p>x</p>' }) }));
     const anonDelete = await json(`/v1/companies/${id}`, anonAuth({ method: 'DELETE' }));
     assert(anonPage.status === 403 && anonDelete.status === 403, `minted token company page ${shown(anonPage)}; delete ${shown(anonDelete)}`);
+    assert((await json(`/v1/companies/${id}`, ownerAuth())).body.data?.company?.id === id, 'the refused delete removed the company');
     const page = await json(`/v1/companies/${id}/portfolio`, ownerAuth({ method: 'PUT', body: JSON.stringify({ html: '<!doctype html><title>x</title><p>x</p>' }) }));
     assert(page.status === 200 || page.status === 202, `owner company page: ${shown(page)}`);
     await json(`/v1/companies/${id}`, ownerAuth({ method: 'DELETE' }));

@@ -21,6 +21,7 @@
  *     POST /v1/outbound/send take; another owner's agent is refused the same id.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-rest-parity
  * @version-history
+ *   2026-12-15 — Rule 2b: the person sent to by their identity reads the message in their requests.
  *   2026-11-10 — A cursor walk of the owner-scope listing gives the same keys on GET /v1/memory?cursor
  *     and aimeat_memory_list with `cursor`, each once.
  *   2026-10-16 — Initial (QA audit D2-05, D2-06, D2-08, F12b-01).
@@ -399,6 +400,9 @@ await test('Mail: a person who proved the address here is sent to by the identit
     assert(added.data.contact_id === B.ghii, `the contact id is the person's identity, got ${added.data.contact_id}`);
     const sent = await agent.session.call('aimeat_mail_send', { contact_id: B.ghii, subject: 'Hello', body: 'A message.' });
     assert(!sent.isError && sent.data?.status === 'sent', `MCP send to an identity: ${sent.text}`);
+    // The recipient reads it: a first contact lands in their message requests (outbound-service.ts).
+    const requests = await json('/v1/messages/inbox', { headers: auth(B.token) });
+    assert(requests.status === 200 && JSON.stringify(requests.body?.data).includes('A message.'), `B's message requests: ${requests.status} ${JSON.stringify(requests.body).slice(0, 400)}`);
 });
 
 await test('Mail: another owner\'s agent is refused the same contact id (NOT_FOUND)', async () => {

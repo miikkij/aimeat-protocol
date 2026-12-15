@@ -27,6 +27,8 @@
  *       thread, and an agent with messages:read-as-owner reads the owner's thread.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-own-reach-oct26
  * @version-history
+ *   2026-12-15 — Rule 2b: the workspace roster is read after the refused and the accepted access
+ *     decision, bob reads carol's subject thread, and the import's stored and refused keys are read.
  *   v1.4.0 — 2026-12-12 — ENCODED KEYS: an organism key encoded twice meets the organism rule on GET
  *     /v1/memory/:key (F-ea48329c9c; the PUT stays refused, as it was). FILE TAGS: a tag change answers
  *     a file the classification hides from the caller as absent and changes nothing (F-75ee43c7d7).
@@ -334,6 +336,9 @@ const orgManifest = (autonomy: string, alwaysGate?: string[]) => ({
     policy: { agentAutonomy: autonomy, ...(alwaysGate ? { alwaysGate } : {}) },
 });
 const askApproval = () => call('POST', `/v1/organisms/${zOrg}/approvals`, zAgent.token, { action: `publish-notes-${Date.now()}`, risk: 'low' });
+// The owners on zWs's access roster, as its creator reads it (Rule 2b read after an access decision).
+const wsMembers = async (): Promise<string[]> =>
+    (((await call('GET', `/v1/organisms/${zOrg}/workspace-access?ws=${zWs}`, zorg.token)).body?.data?.members ?? []) as Body[]).map(m => String(m.owner));
 
 await test('Setup: zorg\'s organism, aadm its admin who writes a looser manifest and a registry copy, then is demoted', async () => {
     // aadm's name sorts before zorg's, so a reader that takes the first copy by owner takes aadm's.
@@ -375,11 +380,13 @@ await test('ATTACK: the demoted admin does not decide an access request to zorg\
     assert(ask.body.data.workspace_creator === zorg.name, `the request went to ${ask.body.data.workspace_creator}`);
     const d = await call('POST', `/v1/organisms/${zOrg}/workspace-access/decision`, aadm.token, { ws: zWs, requester: dan.name, decision: 'approve' });
     assert(d.status === 403, `aadm decided: ${d.status} ${JSON.stringify(d.body?.data ?? d.body?.error)}`);
+    assert(!(await wsMembers()).includes(dan.name), 'the refused decision gave dan the workspace');
 });
 
 await test('USE: the workspace creator decides the request, and a current admin\'s newer manifest decides the gate', async () => {
     const d = await call('POST', `/v1/organisms/${zOrg}/workspace-access/decision`, zorg.token, { ws: zWs, requester: dan.name, decision: 'approve' });
     assert(d.status === 200, `zorg decides: ${d.status} ${JSON.stringify(d.body?.error)}`);
+    assert((await wsMembers()).includes(dan.name), 'the approval is not on the workspace roster');
     const looser = await call('POST', '/v1/memory', zorg.token, { key: `organism.${zOrg}.meta.manifest`, value: orgManifest('L5', []), visibility: 'private' });
     assert(looser.status === 200 || looser.status === 201, `zorg's L5: ${looser.status} ${JSON.stringify(looser.body?.error)}`);
     const r = await askApproval();
@@ -504,6 +511,8 @@ await test('USE: carol continues her own subject thread with bob by its id, as b
     assert(reply.status === 201 && reply.body.data.message.conversationId === topic, `bob's reply: ${reply.status} ${reply.body?.data?.message?.conversationId}`);
     const more = await send(carol.token, `${bob.name}@${NODE}`, `carol again ${stamp}`, topic);
     assert(more.status === 201 && more.body.data.message.conversationId === topic, `carol's next: ${more.status} ${more.body?.data?.message?.conversationId}`);
+    const bobView = await threadBodies(bob.token, `/v1/messages/conversations/${topic}`);
+    assert([`carol opens ${stamp}`, `bob answers ${stamp}`, `carol again ${stamp}`].every(b => bobView.includes(b)), `bob's thread: ${JSON.stringify(bobView)}`);
 });
 
 await test('USE: a third person carol put in her subject thread answers her in that thread, as before', async () => {
@@ -649,6 +658,9 @@ await test('ATTACK: with a 1 MB quota, an agent\'s import of two 600 kB values s
         assert(imp.status === 200 && imp.body.data.created === 1, `import created: ${imp.status} ${JSON.stringify(imp.body?.data ?? imp.body?.error).slice(0, 200)}`);
         const reason = String((imp.body.data.failed as Body[])[0]?.reason ?? '');
         assert(reason.includes('quota.memory_mb'), `the refusal names the setting: ${reason}`);
+        const stored = await Promise.all([0, 1].map(i => call('GET', `/v1/memory/quota.import.${stamp}.${i}`, importer.token)));
+        assert(stored.filter(r => r.status === 200 && r.body.data?.value?.blob?.length === big.length).length === 1 && stored.some(r => r.status === 404),
+            `the import's keys read back: ${stored.map(r => r.status).join(', ')}`);
     } finally {
         const back = await call('PUT', '/v1/admin/config', op.token, { changes: [{ path: 'quota.memory_mb', value: before }] });
         assert(back.status === 200, `quota back: ${back.status}`);

@@ -36,6 +36,7 @@
  *   - Phase 8: aimeat_app_delete, both refusal arms and the real delete
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-extensions-apps
  * @version-history
+ *   2026-12-15 — Rule 2b: 5 reads the extension name after the refused anonymous install (404).
  *   2026-10-31 — 22 and 25: the publish and draft-publish answers carry `url`, the list's address,
  *     not the raw download (v28 #12).
  *   2026-10-17 — 3: the ext and app tools miss only one-press words, so a memory:read agent is listed
@@ -357,6 +358,8 @@ await test('5. The REST twin refuses an anonymous install (401)', async () => {
         method: 'POST', body: JSON.stringify({ manifest: manifestYaml(`anon-${STAMP}`), scripts: SCRIPTS }),
     });
     assert(anon.status === 401, `an anonymous caller reached the install door: ${anon.status} ${JSON.stringify(anon.body)}`);
+    const none = await json(`/v1/extensions/anon-${STAMP}`, { headers: authed(author.token) });
+    assert(none.status === 404, `the refused install left an extension: ${none.status} ${JSON.stringify(none.body).slice(0, 200)}`);
 });
 
 console.log('\nPhase 3 — aimeat_extension_install and its four refusals');
