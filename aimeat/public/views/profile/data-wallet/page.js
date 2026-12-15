@@ -14,11 +14,15 @@
  *   form as a fold; 05 the data export, the parts chosen with their sizes, as ZIP files; 06 classification
  *   (classification.js); 07 what is known about your content (content-classes.js); 08 marked content,
  *   where the person accepts, takes back or releases what may try to steer an AI (content-risk.js). A wallet that
- *   lives on another server shows one box. Pure render over the ctx bag; the rows are rows.js. How
+ *   lives on another server shows one box. 01.3 lists the applications on another address the person
+ *   allowed (embed-apps.js). Pure render over the ctx bag; the rows are rows.js. How
  *   the page explains itself: .claude/rules/page-guidance.md.
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.36.0 — 2026-12-15 — 01.3 the applications you allowed (embed-apps.js): the applications on another
+ *     address an app here shows, what each may do, what it stored, and the two ways to end it. An open
+ *     part of 01, after the grant form, with its count in the rail.
  *   v1.35.1 — 2026-12-13 — The access list by recipient heads its first column Recipient (form.who); col.who
  *     stays the actor of an event list.
  *   v1.35.0 — 2026-12-05 — 04 ends with what stays if the person erases their account: each shared
@@ -131,6 +135,7 @@ import { secClassification, classificationCount } from './classification.js';
 import { secContentClasses, contentCount } from './content-classes.js';
 import { secContentRisk, riskCount } from './content-risk.js';
 import { secParties, partyCount } from './parties.js';
+import { secEmbedApps, embedAppsCount } from './embed-apps.js';
 import { secWhere, whereCount } from './where.js';
 import { secProof, proofCount } from './proof.js';
 import { ApprovalsExportState, EarlierExports, ax } from './approvals-export.js';
@@ -148,6 +153,7 @@ export function renderPage(ctx) {
     { id: 'dw-targets', num: '01', label: x('secTargets'), count: ov ? String(ctx.active.length) : '' },
     { id: 'dw-parties', num: '01.1', label: t('dataout.party.title'), count: partyCount(ctx.parties) },
     { id: 'dw-grant', num: '01.2', label: x('secGrant'), count: ov ? `${ctx.active.length} / ${ctx.quota}` : '' },
+    { id: 'dw-embed', num: '01.3', label: x('embed.title'), count: embedAppsCount(ctx.embedApps) },
     { id: 'dw-trail', num: '02', label: x('secTrail'), count: ov ? n(ctx.deniedCount) : '' },
     { id: 'dw-class', num: '03', label: x('cls.title'), count: classificationCount(ctx.cls) },
     { id: 'dw-content', num: '03.1', label: x('cc.title'), count: contentCount(ctx.content) },
@@ -166,6 +172,7 @@ export function renderPage(ctx) {
         ${secTargets(ctx)}
         ${secParties(ctx, '01.1')}
         ${secGrant(ctx)}
+        ${secEmbedApps(ctx, '01.3')}
         ${secTrail(ctx)}
         ${secClassification(ctx, '03')}
         ${secContentClasses(ctx, '03.1')}

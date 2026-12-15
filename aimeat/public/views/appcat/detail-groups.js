@@ -21,6 +21,8 @@
  * @structure GROUPS · SECTION_IDS · attentionOf(d, flags)
  * @usage const att = attentionOf(d, kunto(row, bound)); att.spec → ['…'] or undefined
  * @version-history
+ *   v1.11.0 — 2026-12-15 — "Microservices Central" (msc) after "Application data" in What this is: the
+ *     applications the app shows from a Central and its backend services there (sections/msc.js).
  *   v1.10.0 — 2026-12-12 — "Feedback" (feedback) after the roadmap in Together: what people told the
  *     app's author, and its handling (sections/feedback.js).
  *   v1.9.0 — 2026-12-08 — "Application data" (appdata) after the data map in What this is, and
@@ -46,7 +48,7 @@ import { x } from '/views/appcat/i18n.js';
 export const GROUPS = [
   { id: 'law', title: 'compliance.title', ids: ['compliance'] },
   { id: 'edit', title: 'detail.groupEdit', ids: ['work', 'ai', 'history', 'versions', 'actions'] },
-  { id: 'what', title: 'detail.groupWhat', ids: ['about', 'structure', 'spec', 'datamap', 'appdata', 'needs', 'parts', 'skills'] },
+  { id: 'what', title: 'detail.groupWhat', ids: ['about', 'structure', 'spec', 'datamap', 'appdata', 'msc', 'needs', 'parts', 'skills'] },
   { id: 'together', title: 'detail.groupTogether', ids: ['organism', 'roadmap', 'feedback', 'builders', 'members', 'people', 'audit'] },
   { id: 'publish', title: 'detail.groupPublish', ids: ['manage', 'internet', 'domains', 'visitors', 'search', 'marks', 'aiact', 'legal', 'promote'] },
   { id: 'money', title: 'detail.groupMoney', ids: ['odps', 'monetize', 'cost', 'agents'] },

@@ -36,6 +36,8 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-15 — The section "Microservices Central" (sections/msc.js), after "Application data": the
+ *     applications the app shows from a Central, read from its data map; no section without them.
  *   2026-12-12 — The section "Feedback" (sections/feedback.js), and `?section=<id>` opens the detail at
  *     that section.
  *   2026-12-08 — The sections "Application data" (sections/appdata.js) and "Organisation"
@@ -126,6 +128,7 @@ const SECTION_LOADERS = {
   structure: () => import('/views/appcat/sections/structure.js'),
   datamap: () => import('/views/appcat/sections/datamap.js'),
   appdata: () => import('/views/appcat/sections/appdata.js'),
+  msc: () => import('/views/appcat/sections/msc.js'),
   organism: () => import('/views/appcat/sections/organism.js'),
   needs: () => import('/views/appcat/sections/needs.js'),
   parts: () => import('/views/appcat/sections/parts.js'),

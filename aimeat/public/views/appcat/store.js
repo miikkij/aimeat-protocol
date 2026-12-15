@@ -20,6 +20,7 @@
  *   findApp(owner, filename) · subscribe(fn) · setState(patch) · reloadCompliance() · complianceOf(app)
  * @usage const cat = useCatalog(); cat.own.map(…)
  * @version-history
+ *   v1.6.0 — 2026-12-15 — `msc`: the detail's Microservices Central section keeps its reads here (sections/msc.js).
  *   v1.5.0 — 2026-12-02 — `compliance`: what the law still asks of each own app (GET
  *     /v1/compliance/apps), read after the lists and again by reloadCompliance(); complianceOf(app)
  *     reads one app's matters (wish-compliance-asiat-n-kyviin-app-catalogin-listaan-ja-sovelluks).
@@ -51,7 +52,10 @@ import { t } from '/js/i18n.js';
  *   community: any[], building: any[], favourites: Set<string>, favouritesLoaded: boolean,
  *   skillsBound: Set<string>, skillsLoaded: boolean, opened: Map<string, string>|null,
  *   detail: any|null, notice: { text: string, kind: string, at: number }|null,
- *   compliance: { byRef: Map<string, any>, withRequired: number, withRecommended: number, prompt: string }|null }} CatalogState
+ *   compliance: { byRef: Map<string, any>, withRequired: number, withRecommended: number, prompt: string }|null,
+ *   msc?: Record<string, any> }} CatalogState
+ *   `msc`: per app ref, what the detail's Microservices Central section read from the app's data map
+ *   (sections/msc.js), kept here so the read happens once per opened app.
  */
 /** @type {CatalogState} */
 const state = {
