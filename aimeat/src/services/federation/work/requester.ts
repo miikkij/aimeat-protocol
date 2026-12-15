@@ -24,6 +24,8 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The person's day budget for work from other servers (federation.work_budget) is read before a request (phase 5.4, P21).
+ *   v1.1.0 — 2026-12-15 — A rating the provider's server does not take now is sent again later (outbox.ts; federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3; replaces the forward that no server took, M3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -38,13 +40,42 @@ import { livePeersOf } from '../../peer/registry.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { recordWorkUsage } from './usage.js';
+import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
+import { identitiesActingFor } from '../../db/owner-identity.js';
 import { findMember } from '../network/relay-send.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
 import { sendWorkStep } from './send.js';
+import { enqueueWorkStep } from './outbox.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Refusal = { error: string; status: number; code: string; details?: unknown };
 type Answer = { status: number; body: unknown };
+
+/**
+ * The person's own record that limits work from other servers: the morsels their account (they and
+ * their agents) may hold or spend on it in one UTC day. Absent: no limit. Written by the person or
+ * their AI (aimeat_memory_write), read here before every request (federation phase 5.4, P21).
+ */
+export const WORK_BUDGET_KEY = 'federation.work_budget';
+
+/** A refusal when this request would take the requester's account past its day's budget, else null. */
+async function budgetRefusal(storage: Storage, requesterGaii: string, total: number): Promise<Refusal | null> {
+  const ownerGhii = ownerGhiiOf(requesterGaii);
+  const limit = ((await storage.getMemory(ownerGhii, WORK_BUDGET_KEY))?.value as { morsels_per_day?: unknown } | undefined)?.morsels_per_day;
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 0) return null;
+  // The requester is of this node, so its owner's account name is local.
+  const ownerName = localAccountName(ownerGhii);
+  const since = new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000).toISOString();
+  const rows = await storage.listWorkByRequesters(await identitiesActingFor(storage, ownerName, ownerGhii));
+  const spent = rows
+    .filter(w => w.federation?.side === 'requester' && w.createdAt >= since && !['cancelled', 'expired'].includes(w.status))
+    .reduce((n, w) => n + (w.cost.total ?? 0), 0);
+  if (spent + total <= limit) return null;
+  return {
+    error: `Your limit for work from other servers is ${limit} morsels a day (${WORK_BUDGET_KEY}); ${spent} are held or spent today, and this request needs ${total}. Nothing was held. Raise the limit or ask again tomorrow.`,
+    status: 402, code: 'BUDGET_EXCEEDED', details: { morsels_per_day: limit, spent_today: spent, needed: total },
+  };
+}
 
 /** The address of node `node`'s public routes: its direct link's, else the one its membership credential names. */
 export async function providerAddress(deps: Deps, node: string): Promise<string | null> {
@@ -85,6 +116,9 @@ export async function createRemoteWork(
   if (!read.ok) return { error: read.error, status: read.status, code: read.code };
   const toll = body.priority === 'high' ? read.toll * 2 : read.toll;
   const cost = calculateWorkCost(toll, config.burnRate);
+  // The person's own limit on work from other servers, before anything is held (P21).
+  const overBudget = await budgetRefusal(storage, requesterGaii, cost.total);
+  if (overBudget) return overBudget;
   const now = new Date();
   const trackingCode = generateTrackingCode();
   const ttlExpiresAt = new Date(now.getTime() + (body.ttl_hours ?? 24) * 3600_000).toISOString();
@@ -138,7 +172,7 @@ export async function createRemoteWork(
     });
   }
   // Appended, not rewritten: the provider may have accepted already, and its step is in the row.
-  await storage.appendWorkStep(trackingCode, sent.ack.signed, { via: sent.via, ...(sent.network ? { network: sent.network } : {}) });
+  await storage.appendWorkStep(trackingCode, sent.ack.signed, { via: sent.via, ...(sent.network ? { network: sent.network } : {}), ...(sent.agreement ? { agreement: sent.agreement } : {}) });
   recordWorkUsage(created, 'requester', providerNode, 'ok', '', 'request');
   emitChange('work');
   return { work: (await storage.getWork(trackingCode)) ?? created };
@@ -214,14 +248,15 @@ export async function tellProviderRating(deps: Deps, work: WorkRecord, score: nu
   const f = work.federation;
   if (!f || f.side !== 'requester') return true;
   try {
-    const step = await signWorkStep(deps.storage, deps.config.nodeId, {
-      step: 'rating', tracking_code: work.trackingCode, to_node: f.peerNode, score, ...(comment ? { comment } : {}),
-    });
+    const body = { step: 'rating' as const, tracking_code: work.trackingCode, to_node: f.peerNode, score, ...(comment ? { comment } : {}) };
+    const step = await signWorkStep(deps.storage, deps.config.nodeId, body);
     if (!step) return false;
     await deps.storage.appendWorkStep(work.trackingCode, step);
     const sent = await sendWorkStep(deps, f.peerNode, step);
     if (!sent.ok || sent.status >= 300 || !sent.ack) {
       logger.warn('The provider\'s server was not told the rating', { tracking_code: work.trackingCode, node: f.peerNode, status: sent.ok ? sent.status : sent.code });
+      // Not reached, or a server error there: sent again later (outbox.ts); a refusal is not.
+      if (!sent.ok || sent.status >= 500) await enqueueWorkStep(deps.storage, f.peerNode, body);
       return false;
     }
     await deps.storage.appendWorkStep(work.trackingCode, sent.ack.signed);

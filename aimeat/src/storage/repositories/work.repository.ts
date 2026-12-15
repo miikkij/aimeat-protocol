@@ -10,6 +10,7 @@
  *   - WorkRepository: interface with createWork/getWork/updateWork plus provider/requester/all listings
  *
  * @version-history
+ *   v1.3.0 — 2026-12-15 — listUnsettledFederatedWork and markWorkSettled: the daily settlement of work between two servers (federation phase 5.4).
  *   v1.2.0 — 2026-12-15 — appendWorkStep: one signed step of work between two servers added to the row in one
  *     write, so two steps arriving at once both stay (federation phase 5.3).
  *   v1.1.0 — 2026-10-25 — transitionWorkStatus: the conditional status move that settles or returns an
@@ -34,7 +35,14 @@ export interface WorkRepository {
    * two steps stored at the same moment both stay. `route`, when given, sets how the steps travel in
    * the same write. False when the item has no `federation`.
    */
-  appendWorkStep(trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network'>): Promise<boolean>;
+  appendWorkStep(trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network' | 'agreement'>): Promise<boolean>;
+  /**
+   * Work with another server in one of `statuses` that no daily settlement took in yet, with
+   * `peerNode` when given (federation phase 5.4). At most 5000 rows, oldest first.
+   */
+  listUnsettledFederatedWork(statuses: readonly string[], peerNode?: string): Promise<WorkRecord[]>;
+  /** Mark work with another server as taken in by settlement `settlementId`, once: false when it was already. */
+  markWorkSettled(trackingCode: string, settlementId: string): Promise<boolean>;
   listWorkByProvider(gaii: string): Promise<WorkRecord[]>;
   listWorkByRequester(gaii: string): Promise<WorkRecord[]>;
   listAllWork(limit?: number): Promise<WorkRecord[]>;

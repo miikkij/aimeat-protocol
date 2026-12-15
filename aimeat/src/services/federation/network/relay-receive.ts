@@ -103,6 +103,7 @@ export async function receiveRelayed(
     // A step of work between two servers, read with the key the sender's credential names (federation phase 5.3).
     return receiveWorkStep({ config, storage, peers }, {
       node: from, publicKey: opened.sender.public_key, via: 'hub', network: opened.membership.network,
+      ...(opened.envelope.agreement ? { agreement: opened.envelope.agreement } : {}),
     }, inside.step);
   }
 

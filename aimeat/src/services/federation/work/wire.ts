@@ -19,6 +19,7 @@
  * @structure WORK_STEP_KIND · WORK_STEP_MAX_BYTES · WorkStepName · WorkStatusMove · WorkDisputeEvent ·
  *   WorkStep · signWorkStep() · ackFor() · readWorkStep()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — The step `settlement` and its body; the dispute moves of the provider's answers (federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
 import { randomUUID } from 'node:crypto';
@@ -32,14 +33,37 @@ export const WORK_STEP_KIND = 'aimeat.work-step/v1';
 /** The largest step text read: the input or output of one work item, with room for the rest. */
 export const WORK_STEP_MAX_BYTES = 1_000_000;
 
-/** What a step is: a new work item, a move of its status, a rating, a move of a dispute, or the answer to a step. */
-export type WorkStepName = 'request' | 'status' | 'rating' | 'dispute' | 'ack';
+/**
+ * What a step is: a new work item, a move of its status, a rating, a move of a dispute, the answer to
+ * a step, or the two servers' settlement (federation phase 5.4; its tracking code is the settlement's id).
+ */
+export type WorkStepName = 'request' | 'status' | 'rating' | 'dispute' | 'ack' | 'settlement';
+
+/** One work item a settlement takes in: who owes its toll ('from' the sender, or 'to' the receiver), and what came back in a dispute. */
+export interface SettlementItem { tracking_code: string; owed_by: 'from' | 'to'; toll: number; refunded: number }
+
+/** One money row of a period statement: a usage of one server's party at the other, in minor units. */
+export interface MoneyRow { id: string; owed_by: 'from' | 'to'; amount: number; currency: string }
+
+/** What a settlement says (federation phase 5.4). */
+export interface SettlementBody {
+  items: SettlementItem[];
+  /** Morsels: positive when the receiver owes the sender, after refunds. */
+  net: number;
+  /** The money statement, at the end of a period: its rows, and per currency what the receiver owes the sender. */
+  money?: { period_start: string; period_end: string; rows: MoneyRow[]; net: Record<string, number> };
+}
 
 /** The status moves the provider's server reports to the requester's home, and `cancelled` either way. */
 export type WorkStatusMove = 'accepted' | 'in_progress' | 'rejected' | 'delivered' | 'cancelled';
 
-/** The moves of a dispute between the two servers. */
-export type WorkDisputeEvent = 'opened' | 'escalated' | 'refund' | 'withdrawn';
+/**
+ * The moves of a dispute between the two servers. From the requester's home: opened, withdrawn,
+ * offer_rejected, redelivery_accepted and a ruling's refund; from the provider's server: contested, redelivered,
+ * offer and an accepted fault's refund; escalated from either.
+ */
+export type WorkDisputeEvent = 'opened' | 'escalated' | 'refund' | 'withdrawn'
+  | 'contested' | 'redelivered' | 'offer' | 'offer_rejected' | 'redelivery_accepted';
 
 export interface WorkStep {
   kind: typeof WORK_STEP_KIND;
@@ -75,6 +99,8 @@ export interface WorkStep {
   to_requester?: number;
   /** Morsels of the delivered toll a ruling burns. */
   burned?: number;
+  // settlement
+  settlement?: SettlementBody;
   // ack
   /** The id of the step this answers. */
   of?: string;
@@ -127,7 +153,7 @@ export async function readWorkStep(
   } catch (err) {
     return refuse(400, 'VALIDATION_ERROR', `The work step is not JSON (${(err as Error).message}).`);
   }
-  if (!step || step.kind !== WORK_STEP_KIND || !['request', 'status', 'rating', 'dispute', 'ack'].includes(step.step)
+  if (!step || step.kind !== WORK_STEP_KIND || !['request', 'status', 'rating', 'dispute', 'ack', 'settlement'].includes(step.step)
     || [step.id, step.tracking_code, step.from_node, step.to_node, step.at].some(v => typeof v !== 'string' || !v || v.length > 512)) {
     return refuse(400, 'VALIDATION_ERROR', `The step is not an ${WORK_STEP_KIND} document with its id, tracking code, nodes and time.`);
   }

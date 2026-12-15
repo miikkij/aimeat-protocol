@@ -22,6 +22,8 @@
  *   receiveAnswer() · endAgreement() · receiveEnd() · agreementsForMembers()
  * @usage await proposeAgreement(deps, { network, partnerUrl, partnerNetwork, map, validDays }, by)
  * @version-history
+ *   2026-12-15 — A proposal may name settlement terms (period_days, cap_morsels), which go into the signed agreement and must come back
+ *     unchanged in the answer (federation phase 5.4).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -39,7 +41,7 @@ import type { CallerContext } from '../../caller-context.js';
 import { isOrganismOwner } from '../../organism/ownership.js';
 import {
   AGREEMENT_END_KIND, AGREEMENT_KIND, getAgreement, listAgreements, mapProblem, putAgreement, readAgreement, readAgreementEnd, signAgreement,
-  type AgreementRecord, type NetworkAgreement, type SignedAgreement, type SignedEnd,
+  type AgreementRecord, type AgreementSettlement, type NetworkAgreement, type SignedAgreement, type SignedEnd,
 } from './agreement.js';
 
 export interface AgreementDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs'> }
@@ -130,9 +132,18 @@ export async function agreementMessageRefusal(
   return { ok: true, message: { kind, from: checked.nodeId, body, ...(card ? { card } : {}), ...(record ? { record } : {}) } };
 }
 
+/** The settlement terms of a proposal: valid terms, null when it names none, false when they are wrong. */
+export function settlementTerms(v: unknown): AgreementSettlement | null | false {
+  if (v === undefined || v === null) return null;
+  const t = v as { period_days?: unknown; cap_morsels?: unknown };
+  if (typeof t !== 'object' || !Number.isInteger(t.period_days) || (t.period_days as number) < 1 || (t.period_days as number) > 366) return false;
+  if (t.cap_morsels !== undefined && (!Number.isInteger(t.cap_morsels) || (t.cap_morsels as number) < 0)) return false;
+  return { period_days: t.period_days as number, ...(t.cap_morsels !== undefined ? { cap_morsels: t.cap_morsels as number } : {}) };
+}
+
 /** Hub A proposes an agreement to the hub at `partnerUrl`. */
 export async function proposeAgreement(
-  deps: AgreementDeps, input: { network: string; partnerUrl: string; partnerNetwork: string; map: Record<string, string>; validDays: number }, by: string,
+  deps: AgreementDeps, input: { network: string; partnerUrl: string; partnerNetwork: string; map: Record<string, string>; validDays: number; settlement?: AgreementSettlement }, by: string,
 ): Promise<{ ok: true; agreement: AgreementRecord } | Refusal> {
   const n = await getHubNetwork(deps.storage, input.network);
   if (!n) return refuse(404, 'NOT_FOUND', 'This node is not the hub of that network.');
@@ -148,9 +159,11 @@ export async function proposeAgreement(
     id, network: n.id, outgoing: true, state: 'proposed', our_map: input.map,
     partner: { network: input.partnerNetwork, hub: card.nodeId, hub_url: stripTrailingSlashes(input.partnerUrl), hub_key: card.publicKey, hub_pq_key: card.pqPublicKey ?? null },
     valid_until: new Date(Date.now() + days * 86_400_000).toISOString(), proposed_at: at, by,
+    ...(input.settlement ? { settlement: input.settlement } : {}),
   };
   const sent = await sendToHub(deps, input.partnerUrl, card.nodeId, '/v1/federation/agreements/proposal', {
     kind: 'proposal', agreement_id: id, network: n.id, hub_url: deps.config.baseUrl, partner_network: input.partnerNetwork, map: input.map, valid_until: record.valid_until,
+    ...(input.settlement ? { settlement: input.settlement } : {}),
   });
   if (!sent.ok) return sent;
   await putAgreement(deps.storage, id, () => record);
@@ -176,10 +189,13 @@ export async function receiveProposal(deps: AgreementDeps, msg: AgreementMessage
   if (held && held.state !== 'asked') return refuse(409, 'AGREEMENT_EXISTS', 'An agreement of that id exists here already.');
   const validUntil = Date.parse(str(body.valid_until));
   if (!Number.isFinite(validUntil) || validUntil <= Date.now()) return refuse(400, 'VALIDATION_ERROR', 'The term has ended already.');
+  const settlement = settlementTerms(body.settlement);
+  if (settlement === false) return refuse(400, 'VALIDATION_ERROR', 'The settlement terms are { period_days (1 to 366), cap_morsels (0 or more) }.');
   await putAgreement(deps.storage, id, () => ({
     id, network: n.id, outgoing: false, state: 'asked', our_map: {}, their_map: theirMap,
     partner: { network: str(body.network), hub: card.nodeId, hub_url: stripTrailingSlashes(str(body.hub_url)), hub_key: card.publicKey, hub_pq_key: card.pqPublicKey ?? null },
     valid_until: new Date(validUntil).toISOString(), proposed_at: new Date().toISOString(),
+    ...(settlement ? { settlement } : {}),
   }));
   emitChange('federation');
   logger.info('A network agreement waits for a decision', { network: n.id, from: card.nodeId });
@@ -197,7 +213,7 @@ export async function approveAgreement(deps: AgreementDeps, id: string, map: Rec
   const key = await deps.storage.getNodeKey();
   if (!key) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
   const doc: NetworkAgreement = {
-    kind: AGREEMENT_KIND, id, version: 1, valid_until: rec.valid_until, at: new Date().toISOString(),
+    kind: AGREEMENT_KIND, id, version: 1, valid_until: rec.valid_until, ...(rec.settlement ? { settlement: rec.settlement } : {}), at: new Date().toISOString(),
     sides: [
       { network: rec.partner.network, hub: rec.partner.hub, hub_url: rec.partner.hub_url, hub_key: rec.partner.hub_key, hub_pq_key: rec.partner.hub_pq_key ?? null, map: rec.their_map ?? {} },
       { network: rec.network, hub: deps.config.nodeId, hub_url: deps.config.baseUrl, hub_key: key.publicKey, hub_pq_key: deriveNodeMlDsaKey(key.privateKey).publicKey, map },
@@ -251,6 +267,7 @@ export async function receiveAnswer(deps: AgreementDeps, msg: AgreementMessage):
   const [ours, theirs] = Array.isArray(doc?.sides) ? doc.sides : [];
   const sameMap = (a: Record<string, string> | undefined, b: Record<string, string>) => JSON.stringify(Object.entries(a ?? {}).sort()) === JSON.stringify(Object.entries(b).sort());
   if (doc?.kind !== AGREEMENT_KIND || doc.id !== id || doc.valid_until !== rec.valid_until || !ours || !theirs
+    || JSON.stringify(doc.settlement ?? null) !== JSON.stringify(rec.settlement ?? null)
     || ours.network !== rec.network || ours.hub !== deps.config.nodeId || ours.hub_key !== key.publicKey || !sameMap(ours.map, rec.our_map)
     || theirs.network !== rec.partner.network || theirs.hub !== rec.partner.hub || theirs.hub_key !== rec.partner.hub_key) {
     return refuse(409, 'AGREEMENT_CHANGED', 'The agreement is not the one this hub proposed.');

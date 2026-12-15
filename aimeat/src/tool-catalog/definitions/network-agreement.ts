@@ -9,6 +9,7 @@
  * @structure NETWORK_AGREEMENT_ACTIONS · networkAgreementTools
  * @usage import { networkAgreementTools } from './definitions/network-agreement.js';
  * @version-history
+ *   2026-12-15 — propose takes `settlement` (federation phase 5.4).
  *   v1.1.0 — 2026-12-14 — hand_over and retire: merging two networks (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
@@ -38,6 +39,7 @@ export const networkAgreementTools = [
       partner_network: { type: 'string', description: 'For propose: the other network\'s id on its hub.', zod: z.string().min(2).max(48) },
       map: { type: 'object', description: 'For propose and approve: this network\'s role map, { "<their role id>": "<our role id>" }: what a member of the other network with that role gets here. Only roles named here connect.', zod: ROLE_MAP },
       valid_days: { type: 'number', description: 'For propose: how long the agreement holds, in days (1 to 3650, default 365).', zod: z.number().int().min(1).max(3650) },
+      settlement: { type: 'object', description: 'For propose: how the members of the two networks settle work between their servers: { "period_days": the length of the period a money statement covers (1 to 366, default 30), "cap_morsels": the most morsels a server credits in one period for work a server of the other network asked for (optional) }. Signed with the agreement.', zod: z.object({ period_days: z.number().int().min(1).max(366), cap_morsels: z.number().int().min(0).optional() }).strict() },
     },
   },
 ] as const satisfies readonly AimeatToolDefinition[];

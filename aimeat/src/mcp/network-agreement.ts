@@ -8,6 +8,7 @@
  * @structure registerNetworkAgreementTools(mcp, storage, config, peers, caller)
  * @usage registerNetworkAgreementTools(mcp, storage, config, peers, caller);
  * @version-history
+ *   2026-12-15 — propose passes `settlement` { period_days, cap_morsels } (federation phase 5.4).
  *   v1.1.0 — 2026-12-14 — hand_over and retire: merging two networks (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
@@ -51,7 +52,7 @@ export function registerNetworkAgreementTools(
       if (typeof a.partner_url !== 'string' || typeof a.partner_network !== 'string' || !a.map) {
         return { ok: false, code: 'VALIDATION_ERROR', message: 'propose needs partner_url, partner_network and map.' };
       }
-      return asData(await proposeAgreement(deps, { network, partnerUrl: a.partner_url, partnerNetwork: a.partner_network, map: a.map as Record<string, string>, validDays: typeof a.valid_days === 'number' ? a.valid_days : 365 }, c.principal));
+      return asData(await proposeAgreement(deps, { network, partnerUrl: a.partner_url, partnerNetwork: a.partner_network, map: a.map as Record<string, string>, validDays: typeof a.valid_days === 'number' ? a.valid_days : 365, ...(a.settlement ? { settlement: a.settlement as { period_days: number; cap_morsels?: number } } : {}) }, c.principal));
     }
     if (!['approve', 'refuse', 'end', 'hand_over', 'retire'].includes(action)) return { ok: false, code: 'VALIDATION_ERROR', message: 'action is list, propose, approve, refuse, end, hand_over or retire.' };
     const rec = typeof a.agreement === 'string' ? await getAgreement(storage, a.agreement) : null;

@@ -6,6 +6,7 @@
  *   inbox/sent + the owner delete/usage cascades. Translated 1:1 from the Prisma implementation; the
  *   flat cost columns fold back into the nested `cost` object. Replaces the listWorkBy* placeholders.
  * @version-history
+ *   2026-12-15 — listUnsettledFederatedWork and markWorkSettled (federation phase 5.4).
  *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
  *     adds one signed step in one UPDATE (federation phase 5.3).
  *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
@@ -72,15 +73,32 @@ export const workMethods = {
     const rows = await this.db.updateTable('Work').set(data as never).where('trackingCode', '=', trackingCode).returningAll().execute();
     return rows[0] ? toWork(rows[0]) : null;
   },
-  async appendWorkStep(this: PostgresKyselyStorage, trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network'>): Promise<boolean> {
+  async appendWorkStep(this: PostgresKyselyStorage, trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network' | 'agreement'>): Promise<boolean> {
     // One UPDATE that appends to the stored array, so two steps written at once both stay; the route
     // is set in the same write.
     const appended = sql`jsonb_set("federation", '{steps}', COALESCE("federation"->'steps', '[]'::jsonb) || ${JSON.stringify([step])}::jsonb)`;
     const value = route
-      ? sql`(${appended}) || ${JSON.stringify({ via: route.via, network: route.network ?? null })}::jsonb`
+      ? sql`(${appended}) || ${JSON.stringify({ via: route.via, network: route.network ?? null, agreement: route.agreement ?? null })}::jsonb`
       : appended;
     const r = await this.db.updateTable('Work').set({ federation: value } as never)
       .where('trackingCode', '=', trackingCode).where('federation', 'is not', null).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+  async listUnsettledFederatedWork(this: PostgresKyselyStorage, statuses: readonly string[], peerNode?: string): Promise<WorkRecord[]> {
+    if (statuses.length === 0) return [];
+    let q = this.db.selectFrom('Work').selectAll()
+      .where('federation', 'is not', null)
+      .where(sql`"federation"->>'settlement'`, 'is', null)
+      .where('status', 'in', [...statuses]);
+    if (peerNode) q = q.where(sql`"federation"->>'peerNode'`, '=', peerNode);
+    const rows = await q.orderBy('createdAt', 'asc').limit(5000).execute();
+    return rows.map(toWork);
+  },
+  async markWorkSettled(this: PostgresKyselyStorage, trackingCode: string, settlementId: string): Promise<boolean> {
+    const r = await this.db.updateTable('Work')
+      .set({ federation: sql`jsonb_set("federation", '{settlement}', to_jsonb(${settlementId}::text))` } as never)
+      .where('trackingCode', '=', trackingCode).where('federation', 'is not', null)
+      .where(sql`"federation"->>'settlement'`, 'is', null).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
   async transitionWorkStatus(this: PostgresKyselyStorage, trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean> {

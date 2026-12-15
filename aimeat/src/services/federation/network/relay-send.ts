@@ -46,7 +46,7 @@ import { usableAgreements } from './agreement-member.js';
 /** What came of a relayed send: the target's answer through the hub, or no network that knows the target. */
 export type RelayOutcome =
   /** `key`: the target node's key, as its membership credential names it, for a signed answer inside `json`. */
-  | { route: true; network: string; hub: string; ok: true; status: number; json: unknown; key: string }
+  | { route: true; network: string; hub: string; ok: true; status: number; json: unknown; key: string; agreement?: string }
   | { route: true; network: string; hub: string; ok: false; message: string }
   | { route: false; reason: string };
 
@@ -140,7 +140,7 @@ export async function relaySend(deps: Deps, type: RelayType, targetNode: string,
       method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ envelope }),
     }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
     if (!sent.ok) return { ...base, ok: false, message: sent.message };
-    return { ...base, ok: true, status: sent.status, json: sent.json ?? null, key: cred.public_key };
+    return { ...base, ok: true, status: sent.status, json: sent.json ?? null, key: cred.public_key, ...(found.across ? { agreement: found.across.agreement } : {}) };
   }
   return { route: false, reason: 'no_network_knows_the_target' };
 }

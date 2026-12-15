@@ -12,11 +12,13 @@
  *   (or the build, test/helpers/node-entry.ts) with its own port, node id, admin password and
  *   database (test/helpers/own-node-db.ts, the run's backend), and the nodes reach each other only
  *   over HTTP.
- * @structure NodeProcess · startNodeProcess(opts) · stopNodeProcess(node)
+ * @structure NodeProcess · startNodeProcess(opts) · stopNodeProcess(node) · restartNodeProcess(node)
  * @usage
  *   const h = await startNodeProcess({ port: suitePort(31500, BASE), nodeId: 'aimeat-home-x', env: { AIMEAT_FEDERATION_AUTH_POLICY: 'all_peers' } });
  *   await stopNodeProcess(h);
  * @version-history
+ *   v1.1.0 — 2026-12-15 — restartNodeProcess: the same node again on its own database, for a suite that
+ *     proves what happens while a node is down (federation phase 5.4).
  *   v1.0.0 — 2026-12-14 — Initial (federation phases 1 to 3 proven end to end).
  */
 import { randomBytes } from 'node:crypto';
@@ -35,6 +37,8 @@ export interface NodeProcess {
   db: OwnNodeDb;
   operator: { name: string; token: string };
   json: (path: string, opts?: RequestInit) => Promise<{ status: number; body: any }>;
+  /** Starts the process again with the same port, environment and database. */
+  respawn: () => ChildProcess;
 }
 
 /** Start one node, wait until it answers, and set up its first operator. */
@@ -53,7 +57,8 @@ export async function startNodeProcess(opts: {
     AIMEAT_REGISTRATION_RATE_LIMIT_MAX: '10000',
     ...(opts.env ?? {}),
   };
-  const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
+  const respawn = () => spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
+  const child = respawn();
   await waitForServer(child, baseUrl, { label: `node ${opts.nodeId}` });
   const json = async (path: string, o: RequestInit = {}) => {
     const res = await fetch(`${baseUrl}${path}`, { ...o, headers: { 'Content-Type': 'application/json', ...(o.headers ?? {}) } });
@@ -62,7 +67,7 @@ export async function startNodeProcess(opts: {
     return { status: res.status, body };
   };
   const op = await setupOperator(baseUrl, adminPw, opts.operatorName);
-  return { child, nodeId: opts.nodeId, baseUrl, adminPw, db, operator: { name: opts.operatorName, token: op.token }, json };
+  return { child, nodeId: opts.nodeId, baseUrl, adminPw, db, operator: { name: opts.operatorName, token: op.token }, json, respawn };
 }
 
 /** Stop the node and wait for its process to end. */
@@ -74,4 +79,14 @@ export async function stopNodeProcess(node: NodeProcess | undefined): Promise<vo
   const timer = setTimeout(() => child.kill('SIGKILL'), 10_000);
   await once(child, 'exit');
   clearTimeout(timer);
+}
+
+/**
+ * Stop the node and start it again on its own database. Its sessions stay valid, because the session
+ * key is derived from the node key the database holds.
+ */
+export async function restartNodeProcess(node: NodeProcess): Promise<void> {
+  await stopNodeProcess(node);
+  node.child = node.respawn();
+  await waitForServer(node.child, node.baseUrl, { label: `node ${node.nodeId} again` });
 }

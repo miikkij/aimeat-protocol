@@ -14,8 +14,10 @@
  * @version-history
  *   2026-12-15 — Work between two servers (federation phase 5.3, V9): opening, withdrawing and escalating
  *     tell the other server; the provider's accepted fault goes through the requester's home
- *     (acceptFaultAcross); the operator's ruling is made at the requester's home; a partial offer, a
- *     counter-statement and a new delivery answer 409 CROSS_SERVER_DISPUTE.
+ *     (acceptFaultAcross); the operator's ruling is made at the requester's home.
+ *   2026-12-15 — Between two servers also a counter-statement, a new delivery and a partial offer (the provider's
+ *     moves, sent to the requester's home first), and accepting or rejecting them at home; an accepted partial
+ *     refund is taken back on the provider's server first (federation phase 5.4).
  *   2026-11-15 — POST /v1/work/:tc/redeliver refuses an output that is not a JSON object, as /deliver
  *     does (services/work/work-payload.ts).
  *   2026-11-15 — GET /v1/admin/disputes and GET /v1/admin/disputes/:id: what waits for the operator and
@@ -89,7 +91,7 @@ import { refreshTrustScore } from '../services/trust.js';
 import { appendAuditEntry, resolveDisputeOnce, ACTIVE_DISPUTE, DISPUTED_WORK } from '../services/disputes/audit.js';
 import { listOperatorDisputes, getOperatorDispute, ruleDispute, DISPUTE_LIST_STATUSES, type DisputeListStatus } from '../services/disputes/operator.js';
 import { isWorkPayload, WORK_OUTPUT_NOT_OBJECT } from '../services/work/work-payload.js';
-import { acceptFaultAcross, tellDisputeAcross, CROSS_SERVER_DISPUTE, CROSS_SERVER_DISPUTE_MESSAGE } from '../services/federation/work/dispute.js';
+import { acceptFaultAcross, resolveAcross, tellDisputeAcross } from '../services/federation/work/dispute.js';
 import { DisputeOpenSchema, CounterDisputeSchema, PartialOfferSchema, OperatorRulingSchema, validateBody } from '../models/schemas.js';
 
 function param(p: string | string[]): string {
@@ -150,7 +152,7 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
 
         await appendAuditEntry(storage, disputeId, 'dispute_opened', me, { reason });
         // Work from an agent of another server: its server keeps a copy, so the provider sees the dispute.
-        const told = work.federation ? await tellDisputeAcross({ storage, config }, work, 'opened', { dispute_id: dispute.id, ...(reason ? { reason: String(reason).slice(0, 2000) } : {}) }) : null;
+        const told = work.federation ? await tellDisputeAcross({ storage, config }, work, 'opened', { dispute_id: dispute.id, ...(reason ? { reason: String(reason).slice(0, 2000) } : {}) }, { resend: true }) : null;
 
         res.status(201).json(success(config.nodeId, {
             dispute_id: dispute.id,
@@ -219,13 +221,17 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         const me = resolveIdentity(req.auth!, config.nodeId);
         const work = await storage.getWork(tc);
         if (!work) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`)); return; }
-        if (work.federation) { res.status(409).json(error(config.nodeId, CROSS_SERVER_DISPUTE, CROSS_SERVER_DISPUTE_MESSAGE)); return; }
         if (work.providerGaii !== me) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the provider can counter-dispute')); return; }
 
         const dispute = await storage.getDisputeByTrackingCode(tc);
         if (!dispute || dispute.status === 'resolved') { res.status(404).json(error(config.nodeId, 'DISPUTE_CLOSED', 'No active dispute')); return; }
 
         const { reason } = req.body ?? {};
+        // Work between two servers: the move reaches the other server first, signed, and a refusal there changes nothing here.
+        if (work.federation) {
+            const told = await tellDisputeAcross({ storage, config }, work, 'contested', { dispute_id: dispute.id, ...(typeof reason === 'string' ? { reason: reason.slice(0, 2000) } : {}) });
+            if (!told.ok) { res.status(told.status).json(error(config.nodeId, told.code, told.message, told.status, told.details)); return; }
+        }
 
         // Moved only while the dispute is still active, so a resolution that landed meanwhile is never
         // turned back into an open dispute that could be resolved, and refunded, a second time.
@@ -248,7 +254,6 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         const me = resolveIdentity(req.auth!, config.nodeId);
         const work = await storage.getWork(tc);
         if (!work) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`)); return; }
-        if (work.federation) { res.status(409).json(error(config.nodeId, CROSS_SERVER_DISPUTE, CROSS_SERVER_DISPUTE_MESSAGE)); return; }
         if (work.providerGaii !== me) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the provider can re-deliver')); return; }
 
         const dispute = await storage.getDisputeByTrackingCode(tc);
@@ -257,6 +262,11 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         const { output } = req.body ?? {};
         if (output === undefined) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'output is required')); return; }
         if (!isWorkPayload(output)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', WORK_OUTPUT_NOT_OBJECT)); return; }
+        // Work between two servers: the move reaches the other server first, signed, and a refusal there changes nothing here.
+        if (work.federation) {
+            const told = await tellDisputeAcross({ storage, config }, work, 'redelivered', { dispute_id: dispute.id, output: output as Record<string, unknown> });
+            if (!told.ok) { res.status(told.status).json(error(config.nodeId, told.code, told.message, told.status, told.details)); return; }
+        }
 
         await storage.updateWork(tc, { output, updatedAt: new Date().toISOString() });
         await appendAuditEntry(storage, dispute.id, 're_delivery', me, { output_provided: true });
@@ -319,7 +329,6 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         const me = resolveIdentity(req.auth!, config.nodeId);
         const work = await storage.getWork(tc);
         if (!work) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`)); return; }
-        if (work.federation) { res.status(409).json(error(config.nodeId, CROSS_SERVER_DISPUTE, CROSS_SERVER_DISPUTE_MESSAGE)); return; }
         if (work.providerGaii !== me) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the provider can offer partial refund')); return; }
 
         const dispute = await storage.getDisputeByTrackingCode(tc);
@@ -341,6 +350,11 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
             return;
         }
 
+        // Work between two servers: the move reaches the other server first, signed, and a refusal there changes nothing here.
+        if (work.federation) {
+            const told = await tellDisputeAcross({ storage, config }, work, 'offer', { dispute_id: dispute.id, to_requester: refund_morsels, ...(typeof message === 'string' ? { reason: message.slice(0, 2000) } : {}) });
+            if (!told.ok) { res.status(told.status).json(error(config.nodeId, told.code, told.message, told.status, told.details)); return; }
+        }
         await appendAuditEntry(storage, dispute.id, 'partial_offer', me, { refund_morsels, message });
 
         res.json(success(config.nodeId, { dispute_id: dispute.id, offer: { refund_morsels, message } }, [
@@ -356,7 +370,6 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         const me = resolveIdentity(req.auth!, config.nodeId);
         const work = await storage.getWork(tc);
         if (!work) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`)); return; }
-        if (work.federation) { res.status(409).json(error(config.nodeId, CROSS_SERVER_DISPUTE, CROSS_SERVER_DISPUTE_MESSAGE)); return; }
         if (work.requesterGaii !== me) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the requester can accept re-delivery')); return; }
 
         const dispute = await storage.getDisputeByTrackingCode(tc);
@@ -370,8 +383,10 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         }
         await refreshTrustScore(storage, work.providerGaii);
         await appendAuditEntry(storage, dispute.id, 'accept_redelivery', me, {});
+        // Work between two servers: the provider's copy closes too; sent again later when that server does not answer now.
+        const toldRedelivery = work.federation ? await tellDisputeAcross({ storage, config }, work, 'redelivery_accepted', { dispute_id: dispute.id }, { resend: true }) : null;
 
-        res.json(success(config.nodeId, { dispute_id: dispute.id, status: 'resolved', outcome: 'redelivery_accepted' }));
+        res.json(success(config.nodeId, { dispute_id: dispute.id, status: 'resolved', outcome: 'redelivery_accepted', ...(toldRedelivery ? { other_server_told: toldRedelivery.ok } : {}) }));
         emitChange('disputes');
     });
 
@@ -381,7 +396,6 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         const me = resolveIdentity(req.auth!, config.nodeId);
         const work = await storage.getWork(tc);
         if (!work) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`)); return; }
-        if (work.federation) { res.status(409).json(error(config.nodeId, CROSS_SERVER_DISPUTE, CROSS_SERVER_DISPUTE_MESSAGE)); return; }
         if (work.requesterGaii !== me) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the requester can accept partial')); return; }
 
         const dispute = await storage.getDisputeByTrackingCode(tc);
@@ -395,6 +409,16 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         // offer route refuses an amount over what delivery paid, but this reads a value stored earlier
         // — including rows written before that gate existed — and it is the line that moves the money.
         const refundAmount = Number.isFinite(offered) ? Math.max(0, Math.min(offered, disputedAmount(work))) : 0;
+
+        // Work between two servers: the provider's server takes the refund back first, then the requester is credited here.
+        if (work.federation) {
+            const across = await resolveAcross({ storage, config }, work, dispute, {
+                toRequester: refundAmount, burned: 0, ruling: 'partial_accepted', reason: 'The requester accepted the partial refund.', actor: me, event: 'partial_accepted',
+            });
+            if (!across.ok) { res.status(across.status).json(error(config.nodeId, across.code, across.message, across.status, across.details)); return; }
+            res.json(success(config.nodeId, { dispute_id: dispute.id, status: 'resolved', refund_morsels: refundAmount }));
+            return;
+        }
 
         // The refund comes out of what delivery paid the provider, who keeps the rest. It returned
         // the refund from nowhere and paid the provider the remainder again (QA audit S8-02).
@@ -420,13 +444,14 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         const me = resolveIdentity(req.auth!, config.nodeId);
         const work = await storage.getWork(tc);
         if (!work) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Work item not found: ${tc}`)); return; }
-        if (work.federation) { res.status(409).json(error(config.nodeId, CROSS_SERVER_DISPUTE, CROSS_SERVER_DISPUTE_MESSAGE)); return; }
         if (work.requesterGaii !== me) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the requester can reject partial')); return; }
 
         const dispute = await storage.getDisputeByTrackingCode(tc);
         if (!dispute || dispute.status === 'resolved') { res.status(404).json(error(config.nodeId, 'DISPUTE_CLOSED', 'No active dispute')); return; }
 
         await appendAuditEntry(storage, dispute.id, 'partial_rejected', me, {});
+        // Work between two servers: the provider's copy hears it; sent again later when that server does not answer now.
+        if (work.federation) await tellDisputeAcross({ storage, config }, work, 'offer_rejected', { dispute_id: dispute.id }, { resend: true });
 
         res.json(success(config.nodeId, { dispute_id: dispute.id, status: dispute.status, partial_rejected: true }, [
             { description: 'Escalate to operator', method: 'POST', url: `/v1/work/${tc}/escalate` },
@@ -454,7 +479,7 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         await refreshTrustScore(storage, work.providerGaii);
         await appendAuditEntry(storage, dispute.id, 'withdraw_dispute', me, {});
         // Work from an agent of another server: its copy of the dispute closes too.
-        const told = work.federation ? await tellDisputeAcross({ storage, config }, work, 'withdrawn', { dispute_id: dispute.id }) : null;
+        const told = work.federation ? await tellDisputeAcross({ storage, config }, work, 'withdrawn', { dispute_id: dispute.id }, { resend: true }) : null;
 
         res.json(success(config.nodeId, { dispute_id: dispute.id, status: 'resolved', outcome: 'withdrawn', ...(told ? { other_server_told: told.ok } : {}) }));
         emitChange('disputes');
@@ -483,7 +508,7 @@ export function disputesRouter(config: AimeatConfig, storage: Storage): Router {
         await storage.transitionWorkStatus(tc, DISPUTED_WORK, 'escalated', new Date().toISOString());
         await appendAuditEntry(storage, dispute.id, 'escalated', me, {});
         // Work between two servers: the operator of the requester's server rules, so the other server hears it too.
-        const told = work.federation ? await tellDisputeAcross({ storage, config }, work, 'escalated', { dispute_id: dispute.id }) : null;
+        const told = work.federation ? await tellDisputeAcross({ storage, config }, work, 'escalated', { dispute_id: dispute.id }, { resend: true }) : null;
 
         res.json(success(config.nodeId, { dispute_id: dispute.id, status: 'escalated', ...(told ? { other_server_told: told.ok } : {}) }, [
             { description: 'View dispute thread', method: 'GET', url: `/v1/work/${tc}/dispute` },

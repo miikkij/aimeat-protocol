@@ -25,6 +25,7 @@
  * @structure registerAgreementRoutes(router, config, storage, peers)
  * @usage registerAgreementRoutes(router, config, storage, peers) inside registerNetworkRoutes
  * @version-history
+ *   2026-12-15 — A proposal takes `settlement` { period_days, cap_morsels } (federation phase 5.4).
  *   v1.2.0 — 2026-12-15 — POST /v1/federation/agreements/member-lookup and /relay: the partner hub asks where a member is and
  *     passes an envelope for one ('network-agreement' messages of kind lookup and relay; federation phase 5.2).
  *   v1.1.0 — 2026-12-14 — Merging two networks (4.5): hand-over, retire, handover, handover-join, moved;
@@ -59,6 +60,7 @@ const RoleMap = z.record(RoleId, RoleId);
 const AgreementId = z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/);
 const ProposeBody = z.object({
   partner_url: z.string().min(1).max(500), partner_network: z.string().min(2).max(48), map: RoleMap, valid_days: z.number().int().min(1).max(3650).optional(),
+  settlement: z.object({ period_days: z.number().int().min(1).max(366), cap_morsels: z.number().int().min(0).optional() }).strict().optional(),
 }).strict();
 const ApproveBody = z.object({ map: RoleMap }).strict();
 const EmptyBody = z.object({}).strict();
@@ -66,6 +68,7 @@ const Signed = { signature: z.string().max(512).optional(), pq_signature: z.stri
 const ProposalBody = z.object({
   kind: z.literal('proposal'), agreement_id: AgreementId, network: z.string().min(2).max(48), hub_url: z.string().min(1).max(500),
   partner_network: z.string().min(2).max(48), map: RoleMap, valid_until: z.string().max(40),
+  settlement: z.object({ period_days: z.number().int().min(1).max(366), cap_morsels: z.number().int().min(0).optional() }).strict().optional(),
 }).strict();
 const AnswerBody = z.object({ kind: z.literal('answer'), agreement_id: AgreementId, decision: z.enum(['approve', 'refuse']), text: z.string().max(65536).optional(), ...Signed }).strict();
 const HandoverMessageBody = z.object({
@@ -122,7 +125,7 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
     const by = await decider(req, res, network);
     if (!by) return;
     const b = req.body as z.infer<typeof ProposeBody>;
-    answer(res, await proposeAgreement(deps, { network, partnerUrl: b.partner_url, partnerNetwork: b.partner_network, map: b.map, validDays: b.valid_days ?? 365 }, by));
+    answer(res, await proposeAgreement(deps, { network, partnerUrl: b.partner_url, partnerNetwork: b.partner_network, map: b.map, validDays: b.valid_days ?? 365, ...(b.settlement ? { settlement: b.settlement } : {}) }, by));
   });
 
   const onAgreement = (action: 'approve' | 'refuse' | 'end' | 'hand-over' | 'retire') => async (req: Request, res: Response) => {

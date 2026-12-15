@@ -37,6 +37,7 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-15 — A refusal may carry `details` (AGREEMENT_CAP, federation phase 5.4).
  *   2026-12-15 — Work another server asked for (federation phase 5.3): accepting and delivering tell the
  *     requester's home first and follow its signed answer; a delivery asks the daily ceiling on morsels
  *     another server adds, and credits the provider (creditDelivery) instead of settling an escrow here;
@@ -92,7 +93,7 @@ export type ActsForParty = (partyGaii: string) => boolean;
 
 export type WorkLifecycleResult =
     | { ok: true; work: WorkRecord }
-    | { ok: false; status: number; code: string; message: string };
+    | { ok: false; status: number; code: string; message: string; details?: unknown };
 
 /** Webhook delivery log entry (in-memory, recent deliveries only). */
 export interface WebhookLogEntry {

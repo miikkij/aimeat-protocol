@@ -4629,6 +4629,19 @@
         "movedTo": "moved to {to}",
         "handoverRefused": "Your network was handed over, and this server could not join the new network ({at}): {message} ({code}). It tries again at each round."
       },
+      "work": {
+        "title": "Work settlements",
+        "lead": "Once a day, this server and each server it works with compare their records of the work between them, and both sign one settlement. No morsels move here: the settlement is the record, signed by both, that the two books agree. At the end of a period, a settlement also carries a statement of money use, for invoicing.",
+        "colServer": "Server",
+        "colItems": "Work items",
+        "colNet": "Net (morsels)",
+        "meta": "{date}, proposed by {node}",
+        "money": "Statement for invoicing {from} to {to}: {net}",
+        "sign": "Plus: the other server owes this one. Minus: this server owes the other.",
+        "waiting": "A proposal to {peer} waits for its answer (since {at}, {n} work items). The next round sends it again.",
+        "differed": "The books of {peer} and this server differed on {at}. Nothing was settled. The next round lists the work again.",
+        "none": "No settlements yet. They start when work has passed between this server and another."
+      },
       "agr": {
         "waitsTitle": "{hub} proposes an agreement between its network {network} and this one.",
         "waitsBody": "It holds until {until}. Check the hub's key with its operator: it begins {key}. For each of their roles, pick the role it gets here; a role you leave without one does not connect.",

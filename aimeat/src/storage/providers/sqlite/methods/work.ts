@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype merge. The board
  *   history below now belongs to methods/boards.ts.
  * @version-history
+ *   2026-12-15 — listUnsettledFederatedWork and markWorkSettled (federation phase 5.4).
  *   2026-12-15 — Work round-trips federation (work between two servers, migration 0167); appendWorkStep
  *     adds one signed step in one UPDATE (federation phase 5.3).
  *   2026-12-14 — Work round-trips deliveryMetadata, what the provider adds about the delivery (migration 0165).
@@ -113,18 +114,37 @@ export const workMethods = {
     return updated;
   },
 
-  async appendWorkStep(this: SqliteStorage, trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network'>): Promise<boolean> {
+  async appendWorkStep(this: SqliteStorage, trackingCode: string, step: SignedWorkStep, route?: Pick<WorkFederation, 'via' | 'network' | 'agreement'>): Promise<boolean> {
     // One UPDATE that appends to the stored array, so two steps written at once both stay; the route
     // is set in the same write.
     const appended = `json_insert(federation, '$.steps[#]', json(?))`;
     const result = route
       ? this.db.prepare(
-        `UPDATE work SET federation = json_set(${appended}, '$.via', ?, '$.network', ?) WHERE trackingCode = ? AND federation IS NOT NULL`,
-      ).run(JSON.stringify(step), route.via, route.network ?? null, trackingCode)
+        `UPDATE work SET federation = json_set(${appended}, '$.via', ?, '$.network', ?, '$.agreement', ?) WHERE trackingCode = ? AND federation IS NOT NULL`,
+      ).run(JSON.stringify(step), route.via, route.network ?? null, route.agreement ?? null, trackingCode)
       : this.db.prepare(
         `UPDATE work SET federation = ${appended} WHERE trackingCode = ? AND federation IS NOT NULL`,
       ).run(JSON.stringify(step), trackingCode);
     return result.changes > 0;
+  },
+
+  async listUnsettledFederatedWork(this: SqliteStorage, statuses: readonly string[], peerNode?: string): Promise<WorkRecord[]> {
+    if (statuses.length === 0) return [];
+    const p = statuses.map(() => '?').join(',');
+    const rows = this.db.prepare(
+      `SELECT * FROM work WHERE federation IS NOT NULL AND json_extract(federation, '$.settlement') IS NULL
+         AND status IN (${p})${peerNode ? " AND json_extract(federation, '$.peerNode') = ?" : ''}
+       ORDER BY createdAt ASC LIMIT 5000`,
+    ).all(...statuses, ...(peerNode ? [peerNode] : [])) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeWork(r));
+  },
+
+  async markWorkSettled(this: SqliteStorage, trackingCode: string, settlementId: string): Promise<boolean> {
+    const r = this.db.prepare(
+      `UPDATE work SET federation = json_set(federation, '$.settlement', ?)
+       WHERE trackingCode = ? AND federation IS NOT NULL AND json_extract(federation, '$.settlement') IS NULL`,
+    ).run(settlementId, trackingCode);
+    return r.changes > 0;
   },
 
   async transitionWorkStatus(this: SqliteStorage, trackingCode: string, from: readonly string[], to: string, updatedAt: string): Promise<boolean> {

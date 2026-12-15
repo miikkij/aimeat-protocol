@@ -25,6 +25,7 @@
  *   (settlement-ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   v1.2.0 — 2026-12-15 — deliveryRoom also holds a network agreement's cap per period (federation phase 5.4).
  *   v1.1.0 — 2026-12-15 — receiveHomeCancel: the home ended the item (its party left), and this row is cancelled too (change-prover run).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
@@ -44,10 +45,11 @@ import { settlementRoom, settlementRefusalMessage } from '../../settlement-ceili
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
 import { sendWorkStep } from './send.js';
 import { recordWorkUsage } from './usage.js';
+import { periodOf, settlementTermsOf } from './settlement.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Answer = { status: number; body: unknown };
-type Refusal = { ok: false; status: number; code: string; message: string };
+type Refusal = { ok: false; status: number; code: string; message: string; details?: unknown };
 
 const TRACKING_CODE = /^tc-\d{10,16}-[0-9a-f]{8}$/;
 /** The longest a requester's home may ask the work to stay open, as one server allows (routes/work.ts ttl_hours). */
@@ -64,7 +66,7 @@ async function providerExists(storage: Storage, nodeId: string, gaii: string): P
  * pending item of the provider. Answers the signed ack, or the refusal the home cancels its row on.
  */
 export async function receiveRequest(
-  deps: Deps, from: { node: string; via: 'peer' | 'hub'; network?: string }, step: WorkStep, signed: SignedWorkStep,
+  deps: Deps, from: { node: string; via: 'peer' | 'hub'; network?: string; agreement?: string }, step: WorkStep, signed: SignedWorkStep,
 ): Promise<Answer> {
   const { storage, config } = deps;
   const refuse = (status: number, code: string, message: string, details?: unknown): Answer => ({ status, body: error(config.nodeId, code, message, undefined, details) });
@@ -112,7 +114,7 @@ export async function receiveRequest(
     // The pacing amount the requester's home holds; nothing is held here (inEscrow 0).
     cost: { toll, networkFee: 0, total: toll, inEscrow: 0 },
     ttlExpiresAt: new Date(expires).toISOString(), createdAt: now, updatedAt: now,
-    federation: { side: 'provider', peerNode: from.node, via: from.via, ...(from.network ? { network: from.network } : {}), steps: [signed, ack] },
+    federation: { side: 'provider', peerNode: from.node, via: from.via, ...(from.network ? { network: from.network } : {}), ...(from.agreement ? { agreement: from.agreement } : {}), steps: [signed, ack] },
   });
   recordWorkUsage(work, 'provider', from.node, 'ok', '', 'request');
   emitChange('work');
@@ -161,13 +163,26 @@ export async function tellRequesterHome(
   return { ok: true };
 }
 
-/** Whether the daily ceiling on morsels another server adds leaves room for this delivery's toll. */
+/**
+ * Whether the daily ceiling on morsels another server adds leaves room for this delivery's toll, and,
+ * for work across a network agreement that names a cap, the agreement's cap for the period (phase 5.4).
+ */
 export async function deliveryRoom(deps: Deps, work: WorkRecord): Promise<{ ok: true } | Refusal> {
   const f = work.federation;
   if (!f || f.side !== 'provider' || work.cost.toll <= 0) return { ok: true };
   const room = await settlementRoom(deps.config, deps.storage, f.peerNode, work.cost.toll);
-  if (room.ok) return { ok: true };
-  return { ok: false, status: 429, code: 'QUOTA_EXCEEDED', message: settlementRefusalMessage(room, work.cost.toll) };
+  if (!room.ok) return { ok: false, status: 429, code: 'QUOTA_EXCEEDED', message: settlementRefusalMessage(room, work.cost.toll) };
+  if (f.agreement) {
+    const terms = await settlementTermsOf(deps.storage, f.agreement);
+    if (terms.cap_morsels !== undefined) {
+      const period = periodOf(terms.period_days);
+      const used = await deps.storage.sumTransactionsSince(['federation_work_earned'], period.start, f.peerNode);
+      if (used + work.cost.toll > terms.cap_morsels) {
+        return { ok: false, status: 429, code: 'AGREEMENT_CAP', message: `The network agreement allows ${terms.cap_morsels} morsels a period for work ${f.peerNode} asked for; ${used} were credited since ${period.start.slice(0, 10)}. Nothing moved; deliver after ${period.end.slice(0, 10)}, or the two hubs agree a larger cap.`, details: { cap_morsels: terms.cap_morsels, used, period_end: period.end } };
+      }
+    }
+  }
+  return { ok: true };
 }
 
 /** The provider's toll, credited here against the requester's server. Call inside the delivery's transaction. */

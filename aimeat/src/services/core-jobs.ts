@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-15 — federation-work-outbox and federation-work-settlement: moves of work between two servers sent again, and the
+ *     daily settlement with each other server (federation phase 5.4).
  *   2026-12-15 — The dispute timeout leaves a copy of another server's dispute to that server, and resolves a
  *     dispute of work from another server's agent through that server (resolveAcross; federation phase 5.3, V9).
  *   2026-12-14 — intake-thread-retention passes the node config, so a conversation past its keeping
@@ -131,6 +133,16 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('memory-ttl-cleanup', () => runMemoryTtlCleanupJob(storage));
   scheduler.registerCoreHandler('board-post-ttl-cleanup', () => runBoardPostTtlCleanupJob(storage));
   scheduler.registerCoreHandler('dispute-timeout', () => runDisputeTimeoutJob(config, storage));
+  // Moves of work between two servers that the other server did not take, sent again (federation phase 5.4).
+  scheduler.registerCoreHandler('federation-work-outbox', async () => {
+    const { runWorkOutbox } = await import('./federation/work/outbox.js');
+    await runWorkOutbox({ storage, config });
+  });
+  // The daily settlement of work between two servers, and the money statement at a period's end (federation phase 5.4).
+  scheduler.registerCoreHandler('federation-work-settlement', async () => {
+    const { runWorkSettlement } = await import('./federation/work/settlement.js');
+    await runWorkSettlement({ storage, config });
+  });
   scheduler.registerCoreHandler('execution-log-prune', () => runExecutionLogPruneJob(config, storage));
   // The Design Book's nightly fade: published parts nobody has adopted within the window turn
   // `aging` (one adopt lifts them back). Dynamic import like the other heavy handlers.

@@ -4972,6 +4972,19 @@
         "added": "Agregado. Enciéndelo cuando quieras.",
         "bookRebuilt": "Directorio reconstruido",
         "bookMirrored": "Directorio replicado"
+      },
+      "work": {
+        "title": "Liquidaciones de trabajo",
+        "lead": "Una vez al día, este servidor y cada servidor con el que trabaja comparan sus registros del trabajo entre ellos, y los dos firman una liquidación. Aquí no se mueven morsels: la liquidación es el registro, firmado por ambos, de que las dos cuentas coinciden. Al final de un periodo, la liquidación lleva también un extracto del uso de dinero, para facturar.",
+        "colServer": "Servidor",
+        "colItems": "Trabajos",
+        "colNet": "Neto (morsels)",
+        "meta": "{date}, propuesta de {node}",
+        "money": "Extracto para facturar del {from} al {to}: {net}",
+        "sign": "Más: el otro servidor le debe a este. Menos: este servidor le debe al otro.",
+        "waiting": "Una propuesta a {peer} espera su respuesta (desde {at}, {n} trabajos). La próxima ronda la envía de nuevo.",
+        "differed": "Las cuentas de {peer} y de este servidor no coincidieron el {at}. No se liquidó nada. La próxima ronda vuelve a listar el trabajo.",
+        "none": "Aún no hay liquidaciones. Empiezan cuando este servidor y otro han trabajado entre sí."
       }
     },
     "knowledge": {

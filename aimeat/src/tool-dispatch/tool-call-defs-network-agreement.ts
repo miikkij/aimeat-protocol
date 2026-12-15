@@ -7,6 +7,7 @@
  * @structure networkAgreementCliTools
  * @usage import { networkAgreementCliTools } from './tool-call-defs-network-agreement.js';
  * @version-history
+ *   2026-12-15 — propose sends `settlement` (federation phase 5.4).
  *   v1.1.0 — 2026-12-14 — hand_over and retire: merging two networks (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
@@ -25,6 +26,7 @@ export const networkAgreementCliTools: ConnectCliToolDefinition[] = [
         return client.post(`/v1/federation/networks/${network}/agreements`, {
           partner_url: optionalString(input, 'partner_url') ?? '', partner_network: optionalString(input, 'partner_network') ?? '', map: input.map ?? {},
           ...(typeof input.valid_days === 'number' ? { valid_days: input.valid_days } : {}),
+          ...(input.settlement && typeof input.settlement === 'object' ? { settlement: input.settlement } : {}),
         });
       }
       if (action === 'approve') return client.post(`/v1/federation/agreements/${agreement}/approve`, { map: input.map ?? {} });

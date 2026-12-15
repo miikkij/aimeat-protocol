@@ -4974,6 +4974,19 @@
         "added": "Lisätty. Kytke se päälle, kun olet valmis.",
         "bookRebuilt": "Luettelo rakennettu uudelleen",
         "bookMirrored": "Luettelo peilattu"
+      },
+      "work": {
+        "title": "Työn selvitykset",
+        "lead": "Kerran päivässä tämä palvelin ja jokainen palvelin, jonka kanssa se tekee työtä, vertaavat kirjanpitoaan keskinäisestä työstään. Sitten molemmat allekirjoittavat yhden selvityksen. Muruset eivät siirry tässä: selvitys on molempien allekirjoittama tieto siitä, että kirjanpidot täsmäävät. Jakson lopussa selvityksessä on myös ote rahan käytöstä laskutusta varten.",
+        "colServer": "Palvelin",
+        "colItems": "Työt",
+        "colNet": "Netto (murusia)",
+        "meta": "{date}, ehdotti {node}",
+        "money": "Ote laskutusta varten {from}–{to}: {net}",
+        "sign": "Plus: toinen palvelin on velkaa tälle. Miinus: tämä palvelin on velkaa toiselle.",
+        "waiting": "Ehdotus palvelimelle {peer} odottaa vastausta ({at} alkaen, {n} työtä). Seuraava kierros lähettää sen uudelleen.",
+        "differed": "Palvelimen {peer} ja tämän palvelimen kirjanpidot erosivat {at}. Mitään ei selvitetty. Seuraava kierros listaa työt uudelleen.",
+        "none": "Ei vielä selvityksiä. Ne alkavat, kun tämän ja toisen palvelimen välillä on tehty työtä."
       }
     },
     "knowledge": {

@@ -12,6 +12,7 @@
  *   - Routes: POST /v1/work[/request|/batch], GET inbox/sent/:tc, POST :tc/{accept,progress,reject,deliver,rate}
  *
  * @version-history
+ *   2026-12-15 — A refused delivery carries its `details` (AGREEMENT_CAP, federation phase 5.4).
  *   2026-12-15 — Work with an agent of another server (federation phase 5.3): a request is held here and
  *     sent there signed (no `forwarded` answer any more), start and reject go to the requester's home first,
  *     a rating goes to the provider's server, and every answer names the other server (workServerFields).
@@ -435,7 +436,7 @@ export function workRouter(config: AimeatConfig, storage: Storage, peers: Map<st
 
     const delivered = await deliverWork({ storage, config }, resolveIdentity(req.auth!, config.nodeId), tc, output, actsFor(req.auth), metadata);
     if (!delivered.ok) {
-      res.status(delivered.status).json(error(config.nodeId, delivered.code, delivered.message));
+      res.status(delivered.status).json(error(config.nodeId, delivered.code, delivered.message, undefined, delivered.details));
       return;
     }
 

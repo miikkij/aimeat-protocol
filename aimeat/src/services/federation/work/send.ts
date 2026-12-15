@@ -41,6 +41,8 @@ export type StepSent =
     /** The other server's signed ack of the step, read; null when its answer carried none (a refusal). */
     ack: { step: WorkStep; signed: SignedWorkStep } | null;
     via: 'peer' | 'hub'; network?: string;
+    /** The network agreement the step went across, when the other server is of a partner network. */
+    agreement?: string;
   }
   | { ok: false; status: number; code: 'NO_ROUTE' | 'UNREACHABLE' | 'POLICY_DENIED' | 'NODE_KEY_MISSING'; message: string };
 
@@ -105,5 +107,5 @@ export async function sendWorkStep(deps: Deps, targetNode: string, signed: Signe
     return { ok: false, status: 404, code: 'NO_ROUTE', message: `This server has no link with ${targetNode} and shares no network with it whose rules let your roles work together.` };
   }
   if (!out.ok) return { ok: false, status: 502, code: 'UNREACHABLE', message: `${targetNode} could not be reached through the hub of ${out.network}: ${out.message}.` };
-  return { ok: true, status: out.status, json: out.json, ack: await ackIn(out.json, out.key, deps, targetNode, signed), via: 'hub', network: out.network };
+  return { ok: true, status: out.status, json: out.json, ack: await ackIn(out.json, out.key, deps, targetNode, signed), via: 'hub', network: out.network, ...(out.agreement ? { agreement: out.agreement } : {}) };
 }

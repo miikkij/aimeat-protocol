@@ -44,6 +44,8 @@
  * @usage
  *   import { buildFederationOverview } from './overview.js';
  * @version-history
+ *   v1.4.0 — 2026-12-15 — `work_settlements`: the daily settlements of work with other servers, the
+ *     proposals waiting and the disagreements (federation phase 5.4).
  *   v1.3.0 — 2026-10-29 — The requests that expired (federation.peering_request_days) are deleted before
  *     the requests are read, so the page never offers to approve one (secaudit2026oct26 round 8c,
  *     federation-06).
@@ -69,6 +71,9 @@ import { peerRelayClaimView, relayClaimSummary, type PeerRelayClaimView, type Re
 import { describePeerOrigins, type PeerOriginView } from '../peer/origin-view.js';
 import { pendingRegistrationView } from '../peer/origin.js';
 import { sweepExpiredPeeringRequests } from '../peering-request-expiry.js';
+import { listWorkSettlements } from './work/settlement.js';
+
+type WorkSettlements = Awaited<ReturnType<typeof listWorkSettlements>>;
 
 export type FederationStanding = 'alone' | 'waiting' | 'degraded' | 'linked';
 
@@ -191,6 +196,11 @@ export interface FederationOverview {
   };
   /** Who must sign a relay claim, the two versions that change it, and which peers are not ready. */
   relay_claims: RelayClaimSummary;
+  /**
+   * Work between this server and others, settled once a day (work/settlement.ts): the latest signed
+   * settlements, the proposals waiting for an answer, and the days the two servers' books differed.
+   */
+  work_settlements: WorkSettlements;
   /** The highest version anywhere in the federation, this node included. The badge's baseline. */
   newest_version: string | null;
   this_node: { node_id: string; software_version: string | null; is_primary: boolean };
@@ -458,6 +468,7 @@ export async function buildFederationOverview(
       history: requests.length - allPending.length,
     },
     relay_claims: relayClaimSummary(config, all),
+    work_settlements: await listWorkSettlements(storage, undefined, 30),
     newest_version: newest,
     this_node: { node_id: config.nodeId, software_version: ownVersion, is_primary: isPrimary },
   };

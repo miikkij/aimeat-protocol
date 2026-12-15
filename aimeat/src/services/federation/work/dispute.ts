@@ -15,11 +15,14 @@
  *   fault is checked for the balance, the home credits the requester and resolves, and then the
  *   provider's server takes it back. Every step is signed and kept on both rows (wire.ts).
  *
- *   NOT ACROSS SERVERS YET. A partial offer, a counter-statement and a new delivery are answered with
- *   CROSS_SERVER_DISPUTE: the provider accepts fault, the requester withdraws, or either escalates to
- *   the operator of the requester's home, who rules.
- * @structure CROSS_SERVER_DISPUTE · tellDisputeAcross() · resolveAcross() · acceptFaultAcross() · receiveDisputeStep()
+ *   THE PROVIDER'S ANSWERS. A counter-statement, a new delivery and a partial offer go to the home first
+ *   (contested, redelivered, offer); the requester accepts or rejects there, and an accepted partial
+ *   refund moves morsels as a ruling does (resolveAcross). Moves that change nothing waiting for the other
+ *   server are sent again later when it does not answer now (outbox.ts).
+ * @structure tellDisputeAcross() · resolveAcross() · acceptFaultAcross() · receiveDisputeStep()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — The provider's counter-statement, new delivery and partial offer, and the requester's answers to them,
+ *     across servers; moves that wait for nothing are sent again later (federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
 import { randomUUID } from 'node:crypto';
@@ -35,39 +38,44 @@ import { takeBackFromProvider } from '../../morsel.js';
 import { appendAuditEntry, resolveDisputeOnce, ACTIVE_DISPUTE, DISPUTED_WORK } from '../../disputes/audit.js';
 import { ackFor, signWorkStep, type WorkDisputeEvent, type WorkStep } from './wire.js';
 import { sendWorkStep } from './send.js';
+import { enqueueWorkStep } from './outbox.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Answer = { status: number; body: unknown };
 type Refusal = { ok: false; status: number; code: string; message: string; details?: unknown };
 
-/** The refusal code of a dispute move that work between two servers does not offer yet. */
-export const CROSS_SERVER_DISPUTE = 'CROSS_SERVER_DISPUTE';
-export const CROSS_SERVER_DISPUTE_MESSAGE = 'This work is between two servers. Its dispute is ruled by the operator of the requester\'s server: the provider can accept fault, the requester can withdraw, and either can escalate it to that operator. A partial refund, a counter-statement and a new delivery are not offered between servers.';
 
 /**
  * Send dispute `event` of `work` to the other server and keep both signed steps. Ok, or why the
  * other server did not take it. Never throws.
  */
 export async function tellDisputeAcross(
-  deps: Deps, work: WorkRecord, event: WorkDisputeEvent, extra: { dispute_id: string; reason?: string; to_requester?: number; burned?: number },
+  deps: Deps, work: WorkRecord, event: WorkDisputeEvent, extra: { dispute_id: string; reason?: string; to_requester?: number; burned?: number; output?: Record<string, unknown> },
+  /** `resend`: a move that changes nothing that waits for the other server is kept for another try when it cannot be told now (outbox.ts). */
+  opts: { resend?: boolean } = {},
 ): Promise<{ ok: true } | Refusal> {
   const f = work.federation;
   if (!f) return { ok: true };
+  const body = { step: 'dispute' as const, tracking_code: work.trackingCode, to_node: f.peerNode, event, ...extra };
+  const later = async (r: Refusal): Promise<Refusal> => {
+    if (opts.resend && (r.status >= 500 || r.code === 'PEER_UNREACHABLE')) await enqueueWorkStep(deps.storage, f.peerNode, body);
+    return r;
+  };
   try {
-    const step = await signWorkStep(deps.storage, deps.config.nodeId, { step: 'dispute', tracking_code: work.trackingCode, to_node: f.peerNode, event, ...extra });
+    const step = await signWorkStep(deps.storage, deps.config.nodeId, body);
     if (!step) return { ok: false, status: 503, code: 'NODE_KEY_MISSING', message: 'This server has no node key yet.' };
     const sent = await sendWorkStep(deps, f.peerNode, step);
-    if (!sent.ok) return { ok: false, status: 502, code: 'PEER_UNREACHABLE', message: `${f.peerNode} could not be told: ${sent.message}` };
+    if (!sent.ok) return later({ ok: false, status: 502, code: 'PEER_UNREACHABLE', message: `${f.peerNode} could not be told: ${sent.message}` });
     if (sent.status >= 300 || !sent.ack) {
       const e = (sent.json as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
-      return { ok: false, status: sent.status >= 400 && sent.status < 500 ? sent.status : 502, code: e?.code ?? 'PEER_REFUSED', message: `${f.peerNode} did not take it: ${e?.message ?? 'no signed acknowledgement'}`, details: e?.details };
+      return later({ ok: false, status: sent.status >= 400 && sent.status < 500 ? sent.status : 502, code: e?.code ?? 'PEER_REFUSED', message: `${f.peerNode} did not take it: ${e?.message ?? 'no signed acknowledgement'}`, details: e?.details });
     }
     await deps.storage.appendWorkStep(work.trackingCode, step);
     await deps.storage.appendWorkStep(work.trackingCode, sent.ack.signed);
     return { ok: true };
   } catch (err) {
     logger.warn('A dispute step could not be sent to the other server', { tracking_code: work.trackingCode, event, error: (err as Error).message });
-    return { ok: false, status: 502, code: 'PEER_UNREACHABLE', message: `${f.peerNode} could not be told.` };
+    return later({ ok: false, status: 502, code: 'PEER_UNREACHABLE', message: `${f.peerNode} could not be told.` });
   }
 }
 
@@ -184,13 +192,45 @@ export async function receiveDisputeStep(deps: Deps, fromNode: string, step: Wor
     await appendAuditEntry(storage, id, 'escalated', actor, { across: fromNode });
     return answer('escalated');
   }
-  if (step.event === 'withdrawn') {
-    if (f.side !== 'provider') return refuse(403, 'ACCESS_DENIED', 'Only the requester\'s server withdraws a dispute of this work.');
+  if (step.event === 'withdrawn' || step.event === 'redelivery_accepted') {
+    // The requester ends it at home without money: withdrawn, or the new delivery accepted.
+    if (f.side !== 'provider') return refuse(403, 'ACCESS_DENIED', 'Only the requester\'s server ends a dispute of this work.');
     if (existing.status === 'resolved') return answer('settled');
     if (await resolveDisputeOnce(storage, id, work.trackingCode, async () => true) === 'closed') return refuse(404, 'DISPUTE_CLOSED', 'No active dispute');
     await refreshTrustScore(storage, work.providerGaii);
-    await appendAuditEntry(storage, id, 'withdraw_dispute', actor, { across: fromNode });
+    await appendAuditEntry(storage, id, step.event === 'withdrawn' ? 'withdraw_dispute' : 'accept_redelivery', actor, { across: fromNode });
     return answer('settled');
+  }
+  if (step.event === 'offer_rejected') {
+    if (f.side !== 'provider') return refuse(403, 'ACCESS_DENIED', 'Only the requester\'s server rejects an offer of this work.');
+    if (existing.status === 'resolved') return refuse(404, 'DISPUTE_CLOSED', 'No active dispute');
+    await appendAuditEntry(storage, id, 'partial_rejected', actor, { across: fromNode });
+    return answer(existing.status);
+  }
+  // The provider's moves reach the home, where the dispute is decided (V9).
+  if (step.event === 'contested' || step.event === 'redelivered' || step.event === 'offer') {
+    if (f.side !== 'requester') return refuse(403, 'ACCESS_DENIED', 'Only the provider\'s server sends the provider\'s answer to a dispute.');
+    if (existing.status === 'resolved') return refuse(404, 'DISPUTE_CLOSED', 'No active dispute');
+    if (step.event === 'contested') {
+      if (existing.status !== 'contested') {
+        if (!await storage.transitionDisputeStatus(id, ACTIVE_DISPUTE, 'contested', now)) return refuse(404, 'DISPUTE_CLOSED', 'No active dispute');
+        await storage.transitionWorkStatus(work.trackingCode, DISPUTED_WORK, 'contested', now);
+      }
+      await appendAuditEntry(storage, id, 'counter_dispute', actor, { reason: typeof step.reason === 'string' ? step.reason.slice(0, 2000) : undefined, across: fromNode });
+      return answer('contested');
+    }
+    if (step.event === 'redelivered') {
+      const output = step.output;
+      if (!output || typeof output !== 'object' || Array.isArray(output)) return refuse(400, 'VALIDATION_ERROR', 'A new delivery is a JSON object.');
+      await storage.updateWork(work.trackingCode, { output, updatedAt: now });
+      await appendAuditEntry(storage, id, 're_delivery', actor, { output_provided: true, across: fromNode });
+      return answer(existing.status);
+    }
+    const offered = typeof step.to_requester === 'number' && Number.isInteger(step.to_requester) ? step.to_requester : -1;
+    const paid = Math.max(0, work.cost.toll ?? 0);
+    if (offered < 0 || offered > paid) return refuse(400, 'REFUND_EXCEEDS_ESCROW', `A partial refund is at most the ${paid} morsels this work paid its provider.`, { max_refund_morsels: paid });
+    await appendAuditEntry(storage, id, 'partial_offer', actor, { refund_morsels: offered, message: typeof step.reason === 'string' ? step.reason.slice(0, 2000) : undefined, across: fromNode });
+    return answer(existing.status);
   }
   if (step.event === 'refund') {
     const amount = typeof step.to_requester === 'number' && Number.isInteger(step.to_requester) ? step.to_requester : -1;
@@ -225,5 +265,5 @@ export async function receiveDisputeStep(deps: Deps, fromNode: string, step: Wor
     await appendAuditEntry(storage, id, 'accept_fault', actor, { full_refund: amount === paid, refund_morsels: amount, across: fromNode });
     return answer('settled');
   }
-  return refuse(400, 'VALIDATION_ERROR', 'A dispute step is opened, escalated, withdrawn or refund.');
+  return refuse(400, 'VALIDATION_ERROR', 'A dispute step is opened, escalated, withdrawn, contested, redelivered, offer, offer_rejected, redelivery_accepted or refund.');
 }

@@ -37796,6 +37796,11 @@ paths:
         item is cancelled and the escrow goes back. 1 morsel of routing pacing is taken as the request
         goes out; a balance that cannot cover it is refused with 402 INSUFFICIENT_MORSELS, and the
         morsel goes back, with a `routing_fee_return` line in the wallet, when no route was made.
+
+        A person may limit the work their agents ask of other servers in one day: the memory record
+        `federation.work_budget` ({ morsels_per_day }) under their own identity. A request past it is
+        refused before anything is held, with 402 BUDGET_EXCEEDED and `details: { morsels_per_day, spent_today, needed }`
+        (federation phase 5.4).
       tags: [Work Queue]
       security:
         - BearerAuth: []
@@ -38032,7 +38037,10 @@ paths:
       description: >-
         The provider delivers an accepted or started work item and the escrow is settled. The person
         whose agent is the provider may deliver it in person for that agent; anyone else gets 403
-        ACCESS_DENIED.
+        ACCESS_DENIED. Work another server asked for is credited here only within that server's daily
+        ceiling (429 QUOTA_EXCEEDED) and, when a network agreement carried it, within the agreement's cap
+        for the period (federation phase 5.4): 429 AGREEMENT_CAP with `details: { cap_morsels, used,
+        period_end }`. Nothing moves on either refusal; the item stays open.
       tags: [Work Queue]
       security:
         - BearerAuth: []
@@ -38116,8 +38124,12 @@ paths:
         The requester opens a dispute of delivered work. For work from an agent of another server
         (federation phase 5.3, V9) the dispute lives here and the operator here rules it; the provider's
         server keeps a copy, and the answer says whether it was told (`provider_server_told`).
-        Withdrawing and escalating tell the other server too (`other_server_told`). Between two servers
-        a partial offer, a counter-statement and a new delivery answer 409 CROSS_SERVER_DISPUTE.
+        Every later move reaches the other server first, signed (federation phase 5.4): a counter-statement,
+        a new delivery and a partial offer from the provider's server; withdrawing, accepting a new delivery,
+        refusing or accepting a partial offer, and escalating from here. A refusal there changes nothing
+        here. A move whose answer does not change this server's record (withdrawing, accepting a new
+        delivery, refusing an offer, escalating) is sent again later when the other server cannot be
+        reached now, and the answer says whether it was told (`other_server_told`).
       tags: [Disputes]
       security:
         - BearerAuth: []
@@ -43108,6 +43120,10 @@ paths:
         and `relay_claims.not_ready_note` says the same of the not-ready list. Each `roster` row
         also has `origin`, how the peer arrived (as on GET /v1/federation/peers), and
         `pending_registrations` lists the package registrations still waiting for their node.
+        `work_settlements` (federation phase 5.4) has the latest daily `settlements` of work with other
+        servers ({ id, peer, at, proposed_by, items, net_morsels, money? }, the net from this node's view:
+        positive, the other server owes this one), the proposals `waiting` for an answer, and the
+        `mismatches`, the days the two servers' books differed.
       tags: [Admin, Federation]
       security:
         - BearerAuth: []
@@ -74308,6 +74324,18 @@ paths:
                 partner_network: { type: string, minLength: 2, maxLength: 48 }
                 map: { type: object, additionalProperties: { type: string, maxLength: 63 }, description: "Their role id to our role id; only our own roles may be named" }
                 valid_days: { type: integer, minimum: 1, maximum: 3650 }
+                settlement:
+                  type: object
+                  additionalProperties: false
+                  required: [period_days]
+                  description: >-
+                    The settlement terms (federation phase 5.4): the money statement's period in days
+                    (30 when no agreement names one), and the most morsels the work of one network's
+                    servers may earn at the other's in one period; past it the provider's server answers
+                    429 AGREEMENT_CAP.
+                  properties:
+                    period_days: { type: integer, minimum: 1, maximum: 366 }
+                    cap_morsels: { type: integer, minimum: 0 }
       responses:
         '200':
           description: '`agreement`, state `proposed`.'
@@ -74425,6 +74453,13 @@ paths:
                 partner_network: { type: string }
                 map: { type: object, additionalProperties: { type: string } }
                 valid_until: { type: string, format: date-time }
+                settlement:
+                  type: object
+                  additionalProperties: false
+                  required: [period_days]
+                  properties:
+                    period_days: { type: integer, minimum: 1, maximum: 366 }
+                    cap_morsels: { type: integer, minimum: 0 }
       responses:
         '200':
           description: '`state`: `asked`.'
@@ -75482,8 +75517,13 @@ paths:
         work item under one tracking code; every step either takes reaches the other as a step it
         signed (`step`: { node, text, signature }, the exact `aimeat.work-step/v1` JSON text and the
         sending node's Ed25519 signature over it): the request, each status move (accepted,
-        in_progress, rejected, delivered, cancelled), the rating, and each move of a dispute (opened,
-        escalated, withdrawn, refund). The request signature covers source_node, step and timestamp,
+        in_progress, rejected, delivered, cancelled), the rating, each move of a dispute (opened,
+        escalated, withdrawn, refund, contested, redelivered, offer, offer_rejected, redelivery_accepted),
+        and, once a day, the settlement (phase 5.4): of the two servers, the one whose node id sorts first
+        lists the finished work no settlement took in yet, with each toll, refund and debtor and the net,
+        and at a period's end the statement of money use; the other answers with its ack only when its
+        own rows agree item by item, and both keep the two signed steps. A step that could not be
+        delivered is signed again and sent again for up to seven days. The request signature covers source_node, step and timestamp,
         in that order, and the audience proof names this node; the step is read inside five minutes
         and once. The link must be active and carry routed work (allowRouting). The answer carries
         this node's signed `ack` of the step, and both rows keep every step and ack. The requester's
@@ -75525,9 +75565,12 @@ paths:
         '404':
           description: NOT_FOUND (no such provider, item or dispute here) or ACTION_NOT_FOUND
         '409':
-          description: CONFLICT with `details.status` (the item's status here), PRICE_CHANGED with `details.toll`, PROVIDER_BALANCE_SHORT, or DISPUTE_CLOSED
+          description: >-
+            CONFLICT with `details.status` (the item's status here), PRICE_CHANGED with `details.toll`,
+            PROVIDER_BALANCE_SHORT, DISPUTE_CLOSED, or SETTLEMENT_DIFFERS with `details: { missing, view }`
+            (this node's view of the listed work; nothing was settled)
         '429':
-          description: QUEUE_FULL, the provider has as many open items as the node allows
+          description: QUEUE_FULL, the provider has as many open items as the node allows, or AGREEMENT_CAP (see POST /v1/work/{tc}/deliver)
 
   /v1/federation/settle:
     post:

@@ -23,6 +23,7 @@
  *   - FederationTab (default) — one read, six sections, and the actions
  * @usage Mounted by the admin dashboard tab router.
  * @version-history
+ *   v3.2.0 — 2026-12-15 — Section 09, the daily settlements of work with other servers (federation-tab.settlements.js).
  *   v3.1.0 — 2026-12-13 — Section 08, networks (federation-tab.networks.js).
  *   v3.0.0 — 2026-09-27 — The page and its parts draw library components and write no class;
  *     admin-federation.css goes. Section 07's paste stands in the settings box with its own line
@@ -67,6 +68,7 @@ import { PeerTable, AskingToJoin } from './federation-tab.peers.js';
 import { TheBook, WhatIsOffered, Reference, AddPeerForm, TestNodeForm } from './federation-tab.book.js';
 import { buildFederationPrompt } from './federation-tab.prompt.js';
 import { Networks } from './federation-tab.networks.js';
+import { WorkSettlements } from './federation-tab.settlements.js';
 
 const S = (key, params) => t('admin.fed.' + key, params);
 
@@ -270,6 +272,7 @@ export default function FederationTab({ data, reload }) {
 
     <${AskAi} overview=${overview} />
     <${Networks} />
+    <${WorkSettlements} overview=${overview} />
     <${Reference} />
     <${ConfirmUI} />`;
 }

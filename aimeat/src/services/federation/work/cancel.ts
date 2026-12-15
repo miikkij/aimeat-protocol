@@ -9,9 +9,11 @@
  *   when this node is the provider's. So the open items are read before the deletion
  *   (openAcrossOf), and after it the other server is sent the signed `cancelled` status step
  *   (tellAcrossCancelled): the requester's home returns the escrow there, and a provider's server
- *   cancels its row. Best effort: a server that does not answer still ends the item at its expiry.
+ *   cancels its row. A server that does not answer now is told again later (outbox.ts), and ends the
+ *   item at its expiry meanwhile.
  * @structure openAcrossOf() · tellAcrossCancelled()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A cancellation the other server does not take now is sent again later (outbox.ts; federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (change-prover run of federation phase 5.3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -19,6 +21,7 @@ import type { Storage, WorkRecord } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { signWorkStep } from './wire.js';
 import { sendWorkStep } from './send.js';
+import { enqueueWorkStep } from './outbox.js';
 
 const OPEN = ['pending', 'accepted', 'in_progress'];
 
@@ -40,12 +43,15 @@ export async function tellAcrossCancelled(deps: { storage: Storage; config: Aime
     const f = w.federation;
     if (!f) continue;
     try {
-      const step = await signWorkStep(deps.storage, deps.config.nodeId, { step: 'status', tracking_code: w.trackingCode, to_node: f.peerNode, status: 'cancelled', reason });
+      const body = { step: 'status' as const, tracking_code: w.trackingCode, to_node: f.peerNode, status: 'cancelled' as const, reason };
+      const step = await signWorkStep(deps.storage, deps.config.nodeId, body);
       if (!step) return;
       await deps.storage.appendWorkStep(w.trackingCode, step);
       const sent = await sendWorkStep(deps, f.peerNode, step);
       if (!sent.ok || sent.status >= 300 || !sent.ack) {
         logger.warn('The other server was not told that work ended here', { tracking_code: w.trackingCode, node: f.peerNode, status: sent.ok ? sent.status : sent.code });
+        // Not reached, or a server error there: sent again later (outbox.ts).
+        if (!sent.ok || sent.status >= 500) await enqueueWorkStep(deps.storage, f.peerNode, body);
         continue;
       }
       await deps.storage.appendWorkStep(w.trackingCode, sent.ack.signed);

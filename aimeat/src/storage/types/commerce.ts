@@ -217,6 +217,10 @@ export interface WorkFederation {
   network?: string;
   /** Every step either server signed, oldest first. */
   steps: SignedWorkStep[];
+  /** The network agreement the steps travel under, when the other server is of a partner network (phase 5.4). */
+  agreement?: string;
+  /** The daily settlement of the two servers that took this item in (federation phase 5.4); absent until then. */
+  settlement?: string;
 }
 
 export interface WalletTransaction {

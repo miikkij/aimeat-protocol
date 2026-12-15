@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-15 — Seed core:federation-work-outbox (every minute) and core:federation-work-settlement (daily, 02:35) (federation phase 5.4).
  *   2026-12-11 — Seed core:publish-history-prune (nightly, 03:25): finished publish attempts past their retention.
  *   2026-12-08 — Seed core:app-space-unused (Sundays 04:29): the app spaces nobody read in 12 months.
  *   2026-12-08 — Seed core:legal-hold-sweep (daily 05:47) and core:app-custody-reminder (Mondays 08:13).
@@ -78,6 +79,10 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     { id: 'core:memory-ttl-cleanup', name: 'Memory TTL Cleanup', coreHandler: 'memory-ttl-cleanup', cron: '*/5 * * * *' },
     { id: 'core:board-post-ttl-cleanup', name: 'Board Post TTL Cleanup', coreHandler: 'board-post-ttl-cleanup', cron: '*/10 * * * *' },
     { id: 'core:dispute-timeout', name: 'Dispute Auto-Escalation', coreHandler: 'dispute-timeout', cron: '0 * * * *' },
+    // Work between two servers (federation phase 5.4): moves the other server did not take, sent again every
+    // minute while one waits; and the daily settlement with each other server at 02:35.
+    { id: 'core:federation-work-outbox', name: 'Federation Work Outbox', coreHandler: 'federation-work-outbox', cron: '* * * * *' },
+    { id: 'core:federation-work-settlement', name: 'Federation Work Settlement', coreHandler: 'federation-work-settlement', cron: '35 2 * * *' },
     { id: 'core:execution-log-prune', name: 'Execution Log Prune', coreHandler: 'execution-log-prune', cron: '0 3 * * *' },
     // The AI-job day logs, pruned to the retention window. 03:10, after the execution-log prune.
     { id: 'core:ai-job-log-prune', name: 'AI Job Log Prune', coreHandler: 'ai-job-log-prune', cron: '10 3 * * *' },

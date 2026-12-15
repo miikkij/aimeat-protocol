@@ -28,6 +28,7 @@
  *   const read = await readAgreement(signed, { network, hub, hubKey });
  *   const mine = sideOf(read.document, hub); mine.map[theirRole] // the role a partner member gets here
  * @version-history
+ *   2026-12-15 — AgreementSettlement: the period of a money statement and the cap on morsels credited per period, signed with the agreement (federation phase 5.4).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
 import { sign, verify } from '../../../auth/keypair.js';
@@ -50,6 +51,13 @@ export interface AgreementSide {
   map: Record<string, string>;
 }
 
+/**
+ * How the members of the two networks settle work between their servers (federation phase 5.4): the
+ * length of the period a money statement covers, and the most morsels a server may credit in one period
+ * for work a server of the other network asked for.
+ */
+export interface AgreementSettlement { period_days: number; cap_morsels?: number }
+
 export interface NetworkAgreement {
   kind: typeof AGREEMENT_KIND;
   id: string;
@@ -57,6 +65,8 @@ export interface NetworkAgreement {
   /** [proposer, partner]. */
   sides: [AgreementSide, AgreementSide];
   valid_until: string;
+  /** The settlement terms, signed with the rest; absent means the servers' own defaults. */
+  settlement?: AgreementSettlement;
   at: string;
 }
 
@@ -86,6 +96,8 @@ export interface AgreementRecord {
   /** The partner's map, once it answered. */
   their_map?: Record<string, string>;
   valid_until: string;
+  /** The settlement terms the proposer named (federation phase 5.4). */
+  settlement?: AgreementSettlement;
   signed?: SignedAgreement;
   end?: SignedEnd;
   /** The handover of this network to the partner (agreement-handover.ts), signed by the hub that handed over. */

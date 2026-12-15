@@ -22,24 +22,21 @@
  *   (member-act/memberships.ts) names that server. The home's block and first-contact gate then hold
  *   as for any message.
  *
- *   A copy that cannot be sent now is logged and not sent again; the member account still holds it.
+ *   A copy the home does not take now (it is not reached, or answers with a server error) is sent again
+ *   by the outbox (work/outbox.ts) for up to seven days; the member account holds it all along.
  * @structure homeOfMemberAccount() · forwardToHome() · memberAccountCopyAccepted()
  * @version-history
+ *   v1.1.0 — 2026-12-15 — A copy not taken now goes to the outbox; one try is copy-home.ts sendCopyHome (federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3, V5).
  */
-import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import { sign } from '../../../auth/keypair.js';
-import { audienceProof } from '../../signed-node-request.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
-import { peerFetch } from '../../../utils/peer-fetch.js';
-import { logger } from '../../../utils/logger.js';
-import { livePeersOf } from '../../peer/registry.js';
-import { relaySend } from '../network/relay-send.js';
 import { readMemberships } from '../member-act/memberships.js';
 import { FEDERATION_PROVIDER, memberAccountName } from './lookup.js';
+import { sendCopyHome } from './copy-home.js';
+import { enqueueMemberCopy } from '../work/outbox.js';
 
 type Deps = { config: AimeatConfig; storage: Storage; peers?: ReadonlyMap<string, PeerInfo> };
 
@@ -51,57 +48,21 @@ export async function homeOfMemberAccount(storage: Pick<Storage, 'getGHII'>, ghi
   return typeof home === 'string' && home.includes('@') ? home : null;
 }
 
-/** A UUID made from the original message's id and this server, so the same copy keeps one id. */
-function copyId(messageId: string, nodeId: string): string {
-  const h = createHash('sha256').update(`member-copy:${nodeId}:${messageId}`).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
 
 /**
  * Send the person at home a copy of message `m`, which landed in member account `account` of this
- * server. Never throws; a copy that cannot be sent is logged.
+ * server; a copy the home does not take now is kept for another try (work/outbox.ts). Never throws.
  */
 export async function forwardToHome(
   deps: Deps, account: string, homeGhii: string,
   m: { id: string; senderGhii: string; subject?: string; body: string; attachments?: unknown[]; createdAt: string },
 ): Promise<void> {
-  const { config, storage } = deps;
-  const homeNode = parseGaiiLoose(homeGhii).node;
-  // The person writing to their own member account, or a home on this server, needs no copy.
-  if (!homeNode || homeNode === config.nodeId || m.senderGhii === homeGhii) return;
-  const files = m.attachments?.length ?? 0;
-  const message = {
-    id: copyId(m.id, config.nodeId), senderGhii: m.senderGhii, recipientGhii: account, deliveryGhii: homeGhii,
-    subject: m.subject ?? null,
-    body: files ? `${m.body}\n\n(${files} attachment${files === 1 ? '' : 's'} at ${config.nodeId})` : m.body,
-    attachments: null, memberAccount: account, createdAt: m.createdAt,
-  };
-  try {
-    const link = [...(deps.peers?.values() ?? []), ...(livePeersOf<PeerInfo>(config.nodeId)?.values() ?? [])].find(p => p.nodeId === homeNode);
-    if (link) {
-      if ((link.status !== 'active' && link.status !== 'degraded') || link.allowMessaging === false) {
-        logger.warn('A copy for a member account\'s home was not sent: the link does not carry messages now', { home: homeNode, status: link.status });
-        return;
-      }
-      const key = await storage.getNodeKey();
-      if (!key?.privateKey) return;
-      const payload = { source_node: config.nodeId, message, timestamp: new Date().toISOString() };
-      const signed = JSON.stringify(payload);
-      const r = await peerFetch(`${link.url}/v1/federation/message`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-source-node': config.nodeId },
-        body: JSON.stringify({ ...payload, signature: await sign(key.privateKey, signed), ...await audienceProof(key.privateKey, signed, link.nodeId) }),
-      }, { timeoutMs: config.federationTimeoutMs });
-      if (!r.ok || r.status >= 300) logger.warn('The member account\'s home did not take the copy', { home: homeNode, status: r.ok ? r.status : r.message });
-      return;
-    }
-    const out = await relaySend(deps, 'message', homeNode, { message });
-    if (!out.route || !out.ok || out.status >= 300) {
-      logger.warn('The member account\'s home did not take the copy', { home: homeNode, outcome: out.route ? (out.ok ? out.status : out.message) : out.reason });
-    }
-  } catch (err) {
-    logger.warn('A copy for a member account\'s home could not be sent', { home: homeNode, error: (err as Error).message });
+  const out = await sendCopyHome(deps, account, homeGhii, m);
+  if (out === 'retry') {
+    await enqueueMemberCopy(deps.storage, { account, home: homeGhii, message: m });
   }
 }
+
 
 /**
  * The home's rule for a copy from `sourceNode` whose sender is on another server: true when it is a
