@@ -4,6 +4,22 @@
     {
       "date": "2026-12-15",
       "kind": "feature",
+      "id": "2026-12-15-anchors-vouch-for-networks",
+      "highlight": false,
+      "audience": ["operator", "agent"],
+      "title": { "en": "Anchors vouch for networks", "fi": "Ankkurit takaavat verkostoja" },
+      "body": {
+        "en": "Your server can trust anchors, servers that vouch for networks. A network's links on your server get at most the tier a trusted anchor's vouch gives that network, and you choose how far a network no anchor vouches for may go.",
+        "fi": "Palvelimesi voi luottaa ankkureihin eli palvelimiin, jotka takaavat verkostoja. Verkoston linkit saavat palvelimellasi enintään sen tason, jonka luotetun ankkurin takaus antaa. Sinä päätät, kuinka pitkälle verkosto, jota mikään ankkuri ei takaa, saa mennä."
+      },
+      "summary": {
+        "en": "Trust anchors that vouch for networks; a network's links get at most the tier a trusted anchor gives it.",
+        "fi": "Luota ankkureihin, jotka takaavat verkostoja; verkoston linkit saavat enintään luotetun ankkurin antaman tason."
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "kind": "feature",
       "id": "2026-12-15-see-an-invitation-before-it-goes-out",
       "highlight": false,
       "audience": ["user", "agent"],
