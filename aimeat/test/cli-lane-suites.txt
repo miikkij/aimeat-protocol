@@ -104,6 +104,7 @@ e2e-mcp-ema
 e2e-mcp-grant-limits
 e2e-mcp-workspace-server
 e2e-memory-hands-readers
+e2e-memory-read-back-as-owner
 e2e-operator-service-phase2
 e2e-organism-app-wall
 e2e-organism-approvals-mcp

@@ -114,12 +114,14 @@ await test('4. The refusals changed nothing: the owner reads the record as the a
 });
 
 await test('5. FAILURE: a key nobody holds is a plain miss, and another owner\'s agent with the word reaches nothing of this owner', async () => {
+    // A plain miss on either surface: the node MCP says "Memory not found", the CLI handler "NOT_FOUND: Memory key not found".
+    const plainMiss = (t: string) => /not found/i.test(t) && !t.includes('READ_AS_OWNER_REQUIRED');
     const none = await callTool(writer, 'aimeat_memory_read', { key: `walk7.${STAMP}.nothing`, owner_scope: true });
-    assert(none.isError && /^Memory not found/.test(none.text), `absent key: ${none.text}`);
+    assert(none.isError && plainMiss(none.text), `absent key: ${none.text}`);
     const stranger = (await connectAgentByDevice(BASE, { owner: other, ownerToken: otherToken, name: 'rbstranger', scopes: ['memory:read', 'memory:read-as-owner'] })).token;
     expectHiddenFromOther(await json(`/v1/memory/${encodeURIComponent(KEY)}?owner_scope=true`, bearer(stranger)), 'another owner\'s agent, REST');
     const m = await callTool(await openSession(BASE, stranger, 'e2e-memory-read-back-stranger'), 'aimeat_memory_read', { key: KEY, owner_scope: true });
-    assert(m.isError && /^Memory not found/.test(m.text), `another owner's agent, MCP: ${m.text}`);
+    assert(m.isError && plainMiss(m.text), `another owner's agent, MCP: ${m.text}`);
 });
 
 await test('6. The owner grants memory:read-as-owner, and the agent reads its record back', async () => {

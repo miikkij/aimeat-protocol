@@ -25,6 +25,8 @@
  *   echoes the prompt back as the answer, so what reached the model is in the answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-schedule-ai-input-reach
  * @version-history
+ *   v1.0.2 -- 2026-12-15 -- The agent's direct read of the owner's private record answers 403
+ *     READ_AS_OWNER_REQUIRED with no value, not 404 (seventh chat walk).
  *   v1.0.1 -- 2026-12-04 -- The refusal's place is read as it is called now, Settings & Controls >
  *     Agents. The assertion still looked for the page's earlier name, Profile (the test's
  *     expectation was behind the code).
@@ -114,7 +116,7 @@ try {
         assert(aw.status === 201, `agent write ${aw.status}`);
         // The boundary this rests on: the agent's own memory read is refused the owner's private record.
         const direct = await N.json('/v1/memory/sr.secret?owner_scope=true', { headers: auth(a.token) });
-        assert(direct.status === 404, `the agent's direct read of the owner's private record answers 404, got ${direct.status}`);
+        assert(direct.status === 403 && direct.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && direct.body?.data == null, `the agent's direct read of the owner's private record answers READ_AS_OWNER_REQUIRED, got ${direct.status}`);
     });
 
     console.log('\nThe refusals');

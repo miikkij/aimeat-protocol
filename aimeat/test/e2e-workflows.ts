@@ -6,6 +6,8 @@
  *   steps via simulated task completion (the onTaskTerminal hook). Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows
  * @version-history
+ *   2026-12-15 — The memory route refuses the owner's private record to memory:read alone with 403
+ *     READ_AS_OWNER_REQUIRED and no value, not 404 (seventh chat walk).
  *   2026-12-08 — The three records of an "older save" (a run, two definitions) are put straight into the server's
  *     database (plantWorkflowRecord): no memory route writes a `workflows.` key any more, the owner in person
  *     included (security review of workflow pipelines L2). What each case asserts about the workflow is unchanged.
@@ -1413,7 +1415,7 @@ async function run() {
     // The same door refuses the agent that HAS memory:read, because reading the owner's private
     // record as the owner costs memory:read-as-owner (services/owner/scope-read.ts).
     const directRead = await json('/v1/memory/wfsig.private?owner_scope=true', { headers: readOnly });
-    assert(directRead.status === 404, `the memory door hides the owner's private record from memory:read alone: ${directRead.status}`);
+    assert(directRead.status === 403 && directRead.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && directRead.body?.data == null, `the memory door refuses the owner's private record to memory:read alone, READ_AS_OWNER_REQUIRED and no value: ${directRead.status}`);
 
     // SAVE: the signal is the read, so it costs the read's word.
     const saved = await put('sig-peek', noRead, peek('wfsig.private', 'secret'));

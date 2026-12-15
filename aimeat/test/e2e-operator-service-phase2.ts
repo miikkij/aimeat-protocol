@@ -18,6 +18,8 @@
  *   body and an unknown account; an account outside the audience (pending), one that leaves it (its
  *   agent ended); and the entry dropping the private read (the agent loses the word and the read).
  * @version-history
+ *   v1.4.2 — 2026-12-15 — A private record read without memory:read-as-owner answers 403
+ *     READ_AS_OWNER_REQUIRED with no value, not 404 (seventh chat walk).
  *   v1.4.1 — 2026-11-27 — The account sentence says no request was kept, and points to no approval.
  *   v1.4.0 — 2026-11-27 — The credential refused for its own entry's name: 403 OPERATOR_SERVICE_REFUSED and
  *     no request offered (9, 11, 14); the operator's reason read back and cleared (11, 13).
@@ -374,8 +376,8 @@ await test('16. The entry drops the private read: alice\'s agent loses the word 
     const re = await provisioned(cred.token, A.name);
     aService = re.token;
     const r = await json(`/v1/memory/${SECRET_KEY}?owner_scope=true`, { headers: auth(re.token) });
-    // A private record an agent without memory:read-as-owner asks for answers 404, as for no record.
-    assert(r.status === 404, `the read is gone: ${r.status}`);
+    // A private record an agent without memory:read-as-owner asks for answers READ_AS_OWNER_REQUIRED, with no value.
+    assert(r.status === 403 && r.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && r.body?.data == null, `the read is gone: ${r.status}`);
 });
 
 await test('16b. A service that is not required still keeps its agent\'s key: rekey, move and migrate are refused; alice\'s own agent passes', async () => {

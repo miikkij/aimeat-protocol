@@ -22,6 +22,8 @@
  *   echoes the prompt back, so what reached the model is in the answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-schedule-sibling-instruction
  * @version-history
+ *   v1.0.1 -- 2026-12-15 -- The editor's direct read of the owner's private record answers 403
+ *     READ_AS_OWNER_REQUIRED with no value, not 404 (seventh chat walk).
  *   v1.0.0 -- 2026-10-27 -- Initial (secaudit2026oct26).
  */
 import type { Server } from 'node:http';
@@ -99,7 +101,7 @@ try {
         w = await makeAgent(N.baseUrl, o, [...base, 'memory:read-as-owner'], `ssw${stamp}`);
         n = await makeAgent(N.baseUrl, o, base, `ssn${stamp}`);
         const direct = await N.json('/v1/memory/ss.secret?owner_scope=true', { headers: auth(a.token) });
-        assert(direct.status === 404, `the editor's own read of the owner's private record is refused, got ${direct.status}`);
+        assert(direct.status === 403 && direct.body?.error?.code === 'READ_AS_OWNER_REQUIRED' && direct.body?.data == null, `the editor's own read of the owner's private record is refused, got ${direct.status}`);
     });
 
     console.log('\nThe hold');
