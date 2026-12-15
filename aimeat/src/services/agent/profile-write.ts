@@ -34,6 +34,8 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-15 — setAgentProfile takes the caller's identity, as setAgentMode does: the required-service
+ *     fence asks it, and an agent's mode change is shown to the owner (it was not, on the configure tool).
  *   2026-11-26 — setAgentRuntimeSource takes the caller's principal and is fenced for a required operator
  *     service's agent like the other setters (operator services review, S10).
  *   2026-11-26 — requiredAgentFence and the OPERATOR_SERVICE_REQUIRED code: the person and their other agents
@@ -382,6 +384,8 @@ export async function setAgentProfile(
     callerOwner: string,
     identifier: string,
     fields: AgentProfileFields,
+    /** The caller's identity, as setAgentMode takes it: an agent that changes a mode is shown to the owner. */
+    callerSub?: string,
 ): Promise<AgentWriteOutcome> {
     const target = await loadSameOwnerAgent(deps, callerOwner, identifier,
         'You can only configure agents owned by the same owner');
@@ -393,8 +397,9 @@ export async function setAgentProfile(
         return { ok: false, code: 'INVALID_INPUT', message: 'No fields to change' };
     }
     // A required operator service's agent: its mode stays, and its list keeps every word the entry gave.
-    if (normalised.updates.mode && normalised.updates.mode !== (target.agent.mode ?? 'interactive')) {
-        const fenced = await requiredAgentFence(deps, target.gaii, undefined, 'changing its mode');
+    const modeChanged = !!normalised.updates.mode && normalised.updates.mode !== (target.agent.mode ?? 'interactive');
+    if (modeChanged) {
+        const fenced = await requiredAgentFence(deps, target.gaii, callerSub, 'changing its mode');
         if (fenced) return fenced;
     }
     if (normalised.updates.defaultScopes) {
@@ -407,6 +412,11 @@ export async function setAgentProfile(
 
     // A mode change owes the step-list re-derive whether it arrived alone or alongside a rename.
     if (normalised.updates.mode) await syncOnboardingFlowToMode(deps.storage, target.gaii, normalised.updates.mode);
+    // An agent changed a mode: the owner is told, as setAgentMode tells them (decision of 2026-10-27).
+    if (modeChanged && callerSub?.includes('#')) {
+        await noticeAgentModeChange(deps.storage, ownerGhiiOf(target.gaii), target.agent.name, normalised.updates.mode!,
+            callerSub === target.gaii ? null : callerSub.split('#')[0]);
+    }
 
     // A scope change makes every open MCP session's tool list wrong, because the scopes decided
     // which tools it registered. Said here rather than at the caller: this is the shared write, and

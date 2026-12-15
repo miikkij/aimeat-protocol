@@ -17,6 +17,8 @@
  *     5. aimeat_privacy_proof: read without an id and an action outside the four are refused INVALID_INPUT.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-handlers
  * @version-history
+ *   2026-12-15 — 9: a mode change an agent proposes and confirms through operator_agent_configure is shown to the
+ *     owner as a notice, as PATCH /v1/agents/:name/mode shows it (change-prover finding on the configure route).
  *   2026-12-15 — 8: a value the catalog schema refuses (granularity weekly, per_page 150) is refused
  *     INVALID_INPUT by the CLI dispatch, as on the node MCP (the developer's decision of 2026-12-15).
  *   2026-12-15 — 7: workspace_transfer exports in the owner's name over the CLI, so its ZIP imports (the
@@ -195,6 +197,23 @@ await test('8. a value the catalog schema refuses is refused INVALID_INPUT on th
     assert(daily.ok === true, `granularity daily: ${short(daily)}`);
     const tooMany = await cli('aimeat_message_history', agent.token, { per_page: 150 }, { agent: agent.name, owner: op.name });
     assert(tooMany.ok === false && tooMany.error?.code === 'INVALID_INPUT' && (tooMany.error?.issues ?? []).some((i: any) => i.field === 'per_page'), `per_page 150: ${short(tooMany)}`);
+});
+
+await test('9. operator_agent_configure: an agent that moves a sibling into another mode, proposed and confirmed, is shown to the owner', async () => {
+    const configurer = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clhcf${STAMP}`, scopes: ['agent:permissions', 'agent:write'] });
+    const sibling = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clhsb${STAMP}`, scopes: ['memory:read'] });
+    const notices = async () => ((await json('/v1/notifications', auth(op.token))).body.data?.notifications ?? [])
+        .filter((n: any) => n.type === 'agent_mode_set_by_agent' && String(n.title ?? '').includes(sibling.name)).length as number;
+    const before = await notices();
+    const input = { agent_name: sibling.name, mode: 'workstation' };
+    const proposal = await cli('aimeat_operator_agent_configure', configurer.token, input);
+    assert(proposal.ok === true && proposal.data?.mode === 'proposal', `propose: ${short(proposal)}`);
+    assert(await notices() === before, 'a proposal told the owner of a change that did not happen');
+    const applied = await cli('aimeat_operator_agent_configure', configurer.token, { ...input, confirm_token: proposal.data.confirm_token });
+    assert(applied.ok === true && applied.data?.mode === 'applied', `confirm: ${short(applied)}`);
+    const agents = (await json('/v1/agents', auth(op.token))).body.data.agents as any[];
+    assert(agents.find(a => a.name === sibling.name)?.mode === 'workstation', 'the owner does not read the new mode');
+    assert(await notices() === before + 1, 'the owner was not told that an agent changed the mode');
 });
 
 finish();

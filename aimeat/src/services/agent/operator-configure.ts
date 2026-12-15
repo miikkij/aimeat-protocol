@@ -188,7 +188,8 @@ export async function operatorAgentConfigure(
     const profile = profileFieldsOf(proposed);
     let after = agent;
     if (Object.keys(profile).length > 0) {
-        const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile);
+        // The caller's identity goes along, so a mode change an agent makes is shown to the owner.
+        const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile, agentGaii);
         if (!outcome.ok) return coded(outcome.code, outcome.message);
         after = outcome.agent;
     }
