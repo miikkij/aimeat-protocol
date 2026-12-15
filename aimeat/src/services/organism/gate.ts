@@ -11,7 +11,9 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
- *   2026-12-14 — shareGateDenied decides "a member of the organism" (the 'organism' access, and a
+ *   2026-12-16 — A publish that consumes a draft removes the draft's content risk entry from the
+ *     workspace's record (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
+ *   2026-12-14 —shareGateDenied decides "a member of the organism" (the 'organism' access, and a
  *     member's pass through a password share) by services/audience.ts isOrganismMember: an agent on
  *     the agent list whose owner is not an active member no longer reads what is shared with the
  *     members (security review portion 5, C6, decided 2026-12-14).
@@ -175,6 +177,7 @@ import { checkMemoryQuotaAlarmFromTotals } from '../quota-alarm.js';
 import { valueBytes } from '../value/signal-buffer.js';
 import { holderLivingStatus } from '../living/config-publish.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
+import { dropDocumentCopyRiskEntries } from '../content/risk-keys.js';
 import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from './draft-binding.js';
 import { archiveTrimmedDecisions, dropExpiredArchive } from './decision-archive.js';
 
@@ -192,6 +195,14 @@ export interface BatchPublishItemResult {
 /** The closure-bound helpers shared by every organism route group, MCP tool and service. Created once per router. */
 export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   // ── Gate primitive helpers ──
+
+  // A consumed draft takes its content risk entry with it: the workspace's record keeps a draft's
+  // marks (content/risk-store.ts homeOf). Housekeeping after the publish stood, so it never throws.
+  const dropConsumedDraftMarks = async (draftKeys: string[]): Promise<void> => {
+    if (!draftKeys.length) return;
+    await dropDocumentCopyRiskEntries(storage, config.nodeId, draftKeys).catch((e: unknown) =>
+      logger.warn('publish: the content risk entry of a consumed draft stays', { error: String((e as Error)?.message ?? e) }));
+  };
 
   // Active membership keyed by bare owner name (or org agent) — returns { role } or null. The rule is
   // services/workspace/share.ts memberRoleOf, which the share MCP tool asks too.
@@ -368,6 +379,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // .latest or firing the Tracked-Response side effect.
     if (existingLatest && JSON.stringify(existingLatest.value) === JSON.stringify(draftValue)) {
       for (const d of draftCopies(items, base)) await storage.deleteMemory(d.ownerGaii, `${base}.draft`);
+      await dropConsumedDraftMarks([`${base}.draft`]);
       return { ok: true, version: maxN, skipped: true };
     }
     // Honour the manifest's `versioned` flag (default true): a `versioned:false` space (e.g. a request
@@ -428,6 +440,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // .latest. Re-editing the published instance starts a fresh draft. (Without this the workspace
     // shows a stale draft alongside the identical published copy.) EVERY copy: see draftCopies.
     for (const d of draftCopies(items, base)) await storage.deleteMemory(d.ownerGaii, `${base}.draft`);
+    await dropConsumedDraftMarks([`${base}.draft`]);
     // The memory bands for whoever now holds the new keys; the publish asks no ceiling, so it is the
     // only place they hear the account filling. Never awaited, never fails the publish.
     void checkMemoryQuotaAlarmFromTotals(config, storage, versioned ? [publisher, latestOwner] : [latestOwner]);
@@ -630,6 +643,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
         if (toUpsert.length) await storage.bulkSetMemory(toUpsert);
         if (toDelete.length) await storage.bulkDeleteMemory(toDelete);
       });
+      await dropConsumedDraftMarks([...new Set(toDelete.filter(r => r.key.endsWith('.draft')).map(r => r.key))]);
     }
     // Past every refusal and the write: the published documents' images may now be scoped to the
     // members who can read them. A record the batch refused opens nothing.

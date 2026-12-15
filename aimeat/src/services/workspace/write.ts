@@ -38,6 +38,8 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-16 — dropDeletedDocumentMarks removes the content risk entry of a deleted draft and bare copy,
+ *     which the workspace's record now keeps (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   2026-12-13 — The memory change event names the written key (decision 7 of 2026-12-13).
  *   2026-12-13 — The compare-and-swap is decided on the copy the read found, whoever holds it:
  *     `ifVersion: null` is refused while another member's copy exists, and a version is compared with
@@ -79,8 +81,8 @@ import { afterMemoryWrite } from '../memory/write.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
-import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../content/shared-profile-key.js';
-import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
+import { workspaceDocOfKey, workspaceDocCopyOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../content/shared-profile-key.js';
+import { dropWorkspaceRiskEntry, dropDocumentCopyRiskEntries } from '../content/risk-keys.js';
 import { withoutWriterTag, isAnOrganismNamespace } from '../organism/own-namespace.js';
 
 export interface WorkspaceWriteDeps {
@@ -299,6 +301,7 @@ export async function workspaceInstanceHasRows(storage: Storage, args: { base: s
 /**
  * The shared fingerprint of a document goes when no copy of its published version is left
  * (services/content/shared-profile.ts), and its content risk marks with it (content/risk-keys.ts).
+ * The risk marks of its draft and of its bare copy go when that copy's own row is gone.
  * Keyed by namespace and id, which the base alone cannot split, so the fingerprints of the workspace
  * are read once per workspace and matched on the document key they name. `nodeId` is this node's own
  * id, whose system identity holds both records. Called after a delete, for the instances it removed
@@ -306,6 +309,15 @@ export async function workspaceInstanceHasRows(storage: Storage, args: { base: s
  */
 export async function dropDeletedDocumentMarks(storage: Storage, nodeId: string, bases: string[]): Promise<void> {
     const owner = systemOwnerOf(nodeId);
+    // The draft and the bare copy keep their own risk entries in the workspace's record
+    // (content/risk-store.ts homeOf): each goes when its own row is gone.
+    const goneCopies: string[] = [];
+    for (const base of bases) {
+        for (const key of [base, `${base}.draft`]) {
+            if (workspaceDocCopyOfKey(key) && !(await findWorkspaceRecord(storage, key))) goneCopies.push(key);
+        }
+    }
+    if (goneCopies.length) await dropDocumentCopyRiskEntries(storage, nodeId, goneCopies);
     const goneByWs = new Map<string, { organismId: string; ws: string; latest: Set<string> }>();
     for (const base of bases) {
         const latest = `${base}.latest`;

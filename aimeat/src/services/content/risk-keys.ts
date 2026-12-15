@@ -11,9 +11,12 @@
  *   A DELETED ITEM TAKES ITS MARKS WITH IT. The marks keep no words of the content (risk-store.ts
  *   strips the excerpt), but their entry names the item and who wrote it, so it goes with the item.
  * @structure personRiskKey · workspaceRiskKey · dropPersonRiskEntry · dropPersonRiskPrefix · dropWorkspaceRiskEntry ·
- *   pruneRowRiskEntries
+ *   dropDocumentCopyRiskEntries · pruneRowRiskEntries
  * @usage await dropWorkspaceRiskEntry(storage, nodeId, org, ws, `comment:${key}`);
  * @version-history
+ *   2026-12-16 — dropDocumentCopyRiskEntries: a document's draft and bare copy keep their marks in the
+ *     workspace's record, so the publish that consumes a draft and the delete of a copy remove its entry
+ *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -54,6 +57,33 @@ export async function dropPersonRiskPrefix(storage: Storage, ownerGhii: string, 
 /** Remove one entry from a workspace's record (`memory:<key>`, `comment:<key>`, `row:<namespace>:<id>`). */
 export async function dropWorkspaceRiskEntry(storage: Storage, nodeId: string, org: string, ws: string, id: string): Promise<void> {
   await drop(storage, `system@${nodeId}`, workspaceRiskKey(org, ws), id);
+}
+
+/**
+ * Remove the entries of workspace document copies whose rows are gone (`memory:<key>` for a consumed or
+ * deleted `.draft`, a deleted bare key or `.latest`), one write per workspace record. A key outside a
+ * workspace is passed over. The caller names only keys it removed.
+ */
+export async function dropDocumentCopyRiskEntries(storage: Storage, nodeId: string, keys: readonly string[]): Promise<void> {
+  const byWs = new Map<string, { org: string; ws: string; ids: string[] }>();
+  for (const key of keys) {
+    const m = /^organism\.([^.]+)\.w\.([^.]+)\./.exec(key);
+    if (!m) continue;
+    const k = `${m[1]}\0${m[2]}`;
+    const entry = byWs.get(k) ?? { org: m[1], ws: m[2], ids: [] };
+    entry.ids.push(`memory:${key}`);
+    byWs.set(k, entry);
+  }
+  const owner = `system@${nodeId}`;
+  for (const { org, ws, ids } of byWs.values()) {
+    const key = workspaceRiskKey(org, ws);
+    if (!(await storage.getMemory(owner, key))) continue;
+    await updateRecord(storage, owner, key, parse, (cur) => {
+      const gone = ids.filter((id) => id in cur.items);
+      for (const id of gone) delete cur.items[id];
+      return gone.length ? cur : UNCHANGED;
+    }, { tag: 'contentrisk', visibility: 'private' });
+  }
 }
 
 /**

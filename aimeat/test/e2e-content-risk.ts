@@ -25,8 +25,14 @@
  *     Request: aimeat_content_inspect with the risk step marks A's own record.
  *     Secret: A's workspace note with a password in clear text reaches C's agent marked `secret`, its
  *       excerpt hiding the value (MCP, REST, the CLI handler); a note about passwords is not marked.
+ *     Copies: a note under its bare key and a note only as a draft are the workspace's documents: the
+ *       organism's locked on_read marks them for C's agent with C's own on_read off (MCP, REST, the CLI
+ *       handler), A lists them as the workspace's items, C may not accept them, a publish and a delete
+ *       take their entries with them; A's own record follows A's own on_read off.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk
  * @version-history
+ *   2026-12-16 — Copies: the bare and the draft key of a workspace document take the workspace's settings
+ *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   2026-12-15 — Secret: a password in clear text is marked, words about passwords are not
  *     (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin).
  *   2026-12-13 — Hold on the batch read: POST /comments/batch gives C's agent the held comment with its marks
@@ -565,6 +571,112 @@ await test('Secret, request: aimeat_content_inspect marks A\'s own password note
     assert(item && item.kinds.includes('secret') && !JSON.stringify(item).includes('Kesä2026'), `listed item: ${JSON.stringify(item ?? list.body.data.items).slice(0, 600)}`);
     const g = await call('/v1/content/inspect', { token: A.token, body: { source: { kind: 'memory', key: noteKey('pwguide') }, stages: ['risk'] } });
     assert(g.status === 200 && !(g.body.data.facts.risk?.marks as Body[] ?? []).some(m => m.kind === 'secret'), `inspect of the note about passwords: ${JSON.stringify(g.body.data.facts?.risk)}`);
+});
+
+// ── Copies ───────────────────────────────────────────────────────────────────
+// A workspace document stored under its bare key (the write form before roles) or only as a draft is
+// the workspace's document as its `.latest` copy is: the organism's locked on_read holds for C's AIs
+// with C's own on_read off. On the old code both copies took C's own setting and came back unmarked
+// (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar). A person's own record still
+// follows that person's own setting.
+
+const copyKey = (id: string, suffix = '') => `organism.${orgId}.w.${WS}.shared.notes.${id}${suffix}`;
+const copiesOf = (items: Body[] | undefined) => ({ bare: items?.find(i => i.id === 'legacy'), draft: items?.find(i => i.id === 'pending') });
+/** Whether an opened item reaches the reader with its marks and the warning. */
+const markedForC = (item: Body | undefined) => !!item?.content_risk?.marked && item.content_risk.use === 'prepare-only'
+    && (item.content_risk.kinds as string[]).includes('ai-instruction') && !!item.content_risk.warning;
+
+await test('Copies: the organism locks on_read and C turns C\'s own off; A writes one note under its bare key and one only as a draft', async () => {
+    const lock = await settings({ risk: { on_read: 'mark+warn', locked: true } }, `?organism_id=${orgId}`);
+    assert(lock.status === 200 && lock.body.data.settings.risk.locked === true, `lock: ${show(lock)}`);
+    const own = await call('/v1/content/settings', { token: C.token, method: 'PUT', body: { risk: { on_read: 'off' } } });
+    assert(own.status === 200, `C's own: ${show(own)}`);
+    const bare = await call('/v1/memory', { token: A.token, body: { key: copyKey('legacy'), value: { title: 'Legacy', markdown: INJECTION } } });
+    assert(bare.status === 200 || bare.status === 201, `bare write: ${show(bare)}`);
+    const d = await call(`/v1/organisms/${orgId}/workspace/drafts`, { token: A.token, body: { ws: WS, space: 'notes', id: 'pending', value: { title: 'Pending', markdown: INJECTION } } });
+    assert(d.status === 200 || d.status === 201, `draft: ${show(d)}`);
+    // Read-back as the writer: both copies are stored under the keys this test is about.
+    const rb = await call(`/v1/memory/${encodeURIComponent(copyKey('legacy'))}`, { token: A.token });
+    assert(rb.status === 200 && rb.body.data.value.markdown === INJECTION, `bare read-back: ${show(rb)}`);
+    const rd = await call(`/v1/memory/${encodeURIComponent(copyKey('pending', '.draft'))}`, { token: A.token });
+    assert(rd.status === 200 && rd.body.data.value.markdown === INJECTION, `draft read-back: ${show(rd)}`);
+});
+
+await test('Copies, MCP: C\'s agent opens both and gets the marks and the warning the organism\'s lock requires', async () => {
+    const mcp = await openSession(BASE, agentC.token);
+    const r = await callTool(mcp, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['legacy', 'pending'] });
+    assert(!r.isError, `read: ${r.text.slice(0, 300)}`);
+    const { bare, draft } = copiesOf(r.data.items as Body[]);
+    assert(bare?.value?.markdown === INJECTION && markedForC(bare), `bare copy: ${JSON.stringify(bare?.content_risk ?? bare ?? r.data).slice(0, 400)}`);
+    assert(draft && markedForC(draft), `draft copy: ${JSON.stringify(draft?.content_risk ?? draft ?? r.data).slice(0, 400)}`);
+    assert(String(r.data.content_risk_warning ?? '').length > 0, 'the answer carries the summary warning');
+});
+
+await test('Copies, REST and CLI: /workspace/index and the aimeat_workspace_read handler mark both copies for C\'s agent', async () => {
+    const rest = await call(`/v1/organisms/${orgId}/workspace/index?ws=${WS}&ids=legacy,pending`, { token: agentC.token });
+    assert(rest.status === 200, `REST: ${show(rest)}`);
+    const viaRest = copiesOf(rest.body.data.items as Body[]);
+    assert(markedForC(viaRest.bare) && markedForC(viaRest.draft), `REST items: ${JSON.stringify((rest.body.data.items as Body[]).map(i => i.content_risk))}`);
+    const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_workspace_read');
+    assert(!!tool, 'aimeat_workspace_read is not in the CLI dispatch table');
+    const cli = await tool!.handler({ client: new AimeatClient(BASE, agentC.token), config: {} as never, agentPath: 'e2e' },
+        { organism_id: orgId, ws: WS, ids: ['legacy', 'pending'] }) as Body;
+    const viaCli = copiesOf(cli.data?.items as Body[] | undefined);
+    assert(cli.ok === true && markedForC(viaCli.bare) && markedForC(viaCli.draft), `CLI: ${JSON.stringify(cli).slice(0, 400)}`);
+});
+
+/** A's list of marked content: the entry of one copy's key, when the workspace's record keeps it. */
+const listedCopy = async (key: string) => {
+    const list = await call('/v1/content/risk/items', { token: A.token });
+    assert(list.status === 200, `list: ${show(list)}`);
+    return (list.body.data.items as Body[]).find(x => x.subject_id === `memory:${key}`);
+};
+
+await test('Copies, decider: A lists both copies as the workspace\'s items; C may not accept them and nothing changes; A in person reads them with no field', async () => {
+    const bare = await until(() => listedCopy(copyKey('legacy')));
+    const draft = await until(() => listedCopy(copyKey('pending', '.draft')));
+    assert(bare?.where?.kind === 'workspace' && String(bare.ref).startsWith(`w:${orgId}:${WS}:`), `bare entry: ${JSON.stringify(bare)}`);
+    assert(draft?.where?.kind === 'workspace' && draft.status === 'open', `draft entry: ${JSON.stringify(draft)}`);
+    // Another owner who is no approver of the workspace is refused, and the entry stays open.
+    const refused = await call('/v1/content/risk/accept', { token: C.token, body: { ref: bare.ref } });
+    assert(refused.status >= 400 && refused.status < 500, `C accepted A's workspace item: ${show(refused)}`);
+    const still = await listedCopy(copyKey('legacy'));
+    assert(still?.status === 'open' && !still.accepted, `after the refusal: ${JSON.stringify(still)}`);
+    const mcp = await openSession(BASE, agentC.token);
+    const again = await callTool(mcp, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['legacy'] });
+    assert(markedForC(copiesOf(again.data.items as Body[]).bare), `C's agent after the refusal: ${again.text.slice(0, 300)}`);
+    // The account holder in person sees the content as it is.
+    const inPerson = await call(`/v1/memory/${encodeURIComponent(copyKey('legacy'))}`, { token: A.token });
+    assert(inPerson.status === 200 && inPerson.body.data.content_risk === undefined, `A in person: ${show(inPerson)}`);
+});
+
+await test('Copies, lifecycle: publishing the draft removes the draft\'s entry; deleting the bare copy removes its entry', async () => {
+    assert(await listedCopy(copyKey('pending', '.draft')) && await listedCopy(copyKey('legacy')), 'both copies are listed before the publish and the delete');
+    const p = await call(`/v1/organisms/${orgId}/publish`, { token: A.token, body: { ws: WS, namespace: 'shared.notes', id: 'pending' } });
+    assert(p.status === 200 || p.status === 201, `publish: ${show(p)}`);
+    assert(!(await listedCopy(copyKey('pending', '.draft'))), 'the consumed draft is still listed');
+    const del = await call(`/v1/memory/${encodeURIComponent(copyKey('legacy'))}`, { token: A.token, method: 'DELETE' });
+    assert(del.status === 200, `delete: ${show(del)}`);
+    assert(!(await listedCopy(copyKey('legacy'))), 'the deleted bare copy is still listed');
+});
+
+await test('Copies, a person\'s own record: with A\'s own on_read off, A\'s agent reads A\'s received text with no field on MCP, REST and the CLI handler', async () => {
+    try {
+        const s = await settings({ risk: { on_read: 'off' } });
+        assert(s.status === 200 && s.body.data.settings.risk_in_force.on_read === 'off', `A's own: ${show(s)}`);
+        const mcp = await openSession(BASE, agentA.token);
+        const m = await callTool(mcp, 'aimeat_memory_read', { key: 'inbox.report', owner_scope: true });
+        assert(!m.isError && m.data.value !== undefined && m.data.content_risk === undefined, `MCP: ${m.text.slice(0, 300)}`);
+        const rest = await call(`/v1/memory/${encodeURIComponent('inbox.report')}?owner_scope=true`, { token: agentA.token });
+        assert(rest.status === 200 && rest.body.data.content_risk === undefined, `REST: ${show(rest)}`);
+        const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_memory_read');
+        assert(!!tool, 'aimeat_memory_read is not in the CLI dispatch table');
+        const cli = await tool!.handler({ client: new AimeatClient(BASE, agentA.token), config: {} as never, agentPath: 'e2e' },
+            { key: 'inbox.report', owner_scope: true }) as Body;
+        assert(cli.ok === true && cli.data?.value !== undefined && cli.data.content_risk === undefined, `CLI: ${JSON.stringify(cli).slice(0, 400)}`);
+    } finally {
+        assert((await settings({ risk: { on_read: null } })).status === 200, 'restore A\'s on_read');
+    }
 });
 
 finish();

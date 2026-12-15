@@ -5,7 +5,9 @@
  * @description Where the content risk marks are kept, beside the content and never in it.
  *
  *   WHAT A SUBJECT IS. Anything the three points mark: a person's memory record or stored file, a
- *   workspace document (a memory key `organism.<org>.w.<ws>.<space>.<id>.latest`), a workspace comment,
+ *   workspace document (a memory key `organism.<org>.w.<ws>.<space>.<id>.latest`, its `.draft`, or the
+ *   bare `organism.<org>.w.<ws>.<space>.<id>` written before roles: shared-profile-key.ts
+ *   workspaceDocCopyOfKey), a workspace comment,
  *   a row of a workspace's row space, a direct message in a person's inbox, a board post, and a message
  *   to an agent. Its HOME is the person or the workspace whose rules apply (risk-settings.ts).
  *
@@ -30,6 +32,9 @@
  *   listKept · personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
  * @usage await putRiskMarks(deps, subject, marks, { mimeType: 'text/plain', size: 120 });
  * @version-history
+ *   2026-12-16 — homeOf and subjectIdOf read a workspace document's draft and bare key as the workspace's,
+ *     as its `.latest` key: the workspace's and the organism's locked settings apply to all three, never
+ *     the reader's or the writer's own (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   v1.1.0 — 2026-11-21 — listHeld became listKept (every entry with marks or an acceptance); fit drops
  *     accepted entries last (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
@@ -40,7 +45,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { updateOwnRecord } from './classes.js';
 import { shardKeyOf, sourceIdOf } from './facts-store.js';
-import { workspaceDocOfKey, systemOwnerOf } from './shared-profile-key.js';
+import { workspaceDocCopyOfKey, systemOwnerOf } from './shared-profile-key.js';
 import { aiMarksOf } from './provenance-read.js';
 import { personRiskKey, workspaceRiskKey } from './risk-keys.js';
 import type { ContentFacts, ContentKind } from './types.js';
@@ -75,7 +80,8 @@ function bare(m: RiskMarks): RiskMarks {
 export function homeOf(subject: RiskSubject): RiskHome {
   if (subject.kind === 'comment' || subject.kind === 'row') return { kind: 'workspace', org: subject.org, ws: subject.ws };
   if (subject.kind === 'memory') {
-    const at = workspaceDocOfKey(subject.key);
+    // Every current copy of a workspace document (published, draft, bare): the workspace's rules.
+    const at = workspaceDocCopyOfKey(subject.key);
     if (at) return { kind: 'workspace', org: at.organismId, ws: at.ws };
   }
   return { kind: 'person', owner: ownerGhiiOf(subject.owner) };
@@ -84,7 +90,8 @@ export function homeOf(subject: RiskSubject): RiskHome {
 /** The id an item's marks are kept under in its record. */
 export function subjectIdOf(subject: RiskSubject): string {
   switch (subject.kind) {
-    case 'memory': return workspaceDocOfKey(subject.key) ? `memory:${subject.key}` : sourceIdOf(subject);
+    // The copy's own key: a draft's words are not the published copy's, so each keeps its own entry.
+    case 'memory': return workspaceDocCopyOfKey(subject.key) ? `memory:${subject.key}` : sourceIdOf(subject);
     case 'file': return sourceIdOf(subject);
     case 'comment': return `comment:${subject.key}`;
     // `space` is the space's namespace (row-service.ts appendRows answers it), so a bulk removal of a
