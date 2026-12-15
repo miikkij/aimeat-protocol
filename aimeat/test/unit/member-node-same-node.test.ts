@@ -5,11 +5,12 @@
  * @description A forwarded tool call whose `node` names this node (coherence C5, security review M15).
  *   The node MCP (mcp/member-node-forward.ts) asks nodeForCall, which answers "this node" for it, and
  *   runs the tool here. POST /v1/federation/forward, which the connector MCP and the CLI reach
- *   (tool-dispatch/member-node-forward.ts), takes a named node as given and answers 400 SAME_NODE.
- *   Both answers were written on purpose; this test records the difference for the owner's decision,
- *   and it passes on the code as it stands.
+ *   (tool-dispatch/member-node-forward.ts), answers that the call runs here (forwarded: false), so the
+ *   caller runs the tool on this node. Until the developer's decision of 2026-12-15 it answered 400
+ *   SAME_NODE.
  * @usage cd aimeat && pnpm exec vitest run test/unit/member-node-same-node.test.ts
  * @version-history
+ *   2026-12-15 — The forward route answers "runs here" for this node, as the node MCP does (decision).
  *   2026-12-15 — Initial (security review M15, coherence C5).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -81,14 +82,16 @@ describe('`node` naming this node (coherence C5)', () => {
     expect(run).toHaveBeenCalledWith(INPUT, {});
   });
 
-  it('POST /v1/federation/forward, which the connector MCP and the CLI reach, answers 400 SAME_NODE', async () => {
+  it('POST /v1/federation/forward, which the connector MCP and the CLI reach, answers that the call runs here', async () => {
     const res = await fetch(`${base}/v1/federation/forward`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ node: NODE_ID, tool: TOOL, input: INPUT }),
     });
-    const body = await res.json() as { error?: { code?: string; message?: string } };
-    expect(res.status).toBe(400);
-    expect(body.error?.code).toBe('SAME_NODE');
-    expect(body.error?.message).toMatch(/call aimeat_workspace_read without node/);
+    const body = await res.json() as { data?: { forwarded?: boolean; node?: string }; error?: { code?: string } };
+    // Changed on the developer's decision of 2026-12-15 (coherence C5): a call naming this node runs here
+    // on every surface; the caller runs the tool on this node, as the node MCP does.
+    expect(res.status, JSON.stringify(body)).toBe(200);
+    expect(body.data?.forwarded).toBe(false);
+    expect(body.data?.node).toBe(NODE_ID);
   });
 });

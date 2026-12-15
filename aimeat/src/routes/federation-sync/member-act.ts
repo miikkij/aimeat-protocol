@@ -24,6 +24,8 @@
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   v1.1.1 — 2026-12-15 — A `node` that names this node runs the call here (forwarded: false), as the node
+ *     MCP does; the connector and the CLI answered 400 SAME_NODE (coherence C5, the developer's decision).
  *   v1.1.0 — 2026-12-15 — POST /v1/federation/forward takes a call without `node` and picks the node from the
  *     person's membership map, as the node MCP does; `forwarded` says whether it went. The CLI dispatch
  *     answered NOT_FOUND for an organism on the person's other node. aimeat_discover without `node`
@@ -76,7 +78,10 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
     // hold that the person's membership map places on another node). When the call stays here the
     // answer says so and nothing runs: the caller runs the tool here, so a caller that may not
     // forward is answered the same and keeps every right it has on this node.
-    const node = named ?? (mayForward && isMemberNodeTool(tool) ? await nodeForCall({ storage, config }, caller.ownerGhii, input) : null);
+    // A `node` that names this node is no forward: the call runs here, as the node MCP runs it
+    // (mcp/member-node-forward.ts), so the connector and the CLI answer the same (Jouni, 2026-12-15).
+    const toOther = named && named !== config.nodeId ? named : undefined;
+    const node = toOther ?? (mayForward && isMemberNodeTool(tool) ? await nodeForCall({ storage, config }, caller.ownerGhii, input) : null);
     if (!node) {
       // aimeat_discover also asks the person's other nodes, as the node MCP adds them under
       // `other_servers` (member-act/discover.ts); the caller adds them to its own answer here.

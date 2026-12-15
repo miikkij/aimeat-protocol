@@ -44710,7 +44710,7 @@ paths:
                           request_id: { type: string }
                           result: {}
         '400':
-          description: NOT_FORWARDED — the tool works on this node only; SAME_NODE — `node` is this node; VALIDATION_ERROR
+          description: "NOT_FORWARDED — the tool works on this node only; VALIDATION_ERROR. A `node` that names this node is not refused; the answer is `forwarded: false` and the caller runs the tool here"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
