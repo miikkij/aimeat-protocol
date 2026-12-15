@@ -46,6 +46,7 @@
  *   v1.0.2 — 2026-11-01 — ALLOWED: parties/contract.ts parses a party identity (plan doc-mvwxcas3dom3, D2).
  *   v1.0.3 — 2026-11-01 — ALLOWED: app-parties/service.ts takes an e-mail address's local part as a display name (plan D4).
  *   v1.0.4 — 2026-11-07 — ALLOWED: receivers/contract.ts parses a receiver identity, as the party identity is parsed.
+ *   v1.0.5 — 2026-12-15 — ALLOWED: forward-home.ts compares another node's member account name (federation phase 5.3, V5).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -291,6 +292,9 @@ export function compareWithAllowed(found: Map<string, Finding[]>, allowed: Recor
  * Each sentence says what the shortened value is and why no visitor's name can reach it.
  */
 export const ALLOWED: Record<string, Record<string, string>> = {
+  'src/services/federation/member-account/forward-home.ts': {
+    "account.slice(0, account.lastIndexOf('@'))": 'The home compares the name of a member account on ANOTHER node (its node part was checked to be the signing node) with the names that node makes for this person (memberAccountName); it names no account of this node, and localAccountName would leave an identity of another node whole.',
+  },
   'src/services/parties/contract.ts': {
     "rest.slice(0, at) ← rest.lastIndexOf('@')": 'Parses an outside party\'s identity `party:<owner>/<name>@<node>` into its three parts, each checked against its own pattern; the owner part decides nothing until the caller compares it with its own account and this node, and no principal of this node carries the `party:` form.',
   },

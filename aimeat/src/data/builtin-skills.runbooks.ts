@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-15 -- manage-my-agents: a private record read without memory:read-as-owner answers
  *     READ_AS_OWNER_REQUIRED, and a list says `omitted` (seventh chat walk).
+ *   2026-12-15 -- manage-my-agents: a dispute of work between two servers is ruled on the requester's server (federation phase 5.3).
  *   2026-12-13 -- manage-my-agents: an agent's identities in other systems and its capability map.
  *   2026-12-13 -- manage-my-agents: a change to a public record or file waits in one grouped request (public-update).
  *   2026-12-06 -- node-operations: the inventory's import, invite and ask actions and the approved-programs settings; manage-my-agents: stop with reach and dry_run, a managed agent's scopes_now and left-out refusals, and agent mandates (aimeat_mandate, mandate on aimeat_dm_send).
@@ -245,7 +246,10 @@ shares out only those morsels: \`to_requester\` goes back to the requester, \`bu
 the provider keeps the rest. Tell the operator what each party gets, and rule with
 \`aimeat_admin_dispute_rule\` only on their word: a ruling closes the dispute and cannot be undone, and a
 requester_wins ruling lowers the provider's trust score. The admin Work page shows the same list, each
-dispute with its ruling dialog.
+dispute with its ruling dialog. Work between two servers is ruled on the requester's server: there the
+ruling first has the provider's server take the share back, and a refusal from it changes nothing; a
+copy of such a dispute on the provider's server answers RULED_AT_REQUESTER_SERVER, and its operator does
+not rule it.
 
 ## Replacing the data key
 The data key encrypts every stored secret. The keys are set in the server's environment by whoever runs

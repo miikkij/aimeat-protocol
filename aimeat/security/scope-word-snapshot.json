@@ -1951,6 +1951,7 @@
     "src/routes/federation-sync/templates.ts:GET:/v1/federation/templates": [],
     "src/routes/federation-sync/templates.ts:POST:/v1/federation/memory/list": [],
     "src/routes/federation-sync/templates.ts:POST:/v1/federation/templates/sync": [],
+    "src/routes/federation-sync/work.ts:POST:/v1/federation/work": [],
     "src/routes/file-store.ts:DELETE:/v1/admin/file-store/stores/:name": [],
     "src/routes/file-store.ts:DELETE:/v1/file-store": ["secrets:manage"],
     "src/routes/file-store.ts:GET:/v1/admin/file-store": [],

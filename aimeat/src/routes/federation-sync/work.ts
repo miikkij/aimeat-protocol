@@ -24,9 +24,23 @@ import { badInput, bodyOf } from '../../auth/credential-strategies-node.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../../services/signed-node-request.js';
 import { workTransportText } from '../../services/federation/work/send.js';
 import { receiveWorkStep } from '../../services/federation/work/receive.js';
+import { WORK_STEP_MAX_BYTES } from '../../services/federation/work/wire.js';
+import { validateBody } from '../../models/schemas.js';
+import { z } from 'zod';
+
+const NodeId = z.string().min(3).max(128);
+/** The body of a step over a direct link: the signed step and the request's own signature and audience proof. */
+const WorkStepBody = z.object({
+    source_node: NodeId,
+    step: z.object({ node: NodeId, text: z.string().min(2).max(WORK_STEP_MAX_BYTES), signature: z.string().min(1).max(512) }).strict(),
+    timestamp: z.string().min(10).max(40),
+    signature: z.string().min(1).max(512),
+    audience: NodeId.optional(),
+    audience_signature: z.string().min(1).max(512).optional(),
+}).strict();
 
 export function registerWorkFederationRoute(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
-    router.post('/v1/federation/work', acceptCredential('federation-peer', {
+    router.post('/v1/federation/work', validateBody(WorkStepBody, config.nodeId), acceptCredential('federation-peer', {
         config, peers, storage, capability: 'allowRouting', node: (req) => bodyOf(req).source_node,
         before: (req) => {
             const { source_node, signature, step, timestamp } = bodyOf(req);
