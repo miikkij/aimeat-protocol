@@ -25,7 +25,7 @@
       "digest": "sha256:f07cc4599bafa8602b39d9b0"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/storage/storage-factory.ts",
@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:c7671160caab556de41fc97b"
+      "digest": "sha256:4fb4131b5d9800f75cc6ec21"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -70,7 +70,7 @@
       "digest": "sha256:4938e8cee29f26c7cd610eb6"
     },
     "04-identity-access.md": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/routes/federation-peer/network.ts",
         "aimeat/src/services/federation/network/roles-organism.ts",
@@ -154,7 +154,7 @@
       "digest": "sha256:b1c309b17ee2099c6590c48a"
     },
     "07-security.md": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -168,7 +168,7 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:f1522708c4725dfc3bf6c7cd"
+      "digest": "sha256:22a9551f3d0088eb2624403e"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-13",
@@ -300,7 +300,7 @@
       "digest": "sha256:459e7916392eb95d04b680df"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-15",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -330,7 +330,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:247d20af22ba4d8bbf6305e1"
+      "digest": "sha256:694439d64dd5b91bc7e20547"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -431,7 +431,7 @@
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",
       "aimeat/src/services/federation/network/relay-send.ts": "3dfd92858ae9157d",
       "aimeat/src/services/federation/network/relay-hub.ts": "729c5d2143dcd6f9",
-      "aimeat/src/services/federation/network/relay-receive.ts": "4ba225900de03bec",
+      "aimeat/src/services/federation/network/relay-receive.ts": "ff8f6903d85443c6",
       "aimeat/src/services/federation/network/relay-attachments.ts": "6f2aefcda8e3d80b"
     },
     "03-shared-responsibility.md": {
@@ -530,7 +530,7 @@
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
       "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
       "aimeat/src/services/skill/publish-gate.ts": "4a133b9ae052b36a",
-      "aimeat/src/auth/node-enc-key.ts": "1568268b0d6cc9a9",
+      "aimeat/src/auth/node-enc-key.ts": "46485cdb6a0a137a",
       "aimeat/src/services/federation/network/relay-envelope.ts": "400ba236bc8a0978"
     },
     "08-threat-model.md": {
@@ -669,7 +669,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "8d9d10cda890ab60",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "b5265ccd16f2ca5e",
+      "aimeat/security/process-local-baseline.json": "ce88af100c4dfd3d",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",

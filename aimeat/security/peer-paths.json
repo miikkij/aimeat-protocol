@@ -127,6 +127,10 @@
       "count": 1,
       "why": "Inbound settlements and relay hops verified with the pinned key after gatePeer('allowSettlement'). The outbound settle moved to services/federation/settle-outbound.ts on 2026-12-14."
     },
+    "src/services/federation/network/relay-receive.ts": {
+      "count": 1,
+      "why": "A relayed envelope from a node this node also links to directly: after gatePeer('allowMessaging') passed for that peer, its pinned key is compared with the key the sender's hub-signed credential names, and a different key is refused (KEY_MISMATCH). Nothing is sent to the peer (federation phase 5.1)."
+    },
     "src/services/federation/settle-outbound.ts": {
       "count": 2,
       "why": "The outbound settle (operator only, the route's requireOperator): it reads the url of a peer whose status is active, checks it with validateOutboundUrl and sends through peerFetch (no redirect, a time limit). It trusts nothing from the peer but its HTTP status; the morsels leave the operator's own account first (federation phase 5, M2)."
