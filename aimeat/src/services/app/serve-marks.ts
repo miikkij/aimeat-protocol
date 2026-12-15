@@ -46,6 +46,7 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-12-15 — The app-info mark passes `gated` on to the script, for an app a visitor may not follow.
  *   2026-12-12 — `feedback`: the feedback mark after the app-info mark (utils/app-feedback-badge.ts).
  *   2026-12-12 — The app-info mark passes `closed` on to the script, for a node that shows its content
  *     to its own accounts only (utils/app-info-badge.ts v1.3.0).
@@ -193,6 +194,7 @@ function infoMarkup(info: NonNullable<ServeMarksSpec['info']>): string {
     tucked: info.tucked,
     moreUrl: info.moreUrl,
     ...(info.closed ? { closed: true } : {}),
+    ...(info.gated ? { gated: true } : {}),
     open: t('appInfoBadge.open'),
     title: t('appInfoBadge.title'),
     versionLine: updated ? `${version} · ${t('appInfoBadge.updated', { date: updated })}` : version,
@@ -327,7 +329,7 @@ export interface ServeMarksSpec {
    * the row, the catalogue link and the visitor's language. Absent when the owner switched it off or
    * the caller serves no visible chrome.
    */
-  info?: { news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean };
+  info?: { news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean; gated?: boolean };
   /**
    * The feedback mark (utils/app-feedback-badge.ts): the app's feedback page and the visitor's
    * language. Given only when the owner set the feedback channel to `on`; absent otherwise.

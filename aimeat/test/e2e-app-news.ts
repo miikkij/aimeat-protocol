@@ -19,6 +19,8 @@
  *     - a served copy published back is stored without the mark.
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  * @version-history
+ *   v1.1.0 -- 2026-12-15 -- The gated app's served page says `gated`, the public app's does not, and the
+ *     public app's visitor ticket still answers (seventh chat walk).
  *   v1.0.0 -- 2026-10-18 -- Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -228,6 +230,21 @@ await test('An app behind an access code gives a visitor no ticket, and a strang
     assert(n.status === 404, `news of a gated app answered a stranger ${n.status}`);
     const own = await json(`/v1/apps/${ownerName}/${GATED_FILE}/news`, auth(ownerTok));
     assert(own.status === 200, `the owner read the gated app's news: ${own.status}`);
+});
+
+// Seventh chat walk: the page of an app a visitor may not follow asked the visitor's ticket anyway, and
+// the 404 above showed as console errors in every such app. The served page now says `gated`, by the
+// rule the ticket route asks, and its script asks no visitor's ticket (test/unit/app-news-closed.test.ts).
+await test('The gated app\'s served page says gated, so its script asks no visitor ticket; the public app\'s page does not', async () => {
+    const res = await fetch(`${BASE}/v1/apps/${ownerName}/${GATED_FILE}?mode=inline`, { headers: { 'x-access-code': 'open-sesame-42' } });
+    assert(res.status === 200, `the gated app with its code: ${res.status}`);
+    const d = markData(await res.text());
+    assert(d.app === `${ownerName}/${GATED_FILE}` && d.gated === true, `the gated app's data: ${JSON.stringify(d)}`);
+    const open = markData(await served());
+    assert(open.gated === undefined, `the public app's page says gated: ${JSON.stringify(open)}`);
+    // The route the flag mirrors: it still answers the public app's visitor and refuses the gated one.
+    const t = await json('/v1/events/visitor-ticket', { method: 'POST', body: JSON.stringify({ app: APP }) });
+    assert(t.status === 200 && typeof t.body.data?.ticket === 'string', `the public app's visitor ticket: ${t.status}`);
 });
 
 await test('Promoting the draft without a roadmap line makes the notice that line; an empty notice clears', async () => {

@@ -29,6 +29,9 @@
  *   ticket, EventSource, reconnect)
  * @usage <script src="/js/app-news.js" defer></script> (inside the app-info mark's block)
  * @version-history
+ *   v1.2.0 — 2026-12-15 — For an app a visitor without an account may not follow (`gated` in the mark's
+ *     data) the page asks no visitor's stream either, which the ticket route answered 404 about three
+ *     times per page load in every family-only app; the sign-in opens the stream (seventh chat walk).
  *   v1.1.0 — 2026-12-12 — On a node that shows its content to its own accounts only (`closed` in the
  *     mark's data) the page asks no visitor's stream, which the gate refused with 401 once before each
  *     sign-in and five times for a page left signed out; the sign-in opens the stream. The sign-in is
@@ -293,14 +296,15 @@
 
   /**
    * `{ ticket }`, or `{ stop: true }` when this caller may not follow the app (404), `{ wait: true }`
-   * on a closed node before the page has signed in, else `{}`.
+   * on a closed node or for a gated app before the page has signed in, else `{}`.
    * @returns {Promise<{ ticket?: string, stop?: boolean, wait?: boolean }>}
    */
   function ticket() {
     var s = session();
     var body = JSON.stringify({ app: data.app });
-    // A closed node refuses a visitor's stream (401): the sign-in opens the stream instead (upgrade).
-    if (!(s && s.fetch) && data.closed) return Promise.resolve({ wait: true });
+    // A closed node refuses a visitor's stream (401), and an app a visitor may not follow answers it
+    // 404 (`gated`): the sign-in opens the stream instead (upgrade).
+    if (!(s && s.fetch) && (data.closed || data.gated)) return Promise.resolve({ wait: true });
     if (s && s.fetch) {
       signedStream = true;
       return Promise.resolve(s.fetch('/v1/events/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body }))

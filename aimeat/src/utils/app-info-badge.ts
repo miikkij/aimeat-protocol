@@ -28,6 +28,8 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   v1.4.0 — 2026-12-15 — `gated`: for an app a visitor without an account may not follow, the script's
+ *     data says so, and the script opens no visitor's stream (the ticket route answered it 404).
  *   2026-12-12 — The feedback mark tucks away with the others.
  *   v1.3.0 — 2026-12-12 — `closed`: on a node that shows its content to its own accounts only, the
  *     script's data says so, and the script opens no visitor's stream there. The gate answered every
@@ -117,6 +119,12 @@ export interface AppInfoBadgeSpec {
    * the page signs in.
    */
   closed?: boolean;
+  /**
+   * A visitor without an account may not follow this app (services/app/news.ts appInfoMarkFor). The
+   * script then asks no visitor's stream, which the ticket route answers 404, and opens the stream when
+   * the page signs in.
+   */
+  gated?: boolean;
 }
 
 /** Every character outside printable ASCII as a numeric entity, after HTML escaping. */
@@ -196,7 +204,7 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
   const changes = spec.changes.length
     ? `<small>${entities(spec.changesTitle)}</small><ul>${spec.changes.map((c) => `<li>${entities(c)}</li>`).join('')}</ul>`
     : '';
-  const data = { app: spec.appId, v: spec.version, tucked: spec.tucked, more: spec.moreUrl, words: spec.words, ...(spec.closed ? { closed: true } : {}) };
+  const data = { app: spec.appId, v: spec.version, tucked: spec.tucked, more: spec.moreUrl, words: spec.words, ...(spec.closed ? { closed: true } : {}), ...(spec.gated ? { gated: true } : {}) };
 
   // Spans and a list, never a div, inside the block: the publish strip ends this block at its first `</div>`.
   return `<div ${APP_INFO_MARK}>`

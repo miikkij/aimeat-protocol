@@ -31,6 +31,9 @@
  *   if (!standing.follow) return 404;
  *   const news = await readAppNews(storage, app, standing.builder);
  * @version-history
+ *   v1.2.0 — 2026-12-15 — appInfoMarkFor says `gated` for an app a visitor without an account may not
+ *     follow (appViewerStanding with no caller), so the page's script asks no visitor's stream, which
+ *     the ticket route answered 404 about three times per page load (seventh chat walk).
  *   v1.1.0 — 2026-12-12 — appInfoMarkFor says `closed` on a node that shows its content to its own
  *     accounts only, so the page's script asks no visitor's stream there (the gate answered it 401).
  *   v1.0.1 — 2026-12-07 — appStreamTopic takes `owner/name` without `.html`, so POST /v1/events/ticket
@@ -189,16 +192,22 @@ export interface AppNews {
  * everyone, so this is the public news: a builder's draft is added on the page by app-news.js.
  */
 export async function appInfoMarkFor(
-  storage: Storage, config: Pick<AimeatConfig, 'baseUrl' | 'contentAccess'>,
-  app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename' | 'versionNumber' | 'createdAt' | 'manifest'>,
+  storage: Storage, config: AimeatConfig,
+  app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename' | 'versionNumber' | 'createdAt' | 'manifest' | 'accessCode' | 'operatorHidden' | 'access'>,
   locale: Locale,
-): Promise<{ news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean } | undefined> {
+): Promise<{ news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean; gated?: boolean } | undefined> {
   if (!appInfoMarkOn(app.manifest)) return undefined;
   const news = await readAppNews(storage, app, false);
   // The catalogue opens this app's details in the view it belongs to (public/views/appcat.js ?app=).
   const moreUrl = `${config.baseUrl.replace(/\/+$/, '')}/v1/appcat?app=${encodeURIComponent(`${app.ownerName}/${app.filename}`)}`;
   // A closed node refuses the visitor's stream, so the page's script waits for its sign-in instead.
-  return { news, tucked: appMarksTucked(app.manifest), moreUrl, locale, ...(signedInOnly(config) ? { closed: true } : {}) };
+  if (signedInOnly(config)) return { news, tucked: appMarksTucked(app.manifest), moreUrl, locale, closed: true };
+  // So does an app a visitor without an account may not follow (a sign-in gate, an access code, an
+  // operator hide): POST /v1/events/visitor-ticket answers it 404 by the same rule (appStreamTopic),
+  // which the page's console showed as an error on every load. The page is served to this visitor
+  // already, so the flag tells it nothing the page does not.
+  const gated = !(await appViewerStanding(storage, config, null, app)).follow;
+  return { news, tucked: appMarksTucked(app.manifest), moreUrl, locale, ...(gated ? { gated: true } : {}) };
 }
 
 /**
