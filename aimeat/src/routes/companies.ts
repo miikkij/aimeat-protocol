@@ -13,6 +13,9 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-15 — A node that serves no company addresses gives out none: `address` is null on every read,
+ *     GET /v1/companies/available answers address null, and POST /v1/companies says the company has no
+ *     public address and links the company's details instead of the page steps (seventh chat walk).
  *   2026-12-15 — POST /v1/companies answers address_shows and next_step while the address serves no page,
  *     and its next steps name PUT /v1/companies/:id/portfolio first.
  *   2026-12-10 — The rate limit reads its setting (rate_limits.companies; config/usage-limits.ts), so the operator can change it; the default is unchanged.
@@ -266,7 +269,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
     const result = await checkSlugAvailable(storage, raw);
     res.json(success(config.nodeId, {
       ...result,
-      address: config.coHost ? `${result.slug}.${config.coHost}` : null,
+      address: config.coOriginEnabled && config.coHost ? `${result.slug}.${config.coHost}` : null,
     }));
   });
 
@@ -322,11 +325,15 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       }
       const company = await createCompany(storage, resolve(req), toInput(parsed.data) as never, provenance);
       emitChange('companies', resolve(req));
-      // What the reserved address shows now and the step that puts a page there.
-      res.status(201).json(success(config.nodeId, { company: withAddress(config, company), ...companyAddressNextStep(config, company) }, [
-        { description: 'Publish the company page and point the address at it', method: 'PUT', url: `/v1/companies/${company.id}/portfolio` },
-        { description: 'Set what the address serves', method: 'PUT', url: `/v1/companies/${company.id}/front-page` },
-      ]));
+      // What the reserved address shows now and the step that puts a page there. A node that serves no
+      // company addresses has no page step to offer, so the one link left is the company's own details.
+      const pageSteps = companyAddress(config, company)
+        ? [
+          { description: 'Publish the company page and point the address at it', method: 'PUT', url: `/v1/companies/${company.id}/portfolio` },
+          { description: 'Set what the address serves', method: 'PUT', url: `/v1/companies/${company.id}/front-page` },
+        ]
+        : [{ description: 'Fill in the company\'s legal identity', method: 'PUT', url: `/v1/companies/${company.id}` }];
+      res.status(201).json(success(config.nodeId, { company: withAddress(config, company), ...companyAddressNextStep(config, company) }, pageSteps));
     } catch (e) {
       if (!sendErr(res, config, e)) throw e;
     }
@@ -419,7 +426,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No page here.'));
       return;
     }
-    const address = config.coOriginEnabled ? companyAddress(config, company) : null;
+    const address = companyAddress(config, company);
     await answerPageOpen(req, res, config, storage, {
       ref: { kind: 'company', id: company.id }, access: company.frontPageAccess,
       ownerName: localAccountName(company.ownerGhii), url: address ? `${address}/` : null,

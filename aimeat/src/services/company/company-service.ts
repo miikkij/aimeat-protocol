@@ -21,6 +21,9 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-15 — companyAddress() answers null when the co origin is off, and companyAddressNextStep() then
+ *     says the company has no public address on this node (seventh chat walk: a node that does not serve
+ *     company addresses gave out one that did not resolve).
  *   2026-12-15 — companyAddressNextStep(): what an address that serves no page shows, and the step that
  *     puts a page there (sixth chat walk: a chat registered a company and left the person an empty address).
  *   2026-12-05 — peppolId: a company's Peppol participant id, checked before the write (utils/peppol-id.ts;
@@ -80,9 +83,13 @@ function assertSlug(slug: string): void {
   if (RESERVED_SUBDOMAINS.has(slug)) throw new CompanyError('SLUG_RESERVED', 409, `"${slug}" is reserved`);
 }
 
-/** The public address a company answers on, or null when the co origin is not configured. */
+/**
+ * The public address a company answers on, or null when this node serves no company addresses. The
+ * host is derived from the node address even where the co origin is off (config.ts), so the switch is
+ * what decides: an address built from the host alone does not resolve and serves nothing.
+ */
 export function companyAddress(config: AimeatConfig, company: CompanyRecord): string | null {
-  if (!config.coHost) return null;
+  if (!config.coOriginEnabled || !config.coHost) return null;
   let scheme = 'https';
   let port = '';
   try {
@@ -96,13 +103,21 @@ export function companyAddress(config: AimeatConfig, company: CompanyRecord): st
 
 /**
  * What a company's address shows while it serves no page, and the step that puts one there, for the
- * answer to a create. Empty when the address serves something, or when this node serves no company
- * addresses. The address answers not-found until a page is published (routes/subdomains.ts), so the AI
- * that registered the company has to say so rather than hand the person an empty address.
+ * answer to a create. Empty when the address serves something. The address answers not-found until a
+ * page is published (routes/subdomains.ts), so the AI that registered the company has to say so rather
+ * than hand the person an empty address. On a node that serves no company addresses there is no address
+ * to give, and the answer says that instead.
  */
 export function companyAddressNextStep(config: AimeatConfig, company: CompanyRecord): { address_shows: string; next_step: string } | Record<string, never> {
   const address = companyAddress(config, company);
-  if (!address || !config.coOriginEnabled || company.frontPage.kind !== 'none') return {};
+  if (!address) {
+    return {
+      address_shows: 'No public address. This server serves no company addresses, so the company has no page or address of its own here.',
+      next_step: 'Tell the person the company is registered without a public address on this server. The record still holds the company\'s '
+        + 'legal identity, and invoices take their seller details from it (aimeat_company_update fills it in). Do not give them an address.',
+    };
+  }
+  if (company.frontPage.kind !== 'none') return {};
   return {
     address_shows: `Nothing yet. ${address} is reserved for this company and answers a not-found page until a page is published there.`,
     next_step: 'Ask the person what the page should show, then publish it with aimeat_company_portfolio_publish (one whole HTML page; '

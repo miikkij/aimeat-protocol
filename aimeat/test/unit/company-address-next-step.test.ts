@@ -1,15 +1,19 @@
 /**
  * @file test/unit/company-address-next-step.test.ts
- * @description companyAddressNextStep(): the create answer says what a company's address shows while it
- *   serves no page and the step that puts one there, and says nothing when the address serves a page or
- *   when the node serves no company addresses (sixth chat walk, 2026-12-15).
+ * @description companyAddress() and companyAddressNextStep(): the create answer says what a company's
+ *   address shows while it serves no page and the step that puts one there, and says nothing when the
+ *   address serves a page (sixth chat walk, 2026-12-15). A node that serves no company addresses gives
+ *   out no address, and the answer says the company has no public address there (seventh chat walk).
  *
- *   FIRST FAIL: before the change the function did not exist, and the create answer named neither.
+ *   FIRST FAIL: before the sixth walk's change the function did not exist, and the create answer named
+ *   neither. Before the seventh walk's change companyAddress() built an address from the derived host
+ *   with the co origin off, and the create answer said nothing: the last two cases failed on it.
  * @version-history
+ *   v1.1.0 — 2026-12-15 — No address with the co origin off, and the answer says so (seventh chat walk).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { companyAddressNextStep } from '../../src/services/company/company-service.js';
+import { companyAddress, companyAddressNextStep } from '../../src/services/company/company-service.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { CompanyRecord } from '../../src/models/company-schemas.js';
 
@@ -32,9 +36,23 @@ describe('companyAddressNextStep', () => {
     }
   });
 
-  it('says nothing when the node serves no company addresses', () => {
+  it('gives no address when the node serves no company addresses, though the host is derived', () => {
+    // A fleet place sets no AIMEAT_CO_ORIGIN_ENABLED, and config.ts still derives coHost from its address.
     const none = company({ kind: 'none' } as CompanyRecord['frontPage']);
-    expect(companyAddressNextStep(config({ coOriginEnabled: false }), none)).toEqual({});
-    expect(companyAddressNextStep(config({ coHost: undefined }), none)).toEqual({});
+    expect(companyAddress(config({ coOriginEnabled: false }), none)).toBeNull();
+    expect(companyAddress(config({ coHost: '' }), none)).toBeNull();
+    expect(companyAddress(config(), none)).toBe('https://alice-oy.co.example.test');
+  });
+
+  it('says the company has no public address when the node serves none, and names no address or page step', () => {
+    for (const off of [config({ coOriginEnabled: false }), config({ coHost: '' })]) {
+      for (const kind of ['none', 'app'] as const) {
+        const out = companyAddressNextStep(off, company({ kind, target: 'x' } as CompanyRecord['frontPage']));
+        expect('address_shows' in out && out.address_shows).toContain('No public address');
+        expect('next_step' in out && out.next_step).toContain('Do not give them an address');
+        expect(JSON.stringify(out)).not.toContain('co.example.test');
+        expect('next_step' in out && out.next_step).not.toContain('aimeat_company_portfolio_publish');
+      }
+    }
   });
 });
