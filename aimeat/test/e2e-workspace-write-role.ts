@@ -21,6 +21,7 @@
  *
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  * @version-history
+ *   2026-12-15 — Rule 2b: alice and bob read their agents' MCP drafts back from their own memory.
  *   v1.0.1 — 2026-11-22 — Runs on the shared harness (test/helpers/harness.ts).
  *   v1.0.0 — 2026-11-21 — Initial.
  */
@@ -130,6 +131,8 @@ await test('Allowed: alice in person publishes and her agent writes a draft in t
     assertWritten(await publish(alice.token, NS_OWNER, 'c-alice'), 'alice REST publish');
     const r = await callTool(aliceAgent, 'aimeat_workspace_write', { organism_id: orgId, ws, space: 'charter', id: 'c-alice-agent', value: { id: 'c-alice-agent', title: 'x' } });
     assert(!r.isError, `alice's agent: ${r.text.slice(0, 300)}`);
+    const draft = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${ws}.${NS_OWNER}.c-alice-agent.draft`)}`, { headers: auth(alice.token) });
+    assert(draft.body.data?.value?.id === 'c-alice-agent', `alice reads her agent's draft: ${draft.status} ${JSON.stringify(draft.body.error ?? '')}`);
 });
 
 await test('Allowed: carol, an organism admin, publishes into the owner space and the admin space', async () => {
@@ -151,6 +154,8 @@ await test('Guard: bob publishes into the member space and his agent writes its 
     assertWritten(await publish(bob.token, NS_MEMBER, 'n-bob'), 'bob member space');
     const r = await callTool(bobAgent, 'aimeat_workspace_write', { organism_id: orgId, ws, space: 'note', id: 'n-mcp', value: { id: 'n-mcp', title: 'x' } });
     assert(!r.isError, `bob's agent on the member space: ${r.text.slice(0, 300)}`);
+    const draft = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${ws}.${NS_MEMBER}.n-mcp.draft`)}`, { headers: auth(bob.token) });
+    assert(draft.body.data?.value?.id === 'n-mcp', `bob reads his agent's draft: ${draft.status} ${JSON.stringify(draft.body.error ?? '')}`);
 });
 
 // ── The same rule on a row space: owner is the workspace's creator or an organism admin. ──

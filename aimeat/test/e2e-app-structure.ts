@@ -8,6 +8,8 @@
  *   node's MCP server.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-structure
  * @version-history
+ *   2026-12-15 — Rule 2b: after the stranger's and the read-only agent's refused writes, the owner
+ *     reads the plan's look and now as they were.
  *   v1.5.0 — 2026-12-14 — A plan started under the bare name is the published app's: one row in the
  *     list, published, with the plan carried on; deleting the app takes it; an app named exactly
  *     `name` (no extension) keeps its own plan when `name.html` is read. The structure_clear test
@@ -262,11 +264,15 @@ await test('FAILURE: a stranger can neither read nor write somebody else\'s plan
     assert(g.status === 403, `read: expected 403, got ${g.status}`);
     const p = await json(`/v1/apps/${owner.name}/${APP}/structure`, { method: 'PUT', headers: auth(stranger.token), body: JSON.stringify({ choices: { look: { value: 'flat' } } }) });
     assert(p.status === 403, `write: expected 403, got ${p.status}`);
+    const plan = (await json(path(), { headers: auth(owner.token) })).body.data?.plan;
+    assert(plan?.choices?.look?.value === 'workbench', `the stranger's write left the look as it was: ${JSON.stringify(plan?.choices?.look)}`);
 });
 
 await test('FAILURE: the owner\'s agent without app:write is refused, on the plan and on the list', async () => {
     const r = await json(`/v1/apps/${owner.name}/${APP}/structure`, { method: 'PUT', headers: auth(readOnlyAgent), body: JSON.stringify({ now: 'x' }) });
     assert(r.status === 403, `write: expected 403, got ${r.status}`);
+    const plan = (await json(path(), { headers: auth(owner.token) })).body.data?.plan;
+    assert(plan && plan.now !== 'x', `the refused write left the plan's now as it was: ${JSON.stringify(plan?.now)}`);
     const l = await json('/v1/app-plans', { headers: auth(readOnlyAgent) });
     assert(l.status === 403, `list: expected 403, got ${l.status}`);
 });

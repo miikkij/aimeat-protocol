@@ -16,6 +16,7 @@
  *   space list, the suggestion's status and the archived record.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-organisms
  * @version-history
+ *   2026-12-15 — Rule 2b: alice's unarchive reads back as t1 in the workspace again.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, finish, test } from './helpers/harness.js';
@@ -261,6 +262,8 @@ await test('10. unarchiving a record: bob and carol are refused and the record s
     assert(read.status === 200 && !ids.includes('t1'), `a refused unarchive restored the record: ${JSON.stringify(ids)}`);
     const own = await call('POST', `/v1/organisms/${org}/unarchive`, alice.token, { level: 'record', ws: wsArchive, key });
     assert(own.status === 200 && own.body.data.restored >= 1, `alice restores the record: ${show(own)}`);
+    const back = await call('GET', `/v1/organisms/${org}/workspace?ws=${wsArchive}`, alice.token);
+    assert(((back.body.data?.objects?.task ?? []) as Body[]).some(x => x.id === 't1'), `the restored record reads back: ${show(back)}`);
 });
 
 finish();

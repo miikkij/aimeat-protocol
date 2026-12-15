@@ -14,6 +14,7 @@
  *   form-action, the holder's frame-src against a navigation) was proven in a real browser on the
  *   sandbox and is not repeated here; this suite asserts the headers that make the browser do it.
  * @version-history
+ *   2026-12-15 — Rule 2b: after the two refused end dates, GET workspace/share reads the 90-day end as it was.
  *   v1.5.0 - 2026-12-11 - On a node without an app host the holder names no app family in
  *     frame-ancestors and the frame route answers app_frame: false.
  *   v1.4.0 — 2026-10-27 — A contributor who publishes a new version of another member's page is served
@@ -162,6 +163,9 @@ await test('an end date in the past is refused, and a target that is not one is 
   assert(past.status === 400 && past.body.error?.code === 'INVALID_INPUT', `past: ${past.status}`);
   const bad = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws}`, { token: A.token, method: 'PUT', body: { until: { 'no target here': '2099-01-01' } } });
   assert(bad.status === 400, `bad target: ${bad.status}`);
+  const kept = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws}`, { token: A.token });
+  const days = (Date.parse(kept.body.data?.share?.until?.[`pages/${pageId}`]) - Date.now()) / 86_400_000;
+  assert(days > 89 && days <= 90 && !('no target here' in (kept.body.data?.share?.until ?? {})), `the refused changes left the end date as it was: ${JSON.stringify(kept.body.data?.share?.until ?? kept.body.error)}`);
 });
 
 await test('only the workspace creator or an admin may share: an outsider is refused', async () => {

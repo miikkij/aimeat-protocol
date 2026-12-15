@@ -14,6 +14,7 @@
  *   webhook need a real shared payment token at Stripe, so that path is the unit test
  *   test/unit/ucp-guest-checkout.test.ts, against a stand-in for Stripe.
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's feed switch reads the same after the read-only agent's refused PUT.
  *   v1.2.0 — 2026-12-14 — Test 18b: a platform's signed request is refused when it names another host
  *     or is older than five minutes; a signed read sent again inside its window is answered, and a
  *     signed write sent again is refused (F-0fbbd776e5).
@@ -235,8 +236,10 @@ await test('8. a second owner sees only their own empty feed, a stranger\'s addr
     `the same answer for both: ${JSON.stringify(unknown.body.error)} vs ${JSON.stringify(off.body.error)}`);
   const anon = await json('/v1/visibility/feed');
   assert(anon.status === 401, `no token: ${anon.status}`);
+  const before = (await feed()).enabled;
   const anonPut = await json('/v1/visibility/feed', { method: 'PUT', headers: authed(readOnlyAgent.token), body: JSON.stringify({ enabled: false }) });
   assert(anonPut.status === 403, `signals:read cannot change the feed: ${anonPut.status}`);
+  assert((await feed()).enabled === before, 'the refused PUT left the owner\'s feed switch as it was');
 });
 
 await test('9. switched off, both public files answer 404 again', async () => {

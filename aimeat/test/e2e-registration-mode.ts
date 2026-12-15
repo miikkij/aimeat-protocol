@@ -6,6 +6,7 @@
  *   direct doors while a member-minted invitation still creates the account, open restores all.
  *   Also: the config door itself is operator-only, and GET / discovery reports the current mode.
  * @version-history
+ *   2026-12-15 — Rule 2b: the account the OAuth-mode invitation created reads back as a taken name.
  *   v1.1.0 -- 2026-08-21 -- The `oauth` mode: password doors refused, invitation still creates the
  *     account. The identity-provider door itself needs an IdP, so the rule table behind it is
  *     asserted in test/unit/registration-gate.test.ts.
@@ -142,6 +143,8 @@ await test('OAUTH: a member-minted invitation still creates the account', async 
     const accept = await json(`/v1/invitations/${tokenFrom(inv.body.data.accept_url)}/accept`, { method: 'POST', body: JSON.stringify({ username: invitee, password: 'OauthInvite123', display_name: 'Invited In Oauth' }) });
     assert(accept.status === 200, `accept: ${accept.status}: ${JSON.stringify(accept.body.error)}`);
     assert(accept.body.data.created_account === true, 'the invitation created the account while the password doors were shut');
+    const taken = await json(`/v1/ghii/username-available?name=${encodeURIComponent(invitee)}`);
+    assert(taken.body.data?.available === false, `the created account holds the name: ${JSON.stringify(taken.body.data ?? taken.body.error)}`);
 });
 
 await test('The config door is operator-only: the invited member cannot reopen registration', async () => {

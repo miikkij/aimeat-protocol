@@ -8,6 +8,8 @@
  *   app not connected). The actual tunnel invocation is NOT exercised here — that needs a live
  *   connected GEAI; the schedule CRUD + validation + capabilities-stored surface is the testable part.
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's schedule list holds the agent-made schedule, and is the same
+ *     length after the refused create.
  *   v1.2.0 — 2026-10-20 — Phase 4b (secaudit 2026-10): the kind asks `work:request` on create and on
  *     run, an edit is judged by the create's rule, and a schedule whose maker agent was deleted does
  *     not fire.
@@ -322,16 +324,21 @@ await test('An agent that holds work:request creates an eco-capability schedule'
   assert(made.status === 201, `create with work:request: ${made.status} ${JSON.stringify(made.body?.error)}`);
   makerScheduleId = made.body.data.schedule.id;
   assert(made.body.data.schedule.createdByAgent === true, 'the schedule records that an agent made it');
+  const listed = await json('/v1/schedules', { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(JSON.stringify(listed.body.data?.managed ?? []).includes(makerScheduleId), `the owner's schedule list holds it: ${listed.status}`);
 });
 
 await test('An agent without work:request is refused the create', async () => {
   const noWord = await agentToken('ecoschednoword', ['task:write', 'workflow:read', 'workflow:write', 'memory:write']);
+  const managedCount = async () => ((await json('/v1/schedules', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data?.managed ?? []).length;
+  const before = await managedCount();
   const refused = await json('/v1/schedules', {
     method: 'POST', headers: { Authorization: `Bearer ${noWord.token}` }, body: ecoBody(),
   });
   assert(refused.status === 403 && refused.body.error?.code === 'SCOPE_DENIED',
     `create without work:request: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
   assert(/work:request/.test(refused.body.error?.message ?? ''), `the refusal names the word: ${refused.body.error?.message}`);
+  assert(await managedCount() === before, 'the refused create made no schedule');
 });
 
 await test('Triggering it needs the same word', async () => {

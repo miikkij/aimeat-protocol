@@ -7,6 +7,7 @@
  *
  *   Node: 28277 aimeat-test-001-nodeinfo.
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator's peer list after test 6 holds no added peer and no suspension.
  *   v1.1.3 -- 2026-11-15 -- Audit M113: test 6 also lists the peers as a plain owner (403 ACCESS_DENIED).
  *   v1.1.2 -- 2026-10-23 -- The operator comes from setupOperator (a password and the password
  *     sign-in); POST /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22). Test 6: an
@@ -144,6 +145,9 @@ await test('6. an owner who is not an operator cannot add a peer or change one (
   const list = await json('/v1/federation/peers', { headers: auth(plain.token) });
   assert(list.status === 403 && list.body?.error?.code === 'ACCESS_DENIED',
     `list peers as a plain owner: expected 403 ACCESS_DENIED, got ${list.status}: ${JSON.stringify(list.body)}`);
+  const peers = (await json('/v1/federation/peers', { headers: auth(ownerToken) })).body.data.peers as any[];
+  assert(!peers.some(x => x.node_id === 'aimeat-test-001-niother'), 'the refused add made no peer');
+  assert(peers.find(x => x.node_id === PEER)?.status !== 'suspended', `the refused change left the peer's status: ${peers.find(x => x.node_id === PEER)?.status}`);
 });
 
 console.log(`\n${'═'.repeat(50)}`);

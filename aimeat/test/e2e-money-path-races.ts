@@ -28,6 +28,7 @@
  *   registers: Stripe's id for the UCP card, and a kept-card handler for the renewal.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=money-path-races
  * @version-history
+ *   2026-12-15 — Rule 2b: the consumer's balance reads the same after the refused second deliver.
  *   2026-11-15 — Audit L084 (e2e-memory-full's key-ceiling half, held here where the config is
  *     in-process): the next new key past memoryMaxKeysPerAgent is 413 QUOTA_EXCEEDED and not stored.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -207,6 +208,7 @@ await test('One delivery over REST settles as before', async () => {
     assert(await balance(consumer.token) === before - TOLL, 'charged once');
     const again = await json(`/v1/exchange/work/${id}/deliver`, { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ output: {} }) });
     assert(again.status === 409 && again.body.error?.code === 'WORK_NOT_OPEN', `again ${again.status}`);
+    assert(await balance(consumer.token) === before - TOLL, 'the refused second deliver charged nothing more');
 });
 
 // ── The UCP checkout ──────────────────────────────────────────────────────────────────────────

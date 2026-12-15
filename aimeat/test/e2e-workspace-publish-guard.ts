@@ -8,6 +8,8 @@
  *   - A2: a space declared `versioned:false` (e.g. a request queue) keeps only .latest — publishing it
  *     (even with real changes) never writes a .version.N.
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused stranger publish and the skipped republish read the records as
+ *     they were; the admin's and the agent's publishes read back as .latest.
  *   v1.4.0 — 2026-11-15 — Audit M185, L131: a contributor is refused a meta.* publish by the namespace
  *     rule; the first two note drafts are written through POST /v1/organisms/:id/workspace/drafts.
  *   v1.3.0 — 2026-10-31 — A viewer and a member with no grant cannot reopen a record by moving the
@@ -178,6 +180,8 @@ await test('A stranger cannot publish into the workspace', async () => {
     // exists and hiding it would be theatre. What must not happen is that they can write to it.
     // Pinned to the one status so "public but not writable" stays the tested answer.
     assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body)}`);
+    const base = `${root()}.shared.notes.n1`;
+    assert(await versionCount(base) === 2 && (await latestValue(base))?.title === 'v2', 'the refused publish left n1 at v2');
 });
 
 await test('An unauthenticated caller cannot publish into the workspace', async () => {
@@ -216,6 +220,7 @@ await test('POSITIVE CONTROL: owner A still publishes, and the guard still skips
     });
     assert(r.status === 200, `owner publish ${r.status}: ${JSON.stringify(r.body)}`);
     assert(r.body.data.skipped === true, `an unchanged republish must skip, got ${JSON.stringify(r.body.data)}`);
+    assert(JSON.stringify(await latestValue(base)) === JSON.stringify(live) && await versionCount(base) === 0, 'the skipped publish left .latest as it was and wrote no version');
 });
 
 // ── A member's workspace role decides who publishes and reopens ──
@@ -329,6 +334,11 @@ await test('POSITIVE CONTROL: the contributor reopens, the admin publishes, the 
     const session = await openSession(BASE, agent.token, 'e2e-publish-guard-creator-agent');
     const r = await callTool(session, 'aimeat_workspace_publish', { organism_id: orgId, ws: WS, namespace: 'shared.notes', id: 'c2' });
     assert(!r.isError, `creator's agent MCP publish: ${r.text.slice(0, 200)}`);
+    // The members' read of the published (.latest) records, whoever's namespace holds them.
+    const rows = await json(`/v1/organisms/${orgId}/workspace/records?ws=${WS}&space=note`, { headers: auth() });
+    const titleOf = (id: string) => ((rows.body.data?.records ?? []) as any[]).find(r => r.id === id)?.value?.title;
+    assert(titleOf('c1') === 'by C, edited', `the admin's publish reads back as c1: ${rows.status} ${JSON.stringify(rows.body.data?.records ?? rows.body.error).slice(0, 300)}`);
+    assert(titleOf('c2') === 'second by C', `the agent's publish reads back as c2: ${titleOf('c2')}`);
 });
 
 await test('Cleanup owners C, V, N and D', async () => {

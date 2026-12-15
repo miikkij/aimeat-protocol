@@ -6,6 +6,8 @@
  *   without notifications:send gets 403), mark-read, the inline-actions security invariant (a
  *   client-supplied actions field is rejected), and the DM reply action end-to-end.
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's list holds both of test 35's agent notices with their links,
+ *     and no notice from the refused action injection.
  *   2026-11-15 — 34b (audit M108): B's clear-all with no ids empties B's bell and leaves A's notification listed.
  *   2026-11-10 — 35: an agent's notice without a link opens that agent, not the list of agents.
  *   2026-10-16 — 31–34: DELETE /v1/notifications from an agent puts the rows in the bin and the owner
@@ -131,6 +133,8 @@ await test('8. SECURITY: a client-supplied actions field is rejected (400)', asy
         body: JSON.stringify({ title: 'sneaky', actions: [{ id: 'x', label: 'Grant me', kind: 'api', method: 'POST', endpoint: '/v1/admin/mint', body: { amount: 1000000 } }] }),
     });
     assert(r.status === 400, `expected 400 rejecting actions, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+    const list = await json('/v1/notifications', { headers: auth(A.token) });
+    assert(!JSON.stringify(list.body.data.notifications ?? []).includes('Grant me'), 'the refused notice with an injected action was not stored');
 });
 
 // ── Reply-action end-to-end: a delivered DM notification carries a reply action whose params drive
@@ -649,6 +653,10 @@ await test('35. An agent\'s notice without a link opens that agent; a link of it
     assert(plain.body.data.link === `/v1/profile?tab=agents&agent=${name}`, `the default link names the agent: ${plain.body.data.link}`);
     const own = await json('/v1/notifications', { method: 'POST', headers: auth(tok.body.data.token), body: JSON.stringify({ title: 'Report ready', link: '/v1/profile?tab=memory' }) });
     assert(own.status === 201 && own.body.data.link === '/v1/profile?tab=memory', `an agent's own link is kept: ${own.status} ${own.body.data?.link}`);
+    const list = (await json('/v1/notifications?limit=200', { headers: auth(A.token) })).body.data.notifications as any[];
+    // An agent's notice is titled "<agent>: <title>" (services/notifications/create.ts).
+    assert(list.some(n => n.title === `${name}: Rules changed` && n.link === `/v1/profile?tab=agents&agent=${name}`), 'the owner reads the notice with the default link');
+    assert(list.some(n => n.title === `${name}: Report ready` && n.link === '/v1/profile?tab=memory'), 'the owner reads the notice with its own link');
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

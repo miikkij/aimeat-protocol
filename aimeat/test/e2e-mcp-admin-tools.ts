@@ -40,6 +40,7 @@
  *   - The account's own tools: secrets, access, usage report, agent statistics
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-tools
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator's hook binding reads back on aimeat_admin_hooks.
  *   v1.5.1 — 2026-12-14 — aimeat_admin_sso_update read back on aimeat_admin_sso_get: the name and the
  *     login visibility are stored, not only answered.
  *   v1.5.0 — 2026-12-14 — aimeat_admin_sso_idp_metadata read back on aimeat_admin_sso_get; aimeat_secret_host_set
@@ -326,6 +327,8 @@ await test("aimeat_admin_hook_set: refused to the ordinary owner's agent, nothin
     const r = await callTool(opAdmin, 'aimeat_admin_hook_set', { hook: 'post_settlement', actions: [id] });
     assert(!r.isError && r.data.hook === 'post_settlement' && r.data.actions.length === 1, `operator hook_set: ${r.text.slice(0, 300)}`);
     assert(String(r.data.actions[0]).startsWith(`${id}#`), `the binding names its provider: ${short(r.data.actions)}`);
+    const after = await callTool(opAdmin, 'aimeat_admin_hooks', {});
+    assert(after.data.hooks.find((h: any) => h.name === 'post_settlement').actions.length === 1, 'the binding reads back on the hooks overview');
     const unknown = await callTool(opAdmin, 'aimeat_admin_hook_set', { hook: 'no_such_moment', actions: [id] });
     assert(unknown.isError && /INVALID_INPUT/.test(unknown.text), `unknown hook: ${unknown.text.slice(0, 200)}`);
 });

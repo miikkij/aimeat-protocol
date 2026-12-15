@@ -21,6 +21,7 @@
  *   a script calling it threw a TypeError (500 EXTENSION_ERROR). The "GUARD" assertions held there
  *   trivially, and say so.
  * @version-history
+ *   2026-12-15 — Rule 2b: the customer draft c1 reads back whole after the refused and the admitted write.
  *   v1.0.0 — 2026-12-14 — Initial.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=extension-workspace-create
@@ -178,6 +179,8 @@ await test('The owner in person: creates a workspace with two spaces and a locke
     expectRefusal(bad, 422, 'SCHEMA_VALIDATION_FAILED');
     const good = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: wsByOwner, space: 'customer', id: 'c1', value: { id: 'c1', name: 'Alice Oy' } }) });
     assert(good.status === 200 || good.status === 201, `a whole record is written: ${good.status} ${JSON.stringify(good.body?.error)}`);
+    const draft = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${wsByOwner}.shared.customer.c1.draft`)}`, { headers: auth(A.token) });
+    assert(draft.body.data?.value?.name === 'Alice Oy', `the stored draft is the whole record: ${draft.status} ${JSON.stringify(draft.body.data?.value ?? draft.body.error)}`);
 });
 
 await test('No manifest and no objectTypes: an empty workspace, as POST /v1/organisms/{id}/workspaces makes', async () => {

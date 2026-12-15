@@ -17,6 +17,7 @@
  *   is refused that answer; the operator's finder lists a workspace whose manifest is gone, only to
  *   an operator, and rebuilds its shape from the records.
  * @version-history
+ *   2026-12-15 — Rule 2b: carol's workspace read no longer holds the document she removed.
  *   v1.2.0 — 2026-12-07 — 16, 16b and 16f to 16h: a new, restored or empty workspace is held by its
  *     maker again (services/workspace/provision.ts v1.9.0), so the maker reads its manifest and the
  *     registry by key; 16 and 16b still prove it stays when the maker is erased. Their setup had
@@ -248,6 +249,8 @@ await test('10. a plain writer is erased: bob\'s documents stay, written by a fo
   assert(String(notesOf(held).find(n => n.id === 'from-carol')?._writtenBy).includes(carol.name), 'carol wrote her own');
   const del = await json(`/v1/organisms/${org}/workspace/records/delete`, { method: 'POST', token: carol.token, body: { ws, namespace: 'shared.notes', ids: ['from-alice'] } });
   assert(del.status === 200 && del.body?.data?.deleted?.length === 1, `an owner of the place removes a document it holds: ${del.status} ${short(del.body)}`);
+  const afterDelete = await readWs(org, ws, carol);
+  assert(!notesOf(afterDelete).some(n => n.id === 'from-alice'), 'the removed document no longer reads');
 });
 
 // ── A member leaves, then their account is erased ──────────────────────────────────────────────

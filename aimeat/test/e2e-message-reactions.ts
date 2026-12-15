@@ -20,6 +20,8 @@
  *   32200 and 32300).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-message-reactions
  * @version-history
+ *   2026-12-15 — Rule 2b: the thread read after the MCP take-back, after the two 404 refusals and after
+ *     the take-back while rate-limited shows each mark gone or never written.
  *   2026-12-12 — The limits on new marks: 20 different marks per person and message (409), the same
  *     over the federation route, and 60 new marks a minute per account (429 with Retry-After); a mark
  *     already given and taking one back pass (unit review 2026-12-10, F-598a9c11db).
@@ -254,6 +256,8 @@ try {
         assert(seen.some(s => s.reaction === '🙏' && s.by.includes(alice.ghii)), `carol sees it: ${JSON.stringify(seen)}`);
         const back = await call('aimeat_dm_react', { message_id: local.id, reaction: '🙏', as_owner: true, remove: true });
         assert(back.ok && back.data.removed === true, `take back: ${back.text}`);
+        const after = await marksSeenBy(A, carol, local.conversationId, local.id);
+        assert(!after.some(s => s.reaction === '🙏' && s.by.includes(alice.ghii)), `carol no longer sees it: ${JSON.stringify(after)}`);
     });
 
     console.log('\nThe refusals');
@@ -278,6 +282,9 @@ try {
         assert(stranger.status === 404, `stranger: ${stranger.status}`);
         const notParty = await react(A, narrowAgent, local.id, '✓');
         assert(notParty.status === 404, `agent as itself: ${notParty.status}`);
+        const seen = await marksSeenBy(A, carol, local.conversationId, local.id);
+        // carol's own ✓ from an earlier test stays; the refused callers added no name to any mark.
+        assert(seen.every(s => s.by.every(b => b === alice.ghii || b === carol.ghii)), `the refused marks were not written: ${JSON.stringify(seen)}`);
     });
 
     await test('REFUSED: as_owner without messages:send-as-owner is 403 SCOPE_DENIED', async () => {
@@ -372,6 +379,8 @@ try {
         assert(raw.status === 429 && Number(raw.headers.get('retry-after')) > 0, `Retry-After: ${raw.status} ${raw.headers.get('retry-after')}`);
         const undo = await unreact(A, carol, msgs[0].id, 'r0');
         assert(undo.status === 200 && undo.body.data.removed === true, `take back while limited: ${undo.status} ${JSON.stringify(undo.body)}`);
+        const left = await marksSeenBy(A, alice, msgs[0].conversationId, msgs[0].id);
+        assert(!left.some(s => s.reaction === 'r0'), `alice no longer sees r0: ${JSON.stringify(left)}`);
     });
 } finally {
     for (const s of servers) { try { s.close(); } catch { /* closing */ } }

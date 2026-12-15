@@ -19,6 +19,7 @@
  *   listed, open to anyone and with no access code. An unlisted or signed-in-only new app, and an
  *   unlisted fork, are not announced; making the app public announces it once.
  * @version-history
+ *   2026-12-15 — Rule 2b: after owner A's refused PUT the operator reads visibility.content_access unchanged.
  *   v1.1.0 — 2026-10-21 — The owner's agent without storage:read reads the owner's members data package on
  *     the closed node, and gets 403 on a private one (secaudit 2026-10 v41, capability-loss review).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V1.6 and the new-app feed ruling).
@@ -174,6 +175,8 @@ await test('Setup: the operator (first account), owners A and B, an agent of A; 
 await test('A non-operator cannot close the node (403 on PUT /v1/admin/config)', async () => {
     const r = await call('/v1/admin/config', { token: A.token, method: 'PUT', body: { changes: [{ path: 'visibility.content_access', value: 'signed-in' }] } });
     assert(r.status === 403, `owner A sets the config: ${show(r)}`);
+    const cfg = await call('/v1/admin/config', { token: op.token });
+    assert(cfg.body.data?.schema?.['visibility.content_access']?.value !== 'signed-in', `the refused change left the node open: ${JSON.stringify(cfg.body.data?.schema?.['visibility.content_access'])}`);
 });
 
 await test('The operator closes the node: anonymous reads nothing', async () => {

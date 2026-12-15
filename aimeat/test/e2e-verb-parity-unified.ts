@@ -15,6 +15,7 @@
  *   another owner, and for tasks another agent of the same owner.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=verb-parity-unified
  * @version-history
+ *   2026-12-15 — Rule 2b: the task the owner deleted reads 404.
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 13a of 2026-11-05).
  */
 
@@ -163,6 +164,8 @@ await test('4b. another agent of the same owner and another owner cannot delete 
     assert(still.status === 200, `the task is still there: ${still.status}`);
     const byOwner = await rest('DELETE', `/v1/agents/${worker.name}/tasks/${id}`, alice.token);
     assert(byOwner.status === 200, `the owner deletes it: ${byOwner.status} ${short(byOwner.body.error)}`);
+    const gone = await rest('GET', `/v1/agents/${worker.name}/tasks/${id}`, alice.token);
+    assert(gone.status === 404, `the deleted task reads 404: ${gone.status}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

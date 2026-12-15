@@ -27,6 +27,7 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-account
  * @version-history
+ *   2026-12-15 — Rule 2b: the organism's member list holds no row for the refused remote add.
  *   v1.1.1 — 2026-12-14 — The freed-name case forgets the person's identifier on H, as H's erasure does
  *     since federation phase 4; the test's setup no longer matched the node.
  *   v1.1.0 — 2026-12-13 — The home account's creation time: a newcomer under a freed name (FED-35).
@@ -213,6 +214,8 @@ try {
         const other = await registerOwner(H.baseUrl, `memnever${stamp}`);
         const refused = await V.json(`/v1/organisms/${orgId}/members`, { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ ghii: `${other.name}@${H_ID}` }) });
         assert(refused.status === 404 && refused.body.error?.code === 'NO_MEMBER_ACCOUNT', `never signed in on V: ${refused.status} ${JSON.stringify(refused.body)}`);
+        const members = await V.json(`/v1/organisms/${orgId}/members`, { headers: auth(V.ownerToken) });
+        assert(!JSON.stringify(members.body.data?.members ?? []).includes(`${other.name}@`), 'the refused add made no member');
     });
 
     await test('with the setting off, the same sign-in answers the visitor session it always did', async () => {
