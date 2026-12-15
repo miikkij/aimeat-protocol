@@ -4,6 +4,7 @@
  *   to BOTH the manifest and the registry, the readme is replaced, and the id / objectTypes / content
  *   are untouched. Creator-only (a plain member gets 403); empty update is rejected.
  * @version-history
+ *   2026-12-15 — Rule 2b: the manifest is read back after the refused invalid manifest.
  *   v1.0.0 — 2026-06-09 — Initial.
  *   v1.1.0 — 2026-06-16 — add_spaces round-trips the optional `contract` + `description` fields
  *     (the workspace UI groups spaces by `contract`); a no-namespace entry is still rejected.
@@ -157,6 +158,8 @@ await test('2g. failure: a KPI with an out-of-enum `kind` is rejected', async ()
     const bad = { ...man, objectives: [{ id: 'bad', statement: 'x', kpis: [{ name: 'k', kind: 'bogus', target: { op: '<', value: 1 } }] }] };
     const r = await json(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { method: 'PUT', headers: auth(creatorTok), body: JSON.stringify({ manifest: bad }) });
     assert(r.status === 400, `expected 400 (INVALID_MANIFEST), got ${r.status}: ${JSON.stringify(r.body)}`);
+    const kept = (await json(`/v1/memory/${encodeURIComponent(`${root()}.meta.manifest`)}`, { headers: auth(creatorTok) })).body.data.value;
+    assert(!(kept?.objectives ?? []).some((o: any) => o.id === 'bad'), `the refused manifest was stored: ${JSON.stringify(kept?.objectives)}`);
 });
 
 await test('2e. failure: add_spaces entry without a namespace is rejected', async () => {

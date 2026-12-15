@@ -17,6 +17,7 @@
  *   theme fonts, and their own fonts in storage show to the operator as an inventory only.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=theme-fonts
  * @version-history
+ *   2026-12-15 — Rule 2b: the font list is read after the refused removal over MCP.
  *   v1.0.0 — 2026-10-03 — Initial suite (font manager).
  *   v1.0.1 — 2026-10-10 — The base-face count is read from THEME_FACES (nightly sweep red since IBM
  *     Plex Sans and Mono made it 25), and every base face must have its licence trail.
@@ -320,6 +321,8 @@ await test('Removal is refused while a style names the face, with the theme and 
     const opAgent = await mcpSessionFor(opToken, opName, 'fontopagent3', ['memory:read', 'site:theme-write']);
     const t = await opAgent.call('aimeat_theme_font_save', { family: FAMILY, remove: true });
     assert(t.isError && t.text.startsWith('FONT_IN_USE'), t.text);
+    const fonts = await json('/v1/themes/fonts');
+    assert((fonts.body.data.added as any[]).some((x: any) => x.family === FAMILY), 'the refused removal took the font away');
 });
 
 await test('A base face cannot be removed → 409 BASE_FACE', async () => {

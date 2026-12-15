@@ -7,6 +7,7 @@
  *   records space, that a per-record override beats the space flag, and that the share access mode
  *   (account) still gates the anonymous read.
  * @version-history
+ *   2026-12-15 — Rule 2b: 2 reads the public records after B's refused share (still 404).
  *   v1.0.0 — 2026-07-17 — Initial: the records analogue of e2e-workspace-public-sharing (the generic
  *     anonymous read for public record spaces — Experience Center curriculum reads through it).
  */
@@ -81,6 +82,8 @@ await test('1. public records 404 before anything is shared (no disclosure)', as
 await test('2. share write is gated: owner B (not a member) gets 403', async () => {
     const r = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: { Authorization: `Bearer ${B.ownerToken}` }, body: JSON.stringify({ spaces: { item: true } }) });
     assert(r.status === 403, `expected 403, got ${r.status}`);
+    const pub = await json(`/v1/organisms/${orgId}/workspace/public/records?ws=${WS}`);
+    assert(pub.status === 404, `the refused share opened the records: ${pub.status}`);
 });
 
 await test('3. owner A makes the item space public (PUT share)', async () => {

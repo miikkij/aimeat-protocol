@@ -12,6 +12,7 @@
  *     5. the owner in person lists and removes over REST as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ecosystem-apps-mcp
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's list is read after the delete.
  *   v1.0.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 4.4 item 2).
  */
@@ -109,6 +110,8 @@ await test('5. The owner in person still lists and removes over REST', async () 
   assert(list.status === 200 && list.body.data.ecosystem_apps.some((a: any) => a.app === 'crmdesk'), `owner list ${list.status}`);
   const del = await json('/v1/ecosystem-apps/crmdesk', { method: 'DELETE', headers: auth(alice.token) });
   assert(del.status === 200 && del.body.data.deleted === true, `owner delete ${del.status}`);
+  const after = await json('/v1/ecosystem-apps', { headers: auth(alice.token) });
+  assert(after.status === 200 && !after.body.data.ecosystem_apps.some((a: any) => a.app === 'crmdesk'), 'the deleted app is still in the owner\'s list');
 });
 
 finish();

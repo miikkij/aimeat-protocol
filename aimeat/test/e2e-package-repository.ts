@@ -18,6 +18,8 @@
  *   - Phase 8: aimeat_package_repository and aimeat_package_pull over C's node MCP
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-repository
  * @version-history
+ *   2026-12-15 — Rule 2b: C's version list of its copy is read before and after the pull refused with the
+ *     repository role off and the refused beta pull on the stable channel.
  *   2026-12-14 — Phase 8: C's agent lists R's entitled package with aimeat_package_repository and pulls it with
  *     aimeat_package_pull; C's owner reads it on C's versions route; an agent without packages:write is refused
  *     both and nothing lands (Rule 2b, stub scan batch A).
@@ -213,6 +215,9 @@ await test('C pulls it and installs it managed, with auto-update on', async () =
     instanceId = inst.body.data.id;
 });
 
+/** C's own copy of the package, as C's owner reads its version list: a refused pull leaves it as it was. */
+const localVersions = async () => JSON.stringify((await C.json(`/v1/packages/${encodeURIComponent(localGroup)}/versions`, { headers: auth(C.ownerToken) })).body.data?.versions);
+
 console.log('\nPhase 3 — Refusals');
 
 await test('An unsigned read of the private package answers 404', async () => {
@@ -234,10 +239,12 @@ await test('A request naming C but signed with another key answers 401', async (
 await test('With the repository role off, even the entitled node is not served', async () => {
     R.config.packageRepository = false;
     try {
+        const before = await localVersions();
         const r = await C.json('/v1/federation/packages/pull', {
             method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ group_id: groupOnR, node_id: R.nodeId }),
         });
         assert(r.status === 404, `expected 404, got ${r.status} ${JSON.stringify(r.body)}`);
+        assert(await localVersions() === before, 'the refused pull changed C\'s copy');
     } finally {
         R.config.packageRepository = true;
     }
@@ -464,6 +471,7 @@ await test('A new grant runs the updates again; the stable channel takes the new
 
 await test('A beta version is not served on the stable channel, and naming it answers not found', async () => {
     v5 = await publishVersion('v5', 'beta');
+    const before = await localVersions();
     const listing = await C.json(`/v1/federation/peers/${encodeURIComponent(R.nodeId)}/packages`, { headers: auth(C.ownerToken) });
     const row = (listing.body.data.packages as any[]).find((p) => p.group_id === groupOnR);
     assert(row?.version === v4 && row?.channel === 'stable', `stable lists v4: ${JSON.stringify(row)}`);
@@ -471,6 +479,7 @@ await test('A beta version is not served on the stable channel, and naming it an
         method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ group_id: groupOnR, node_id: R.nodeId, version: v5 }),
     });
     assert(direct.status === 404 && direct.body.error?.code === 'NOT_FOUND', `v5 on stable: ${direct.status} ${JSON.stringify(direct.body)}`);
+    assert(await localVersions() === before, 'the refused beta pull changed C\'s copy');
 });
 
 await test('An unknown channel is refused', async () => {

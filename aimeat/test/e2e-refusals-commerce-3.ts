@@ -18,6 +18,7 @@
  *   Why: a dispute moves morsels between two parties, and each step is the act of one of them.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-commerce-3
  * @version-history
+ *   2026-12-15 — Rule 2b: the dispute is read after the requester's escalation.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
@@ -220,6 +221,7 @@ await test('POST /v1/work/{tc}/escalate: the stranger gets 403, the agent withou
     assert((await thread(tc)).status === 'open', 'a refused escalation changed the dispute');
     const own = await call(requester, 'POST', `/v1/work/${tc}/escalate`, {});
     assert(own.status === 200 && own.body.data.status === 'escalated', `requester escalate: ${own.status} ${short(own.body)}`);
+    assert((await thread(tc)).status === 'escalated', 'the dispute read after the escalation is not escalated');
 });
 
 finish();

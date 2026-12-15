@@ -11,6 +11,7 @@
  *   nothing: the genesis peer keeps its status and its subscriptions, and the invite stays open.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-federation
  * @version-history
+ *   2026-12-15 — Rule 2b: 4 reads the invite list after the operator's revoke.
  *   v1.1.0 — 2026-12-15 — 7: the status of the operator's outbound peering request is refused to bob
  *     (403) and to an anonymous caller (401); the operator reads it. Red before the route asked
  *     requireOperator: bob read the request's addresses and state with 200.
@@ -131,6 +132,9 @@ await test('4. the link invites: bob may neither list nor revoke one, and the in
     assert(own.status === 200 && invite?.state === 'open', `bob's refused revoke changed the invite: ${show(own)} ${JSON.stringify(invite)}`);
     const revoked = await call('DELETE', `/v1/federation/link-invites/${inviteId}`, op.token);
     assert(revoked.status === 200 && revoked.body.data.revoked === true, `the operator revokes the invite: ${show(revoked)}`);
+    const after = await call('GET', '/v1/federation/link-invites', op.token);
+    const gone = (after.body.data?.invites as Body[] | undefined)?.find(i => i.id === inviteId);
+    assert(!gone || gone.state !== 'open', `the revoked invite is still open: ${JSON.stringify(gone)}`);
 });
 
 await test('5. the policy book rebuild: bob is refused, the operator rebuilds', async () => {

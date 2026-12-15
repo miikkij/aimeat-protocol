@@ -24,6 +24,7 @@
  *   test/unit/publish-request-content-binding.test.ts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-publish-request-content-swap
  * @version-history
+ *   2026-12-15 — Rule 2b: KEPT reads both cortexes installed public as another account.
  *   2026-10-22 — The asking agent and a sibling without publish:public are refused the approval with a
  *     403, and the request still waits (check:denial-coverage).
  *   2026-10-22 — Initial (secaudit 2026-10, apply-skill.ts:applySkillPublish:semver-restarts-on-delete-recreate,
@@ -267,6 +268,8 @@ await test('KEPT: the owner in person and the agent holding publish:public insta
     assert(o.status === 201 && o.body.data?.visibility === 'public', `owner: ${o.status} ${short(o.body.error)}`);
     const p = await install(publisher.token, `pcs-cx-pub-${STAMP}`, 'PUBLISHER');
     assert(p.status === 201 && p.body.data?.visibility === 'public', `publisher: ${p.status} ${short(p.body.error)}`);
+    assert((await otherReads(`pcs-cx-own-${STAMP}`)).status === 200, 'another account cannot read the owner\'s public cortex');
+    assert((await otherReads(`pcs-cx-pub-${STAMP}`)).status === 200, 'another account cannot read the publisher\'s public cortex');
 });
 
 console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);

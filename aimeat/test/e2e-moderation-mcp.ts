@@ -12,6 +12,7 @@
  *        one, which dismisses the flag; another owner's agent may neither list nor decide it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=moderation-mcp
  * @version-history
+ *   2026-12-15 — Rule 2b: the flag is read after the refused second review.
  *   v1.1.0 — 2026-12-14 — 2a-2b: aimeat_flag_appeal read back on the operator's GET /v1/appeals (pending, its reason);
  *     the refused appeal is not listed.
  *   v1.0.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
@@ -154,6 +155,8 @@ await test('3c. The creator\'s agent overturns it: the appeal is decided and the
   assert((flags.body.data as any[]).find((f) => f.id === flagOnOrgContent)?.status === 'dismissed', 'the flag is dismissed');
   const again = await callTool(s, 'aimeat_appeal_review', { appeal_id: orgAppeal, decision: 'upheld' });
   assert(again.isError && /^ALREADY_REVIEWED: /.test(again.text), `second: ${again.text.slice(0, 200)}`);
+  const after = await json('/v1/flags?per_page=100', { token: operator.token });
+  assert((after.body.data as any[]).find((f) => f.id === flagOnOrgContent)?.status === 'dismissed', 'the refused second review changed the flag');
 });
 
 finish();

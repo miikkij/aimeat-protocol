@@ -17,6 +17,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-memory-namespaces
  * @version-history
+ *   2026-12-15 — Rule 2b: the agent's own copies are read back, and the owner's namespace is read after the owner's
+ *     refused POST and the refused PATCH of an identity-named agents key.
  *   2026-12-15 — A same-owner record only its visibility hides answers 403 READ_AS_OWNER_REQUIRED (REST)
  *     and READ_AS_OWNER_REQUIRED (MCP) with the word and the address, and a list says `omitted`. The 404
  *     assertions asserted the defect: an agent holding memory:write-as-owner wrote its owner_scope record
@@ -457,6 +459,8 @@ async function main() {
         });
         assert(w.status === 201 && w.body.data.shadowed_by === undefined,
             `another owner's key must not be named, got ${JSON.stringify(w.body.data)}`);
+        const mine = await json('/v1/memory/nstest.crossowner.only', { headers: { Authorization: `Bearer ${agentToken}` } });
+        assert(mine.body.data?.value?.by === 'agent', `the agent reads its own copy: ${JSON.stringify(mine.body.data?.value)}`);
     });
 
     await test('an agent WITHOUT memory:read is not told the owner holds the key (the warning is a read)', async () => {
@@ -589,6 +593,8 @@ async function main() {
         assert(w.status === 201, `write: ${w.status}`);
         assert(w.body.data.owner_gaii === agentGaii,
             `ordinary writes must not move, got ${w.body.data.owner_gaii}`);
+        const asAgent = await json('/v1/memory/nstest.asowner.unmoved', { headers: { Authorization: `Bearer ${agentToken}` } });
+        assert(asAgent.body.data?.value?.by === 'agent', `the agent reads it in its own namespace: ${JSON.stringify(asAgent.body.data)}`);
     });
 
     await test('the owner grants memory:write-as-owner', async () => {
@@ -730,6 +736,7 @@ async function main() {
             body: JSON.stringify({ key: identityKey('readme'), value: 'x' }),
         });
         assert(w.status === 400 && w.body.error?.code === 'AGENT_KEY_NOT_A_NAME', `got ${w.status} ${w.body.error?.code}`);
+        await nothingStored('owner POST');
     });
 
     await test('the node MCP tool refuses it with the same code', async () => {
@@ -745,6 +752,7 @@ async function main() {
             body: JSON.stringify({ patch: { step: 1 } }),
         });
         assert(w.status === 400 && w.body.error?.code === 'AGENT_KEY_NOT_A_NAME', `got ${w.status} ${JSON.stringify(w.body.error)}`);
+        await nothingStored('PATCH');
     });
 
     await test('PUT refuses it', async () => {

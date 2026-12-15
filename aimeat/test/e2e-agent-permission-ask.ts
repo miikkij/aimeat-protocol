@@ -30,6 +30,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=agent-permission-ask
  * @version-history
+ *   2026-12-15 — Rule 2b: after the agent's own and another owner's refused allow, the owner's agent list shows the
+ *     word not granted.
  *   2026-12-14 — Phase 4b: a key-signed agent's token issued before the Allow is told to renew, and the
  *     renewed token delivers (incident-after-the-owner-presses-allow-an-agent-s-own-token-is-still--mxmcipim).
  *   v1.4.0 — 2026-11-29 — Phase 9: a removed agent's question leaves the bell
@@ -183,13 +185,22 @@ await test('A REST refusal hands an agent details.allow_url', async () => {
     const r = await json('/v1/messages', auth(agentRestToken, { method: 'POST', body: JSON.stringify({ to: strangerGhii, subject: 'x', body: 'y' }) }));
     assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `expected SCOPE_DENIED, got ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert(String(r.body?.error?.details?.allow_url ?? '').includes('/v1/allow?agent='), `no allow_url: ${JSON.stringify(r.body?.error)}`);
+    const inbox = await json('/v1/messages/inbox', auth(strangerToken));
+    assert(inbox.status === 200 && !JSON.stringify(inbox.body.data).includes(agentGaii), `the refused message reached the recipient: ${JSON.stringify(inbox.body.data).slice(0, 200)}`);
 });
 
 console.log('\nPhase 2: only the owner in person allows');
 
+/** The agent's granted words, read by its owner from the owner's agent list. */
+const grantedWords = async (): Promise<string[]> => {
+    const r = await json(`/v1/agents?owner=${encodeURIComponent(owner)}`, auth(ownerToken));
+    return ((r.body.data?.agents as any[] ?? []).find((a) => a.name === AGENT)?.default_scopes ?? []) as string[];
+};
+
 await test('The agent cannot allow itself, nor read the request (403)', async () => {
     const r = await json(`/v1/agents/${AGENT}/allow`, auth(agentRestToken, { method: 'POST', body: JSON.stringify({ scopes: ['messages:send'] }) }));
     assert(r.status === 403, `expected 403, got ${r.status}`);
+    assert(!(await grantedWords()).includes('messages:send'), 'the agent\'s refused self-allow granted the word');
     const g = await json(`/v1/agents/${AGENT}/allow?need=messages:send`, auth(agentRestToken));
     assert(g.status === 403, `GET: expected 403, got ${g.status}`);
 });
@@ -197,6 +208,7 @@ await test('The agent cannot allow itself, nor read the request (403)', async ()
 await test('Another owner cannot allow it, nor read the request (404)', async () => {
     const r = await json(`/v1/agents/${AGENT}/allow`, auth(strangerToken, { method: 'POST', body: JSON.stringify({ scopes: ['messages:send'] }) }));
     assert(r.status === 404, `expected 404, got ${r.status}`);
+    assert(!(await grantedWords()).includes('messages:send'), 'another owner\'s refused allow granted the word');
     const g = await json(`/v1/agents/${AGENT}/allow?need=messages:send`, auth(strangerToken));
     assert(g.status === 404, `GET: expected 404, got ${g.status}`);
 });

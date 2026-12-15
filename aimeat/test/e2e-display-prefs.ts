@@ -18,6 +18,7 @@
  *   because the place it would otherwise fail is the reader's browser.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-display-prefs
  * @version-history
+ *   2026-12-15 — Rule 2b: the time zone is read back after the refused zones and after the real one.
  *   v1.1.0 — 2026-11-05 — Two cases added after the existing ones: an app's own session reads the
  *     person's region and clock (the read the served aimeat-auth makes for the libraries' dates and
  *     numbers), and cleared settings reach it as null (codebase analysis 2026-11-03, decision 10b of
@@ -108,10 +109,12 @@ await test('An offset is not a time zone, and a made-up one is refused', async (
         assert(r.status === 400, `${bad}: expected 400, got ${r.status}`);
         assert(r.body.error?.code === 'INVALID_INPUT', `${bad}: expected INVALID_INPUT, got ${r.body.error?.code}`);
     }
+    assert((await me()).body.data.timezone === null, 'a refused zone was stored');
     // And a real one still passes, so the refusal is not simply refusing everything.
     const ok = await patch({ timezone: 'Europe/Helsinki' });
     assert(ok.status === 200, `Europe/Helsinki: ${ok.status} ${JSON.stringify(ok.body.error ?? '')}`);
     assert(ok.body.data.timezone === 'Europe/Helsinki', 'and it is stored');
+    assert((await me()).body.data.timezone === 'Europe/Helsinki', 'and the next read has it');
 });
 
 await test('A tag nothing can format with is refused', async () => {

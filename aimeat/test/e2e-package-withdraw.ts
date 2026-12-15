@@ -13,6 +13,7 @@
  *   - Phase 2: the withdrawal: the extension off, the owner told once, the version served no more
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-withdraw
  * @version-history
+ *   2026-12-15 — Rule 2b: after a withdraw refused for a short reason, the holder's extension is still active.
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 5).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -81,6 +82,8 @@ console.log('\nPhase 1 — Refusals');
 await test('A reason too short to tell an owner anything is refused', async () => {
     const r = await withdraw(authorToken, 'bad');
     assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `expected 400: ${r.status} ${JSON.stringify(r.body)}`);
+    const ext = await json(`/v1/extensions/${encodeURIComponent(extName)}`);
+    assert(ext.body.data?.extension?.status === 'active', `the refused withdraw changed the installed copy: ${JSON.stringify(ext.body.data?.extension?.status)}`);
 });
 
 await test('Another owner cannot withdraw the author\'s version', async () => {

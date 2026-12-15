@@ -20,6 +20,7 @@
  *   that builds the wrong body cannot be hidden by an install that never needed it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-packages
  * @version-history
+ *   2026-12-15 — Rule 2b: 6b reads the owner's instances after the agent's install becomes a request (no instance).
  *   v1.3.0 — 2026-12-14 — 1: the published version read back on REST with its component; 1b: aimeat_package_publish
  *     (connector-only) through the CLI dispatch with an agent's token read back on REST, and refused to an agent
  *     without packages:publish with no package left.
@@ -323,6 +324,8 @@ await test('6b. an agent without packages:install-code gets a request for the ow
     }));
     assert(out.status === 'awaiting_owner' && (out.missing ?? []).includes('packages:install-code'),
         `expected a request naming packages:install-code, got ${JSON.stringify(out).slice(0, 300)}`);
+    const instances = await json('/v1/instances', { headers: authed(owner.token) });
+    assert(!(instances.body.data?.instances ?? []).some((i: any) => i.label === 'Asked for'), 'the request installed the package');
 });
 
 await test('7. installing gives the owner their own copy, with the addresses it registered', async () => {

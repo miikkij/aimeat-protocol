@@ -22,6 +22,7 @@
  *   stopped for whatever runs next.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-maintenance-access
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator reads maintenance still off after each refused switch.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F19a-02).
  */
 import { registerOwner, ownerSignIn, type RegisteredOwner } from './helpers/owner-login.js';
@@ -96,6 +97,7 @@ console.log('\nPhase 1 — who may switch it');
 await test('A plain owner cannot switch maintenance on (403), nor read it (403)', async () => {
     const post = await setMaintenance(true, plain.token);
     assert(post.status === 403, `plain owner POST: ${post.status} ${short(post.body)}`);
+    assert(await maintenanceState() === false, 'the refused switch turned maintenance on');
     const get = await json('/v1/admin/maintenance', { token: plain.token });
     assert(get.status === 403, `plain owner GET: ${get.status} ${short(get.body)}`);
 });
@@ -103,11 +105,13 @@ await test('A plain owner cannot switch maintenance on (403), nor read it (403)'
 await test('A plain owner\'s agent cannot switch it on (403)', async () => {
     const post = await setMaintenance(true, plainAgent.token);
     assert(post.status === 403, `agent POST: ${post.status} ${short(post.body)}`);
+    assert(await maintenanceState() === false, 'the refused switch turned maintenance on');
 });
 
 await test('The operator\'s agent without operator:admin cannot switch it on (403)', async () => {
     const post = await setMaintenance(true, opAgentWithout.token);
     assert(post.status === 403, `operator's agent without the word: ${post.status} ${short(post.body)}`);
+    assert(await maintenanceState() === false, 'the refused switch turned maintenance on');
 });
 
 await test('No credential: 401 for POST and GET', async () => {

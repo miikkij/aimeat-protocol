@@ -18,6 +18,7 @@
  *     5. the kit bundle, its stylesheet and the library catalogue carry the ornaments.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=designbook-ornaments
  * @version-history
+ *   2026-12-15 — Rule 2b: after another account's refused proposal under my id, my part is read back unchanged.
  *   v1.1.0 — 2026-10-30 — The eleven sets: seeded, previewed whole, proposed, refused in words, adopted
  *     as one ornamentSet line, in the bundle, the stylesheet and the catalogue.
  *   v1.0.0 — 2026-10-29 — Initial.
@@ -147,6 +148,8 @@ await test('Another account cannot take my proposed ornament, nor propose under 
     body: JSON.stringify({ part: { id: lushId, kind: 'ornament', title: 'Taken', summary: 'An id another account already holds.', body: { ornament: 'rope' } } }),
   });
   assert(same.status === 409 && same.body.error?.code === 'ID_TAKEN', `same id: ${same.status} ${same.body.error?.code}`);
+  const mine = await json(`/v1/designbook/${lushId}`, { headers: auth(me.token) });
+  assert(mine.status === 200 && mine.body.data?.part?.title !== 'Taken', `the refused proposal changed my part: ${JSON.stringify(mine.body.data?.part?.title)}`);
 });
 await test('An anonymous caller cannot adopt', async () => {
   const r = await json('/v1/designbook/ornament-rope/adopt', { method: 'POST', body: JSON.stringify({ filename: 'x.html' }) });

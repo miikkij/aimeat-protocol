@@ -15,6 +15,7 @@
  *       a PNG, both sources at once, storage_key without storage:read, and an agent of another owner.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-icon-upload
  * @version-history
+ *   2026-12-15 — Rule 2b: after another owner's key is refused, the icon is read back unchanged.
  *   v1.0.0 — 2026-11-15 — Initial.
  */
 import { BASE, assert, expectRefusal, finish, json as request, test } from './helpers/harness.js';
@@ -124,6 +125,7 @@ await test('another person\'s stored file is not the caller\'s: NOT_FOUND', asyn
     assert(st.body.ok === true, `other upload: ${st.status} ${short(st.body?.error)}`);
     const r = await callTool(session, 'aimeat_app_manage', { action: 'icon_upload', filename: FILE, storage_key: `theirs-${stamp}.png` });
     assert(r.isError && /NOT_FOUND/.test(r.text), `foreign key: ${r.text.slice(0, 200)}`);
+    assert((await iconOf(FILE)).b64 === PNG_RED, 'the refused foreign key changed the icon');
 });
 
 await test('a stored file that is not a PNG is refused by its bytes', async () => {

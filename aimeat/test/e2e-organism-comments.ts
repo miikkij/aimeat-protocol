@@ -5,6 +5,7 @@
  *   listing a target's thread (sorted, with anchor + parent), the membership gate (non-member 403),
  *   and author-only / admin delete: a plain member cannot delete another's comment, the creator can.
  * @version-history
+ *   2026-12-15 — Rule 2b: 5 reads the thread after the refused comment (still three).
  *   v1.2.0 — 2026-11-15 — Audit L096: the workspace is made by POST /v1/organisms/:id/workspaces, not
  *     by hand-written registry and manifest records.
  *   v1.1.0 — 2026-09-30 — Admin moderation: the creator deletes a member's comment, and a member who is
@@ -92,6 +93,8 @@ await test('4. List the thread → 3 comments, sorted, with anchor + parent', as
 await test('5. Missing body / target params are rejected (400)', async () => {
     const r = await json(`/v1/organisms/${orgId}/comments`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: WS, space: 'task', instance_id: 't1', body: '   ' }) });
     assert(r.status === 400, `expected 400, got ${r.status}`);
+    const list = await json(`/v1/organisms/${orgId}/comments?ws=${WS}&space=task&instance_id=t1`, { headers: auth(A.token) });
+    assert((list.body.data.comments || []).length === 3, `the refused comment was stored: ${(list.body.data.comments || []).length}`);
     const g = await json(`/v1/organisms/${orgId}/comments?ws=${WS}&space=task`, { headers: auth(A.token) });
     assert(g.status === 400, `expected 400 for missing instance_id, got ${g.status}`);
 });

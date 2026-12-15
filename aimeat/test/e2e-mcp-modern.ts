@@ -19,6 +19,7 @@
  *   (mcp/principal-bus.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-modern
  * @version-history
+ *   2026-12-15 — Rule 2b: the memory:read agent's refused write is read back as absent.
  *   v1.1.0 — 2026-11-21 — resources/list_changed per owner: red before the fix (the second owner's
  *     stream heard the first owner's write), green after (wish-mcp-kuuntelukanava-kertoo-toisen-omistajan-muistikirjoituste).
  *   v1.0.0 — 2026-10-20 — Initial (MCP SDK v2 migration steps 5 and 6, plan doc-mvguy322f9se).
@@ -214,6 +215,8 @@ await test('tools/list without a token stays the public catalogue (decision 3), 
 await test('→SCOPE_DENIED: a memory:read agent cannot write on 2026-07-28 either', async () => {
     const r = await modern('/v1/mcp', narrow.token, 'tools/call', { name: 'aimeat_memory_write', arguments: { key: 'modern/denied', value: 'x' } });
     assert(r.body.result?.isError === true && toolText(r).startsWith('SCOPE_DENIED'), `${r.status} ${toolText(r).slice(0, 200)}`);
+    const read = await modern('/v1/mcp', narrow.token, 'tools/call', { name: 'aimeat_memory_read', arguments: { key: 'modern/denied' } });
+    assert(read.body.result?.isError === true || !toolText(read).includes('"x"'), `the refused write was stored: ${toolText(read).slice(0, 200)}`);
 });
 
 await test("→ another owner's agent reading the same key reads its own empty namespace, never the first owner's value", async () => {

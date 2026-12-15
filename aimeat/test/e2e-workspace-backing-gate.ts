@@ -8,6 +8,7 @@
  *   failure from the same incident: kind:'document' without mode must resolve to document mode,
  *   not fall through to records.
  * @version-history
+ *   2026-12-15 — Rule 2b: 1 reads the refused manifest key back as absent.
  *   2026-11-15 — Audit L128: test 9 opens its throwaway storage on the run's backend (ownNodeDb).
  *   2026-10-27 — 8d: POST /v1/memory/bulk-delete keeps an append-only event, by prefix and by name
  *     (secaudit2026oct26, bulk-delete-skips-bin-refusals).
@@ -121,6 +122,8 @@ await test('1. direct manifest memory-write with backing:"knowledge" → rejecte
     };
     const r = await json('/v1/memory', { method: 'POST', headers: authH(), body: JSON.stringify({ key: `organism.${orgId}.w.ws-bad.meta.manifest`, value: manifest, visibility: 'private' }) });
     assert(r.status === 422, `expected 422 (schema enum), got ${r.status}: ${JSON.stringify(r.body)}`);
+    const kept = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.ws-bad.meta.manifest`)}`, { headers: authH() });
+    assert(kept.status === 404, `the refused manifest was stored: ${kept.status}`);
 });
 
 await test('2. MCP workspace_create with backing:"knowledge" → rejected with the instructive error', async () => {

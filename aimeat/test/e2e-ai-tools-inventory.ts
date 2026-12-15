@@ -26,6 +26,7 @@
  *   The operator puts both settings back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-tools-inventory
  * @version-history
+ *   2026-12-15 — Rule 2b: 5b reads the notification of the person the operator's AI invited over MCP.
  *   v1.0.1 — 2026-12-06 — 4c and 4d read the tools a lead sees from `ai_onboarding.tools`, the list the
  *     pages commit gave them beside `who`; the suite still read them inside `who`.
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
@@ -367,6 +368,9 @@ try {
         const ai = await openSession(BASE, opAgent.token, 'inventory-invite-ai');
         const r = await callTool(ai, 'aimeat_admin_agents', { action: 'invite', program: `rare-helper-${stamp}`, owners: [members[1].name] });
         assert(!r.isError && r.data.invited === 1, `invite over MCP: ${r.text.slice(0, 200)}`);
+        const bell = await json('/v1/notifications', { headers: auth(members[1].token) });
+        const notes = ((bell.body.data?.notifications ?? bell.body.data?.items ?? []) as any[]).filter(n => n.type === 'ai_tool_invite');
+        assert(notes.length === 1, `the invited person's notification: ${short(notes)}`);
         const missing = await callTool(ai, 'aimeat_admin_agents', { action: 'invite', program: `never-seen-${stamp}`, owners: [bob.name] });
         assert(missing.isError && missing.text.startsWith('NOT_FOUND'), `an unknown program over MCP: ${missing.text.slice(0, 200)}`);
     });

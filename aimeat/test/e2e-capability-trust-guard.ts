@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-capability-trust-guard
  * @version-history
+ *   2026-12-15 — Rule 2b: the stats the PUT tried to set are read back from the stored capability.
  *   v1.1.2 — 2026-11-15 — Audit M067: a third owner's unvouch removes nothing and the vouch stands.
  *   v1.1.1 — 2026-10-23 — The operator comes from setupOperator (a password and the password sign-in);
  *     POST /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
@@ -147,6 +148,9 @@ await test('PUT stats does not invent invocations', async () => {
     assert(s.totalInvocations === 0, `totalInvocations must stay 0, got ${s.totalInvocations}`);
     assert(s.successCount === 0, `successCount must stay 0, got ${s.successCount}`);
     assert(s.lastInvokedAt === null, `lastInvokedAt must stay null, got ${JSON.stringify(s.lastInvokedAt)}`);
+    const stored = await json(`/v1/capabilities/${capId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(stored.body.data?.stats?.totalInvocations === 0 && stored.body.data?.stats?.lastInvokedAt === null,
+        `the stored stats after the PUT: ${JSON.stringify(stored.body.data?.stats)}`);
 });
 
 console.log('\nPhase 3 — operatorOverride: the disable switch is the operator\'s');

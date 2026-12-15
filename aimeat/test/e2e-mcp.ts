@@ -5,6 +5,7 @@
  *   and the agent-registration discovery documents (/auth.md + the agent_auth block on
  *   /.well-known/oauth-authorization-server).
  * @version-history
+ *   2026-12-15 -- Rule 2b: the read-only agent's refused write is read back as absent.
  *   v1.6.4 -- 2026-12-08 -- Phase 13: a PKCE flow without `resource` gets a token bound to the MCP
  *     endpoint in every release, and the endpoint takes it; a missing resource is no longer counted.
  *   v1.6.3 -- 2026-11-15 -- Audit M158, L081, L082: a closed session answers 404; resources/subscribe
@@ -1021,6 +1022,8 @@ await test('38b. A scope refusal tells the CLIENT what to ask for, not only the 
         body: JSON.stringify({ key: 'x', value: { a: 1 }, visibility: 'private' }),
     });
     assert(refused.status === 403, `a read-only agent must be refused a write, got ${refused.status}`);
+    const kept = await json('/v1/memory/x', { headers: { Authorization: `Bearer ${tok.body.data.token}` } });
+    assert(kept.status === 404, `the refused write was stored: ${kept.status}`);
 
     const challenge = refused.headers.get('www-authenticate') ?? '';
     assert(challenge.includes('error="insufficient_scope"'),

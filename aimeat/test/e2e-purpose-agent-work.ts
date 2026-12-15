@@ -20,6 +20,7 @@
  *   proved by e2e-workflow-extension-step 13a to 13c in the same tier.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-purpose-agent-work
  * @version-history
+ *   2026-12-15 -- Rule 2b: the runner's task list is read after another account's refused delegation.
  *   v1.0.0 -- 2026-10-21 -- Initial (wish wish-tarkoitustestit-e2e-sarjat-jotka-varmistavat-aimeatin-suunni).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -138,6 +139,8 @@ await h.test('5. DELEGATION: the chat AI gives the task runner a task over MCP; 
         method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ title: 'not yours', description: 'x' }),
     });
     assert(foreign.status === 403, `another account's agent delegated to the runner: ${foreign.status} ${JSON.stringify(foreign.body?.error)}`);
+    const tasks = await json(`/v1/agents/${encodeURIComponent(runner.name)}/tasks`, { headers: auth(owner.token) });
+    assert(tasks.status === 200 && !JSON.stringify(tasks.body.data).includes('not yours'), `the refused task reached the runner: ${tasks.status} ${JSON.stringify(tasks.body.data).slice(0, 200)}`);
 });
 
 h.finish();

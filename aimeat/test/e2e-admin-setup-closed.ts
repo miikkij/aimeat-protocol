@@ -22,6 +22,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts \
  *     --test=e2e-admin-setup-closed
  * @version-history
+ *   2026-12-15 — Rule 2b: after the refused self-grant, the account is still refused an operator-only read.
  *   v1.2.1 — 2026-10-24 — The setup page opens on Register before the first operator and on Login after (Jouni, 2026-10-24).
  *   v1.2.0 — 2026-10-23 — setup/token answers 410 OWNER_KEY_LOGIN_OFF from 4.0.0 like POST /v1/auth/token's
  *     owner branch, so the session, TOTP and deactivation cases of v1.1.0 give way to that one refusal;
@@ -188,6 +189,9 @@ await test('An ordinary account cannot grant itself the operator role (403)', as
         body: JSON.stringify({ owner: selfName, role: 'operator' }),
     });
     assert(selfGrant.status === 403, `an ordinary account granted itself the operator role: ${selfGrant.status} ${JSON.stringify(selfGrant.body).slice(0, 200)}`);
+    // The role is not stored: the same account is still refused an operator-only read.
+    const opRead = await json('/v1/admin/config', { headers: { Authorization: `Bearer ${plain.token}` } });
+    assert(opRead.status === 403, `the refused self-grant made the account an operator: ${opRead.status}`);
 });
 // ─── Summary ───
 console.log(`\n--- Results: ${passed} passed, ${failed} failed ---\n`);

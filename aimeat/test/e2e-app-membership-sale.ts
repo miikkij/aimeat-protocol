@@ -24,6 +24,8 @@
  *        the end of the running term.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-membership-sale
  * @version-history
+ *   2026-12-15 — Rule 2b: 1d reads the public membership page after the save, and 7b the member list after the
+ *     re-approval.
  *   v1.0.1 — 2026-11-28 — The node boots through test/helpers/boot-node.ts, which
  *     test/unit/boot-node-helper.test.ts requires of a suite that starts its own node.
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
@@ -178,6 +180,8 @@ try {
   await test('1d. A save of the plan that leaves out `sale` keeps the price', async () => {
     const r = await plan({ roles: { [ROLE]: [offering] }, access: 'members-only', terms: { [ROLE]: { days: 30, renewal: 'self-serve' } } });
     assert(r.status === 200 && r.body.data.plan.sale?.[ROLE]?.amount === PRICE, `kept: ${JSON.stringify(r.body?.data?.plan?.sale ?? r.body?.error)}`);
+    const pub = await json(`/v1/apps/${seller.name}/${APP}/membership`);
+    assert(pub.body.data?.for_sale?.[0]?.amount === PRICE, `the public membership page after the save: ${JSON.stringify(pub.body.data?.for_sale)}`);
   });
 
   await test('1e. FAILURE: the app\'s AI refuses a non-member before it charges', async () => {
@@ -400,6 +404,8 @@ try {
     const end = first.body.data.member.expiresAt;
     const again = await json(`/v1/apps/${seller.name}/${APP}/members`, { method: 'POST', headers: auth(seller.token), body: JSON.stringify({ account: p.name, role: 'guest', days: 10 }) });
     assert(again.status === 200 && near(again.body.data.member.expiresAt, Date.parse(end) + 10 * DAY, 5000), `from the end: ${end} -> ${again.body.data.member.expiresAt}`);
+    const row = await memberRow(p);
+    assert(near(row?.expiresAt, Date.parse(end) + 10 * DAY, 5000), `the member list after the re-approval: ${JSON.stringify(row)}`);
   });
 } finally {
   node.server.close();

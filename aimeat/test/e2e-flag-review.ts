@@ -21,6 +21,8 @@
  *   test/unit/flag-review-visitor.test.ts, because an E2E node cannot mint a visitor session.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-flag-review
  * @version-history
+ *   2026-12-15 — Rule 2b: the operator's flag list is read after the refused statuses, the refused agent review and
+ *     the allowed one.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F13-03).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -141,6 +143,8 @@ await test('An invalid status is 400 VALIDATION_ERROR, including the old "review
         const r = await review(flagOrgA1, status, operator.token);
         assert(r.status === 400 && r.body.error?.code === 'VALIDATION_ERROR', `status ${JSON.stringify(status)}: ${r.status} ${short(r.body)}`);
     }
+    const row = ((await json('/v1/flags?per_page=100', { token: operator.token })).body.data as any[]).find(f => f.id === flagOrgA1);
+    assert(row && !['reviewed', 'deleted'].includes(row.status), `the refused statuses changed the flag: ${short(row)}`);
 });
 
 await test('An unknown flag id is 404', async () => {
@@ -216,10 +220,13 @@ await test('The operator actions a flag on another organism and dismisses one ou
 await test('The operator\'s agent holding operator:admin reviews a flag; one without the word is refused', async () => {
     const withWord = await makeAgent(BASE, operator, ['operator:admin', 'social:write']);
     const without = await makeAgent(BASE, operator, ['social:write', 'memory:*']);
+    const statusOf = async () => ((await json('/v1/flags?per_page=100', { token: operator.token })).body.data as any[]).find(f => f.id === flagOrgA2)?.status;
     const refused = await review(flagOrgA2, 'actioned', without.token);
     assert(refused.status === 403, `operator's agent without operator:admin: ${refused.status} ${short(refused.body)}`);
+    assert(await statusOf() !== 'actioned', 'the refused review changed the flag');
     const ok = await review(flagOrgA2, 'actioned', withWord.token);
     assert(ok.status === 200 && ok.body.data?.status === 'actioned', `operator's agent with operator:admin: ${ok.status} ${short(ok.body)}`);
+    assert(await statusOf() === 'actioned', 'the operator\'s list does not show the review');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

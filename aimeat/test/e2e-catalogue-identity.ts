@@ -13,6 +13,7 @@
  *   person activates over REST publishes its actions under the same GHII.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=catalogue-identity
  * @version-history
+ *   2026-12-15 — Rule 2b: the rejected work is read back as cancelled.
  *   v1.4.1 — 2026-10-12 — The service and the action are published with their pacing amount as
  *     toll_morsels / pricing.toll_morsels; node 4.0.0 refuses the old price_morsels and
  *     pricing.base_morsels (MORSEL_PRICE_REMOVED), and the new field means the same on 3.x.
@@ -166,6 +167,8 @@ await test('A third owner can neither read nor move the work, and the publisher 
     assert(own.status === 200 && own.body.data?.provider_gaii === aGhii, `the publisher reads the work: ${own.status} ${JSON.stringify(own.body.data)}`);
     const rej = await json(`/v1/work/${tcOpen}/reject`, { ...auth(aTok), method: 'POST' });
     assert(rej.status === 200 && rej.body.data?.status === 'cancelled', `the publisher rejects: ${rej.status} ${JSON.stringify(rej.body)}`);
+    const after = await json(`/v1/work/${tcOpen}`, auth(aTok));
+    assert(after.status === 200 && after.body.data?.status === 'cancelled', `the work after the reject: ${after.status} ${JSON.stringify(after.body.data)}`);
 });
 
 await test('The publisher updates and unpublishes the action under the same name', async () => {

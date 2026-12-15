@@ -23,6 +23,7 @@
  *   7. A data package's catalogue manifest shape under the same key, without the knowledge tag or
  *      type, is not checked.
  * @version-history
+ *   2026-12-15 — Rule 2b: 7 reads the unchecked manifest back from memory.
  *   v1.0.0 — 2026-11-25 — Initial (wish-tietopaketin-manifesti-tarkistetaan-muistin-kirjoituksessa-j).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-knowledge-entry-rest
@@ -138,6 +139,8 @@ await test('6. FAILURE: a bulk write fails the invalid manifest and stores the r
 await test('7. a manifest that is not a knowledge package\'s is not checked', async () => {
     const r = await json('/v1/memory', as(writer.token, 'POST', { key: `packages/data-${stamp}/manifest`, value: { name: 'Rows', resources: [] }, tags: ['dataset'] }));
     assert(r.status === 200 || r.status === 201, `a data package shaped manifest: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    const back = await json(`/v1/memory/${encodeURIComponent(`packages/data-${stamp}/manifest`)}`, as(writer.token, 'GET'));
+    assert(back.status === 200 && back.body.data?.value?.name === 'Rows', `the stored manifest: ${back.status} ${JSON.stringify(back.body.data?.value)}`);
 });
 
 finish();

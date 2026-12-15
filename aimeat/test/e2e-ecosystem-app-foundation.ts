@@ -7,6 +7,7 @@
  *   poll-before-approval). Also unit-asserts the gaii.ts GEAI/GAII discrimination. Additive: the
  *   agent path is unaffected (regression covered by e2e-agent-onboarding).
  * @version-history
+ *   2026-12-15 — Rule 2b: the record is read back after the refreshed GEAI's refused delete.
  *   2026-11-15 — Phase 10: a hello declaring a memory area and an organism area shows and stores only
  *     the organism area, and the app still writes and reads its own namespace (audit 2026-11 L045).
  *     Phase 9's ticked area is an organism area: the memory area it ticked is no longer shown, a
@@ -403,6 +404,9 @@ await test('A GEAI refresh cannot turn it into the owner', async () => {
   } else {
     assert(r.status === 401 || r.status === 403, `unexpected refresh status ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
   }
+  // On either branch the record is still there.
+  const kept = await json(`/v1/memory/${encodeURIComponent(MEM_KEY)}`, { headers: { Authorization: `Bearer ${geaiToken}` } });
+  assert(kept.status === 200 && kept.body.data.value?.ticket === 'resolved', `the record after the refused delete: ${kept.status}`);
 });
 
 // S-2 (secrets audit 2026-10-09). The app's key is pinned at hello, and nothing ever checked it: a
