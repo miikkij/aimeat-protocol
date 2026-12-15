@@ -15,11 +15,15 @@
  *   parseWorkspaceRecordKey() — organism.{org}.w.{ws}.{ns}.{id}.{role} → parts (or null)
  *   getNamespacePolicy()      — read the workspace manifest's objectType guard flags
  *   checkWriteGuard()         — the write-side decision, ValidationResult-shaped
+ *   organismManifestSpacesRefusal() — the organism manifest keeps the spaces it declares
  *   checkDeleteGuard()        — the delete-side decision for append-only spaces
  *   historyNumberRefusal()    — a direct `.version.N` write past the number the next publish takes
  * @usage Called from validateMemoryWrite (every write surface funnels through it) and from the
  *   external delete routes. The publish path passes { viaPublish, expectedVersion }.
  * @version-history
+ *   2026-12-15 — A write of the organism's own manifest (organism.{id}.meta.manifest) that drops a space
+ *     the stored record declares is refused (organism_manifest_spaces_kept), now that the organism
+ *     manifest may hold objectives alone; a record with no spaces, and the patch form, write as before.
  *   2026-12-13 — WriteGuardCtx.restoring: a memory import restores a whole history, so the
  *     history-number limit does not apply to it (change-prover).
  *   2026-12-13 — A direct write of a `.version.N` history row in a declared workspace space, or of an
@@ -175,6 +179,8 @@ const guardError = (rule: string, message: string, params: Record<string, unknow
 export async function checkWriteGuard(
   key: string, value: unknown, storage: Storage, ctx?: WriteGuardCtx,
 ): Promise<ValidationResult> {
+  const spaces = await organismManifestSpacesRefusal(key, value, storage);
+  if (spaces) return spaces;
   const parts = parseWorkspaceRecordKey(key);
   // Before the byte-identical pass below: a history row with an identical value still sets the number.
   if (!ctx?.viaPublish && !ctx?.restoring) {
@@ -274,6 +280,45 @@ async function historyNumberRefusal(
   return guardError('write_guard_history_number',
     `version ${key.slice(at + '.version.'.length)} skips ahead of the record's history: its newest version is ${highest}, so a direct write may take version ${highest + 1} at most. Nothing was written. A publish adds the next version: write the draft and publish it (aimeat_workspace_publish, or POST /v1/organisms/{id}/publish).`,
     { key, asked_version: key.slice(at + '.version.'.length), current_version: highest, next_version: highest + 1 });
+}
+
+/** The organism's own manifest: `organism.{id}.meta.manifest`, outside every workspace. */
+const ORG_MANIFEST_RE = /^organism\.([^.]+)\.meta\.manifest$/;
+
+/** The spaces a manifest value declares, each by its namespace (its name when it has none). */
+function declaredSpacesOf(value: unknown): string[] {
+  const types = (value && typeof value === 'object' && !Array.isArray(value)) ? (value as { objectTypes?: unknown }).objectTypes : undefined;
+  if (!Array.isArray(types)) return [];
+  return types.flatMap((o) => {
+    const t = (o && typeof o === 'object' ? o : {}) as { namespace?: unknown; name?: unknown };
+    const id = typeof t.namespace === 'string' && t.namespace ? t.namespace : typeof t.name === 'string' ? t.name : '';
+    return id ? [id] : [];
+  });
+}
+
+/**
+ * A write of the organism's own manifest may not drop a space it declares. An older organism keeps
+ * its only workspace's manifest at this key, objectTypes included, and the organism-level workspace
+ * read, the write roles and the publish gate read them from the copy that counts (readOrganismMetaValue).
+ * Since the organism manifest may hold objectives alone (manifest-schema.ts ORGANISM_MANIFEST_SCHEMA,
+ * 2026-12-15), a goals-only write over such a record would replace it and the organism's spaces would
+ * vanish from view; the schema had refused that write before. A record that never declared a space
+ * (a goals-only or policy-only organism manifest) is written as before, and the patch form keeps the
+ * stored objectTypes. The node's own policy write (organism/agent-policy-set.ts) spreads the stored
+ * value and does not pass this path. Null when the write may go ahead.
+ */
+async function organismManifestSpacesRefusal(key: string, value: unknown, storage: Storage): Promise<ValidationResult | null> {
+  const m = ORG_MANIFEST_RE.exec(key);
+  if (!m) return null;
+  const { readOrganismMetaValue } = await import('./organism/record-helpers.js');
+  const stored = declaredSpacesOf(await readOrganismMetaValue(storage, m[1], 'meta.manifest'));
+  if (stored.length === 0) return null;
+  const kept = new Set(declaredSpacesOf(value));
+  const dropped = stored.filter((s) => !kept.has(s));
+  if (dropped.length === 0) return null;
+  return guardError('organism_manifest_spaces_kept',
+    `this organism manifest declares the spaces ${dropped.map((s) => `"${s}"`).join(', ')}, and the value sent drops them. Nothing was written. Send the record with its objectTypes, or send only the fields you change with patch (aimeat_memory_write patch, PATCH /v1/memory/{key}), which keeps them.`,
+    { key, dropped_spaces: dropped, declared_spaces: stored });
 }
 
 /** The delete-side guard: an append-only (create_only) namespace refuses .latest/.version deletes. */

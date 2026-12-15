@@ -11,6 +11,9 @@
  *   the organism overview, an objective's level/serves/until in both overviews, and the workspace
  *   manifest version lock (expected_version, 409 VERSION_CONFLICT).
  * @version-history
+ *   v1.3.0 — 2026-12-15 — G1 to G4: an organism manifest that declares spaces refuses a write that drops
+ *     them (in person, node MCP, CLI handler) and keeps them through the patch form and the policy write;
+ *     test 13 first removes the manifest test 9 wrote, which declares a space.
  *   v1.2.0 — 2026-12-15 — Tests 13 to 19: the organism manifest holds objectives alone, written in person,
  *     over the node MCP and through the CLI handler, refused to a member and another owner, still held to
  *     the field rules; a KPI whose equals is a list of conditions (items 4 and 5 of
@@ -267,6 +270,11 @@ const objective = (id: string, statement: string) => ({ id, statement, status: '
 let kpiMember = '', kpiMemberTok = '', creatorAgentTok = '', creatorMcp!: McpSession;
 
 await test('13. the creator in person writes the organism manifest with objectives alone; the creator and a member read them', async () => {
+    // Test 9 wrote this organism's manifest with an objectType, and a write may not drop a declared
+    // space (tests G1 to G4). The creator removes that record first, so the organism's manifest
+    // declares no space, as an organism made since workspaces exist has none.
+    const del = await json(`/v1/memory/${encodeURIComponent(orgKey())}`, { method: 'DELETE', headers: auth(creatorTok) });
+    assert(del.status === 200, `remove the manifest of test 9: ${del.status} ${JSON.stringify(del.body?.error)}`);
     const w = await writeMem(orgKey(), { objectives: [objective('only-goals', 'Goals without a workspace envelope')] });
     assert(w.status === 200 || w.status === 201, `organism manifest of objectives alone: ${w.status} ${JSON.stringify(w.body?.error)}`);
     assert((await orgObjectiveIds(creatorTok)).includes('only-goals'), 'the creator does not read the objective');
@@ -366,6 +374,90 @@ await test('19. on the organism manifest a KPI with a list of conditions is comp
     assert(mine?.current === 2 && mine.computed === true, `the creator's KPI: ${JSON.stringify(mine)}`);
     const theirs = await read(kpiMemberTok);
     assert(theirs && theirs.computed === false && theirs.current === null, `a member without the workspace got the number: ${JSON.stringify(theirs)}`);
+});
+
+// ── An older organism keeps its only workspace's manifest at organism.<id>.meta.manifest, objectTypes
+// included. A goals-only write there would replace the record and the spaces would vanish from view,
+// so a write that drops a declared space is refused, and the patch form keeps them. ──
+
+let legacyId = '';
+const legacyKey = () => `organism.${legacyId}.meta.manifest`;
+const LEGACY_TYPES = [
+    { name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', mode: 'document', backing: 'memory', writeRole: 'member' },
+    { name: 'tasks', schemaRef: 'schema:tasks@1', namespace: 'shared.tasks', mode: 'records', backing: 'memory', writeRole: 'member', cardinality: 'many' },
+];
+/** The creator's own copy of the legacy manifest: its spaces (namespaces) and its objective ids. */
+const legacyStored = async () => {
+    const r = await json(`/v1/memory/${encodeURIComponent(legacyKey())}`, { headers: auth(creatorTok) });
+    assert(r.status === 200, `read the legacy manifest: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const v = r.body.data.value ?? {};
+    return { spaces: (v.objectTypes ?? []).map((o: any) => o.namespace).sort(), objectives: (v.objectives ?? []).map((o: any) => o.id), policy: v.policy };
+};
+const orgObjectiveIdsOf = async (id: string): Promise<string[]> => ((await json(`/v1/organisms/${id}`, { headers: auth(creatorTok) })).body.data.objectives ?? []).map((o: any) => o.id);
+let ownerScopeTok = '', ownerScopeMcp!: McpSession;
+const cliWrite = (tok: string, input: Record<string, unknown>) => {
+    const tool = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_memory_write');
+    assert(!!tool, 'aimeat_memory_write is not in the CLI dispatch table');
+    return tool!.handler({ client: new AimeatClient(BASE, tok), config: {} as never, agentPath: 'e2e' }, input) as Promise<any>;
+};
+
+await test('G1. setup: an organism whose own manifest declares two spaces, as an older organism\'s does', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(creatorTok), body: JSON.stringify({ name: 'Legacy Org', type: 'project', join_policy: 'open', visibility: 'public' }) });
+    assert(o.status === 201, `organism ${o.status}`);
+    legacyId = o.body.data.organism.id;
+    const w = await writeMem(legacyKey(), { manifestVersion: '1.0', id: legacyId, name: 'Legacy Org', kind: 'project', status: 'active', objectTypes: LEGACY_TYPES });
+    assert(w.status === 200 || w.status === 201, `legacy manifest ${w.status}: ${JSON.stringify(w.body?.error)}`);
+    assert(JSON.stringify((await legacyStored()).spaces) === JSON.stringify(['shared.notes', 'shared.tasks']), 'the two spaces do not read back');
+    const agent = await makeAgent(BASE, { name: creator, token: creatorTok }, ['memory:read', 'memory:write', 'memory:write-as-owner', 'organism:read', 'organism:write']);
+    ownerScopeTok = agent.token;
+    ownerScopeMcp = await openSession(BASE, ownerScopeTok, 'kpi-owner-scope');
+});
+
+await test('G2. an objectives-only write is refused 422 in person, over the node MCP and through the CLI handler; the spaces read back unchanged', async () => {
+    const goals = { objectives: [objective('dropped', 'Would drop the spaces')] };
+    const rest = await writeMem(legacyKey(), goals);
+    assert(rest.status === 422, `in person: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
+    const v = rest.body.error?.details?.violations?.[0];
+    assert(v?.schema_rule === 'organism_manifest_spaces_kept' && /objectTypes/.test(v.message) && /patch/.test(v.message), `the refusal says what to send: ${JSON.stringify(v)}`);
+    assert(JSON.stringify(v.params?.dropped_spaces) === JSON.stringify(['shared.notes', 'shared.tasks']), `dropped spaces named: ${JSON.stringify(v.params)}`);
+    const one = await writeMem(legacyKey(), { manifestVersion: '1.0', id: legacyId, name: 'Legacy Org', kind: 'project', status: 'active', objectTypes: [LEGACY_TYPES[0]] });
+    assert(one.status === 422, `dropping one of two spaces: ${one.status}`);
+    const mcp = await callTool(ownerScopeMcp, 'aimeat_memory_write', { key: legacyKey(), value: goals, owner_scope: true });
+    assert(mcp.isError && /organism_manifest_spaces_kept|SCHEMA_VALIDATION_FAILED/.test(mcp.text), `node MCP: ${mcp.text.slice(0, 300)}`);
+    const ownCopy = await callTool(creatorMcp, 'aimeat_memory_write', { key: legacyKey(), value: goals });
+    assert(ownCopy.isError, `node MCP, the agent's own copy, which would count as the newest: ${ownCopy.text.slice(0, 300)}`);
+    const cli = await cliWrite(ownerScopeTok, { key: legacyKey(), value: goals, owner_scope: true });
+    assert(cli.ok === false && cli.error?.code === 'SCHEMA_VALIDATION_FAILED', `CLI: ${JSON.stringify(cli).slice(0, 300)}`);
+    const after = await legacyStored();
+    assert(JSON.stringify(after.spaces) === JSON.stringify(['shared.notes', 'shared.tasks']) && after.objectives.length === 0, `the record changed: ${JSON.stringify(after)}`);
+    assert(!(await orgObjectiveIdsOf(legacyId)).includes('dropped'), 'a refused objective reached the organism read');
+});
+
+await test('G3. the patch form adds objectives and keeps the spaces: in person, over the node MCP and through the CLI handler', async () => {
+    const rest = await json(`/v1/memory/${encodeURIComponent(legacyKey())}`, { method: 'PATCH', headers: auth(creatorTok), body: JSON.stringify({ patch: { objectives: [objective('by-patch', 'Added with a patch')] } }) });
+    assert(rest.status === 200, `PATCH in person: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
+    let s = await legacyStored();
+    assert(JSON.stringify(s.spaces) === JSON.stringify(['shared.notes', 'shared.tasks']) && s.objectives.includes('by-patch'), `after the REST patch: ${JSON.stringify(s)}`);
+    assert((await orgObjectiveIdsOf(legacyId)).includes('by-patch'), 'the organism read does not show the patched objective');
+    const mcp = await callTool(ownerScopeMcp, 'aimeat_memory_write', { key: legacyKey(), patch: { objectives: [objective('by-mcp-patch', 'Patched over MCP')] }, owner_scope: true });
+    assert(!mcp.isError, `node MCP patch: ${mcp.text.slice(0, 300)}`);
+    s = await legacyStored();
+    assert(JSON.stringify(s.spaces) === JSON.stringify(['shared.notes', 'shared.tasks']) && s.objectives.includes('by-mcp-patch'), `after the MCP patch: ${JSON.stringify(s)}`);
+    const cli = await cliWrite(ownerScopeTok, { key: legacyKey(), patch: { objectives: [objective('by-cli-patch', 'Patched through the CLI')] }, owner_scope: true });
+    assert(cli.ok === true, `CLI patch: ${JSON.stringify(cli).slice(0, 300)}`);
+    s = await legacyStored();
+    assert(JSON.stringify(s.spaces) === JSON.stringify(['shared.notes', 'shared.tasks']) && s.objectives.includes('by-cli-patch'), `after the CLI patch: ${JSON.stringify(s)}`);
+    assert((await orgObjectiveIdsOf(legacyId)).includes('by-cli-patch'), 'the organism read does not show the objective patched through the CLI');
+});
+
+await test('G4. the whole record with its objectTypes is written, and the node\'s own policy write keeps the spaces', async () => {
+    const whole = await writeMem(legacyKey(), { manifestVersion: '1.0', id: legacyId, name: 'Legacy Org', kind: 'project', status: 'active', objectTypes: LEGACY_TYPES, objectives: [objective('whole', 'Sent whole')] });
+    assert(whole.status === 200 || whole.status === 201, `the whole record: ${whole.status} ${JSON.stringify(whole.body?.error)}`);
+    const pol = await json(`/v1/organisms/${legacyId}`, { method: 'PUT', headers: auth(creatorTok), body: JSON.stringify({ agent_policy: { level: 'L2' } }) });
+    assert(pol.status === 200 || pol.status === 202, `the policy write: ${pol.status} ${JSON.stringify(pol.body?.error)}`);
+    const s = await legacyStored();
+    assert(JSON.stringify(s.spaces) === JSON.stringify(['shared.notes', 'shared.tasks']) && s.objectives.includes('whole'), `after the policy write: ${JSON.stringify(s)}`);
+    assert(s.policy?.agentAutonomy === 'L2', `the policy did not land: ${JSON.stringify(s.policy)}`);
 });
 
 await test('Cleanup', async () => {
