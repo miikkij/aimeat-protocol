@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-15 -- GET /v1/pub asks "signed in" once (signedIn) for the held-file check and the inline answer's
+ *     risk marks; the inline answer had read req.auth.sub for it, which check:identity-resolution refuses.
  *   2026-12-15 -- GET /v1/pub takes ?mode=inline: after the same access decision a small text file is
  *     answered as content_text, and any other file as the handle with a note, as the node MCP tool
  *     aimeat_storage_download answers a reference with inline: true. The CLI handler reads it.
@@ -552,9 +554,12 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // (services/datapackage/source-labels.ts), asked beside the file's own.
         // A file held for its content risk marks is absent to another person's AI too
         // (services/content/risk-read.ts heldFromReader); a caller with no credential is not asked.
+        // A caller with a credential that is not the anonymous identity: the one test of "signed in" here,
+        // for the held-file check below and the risk marks of an inline answer.
+        const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
         const hiddenFromCaller = async (): Promise<boolean> =>
             !(await storedFileShownTo({ storage, config }, contentReaderFor({ storage, config }, req.auth), gaii, key, file))
-            || (!!req.auth && !isAnonymousPrincipal(req.auth)
+            || (signedIn
                 && await heldFromReader({ storage, config }, callerOf(req, config.nodeId, storage), { kind: 'file', owner: gaii, key }));
 
         // ?mode=handle — answer an ALLOWED read with a presigned URL + metadata instead of the bytes.
@@ -571,7 +576,6 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
                 const whole = await storage.getStorageFile(gaii, key);
                 if (whole) {
                     // The content risk marks travel with the text to a signed-in reader (services/content/risk-read.ts).
-                    const signedIn = !!req.auth?.sub && !isAnonymousPrincipal(req.auth);
                     const [risk] = signedIn
                         ? (await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), [fileRiskItem(gaii, file.key, whole.data, file.mimeType)])).items
                         : [];
