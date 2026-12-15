@@ -23,6 +23,7 @@
  *   - Phase 4: the mode branch — a workstation platform shortens the flow, and it completes
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-onboarding
  * @version-history
+ *   2026-12-15 — 4: each step's `description` is words, not the stored i18n key (ninth walk, 15.12).
  *   2026-12-14 — Another owner is refused the onboarding record of this owner's agent (403), and the owner
  *     still reads it.
  *   v1.1.0 — 2026-12-14 — 6: install_skill read back passed on the owner's REST read; 9: the declared service name
@@ -261,6 +262,14 @@ await test('4. aimeat_onboarding_status answers with the summary, the guide and 
 
     assert(out.data.step_guide?.identify_platform?.tool === 'aimeat_onboarding_identify_platform',
         `the guide names the tool for each step: ${JSON.stringify(out.data.step_guide?.identify_platform)}`);
+
+    // Each step's `description` is words an AI reads, never the stored i18n key (ninth walk, 15.12).
+    for (const s of out.data.onboarding.steps as Array<Record<string, string>>) {
+        assert(typeof s.description === 'string' && s.description.length > 0 && !/^agentOnboarding\./.test(s.description)
+            && s.description === s.descriptionText, `${s.id}: description is ${JSON.stringify(s.description)}`);
+    }
+    const auth = (out.data.onboarding.steps as Array<Record<string, string>>).find(s => s.id === 'authenticate');
+    assert(auth && / /.test(auth.description), `authenticate reads as a sentence: ${JSON.stringify(auth)}`);
 });
 
 await test('5. aimeat_onboarding_identify_platform passes the step and stamps the model', async () => {

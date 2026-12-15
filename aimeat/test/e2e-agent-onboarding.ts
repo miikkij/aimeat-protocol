@@ -7,6 +7,8 @@
  *   progress tracking, DELETE cancellation, role enforcement, full 11-step
  *   completion flow, readiness score verification, and auto-check on GET.
  * @version-history
+ *   2026-12-15 -- 3b: a step's `description` is its words, equal to descriptionText. The test asserted
+ *                  the defect: it required `description` to differ, so to stay the raw i18n key (ninth walk).
  *   2026-12-15 -- Rule 2b: the self-set tags are read back from the agent's public card.
  *   v1.7.0 -- 2026-12-13 -- capability_test, an optional step in every flow: 18 steps in the full flow,
  *     9 for a task-runner, 6 for a workstation; optional_total 6.
@@ -254,7 +256,7 @@ await test('3b. GET enriches steps with descriptionText + howTo and returns step
     // Every step: descriptionText resolved (not the raw i18n key) + howTo with gatesCompletion === required.
     for (const s of steps) {
         assert(typeof s.descriptionText === 'string' && s.descriptionText.length > 0, `${s.id}: missing descriptionText`);
-        assert(s.descriptionText !== s.description, `${s.id}: descriptionText still equals the raw key '${s.description}'`);
+        assert(s.description === s.descriptionText && !s.description.startsWith('agentOnboarding.'), `${s.id}: description is the raw key '${s.description}'`);
         assert(s.howTo && typeof s.howTo === 'object', `${s.id}: missing howTo`);
         assert(s.howTo.gatesCompletion === s.required, `${s.id}: howTo.gatesCompletion ${s.howTo.gatesCompletion} !== required ${s.required}`);
     }

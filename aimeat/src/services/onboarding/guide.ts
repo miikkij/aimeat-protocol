@@ -16,6 +16,9 @@
  * @usage
  *   import { enrichSteps, buildStepGuide, buildOnboardingSummary } from './guide.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-15 -- enrichSteps(): `description` carries the resolved words in place of the
+ *                            stored i18n key, on GET /v1/agents/:name/onboarding and on
+ *                            aimeat_onboarding_status alike (ninth walk, 15.12).
  *   v1.2.0 -- 2026-08-24 -- buildStuckHint(): the escalation hint moves here from the REST route
  *                            (the MCP status tool never had it) and gains the pending-jam shape: an
  *                            accept_test_task step whose task does not exist can never pass, and
@@ -31,7 +34,9 @@ import type { AgentOnboardingStep } from '../../storage/interface.js';
 import { getStepHowTo, type StepHowTo } from '../../models/agent-onboarding-schemas.js';
 
 export interface EnrichedStep extends AgentOnboardingStep {
-  /** Localised, human-readable resolution of `description` (which is an i18n key). */
+  /** The step in words. The stored record keeps an i18n key here; the answer carries the resolved text. */
+  description: string;
+  /** The same words as `description`, kept for callers that read this field. */
   descriptionText: string;
   /** How to complete this step (tool + args), or null when the step id has no mapping. */
   howTo: StepHowTo | null;
@@ -97,11 +102,12 @@ export function enrichSteps(
   agentName: string,
 ): EnrichedStep[] {
   const testTaskId = testTaskIdFrom(steps);
-  return steps.map(step => ({
-    ...step,
-    descriptionText: resolveText(step.description),
-    howTo: howToFor(step.id, agentName, testTaskId),
-  }));
+  // `description` carries the words, not the stored i18n key: an AI reads that field, and it read
+  // "agentOnboarding.stepDescriptions.authenticate" (ninth walk, 15.12.2026). No page reads the key.
+  return steps.map(step => {
+    const text = resolveText(step.description);
+    return { ...step, description: text, descriptionText: text, howTo: howToFor(step.id, agentName, testTaskId) };
+  });
 }
 
 /** Flow-scoped `{ [stepId]: StepHowTo }` -- only the steps in this agent's flow, `{name}` + `{test_task_id}`-substituted. */
