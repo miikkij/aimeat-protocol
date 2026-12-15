@@ -12,7 +12,8 @@
  *   THE JOURNEY:
  *     1. K runs the network; A, B and D join it. A and B hold no link to each other.
  *     2. A's person writes to B's person: the message reaches B as a first-contact request, A's copy
- *        is delivered, and K counts one relayed message. K's database holds no word of the message.
+ *        is delivered, and K counts one relayed message, which another person on K may not read. K's
+ *        database holds no word of the message.
  *     3. B accepts; A writes again and it lands in B's inbox, from A's node.
  *     4. A sends B a file: B's node asks A's node for the download as a member of the network, and B
  *        holds its own copy of the bytes.
@@ -30,6 +31,7 @@
 import { readFileSync } from 'node:fs';
 import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
 import { suitePort } from './helpers/free-port.js';
+import { registerOwner } from './helpers/owner-login.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
@@ -102,6 +104,10 @@ try {
     assert(JSON.stringify(asks.body).includes(SECRET), `B holds the request: ${JSON.stringify(asks.body).slice(0, 300)}`);
     const onK = (await K.json('/v1/federation/networks', { headers: auth(K.operator.token) })).body?.data?.hub?.find((n: { id: string }) => n.id === NET);
     assert(onK?.relayed_today?.relayed >= 1, `K counts the relayed message: ${JSON.stringify(onK?.relayed_today)}`);
+    // The count is the operator's: another person signed in on K is refused the networks.
+    const person = await registerOwner(K.baseUrl, `hmperson${stamp}`);
+    const theirs = await K.json('/v1/federation/networks', { headers: auth(person.token) });
+    assert(theirs.status === 403, `a person on K who is not the operator: ${theirs.status} ${JSON.stringify(theirs.body?.error)}`);
     // The sealed box: K's own database has no copy of the words (SQLite file; PostgreSQL has no file to read).
     const file = K.db.sqlitePath;
     if (file) assert(!readFileSync(file).includes(Buffer.from(SECRET)), 'K\'s database holds the message text');

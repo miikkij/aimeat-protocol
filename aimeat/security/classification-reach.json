@@ -400,11 +400,22 @@
     },
     "src/routes/federation-sync/messaging.ts": {
       "reads": {
-        "getMemory": 1,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: a replication version compare. The attachment grant moved to services/message/attachment-grant.ts on 2026-12-15."
+    },
+    "src/services/message/attachment-grant.ts": {
+      "reads": {
         "getStorageFile": 1,
         "generateDownloadToken": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The attachment passes leave (federation) before a download token is minted; the other read is a replication version compare."
+      "why": "Moved from routes/federation-sync/messaging.ts unchanged 2026-12-15 (reviewed 2026-09-29, TARGET-082 V4): the attachment passes leave (federation) through the node's system reader before a download token is minted, for a direct peer's grant and a network member's alike."
+    },
+    "src/services/federation/network/relay-hub.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-15 (federation phase 5.1), the node's own read: the hub's count of envelopes it passed on today, a record under the network system identity with two numbers. No owner content."
     },
     "src/routes/federation-sync/retract.ts": {
       "reads": {

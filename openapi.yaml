@@ -4989,8 +4989,8 @@ components:
               required: [v, epk, kct, iv, ct, tag]
               properties:
                 v: { type: integer, enum: [1] }
-                epk: { type: string, description: The sender's one-time X25519 public key, base64. }
-                kct: { type: string, description: The ML-KEM-768 ciphertext, base64. }
+                epk: { type: string, description: "The sender's one-time X25519 public key, base64." }
+                kct: { type: string, description: "The ML-KEM-768 ciphertext, base64." }
                 iv: { type: string }
                 ct: { type: string, maxLength: 3000000 }
                 tag: { type: string }
@@ -74799,7 +74799,7 @@ paths:
                   $ref: '#/components/schemas/FederationSignedDocument'
                 message_id: { type: string, format: uuid }
                 storage_key: { type: string, maxLength: 1024 }
-                owner_ghii: { type: string, description: The holder of the file on this node, as the message names it. }
+                owner_ghii: { type: string, description: "The holder of the file on this node, as the message names it." }
                 recipient_ghii: { type: string }
       responses:
         '200':

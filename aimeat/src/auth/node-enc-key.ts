@@ -11,7 +11,7 @@
  *   new encryption keys with it. The seed is not the Ed25519 scalar, so a quantum attacker who breaks
  *   Ed25519 learns nothing of these keys (node-pq-key.ts says why).
  *
- *   THE SEALED BOX. The sender makes a fresh X25519 key and encapsulates against the recipient's
+ *   THE SEALED BOX (AES-256-GCM through utils/aes-gcm.ts, the node's one implementation). The sender makes a fresh X25519 key and encapsulates against the recipient's
  *   ML-KEM key; the AES-256-GCM key is HKDF-SHA256 over both shared secrets, so the box holds while
  *   either of the two problems is hard (a hybrid KEM, as X-Wing combines them). The associated data
  *   names sender, recipient and message, so a box cannot be moved to another envelope.
@@ -25,11 +25,11 @@
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import {
-  createCipheriv, createDecipheriv, createPrivateKey, createPublicKey, decapsulate, diffieHellman, encapsulate,
-  generateKeyPairSync, hkdfSync, randomBytes, type KeyObject,
+  createPrivateKey, createPublicKey, decapsulate, diffieHellman, encapsulate, generateKeyPairSync, hkdfSync, type KeyObject,
 } from 'node:crypto';
 import { sign, verify } from './keypair.js';
 import { logger } from '../utils/logger.js';
+import { gcmSeal, gcmOpen } from '../utils/aes-gcm.js';
 
 /** PKCS #8 prefixes for a key given by its seed: X25519 (RFC 8410) and seed-only ML-KEM-768 (draft-ietf-lamps-kyber-certificates). */
 const X25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex');
@@ -98,12 +98,8 @@ export function seal(to: Pick<EncryptionBundle, 'x25519' | 'ml_kem_768'>, plaint
   const ecdh = diffieHellman({ privateKey: eph.privateKey, publicKey: recipientX });
   const recipientK = createPublicKey({ key: { kty: 'AKP', alg: 'ML-KEM-768', pub: to.ml_kem_768 } as never, format: 'jwk' });
   const { sharedKey, ciphertext } = encapsulate(recipientK);
-  const key = aeadKey(ecdh, sharedKey, epk, ciphertext);
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', key, iv);
-  c.setAAD(Buffer.from(aad, 'utf8'));
-  const ct = Buffer.concat([c.update(plaintext, 'utf8'), c.final()]);
-  return { v: 1, epk: epk.toString('base64'), kct: ciphertext.toString('base64'), iv: iv.toString('base64'), ct: ct.toString('base64'), tag: c.getAuthTag().toString('base64') };
+  const sealed = gcmSeal(aeadKey(ecdh, sharedKey, epk, ciphertext), plaintext, Buffer.from(aad, 'utf8'));
+  return { v: 1, epk: epk.toString('base64'), kct: ciphertext.toString('base64'), iv: sealed.iv.toString('base64'), ct: sealed.ct.toString('base64'), tag: sealed.tag.toString('base64') };
 }
 
 /** Open a box sealed for this node. Null when it is not for these keys, or was changed, or moved to another envelope. */
@@ -116,10 +112,9 @@ export function open(keys: NodeEncKeys, box: unknown, aad: string): string | nul
     const ephPub = createPublicKey({ key: Buffer.concat([X25519_SPKI_PREFIX, epk]), format: 'der', type: 'spki' });
     const ecdh = diffieHellman({ privateKey: keys.x25519.privateKey, publicKey: ephPub });
     const kem = decapsulate(keys.mlkem.privateKey, kct);
-    const d = createDecipheriv('aes-256-gcm', aeadKey(ecdh, kem, epk, kct), Buffer.from(b.iv!, 'base64'));
-    d.setAAD(Buffer.from(aad, 'utf8'));
-    d.setAuthTag(Buffer.from(b.tag!, 'base64'));
-    return Buffer.concat([d.update(Buffer.from(b.ct!, 'base64')), d.final()]).toString('utf8');
+    return gcmOpen(aeadKey(ecdh, kem, epk, kct), {
+      iv: Buffer.from(b.iv!, 'base64'), tag: Buffer.from(b.tag!, 'base64'), ct: Buffer.from(b.ct!, 'base64'),
+    }, Buffer.from(aad, 'utf8')).toString('utf8');
   } catch (err) {
     // A box for other keys, a changed byte or another envelope: the authentication tag or a key fails.
     logger.warn('node-enc-key: a sealed box did not open', { error: (err as Error).message });

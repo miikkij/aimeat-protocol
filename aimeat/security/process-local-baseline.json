@@ -1,6 +1,10 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/auth/node-enc-key.ts :: map :: derived": {
+      "count": 1,
+      "reason": "A cache of the encryption keys derived from the node key, a pure derivation (federation phase 5.1). A second process derives the same keys from the same node key; nothing breaks."
+    },
     "src/auth/jwt.ts :: let :: listeningForRevocations": {
       "count": 1,
       "reason": "Whether this process has subscribed its own revocation cache to the event bus. Each process subscribes once, so nothing breaks with a second process; the subscription is how a revoke reaches the other processes."
