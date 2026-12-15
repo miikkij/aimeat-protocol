@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:d5215c3a936aa8aabd18b966"
+      "digest": "sha256:cb24a1e17ea5dac0e67f7a73"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
