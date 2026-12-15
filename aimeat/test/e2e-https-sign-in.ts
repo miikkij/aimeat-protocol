@@ -15,6 +15,7 @@
  *   (loopback socket and Host) and a node whose base URL is http work as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=https-sign-in
  * @version-history
+ *   2026-12-15 — Every sign-in, refresh and refusal is read back from the session store (Rule 2b).
  *   2026-12-15 — Initial (security audit lead u008).
  */
 import http from 'node:http';
@@ -94,43 +95,62 @@ await test('1. a password sign-in over plain http is refused with the https addr
   assert(after === before, `no session row: ${before} → ${after}`);
 });
 
+/** The person's live sign-in sessions, read from the node's store. */
+const sessionsOf = async (name: string) => (await node.storage.listActiveSessions(name)).length;
+
 await test('2. the emailed link and the refresh are refused over plain http too, and the session they name stays', async () => {
+  const bobBefore = await sessionsOf(bob.name);
   const link = await call('POST', '/v1/ghii/magic-link/open', { host: PUBLIC_HOST, body: { token: 'x'.repeat(64), redirect: '' } });
   assert(link.status === 403 && link.body?.error?.code === 'HTTPS_REQUIRED', `link press: ${link.status} ${JSON.stringify(link.body?.error)}`);
+  // Read after the refusal: the link press made no session.
+  assert(await sessionsOf(bob.name) === bobBefore, 'the refused link press made no session');
 
   const signedIn = await login(bob.name, { host: PUBLIC_HOST, headers: viaHttpsProxy() });
   const rt = refreshCookieOf(signedIn);
   assert(signedIn.status === 200 && rt?.name === '__Host-aimeat_rt', `https sign-in: ${signedIn.status} ${rt?.name}`);
+  // Read back: the sign-in is a live session in the store.
+  assert(await sessionsOf(bob.name) === bobBefore + 1, 'the https sign-in is one more live session');
   // The https token presented under the old name over plain http: no rotation, no unmarked token.
   const plain = await call('POST', '/v1/auth/refresh', { host: PUBLIC_HOST, headers: { Cookie: `aimeat_rt=${rt!.value}`, 'X-Aimeat-Refresh': '1' } });
   assert(plain.status === 403 && plain.body?.error?.code === 'HTTPS_REQUIRED', `plain refresh: ${plain.status} ${JSON.stringify(plain.body?.error)}`);
   assert(refreshCookieOf(plain) === null, `no cookie from the refused refresh: ${plain.cookies.join(' | ')}`);
+  // Read after the refusal: the session is still the one live session it was.
+  assert(await sessionsOf(bob.name) === bobBefore + 1, 'the refused refresh ended no session');
   // The browser's own https refresh still works: the refused one rotated nothing.
   const again = await call('POST', '/v1/auth/refresh', { host: PUBLIC_HOST, headers: { ...viaHttpsProxy(), Cookie: `__Host-aimeat_rt=${rt!.value}`, 'X-Aimeat-Refresh': '1' } });
   assert(again.status === 200 && refreshCookieOf(again)?.name === '__Host-aimeat_rt', `https refresh after: ${again.status} ${JSON.stringify(again.body?.error)}`);
+  // Read back: the renewed session is still live.
+  assert(await sessionsOf(bob.name) === bobBefore + 1, 'the renewed session is live');
 });
 
 await test('3. use: a sign-in through a proxy that says https gets __Host-aimeat_rt, and it renews', async () => {
+  const before = await sessionsOf(alice.name);
   const a = await login(alice.name, { host: PUBLIC_HOST, headers: viaHttpsProxy() });
   const rt = refreshCookieOf(a);
   assert(a.status === 200 && typeof a.body?.data?.token === 'string', `signed in: ${a.status} ${JSON.stringify(a.body?.error)}`);
   assert(rt?.name === '__Host-aimeat_rt' && rt.value.startsWith('h1.'), `marked cookie: ${rt?.name} ${rt?.value.slice(0, 3)}`);
+  assert(await sessionsOf(alice.name) === before + 1, 'the sign-in is a live session');
   const renewed = await call('POST', '/v1/auth/refresh', { host: PUBLIC_HOST, headers: { ...viaHttpsProxy(), Cookie: `__Host-aimeat_rt=${rt!.value}`, 'X-Aimeat-Refresh': '1' } });
   assert(renewed.status === 200 && typeof renewed.body?.data?.token === 'string', `renewed: ${renewed.status} ${JSON.stringify(renewed.body?.error)}`);
+  assert(await sessionsOf(alice.name) === before + 1, 'the renewed session is live');
 });
 
 await test('4. use: a sign-in from the node\'s own machine (loopback socket and Host) works as before', async () => {
+  const before = await sessionsOf(alice.name);
   const a = await login(alice.name);
   assert(a.status === 200 && typeof a.body?.data?.token === 'string', `loopback sign-in: ${a.status} ${JSON.stringify(a.body?.error)}`);
   assert(refreshCookieOf(a)?.name === 'aimeat_rt', `the plain-http cookie name: ${a.cookies.join(' | ')}`);
+  assert(await sessionsOf(alice.name) === before + 1, 'the loopback sign-in is a live session');
 });
 
 await test('5. use: a node whose base URL is http takes a plain-http sign-in as before', async () => {
   node.config.baseUrl = LOCAL;
   try {
+    const before = await sessionsOf(bob.name);
     const a = await login(bob.name, { host: PUBLIC_HOST });
     assert(a.status === 200 && typeof a.body?.data?.token === 'string', `http node sign-in: ${a.status} ${JSON.stringify(a.body?.error)}`);
     assert(refreshCookieOf(a)?.name === 'aimeat_rt', `the plain-http cookie: ${a.cookies.join(' | ')}`);
+    assert(await sessionsOf(bob.name) === before + 1, 'the http node sign-in is a live session');
   } finally {
     node.config.baseUrl = PUBLIC;
   }
