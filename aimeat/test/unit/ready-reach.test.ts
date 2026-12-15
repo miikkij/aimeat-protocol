@@ -6,6 +6,7 @@
  *   against this repository's own source and suites: a change picks the suites that call what it
  *   reaches and leaves the rest, and a change on every request's path runs a few suites.
  * @version-history
+ *   v1.6.0 — 2026-12-15 — A CLI dispatch change runs the suites that start the connector process.
  *   v1.5.0 — 2026-11-29 — A change on every request's path runs a sample; a package description none.
  *   v1.4.0 — 2026-11-25 — A file most suites reach runs a sample.
  *   v1.3.0 — 2026-11-25 — A tool definition change names the tools on its changed lines.
@@ -18,7 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { describe, it, expect } from 'vitest';
-import { changedToolNames, codeReach, COMMON_SHARE, FULL_SWEEP, openapiChangedRoutes, packageRuntimeChanged, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
+import { changedToolNames, codeReach, COMMON_SHARE, CONNECTOR_PROCESS_SUITES, FULL_SWEEP, openapiChangedRoutes, packageRuntimeChanged, registeredSuites, methodsOnLines, storageMethodNames } from '../../scripts/lib/ready-reach.js';
 
 const repo = path.resolve(process.cwd(), '..');
 
@@ -58,6 +59,15 @@ describe('codeReach', () => {
     expect(r.suites.length).toBeGreaterThan(0);
     expect(r.suites.length).toBeLessThan(10);
   });
+
+  it('runs the suites that start the connector process for a change to the CLI dispatch, and not for another change', () => {
+    const r = codeReach(repo, ['aimeat/src/tool-dispatch/index.ts']);
+    expect(r.full).toBeNull();
+    expect(r.suites).toEqual(expect.arrayContaining(CONNECTOR_PROCESS_SUITES));
+    const registered = registeredSuites(path.join(repo, 'aimeat')).map(s => path.basename(s, '.ts'));
+    for (const s of CONNECTOR_PROCESS_SUITES) expect(registered).toContain(s);
+    expect(codeReach(repo, ['aimeat/src/services/federation/auth-consent.ts']).suites).not.toContain('e2e-connect-serve-loopback');
+  }, 180_000);
 
   it('picks the federation suites for the federated sign-in check, and not the library suites', () => {
     const r = codeReach(repo, ['aimeat/src/services/federation/auth-consent.ts']);

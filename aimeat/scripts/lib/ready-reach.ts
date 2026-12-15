@@ -46,6 +46,8 @@
  * @structure FULL_SWEEP · storageMethodNames(repo, file) · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
  * @usage const reach = codeReach(repo, codeFiles);   // scripts/lib/ready-scope.ts readyScope()
  * @version-history
+ *   v1.8.0 — 2026-12-15 — A change under src/tool-dispatch/ or src/cli/connect/ runs the guard-tier
+ *     suites that start the connector process (CONNECTOR_PROCESS_SUITES), which nothing else reached.
  *   v1.7.1 — 2026-12-08 — COMMON_SHARE is exported, so the unit test bounds a sample by the rule.
  *   v1.7.0 — 2026-11-29 — A change on every request's path runs COMMON_SAMPLE suites, not the whole
  *     sweep; a package.json change outside its runtime fields reaches nothing (packageRuntimeChanged).
@@ -245,6 +247,16 @@ const BOOT = /^aimeat\/src\/(?:server-bootstrap\/|index\.ts$)/;
 /** A route more than this share of the suites call is on every suite's way; COMMON_SAMPLE of them run for it. */
 export const COMMON_SHARE = 0.3;
 const COMMON_SAMPLE = 3;
+
+/**
+ * The connector (`aimeat connect serve`) runs in a process of its own, which neither the coverage map
+ * nor the import walk sees. A change to its dispatch or to the connector itself runs the guard-tier
+ * suites that start that process: on 2026-12-15 a CLI value check reached none of them, and CI's guard
+ * tier went red on main after the push (e2e-connect-serve-loopback, about 70 s; ai-provenance-connector,
+ * about 9 s).
+ */
+const CONNECTOR_PROCESS = /^aimeat\/src\/(?:tool-dispatch|cli\/connect)\//;
+export const CONNECTOR_PROCESS_SUITES = ['e2e-connect-serve-loopback', 'e2e-ai-provenance-connector'];
 
 /** Files under these never run in the node a suite talks to. */
 const NO_NODE = /^(?:python\/|\.github\/|aimeat-apps\/)/;
@@ -497,6 +509,8 @@ export function codeReach(repo: string, files: string[], base = 'origin/main'): 
     const importers = new Set([...reached].filter(f => f.startsWith(testDir)));
     take(suiteFiles.filter(s => importers.has(path.normalize(s)) || [...helpersOf(s)].some(h => importers.has(path.normalize(h)))).map(s => path.basename(s, '.ts')));
   }
+  // The connector's own process: the guard-tier suites that start it (CONNECTOR_PROCESS_SUITES).
+  if (files.some(f => CONNECTOR_PROCESS.test(f))) take(CONNECTOR_PROCESS_SUITES.filter(s => registered.has(s)));
   // A boot change, or one on every request's path: a few suites prove the node still starts and serves.
   if (everyRequest.size || files.some(f => BOOT.test(f))) for (const s of suiteFiles.map(f => path.basename(f, '.ts')).sort().slice(0, COMMON_SAMPLE)) picked.add(s);
   return { full: null, suites: [...picked].sort() };
