@@ -27,6 +27,9 @@
  *   partner's partner (W9).
  * @structure activeAgreements() · lookupAcross() · answerPartnerLookup() · relayAcross() · relayFromPartner()
  * @version-history
+ *   v1.0.1 — 2026-12-15 — relayAcross passes an envelope only with a credential this hub holds for the sender
+ *     now (relay-hub.ts carriesHeldCredential), so a member admitted again with another role cannot send under
+ *     its withdrawn one (change-prover run of phase 5.2).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.2).
  */
 import { createHash } from 'node:crypto';
@@ -38,7 +41,7 @@ import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { MEMBERSHIP_KIND, readSignedDocument, relationBetween, type MembershipCredential, type SignedDocument } from './documents.js';
 import { getHubNetwork, type HubMember, type HubNetwork } from './store.js';
 import { listAgreements, type AgreementRecord } from './agreement.js';
-import { countRelay, credentialOfMember, liveMember, postToMember, rulesOf } from './relay-hub.js';
+import { carriesHeldCredential, countRelay, credentialOfMember, liveMember, postToMember, rulesOf } from './relay-hub.js';
 import { takeInboundMessage } from '../../message/inbound-limits.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -122,10 +125,15 @@ export async function answerPartnerLookup(deps: Deps, a: AgreementRecord, body: 
  */
 export async function relayAcross(
   deps: Deps, n: HubNetwork, sender: HubMember,
-  envelope: { id: string; network?: unknown; hub?: unknown; from_node?: unknown; to_network?: unknown; to_hub?: unknown; agreement?: unknown },
+  envelope: { id: string; network?: unknown; hub?: unknown; from_node?: unknown; to_network?: unknown; to_hub?: unknown; agreement?: unknown; sender_credential?: unknown },
 ): Promise<{ ok: true; status: number; json: unknown } | Refusal> {
   if (envelope.from_node !== sender.nodeId) return refuse(403, 'SENDER_NOT_OF_PEER', 'The envelope names another sender than the member that signed the request.');
   if (envelope.network !== n.id || envelope.hub !== deps.config.nodeId) return refuse(400, 'WRONG_NETWORK', `The envelope is for another network than "${n.id}" of this hub.`);
+  // The partner hub maps the role the envelope's credential names, and the receiver may hold this
+  // network's withdrawals up to a day old: only a credential this hub holds for the sender now passes.
+  if (!await carriesHeldCredential(deps.storage, n, sender, envelope.sender_credential, Date.now())) {
+    return refuse(403, 'CREDENTIAL_NOT_HELD', 'The credential in the envelope is not one this hub holds for the sender now.');
+  }
   const a = (await activeAgreements(deps.storage, n.id)).find(x => x.id === envelope.agreement);
   if (!a || a.partner.network !== envelope.to_network || a.partner.hub !== envelope.to_hub) {
     return refuse(404, 'MEMBER_NOT_FOUND', 'No active agreement of this network with the network the envelope names.');

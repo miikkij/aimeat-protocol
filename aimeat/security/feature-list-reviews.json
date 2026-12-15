@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:278ac5df35f2a7292b8d1b37"
+      "digest": "sha256:0d6e1352cc4e4739d053e1ff"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1325,10 +1325,10 @@
       "aimeat/src/services/federation/network/member.ts": "7a6273ba1f1152c0",
       "aimeat/src/services/federation/network/operations.ts": "dfc569ef5a6d3b31",
       "aimeat/src/services/federation/network/relations.ts": "53d39999c8a66af9",
-      "aimeat/src/services/federation/network/relay-agreement.ts": "110c94ed6e16c694",
+      "aimeat/src/services/federation/network/relay-agreement.ts": "5fb338ebe052b1b1",
       "aimeat/src/services/federation/network/relay-attachments.ts": "8c2245f9370a407e",
       "aimeat/src/services/federation/network/relay-envelope.ts": "00da4b1b125296d2",
-      "aimeat/src/services/federation/network/relay-hub.ts": "fff64c72d8ed78bf",
+      "aimeat/src/services/federation/network/relay-hub.ts": "19ae6e25d01861d9",
       "aimeat/src/services/federation/network/relay-receive.ts": "1ee6dff32f9e97d6",
       "aimeat/src/services/federation/network/relay-send.ts": "f9191012ed7d9f93",
       "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",

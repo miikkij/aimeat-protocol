@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:c8aa5880e00e5000998dfa1d"
+      "digest": "sha256:7dfd33f4b2150ebd0ce9177a"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -115,7 +115,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:db4ce25fa96df45006c90a04"
+      "digest": "sha256:b27ff8306b6ced2cdc9b8b4b"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-14",
@@ -430,7 +430,7 @@
       "aimeat/src/services/federation/network/agreement-member.ts": "5176266598f882fd",
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",
       "aimeat/src/services/federation/network/relay-send.ts": "f9191012ed7d9f93",
-      "aimeat/src/services/federation/network/relay-hub.ts": "fff64c72d8ed78bf",
+      "aimeat/src/services/federation/network/relay-hub.ts": "19ae6e25d01861d9",
       "aimeat/src/services/federation/network/relay-receive.ts": "1ee6dff32f9e97d6",
       "aimeat/src/services/federation/network/relay-attachments.ts": "8c2245f9370a407e"
     },
@@ -485,7 +485,7 @@
       "aimeat/src/services/federation/network/agreement-hub.ts": "c3c48be2cba1e607",
       "aimeat/src/services/federation/network/agreement-member.ts": "5176266598f882fd",
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",
-      "aimeat/src/services/federation/network/relay-hub.ts": "fff64c72d8ed78bf"
+      "aimeat/src/services/federation/network/relay-hub.ts": "19ae6e25d01861d9"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",

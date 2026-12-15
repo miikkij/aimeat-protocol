@@ -11,12 +11,15 @@
  *   so a lookup does not list who is in the network.
  *
  *   PASSING ON. The hub checks the envelope's outside (the sender is the member that signed the
- *   request, the network and hub are this one, the target is a live member, the roles allow messages)
- *   and posts it to the target with its own signed request. It keeps nothing: when the target does not
+ *   request, the network and hub are this one, the credential in it is one the hub holds for that member
+ *   now, the target is a live member, the roles allow messages) and posts it to the target with its own signed request. It keeps nothing: when the target does not
  *   answer, the sender is told so and tries again later (V2). It counts what it passed on and what came
  *   back refused, per network and day, for the Federation page; the count names no sender and no text.
- * @structure lookupMember() · relayEnvelope() · postToMember() · credentialOfMember() · liveMember() · rulesOf() · relayCounts() · RELAY_PATH
+ * @structure lookupMember() · relayEnvelope() · carriesHeldCredential() · postToMember() · credentialOfMember() · liveMember() · rulesOf() · relayCounts() · RELAY_PATH
  * @version-history
+ *   v1.2.0 — 2026-12-15 — An envelope passes on only with a credential the hub holds for its sender now
+ *     (carriesHeldCredential): a credential the hub withdrew, for one when it admitted the member again with
+ *     another role, is refused here, since a receiver may hold withdrawals up to a day old.
  *   v1.1.0 — 2026-12-15 — postToMember, credentialOfMember, liveMember, rulesOf and countRelay are exported for the
  *     relay between two networks (relay-agreement.ts; federation phase 5.2), unchanged.
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
@@ -29,7 +32,7 @@ import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-va
 import { updateRecord } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { takeInboundMessage } from '../../message/inbound-limits.js';
-import { MEMBERSHIP_KIND, relationBetween, signDocument, type MembershipCredential, type NetworkRules, type SignedDocument } from './documents.js';
+import { MEMBERSHIP_KIND, readSignedDocument, relationBetween, signDocument, type MembershipCredential, type NetworkRules, type SignedDocument } from './documents.js';
 import { NETWORK_GAII, type HubMember, type HubNetwork } from './store.js';
 import { RELAY_KIND } from './relay-envelope.js';
 
@@ -40,6 +43,22 @@ type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
 const live = (m: HubMember, now: number) => !m.revokedAt && !m.supersededAt && !m.movedTo && Date.parse(m.expiresAt) > now;
+
+/**
+ * Whether `signed`, the credential an envelope carries, is one this hub holds for `sender` now: signed
+ * with this hub's key, of this network and node, and naming an entry of that node in the same role that
+ * is neither withdrawn, moved nor expired. A renewal's older credential still counts until its own expiry,
+ * as it does for the links members made with it.
+ */
+export async function carriesHeldCredential(storage: Storage, network: HubNetwork, sender: HubMember, signed: unknown, now: number): Promise<boolean> {
+  const key = await storage.getNodeKey();
+  if (!key?.publicKey) return false;
+  const read = await readSignedDocument<MembershipCredential>(signed, MEMBERSHIP_KIND, { publicKey: key.publicKey, pqPublicKey: null });
+  if (!read.ok) return false;
+  const c = read.document;
+  return c.network === network.id && c.node_id === sender.nodeId && network.members.some(m =>
+    m.nodeId === sender.nodeId && m.serial === c.serial && m.role === c.role && !m.revokedAt && !m.movedTo && Date.parse(m.expiresAt) > now);
+}
 
 /** The newest live entry of `nodeId` in the network, or undefined. */
 export function liveMember(network: HubNetwork, nodeId: string, now: number): HubMember | undefined {
@@ -122,13 +141,16 @@ export async function relayEnvelope(
   deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'federationTimeoutMs'> },
   network: HubNetwork, sender: HubMember, envelope: unknown,
 ): Promise<{ ok: true; status: number; json: unknown } | Refusal> {
-  const e = envelope as { kind?: unknown; id?: unknown; network?: unknown; hub?: unknown; from_node?: unknown; to_node?: unknown } | null;
+  const e = envelope as { kind?: unknown; id?: unknown; network?: unknown; hub?: unknown; from_node?: unknown; to_node?: unknown; sender_credential?: unknown } | null;
   if (!e || e.kind !== RELAY_KIND || typeof e.id !== 'string' || typeof e.to_node !== 'string') {
     return refuse(400, 'VALIDATION_ERROR', `The body is { envelope } with an ${RELAY_KIND} envelope.`);
   }
   if (e.from_node !== sender.nodeId) return refuse(403, 'SENDER_NOT_OF_PEER', 'The envelope names another sender than the member that signed the request.');
   if (e.network !== network.id || e.hub !== deps.config.nodeId) return refuse(400, 'WRONG_NETWORK', `The envelope is for another network than "${network.id}" of this hub.`);
   const now = Date.now();
+  if (!await carriesHeldCredential(deps.storage, network, sender, e.sender_credential, now)) {
+    return refuse(403, 'CREDENTIAL_NOT_HELD', 'The credential in the envelope is not one this hub holds for the sender now.');
+  }
   const target = liveMember(network, e.to_node, now);
   if (!target || target.nodeId === sender.nodeId || !messagesBetween(network, sender, target)) {
     return refuse(404, 'MEMBER_NOT_FOUND', `No member ${e.to_node} that ${sender.nodeId} may message in the network "${network.id}".`);
