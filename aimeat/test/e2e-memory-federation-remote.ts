@@ -32,6 +32,8 @@
  *   push-home, list-home) refusing a home token · 7 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-memory-federation-remote
  * @version-history
+ *   2026-12-15 — Rule 2b: the ecosystem app's own pulled key reads back, and the pull refused by a
+ *     dead peer leaves the local copy of peer.note at the version it had.
  *   2026-12-12 — A pull keeps only the text tags a write here accepts (unit review 2026-12-10,
  *     F-db80c9f30b); the peer answers junk tags in a mode of its own.
  *   2026-11-15 — Both peers are registered with a generated Ed25519 key instead of base64 text: a
@@ -450,6 +452,8 @@ async function run() {
             body: JSON.stringify({ peer_node_id: peerNodeId, key: 'eco.pulled-note' }),
         });
         assert(own.status === 200, `its own key: ${own.status} ${JSON.stringify(own.body.error)}`);
+        const local = await json(`/v1/memory/${encodeURIComponent('eco.pulled-note')}`, { headers: { Authorization: `Bearer ${ecoToken}` } });
+        assert(local.status === 200, `the pulled record reads back in the app's namespace: ${local.status} ${JSON.stringify(local.body.error)}`);
     });
 
     // ─── Phase 5: Refusals ───
@@ -557,6 +561,8 @@ async function run() {
         assert(list.status === 502, `list-remote against a dead peer ${list.status}: ${JSON.stringify(list.body)}`);
         assert(list.body.error?.code === 'FEDERATION_PROXY_ERROR', `list code: ${list.body.error?.code}`);
 
+        const readLocal = () => json(`/v1/memory/${encodeURIComponent(PULL_KEY)}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        const before = await readLocal();
         const pull = await json('/v1/memory/pull-remote', {
             method: 'POST',
             headers: { Authorization: `Bearer ${ownerToken}` },
@@ -564,6 +570,9 @@ async function run() {
         });
         assert(pull.status === 502, `pull-remote against a dead peer ${pull.status}: ${JSON.stringify(pull.body)}`);
         assert(pull.body.error?.code === 'FEDERATION_PROXY_ERROR', `pull code: ${pull.body.error?.code}`);
+        const after = await readLocal();
+        assert(after.status === before.status && after.body.data?.version === before.body.data?.version,
+            `the refused pull left the local copy as it was: ${before.body.data?.version} then ${after.body.data?.version}`);
     });
 
     await test('both routes require a credential', async () => {

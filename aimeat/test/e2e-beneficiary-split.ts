@@ -15,6 +15,8 @@
  *       split against someone else's revenue, and cannot release someone else's obligation.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=beneficiary-split
  * @version-history
+ *   2026-12-15 — Rule 2b: each refused declare reads the provider's split list without the split, and
+ *     alpha reads its own approval state unverified after the non-operator calls.
  *   2026-11-15 — Audit M188: the stranger's payout quote and settle run while gamma is still owed.
  *   v1.3.0 — 2026-10-29 — A payout whose settle did not answer is held, listed only for the operator, and
  *     marked arrived with a reference: the share reads paid and both parties are told (secaudit2026oct26
@@ -160,6 +162,9 @@ const declare = (token: string, body: Record<string, unknown>) =>
   json('/v1/commerce/beneficiary-splits', { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
 const earnings = (token: string) => json('/v1/commerce/beneficiary/earnings', { headers: auth(token) });
 const obligations = (token: string) => json('/v1/commerce/beneficiary/obligations', { headers: auth(token) });
+/** The provider's own split list: whether the `shared` split of EXT is stored (a refused declare reads false). */
+const sharedSplitStored = async () => ((await json('/v1/commerce/beneficiary-splits', { headers: auth(provider.token) })).body.data?.splits ?? [])
+  .some((s: any) => s.ext === EXT && s.action === 'shared');
 
 /** The caller's MORSEL balance. Named to make the assertion read honestly: a money call must not
  *  touch the pacing meter, and the two are not interchangeable quantities. */
@@ -192,16 +197,19 @@ await test('Declaring a split needs auth → 401', async () => {
 await test('A split with no beneficiaries and not dynamic is refused → 400', async () => {
   const r = await declare(provider.token, { ext: EXT, action: 'shared', pool_percent: 20 });
   assert(r.status === 400, `expected 400, got ${r.status}: ${JSON.stringify(r.body)}`);
+  assert(!(await sharedSplitStored()), 'the refused split was not stored');
 });
 
 await test('A pool percent outside 0-100 is refused → 400', async () => {
   const r = await declare(provider.token, { ext: EXT, action: 'shared', pool_percent: 140, beneficiaries: [{ ghii: alpha.ghii }] });
   assert(r.status === 400, `expected 400, got ${r.status}`);
+  assert(!(await sharedSplitStored()), 'the refused split was not stored');
 });
 
 await test('A malformed beneficiary is refused rather than silently dropped → 400', async () => {
   const r = await declare(provider.token, { ext: EXT, action: 'shared', pool_percent: 20, beneficiaries: [{ ghii: 'not-a-ghii' }] });
   assert(r.status === 400, `expected 400, got ${r.status}`);
+  assert(!(await sharedSplitStored()), 'the refused split was not stored');
 });
 
 await test('Provider declares a 50 % pool shared alpha:beta = 3:1', async () => {
@@ -392,6 +400,8 @@ await test('A non-operator cannot verify anyone, including themselves → 403', 
     });
     assert(r.status === 403, `expected 403 for ${who.name}, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
   }
+  const own = await json('/v1/commerce/beneficiary/approvals', { headers: auth(alpha.token) });
+  assert(own.status === 200 && own.body.data.state !== 'verified', `alpha is not verified by the refused calls: ${JSON.stringify(own.body.data ?? own.body.error)}`);
 });
 
 await test('An operator verification must say HOW representation was established → 400 without a method', async () => {

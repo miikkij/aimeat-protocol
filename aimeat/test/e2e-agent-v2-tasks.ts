@@ -18,6 +18,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-tasks
  * @version-history
+ *   2026-12-15 — Rule 2b: the caller reads each status the worker or the holder wrote (working,
+ *     completed, failed, rejected, cancelled), and reads a refused move as having changed nothing.
  *   v1.1.0 — 2026-10-08 — aiprov D8: a task an agent settles with a result names its provenance
  *     record (model-written, by the worker, hashing the result); one the account holder settles in
  *     person names none.
@@ -101,6 +103,13 @@ async function run(): Promise<void> {
         return r.body.data.task as any;
     }
 
+    /** The caller's read of a task, the read-back of what a status write stored. */
+    async function readTask(taskId: string) {
+        const r = await json(`/v1/agents/v2/tasks/${taskId}`, { headers: authCaller });
+        assert(r.status === 200, `read task ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        return r.body.data.task as any;
+    }
+
     let firstTaskId = '';
     let firstContextId = '';
 
@@ -129,6 +138,8 @@ async function run(): Promise<void> {
         assert(typeof t.startedAt === 'string', 'the first move sets startedAt');
         assert(t.a2a_state === 'working', `and A2A now reads working, got ${t.a2a_state}`);
         assert(t.statusMessage === 'Reading it now.', 'with the line a person reads');
+        const seen = await readTask(firstTaskId);
+        assert(seen.status === 'working' && seen.statusMessage === 'Reading it now.', `the caller reads working: ${seen.status} ${seen.statusMessage}`);
     });
 
     await test('input_required is input-required on A2A, and auth-required when the code says so', async () => {
@@ -188,6 +199,8 @@ async function run(): Promise<void> {
         });
         assert(done.status === 200, `expected 200, got ${done.status}: ${JSON.stringify(done.body?.error)}`);
         assert(done.body.data.task.aiProvenanceId === undefined, `a person's own answer carries no record: ${done.body.data.task.aiProvenanceId}`);
+        const seen = await readTask(task.taskId);
+        assert(seen.status === 'completed' && JSON.stringify(seen.result).includes('A person wrote this.'), `the caller reads the result: ${JSON.stringify(seen).slice(0, 300)}`);
     });
 
     await test('a terminal task does not move again, whoever asks', async () => {
@@ -198,6 +211,8 @@ async function run(): Promise<void> {
         assert(again.status === 409, `expected 409, got ${again.status}`);
         const cancel = await json(`/v1/agents/v2/tasks/${firstTaskId}/cancel`, { method: 'POST', headers: authCaller });
         assert(cancel.status === 409, `and cancelling a finished task is 409 too, got ${cancel.status}`);
+        const seen = await readTask(firstTaskId);
+        assert(seen.status === 'completed' && seen.statusMessage !== 'Actually, one more thing.', `the finished task is as it was: ${seen.status} ${seen.statusMessage}`);
     });
 
     // ── 2. Failure, refusal and cancellation ──────────────────────────────────
@@ -215,6 +230,8 @@ async function run(): Promise<void> {
         });
         assert(failed.status === 200, `expected 200, got ${failed.status}`);
         assert(failed.body.data.task.a2a_state === 'failed', `expected failed, got ${failed.body.data.task.a2a_state}`);
+        const seen = await readTask(task.taskId);
+        assert(seen.status === 'failed' && JSON.stringify(seen).includes('NO_SOURCE'), `the caller reads failed with the code: ${JSON.stringify(seen).slice(0, 300)}`);
     });
 
     await test('a refusal to start reads as rejected on A2A, which is failed here', async () => {
@@ -226,6 +243,8 @@ async function run(): Promise<void> {
         assert(r.status === 200, `expected 200, got ${r.status}`);
         assert(r.body.data.task.status === 'failed', 'MCP has one word for an end that did not work');
         assert(r.body.data.task.a2a_state === 'rejected', `and A2A has two, got ${r.body.data.task.a2a_state}`);
+        const seen = await readTask(task.taskId);
+        assert(seen.status === 'failed' && seen.a2a_state === 'rejected', `the caller reads rejected: ${seen.status} ${seen.a2a_state}`);
     });
 
     await test('cancelling is the caller\'s, and reads as canceled with one L', async () => {
@@ -244,6 +263,8 @@ async function run(): Promise<void> {
         assert(r.body.data.task.status === 'cancelled', 'MCP spells it with two');
         assert(r.body.data.task.a2a_state === 'canceled', `A2A spells it with one, got ${r.body.data.task.a2a_state}`);
         assert(r.body.data.task.statusMessage === 'Changed my mind.', 'and the reason is kept');
+        const seen = await readTask(task.taskId);
+        assert(seen.status === 'cancelled' && seen.statusMessage === 'Changed my mind.', `the caller reads cancelled: ${seen.status} ${seen.statusMessage}`);
     });
 
     await test('the caller cannot write a status, which is the worker\'s testimony', async () => {
@@ -253,6 +274,8 @@ async function run(): Promise<void> {
             body: JSON.stringify({ status: 'completed', result: [{ kind: 'text', text: 'I say it is done.' }] }),
         });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+        const seen = await readTask(task.taskId);
+        assert(seen.status !== 'completed' && !JSON.stringify(seen).includes('I say it is done.'), `the refused status stored nothing: ${seen.status}`);
     });
 
     await test('the account holder can do both, because the account is theirs', async () => {

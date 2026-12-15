@@ -20,6 +20,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-key-space-shares
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's GET /v1/shares lists the agent-made share and the share a
+ *     stranger tried to revoke, and holds none of the three refused shares.
  *   v1.1.0 — 2026-11-15 — Audit M009, L064: a read:false member reads nothing and sees no incoming
  *     share; the two share lists refuse an anonymous caller.
  *   v1.0.0 — 2026-08-11 — Initial, written before the table existed.
@@ -97,6 +99,13 @@ async function writePrivate(key: string, value: unknown) {
         body: JSON.stringify({ key, value, visibility: 'private' }),
     });
 }
+/** An owner's own share list (GET /v1/shares), the read-back of a share made or refused. */
+async function sharesOf(ownerToken: string): Promise<Array<{ id: string; key_pattern: string }>> {
+    const r = await json('/v1/shares', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(r.status === 200, `list shares: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    return r.body.data.shares;
+}
+
 async function createGroup(owner: Party, name: string, memberGhiis: string[]) {
     const r = await json('/v1/groups', {
         method: 'POST', headers: { Authorization: `Bearer ${owner.ownerToken}` },
@@ -341,6 +350,7 @@ async function main() {
         const id = r.body.data.share.id;
         const d = await json(`/v1/shares/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
         assert(d.status === 403 || d.status === 404, `stranger revoke must fail, got ${d.status}`);
+        assert((await sharesOf(A.ownerToken)).some(s => s.id === id), 'the share survives the stranger\'s revoke');
     });
 
     // ── 5. Who may make one ──────────────────────────────────────────────────
@@ -353,6 +363,7 @@ async function main() {
         });
         assert(r.status === 201, `agent share: ${r.status} ${JSON.stringify(r.body)}`);
         assert(r.body.data.share.owner_gaii === A.ghii, `lands under the OWNER, got ${r.body.data.share.owner_gaii}`);
+        assert((await sharesOf(A.ownerToken)).some(s => s.key_pattern === `agentmade${stamp}.*`), 'the owner lists the agent-made share');
     });
 
     await test("B's agent WITHOUT share:manage is refused", async () => {
@@ -362,6 +373,7 @@ async function main() {
             body: JSON.stringify({ key_pattern: `nope${stamp}.*` }),
         });
         assert(r.status === 403, `expected 403 without the scope, got ${r.status} ${JSON.stringify(r.body)}`);
+        assert(!(await sharesOf(B.ownerToken)).some(s => s.key_pattern === `nope${stamp}.*`), 'the refused share was not made');
     });
 
     await test('nobody can share into a group they do not own', async () => {
@@ -370,6 +382,7 @@ async function main() {
             body: JSON.stringify({ key_pattern: `hijack${stamp}.*` }),
         });
         assert(r.status === 403 || r.status === 404, `sharing into A's group must fail, got ${r.status}`);
+        for (const t of [A.ownerToken, B.ownerToken]) assert(!(await sharesOf(t)).some(s => s.key_pattern === `hijack${stamp}.*`), 'the refused share was not made');
     });
 
     await test('a reserved key space cannot be shared', async () => {
@@ -380,6 +393,7 @@ async function main() {
             body: JSON.stringify({ key_pattern: 'openrouter.*' }),
         });
         assert(r.status === 403, `reserved space must be refused, got ${r.status} ${JSON.stringify(r.body)}`);
+        assert(!(await sharesOf(A.ownerToken)).some(s => s.key_pattern === 'openrouter.*'), 'the reserved space was not shared');
     });
 
     await test('a pattern that matches everything is refused', async () => {

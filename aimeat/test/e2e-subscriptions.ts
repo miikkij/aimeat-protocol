@@ -11,6 +11,8 @@
  *   the Stripe handlers do; without it the suite says it skipped.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=subscriptions
  * @version-history
+ *   2026-12-15 — Rule 2b: the MCP cancel reads back from the reader's subscription list, and the
+ *     checkout stays open after the four refused card-page calls.
  *   v1.1.0 — 2026-10-27 — A plan period shortened after the quote is refused PRICE_CHANGED at completion
  *     (secaudit2026oct26).
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-5, A-4).
@@ -180,6 +182,8 @@ if (!moneyRail) {
     assert(!c.isError && c.data.subscription.auto_renew === false, `cancel: ${c.text.slice(0, 300)}`);
     const r = await read(reader.token);
     assert(r.body.data.subscribed === true, 'still subscribed until the end of the paid period');
+    const listed = (await json('/v1/commerce/subscriptions', { headers: auth(reader.token) })).body.data.subscriptions.find((x: any) => x.ext === EXT && x.plan === 'studio-harbour');
+    assert(listed?.auto_renew === false, `the reader's list shows the renewal off: ${JSON.stringify(listed)}`);
     const none = await json(`/v1/commerce/subscriptions/${EXT}/nothing/cancel`, { method: 'POST', headers: auth(reader.token), body: '{}' });
     assert(none.status === 404, `no such subscription: ${none.status}`);
   });
@@ -218,6 +222,8 @@ await test('The card page refuses an agent, a return address that is not http(s)
   assert(byAgent.status === 403, `an agent: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
   const other = await json(`/v1/commerce/checkout-sessions/${id}/card`, { method: 'POST', headers: auth(artist.token), body: JSON.stringify({ return_url: 'https://comicland.test/read' }) });
   assert(other.status === 404, `another person's checkout: ${other.status}`);
+  const after = await json(`/v1/commerce/checkout-sessions/${id}`, { headers: auth(reader.token) });
+  assert(after.status === 200 && after.body.data.session.status === 'open', `the refused card pages left the checkout open: ${after.status} ${JSON.stringify(after.body.data?.session?.status ?? after.body.error)}`);
 });
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed, ${skipped} skipped\n`);

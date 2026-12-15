@@ -2,6 +2,7 @@
 // Tests the exact same API calls the browser auth library makes
 // Run: cd aimeat && AIMEAT_PORT=40251 npx tsx test/e2e-auth-lib.ts
 // @version-history
+//   2026-12-15 — Rule 2b: the password-login memory write and the re-created account's display name read back.
 //   2026-11-15 — Audit M159: with test mode on, the re-created account's predecessor agent JWT is 401.
 //   2026-10-16 — Phase 8 asserts the answer of the node's own mode instead of accepting either: with
 //     test mode off (the production-settings lane) registering a taken name answers 409 NAME_TAKEN
@@ -331,6 +332,8 @@ await test('Authenticated ops with password-login JWT (owner JWT)', async () => 
         body: JSON.stringify({ key: 'pw-test', value: { from: 'password login' }, visibility: 'private' }),
     });
     assert(data.ok === true, `Memory store failed: ${data.error?.message}`);
+    const read = await authApi('/v1/memory/pw-test', pwOwnerJwt);
+    assert(read.data?.value?.from === 'password login', `pw-test reads back: ${read._status} ${JSON.stringify(read.data?.value ?? read.error)}`);
 });
 
 await test('POST /v1/ghii/login — wrong password rejected', async () => {
@@ -582,6 +585,8 @@ if (!TEST_MODE) {
         });
         assert(data._status === 201, `expected 201 with test mode on, got ${data._status}`);
         assert(data.data.ghii.display_name === 'Re-registered User', 'display name should be updated');
+        const read = await api(`/v1/ghii/${encodeURIComponent(`${username}@${NODE_ID}`)}`);
+        assert(read.data?.display_name === 'Re-registered User', `stored display name: ${read._status} ${JSON.stringify(read.data ?? read.error)}`);
     });
 
     // The re-creation erases the old account, and the old account's agent credential goes with it.

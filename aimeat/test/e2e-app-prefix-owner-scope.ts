@@ -13,6 +13,7 @@
  *   answer names the paragraph that writes the app's keys without owner_scope (ownerScopeIssues).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-prefix-owner-scope
  * @version-history
+ *   2026-12-15 — Rule 2b: both bound skills read back from GET /v1/skills/{name} after their publish.
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -130,6 +131,10 @@ await test('FAILURE CASE: the same skill with owner_scope in the call is quiet, 
     const md = skillMd(`quiz-guide-ok-${TAG}`, [`Save each round with \`aimeat_memory_write { key: "scores${TAG}.<round>", value, owner_scope: true }\`.`]);
     const r = await json('/v1/skills', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ skill_md: md }) });
     assert(r.status === 201 && r.body.data.skill.ownerScopeIssues === undefined, `${r.status}: ${JSON.stringify(r.body.data?.skill?.ownerScopeIssues)}`);
+    for (const name of [`quiz-guide-${TAG}`, `quiz-guide-ok-${TAG}`]) {
+        const got = await json(`/v1/skills/${name}?scope=user&owner=${encodeURIComponent(alice.name)}`, { headers: auth(alice.token) });
+        assert(got.status === 200 && JSON.stringify(got.body.data).includes(name), `${name} reads back: ${got.status} ${JSON.stringify(got.body?.error)}`);
+    }
 });
 
 await test('EDGE: a skill bound to no app is not read for it', async () => {

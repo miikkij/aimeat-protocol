@@ -16,6 +16,7 @@
  *   things, and the second is what the owner notices.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-extension-owner-config
  * @version-history
+ *   2026-12-15 — Rule 2b: the removed extension reads 404 from GET /v1/extensions/{name}.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -144,6 +145,8 @@ await test('FAILURE: a second owner cannot set the config or update the extensio
 await test('the owner removes the extension', async () => {
   const gone = await json(`/v1/extensions/${EXT}`, { method: 'DELETE', headers: ownerAuth() });
   assert(gone.status === 200, `delete ${gone.status}: ${JSON.stringify(gone.body)}`);
+  const read = await json(`/v1/extensions/${EXT}`, { headers: ownerAuth() });
+  assert(read.status === 404, `the removed extension is gone: ${read.status}`);
 });
 
 finish();

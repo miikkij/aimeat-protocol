@@ -35,6 +35,7 @@
  *   `network:` is ignored, so the unlisted host is reached. Each assertion of the new behaviour is
  *   marked `// HOLE:`.
  * @version-history
+ *   2026-12-15 — Rule 2b: the workflow refused for a missing memory:read is shown not saved.
  *   2026-11-19 — The far side listens on a port the OS picks (FAR_PORT was the node's port + 230, which met another suite's far side on the next CI lane).
  *   v1.2.0 — 2026-10-09 — An in-place update keeps the host field and, by upload, the stored secret.
  *   v1.1.0 — 2026-10-09 — Host fields (wish-a-package-s-extension-hosts-settable-per-install-the-soc-s-w).
@@ -394,6 +395,8 @@ await test('Workflow: input_from is a read, so an agent with workflow:write and 
     // as a read too, so the rule holds if that validation ever loosens.
     assert(put.status === 403, `expected 403, got ${put.status}: ${JSON.stringify(put.body?.error)}`);
     assert(/memory:read/.test(JSON.stringify(put.body)), `names the permission: ${JSON.stringify(put.body?.error)}`);
+    const read = await json(`/v1/workflows/exr-wf-auth-${STAMP}`, { headers: auth(A.token) });
+    assert(read.status === 404, `the refused workflow was not saved: ${read.status}`);
 });
 
 // ─── Host fields: a host the installer sets, changed by the owner without a reinstall ───
