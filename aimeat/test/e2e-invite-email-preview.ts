@@ -14,6 +14,7 @@
  *   409), refuses a non-admin (403) and an agent without organism:invite, and none of them stores
  *   anything. The tool is marked openWorldHint true.
  * @version-history
+ *   v1.1.0 — 2026-12-15 — 3: a dry_run that is not a boolean is refused on REST and stores nothing.
  *   v1.0.0 — 2026-12-15 — Initial (ninth walk, 15.12).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-invite-email-preview
@@ -87,6 +88,8 @@ await test('2. the agent previews over MCP the same way, and nothing is stored',
 
 await test('3. the preview runs the send\'s checks: an invalid address is 400, and nothing is stored', async () => {
   expectRefusal(await invite(alice.token, { email: 'not-an-address', dry_run: true }), 400, 'INVALID_INPUT');
+  // A dry_run that is not a boolean is refused, never read as left out and sent (change-prover, 15.12).
+  expectRefusal(await invite(alice.token, { email: PREVIEW_TO, dry_run: 'true' }), 400, 'INVALID_INPUT');
   const t = await callTool(inviter, 'aimeat_organism_invite_email', { organism_id: orgId, email: 'not-an-address', dry_run: true });
   assert(t.isError && /valid "email"/.test(t.text), `MCP invalid ${t.text.slice(0, 200)}`);
   assert((await pending()).length === 0, 'a refused preview stored something');

@@ -72866,7 +72866,8 @@ paths:
                     was given, because the preview does not read whether the address has an account
                     here), email_configured, and the email's subject and text, with a placeholder where
                     the accept link goes. The same checks and refusals as the send apply; nothing is
-                    stored, sent or counted against the invitation allowance.
+                    stored, sent or counted against the invitation allowance. A value that is not a
+                    boolean is refused with 400 INVALID_INPUT and nothing is sent.
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '201': { $ref: '#/components/responses/AimeatSuccess' }

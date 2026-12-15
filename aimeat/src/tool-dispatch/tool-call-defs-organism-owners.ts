@@ -17,11 +17,12 @@
  * @structure organismOwnerCliTools[] — the handler table, spread by index.ts
  * @usage import { organismOwnerCliTools } from './tool-call-defs-organism-owners.js';
  * @version-history
- *   2026-12-15 — aimeat_organism_invite_email forwards dry_run.
+ *   2026-12-15 — aimeat_organism_invite_email forwards dry_run, read with optionalBoolean: "true" as text
+ *     is a preview and another type is refused, never sent (change-prover run, 15.12).
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP module (wish: every MCP tool on aimeat connect serve).
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalNumber } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalNumber, optionalBoolean } from './tool-call-helpers.js';
 
 export const organismOwnerCliTools: ConnectCliToolDefinition[] = [
     {
@@ -46,7 +47,9 @@ export const organismOwnerCliTools: ConnectCliToolDefinition[] = [
             const expiresInDays = optionalNumber(input, 'expires_in_days'); if (expiresInDays !== undefined) body.expiresInDays = expiresInDays;
             const returnUrl = optionalString(input, 'return_url'); if (returnUrl) body.return_url = returnUrl;
             const locale = optionalString(input, 'locale'); if (locale) body.locale = locale;
-            if (input.dry_run === true) body.dry_run = true;
+            // optionalBoolean: "true" as text is a preview too, and a value of another type is refused,
+            // so a preview asked for is never sent as an invitation.
+            if (optionalBoolean(input, 'dry_run') === true) body.dry_run = true;
             return client.post(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}/invitations/email`, body);
         },
     },

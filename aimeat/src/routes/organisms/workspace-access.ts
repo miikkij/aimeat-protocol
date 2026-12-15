@@ -7,7 +7,8 @@
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-15 — POST /v1/organisms/:id/invitations/email takes dry_run: the preview of what would be
- *     sent (services/invitation/email.ts), writing and sending nothing.
+ *     sent (services/invitation/email.ts), writing and sending nothing; a dry_run that is not a boolean
+ *     is refused (400 INVALID_INPUT), never read as a send.
  *   2026-12-14 — A key's account joining and a cancelled key's account leaving change the organism's
  *     member list by that one name, as the list is now (storage addOrganismMemberName,
  *     removeOrganismMemberName), so a member change made at the same moment is not lost.
@@ -521,6 +522,12 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (!organism) return;
 
     const { email, orgRole, workspaces, message, expiresInDays, return_url, locale, dry_run } = req.body ?? {};
+    // A dry_run that is not a boolean is refused before anything: read as left out, it would send the
+    // invitation the caller asked only to see.
+    if (dry_run !== undefined && typeof dry_run !== 'boolean') {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'dry_run is true or false. Nothing was sent.'));
+      return;
+    }
 
     // Normalize + authorize each selected workspace grant (the inviter must be able to manage it).
     const wsGrants = await authorizeWorkspaceGrants(req, res, id, workspaces);
