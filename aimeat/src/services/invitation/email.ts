@@ -1,5 +1,5 @@
 /**
- * @file src/services/invitation-email.ts
+ * @file src/services/invitation/email.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The email invitation to a person who has no account on this node yet: its language,
@@ -24,23 +24,23 @@
  */
 import { randomBytes } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, OrganismRecord, GHIIRecord } from '../storage/interface.js';
-import type { InvitationRecord, InvitationWorkspaceGrant } from '../storage/repositories/invitation.repository.js';
-import { notify } from './notify.js';
-import { emitChange } from './event-bus.js';
-import { nodeContext } from './node/context.js';
-import { formatForPerson } from './display-prefs.js';
-import { isValidEmail } from '../utils/email-validator.js';
-import { LOCALES } from '../i18n.js';
-import { emailTemplateLang, inviteEmailHtml, inviteEmailSubject, type InviteEmailArgs } from './email/templates.js';
-import { takeInviteEmailOnNode } from './account/limits.js';
-import { sendMail, type ThirdPartyCount } from './mail-gate.js';
-import { readTeamRecord, teamDisplayName } from './team/record.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, OrganismRecord, GHIIRecord } from '../../storage/interface.js';
+import type { InvitationRecord, InvitationWorkspaceGrant } from '../../storage/repositories/invitation.repository.js';
+import { notify } from '../notify.js';
+import { emitChange } from '../event-bus.js';
+import { nodeContext } from '../node/context.js';
+import { formatForPerson } from '../display-prefs.js';
+import { isValidEmail } from '../../utils/email-validator.js';
+import { LOCALES } from '../../i18n.js';
+import { emailTemplateLang, inviteEmailHtml, inviteEmailSubject, type InviteEmailArgs } from '../email/templates.js';
+import { takeInviteEmailOnNode } from '../account/limits.js';
+import { sendMail, type ThirdPartyCount } from '../mail-gate.js';
+import { readTeamRecord, teamDisplayName } from '../team/record.js';
 import {
   InvitationError, findWorkspaceEntry, hashInviteToken, inviteEmailHash, resolveInvitationReturnTarget,
   INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS, INVITE_MAX_PENDING_PER_ORG,
-} from './invitations.js';
+} from '../invitations.js';
 
 const DAY_MS = 86_400_000;
 

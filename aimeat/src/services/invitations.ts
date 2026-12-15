@@ -16,11 +16,11 @@
  *   applyInvitationWorkspaceGrants + its inverse revokeDepartedMemberAccess;
  *   createNameInvitation/updateNameInvitation/cancelNameInvitation/
  *   acceptNameInvitation/declineNameInvitation/addOrganismMember; cancelEmailInvitation().
- *   createEmailInvitation and its preview are in invitation-email.ts.
+ *   createEmailInvitation and its preview are in invitation/email.ts.
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
- *   2026-12-15 — createEmailInvitation, its types and inviteEmailLocale moved to invitation-email.ts
+ *   2026-12-15 — createEmailInvitation, its types and inviteEmailLocale moved to invitation/email.ts
  *     (pure extraction), where its preview was added.
  *   2026-12-14 — Accepting a named invitation and a direct add put the person's name onto the
  *     organism's member list as the list is now (storage addOrganismMemberName), not the list the
@@ -239,7 +239,7 @@ export function normalizeWorkspaceGrants(raw: unknown): InvitationWorkspaceGrant
 }
 
 /* ══ EMAIL invitations ══
- * createEmailInvitation, its preview and inviteEmailLocale moved to invitation-email.ts on
+ * createEmailInvitation, its preview and inviteEmailLocale moved to invitation/email.ts on
  * 2026-12-15, when the preview would have taken this file past 800 lines. */
 
 /* ══ NODE-level invitation — the agent door (12-ai-rekisteroi.md) ══

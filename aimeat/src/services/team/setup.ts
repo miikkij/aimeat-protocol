@@ -30,7 +30,7 @@
  *   const parsed = parseTeamSetup(req.body, callerLocale);
  *   const out = await planOrApplyTeams({ storage, config }, caller, parsed, dryRun);
  * @version-history
- *   2026-12-15 — createEmailInvitation is imported from invitation-email.ts, where it moved.
+ *   2026-12-15 — createEmailInvitation is imported from invitation/email.ts, where it moved.
  *   v1.4.1 — 2026-12-11 — The caller carries `inPerson`: `approval_gate: false` from an agent or an app
  *     waits for a lead's approval (changes.ts).
  *   v1.4.0 — 2026-12-05 — `ai_tool_names`: off for a new team; a lead turns it on (onboarding.ts).
@@ -49,7 +49,7 @@ import { createOrganismRecord } from '../organism/lifecycle.js';
 import { applyOrganismShape } from '../organism/shape-apply.js';
 import { addOrganismOwner, isOrganismOwner } from '../organism/ownership.js';
 import { createNameInvitation, InvitationError, inviteEmailHash } from '../invitations.js';
-import { createEmailInvitation } from '../invitation-email.js';
+import { createEmailInvitation } from '../invitation/email.js';
 import { publishSkill } from '../skills.js';
 import { parseDay } from './expiry.js';
 import { parseDependsOn, applyTeamChanges, untilKeyOf, type TeamChanges } from './changes.js';

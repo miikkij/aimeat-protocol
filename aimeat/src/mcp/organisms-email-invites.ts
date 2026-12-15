@@ -34,7 +34,7 @@ import { organismForManager, pendingEmailInvitationsFor } from '../services/orga
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { cancelEmailInvitation, invitePublic, normalizeOrgRole, normalizeWorkspaceGrants, InvitationError } from '../services/invitations.js';
-import { createEmailInvitation, previewEmailInvitation } from '../services/invitation-email.js';
+import { createEmailInvitation, previewEmailInvitation } from '../services/invitation/email.js';
 import { emitChange } from '../services/event-bus.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 

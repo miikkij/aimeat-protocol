@@ -10,7 +10,7 @@
  * @structure setCarryPlan · setMember · removeRosterMember
  * @usage const out = await setMember(storage, config, caller, { owner, filename }, req.body);
  * @version-history
- *   2026-12-15 — inviteEmailLocale is imported from invitation-email.ts, where it moved.
+ *   2026-12-15 — inviteEmailLocale is imported from invitation/email.ts, where it moved.
  *   v1.3.0 — 2026-11-27 — The carry plan takes `sale`, the roles the owner sells (member-sale-rules.ts
  *     checks it; the app's own token may not change it), and keeps the stored one when the request
  *     leaves it out. An invitation by email carries the term (`days`, `expiresAt`) to the membership it
@@ -40,7 +40,7 @@ import { sendMemberNotice, noticeLang } from './member-notices.js';
 import { listInvites, sendAppInvite, inviteView, MAX_OPEN_INVITES_PER_APP, INVITE_DAYS } from './member-invites.js';
 import { resolveContactEmail, ContactsError } from '../contacts.js';
 import { inviteEmailHash, InvitationError } from '../invitations.js';
-import { inviteEmailLocale } from '../invitation-email.js';
+import { inviteEmailLocale } from '../invitation/email.js';
 import { displayPrefsFor } from '../display-prefs.js';
 import { resolveAppUrls } from './urls.js';
 import { rosterContext, rosterBucketOf, rosterAudit, type MembersCtx, type RosterCaller } from './roster-context.js';

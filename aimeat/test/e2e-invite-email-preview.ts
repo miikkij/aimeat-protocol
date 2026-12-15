@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The preview of an email invitation (dry_run) on POST /v1/organisms/:id/invitations/email
- *   and the MCP tool aimeat_organism_invite_email (services/invitation-email.ts previewEmailInvitation).
+ *   and the MCP tool aimeat_organism_invite_email (services/invitation/email.ts previewEmailInvitation).
  *   The invitation emails a person outside the node, and the ninth walk (15.12.2026) found it sent at
  *   once with no way to see it first, marked openWorldHint false.
  *
@@ -127,6 +127,8 @@ await test('7. the tool is marked as reaching outside this node (openWorldHint t
 await test('Cleanup: alice deletes the organism', async () => {
   const r = await json(`/v1/organisms/${orgId}`, { method: 'DELETE', headers: authed(alice.token) });
   assert(r.status === 200 || r.status === 204, `delete ${show(r)}`);
+  const gone = await json(`/v1/organisms/${orgId}`, { headers: authed(alice.token) });
+  assert(gone.status === 404 || gone.body?.data?.organism?.status === 'archived', `the organism is still there: ${show(gone)}`);
 });
 
 finish();
