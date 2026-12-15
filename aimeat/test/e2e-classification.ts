@@ -21,6 +21,7 @@
  *   review a label suggestion or a policy proposal, a non-operator does not move the switch.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification
  * @version-history
+ *   2026-12-15 — Rule 2b: a loosening refused over the connector leaves the switch at 'all' on read.
  *   2026-11-13 — The connector daemon's start limit follows AIMEAT_E2E_SERVER_READY_MS, as the node's
  *     does: on a loaded machine the daemon missed its fixed 40 s and eight tests failed on that
  *     alone. The ORGANISM DELETE comment names when the audit row is written. No assertion changes.
@@ -611,6 +612,7 @@ await test('CONNECTOR /local/call switch_set: the operator\'s agent reaches the 
   assert(same.body?.ok === true && same.body.data.applied === false && same.body.data.mode === 'all', `all again: ${JSON.stringify(same.body).slice(0, 200)}`);
   const off = await json(`/local/call/aimeat_classification${q}`, { method: 'POST', body: JSON.stringify({ action: 'switch_set', mode: 'off' }) }, loopback);
   assert(off.body?.ok === false && off.body?.error?.code === 'PERSON_REQUIRED', `off: ${JSON.stringify(off.body).slice(0, 200)}`);
+  assert(await modeNow(op.token) === 'all', 'a refused loosening moved the switch');
 });
 
 await test('DENIAL: the agent does not review the suggestion without the person\'s words (PERSON_REQUIRED)', async () => {

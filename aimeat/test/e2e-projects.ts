@@ -8,6 +8,7 @@
  *   consent access (403 paths), and GENERICITY — a second `kind:'research-study'` manifest
  *   with different object types reads through the SAME engine.
  * @version-history
+ *   2026-12-15 -- Rule 2b: a publish the gate holds (202) leaves no .latest on read.
  *   2026-12-03 -- A workspace at L5 no longer loosens the organism's L3: both L5 cases now assert the
  *     high-risk action is gated (ruled by the developer on 2026-12-03, services/organism/agent-policy.ts).
  *     The source changed by that ruling; the old cases asserted the loosening it forbids.
@@ -468,6 +469,8 @@ await test('The publish gate follows the newest copy of a current creator or adm
   await writeMemory(u1.ownerToken, `organism.${orgId}.meta.goals.gv3.draft`, { id: 'gv3', title: 'Gate copy goal', status: 'open' });
   const p1 = await publish(u1.ownerToken, 'meta.goals', 'gv3');
   assert(p1.status === 202, `the creator's newer copy did not decide the gate: ${p1.status} ${JSON.stringify(p1.body?.data ?? p1.body?.error)}`);
+  const latestOf = (id: string) => json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.meta.goals.${id}.latest`)}`, { headers: bearer(u1.ownerToken) });
+  assert((await latestOf('gv3')).status === 404, 'a gated publish wrote .latest before its approval');
 
   // The admin turns it off again, and is then removed: a removed admin's copy decides nothing.
   const off2 = await writeMemory(gateAdmin.ownerToken, cfgKey, { gates: { publish: { enabled: false } } });
@@ -477,6 +480,7 @@ await test('The publish gate follows the newest copy of a current creator or adm
   await writeMemory(u1.ownerToken, `organism.${orgId}.meta.goals.gv4.draft`, { id: 'gv4', title: 'Gate copy goal 2', status: 'open' });
   const p2 = await publish(u1.ownerToken, 'meta.goals', 'gv4');
   assert(p2.status === 202, `a removed admin's copy decided the gate: ${p2.status} ${JSON.stringify(p2.body?.data ?? p2.body?.error)}`);
+  assert((await latestOf('gv4')).status === 404, 'a gated publish wrote .latest before its approval');
 });
 
 // ─── Generic gate primitive (auto vs gate, via autonomy + alwaysGate floor) ───

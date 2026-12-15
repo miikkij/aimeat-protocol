@@ -17,6 +17,8 @@
  *        in person still removes the reserved key.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-door-parity
  * @version-history
+ *   2026-12-15 -- Rule 2b: bulk deletes, the owner's restore, the relabels and the merged PATCH values
+ *     are read back with GET /v1/memory/:key.
  *   2026-12-15 -- 2a, 2c, 3a and 3c: the hidden record answers 403 READ_AS_OWNER_REQUIRED with no value,
  *     not 404. The 404 asserted the answer that told an agent its own owner_scope record was not there
  *     (seventh chat walk).
@@ -122,6 +124,10 @@ await test('1a. Usage: the owner bulk-deletes an ordinary prefix and the count i
   for (const k of ['bulkp.one', 'bulkp.two', 'bulkp.three']) await write(ownerTok, k, { n: k });
   const d = await json('/v1/memory/bulk-delete', { method: 'POST', headers: auth(ownerTok), body: JSON.stringify({ prefix: 'bulkp.' }) });
   assert(d.status === 200 && d.body.data.deleted === 3, `deleted: ${d.status} ${JSON.stringify(d.body)}`);
+  for (const k of ['bulkp.one', 'bulkp.two', 'bulkp.three']) {
+    const r = await json(`/v1/memory/${k}`, { headers: auth(ownerTok) });
+    assert(r.status === 404, `${k} still reads after the bulk delete: ${r.status}`);
+  }
 });
 
 await test('1b. Usage: an app grant bulk-deletes its ordinary records by key and by prefix', async () => {
@@ -156,6 +162,8 @@ await test('1e. An app grant does not bulk-delete a reserved owner key, named or
   assert(still.status === 200, `the reserved record still reads: ${still.status}`);
   const own = await json('/v1/memory/bulk-delete', { method: 'POST', headers: auth(ownerTok), body: JSON.stringify({ keys: [`profile.${owner}.parity`] }) });
   assert(own.status === 200 && own.body.data.deleted === 1, `owner: ${own.status} ${JSON.stringify(own.body)}`);
+  const gone = await json(`/v1/memory/profile.${owner}.parity`, { headers: auth(ownerTok) });
+  assert(gone.status === 404, `the owner's bulk delete left the key: ${gone.status}`);
 });
 
 console.log('\n6. The bin routes refuse a reserved owner key to an app grant');
@@ -185,6 +193,8 @@ await test('6c. The owner in person deletes it; an app grant does not put it bac
   assert(gone.status === 404, `still in the bin: ${gone.status}`);
   const own = await json(`/v1/memory/profile.${owner}.binprobe/restore`, { method: 'POST', headers: auth(ownerTok) });
   assert(own.status === 200, `owner restore: ${own.status} ${JSON.stringify(own.body)}`);
+  const back = await json(`/v1/memory/profile.${owner}.binprobe`, { headers: auth(ownerTok) });
+  assert(back.status === 200, `the restored key does not read: ${back.status}`);
 });
 
 console.log('\n2. PUT with owner_scope and a sibling\'s private record');
@@ -223,8 +233,12 @@ await test('2c. The sibling without memory:read-as-owner does not relabel it, an
 await test('2d. Usage: an agent with memory:read-as-owner relabels the sibling\'s record, and the owner in person does too', async () => {
   const p = await json('/v1/memory/sib.secret?owner_scope=true', { method: 'PUT', headers: auth(agents.ticked.tok), body: JSON.stringify({ visibility: 'owner', version: sibVersion }) });
   assert(p.status === 200 && p.body.data.visibility === 'owner', `ticked agent: ${p.status} ${JSON.stringify(p.body)}`);
+  const relabelled = await json(`/v1/memory/sib.secret?agent=${encodeURIComponent(agents.maker.gaii)}`, { headers: auth(ownerTok) });
+  assert(relabelled.body.data?.visibility === 'owner', `the relabel does not read back: ${relabelled.status} ${relabelled.body.data?.visibility}`);
   const o = await json('/v1/memory/sib.secret', { method: 'PUT', headers: auth(ownerTok), body: JSON.stringify({ visibility: 'private', version: p.body.data.version }) });
   assert(o.status === 200 && o.body.data.visibility === 'private', `owner: ${o.status} ${JSON.stringify(o.body)}`);
+  const restored = await json(`/v1/memory/sib.secret?agent=${encodeURIComponent(agents.maker.gaii)}`, { headers: auth(ownerTok) });
+  assert(restored.body.data?.visibility === 'private', `the owner's relabel does not read back: ${restored.status} ${restored.body.data?.visibility}`);
 });
 
 console.log('\n3. PATCH with owner_scope and the owner\'s private record');
@@ -257,6 +271,10 @@ await test('3d. Usage: an agent with memory:read-as-owner gets the merged value,
   await write(ownerTok, 'probe.ownerlevel', { shown: 'yes' }, 'owner');
   const f = await json('/v1/memory/probe.ownerlevel', { method: 'PATCH', headers: auth(agents.full.tok), body: JSON.stringify({ owner_scope: true, patch: { more: 1 } }) });
   assert(f.status === 200 && f.body.data.value?.shown === 'yes' && f.body.data.value?.more === 1, `owner-level: ${f.status} ${JSON.stringify(f.body.data?.value)}`);
+  const priv = await json('/v1/memory/probe.private', { headers: auth(ownerTok) });
+  assert(priv.body.data?.value?.tickNote === 'x' && priv.body.data?.value?.secret === 'parity-owner-value', `the merged patch does not read back: ${JSON.stringify(priv.body.data?.value)}`);
+  const lvl = await json('/v1/memory/probe.ownerlevel', { headers: auth(ownerTok) });
+  assert(lvl.body.data?.value?.more === 1 && lvl.body.data?.value?.shown === 'yes', `the owner-level patch does not read back: ${JSON.stringify(lvl.body.data?.value)}`);
 });
 
 await test('3e. Usage: the app grant and the owner in person get the merged value of a private record', async () => {
@@ -264,6 +282,9 @@ await test('3e. Usage: the app grant and the owner in person get the merged valu
   assert(a.status === 200 && a.body.data.value?.secret === 'parity-owner-value', `app: ${a.status} ${JSON.stringify(a.body.data?.value)}`);
   const o = await json('/v1/memory/probe.private', { method: 'PATCH', headers: auth(ownerTok), body: JSON.stringify({ patch: { ownerNote: 'z' }, visibility: 'owner' }) });
   assert(o.status === 200 && o.body.data.value?.secret === 'parity-owner-value' && o.body.data.visibility === 'owner', `owner: ${o.status} ${JSON.stringify(o.body.data)}`);
+  const r = await json('/v1/memory/probe.private', { headers: auth(ownerTok) });
+  const v = r.body.data?.value ?? {};
+  assert(v.appNote === 'y' && v.ownerNote === 'z' && r.body.data?.visibility === 'owner', `both patches do not read back: ${JSON.stringify(r.body.data)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

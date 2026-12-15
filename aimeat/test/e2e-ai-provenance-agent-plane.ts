@@ -20,6 +20,8 @@
  * @structure owner + two agents (one with provenance:write, one without) · write · read · lie · gate · DM
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-provenance-agent-plane
  * @version-history
+ *   2026-12-15 — Rule 2b: declared and caller-principal records read back with aimeat_memory_read; a
+ *     refused declaration stores no key; reply, message and question records read by GET /v1/provenance/:id.
  *   2026-11-15 — Audit M203, M204: a provenance:write agent's declared authorship on aimeat_message_send is read back; the recipient's copy carries the sender's record id, same account and another owner.
  *   v1.3.0 — 2026-08-12 — The Phase 8b agent asks for `organism:write`. Three of the tools this
  *     suite drives are mapped to that scope, and the MCP surface never registers a tool the
@@ -239,6 +241,9 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
         assert(rec.attestation?.stampedBy === 'principal',
             'a caller declaring is a PRINCIPAL stamp — the node did not witness the generation');
         assert(rec.attestation?.observed === false, 'and a principal stamp can never claim observation');
+        const back = await mcpCall(declarer.token, 'aimeat_memory_read', { key: declaredKey });
+        const stored = (back.parsed?.ai_provenance ?? back.structured?.ai_provenance)?.record;
+        assert(stored?.level === 'original' && stored?.humanInvolvement === 'full-human', `stored record on read: ${back.raw.slice(0, 300)}`);
     });
 
     await test('A caller-supplied principal is IGNORED — proven by sending a false one', async () => {
@@ -268,6 +273,9 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
             'the caller claimed this node OBSERVED the generation and was believed');
         assert(rec.attestation.contentHash !== 'sha256:' + '0'.repeat(64),
             'the caller supplied the content hash and it was taken on trust');
+        const back = await mcpCall(declarer.token, 'aimeat_memory_read', { key });
+        const stored = (back.parsed?.ai_provenance ?? back.structured?.ai_provenance)?.record;
+        assert(stored?.generator?.principal === declarer.gaii, `stored principal on read: ${back.raw.slice(0, 300)}`);
     });
 
     // ── 4. The scope gate: MCP must not be a way around POST /v1/provenance ──
@@ -280,6 +288,8 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
         });
         assert(w.isError, 'a declaration without provenance:write must be refused, not silently downgraded');
         assert(w.raw.includes('provenance:write'), `the refusal must name the scope: ${w.raw.slice(0, 300)}`);
+        const after = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: { Authorization: `Bearer ${silent.token}` } });
+        assert(after.status === 404, `a refused write stored ${key}: ${after.status}`);
     });
 
     await test('...and the same agent can still WRITE — only the assertion is gated', async () => {
@@ -419,6 +429,9 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
     // included it and then asserted the tool was offered anyway. It is an ORDINARY scope: it is not
     // in SCOPES_OUTSIDE_WILDCARD (src/utils/scope-coverage.ts), so naming it grants nothing that a
     // '*' agent would not already carry, and the section below still proves what it set out to.
+    /** Rule 2b: the stored record by GET /v1/provenance/:id, read by the owner. */
+    const storedProvenance = async (id: string) =>
+        (await json(`/v1/provenance/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${o.token}` } })).body.data?.provenance;
     const writer = await connectAgent(o.token, o.name, `w8b${Date.now()}`,
         ['memory:read', 'memory:write', 'social:write', 'messages:send', 'messages:read',
             'exchange:write', 'exchange:read', 'organism:write']);
@@ -481,6 +494,7 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
         assert(!!prov?.id, `a board reply carried no record: ${reply.raw.slice(0, 400)}`);
         assert(prov.record.level === 'ai-generated' && prov.record.humanInvolvement === 'none',
             `level/involvement ${prov.record.level}/${prov.record.humanInvolvement}`);
+        assert((await storedProvenance(prov.id))?.level === 'ai-generated', 'the reply\'s record does not read back');
         assert(prov.record.generator?.pipeline === 'mcp.board_reply', `pipeline ${prov.record.generator?.pipeline}`);
     });
 
@@ -492,6 +506,7 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
         const prov = m.parsed?.ai_provenance;
         assert(!!prov?.id, `a message to the owner carried no record: ${m.raw.slice(0, 400)}`);
         assert(prov.record.generator?.pipeline === 'mcp.message_send', `pipeline ${prov.record.generator?.pipeline}`);
+        assert((await storedProvenance(prov.id))?.generator?.pipeline === 'mcp.message_send', 'the message\'s record does not read back');
     });
 
     await test('aimeat_message_send HONOURS a declaration of human authorship', async () => {
@@ -535,6 +550,7 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
         const prov = ask.parsed?.ai_provenance;
         assert(!!prov?.id, `a structured question carried no record: ${ask.raw.slice(0, 400)}`);
         assert(prov.record.generator?.pipeline === 'mcp.dm_ask', `pipeline ${prov.record.generator?.pipeline}`);
+        assert((await storedProvenance(prov.id))?.generator?.pipeline === 'mcp.dm_ask', 'the question\'s record does not read back');
     });
 
     await test('aimeat_workspace_comment stamps the comment', async () => {

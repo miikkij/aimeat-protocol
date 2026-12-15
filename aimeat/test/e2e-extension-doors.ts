@@ -24,6 +24,8 @@
  *     test/run-e2e-ci.ts --test=extension-doors
  *
  * @version-history
+ *   2026-12-15 — Rule 2b: refused instance ids are absent from the list; the paused and active
+ *     status read back; a refused PATCH leaves acme active with its config.
  *   v1.1.0 — 2026-09-24 — The action-script PATCH is a new version (secaudit 2026-09, A6-7): the
  *     answer names 1.0.1, and the versions list keeps 1.0.0 beside it. The list asserted 1.0.0 as
  *     current after the PATCH, which held only while a PATCH changed the code under the version.
@@ -292,6 +294,9 @@ await test('a missing id → 400, and four shapes of bad id → 400', async () =
     assert(status === 400, `id "${id}": expected 400, got ${status}`);
     assert(body.error?.code === 'INVALID_INPUT', `id "${id}": code ${body.error?.code}`);
   }
+  const list = await json('/v1/extensions/rest-connector/instances', { headers: ownerAuth() });
+  const ids = (list.body.data?.instances ?? []).map((i: { id: string }) => i.id);
+  assert(list.status === 200 && !ids.some((x: string) => ['ab', 'Acme', '-acme', 'acme-'].includes(x)), `a refused id was stored: ${JSON.stringify(ids)}`);
 });
 
 await test('config that is not an object → 400', async () => {
@@ -401,10 +406,13 @@ await test('PATCH status → paused, and back to active', async () => {
   });
   assert(paused.status === 200, `status ${paused.status}: ${JSON.stringify(paused.body)}`);
   assert(paused.body.data?.instance?.status === 'paused', `instance status ${paused.body.data?.instance?.status}`);
+  const readAcme = () => json('/v1/extensions/rest-connector/instances/acme', { headers: ownerAuth() });
+  assert((await readAcme()).body.data?.instance?.status === 'paused', 'paused does not read back');
   const back = await json('/v1/extensions/rest-connector/instances/acme', {
     method: 'PATCH', headers: ownerAuth(), body: JSON.stringify({ status: 'active' }),
   });
   assert(back.body.data?.instance?.status === 'active', 'back to active');
+  assert((await readAcme()).body.data?.instance?.status === 'active', 'active does not read back');
 });
 
 await test('PATCH translations are stored on the instance', async () => {
@@ -427,6 +435,9 @@ await test('PATCH refuses a non-object config (400) and a status outside the two
   });
   assert(badStatus.status === 400, `status: expected 400, got ${badStatus.status}`);
   assert(badStatus.body.error?.code === 'INVALID_INPUT', `status code ${badStatus.body.error?.code}`);
+  const after = await json('/v1/extensions/rest-connector/instances/acme', { headers: ownerAuth() });
+  const inst = after.body.data?.instance;
+  assert(inst?.status === 'active' && typeof inst?.config === 'object' && inst?.config !== null, `a refused PATCH changed acme: ${JSON.stringify(inst)}`);
 });
 
 await test('PATCH on an unknown extension and on an unknown instance → 404 each', async () => {

@@ -15,6 +15,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-primitives
  * @version-history
+ *   2026-12-15 — Rule 2b: an invoke refused for an undeclared parameter stores no key.
  *   v1.0.0 — 2026-09-01 — Initial, with the feature.
  */
 import * as ed from '@noble/ed25519';
@@ -171,6 +172,8 @@ async function run() {
         });
         assert(r.status === 400, `expected 400, got ${r.status}`);
         assert(JSON.stringify(r.body?.error ?? {}).toLowerCase().includes('sneaky'), 'and it should name the parameter');
+        const back = await json('/v1/memory/prim.note2', { headers: authW });
+        assert(back.status === 404, `a refused invoke stored prim.note2: ${back.status}`);
     });
 
     await test('an unauthenticated caller cannot invoke anything', async () => {

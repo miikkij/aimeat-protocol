@@ -19,6 +19,7 @@
  *   - Phase 6: what a package needs the node to have (expects): listed, refused, carried by a ZIP
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-config
  * @version-history
+ *   2026-12-15 — Rule 2b: refused config changes leave the defaults on read; the owner's change reads back.
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 2).
  */
 
@@ -267,6 +268,8 @@ await test('Changing it needs a session (401) and the owner (403 for a stranger)
         method: 'PUT', headers: authed(stranger.token), body: JSON.stringify({ values: { company: 'Hijack' } }),
     });
     assert(other.status === 403, `stranger: ${other.status} ${JSON.stringify(other.body)}`);
+    const after = await json(`/v1/apps/${owner.owner}/${APP}/config`);
+    assert(after.status === 200 && after.body.data.values.company === undefined, `a refused change was stored: ${JSON.stringify(after.body.data?.values)}`);
 });
 
 await test('A value of the wrong type and a field the app does not declare are refused with 422', async () => {
@@ -282,6 +285,9 @@ await test('A value of the wrong type and a field the app does not declare are r
         method: 'PUT', headers: authed(owner.token), body: JSON.stringify({ values: { currency: 'GBP' } }),
     });
     assert(enumOff.status === 422, `off the enum: ${enumOff.status}`);
+    const after = await json(`/v1/apps/${owner.owner}/${APP}/config`);
+    const v = after.body.data?.values ?? {};
+    assert(v.showPrices === true && v.currency === 'EUR' && !('colour' in v), `a refused value was stored: ${JSON.stringify(v)}`);
 });
 
 await test('The owner sets a field; a null puts another back to its default', async () => {
@@ -294,6 +300,8 @@ await test('The owner sets a field; a null puts another back to its default', as
         method: 'PUT', headers: authed(owner.token), body: JSON.stringify({ values: { currency: null } }),
     });
     assert(back.body.data.values.currency === 'EUR' && back.body.data.values.company === 'Acme Oy', `null restores the default: ${JSON.stringify(back.body.data.values)}`);
+    const read = await json(`/v1/apps/${owner.owner}/${APP}/config`);
+    assert(read.body.data?.values?.company === 'Acme Oy' && read.body.data?.values?.currency === 'EUR', `read back: ${JSON.stringify(read.body.data?.values)}`);
 });
 
 await test('The owner\'s agent reads and changes it with aimeat_app_manage', async () => {

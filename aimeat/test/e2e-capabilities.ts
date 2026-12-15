@@ -6,6 +6,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-capabilities
  * @version-history
+ *   2026-12-15 -- Rule 2b: the owner's visibility change on an extension capability is read back with GET /v1/capabilities/:id.
  *   2026-11-15 -- Audit M126, M127: a non-operator is refused the admin list and override; a stranger's unvouch keeps another person's vouch.
  *   v1.3.0 -- 2026-11-08 -- Phase 10b and two tests on the second node: the page's hand-added form
  *     with "Visible to agents" ticked publishes the entry, and another account lists, opens and calls
@@ -743,12 +744,17 @@ await test('Extension capability is owned by the installer\'s GHII, so the owner
     });
     assert(hide.status === 200, `owner PUT status ${hide.status}: ${JSON.stringify(hide.body).slice(0, 200)}`);
     assert(hide.body.data.visibility === 'private', `visibility after PUT: ${hide.body.data.visibility}`);
+    const readCap = () => json(`/v1/capabilities/${capId}`, { headers: { 'Authorization': `Bearer ${ownerToken}` } });
+    const hidden = await readCap();
+    assert(hidden.body.data?.visibility === 'private', `visibility on read: ${hidden.status} ${hidden.body.data?.visibility}`);
     const show = await json(`/v1/capabilities/${capId}`, {
         method: 'PUT',
         headers: { 'Authorization': `Bearer ${ownerToken}` },
         body: JSON.stringify({ visibility: 'public' }),
     });
     assert(show.status === 200 && show.body.data.visibility === 'public', `restore status ${show.status}`);
+    const shown = await readCap();
+    assert(shown.body.data?.visibility === 'public', `restored visibility on read: ${shown.status} ${shown.body.data?.visibility}`);
 });
 
 await test('Invoke extension via capability proxy', async () => {

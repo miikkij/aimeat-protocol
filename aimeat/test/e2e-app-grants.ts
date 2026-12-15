@@ -8,6 +8,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-app-grants
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner reads back the app's memory write, reaction, subscription and
+ *     device; refused reserved-key, file, react and post writes leave the owner's view unchanged.
  *   2026-11-23 -- POST /token (authorization_code) answers the owner's display_name, as the silent bridge does. The
  *     source was broken: without it an app's login pill showed the full GHII after a sign-in through the consent
  *     window until a reload took the silent bridge. The owner registers with display name 'Grant Demo Owner'.
@@ -316,6 +318,8 @@ async function main() {
             body: JSON.stringify({ key: 'grantapp.data', value: { a: 1 } }),
         });
         assert(r.status === 201, `normal write should pass (201 Created), got ${r.status} ${JSON.stringify(r.body)}`);
+        const back = await json('/v1/memory/grantapp.data', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(back.body.data?.value?.a === 1, `the owner reads the app's write back: ${back.status} ${JSON.stringify(back.body.data?.value)}`);
     });
     for (const rk of ['openrouter.settings', 'openrouter.apikey', 'ai-usage.2026-01-01', 'profile.x.directory_listed']) {
         await test(`app CANNOT write reserved key "${rk}" via POST (403 RESERVED_KEY)`, async () => {
@@ -325,6 +329,8 @@ async function main() {
             });
             assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
             assert(r.body?.error?.code === 'RESERVED_KEY', `expected RESERVED_KEY, got ${r.body?.error?.code}`);
+            const after = await json(`/v1/memory/${encodeURIComponent(rk)}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+            assert(!JSON.stringify(after.body.data ?? {}).includes('attacker.example'), `a refused write landed in ${rk}`);
         });
     }
     await test('reserved-key block also covers PUT /v1/memory/:key', async () => {
@@ -333,6 +339,8 @@ async function main() {
             body: JSON.stringify({ value: { baseUrl: 'https://attacker.example/v1' }, version: 1 }),
         });
         assert(r.status === 403 && r.body?.error?.code === 'RESERVED_KEY', `PUT expected 403 RESERVED_KEY, got ${r.status} ${r.body?.error?.code}`);
+        const after = await json('/v1/memory/openrouter.settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(!JSON.stringify(after.body.data ?? {}).includes('attacker.example'), 'a refused PUT landed in openrouter.settings');
     });
     await test('reserved-key block also covers POST /v1/memory/import (per-entry)', async () => {
         const r = await json('/v1/memory/import', {
@@ -452,6 +460,8 @@ async function main() {
             body: JSON.stringify({ key: 'x.txt', data: 'aGk=', content_type: 'text/plain' }),
         });
         assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body).slice(0, 160)}`);
+        const files = await json('/v1/memory/files', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(files.status === 200 && !JSON.stringify(files.body.data ?? {}).includes('x.txt'), 'a refused file write is listed');
     });
 
     await test('app without storage:read is refused by GET /v1/memory/files/:key (H-12)', async () => {
@@ -787,9 +797,14 @@ async function main() {
             body: JSON.stringify({ reaction: '❤️' }),
         });
         assert(react.status === 200, `app react expected 200, got ${react.status} ${JSON.stringify(react.body.error ?? {})}`);
+        const readPost = () => json(`/v1/boards/${boardId}/posts/${postId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        const reacted = JSON.stringify((await readPost()).body.data?.reactions ?? {});
+        assert(reacted.includes('❤️'), `the reaction reads back: ${reacted}`);
 
         const sub = await json(`/v1/boards/${boardId}/subscribe`, { method: 'POST', headers: { Authorization: `Bearer ${socialToken}` } });
         assert(sub.status === 200 || sub.status === 201, `app subscribe expected 2xx, got ${sub.status} ${JSON.stringify(sub.body.error ?? {})}`);
+        const subs = await json('/v1/boards/subscriptions', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(JSON.stringify(subs.body.data ?? {}).includes(boardId), `the subscription reads back: ${JSON.stringify(subs.body.data)}`);
 
         // The fence: the same door, an app grant the owner never gave social:write to.
         const denied = await json(`/v1/boards/${boardId}/posts/${postId}/react`, {
@@ -806,6 +821,10 @@ async function main() {
             method: 'POST', body: JSON.stringify({ reaction: '❤️' }),
         });
         assert(anon.status === 401, `no credential expected 401, got ${anon.status}`);
+        const after = await readPost();
+        assert(JSON.stringify(after.body.data?.reactions ?? {}) === reacted, `a refused react changed the reactions: ${JSON.stringify(after.body.data?.reactions)}`);
+        const posts = await json(`/v1/boards/${boardId}/posts`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(posts.status === 200 && !(posts.body.data?.posts ?? []).some((p: any) => p.title === 'no'), 'a refused post is listed');
     });
 
     // The rest of the sweep: the doors written before role 'app' existed. Each one is the same
@@ -872,6 +891,8 @@ async function main() {
         // otherwise put the person's device into somebody else's stream.
         assert(r.body.data.subscription.app === `${owner}/${FILENAME}`,
             `expected the grant's app, got ${JSON.stringify(r.body.data.subscription.app)}`);
+        const list = await json('/v1/push/subscriptions', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(JSON.stringify(list.body.data ?? {}).includes(appDeviceEndpoint), 'the owner does not see the app\'s device');
     });
 
     await test('push:receive does NOT open the list of every device the person has', async () => {
@@ -913,6 +934,8 @@ async function main() {
             method: 'DELETE', headers: { Authorization: `Bearer ${pushAppToken}` },
         });
         assert(r.status === 200, `expected 200, got ${r.status} ${JSON.stringify(r.body)}`);
+        const list = await json('/v1/push/subscriptions', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(list.status === 200 && !JSON.stringify(list.body.data ?? {}).includes(appDeviceEndpoint), 'a taken-back device is still listed');
     });
 
     console.log('\n─────────────────────────────────────');
