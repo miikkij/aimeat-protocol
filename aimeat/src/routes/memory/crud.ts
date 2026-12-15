@@ -111,7 +111,7 @@ import { memoryTarget } from '../../services/classification/labels.js';
 import { warningField } from '../../services/classification-exits.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { provenanceWriteEcho } from '../../services/ai/provenance-echo.js';
-import { readsAsOwner, ownerScopeView, ownerScopeViewAdmitting, readAsOwnerOmitted, omittedAsOwnerCount } from '../../services/owner/scope-read.js';
+import { readsAsOwner, ownerScopeView, ownerScopeViewAdmitting, readAsOwnerOmitted, hiddenAsOwnerRows, hiddenUpToCursor } from '../../services/owner/scope-read.js';
 import { organismReadableRecords } from '../../services/organism/namespace-access.js';
 import { callerOf } from '../../middleware/caller.js';
 import { listMemoryMetaFor, listMemoryMetaPage, searchMemoryRecords } from '../../services/memory/query.js';
@@ -370,12 +370,14 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const organismRuled = (ownerScope || !!agentParam) && !listCaller.inPerson && listCaller.kind !== 'app';
     const organismView = <T extends { key: string }>(rows: T[]): Promise<T[]> =>
       organismRuled ? organismReadableRecords({ storage, config }, listCaller, rows) : Promise.resolve(rows);
-    // The owner-scope view, counting the records only their visibility left out, so the answer says how
-    // many and which permission shows them (readAsOwnerOmitted), as aimeat_memory_list does.
-    let omittedAsOwner = 0;
-    const admitAsOwner = async <T extends { ownerGaii: string; visibility: string }>(rows: T[]): Promise<T[]> => {
+    // The owner-scope view, keeping the records only their visibility left out, so the answer says how
+    // many and which permission shows them (readAsOwnerOmitted), as aimeat_memory_list does. They are
+    // counted after the organism rule and the classification reader (omittedAsOwner below), which would
+    // hide them from a caller holding memory:read-as-owner too, and on a cursor page up to its end.
+    const hiddenRows: { key: string; ownerGaii: string; visibility: string }[] = [];
+    const admitAsOwner = async <T extends { key: string; ownerGaii: string; visibility: string }>(rows: T[]): Promise<T[]> => {
       const kept = await ownerScopeViewAdmitting(storage, rows, self, !restricted, isForeignPrincipal(req.auth));
-      omittedAsOwner += omittedAsOwnerCount(rows, kept);
+      hiddenRows.push(...hiddenAsOwnerRows(rows, kept));
       return kept;
     };
 
@@ -447,6 +449,8 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // just to omit them from the response and total the bytes in JS.)
     // The classification reader (TARGET-082): a key this reader may not see is neither listed nor counted.
     const reader = readerFor({ storage, config }, req.auth);
+    const omittedAsOwner = async (nextCursor: string | null = null) => readAsOwnerOmitted(
+      (await reader.show(await organismView(hiddenUpToCursor(hiddenRows, nextCursor)), r => memoryTarget(r.ownerGaii, r.key))).length);
     /** One row of the metadata listing, the same on a cursor page and on the whole listing. */
     const listedMetaItem = (r: MemoryMetaRow): Record<string, unknown> => ({
       key: r.key,
@@ -476,7 +480,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
           prefix, visibility, tags, maxFlags, archived, cursor: req.query.cursor, limit,
           keep: async rows => organismView(await admitAsOwner(await reader.show(rows, r => memoryTarget(r.ownerGaii, r.key)))),
         });
-        res.json(success(config.nodeId, { items: page.rows.map(listedMetaItem), next_cursor: page.nextCursor, limit, ...readAsOwnerOmitted(omittedAsOwner) }));
+        res.json(success(config.nodeId, { items: page.rows.map(listedMetaItem), next_cursor: page.nextCursor, limit, ...(await omittedAsOwner(page.nextCursor)) }));
         return;
       }
       // The listing aimeat_memory_list reads too (services/memory/query.ts).
@@ -506,7 +510,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         items: metaRows.map(listedMetaItem),
         total: allMeta.length,
         ...(offset ? { offset } : {}),
-        ...readAsOwnerOmitted(omittedAsOwner),
+        ...(await omittedAsOwner()),
         ...(metaRows.length < allMeta.length
           ? { shown: metaRows.length, truncated: true,
               hint: `Showing the first ${metaRows.length} of ${allMeta.length}. Narrow with prefix/tags, or raise limit (max ${MEMORY_LIST_MAX_LIMIT}).` }
@@ -600,7 +604,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
         ...warningField(r),
       })),
       total,
-      ...readAsOwnerOmitted(omittedAsOwner),
+      ...(await omittedAsOwner()),
       ...(records.length < total
         ? { shown: records.length, truncated: true,
             hint: `Showing the first ${records.length} of ${total}. Narrow with prefix/tags, add include=meta to drop the values, or raise limit (max ${MEMORY_LIST_MAX_LIMIT}).` }

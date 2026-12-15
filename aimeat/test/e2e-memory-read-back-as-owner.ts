@@ -13,7 +13,8 @@
  *   the read returns the value. Asserted, on the node MCP and on REST:
  *     1. the write lands in the owner's namespace;
  *     2. the read back is refused READ_AS_OWNER_REQUIRED with the word and an address, and no value;
- *     3. the list leaves it out and says `omitted` 1 with the note;
+ *     3. the list leaves it out and says `omitted` 1 with the note; a cursor page counts only the hidden
+ *        records of its own key range, and a record an organism's agent list hides is not counted;
  *     4. the refusal changed nothing: the owner reads the record as written;
  *     5. a key nobody holds is still a plain miss, and another owner's agent holding the word
  *        reaches nothing of this owner (the answer of a missing record);
@@ -74,6 +75,37 @@ await test('3. REFUSED: the list leaves it out and says it left one record out, 
     assert(l.data.omitted === 1 && String(l.data.note).includes('memory:read-as-owner'), `MCP list says nothing: ${l.text}`);
     const r = await json(`/v1/memory?owner_scope=true&include=meta&prefix=${encodeURIComponent(`walk7.${STAMP}.`)}`, bearer(writerToken));
     assert(r.status === 200 && r.body.data.items.length === 0 && r.body.data.omitted === 1, `REST list: ${r.status} ${JSON.stringify(r.body.data)}`);
+});
+
+// The change-prover's two cases (2026-12-15): `omitted` counts only what memory:read-as-owner shows.
+await test('3b. A cursor page counts the hidden records of its own key range, so paging counts each one once', async () => {
+    const pfx = `walk7.${STAMP}.page.`;
+    for (const [k, v] of [['a', 'owner'], ['b', 'private']]) {
+        const w = await json('/v1/memory', { method: 'POST', ...bearer(ownerToken), body: JSON.stringify({ key: pfx + k, value: { k }, visibility: v }) });
+        assert(w.status === 201, `owner write ${k}: ${w.status}`);
+    }
+    const p1 = await json(`/v1/memory?owner_scope=true&include=meta&limit=1&cursor=&prefix=${encodeURIComponent(pfx)}`, bearer(writerToken));
+    assert(p1.status === 200 && p1.body.data.items.length === 1 && p1.body.data.next_cursor === `${pfx}a` && p1.body.data.omitted === undefined, `REST page 1: ${JSON.stringify(p1.body.data)}`);
+    const p2 = await json(`/v1/memory?owner_scope=true&include=meta&limit=1&cursor=${encodeURIComponent(`${pfx}a`)}&prefix=${encodeURIComponent(pfx)}`, bearer(writerToken));
+    assert(p2.status === 200 && p2.body.data.items.length === 0 && p2.body.data.omitted === 1, `REST page 2: ${JSON.stringify(p2.body.data)}`);
+    const m1 = await callTool(writer, 'aimeat_memory_list', { owner_scope: true, prefix: pfx, limit: 1, cursor: '' });
+    const m2 = await callTool(writer, 'aimeat_memory_list', { owner_scope: true, prefix: pfx, limit: 1, cursor: `${pfx}a` });
+    assert(m1.data.omitted === undefined && m2.data.omitted === 1, `MCP pages: ${m1.text} | ${m2.text}`);
+});
+
+await test('3c. FAILURE: records an organism that admits only listed agents hides are not counted, because the permission would not show them', async () => {
+    const org = await json('/v1/organisms', { method: 'POST', ...bearer(ownerToken), body: JSON.stringify({ name: `Read back ${STAMP}`, description: 'e2e' }) });
+    const orgId = org.body?.data?.id ?? org.body?.data?.organism?.id;
+    assert(org.status === 201 && typeof orgId === 'string', `organism: ${org.status} ${JSON.stringify(org.body?.error)}`);
+    const put = await json(`/v1/organisms/${orgId}`, { method: 'PUT', ...bearer(ownerToken), body: JSON.stringify({ agent_access: 'listed' }) });
+    assert(put.status === 200, `agent_access listed: ${put.status} ${JSON.stringify(put.body?.error)}`);
+    const pfx = `organism.${orgId}.shared.`;
+    const w = await json('/v1/memory', { method: 'POST', ...bearer(ownerToken), body: JSON.stringify({ key: `${pfx}kept`, value: { x: 1 }, visibility: 'private' }) });
+    assert(w.status === 201, `owner write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    const r = await json(`/v1/memory?owner_scope=true&include=meta&prefix=${encodeURIComponent(pfx)}`, bearer(writerToken));
+    assert(r.status === 200 && r.body.data.items.length === 0 && r.body.data.omitted === undefined, `REST list: ${JSON.stringify(r.body.data)}`);
+    const m = await callTool(writer, 'aimeat_memory_list', { owner_scope: true, prefix: pfx });
+    assert(!m.isError && m.data.omitted === undefined, `MCP list: ${m.text}`);
 });
 
 await test('4. The refusals changed nothing: the owner reads the record as the agent wrote it', async () => {

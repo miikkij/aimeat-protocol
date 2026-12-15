@@ -24,7 +24,7 @@
  *   listings of thousands; the owner who wants the agent to read those grants the word.
  * @structure readsAsOwner(caller) · visibleToSameOwnerReader(record, principal) · ownerScopeView(records, principal, all) ·
  *   ownerScopeViewAdmitting(storage, records, principal, all, visitor) · sameOwnerReaderView(storage, records, reader) ·
- *   hiddenRecordRelabel(record, principal, all, visibility) · READ_AS_OWNER_NOTE · omittedAsOwnerCount(rows, kept) · readAsOwnerOmitted(omitted) ·
+ *   hiddenRecordRelabel(record, principal, all, visibility) · READ_AS_OWNER_NOTE · hiddenAsOwnerRows(rows, kept) · hiddenUpToCursor(rows, next) · readAsOwnerOmitted(omitted) ·
  *   READ_AS_OWNER_REQUIRED · hiddenOwnerRecordRefusal(record, principal, baseUrl)
  * @usage
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
@@ -153,13 +153,20 @@ export const READ_AS_OWNER_NOTE = `Records the owner or another of their agents 
   + `Reading them needs the "${READ_AS_OWNER_SCOPE}" permission, which the owner grants per agent in Settings & Controls > Agents > this agent > permissions > Memory.`;
 
 /**
- * How many of `rows` an owner-scope view left out (`kept` is what it kept) that memory:read-as-owner
- * would show: not a record kept at `organism:<id>`, which the organism's membership hides
- * (hiddenOwnerRecordRefusal says the same for one record).
+ * The rows an owner-scope view left out (`kept` is what it kept) for their visibility alone: not a
+ * record kept at `organism:<id>`, which the organism's membership hides (hiddenOwnerRecordRefusal says
+ * the same for one record). A caller counts these only after its own organism rule and classification
+ * reader, so `omitted` holds only what memory:read-as-owner would show, and on a cursor page only the
+ * rows up to the page's end (hiddenUpToCursor).
  */
-export function omittedAsOwnerCount<T extends { visibility: string }>(rows: readonly T[], kept: readonly T[]): number {
+export function hiddenAsOwnerRows<T extends { visibility: string }>(rows: readonly T[], kept: readonly T[]): T[] {
   const shown = new Set(kept);
-  return rows.filter((r) => !shown.has(r) && !isOrganismVisibilityWord(r.visibility)).length;
+  return rows.filter((r) => !shown.has(r) && !isOrganismVisibilityWord(r.visibility));
+}
+
+/** The hidden rows a cursor page answers for: those at or before its `next_cursor`, every one when it is the last page. */
+export function hiddenUpToCursor<T extends { key: string }>(rows: readonly T[], nextCursor: string | null): T[] {
+  return nextCursor === null ? [...rows] : rows.filter((r) => r.key <= nextCursor);
 }
 
 /** `omitted` and READ_AS_OWNER_NOTE for an answer that left `omitted` records out, nothing when it left none. */

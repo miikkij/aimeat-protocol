@@ -218,7 +218,7 @@ import { buildDiscoveryRegistry, runDiscovery, computeFacets, discoveryCaller, D
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
 import { getOwnerScopeMemory } from '../services/owner/memory.js';
 import { notInYourNamespace, OWNER_SCOPE_LIST_NOTE } from './memory-namespace-hints.js';
-import { readsAsOwner, ownerScopeViewAdmitting, hiddenOwnerRecordRefusal, readAsOwnerOmitted, omittedAsOwnerCount } from '../services/owner/scope-read.js';
+import { readsAsOwner, ownerScopeViewAdmitting, hiddenOwnerRecordRefusal, readAsOwnerOmitted, hiddenAsOwnerRows, hiddenUpToCursor } from '../services/owner/scope-read.js';
 import { organismReadableRecords } from '../services/organism/namespace-access.js';
 import { listMemoryMetaFor, listMemoryMetaPage } from '../services/memory/query.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -719,14 +719,19 @@ export function registerCoreTools(
             }
             // Same-owner records only their visibility left out of an owner_scope listing: the answer
             // says how many and which permission shows them (readAsOwnerOmitted), as GET /v1/memory does.
-            let omittedAsOwner = 0;
-            const admitAsOwner = async <T extends { ownerGaii: string; visibility: string }>(rows: T[]): Promise<T[]> => {
+            // They are counted after the organism rule and the classification reader, which would hide
+            // them from a caller holding memory:read-as-owner too, and on a cursor page up to its end.
+            type MetaRow = Awaited<ReturnType<Storage['listMemoryMeta']>>[number];
+            const hiddenRows: MetaRow[] = [];
+            const admitAsOwner = async (rows: MetaRow[]): Promise<MetaRow[]> => {
                 const kept = await ownerScopeViewAdmitting(storage, rows, agentGaii, readsAsOwner(caller()), caller().visitor);
-                omittedAsOwner += omittedAsOwnerCount(rows, kept);
+                hiddenRows.push(...hiddenAsOwnerRows(rows, kept));
                 return kept;
             };
-            const ownerScopeNote = () => {
-                const omitted = readAsOwnerOmitted(omittedAsOwner);
+            const ownerScopeNote = async (nextCursor: string | null) => {
+                const counted = await readerForAgent({ storage, config }, agentGaii).show(
+                    await organismReadableRecords({ storage, config }, caller(), hiddenUpToCursor(hiddenRows, nextCursor)), e => memoryTarget(e.ownerGaii, e.key));
+                const omitted = readAsOwnerOmitted(counted.length);
                 return 'note' in omitted
                     ? { values_omitted: true, omitted: omitted.omitted, note: `${OWNER_SCOPE_LIST_NOTE} ${omitted.omitted} record(s) left out: ${omitted.note}` }
                     : { values_omitted: true, note: OWNER_SCOPE_LIST_NOTE };
@@ -750,7 +755,7 @@ export function registerCoreTools(
                 }));
                 return structuredResult('aimeat_memory_list', response_format, {
                     items: pageItems, count: pageItems.length, next_cursor: page.nextCursor,
-                    ...(owner_scope ? ownerScopeNote() : {}),
+                    ...(owner_scope ? await ownerScopeNote(page.nextCursor) : {}),
                 });
             }
             if (owner_scope) {
@@ -785,7 +790,7 @@ export function registerCoreTools(
                     items,
                     count: items.length,
                     ...(truncated ? { truncated: true, shown: items.length } : {}),
-                    ...(owner_scope ? ownerScopeNote() : {}),
+                    ...(owner_scope ? await ownerScopeNote(null) : {}),
                     ...(truncated ? { hint: truncHint } : {}),
                 }
                 : items;
