@@ -15,6 +15,8 @@
  *   sends an answer when its owner chose drafts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=help
  * @version-history
+ *   2026-12-15 — 12 compares the tool's figures with REST's as values: JSONB's key order made equal
+ *     figures differ as text on PostgreSQL (nightly 2026-12-15).
  *   2026-12-14 — 12: aimeat_help_report_data answers the figures REST made; aimeat_help_report_write read back on the
  *     operator's REST read, and refused to a member's agent with nothing written.
  *   2026-12-14 — 14: aimeat_help_ask, aimeat_help_respond and aimeat_help_close run over MCP to their result: bob reads the
@@ -24,6 +26,7 @@
  *     GET /v1/help/me (Rule 2b, stub scan round 2 B21).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
+import { isDeepStrictEqual } from 'node:util';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE, assert, auth, harness, json } from './helpers/purpose-kit.js';
@@ -210,7 +213,8 @@ await h.test('12. the operator makes the report\'s figures; a member is refused;
     const data = await callTool(session, 'aimeat_help_report_data', { id });
     assert(!data.isError && data.data.report.id === id, `report data over MCP ${JSON.stringify(data.data).slice(0, 200)}`);
     // Content check (Rule 2b, 2026-12-14): the tool answers the same figures the operator's REST read made.
-    assert(JSON.stringify(data.data.report.figures) === JSON.stringify(r.body.data.report.figures), `the tool's figures differ from REST: ${JSON.stringify(data.data.report.figures).slice(0, 200)}`);
+    // Compared as values: PostgreSQL's JSONB orders keys by length, so two equal reports can differ as text.
+    assert(isDeepStrictEqual(data.data.report.figures, r.body.data.report.figures), `the tool's figures differ from REST: ${JSON.stringify(data.data.report.figures).slice(0, 200)}`);
     // Refusal: alice's agent, no operator, writes no report text, and the report holds none afterwards.
     const notOp = await callTool(await openSession(BASE, aliceAgent.token, 'help-alice-report'), 'aimeat_help_report_write', { id, text: '# Not mine' });
     assert(notOp.isError, `a member's agent wrote the report: ${JSON.stringify(notOp.data).slice(0, 200)}`);

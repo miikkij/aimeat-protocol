@@ -17,7 +17,7 @@
  *   A REFUSAL NAMES ITS CODE (5.4). `expectRefusal(res, 403, 'FORBIDDEN')` holds the status AND the
  *   error code. A check on the status alone also passes on the 403 of an unrelated rule, and a check
  *   on the code alone (`body.error?.code !== 'X'`) passes on a 500.
- * @structure BASE · test() · skip (re-export) · assert() · json() · expectRefusal() · finish()
+ * @structure BASE · test() · skip (re-export) · assert() · json() · expectRefusal() · nowClearOfCronMark() · finish()
  * @usage
  *   import { assert, expectRefusal, finish, json, test } from './helpers/harness.js';
  *   await test('a stranger is refused', async () => {
@@ -26,6 +26,7 @@
  *   });
  *   finish();
  * @version-history
+ *   v1.2.0 -- 2026-12-15 -- nowClearOfCronMark: a timed wait starts clear of a server job's cron mark.
  *   v1.1.0 -- 2026-12-13 -- expectHiddenFromOther: a second principal's refused read answered as missing.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 5.2 and 5.4).
  */
@@ -109,6 +110,18 @@ export function expectRefusal(res: { status: number; body: any }, status: number
  */
 export function expectHiddenFromOther(res: { status: number }, what: string): void {
     if (res.status !== 404) throw new Error(`${what}: expected the 404 of a missing record, got ${res.status}`);
+}
+
+/**
+ * The time now, once it is clear of a server job that runs on every `everyMs` mark (a cron of
+ * `*\/10 * * * *` is 600 000): within `marginMs` of the next mark it waits until a few seconds past it.
+ * A test that waits for a time to pass must not let such a job act inside its wait (the consent expiry
+ * job marked a row expired in the nightly of 2026-12-15).
+ */
+export async function nowClearOfCronMark(everyMs: number, marginMs = 8000): Promise<number> {
+    const toMark = everyMs - (Date.now() % everyMs);
+    if (toMark < marginMs) await new Promise(r => setTimeout(r, toMark + 3000));
+    return Date.now();
 }
 
 /** Print the line the runner reads and exit: 1 when a test failed. */

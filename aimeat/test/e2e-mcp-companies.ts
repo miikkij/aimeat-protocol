@@ -12,6 +12,9 @@
  *   Also covers the scope fence (an agent without company:write is refused) and the ownership
  *   fence (the tools resolve the agent's OWNER, never a client-supplied id).
  * @version-history
+ *   2026-12-15 — 6b switches the page on (enable: true, publish:public): since d647f9f2e `published`
+ *     means served, and the test's setup published a page that stayed off (nightly 2026-12-15, red on
+ *     both backends). Its setup no longer matched production; every assertion is as it was.
  *   2026-11-15 — Audit L071: test 4 reads the stored company back through aimeat_company_list and
  *     checks iban, vatId and email, not only the update answers.
  *   2026-10-10 — 15: a create refused SLUG_TAKEN leaves no provenance record for its description
@@ -305,9 +308,11 @@ await test("6b. aimeat_portfolio_publish answers with an address this node serve
     // The tool used to hand back `/p/{owner}`, an address no route has ever answered: the person
     // was told to look at a 404. The answer is now the apex page, and it is asserted by OPENING it,
     // not by reading the string.
-    const pf = await connectAgent('mcppf', ['storage:write', 'memory:read']);
+    // Since d647f9f2e `published` is true only when the page is served, so the page is switched on
+    // (`enable: true`, with publish:public, which makes a page public without asking the owner).
+    const pf = await connectAgent('mcppf', ['storage:write', 'memory:read', 'publish:public']);
     const out = toolJson(await mcpRpc(pf.session, 'tools/call', {
-        name: 'aimeat_portfolio_publish', arguments: { html: PAGE },
+        name: 'aimeat_portfolio_publish', arguments: { html: PAGE, enable: true },
     }, nextId()));
     assert(out.published === true, 'the page reports as unpublished');
     assert(typeof out.url === 'string' && out.url.endsWith(`/v1/portfolio/${pf.owner}`),

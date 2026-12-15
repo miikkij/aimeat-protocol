@@ -18,6 +18,8 @@
  * @structure CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
  * @usage in createMcpServer, for role 'chat', after keepOnly(): shortenChatTools(mcp, toolsForSurface('chat'))
  * @version-history
+ *   2026-12-15 — aimeat_memory_list gets a short text: its answer's `omitted` (b2051c57b) and
+ *     memory_read's longer owner_scope took the start set to 26 436 characters, over 26 400.
  *   2026-12-14 — A forwarded tool's `node` (src/tool-catalog/member-node.ts) stays off the chat
  *     listing: it took the start set to 27 522 characters, over 26 400, and the chat reaches an
  *     organism on another server without it. A call may still send it.
@@ -106,6 +108,9 @@ export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
     },
     aimeat_memory_search: {
         description: 'Search your own memory by words; each hit is a snippet, not the whole value. Read a hit in full with aimeat_memory_read. `type` keeps to one kind of record, such as schema:Person.',
+    },
+    aimeat_memory_list: {
+        description: 'List your memory entries: metadata only, read a value with aimeat_memory_read. `owner_scope: true` adds the owner\'s and same-owner agents\' memory. Filter with `prefix`, `visibility` and `tags`; pass `limit` on a large store.',
     },
     // The page size stays off the chat listing: the default page is what a chat reads, and `q` and
     // `cursor` reach the rest. The parameters the description names carry few words of their own.

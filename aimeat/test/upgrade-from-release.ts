@@ -28,6 +28,9 @@
  * @usage cd aimeat && pnpm test:upgrade                        (SQLite)
  *   cd aimeat && AIMEAT_DB=postgres-kysely DATABASE_URL=postgresql://… pnpm test:upgrade
  * @version-history
+ *   2026-12-15 — The current code is told from the release by its commit too: after the v4.7.0 tag both
+ *     reported 4.7.0 and the nightly read that as no upgrade, until the next version bump. A different
+ *     version still passes as before.
  *   2026-10-16 — Initial (QA audit P6-05).
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -216,8 +219,15 @@ try {
         assert(!!oldVersion, 'the release never ran, so there is no database it wrote');
         if (node) { await stopNode(node); node = null; }
         node = await startNode(CURRENT, upgraded, 'the current code on the release database');
-        const v = (await json('/v1/build')).body?.version;
-        assert(v && v !== oldVersion, `the upgraded node reports ${v}, the same as the release ${oldVersion}: nothing was upgraded`);
+        const build = (await json('/v1/build')).body ?? {};
+        const v = build.version;
+        // Between a tagged release and the next version bump both report the same version, so the
+        // commit says it too: a node started from source reports its checkout's commit (commit_source: git).
+        const head = sh('git', ['rev-parse', 'HEAD'], REPO);
+        const releaseCommit = sh('git', ['rev-parse', `${release}^{commit}`], REPO);
+        const currentRuns = build.commit_source === 'git' && build.commit === head && head !== releaseCommit;
+        assert(v && (v !== oldVersion || currentRuns),
+            `the upgraded node reports ${v} at ${build.commit ?? 'no commit'}, the same as the release ${oldVersion} at ${releaseCommit.slice(0, 9)}: nothing was upgraded`);
     });
 
     await test('The owner signs in with the same password and is still the operator', async () => {

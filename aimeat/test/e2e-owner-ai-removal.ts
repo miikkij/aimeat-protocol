@@ -23,6 +23,9 @@
  *     5. a skill is removed with aimeat_skill_delete, and only the caller's owner's own.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-ai-removal
  * @version-history
+ *   2026-12-15 — 1b: another account's agent naming `worker` by bare name gets 404 NOT_FOUND from
+ *     GET /v1/agents/:name/tasks, as aimeat_task_list answers in 1d (aefae5ab9, CLI parity; the
+ *     developer kept the 404 on 2026-12-15). It asserted the empty list the route answered before.
  *   v1.0.0 — 2026-11-12 — Initial (wish-the-owner-s-ai-can-remove-an-agent-end-its-task-and-delete-a).
  */
 import * as ed from '@noble/ed25519';
@@ -198,9 +201,11 @@ await test('1b. FAILURE: a sibling without agent:write is refused, and so is ano
   assert(noWord.status === 403, `no agent:write ${noWord.status}`);
   const cross = await json(`/v1/agents/${encodeURIComponent(worker.gaii)}/tasks?status=queued`, { headers: auth(stranger.token) });
   assert(cross.status === 403, `another account ${cross.status}`);
-  // By bare name the other account's agent reads inside its own account, where there is no such agent.
+  // By bare name the other account's agent reads inside its own account, where there is no such agent:
+  // 404 NOT_FOUND, as aimeat_task_list answers in 1d, and nothing of the worker's list.
   const bare = await json('/v1/agents/worker/tasks?status=queued', { headers: auth(stranger.token) });
-  assert(bare.status === 200 && (bare.body.data.tasks as any[]).length === 0, `bare name stays in its own account: ${bare.status} ${bare.body?.data?.tasks?.length}`);
+  assert(bare.status === 404 && bare.body?.error?.code === 'NOT_FOUND' && !JSON.stringify(bare.body).includes(waitingId),
+    `bare name stays in its own account: ${bare.status} ${bare.body?.error?.code}`);
 });
 
 await test('1c. Over MCP aimeat_task_list takes target_agent_name, and its own list is as before', async () => {

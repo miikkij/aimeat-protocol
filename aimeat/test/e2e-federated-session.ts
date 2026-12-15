@@ -41,6 +41,9 @@
  *   500, the verified:false pin, per-peer scopes) · 9 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-session
  * @version-history
+ *   2026-12-15 — The ended-consent test starts clear of the consent expiry job's ten-minute mark
+ *     (core:consent-expiry, every tenth minute; nowClearOfCronMark), which marked the row expired
+ *     inside the test's wait in the nightly sweep of 2026-12-15.
  *   2026-12-12 — Phase 8c: a visitor narrowed to catalogue:read gets 403 SCOPE_DENIED from push-home
  *     and list-home too, before the home node is dialled (unit review 2026-12-10, F-2549ad619a). The
  *     suite's own test, assert and json give way to test/helpers/harness.ts; no assertion changed.
@@ -83,7 +86,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath } from './helpers/server-db.js';
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { BASE, test, assert, json, finish, nowClearOfCronMark } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -925,7 +928,7 @@ async function run() {
     };
 
     await test('a sign-in consent past its end time is no consent: verify answers 401 FEDERATION_AUTH_FAILED', async () => {
-        await grantAuthConsent(new Date(Date.now() + 1500).toISOString());
+        await grantAuthConsent(new Date(await nowClearOfCronMark(600_000) + 1500).toISOString());
         await new Promise(r => setTimeout(r, 2500));
         const listed = await json('/v1/consent', { headers: { Authorization: `Bearer ${localPerson.token}` } });
         const rows = (listed.body.data?.consents ?? listed.body.data?.items ?? listed.body.data ?? []) as Array<{ scope?: string; status?: string }>;
