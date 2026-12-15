@@ -73214,6 +73214,11 @@ paths:
         handle for someone else's file expires sooner (15 min) than one for your own (1 h), so it
         cannot long outlive a revoked grant.
 
+        With `mode=inline` the same allowed read answers a text file of at most the inline limit as
+        `content_text` (with `mode: inline`, `resource_uri` and, for a signed-in reader, the content
+        risk marks), as the MCP tool `aimeat_storage_download` answers a reference with `inline: true`.
+        Any other file is answered as the handle, with a `note` that says inline was refused.
+
         Every file response sends Cache-Control public, max-age=300 (public branch), a strong
         ETag and Last-Modified. If-None-Match / If-Modified-Since that still match answer 304 with
         no body; an If-Range that no longer matches sends the whole file. Query parameters other
@@ -73255,13 +73260,13 @@ paths:
         - name: mode
           in: query
           required: false
-          description: Omit for raw bytes; `handle` returns a presigned download_url + metadata.
+          description: Omit for raw bytes; `handle` returns a presigned download_url + metadata; `inline` returns a small text file as content_text, else the handle.
           schema:
             type: string
-            enum: [handle]
+            enum: [handle, inline]
       responses:
         '200':
-          description: File bytes, or a JSON handle when `mode=handle`
+          description: File bytes, or JSON when `mode=handle` or `mode=inline`
           content:
             application/octet-stream:
               schema:
@@ -73279,13 +73284,18 @@ paths:
                           ref: { type: string }
                           owner_gaii: { type: string }
                           key: { type: string }
-                          mode: { type: string, enum: [handle] }
+                          mode: { type: string, enum: [handle, inline] }
                           mime_type: { type: string }
                           size: { type: integer }
                           visibility: { type: string }
                           download_url: { type: string }
                           download_method: { type: string, enum: [GET] }
                           expires_in_seconds: { type: integer }
+                          note: { type: string }
+                          content_text: { type: string, description: 'The file as text, with mode=inline.' }
+                          resource_uri: { type: string }
+                          content_risk_warning: { type: string }
+                          content_risk: { type: object, additionalProperties: true }
                           ai_provenance:
                             $ref: '#/components/schemas/AiProvenanceItemBlock'
           headers:

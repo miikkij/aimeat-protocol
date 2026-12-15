@@ -650,10 +650,10 @@
       "reads": {
         "getStorageFileMeta": 4,
         "readStorageFileRange": 1,
-        "getStorageFile": 3,
+        "getStorageFile": 4,
         "generateDownloadToken": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 review): the reads that hand content to a caller pass the classification reader; a range read and a download-token mint serve only a file whose metadata passed it on the same request (GET /v1/download serves a token minted after it). fileKeyFor (2026-10-26) reads metadata only to decide which key the request names; nothing it reads is answered, and the file under that key then passes the reader. 2026-11-08 (secaudit2026nov08b round 15b): GET /v1/pub and GET and HEAD /v1/storage/{key} ask through storedFileShownTo (services/datapackage/source-labels.ts), which adds the labels a data package version keeps for a package file."
+      "why": "Reviewed 2026-09-29 (TARGET-082 review): the reads that hand content to a caller pass the classification reader; a range read and a download-token mint serve only a file whose metadata passed it on the same request (GET /v1/download serves a token minted after it). fileKeyFor (2026-10-26) reads metadata only to decide which key the request names; nothing it reads is answered, and the file under that key then passes the reader. 2026-11-08 (secaudit2026nov08b round 15b): GET /v1/pub and GET and HEAD /v1/storage/{key} ask through storedFileShownTo (services/datapackage/source-labels.ts), which adds the labels a data package version keeps for a package file. 2026-12-15: GET /v1/pub ?mode=inline reads the bytes in sendHandle, which every branch calls only after hiddenFromCaller (storedFileShownTo and the content risk hold) admitted the caller on the same request."
     },
     "src/routes/subdomain-origin-docs.ts": {
       "reads": {

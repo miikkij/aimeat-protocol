@@ -6,6 +6,8 @@
  *   aimeat_storage_download and aimeat_storage_delete, thin proxies over /v1/storage and /v1/pub.
  *   Moved from tool-call-defs-core.ts, which had reached the 800-line limit.
  * @version-history
+ *   2026-12-15 — aimeat_storage_download with owner and inline: true reads GET /v1/pub?mode=inline and
+ *     answers the text, as the node MCP tool does; it always asked for a handle.
  *   2026-11-13 — aimeat_storage_upload forwards federate (unit 3b).
  *   v1.5.0 — 2026-10-31 — aimeat_storage_upload forwards `direct` (an upload_url in the file store itself).
  *   v1.4.0 — 2026-10-30 — aimeat_storage_upload forwards `store`, the store the writer names for the
@@ -65,12 +67,13 @@ export const storageCliTools: ConnectCliToolDefinition[] = [
             // `inline` asks for the BYTES in the response rather than a handle to fetch. It is the
             // difference between an agent reading a file and an agent being told where one is.
             // GET /v1/storage/:key reads `mode` (handle or inline) and answers raw bytes without it, so
-            // the request always names one. GET /v1/pub has a handle mode only; its other answer is
-            // the bytes, so a reference is always read as a handle.
+            // the request always names one. GET /v1/pub takes the same two modes since 2026-12-15, so a
+            // reference read inline answers the text, as the node MCP tool does.
             const inline = optionalBoolean(input, 'inline') === true;
-            if (!owner) return client.get(`/v1/storage/${encodeURIComponent(key)}?mode=${inline ? 'inline' : 'handle'}`);
+            const mode = inline ? 'inline' : 'handle';
+            if (!owner) return client.get(`/v1/storage/${encodeURIComponent(key)}?mode=${mode}`);
             const refKey = optionalString(input, 'owner') ? key : key.slice(slash + 1);
-            return client.get(`/v1/pub/${encodeURIComponent(owner)}/${refKey.split('/').map(encodeURIComponent).join('/')}?mode=handle`);
+            return client.get(`/v1/pub/${encodeURIComponent(owner)}/${refKey.split('/').map(encodeURIComponent).join('/')}?mode=${mode}`);
         },
     },
     {

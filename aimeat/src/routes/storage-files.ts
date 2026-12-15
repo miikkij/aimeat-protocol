@@ -11,6 +11,9 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-15 -- GET /v1/pub takes ?mode=inline: after the same access decision a small text file is
+ *     answered as content_text, and any other file as the handle with a note, as the node MCP tool
+ *     aimeat_storage_download answers a reference with inline: true. The CLI handler reads it.
  *   2026-12-14 -- GET /v1/pub serves the files of a data package to the holder of an EXCHANGE contract on
  *     it, at the versions the contract covers, and charges a resource CSV once (services/datapackage/
  *     contract-read.ts contractReadOfFile); a version outside the contract answers 403
@@ -558,8 +561,31 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // Same access decision as the byte path (this runs only after it passes); the caller just gets
         // a URL it can hand to a fetch, a document parser or a human. A file the caller does not own
         // gets the shorter TTL: the handle survives a revoked grant until it expires.
-        const handleMode = (Array.isArray(req.query.mode) ? req.query.mode[0] : req.query.mode) === 'handle';
+        // ?mode=inline — the same allowed read answered with the text itself when the file is small and
+        // text, as the node MCP tool aimeat_storage_download answers a reference with inline: true; any
+        // other file gets the handle with a note saying why.
+        const mode = Array.isArray(req.query.mode) ? req.query.mode[0] : req.query.mode;
+        const handleMode = mode === 'handle' || mode === 'inline';
         const sendHandle = async (accessorGaii: string, prov: ServedProvenance | undefined): Promise<void> => {
+            if (mode === 'inline' && file.size <= INLINE_MAX_BYTES && isInlineableMime(file.mimeType)) {
+                const whole = await storage.getStorageFile(gaii, key);
+                if (whole) {
+                    // The content risk marks travel with the text to a signed-in reader (services/content/risk-read.ts).
+                    const signedIn = !!req.auth?.sub && !isAnonymousPrincipal(req.auth);
+                    const [risk] = signedIn
+                        ? (await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), [fileRiskItem(gaii, file.key, whole.data, file.mimeType)])).items
+                        : [];
+                    res.json(success(config.nodeId, {
+                        ...(risk?.warning ? { content_risk_warning: risk.warning } : {}),
+                        ref: `${gaii}/${key}`, owner_gaii: gaii, key, mode: 'inline',
+                        mime_type: file.mimeType, size: file.size,
+                        content_text: whole.data.toString('utf8'), resource_uri: `aimeat://storage/${encodeURIComponent(key)}`,
+                        ...provenanceItemBlock(prov),
+                        ...(risk ? { content_risk: risk } : {}),
+                    }));
+                    return;
+                }
+            }
             const ttl = accessorGaii === gaii ? OWN_HANDLE_TTL_SECONDS : FOREIGN_HANDLE_TTL_SECONDS;
             const token = await generateDownloadToken(
                 { sub: gaii, key, mimeType: file.mimeType, size: file.size, version: file.createdAt, filename: requestedFilename(req) }, ttl,
@@ -569,7 +595,9 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
                 mime_type: file.mimeType, size: file.size, visibility: file.visibility,
                 download_url: `${config.baseUrl}/v1/download/${token}`,
                 download_method: 'GET', expires_in_seconds: ttl,
-                note: 'Binary content is NOT inlined. GET download_url to fetch the bytes out-of-band.',
+                note: mode === 'inline'
+                    ? 'inline refused (file too large or not text) — returning a handle instead'
+                    : 'Binary content is NOT inlined. GET download_url to fetch the bytes out-of-band.',
                 // How the bytes were made, the record and where it resolves (`ai_provenance`).
                 ...provenanceItemBlock(prov),
             }, [{ description: 'Fetch the file bytes', method: 'GET', url: `/v1/download/${token}` }]));
