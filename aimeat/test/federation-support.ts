@@ -14,6 +14,8 @@
  *   Nodes: V (vendor) 28288, two operators. C (customer) 28289, one owner who IS its operator, plus
  *   an agent — the principal that actually writes to support when something breaks.
  * @version-history
+ *   2026-12-15 — Rule 2b: S10c reads the pair thread after the refused continuation; S11 reads the peer
+ *     row after the revoke and the local support thread the message landed in.
  *   2026-12-12 — S12b: an operator whose role was taken away gets no new message of a ticket from
  *     another node (unit review 2026-12-10, F-9e8b764d1f).
  *   2026-11-15 — The second, never-contacted peer gets a generated Ed25519 key instead of placeholder
@@ -422,6 +424,9 @@ await test('S10c. A pair thread continued by id alone is NOT rerouted to the ven
     assert(cont.body.data?.addressed_to !== `support@${V.nodeId}`,
         `the private continuation was rerouted to the vendor's support: ${JSON.stringify(cont.body.data)}`);
     assert(cont.status === 400, `an id-only pair continuation asks for its recipient (400), got ${cont.status}: ${JSON.stringify(cont.body)}`);
+    const thread = await C.json(`/v1/messages/conversations/${pairId}`, { headers: auth(C.ownerToken) });
+    const bodies = (thread.body.data?.messages ?? []).map((m: any) => m.body);
+    assert(JSON.stringify(bodies) === JSON.stringify(['Between the two of us.']), `the pair thread after the refused continuation: ${JSON.stringify(bodies)}`);
 });
 
 await test('S11. Taking support back makes support@operators local again, immediately', async () => {
@@ -429,6 +434,8 @@ await test('S11. Taking support back makes support@operators local again, immedi
         method: 'PUT', headers: auth(C.ownerToken), body: JSON.stringify({ support_upstream: false }),
     });
     assert(off.status === 200, `revoke: ${off.status}`);
+    const peer = ((await C.json('/v1/federation/peers', { headers: auth(C.ownerToken) })).body.data.peers as any[]).find(p => p.node_id === V.nodeId);
+    assert(!!peer && peer.support_upstream !== true, `the peer still answers support: ${JSON.stringify(peer)}`);
 
     const r = await C.json('/v1/messages', {
         method: 'POST', headers: auth(agent.token),
@@ -438,6 +445,9 @@ await test('S11. Taking support back makes support@operators local again, immedi
     assert(!r.body.data.addressed_to, `nothing may leave the node now, got ${r.body.data.addressed_to}`);
     // And it reaches the customer, who is the only operator — which is the bug fixed alongside this.
     assert(r.body.data.delivered_to >= 1, `the local operator is told, got ${r.body.data.delivered_to}`);
+    const convo = await C.json(`/v1/messages/conversations/${r.body.data.conversation_id}`, { headers: auth(C.ownerToken) });
+    assert(convo.body.data?.conversation?.alias === 'support@operators' && (convo.body.data.messages ?? []).some((m: any) => m.body === 'Who answers now?'),
+        `the customer reads the local support thread: ${JSON.stringify(convo.body.data ?? convo.body.error).slice(0, 300)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

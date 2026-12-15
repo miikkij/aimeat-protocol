@@ -5,6 +5,7 @@
  *   broad happy-path sweep across the core API surface.
  * @usage cd aimeat && pnpm exec tsx test/api-full.ts
  * @version-history
+ *   v1.3.4 — 2026-12-15 — Rule 2b: reads after the chunked upload, the site import and its refusal, the portal key refusal and delete, the device token, and both config PUTs.
  *   v1.3.3 — 2026-11-15 — Audit M241: a third owner and its agent are denied a ghii: consent named
  *     for owner2. Audit L001: the read-only branch of the field-type test asserts READONLY_CONFIG.
  *   v1.3.2 — 2026-10-23 — The admin-registered owner gets a password and signs in with it; POST
@@ -1244,6 +1245,8 @@ await test('Chunked upload lifecycle', async () => {
         headers: { Authorization: `Bearer ${agentToken}` },
     });
     assert(completeBody.ok === true, `complete: ${JSON.stringify(completeBody.error)}`);
+    const got = await fetch(`${BASE}/v1/storage/e2e_chunked_test.txt`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(got.status === 200 && (await got.text()) === 'Hello, chunked world!', `the assembled file read back: ${got.status}`);
 });
 
 await test('Action update (PUT)', async () => {
@@ -1599,6 +1602,10 @@ await test('POST /v1/site/import — import bundle', async () => {
     assert(body.data?.template_stored === true, 'template stored');
     assert(body.data?.memory_keys_written === 1, 'memory keys written');
     assert(typeof body.data?.changelog_entry_id === 'string', 'has changelog entry id');
+    const tpl = await json('/v1/site/template', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(String(tpl.body.data?.template).includes('<h1>Imported</h1>'), `imported template read back: ${String(tpl.body.data?.template).slice(0, 120)}`);
+    const keys = (await json('/v1/site/memory-keys', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data?.keys ?? [];
+    assert(keys.some((k: any) => k.key === 'portal/welcome' && k.value === 'Welcome to the imported portal!'), `imported key read back: ${JSON.stringify(keys)}`);
 });
 
 await test('POST /v1/site/import — reject invalid memory keys', async () => {
@@ -1609,6 +1616,8 @@ await test('POST /v1/site/import — reject invalid memory keys', async () => {
     });
     assert(status === 422, `expected 422, got ${status}`);
     assert(body.ok === false, 'not ok');
+    const keys = (await json('/v1/site/memory-keys', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data?.keys ?? [];
+    assert(!keys.some((k: any) => k.key === 'invalid/key'), `the refused import stored a key: ${JSON.stringify(keys)}`);
 });
 
 // ── Single portal memory key set/delete (→ __site__ namespace so tags resolve) ──
@@ -1654,6 +1663,8 @@ await test('POST /v1/site/memory — reject non-portal key', async () => {
     });
     assert(status === 422, `expected 422, got ${status}`);
     assert(body.ok === false, 'not ok');
+    const keys = (await json('/v1/site/memory-keys', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data?.keys ?? [];
+    assert(!keys.some((k: any) => k.key === 'notportal/x'), `the refused key was stored: ${JSON.stringify(keys)}`);
 });
 
 await test('DELETE /v1/site/memory/:key — delete portal memory key', async () => {
@@ -1663,6 +1674,8 @@ await test('DELETE /v1/site/memory/:key — delete portal memory key', async () 
     });
     assert(status === 200, `status ${status}`);
     assert(body.data?.deleted === true, 'deleted');
+    const keys = (await json('/v1/site/memory-keys', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data?.keys ?? [];
+    assert(!keys.some((k: any) => k.key === 'portal/about'), `portal/about is still listed: ${JSON.stringify(keys)}`);
 });
 
 await test('DELETE /v1/site/memory/:key — 404 for missing key', async () => {
@@ -2497,6 +2510,8 @@ await test('Agent polls and receives credentials', async () => {
   assert(r.body.privateKey, 'Missing privateKey');
   deviceAuthAgentToken = r.body.token;
   deviceAuthGaii = r.body.gaii;
+  const me = await json('/v1/agents/me', { headers: { Authorization: `Bearer ${deviceAuthAgentToken}` } });
+  assert(me.status === 200 && me.body.data?.gaii === deviceAuthGaii, `the issued token signs in as the agent: ${me.status} ${JSON.stringify(me.body?.data ?? me.body?.error)}`);
 });
 
 await test('Device code cannot be reused after credential retrieval', async () => {
@@ -2604,6 +2619,8 @@ await test('PUT /v1/admin/config persists mutable field', async () => {
     } else {
         assert(body.ok === true, `ok: ${JSON.stringify(body.error)}`);
         assert(body.data.applied?.length >= 1, 'at least one applied');
+        const read = await json('/v1/admin/config', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(read.body.data.schema['morsel_policy.welcome_bonus']?.value === 999, `read back: ${JSON.stringify(read.body.data.schema['morsel_policy.welcome_bonus'])}`);
     }
 });
 
@@ -2624,6 +2641,8 @@ await test('PUT /v1/admin/config rejects immutable field', async () => {
         assert(body.ok === true, 'ok');
         assert(!body.data.applied?.includes('node.id'), 'node.id not applied');
     }
+    const read = await json('/v1/admin/config', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(read.status === 200 && !JSON.stringify(read.body.data).includes('hacked'), 'the refused node.id is in the config');
 });
 
 await test('PUT /v1/admin/config validates field types', async () => {

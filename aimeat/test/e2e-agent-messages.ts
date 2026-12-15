@@ -1,5 +1,6 @@
 // E2E Tests for Agent Messages
 // Run: cd aimeat && pnpm exec tsx test/e2e-agent-messages.ts
+// v1.2.2 -- 2026-12-15 -- Rule 2b: 3 reads the agent's reply back from the owner's thread history.
 // v1.2.1 -- 2026-11-15 -- Audit L010, L011: 4b and 6 read the stored prompt and status back.
 // v1.2.0 -- 2026-06-06 -- Add Phase 5 (tests 11-15): task-based threads -- a message with
 //   linked_task_id (no thread_id) joins the task's thread, subsequent linked messages share it,
@@ -163,6 +164,9 @@ await test('3. Agent sends outbound response', async () => {
     assert(body.data.message.direction === 'outbound', `direction: ${body.data.message.direction}`);
     assert(body.data.message.status === 'delivered', `status: ${body.data.message.status}`);
     assert(body.data.message.threadId === firstThreadId, 'same thread');
+    const hist = await json(`/v1/agents/${agentName}/messages?thread_id=${firstThreadId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const stored = (hist.body.data?.messages ?? []).find((m: any) => m.id === body.data.message.id);
+    assert(stored?.content === 'Done! Here is the result you asked for.' && stored.direction === 'outbound', `the owner reads: ${JSON.stringify(stored ?? null)}`);
 });
 
 await test('4. Message with proposed_task metadata', async () => {

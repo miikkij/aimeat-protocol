@@ -33,6 +33,8 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-appeals.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-appeals
  * @version-history
+ *   v1.4.1 — 2026-12-15 — Rule 2b: the operator's queue is read after a refused second appeal (one appeal,
+ *     its first reason), after the appeal of test 9, and after the agent's decision of test 30.
  *   v1.4.0 — 2026-10-16 — Tests 32-33: the queue follows the same rule; an attached agent lists none of the
  *     organism's appeals, the creator's own agent lists them (Jouni, 2026-10-16).
  *   v1.3.0 — 2026-10-16 — Phase 4 (tests 26-31): an attached agent of the creator, a plain member and an
@@ -293,6 +295,10 @@ await test('7. The same flag cannot be appealed twice', async () => {
     });
     assert(status === 409, `expected 409, got ${status}`);
     assert(body.error?.code === 'ALREADY_APPEALED', `code: ${body.error?.code}`);
+    const q = await json('/v1/appeals?per_page=100', { headers: authed(opToken) });
+    const forFlag = (q.body.data.appeals as any[]).filter(a => a.flagId === flagAgent);
+    assert(forFlag.length === 1 && forFlag[0].id === appealAgent && forFlag[0].reason === 'the agent was reported for work it was asked to do',
+        `the refused second appeal changed the queue: ${JSON.stringify(forFlag)}`);
 });
 
 await test('8. A flagged board post is appealed by the owner of the agent that wrote it', async () => {
@@ -312,6 +318,9 @@ await test('9. A flagged memory record is appealed by the owner of the agent tha
     });
     assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
     assert(body.data.status === 'pending', `status: ${body.data.status}`);
+    const q = await json('/v1/appeals?per_page=100', { headers: authed(opToken) });
+    const row = (q.body.data.appeals as any[]).find(a => a.id === body.data.id);
+    assert(row?.flagId === flagMemoryBareKey && row.status === 'pending' && row.appealedBy === OWNER_A, `the operator's queue: ${JSON.stringify(row)}`);
 });
 
 await test('10. The owner of memory flagged the way flags are actually written may appeal it', async () => {
@@ -589,6 +598,9 @@ await test('30. The creator\'s own agent, not attached to the organism, decides 
     const { status, body } = await review(ownAgentOfC.token, appealAgenda, 'upheld');
     assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body.error)}`);
     assert(body.data.status === 'upheld' && body.data.reviewedBy === ownAgentOfC.gaii, `decided: ${JSON.stringify(body.data)}`);
+    const q = await json('/v1/appeals?per_page=100', { headers: authed(opToken) });
+    const row = (q.body.data.appeals as any[]).find(a => a.id === appealAgenda);
+    assert(row?.status === 'upheld' && row.reviewedBy === ownAgentOfC.gaii, `the queue after the decision: ${JSON.stringify(row)}`);
 });
 
 await test('31. An admin of the organism decides in person', async () => {

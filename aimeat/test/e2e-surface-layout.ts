@@ -13,6 +13,8 @@
  *   pressing the delete cross beside a JSON blob they did not recognise.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=surface-layout
  * @version-history
+ *   v1.3.1 — 2026-12-15 — Rule 2b: the stored home layout is read after the refused unknown block, portal
+ *     block and wrong-type setting, and is as GOOD_HOME stored it.
  *   v1.3.0 — 2026-11-14 — The home's contents menu (`contentsMenu`): stored and read by a member,
  *     kept when a write leaves it out, refused when not true or false and on the portal.
  *   v1.2.0 — 2026-09-15 — home.own-aimeat is offered on both homes with a store and built into neither.
@@ -78,6 +80,9 @@ const GOOD_HOME = {
         { id: 'home.feed', key: 'home.feed', props: { limit: 4 } },
     ],
 };
+
+/** The block order GOOD_HOME stores; a refused PUT leaves it so (Rule 2b). */
+const STORED_HOME = ['home.nameplate', 'home.feed'];
 
 async function homeBlockIds(): Promise<string[]> {
     const { body } = await json('/v1/site/layout/home', op());
@@ -276,6 +281,7 @@ await test('PUT an unknown block → 422, and the message names it', async () =>
     }));
     assert(status === 422, `expected 422, got ${status}`);
     assert(String(body.error?.message).includes('home.nope'), `message: ${body.error?.message}`);
+    assert(JSON.stringify(await homeBlockIds()) === JSON.stringify(STORED_HOME), 'the stored layout changed');
 });
 
 await test('PUT a portal block onto home → 422, and the message names the surface', async () => {
@@ -284,6 +290,7 @@ await test('PUT a portal block onto home → 422, and the message names the surf
     }));
     assert(status === 422, `expected 422, got ${status}`);
     assert(String(body.error?.message).includes('home surface'), `message: ${body.error?.message}`);
+    assert(JSON.stringify(await homeBlockIds()) === JSON.stringify(STORED_HOME), 'the stored layout changed');
 });
 
 await test('PUT two blocks sharing a key → 422', async () => {
@@ -301,6 +308,8 @@ await test('PUT a setting of the wrong type → 422, and the message names the s
     }));
     assert(status === 422, `expected 422, got ${status}`);
     assert(String(body.error?.message).includes('limit'), `message: ${body.error?.message}`);
+    const { body: after } = await json('/v1/site/layout/home', op());
+    assert(after.data.layout.blocks[1]?.props?.limit === 4, `the stored setting changed: ${JSON.stringify(after.data.layout.blocks)}`);
 });
 
 await test('PUT an empty layout → 422 rather than storing a blank page', async () => {

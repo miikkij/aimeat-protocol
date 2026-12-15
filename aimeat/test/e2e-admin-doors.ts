@@ -16,6 +16,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts \
  *     --test=e2e-admin-doors
  * @version-history
+ *   v1.2.3 — 2026-12-15 — Rule 2b: the catalogue is read after a refused duplicate scaffold and action.
  *   v1.2.2 — 2026-11-07 — The CSM setup expects the owner's prefix on the registered name: a new CSM's
  *     name starts with its owner's account (developer ruling 2026-11-07). The setup no longer matched the
  *     designed behaviour; the code changed by ruling, not by defect.
@@ -239,6 +240,9 @@ try {
         }));
         assert(status === 409, `expected 409, got ${status}: ${JSON.stringify(body)}`);
         assert(body.error?.code === 'ALREADY_EXISTS', `code ${body.error?.code}`);
+        const cat = await json('/v1/admin/extensions/available', op());
+        const mine = (cat.body.data.extensions as any[]).find(e => e.name === scaffoldName);
+        assert(mine?.actionsCount === 2 && mine.installed === false, `the refused scaffold changed the extension: ${JSON.stringify(mine)}`);
     });
 
     await test('POST /v1/admin/extensions/scaffold with a name outside the shape → 400', async () => {
@@ -300,6 +304,10 @@ try {
         }));
         assert(status === 409, `expected 409, got ${status}: ${JSON.stringify(body)}`);
         assert(body.error?.code === 'DUPLICATE', `code ${body.error?.code}`);
+        const cat = await json('/v1/admin/extensions/available', op());
+        const mine = (cat.body.data.extensions as any[]).find(e => e.name === scaffoldName);
+        assert(mine?.actionsCount === 3 && mine.actions.filter((a: any) => a.id === 'list').length === 1,
+            `the refused action changed the manifest: ${JSON.stringify(mine?.actions)}`);
     });
 
     await test('POST .../actions with an id outside the shape → 400', async () => {

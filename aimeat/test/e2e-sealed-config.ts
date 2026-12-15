@@ -21,6 +21,8 @@
  *   suite's own server with the variable unset.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sealed-config.ts
  * @version-history
+ *   2026-12-15 -- Rule 2b: the Config list is read after the refused PUT of the sealed secret, the refused
+ *     PUTs of each sealed setting and the refused DELETE, and shows the host's values, still sealed.
  *   2026-10-25 -- 13b and 13c: aimeat_admin_config answers the Config list narrowed by section, and
  *     aimeat_admin_config_set changes a setting through PUT's checks and refuses a request naming a
  *     sealed path whole.
@@ -403,6 +405,8 @@ async function main() {
             assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
             assert(body.error.code === 'SEALED_CONFIG', `code ${body.error.code}`);
             assertNoSecret('the refusal', body);
+            const e = (await json('/v1/admin/config', { headers: auth(opToken) })).body.data.schema[`${SEALED_SECRET}_configured`];
+            assert(e?.value === true && e.source === 'sealed', `the sealed secret after the refusal: ${JSON.stringify(e)}`);
         });
 
         await test('6. →403 SEALED_CONFIG on PUT, for every sealed setting', async () => {
@@ -417,6 +421,9 @@ async function main() {
                 assert(body.error.message.includes(path), `${path}: the refusal must name the setting, got "${body.error.message}"`);
                 assert(/runs this node/.test(body.error.message), `${path}: the refusal must say who set it`);
             }
+            const s = (await json('/v1/admin/config', { headers: auth(opToken) })).body.data.schema;
+            assert(s['quota.memory_mb'].value === HOST_MEMORY_QUOTA_MB && s['rate_limits.global'].value === HOST_RL_GLOBAL
+                && s['seo.indexnow_auto'].value === false, `the sealed values after the refusals: ${JSON.stringify(SEALED.map(p => s[p]))}`);
         });
 
         await test('7. the refusal leaves the operator somewhere to go', async () => {
@@ -448,6 +455,8 @@ async function main() {
             });
             assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
             assert(body.error.code === 'SEALED_CONFIG', `code ${body.error.code}`);
+            const e = (await json('/v1/admin/config', { headers: auth(opToken) })).body.data.schema['quota.memory_mb'];
+            assert(e.value === HOST_MEMORY_QUOTA_MB && e.source === 'sealed', `quota.memory_mb after the refused DELETE: ${JSON.stringify(e)}`);
         });
 
         await test('10. the seal is a list, not a switch: an unsealed setting still applies', async () => {

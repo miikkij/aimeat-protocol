@@ -13,6 +13,7 @@
  *     per-app quota round-trips through /v1/ai/settings.
  *   v1.3.0 — 2026-10-12 — GET /v1/ai/settings answers limits.voice_msg_max_seconds and no Deprecation
  *     header; the suite runs at 3.x and as node 4.0.0 (AIMEAT_TEST_SOFTWARE_VERSION=4.0.0).
+ *   v1.3.1 — 2026-12-15 — Rule 2b: the settings are read after the refused negative budget.
  */
 // Run: cd aimeat && pnpm exec tsx test/ai.ts
 // Requires: server running on port 40251 with AIMEAT_ENCRYPTION_KEY set
@@ -210,6 +211,8 @@ await test('POST /v1/ai/settings with negative budget → 400 INVALID_BUDGET', a
   });
   assert(status === 400, `expected 400, got ${status}`);
   assert(body.error?.code === 'INVALID_BUDGET', `expected INVALID_BUDGET, got ${body.error?.code}`);
+  const read = await json('/v1/ai/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert((read.body.data as { daily_budget_usd?: number })?.daily_budget_usd === 2.5, `budget after the refusal: ${JSON.stringify(read.body.data)}`);
 });
 
 await test('POST /v1/ai/settings sets app allowlist', async () => {

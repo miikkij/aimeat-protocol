@@ -10,6 +10,8 @@
  *   Node C (contributor):  port 28262, node ID aimeat-node-001-testc
  *
  * @version-history
+ *   2026-12-15 -- Rule 2b: Node A's peer list is read around each ping: a signed ping moves the peer's
+ *     last_seen, the unsigned one leaves it as it was.
  *   2026-11-25 -- Core FED-16: addAndActivatePeer turns allow_federated_auth on with the activation,
  *     so Node B answers Node A's federated sign-in check: B now needs it as well as the tier.
  *   2026-10-23 -- setupOwner uses setupOperator (a password and the password sign-in); POST
@@ -881,7 +883,12 @@ await test('Route again and verify cumulative fee deduction', async () => {
 // ─── Additional cross-node tests ───
 console.log('\nAdditional: Cross-node connectivity');
 
+/** The last_seen Node A's peer list shows for a peer: what a ping writes (Rule 2b read). */
+const lastSeenOnA = async (id: string): Promise<string | undefined> =>
+    ((await nodeA!.json('/v1/federation/peers', { headers: { Authorization: `Bearer ${nodeA!.ownerToken}` } })).body.data.peers as any[]).find(p => p.node_id === id)?.last_seen;
+
 await test('Node C can ping Node A', async () => {
+    const seenBefore = await lastSeenOnA('aimeat-node-001-testc');
     const { status, body } = await nodeA!.json('/v1/federation/ping', {
         method: 'POST',
         body: await signedPingBody(nodeC!, nodeA!, 'from_node'),
@@ -889,15 +896,20 @@ await test('Node C can ping Node A', async () => {
     assert(status === 200, `ping: ${status}: ${JSON.stringify(body)}`);
     assert(body.data.pong === true, 'pong is true');
     assert(typeof body.data.service_summary_hash === 'string', 'has summary hash');
+    const seenAfter = await lastSeenOnA('aimeat-node-001-testc');
+    assert(!!seenAfter && seenAfter !== seenBefore, `A's peer row for C after the ping: ${seenBefore} -> ${seenAfter}`);
 });
 
 await test('Node B can ping Node A', async () => {
+    const seenBefore = await lastSeenOnA('aimeat-node-001-testb');
     const { status, body } = await nodeA!.json('/v1/federation/ping', {
         method: 'POST',
         body: await signedPingBody(nodeB!, nodeA!, 'node_id'),
     });
     assert(status === 200, `ping: ${status}: ${JSON.stringify(body)}`);
     assert(body.data.pong === true, 'pong');
+    const seenAfter = await lastSeenOnA('aimeat-node-001-testb');
+    assert(!!seenAfter && seenAfter !== seenBefore, `A's peer row for B after the ping: ${seenBefore} -> ${seenAfter}`);
 });
 
 // SECURITY (audit H-14, commit 846f21f4): POST /v1/federation/ping ran no signature check at all
@@ -906,12 +918,14 @@ await test('Node B can ping Node A', async () => {
 // relax them back into an unsigned ping: a suite that only ever sends a good signature would not
 // notice the check being deleted again.
 await test('An unsigned ping is refused', async () => {
+    const seenBefore = await lastSeenOnA('aimeat-node-001-testb');
     const { status, body } = await nodeA!.json('/v1/federation/ping', {
         method: 'POST',
         body: JSON.stringify({ from_node: 'aimeat-node-001-testb', timestamp: new Date().toISOString() }),
     });
     assert(status === 401, `unsigned ping must be 401, got ${status}: ${JSON.stringify(body)}`);
     assert(body.error?.code === 'UNAUTHORIZED', `error code: ${JSON.stringify(body.error)}`);
+    assert(await lastSeenOnA('aimeat-node-001-testb') === seenBefore, 'the refused ping moved B\'s last_seen');
 });
 
 await test('A ping signed by the wrong key is refused', async () => {

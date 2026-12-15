@@ -21,6 +21,7 @@
  *   B6 NOTE: the actual SMTP email needs live SMTP + an owner notification email; without SMTP the node
  *   logs "email skipped (not configured)" and only writes the in-app report — which is what (h) asserts.
  * @version-history
+ *   v1.2.2 — 2026-12-15 — Rule 2b: the recipe is read back after both PUTs and after the refused unknown agent.
  *   v1.2.1 — 2026-11-15 — Audit M043: the non-matching key, the disabled recipe and email:false are
  *     each checked after a positive control written later has demonstrably run, not after a sleep.
  *   v1.0.0 — 2026-06-15 — Initial creation (B4 recipe CRUD + the data-published → agent-task trigger).
@@ -193,6 +194,8 @@ await test('PUT again (upsert) keeps the same recipe id', async () => {
   });
   assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.data.recipe.id === id1, `upsert should keep id ${id1}, got ${body.data.recipe.id}`);
+  const r = (await json(`/v1/ecosystem-apps/${APP}/automation/recipe`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data.recipe;
+  assert(r?.id === id1 && r.agents[0] === AGENT && r.trigger.keyGlob === 'feedback.stats.*', `stored: ${JSON.stringify(r)}`);
 });
 
 await test('PUT with NO trigger → default keyGlob derives from automation produces_key', async () => {
@@ -205,6 +208,8 @@ await test('PUT with NO trigger → default keyGlob derives from automation prod
   assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.data.recipe.trigger.keyGlob === 'feedback.stats.*',
     `default keyGlob must come from produces_key, got: ${body.data.recipe.trigger.keyGlob}`);
+  const r = (await json(`/v1/ecosystem-apps/${APP}/automation/recipe`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data.recipe;
+  assert(r?.trigger?.keyGlob === 'feedback.stats.*', `stored: ${JSON.stringify(r)}`);
 });
 
 // ─── (b) Unknown agent → rejected ───
@@ -217,6 +222,8 @@ await test('PUT with an unknown agent → 400 UNKNOWN_AGENT', async () => {
   });
   assert(status === 400, `expected 400, got ${status}: ${JSON.stringify(body)}`);
   assert(body.error?.code === 'UNKNOWN_AGENT', `expected UNKNOWN_AGENT, got ${body.error?.code}`);
+  const r = (await json(`/v1/ecosystem-apps/${APP}/automation/recipe`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data.recipe;
+  assert(JSON.stringify(r?.agents) === JSON.stringify([AGENT]), `the refused PUT changed the recipe: ${JSON.stringify(r)}`);
 });
 
 // ─── (c) App not connected → 404 ───

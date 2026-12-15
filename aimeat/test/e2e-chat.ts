@@ -13,6 +13,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-chat
  * @version-history
+ *   v1.6.1 -- 2026-12-15 -- Rule 2b: the conversation is read after the refused blank turn and holds no turn.
  *   v1.6.0 -- 2026-10-12 -- "Status names WHO PAYS" stores the owner's key on a provider of their own
  *     (PUT /v1/ai/providers/:id and /key, routed first for text) instead of PUT /v1/openrouter/settings,
  *     which node 4.0.0 removes (the 4.0.0 sweep). What it asserts is unchanged.
@@ -244,6 +245,8 @@ await test('A turn needs something to say', async () => {
         aAuthed({ method: 'POST', body: JSON.stringify({ text: '   ' }) }));
     assert(status === 400, `empty text is 400, got ${status}`);
     assert(body.error?.code === 'INVALID_BODY', `code INVALID_BODY, got ${body.error?.code}`);
+    const read = await json(`/v1/chat/threads/${threadId}`, aAuthed());
+    assert(read.body.data.thread.turns.length === 0, `the refused turn was stored: ${JSON.stringify(read.body.data.thread.turns)}`);
 });
 
 await test('A turn on a conversation that does not exist is a 404, not a stream', async () => {

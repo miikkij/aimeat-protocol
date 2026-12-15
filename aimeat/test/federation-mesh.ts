@@ -4,6 +4,7 @@
  *   federate flag, policy update persistence, and network directory (service summary,
  *   ping hash, cross-catalogue filtering).
  * @version-history
+ *   2026-12-15 — Rule 2b: the peer list is read after the PUT of the remaining policies.
  *   2026-11-25 — Core FED-16: the operator turns allow_federated_auth on for the fake peer when it
  *     activates it, before the sign-in checks: the node now needs it as well as the tier.
  *   2026-11-15 — Audit L133: the wildcard auth consent id is asserted, the revoke always runs, and
@@ -270,6 +271,8 @@ await test('PUT /v1/federation/peers/:nodeId -- update remaining policies', asyn
     assert(body.ok === true, `update: ${JSON.stringify(body.error)}`);
     assert(body.data.replicate_memory === false, `replicate_memory: ${body.data.replicate_memory}`);
     assert(body.data.allow_routing === false, `allow_routing: ${body.data.allow_routing}`);
+    const peer = (await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data.peers.find((p: any) => p.node_id === fakePeerNodeId);
+    assert(peer?.replicate_memory === false && peer.allow_routing === false, `persisted: ${JSON.stringify(peer)}`);
 });
 
 await test('PUT /v1/federation/peers/:nodeId -- restore to federation mode', async () => {

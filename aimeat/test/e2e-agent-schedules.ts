@@ -6,6 +6,7 @@
  *   authorization, lifecycle, agent budget defaults, cross-agent targeting, occurrences.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-schedules
  * @version-history
+ *   2026-12-15 — Rule 2b: 4b reads the schedule list back for the refused schedule.
  *   2026-11-15 — Audit M008, L017: test 16 reads the agent's default constraint off a later schedule; 48b refuses both create routes without task:write.
  *   2026-11-15 — Audit L037: test 20 names the other owner in the body, expects exactly 404
  *     AGENT_NOT_FOUND and reads the schedule list back for a stray row.
@@ -176,6 +177,8 @@ await test('4b. Reject an ai schedule naming another owner\'s namespace (C-2)', 
     });
     assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
     assert(body.error?.code === 'NAMESPACE_DENIED', `code: ${JSON.stringify(body.error)}`);
+    const list = await json('/v1/schedules', { headers: auth1 });
+    assert(!JSON.stringify(list.body.data.managed).includes('exfiltrate'), 'the refused schedule is in the list');
 });
 
 await test('4c. Own agent namespace stays allowed on an ai schedule (C-2)', async () => {

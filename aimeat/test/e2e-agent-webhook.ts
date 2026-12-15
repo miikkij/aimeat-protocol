@@ -4,6 +4,7 @@
  *   handling of the webhook secret.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-webhook
  * @version-history
+ *   2026-12-15 — Rule 2b: test 12 reads the agent's webhook back after its own DELETE (not configured).
  *   2026-11-15 — Audit M264: 4a2 PUTs a link-local metadata URL, which only the SSRF check refuses
  *     (400 INVALID_URL), and reads the stored webhook back unchanged.
  *   v1.2.0 — 2026-10-16 — A real receiver (QA audit F07a-01). The suite starts a loopback HTTP listener
@@ -478,6 +479,8 @@ await test('12. Agent can DELETE its own webhook', async () => {
     });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.data.removed === true, `removed: ${body.data.removed}`);
+    const read = await json(`/v1/agents/${agentName}/webhook`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(read.status === 200 && read.body.data.configured === false, `after the delete: ${read.status} ${JSON.stringify(read.body.data)}`);
 });
 
 // ─── Cleanup ───

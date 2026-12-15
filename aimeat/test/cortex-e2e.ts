@@ -2,6 +2,8 @@
 // Run: cd aimeat && pnpm exec tsx test/cortex-e2e.ts
 // Requires the AIMEAT server to be running on the configured port (default: 40251)
 // @version-history
+//   2026-12-15 — Rule 2b: the owner reads the stored status after each activate and deactivate, after the
+//     install with a warning and after the second owner's refused deactivate; the agent reads its recipe back.
 //   2026-11-15 — Audit M144, M145: anonymous install and uninstall are 401 and a memory:read agent's
 //     install is 403 SCOPE_DENIED (Phase 11); the redundant activate leaves the seed record's version
 //     and updated_at as they were and opens no second board.
@@ -103,6 +105,10 @@ const RECIPE_ENC = encodeURIComponent(RECIPE_EXT);
 const PROJECT_ENC = encodeURIComponent(PROJECT_EXT);
 const RESEARCH_ENC = encodeURIComponent(RESEARCH_EXT);
 const IOT_ENC = encodeURIComponent(IOT_EXT);
+
+/** The stored record's status as the installing owner reads it (Rule 2b read-back). */
+const storedStatus = async (enc: string) =>
+  (await json(`/v1/cortex/${enc}`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data?.status;
 
 console.log('\n=== Cortex-Core E2E Test ===\n');
 
@@ -231,6 +237,7 @@ spec:
   assert(body.ok === true, `ok: ${JSON.stringify(body.error)}`);
   const warnings = body.data.warnings ?? [];
   assert(warnings.some((w: string) => w.includes('unknown type')), `should warn: ${JSON.stringify(warnings)}`);
+  assert(await storedStatus('unknown-type-test') === 'inactive', 'the install with a warning is stored');
 
   // Clean up
   await json(`/v1/cortex/${encodeURIComponent('unknown-type-test')}`, {
@@ -342,6 +349,7 @@ await test('Deactivate → status: inactive', async () => {
   assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.ok === true, 'ok');
   assert(body.data.status === 'inactive', `status: ${body.data.status}`);
+  assert(await storedStatus(RECIPE_ENC) === 'inactive', 'the stored record is inactive');
 });
 
 await test('Deactivate already-inactive is idempotent', async () => {
@@ -353,6 +361,7 @@ await test('Deactivate already-inactive is idempotent', async () => {
   assert(body.ok === true, 'ok');
   assert(body.data.status === 'inactive', `status: ${body.data.status}`);
   assert(body.data.message === 'Extension is already inactive', `message: ${body.data.message}`);
+  assert(await storedStatus(RECIPE_ENC) === 'inactive', 'the stored record is still inactive');
 });
 
 await test('Re-activate for subsequent tests', async () => {
@@ -362,6 +371,7 @@ await test('Re-activate for subsequent tests', async () => {
   });
   assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.data.status === 'active', `status: ${body.data.status}`);
+  assert(await storedStatus(RECIPE_ENC) === 'active', 'the stored record is active');
 });
 
 // ─── Phase 3: Schema Component (5 tests) ───
@@ -384,6 +394,8 @@ await test('Conforming memory write succeeds (recipe matches schema)', async () 
   });
   assert(status === 201 || status === 200, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.ok === true, `ok: ${JSON.stringify(body.error)}`);
+  const read = await json(`/v1/memory/${encodeURIComponent('recipe:test-pasta')}`, { headers: { Authorization: `Bearer ${agentToken}` } });
+  assert(read.body.data?.value?.title === 'Test Pasta', `read back: ${read.status} ${JSON.stringify(read.body.data?.value)}`);
 });
 
 await test('Violating memory write returns 422 (missing required fields)', async () => {
@@ -748,6 +760,7 @@ await test('Second owner CANNOT deactivate first owner\'s extension (403)', asyn
   });
   assert(status === 403, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.error?.code === 'FORBIDDEN', `code: ${body.error?.code}`);
+  assert(await storedStatus(RECIPE_ENC) === 'inactive', 'the record is as the re-install left it');
 });
 
 await test('Second owner CANNOT activate first owner\'s extension (403)', async () => {

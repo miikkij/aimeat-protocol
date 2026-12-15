@@ -9,6 +9,7 @@
  *   that B's own upload still installs and can still be replaced by B.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cortex-upload-ownership
  * @version-history
+ *   2026-12-15 — Rule 2b: B reads the cortex record back after the REST-offered ZIP install.
  *   2026-11-15 — Audit M232: after B's 1.0.1 re-upload, B activates the cortex and the served lib holds the v2 bytes.
  *   2026-10-05 — POST /v1/cortex mode presigned answers an upload URL that installs, and the same gate
  *     refuses a ZIP naming another owner's cortex. Both failed on the old route (secaudit 2026-10, M3).
@@ -535,6 +536,8 @@ await test('POST /v1/cortex mode presigned answers an upload URL, and a ZIP put 
         { name: `libs/${LIB}`, data: "export function hello() { return 'over REST, from owner B'; }" },
     ]));
     assert(status === 200 && body.name === restOwn, `REST-offered install: ${status} ${JSON.stringify(body).slice(0, 300)}`);
+    const rec = await json(`/v1/cortex/${encodeURIComponent(restOwn)}`, { headers: { Authorization: `Bearer ${B.ownerToken}` } });
+    assert(rec.status === 200 && String(rec.body.data?.installed_by).includes(B.owner), `B reads the installed cortex: ${rec.status} ${JSON.stringify(rec.body.data ?? rec.body).slice(0, 300)}`);
 });
 await test("Owner B's REST-offered URL still cannot overwrite A's cortex (the upload gate is the same)", async () => {
     const { status } = await putZip(await restUploadUrl(B), await makeZip([

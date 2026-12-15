@@ -2,6 +2,7 @@
 // Run: cd aimeat && pnpm exec tsx test/e2e-integration-kit.ts
 //
 // @version-history
+//   v1.1.1 — 2026-12-15 — Rule 2b: test 4 reads the owner's active task list back after the start.
 //   v1.1.0 — 2026-08-17 — E2E quality, integration-kit:186. The file had no refusal in it at all: 354
 //     lines, one owner, one agent, not a single 401 or 403. The task write doors authorize on the task
 //     RECORD rather than on the :name in the path, so only a stranger exercises them. Test 7b adds a
@@ -184,6 +185,8 @@ await test('4. Start task from inbox', async () => {
     });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.data.task.status === 'active', `status: ${body.data.task.status}`);
+    const list = await json(`/v1/agents/${agentName}/tasks?status=active`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(list.body.data.tasks.some((t: any) => t.id === taskId), `the started task is not in the active list: ${JSON.stringify(list.body.data)}`);
 });
 
 await test('5. Send progress events', async () => {

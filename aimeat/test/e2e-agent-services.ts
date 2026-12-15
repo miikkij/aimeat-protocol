@@ -2,6 +2,7 @@
 // Run: cd aimeat && pnpm exec tsx test/e2e-agent-services.ts
 //
 // @version-history
+//   2026-12-15 — Rule 2b: 2b and 2c read the action detail back (category unchanged by the refusal, then the update).
 //   2026-10-15 — Phase 6: the owner lists the agent's services by exact identity with the real fields, unpublishes one (it answered 404), and another owner is refused 403 (feature-list audit #80).
 //   v1.1.1 — 2026-10-12 — The two actions are published with pricing.toll_morsels; node 4.0.0 refuses
 //     pricing.base_morsels (MORSEL_PRICE_REMOVED), and the new field means the same on 3.x.
@@ -244,6 +245,8 @@ await test('2b. An UPDATE cannot slip a category past the list publish checks it
     assert(status === 400, `expected 400, got ${status}: ${JSON.stringify(body)}`);
     assert((body.error?.message ?? '').includes('category must be one of'),
         `the refusal must name the list: ${JSON.stringify(body.error)}`);
+    const d = await json(`/v1/actions/${encodeURIComponent(providerGaii)}/test-scrape`);
+    assert(d.status === 200 && (d.body.data.action ?? d.body.data).category !== 'not-a-real-category', `stored after the refusal: ${JSON.stringify(d.body.data)}`);
 });
 
 await test('2c. …and a legitimate update still goes through, so the check costs the real path nothing', async () => {
@@ -253,6 +256,8 @@ await test('2c. …and a legitimate update still goes through, so the check cost
         body: JSON.stringify({ category: 'data', description: 'Scrapes a URL and returns its content, tidily' }),
     });
     assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body)}`);
+    const a = (await json(`/v1/actions/${encodeURIComponent(providerGaii)}/test-scrape`)).body.data;
+    assert((a.action ?? a).category === 'data' && (a.action ?? a).description === 'Scrapes a URL and returns its content, tidily', `stored: ${JSON.stringify(a)}`);
 });
 
 // ─── Phase 3: Work Request & Accept ───

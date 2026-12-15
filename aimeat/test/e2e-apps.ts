@@ -12,6 +12,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-apps
  * @version-history
+ *   v1.14.2 — 2026-12-15 — Rule 2b: the listing is read after PATCH { name, description }.
  *   v1.14.1 — 2026-11-15 — Audit M166, L031, L032: owner B's public record on A's face key is not
  *     served for A's app; the inline badge, CSP, trap and rename-download tests assert 200 instead of
  *     returning on a 301; the badge ordering is checked against the last </h1> and </body>.
@@ -571,6 +572,8 @@ await test('PATCH { name, description } updates both fields at once', async () =
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.data?.name === 'Renamed Again', `name updated, got "${body.data?.name}"`);
     assert(body.data?.description === 'a fresh description', `description updated, got "${body.data?.description}"`);
+    const row = ((await json('/v1/apps?limit=200', authed())).body.data?.apps ?? []).find((a: any) => a.filename === PARK_FILE && a.owner === ownerName);
+    assert(row?.manifest?.name === 'Renamed Again' && row.manifest.description === 'a fresh description', `listing: ${JSON.stringify(row?.manifest)}`);
 });
 
 await test('PATCH { name: "" } is rejected (400, name cannot be empty)', async () => {

@@ -29,6 +29,8 @@
  *   AI-disclosure marks; the visible-label half is proven in test/unit/app-marks.test.ts and
  *   test/unit/app-serve-marks-strip.test.ts.
  * @version-history
+ *   v1.2.2 — 2026-12-15 — Rule 2b: the owner's listing row is read after a refused unknown mark (both
+ *     switches as they were, no new mark) and after the second withdrawal (no reviewer, two log entries).
  *   v1.2.1 — 2026-09-26 — The reviewer note on a strict node says the visible label stays, not that
  *     it comes off. Failed on the code before the fix.
  *   v1.2.0 — 2026-09-13 — Phase 5, the developer's decision that a served copy is stored without the
@@ -176,6 +178,8 @@ await test('An unknown mark is refused by name', async () => {
     const { status, body } = await patchA({ marks: { sticker: true } });
     assert(status === 400, `status ${status}`);
     assert(/marks\.sticker/.test(body.error?.message ?? ''), `message: ${body.error?.message}`);
+    const marks = (await listingRow(aToken))?.manifest?.marks;
+    assert(marks?.badge === false && marks.install === false && !('sticker' in marks), `marks after the refusal: ${JSON.stringify(marks)}`);
 });
 
 await test('A non-boolean mark is refused', async () => {
@@ -266,6 +270,8 @@ await test('An empty string withdraws too, and withdrawing twice is not a change
     const { status, body } = await patchA({ author: '' });
     assert(status === 200, `status ${status}`);
     assert(body.data.authorshipLog.length === 2, 'no third entry');
+    const row = await listingRow(aToken);
+    assert(!row?.manifest?.authorship && row?.manifest?.authorshipLog?.length === 2, `listing after the withdrawal: ${JSON.stringify(row?.manifest)}`);
 });
 
 console.log('\nPhase 3: bounds and other owners');
