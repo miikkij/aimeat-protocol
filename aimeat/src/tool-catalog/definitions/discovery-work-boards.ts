@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-15 — aimeat_storage_upload's `federate` says the file list shows the mark too.
  *   2026-12-15 — aimeat_admin_incident_resolve names the incident of usernames an erasure keeps reserved
  *     and its action "retry" (F-2eeac82ed3).
  *   2026-12-15 — aimeat_admin_federation names the "name not verified" marks on a relay without a claim
@@ -397,7 +398,7 @@ export const discoveryWorkBoardsTools = [
             store: { type: 'string', description: 'Where the bytes are kept: "own:<name>" for one of your owner\'s own stores, "node:<name>" for one of the node\'s. aimeat_file_store_get lists the stores you may choose (`choices`). Omit for the default: your owner\'s default own store, else the node\'s.', zod: z.string().max(100) },
             direct: { type: 'boolean', description: 'For a large file (up to several GB): without data_base64, answer an upload_url in the file store itself (Azure Blob or S3), so the bytes never pass through the node. PUT the file there with the answered upload_headers, then POST complete_url; the file exists only after that. When the file would go to the node\'s database, the answer says direct: false and gives an ordinary upload_url.' },
             // As POST /v1/storage takes it on storage:write (structure programme 2026-11, unit 3b).
-            federate: { type: 'boolean', description: 'Marks the file as one you would share with the nodes this node federates with. Today it is only a mark on the file record, shown in the answer to the upload: this node sends no file to another node. An inline upload (with data_base64) only, as on POST /v1/storage.' },
+            federate: { type: 'boolean', description: 'Marks the file as one you would share with the nodes this node federates with. Today it is only a mark on the file record, shown in the answer to the upload and in the file list (GET /v1/storage): this node sends no file to another node. An inline upload (with data_base64) only, as on POST /v1/storage.' },
             ...aiProvenanceCatalogInput,
         },
     },

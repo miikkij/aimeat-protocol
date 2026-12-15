@@ -38,6 +38,8 @@
  *   6 own node id · 7 replicas
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-peer-bounds
  * @version-history
+ *   2026-12-15 — Rule 2b: after a non-operator's refused ceiling, the operator's GET /v1/federation/peers
+ *     still shows the node's own ceiling for the peer.
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   2026-11-15 — V2: the operator's notice is read for the node id, its address and the key, not for
  *     the words "different key", which the plain-words rewrite of 2026-11-14 removed (nightly
@@ -356,6 +358,8 @@ try {
             method: 'PUT', headers: auth(plain.token), body: JSON.stringify({ settlement_ceiling: 'none' }),
         });
         assert(notOperator.status === 403, `only an operator sets it: ${notOperator.status}`);
+        // Read back on the operator's peer list: the node's own ceiling still holds (null), not 'none'.
+        assert((await peerRow(P_ID))?.settlement_ceiling === null, `the peer list after the refusal: ${JSON.stringify((await peerRow(P_ID))?.settlement_ceiling)}`);
     });
 
     await test('C4. the peer policy door takes settlement_ceiling as well', async () => {

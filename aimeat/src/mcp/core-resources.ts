@@ -10,6 +10,7 @@
  * @structure registerCoreResources(mcp, storage, config, agentGaii)
  * @usage registerCoreResources(mcp, storage, config, agentGaii);  // from registerCoreTools
  * @version-history
+ *   2026-12-15 — A listed storage file marked federate says so in its description.
  *   2026-11-13 — The file read is readStoredFileShownTo (services/datapackage/source-labels.ts), the read
  *     and ask GET /v1/memory/files/:key calls (structure programme 2026-11, unit 2b).
  *   2026-11-13 — The file list asks storedFilesShownTo, the function GET /v1/memory/files asks
@@ -70,7 +71,8 @@ export function registerCoreResources(mcp: McpServer, storage: Storage, config: 
                         uri: `aimeat://storage/${encodeURIComponent(f.key)}`,
                         name: f.key,
                         mimeType: f.mimeType,
-                        description: `Storage file: ${f.key} (${f.size} bytes)`,
+                        // The upload's federate mark, as GET /v1/storage lists it.
+                        description: `Storage file: ${f.key} (${f.size} bytes${f.federate ? ', marked federate' : ''})`,
                     })),
                 };
             }

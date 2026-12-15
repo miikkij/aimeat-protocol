@@ -19,6 +19,8 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-15 — storage_upload: the federate mark is read back from GET /v1/storage (the agent) and
+ *     GET /v1/memory/files (the owner), which list it since 2026-12-15.
  *   2026-12-15 — Rule 2b: a refused capability source stores nothing; a refused post lifetime lists no post.
  *   2026-11-24 — The archived-only workspace read is compared with the route's bounded read.
  *   v1.1.0 — 2026-11-13 — federate on aimeat_board_create and aimeat_storage_upload, relation on
@@ -749,6 +751,13 @@ console.log('\naimeat_storage_upload');
         assert((rest.status === 200 || rest.status === 201) && rest.body.data.federate === true, `REST: ${rest.status} ${JSON.stringify(rest.body.data ?? rest.body.error).slice(0, 200)}`);
         const plainUpload = await callTool(s.session, 'aimeat_storage_upload', { key: `fadd-plain-${suffix}.txt`, data_base64: data, mime_type: 'text/plain' });
         assert(plainUpload.data.federate === false, `without the flag the mark is off: ${plainUpload.text.slice(0, 200)}`);
+        // Read back: the agent's file list and the owner's Memory-page list carry each file's mark.
+        const marks = (files: any[] | undefined) => Object.fromEntries((files ?? []).filter(f => String(f.key).includes(suffix)).map(f => [f.key, f.federate]));
+        const mine = marks((await get('/v1/storage', s.agent.token)).body.data?.files);
+        const owners = marks((await get('/v1/memory/files', alice.token)).body.data?.files);
+        for (const seen of [mine, owners]) {
+            assert(seen[`fadd-${suffix}.txt`] === true && seen[`fadd-rest-${suffix}.txt`] === true && seen[`fadd-plain-${suffix}.txt`] === false, `the listed marks: ${JSON.stringify(seen)}`);
+        }
     });
 
     await test('storage_upload: an agent without storage:write is refused through the tool as through REST', async () => {

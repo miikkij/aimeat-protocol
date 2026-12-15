@@ -42,6 +42,8 @@
  *   off again at its end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-tool-route-parity
  * @version-history
+ *   2026-12-15 — BOARD-MEMBERS reads the board's reader list on alice's GET /v1/boards after the
+ *     allowed and the refused changes.
  *   2026-12-15 — Rule 2b: approval requests are read back on GET /v1/organisms/:id/approvals, joins on the
  *     member list, and forks (made and refused) on GET /v1/apps?own=true.
  *   v1.10.1 — 2026-11-25 — B15's package manifests meet the knowledge manifest schema, which a memory
@@ -477,6 +479,8 @@ await test('Setup: alice\'s shared board; an agent of alice holding social:membe
     bmAgent = await makeAgent(BASE, alice, ['social:read', 'social:write', 'social:members'], N('bmag'));
 });
 
+/** The reader list of alice's shared board, as GET /v1/boards shows it to her. */
+const boardReaders = async (): Promise<string[]> => ((await call('GET', '/v1/boards', alice.token)).body.data?.boards ?? []).find((b: any) => b.id === bmBoard)?.allowed_gaiis ?? [];
 await test('DECIDED (developer, 2026-11-14): alice\'s agent holding social:members changes her board\'s reader list on PATCH /v1/boards/:id/members and aimeat_board_members', async () => {
     const restAdd = `ext-${stamp}#rest@aimeat-fi-001-test`;
     const toolAdd = `ext-${stamp}#tool@aimeat-fi-001-test`;
@@ -484,6 +488,8 @@ await test('DECIDED (developer, 2026-11-14): alice\'s agent holding social:membe
     const tool = await callTool(await openSession(BASE, bmAgent.token, 'u2b-board-members'), 'aimeat_board_members', { board_id: bmBoard, add: [toolAdd] });
     assert(rest.status === 200 && rest.text.includes(restAdd), `REST: ${show(rest)}`);
     assert(!tool.isError && tool.text.includes(toolAdd), `tool: ${tool.text.slice(0, 200)}`);
+    const readers = await boardReaders();
+    assert(readers.includes(restAdd) && readers.includes(toolAdd), `alice's GET /v1/boards: ${JSON.stringify(readers)}`);
 });
 
 await test('REFUSED: bob\'s agent holding social:members, and alice\'s agent without it, change nothing on REST; bob\'s agent nothing over MCP', async () => {
@@ -495,6 +501,7 @@ await test('REFUSED: bob\'s agent holding social:members, and alice\'s agent wit
     const narrow = await makeAgent(BASE, alice, ['social:read', 'social:write'], N('bmnarrow'));
     const nRest = await call('PATCH', `/v1/boards/${bmBoard}/members`, narrow.token, { add: [`x-${stamp}#y@aimeat-fi-001-test`] });
     assert(nRest.status === 403, `alice's agent without social:members, REST: ${show(nRest)}`);
+    assert(!(await boardReaders()).includes(`x-${stamp}#y@aimeat-fi-001-test`), 'a refused change reached the reader list');
 });
 
 // ─── ORG-READ ───

@@ -8,6 +8,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=profile-tabs
  * @version-history
+ *   2026-12-15 — The uploaded and the pasted portfolio page are read back where GET /v1/portfolio/config
+ *     points, which serves the stored page also while the page is off.
  *   2026-12-15 — Rule 2b: the memory update and delete, the knowledge import and clones (entries),
  *     the consent revoke, the app delete, the board subscription, the cortex lifecycle and the
  *     portfolio config are read back after each write.
@@ -1542,6 +1544,11 @@ await test('PUT /v1/portfolio/config — save portfolio config', async () => {
         `config read back: ${JSON.stringify(back.body.data?.config)}`);
 });
 
+/** The stored page, read by the owner where GET /v1/portfolio/config points (served there even while the page is off). */
+const storedPage = async (): Promise<string> => {
+    const at = (await authJson('/v1/portfolio/config', ownerToken)).body.data?.html?.url as string | undefined;
+    return at ? await (await fetch(`${BASE}${at}`, { headers: { Authorization: `Bearer ${ownerToken}` } })).text() : `no page in the config: ${at}`;
+};
 await test('PUT /v1/portfolio/upload — upload portfolio HTML', async () => {
     const html = '<html><body><h1>E2E Portfolio</h1></body></html>';
     const res = await fetch(`${BASE}/v1/portfolio/upload`, {
@@ -1554,6 +1561,7 @@ await test('PUT /v1/portfolio/upload — upload portfolio HTML', async () => {
     });
     const body = await res.json() as any;
     assert(res.ok, `upload HTML: ${JSON.stringify(body.error)}`);
+    assert((await storedPage()).includes('E2E Portfolio'), 'the uploaded page does not read back');
 });
 
 await test('PUT /v1/portfolio/upload — paste HTML (same endpoint)', async () => {
@@ -1568,6 +1576,7 @@ await test('PUT /v1/portfolio/upload — paste HTML (same endpoint)', async () =
     });
     const body = await res.json() as any;
     assert(res.ok, `paste HTML: ${JSON.stringify(body.error)}`);
+    assert((await storedPage()).includes('Pasted Portfolio'), 'the pasted page does not read back');
 });
 
 await test('GET /v1/portfolio/data/:owner — view portfolio', async () => {

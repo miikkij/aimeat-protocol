@@ -5,6 +5,7 @@
  * @description File-storage routes under /v1/memory/files: upload (presigned or inline base64),
  *   visibility/tags PATCH, list, download, delete. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.18.0 -- 2026-12-15 -- GET /v1/memory/files lists each file's `federate` mark, as GET /v1/storage does.
  *   v1.17.1 -- 2026-12-14 -- PATCH /v1/memory/files/:key asks storedFileShownTo with `whole: false`: a tag
  *     change serves no bytes, so a file in a regulated domain's protect or drop mode is still tagged by an
  *     outside AI reader, as before (coherence review 2026-12, C4).
@@ -422,6 +423,8 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
         created_at: f.createdAt,
         // Where the bytes are: `database`, `node:<name>` or `own:<name>`.
         store: choiceIdOf(parseBlobRef(f.blobRef)?.storeId),
+        // The mark the upload set, as GET /v1/storage lists it.
+        federate: f.federate ?? false,
       })),
       total,
       // So a client can state the REAL limit instead of a hardcoded one. The upload form said

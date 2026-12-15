@@ -9,6 +9,8 @@
  * @structure storePlaceOf · storageFilesListRouter(config, storage)
  * @usage router.use(storageFilesListRouter(config, storage));
  * @version-history
+ *   v1.1.0 — 2026-12-15 — Each file carries `federate`, the mark its upload set, which only the upload
+ *     answered before.
  *   v1.0.0 — 2026-10-30 — Extracted from routes/storage-files.ts, with each file's `store`
  *     (wish-useampi-tiedostos-il-yksi-oletus-ja-tallentaja-voi-valita-s-).
  */
@@ -46,6 +48,8 @@ export function storageFilesListRouter(config: AimeatConfig, storage: Storage): 
                 created_at: f.createdAt,
                 // Where the bytes are: `database`, `node:<name>` or `own:<name>`.
                 store: storePlaceOf(f),
+                // The mark the upload set; until 2026-12-15 only the upload's answer showed it.
+                federate: f.federate ?? false,
             })),
             total: files.length,
         }));

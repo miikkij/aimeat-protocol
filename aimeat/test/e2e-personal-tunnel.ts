@@ -32,6 +32,7 @@
  *   heartbeat timeout.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-personal-tunnel
  * @version-history
+ *   2026-12-15 — Rule 2b: after the refused anchors, the operator's GET /v1/personal/nodes lists no node under that id.
  *   2026-12-14 — Phase 7: a tunnel opened with a session that is then signed out closes with 4401
  *     credential_revoked, and another session of the owner still opens it (C-4).
  *   2026-10-24 — Phase 1: an anchor listing an agent identity of another owner or another node is
@@ -360,6 +361,9 @@ async function sharedNodePhases() {
             assert(anchor.status === 400 && anchor.body?.error?.code === 'AGENT_GAII_NOT_YOURS',
                 `an anchor listing ${gaii} must be refused: ${anchor.status} ${JSON.stringify(anchor.body?.error ?? anchor.body?.data)}`);
         }
+        // Read back as the operator (the suite's first owner): no personal node was anchored under that id.
+        const listed = await json('/v1/personal/nodes', { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(listed.status === 200 && !(listed.body.data?.personal_nodes ?? []).some((n: any) => n.node_id === claimNodeId), `the refused anchor is listed: ${listed.status} ${JSON.stringify(listed.body.data?.personal_nodes ?? listed.body.error)}`);
     });
 
     await test('…and still anchors the owner\'s own agents, in both forms the profile page accepts', async () => {

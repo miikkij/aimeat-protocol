@@ -1961,7 +1961,7 @@
   },
   "test/e2e-profile-tabs.ts": {
    "ownHarness": 1,
-   "lines": 1606,
+   "lines": 1613,
    "lintErrors": 3
   },
   "test/e2e-projects.ts": {
@@ -2232,7 +2232,7 @@
   },
   "test/e2e-tool-route-parity.ts": {
    "ownHarness": 1,
-   "lines": 1231
+   "lines": 1236
   },
   "test/e2e-totp-lifecycle.ts": {
    "ownHarness": 1
