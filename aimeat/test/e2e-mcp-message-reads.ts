@@ -17,11 +17,13 @@
  *        the account's activation, as POST /v1/memory and the tool's patch mode do.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-message-reads
  * @version-history
+ *   v1.1.0 — 2026-12-15 — 2e: another account (dave and his agent) reads none of alice's thread with the
+ *     same tools and is refused her agent's inbox by its whole GAII; alice's reads stay the same after.
  *   v1.0.0 — 2026-12-15 — Initial (F-93689d5dd5; coherence C1 and C3 of portion 15).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 
 type Body = Record<string, any>;
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -210,6 +212,35 @@ await test('2d. Kept: after alice starts it, the agent reads the message and the
     assert(inbox.data.pending_messages.some((m: Body) => m.id === waitingMessageId) && inbox.data.agent_stopped === undefined, `after the start: ${inbox.text.slice(0, 300)}`);
     const tasks = await callTool(workerMcp, 'aimeat_task_list', {});
     assert(tasks.data.tasks.some((t: Body) => t.id === waitingTaskId) && tasks.data.agent_stopped === undefined, `after the start: ${tasks.text.slice(0, 300)}`);
+});
+
+await test('2e. Another account: dave\'s agent reads none of alice\'s thread with the same tools, and dave is refused her agent\'s inbox; alice\'s reads stay the same', async () => {
+    const aliceThreadBefore = await callTool(readerMcp, 'aimeat_dm_thread_as_owner', { conversation_id: conversationId });
+    const aliceInboxBefore = await get(`/v1/agents/${encodeURIComponent(worker.name)}/messages/inbox`, alice.token);
+    assert(aliceInboxBefore.status === 200, `alice's agent inbox: ${show(aliceInboxBefore)}`);
+    const daveAgent = await makeAgent(BASE, dave, ['messages:read', 'messages:read-as-owner']);
+    const daveMcp = await openSession(BASE, daveAgent.token);
+    // The conversation id of alice and bob, in dave's own mailbox: no message, no membership, no words.
+    const thread = await callTool(daveMcp, 'aimeat_dm_thread_as_owner', { conversation_id: conversationId });
+    assert(!thread.isError && thread.data.messages.length === 0 && thread.data.total === 0, `dave's agent read alice's thread: ${thread.text.slice(0, 300)}`);
+    assert(thread.data.conversation === undefined, `dave's agent got the thread's membership: ${thread.text.slice(0, 300)}`);
+    assert(!thread.text.includes(`Quarterly figures ${stamp}`) && !thread.text.includes(PLAIN), 'no word of the thread reaches dave\'s agent');
+    const inbox = await callTool(daveMcp, 'aimeat_dm_inbox_as_owner', {});
+    assert(!inbox.isError && !inbox.data.conversations.some((c: Body) => c.conversation_id === conversationId), `dave's agent lists alice's thread: ${inbox.text.slice(0, 300)}`);
+    // Alice's agent's inbox, named by its whole GAII: dave in person and dave's agent are refused.
+    const path = `/v1/agents/${encodeURIComponent(worker.gaii)}/messages/inbox`;
+    const asDave = await get(path, dave.token);
+    expectRefusal(asDave, 403, 'ACCESS_DENIED');
+    const asDaveAgent = await get(path, daveAgent.token);
+    expectRefusal(asDaveAgent, 403, 'ACCESS_DENIED');
+    assert(!JSON.stringify(asDave.body).includes(`Said while stopped ${stamp}`), 'the refusal carries no message of the inbox');
+    // Read after: alice and her agent see what they saw before.
+    const aliceThreadAfter = await callTool(readerMcp, 'aimeat_dm_thread_as_owner', { conversation_id: conversationId });
+    assert(aliceThreadAfter.data.total === aliceThreadBefore.data.total && byId(aliceThreadAfter.data.messages, bobFirstId)?.body === INJECTION,
+        `alice's thread changed: ${aliceThreadAfter.text.slice(0, 300)}`);
+    const aliceInboxAfter = await get(`/v1/agents/${encodeURIComponent(worker.name)}/messages/inbox`, alice.token);
+    const ids = (r: { body: Body }) => r.body.data.messages.map((m: Body) => m.id).sort().join(',');
+    assert(aliceInboxAfter.status === 200 && ids(aliceInboxAfter) === ids(aliceInboxBefore), `alice's agent inbox changed: ${show(aliceInboxAfter)}`);
 });
 
 // ── 3. What an agent's MCP write sets off (coherence C1) ─────────────────────────────────────

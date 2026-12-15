@@ -22,6 +22,10 @@
  *   const r = await requestWorkspaceAccess({ storage, config }, { orgId, ws, entry, requester, holderGaii, principal, message });
  *   if (r.ok) answer(r.answer);
  * @version-history
+ *   v1.0.2 — 2026-12-15 — The version the write is conditioned on is the writing holder's own row,
+ *     not the first holder's copy the list returns (check:first-copy-reads).
+ *   v1.0.1 — 2026-12-15 — The request record is written on the version read (compare-and-swap): two
+ *     requests at the same moment notify the deciders once (change-prover, m16).
  *   v1.0.0 — 2026-12-15 — Moved from routes/organisms/workspace-access.ts; aimeat_workspace_access
  *     request calls it (security review M16, F-66e36c94a7 and coherence C2).
  */
@@ -77,12 +81,22 @@ export async function requestWorkspaceAccess(
     // A request of this person that still waits was already told to the deciders: a repeat refreshes
     // the record and sends no second notice (F-1906e6efa9). A decided one notifies again.
     const requestKey = `organism.${id}.w.${ws}.access.request.${requester}`;
-    const alreadyPending = (await storage.listAllMemory({ prefix: requestKey, limit: 20 })).items
+    const existing = (await storage.listAllMemory({ prefix: requestKey, limit: 20 })).items;
+    const alreadyPending = existing
         .some(r => r.key === requestKey && localAccountName(r.ownerGaii) === requester && (r.value as { status?: unknown } | null)?.status === 'pending');
-    await writeWorkspaceRecord({ storage, config }, {
-        key: requestKey, owner: holderGaii, prev: null, principal: input.principal,
+    // The record is written on the version read above (compare-and-swap): of two requests sent at the
+    // same moment only one writes and tells the deciders, and the other answers already_pending
+    // (change-prover, m16). The version is the writing holder's own row, the one this write replaces:
+    // REST files the request under an agent's GAII and MCP under the person's GHII, so the key can be
+    // held twice, and another holder's row would put the wrong version on the write.
+    const prev = existing.find(r => r.ownerGaii === holderGaii && r.key === requestKey) ?? null;
+    const wrote = await writeWorkspaceRecord({ storage, config }, {
+        key: requestKey, owner: holderGaii, prev, principal: input.principal, ifVersion: prev ? prev.version : null,
         value: { ws, requester, requester_gaii: holderGaii, message, status: 'pending', createdAt: now },
     });
+    if (!wrote.written) {
+        return { ok: true, answer: { status: 'requested', ws, workspace_creator: entry.createdBy, already_pending: true } };
+    }
     // Share the requester's own future contributions with the organism (read).
     const pattern = `organism.${id}.w.${ws}.**`;
     await ensureConsentGranted({ storage, config }, holderGaii, { ownerGaii: holderGaii, dataPattern: pattern, recipient: `organism.${id}`, purpose: 'workspace-contribution' });
