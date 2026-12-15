@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-15 -- organismDeleteTools: aimeat_organism_delete and aimeat_workspace_delete (definitions/organism-delete.ts).
  *   v1.x -- 2026-12-13 -- The tools a home node forwards to a member-account node take `node`
  *     (member-node.ts withMemberNodeField; federation phase 3).
  *   v1.x -- 2026-12-13 -- federationNetworkTools: aimeat_federation_network, the operator's networks of nodes
@@ -168,6 +169,7 @@ import { ecosystemAppTools } from './definitions/ecosystem-apps.js';
 import { moderationTools } from './definitions/moderation.js';
 import { organismApprovalTools } from './definitions/organism-approvals.js';
 import { organismGroupTools } from './definitions/organism-groups.js';
+import { organismDeleteTools } from './definitions/organism-delete.js';
 import { broadcastSummaryTools } from './definitions/broadcast-summary.js';
 import { siteTemplateTools } from './definitions/site-template.js';
 import { livingTools } from './definitions/living.js';
@@ -258,6 +260,7 @@ const CATALOG: CatalogTool[] = [
     ...organismJoinRequestTools,
     ...organismApprovalTools,
     ...organismGroupTools,
+    ...organismDeleteTools,
     ...publishRequestTools,
     ...aiStandingTools,
     ...organismAppsTools,
@@ -317,7 +320,7 @@ export type CatalogTool =
     | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number] | (typeof appOrganismTools)[number]
     | (typeof fileStoreTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
-    | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
+    | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number]
     | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]

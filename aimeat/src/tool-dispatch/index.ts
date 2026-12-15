@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-15 -- organismDeleteCliTools: aimeat_organism_delete and aimeat_workspace_delete.
  *   2026-12-15 -- withDeclaredInputOnly checks the values of the given fields against zodShapeFor(name), the
  *     schema the node MCP registers, and refuses INVALID_INPUT with each field and reason; it checked names only.
  *   v1.41.0 -- 2026-12-13 -- withMemberNodeForwarding: a forwarded tool that names `node` goes to POST
@@ -142,6 +143,7 @@ import { ecosystemCliTools } from './tool-call-defs-ecosystem.js';
 import { moderationCliTools } from './tool-call-defs-moderation.js';
 import { organismApprovalCliTools } from './tool-call-defs-organism-approvals.js';
 import { organismGroupCliTools } from './tool-call-defs-organism-groups.js';
+import { organismDeleteCliTools } from './tool-call-defs-organism-delete.js';
 import { broadcastSummaryCliTools } from './tool-call-defs-broadcast-summary.js';
 import { siteTemplateCliTools } from './tool-call-defs-site-template.js';
 import { livingCliTools } from './tool-call-defs-living.js';
@@ -230,6 +232,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...moderationCliTools,
     ...organismApprovalCliTools,
     ...organismGroupCliTools,
+    ...organismDeleteCliTools,
     ...broadcastSummaryCliTools,
     ...siteTemplateCliTools,
     ...livingCliTools,

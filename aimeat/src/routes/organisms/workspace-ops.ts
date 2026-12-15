@@ -7,6 +7,8 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — DELETE /v1/organisms/:id/workspace runs deleteWorkspaceOp (services/organism/delete-op.ts),
+ *     the code aimeat_workspace_delete runs; the answers are unchanged.
  *   2026-12-13 — GET /agents/activity asks an ecosystem app the read decision for every workspace: the
  *     manager and own-workspace shortcuts are about the owner, and skipped the app's data-area check
  *     (coherence review C3, as services/workspace/export.ts).
@@ -137,7 +139,7 @@ import { generateShareToken, shareTokenVersionOf, SHARE_TOKEN_TTL_SECONDS } from
 import { recordsToIcs, icsKeyMatches } from '../../services/calendar-feed.js';
 import { sharedRowSpace, rowSpaceIcs } from '../../services/workspace/rows-calendar.js';
 import { updateWorkspaceMeta, WorkspaceMetaError, workspaceMetaReader } from '../../services/workspace/meta.js';
-import { provisionWorkspace, WorkspaceProvisionError, registerEmptyWorkspace, removeWorkspaceRegistration } from '../../services/workspace/provision.js';
+import { provisionWorkspace, WorkspaceProvisionError, registerEmptyWorkspace } from '../../services/workspace/provision.js';
 import { deriveWorkspaceEvents } from '../../services/workspace/enrichment.js';
 import { activateEngagement, retireEngagement, listByWorkspace as listEngagementsByWorkspace } from '../../services/workspace/engagements.js';
 import { isKeyArchived } from '../../services/archive.js';
@@ -154,8 +156,7 @@ import { withItemProvenance, shareOpenedIdsOf } from '../../services/share/prove
 import { loadServedProvenance, loadServedProvenanceMany, setProvenanceHeaders, envelopeMeta, provenanceMarkdownNote } from '../../services/ai/provenance-marks.js';
 import type { OrganismHelpers } from './shared.js';
 import { logger } from '../../utils/logger.js';
-import { teamDeleteGate } from '../../services/team/action-gate.js';
-import { dropWorkspaceWorkflows } from '../../services/workflow/team-teardown.js';
+import { deleteWorkspaceOp } from '../../services/organism/delete-op.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../../services/app/app-ref-inputs.js';
 
 export function registerOrganismWorkspaceOpsRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
@@ -751,39 +752,13 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
    * itself (membership, etc.) stays — it returns to "no workspace yet". Creator/admin only; the
    * deliberate typed-confirmation lives in the UI. Memory under organism.{id}.* is removed entirely.
    * memory:purge beside organism:write, because nothing of it can come back (Jouni, 2026-10-02). */
+  // The role check, the team gate and the wipe (memory, schema locks, rows, workflows, registry copies)
+  // are services/organism/delete-op.ts, which aimeat_workspace_delete runs too.
   router.delete('/v1/organisms/:id/workspace', requireAuth(), requireRole('agent'), requireScope('organism:write', 'memory:purge'), async (req, res) => {
-    const id = req.params.id as string;
-    const organism = await storage.getOrganism(id);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
-    const role = await memberRole(req, organism, id);
-    if (role !== 'creator' && role !== 'admin') {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the creator or an admin can delete the workspace'));
-      return;
-    }
-    // Scope the wipe to one workspace (organism.{id}.w.{ws}.*) when ?ws= is given; without it, the
-    // legacy organism-level wipe. With ?ws= the workspace also leaves every copy of the registry
-    // (organism.{id}.meta.workspaces) that lists it, the organism's own copy included: the browser
-    // can rewrite only its own copy, and a workspace the organism held stayed listed.
     const ws = typeof req.query.ws === 'string' ? req.query.ws : undefined;
-    const prefix = ws ? `organism.${id}.w.${ws}.` : `organism.${id}.`;
-    // An AI's delete of a team's workspace waits for a lead (services/team/action-gate.ts, T7).
-    const held = await teamDeleteGate({ storage, config }, callerOf(req, config.nodeId, storage), [`${prefix}*`],
-      ws ? `delete the whole workspace ${ws}` : 'delete every workspace of the team');
-    if (held) { res.status(held.status).json(error(config.nodeId, held.code, held.message, held.status, held.details)); return; }
-    // Data-access redesign (Phase 2): wipe the container in ONE statement (all rows under the prefix,
-    // active AND archived) instead of a per-key deleteMemory loop over thousands of rows.
-    const memoryKeys = await storage.deleteMemoryByPrefix(prefix);
-    let schemas = 0;
-    for (const s of await storage.listSchemas(prefix)) { if (await storage.deleteSchema(s.keyPattern)) schemas++; }
-    // The rows of its row spaces and their kept revisions go too: they live outside memory, and
-    // every row route needs the manifest deleted above, so a row left here could never be read or
-    // deleted again and would show up in a later workspace with the same id (incident 2026-10-23).
-    const rows = await storage.deleteWorkspaceRowsOf(id, ws);
-    await dropWorkspaceWorkflows({ storage, config }, id, ws ?? null); // its installed workflows live outside its key root (services/workflow/team-teardown.ts)
-    const registryCopies = ws ? await removeWorkspaceRegistration(storage, id, ws) : 0;
-    res.json(success(config.nodeId, { deleted: true, memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions, registryCopies }));
-    emitChange('organisms');
-    if (ws) void updateOrganismStructure(storage, config, id, { event: 'workspace deleted', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('DELETE /v1/organisms/:id/workspace: timeline best-effort', { error: String(err) }); });
+    const out = await deleteWorkspaceOp({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string, ws);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
+    res.json(success(config.nodeId, out.data));
   });
 
   /* ── POST /v1/organisms/:id/workspace/records/delete — BATCHED record-family delete (Phase 2, data-

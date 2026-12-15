@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-15 -- e2e-organism-delete-tools.ts joins the list (not the guard tier): aimeat_organism_delete
+ *     and aimeat_workspace_delete on three surfaces.
  *   2026-12-15 -- e2e-agent-connector-move-stream.ts and e2e-mcp-proxy-flatten-chain.ts join the list (not the guard
  *     tier): the tests coherence C4 and C3 added to e2e-agent-connectors.ts and e2e-mcp-proxy.ts, which stay under
  *     their line baselines.
@@ -2117,6 +2119,7 @@ const ALL_SUITES = [
     'test/e2e-usage-telemetry.ts',
     'test/e2e-organism-delete-cascade.ts',
     'test/e2e-organism-bulk-delete.ts',
+    'test/e2e-organism-delete-tools.ts',
     'test/e2e-organism-bulk-publish.ts',
     'test/e2e-organism-bulk-app-origin.ts',
     'test/e2e-organism-comments.ts',

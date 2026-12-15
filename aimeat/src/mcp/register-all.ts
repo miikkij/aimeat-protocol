@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-15 — registerOrganismDeleteTools: deleting an organism or a workspace (two tools, mcp/organism-delete.ts).
  *   2026-12-12 — registerAppFeedbackTools: the app feedback tools (mcp/app-feedback.ts).
  *   2026-12-08 — registerAppOrganismTools: an organism's app (one tool, mcp/app-organism.ts).
  *   2026-12-08 — registerAppTransferTools: moving an app, the erasure plan (two tools, mcp/app-transfer.ts).
@@ -241,6 +242,7 @@ import { registerAccessTools } from './access.js';
 import { registerEcosystemAppTools } from './ecosystem-apps.js';
 import { registerOrganismApprovalTools } from './organism-approvals.js';
 import { registerOrganismGroupTools } from './organism-groups.js';
+import { registerOrganismDeleteTools } from './organism-delete.js';
 import { registerSiteTemplateTools } from './site-template.js';
 import { registerLivingTools } from './living.js';
 import { registerCalibratorTools } from './calibrator.js';
@@ -297,6 +299,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerOrganismsTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerOrganismApprovalTools(mcp, storage, config, caller);
     registerOrganismGroupTools(mcp, storage, config, caller);
+    registerOrganismDeleteTools(mcp, storage, config, caller);
     registerWorkspaceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerConnectionTools(mcp, storage, config, agentGaii, scopes);
     registerConnectionFileTools(mcp, storage, config, agentGaii, scopes, caller);

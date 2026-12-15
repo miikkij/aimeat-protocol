@@ -6,6 +6,8 @@
  *   detail, update, delete, join and leave. Extracted from src/routes/organisms.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-15 — DELETE /v1/organisms/:id runs deleteOrganismOp (services/organism/delete-op.ts), the
+ *     code aimeat_organism_delete runs; the answers are unchanged.
  *   2026-11-29 — POST /:id/join and /:id/leave take an app session holding organism:join, for its own
  *     person and only on an organism that named the app (services/organism/app-join.ts). PUT takes
  *     join_apps, the apps the organism names.
@@ -107,7 +109,6 @@
  *     a listAllMemory scan per organism.
  *   v1.0.0 — 2026-07-13 — Extracted from src/routes/organisms.ts (max-file-lines)
  */
-import { retainedUntil } from '../../services/kyc/store.js';
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import { validateBody } from '../../models/schemas.js';
@@ -115,15 +116,14 @@ import { OrganismCreateBody, OrganismUpdateBody } from '../../models/write-body-
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, optionalAuth } from '../../auth/middleware.js';
-import { emitChange } from '../../services/event-bus.js';
 import { canSeeMembers, redactOrganism, rosterCallerFromAuth } from '../../services/organism/privacy.js';
 import { showOrganismReadme } from '../../services/organism/readme.js';
 import { teamNamesFor } from '../../services/team/record.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { createOrganismRecord, updateOrganismRecord, joinOrganism, deleteOrganismRecords } from '../../services/organism/lifecycle.js';
+import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../../services/organism/lifecycle.js';
+import { deleteOrganismOp } from '../../services/organism/delete-op.js';
 import { publicShapes } from '../../data/organism-shapes.js';
 import type { OrganismHelpers } from './shared.js';
-import { isOrganismOwner } from '../../services/organism/ownership.js';
 import { organismForManager } from '../../services/organism-read/manager.js';
 import { listedOrganisms } from '../../services/organism-read/list.js';
 import { leaveOrganismAs } from '../../services/organism-read/leave.js';
@@ -135,7 +135,6 @@ import { organismWaitingFor } from '../../services/organism-read/waiting.js';
 import { isOwnerInPerson, resolveIdentity } from '../../utils/gaii.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { callerOf } from '../../middleware/caller.js';
-import { teamDeleteGate } from '../../services/team/action-gate.js';
 import { directiveFields } from '../../services/organism/directives.js';
 import { agentPolicyFields, organismPolicySettings } from '../../services/organism/agent-policy.js';
 import { perMemberFields } from '../../services/value/per-member.js';
@@ -384,39 +383,12 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
   // keyed under the organism goes for good, every member's included, and nothing goes to the
   // deleted-memory bin. organism:write alone also renames, archives and leaves, so it is not a
   // separate consent to destroy (security-development-dna.md, invariant 8; Jouni, 2026-10-16).
+  // The owner check, the team gate, the retained KYC records and the delete itself are
+  // services/organism/delete-op.ts, which aimeat_organism_delete runs too.
   router.delete('/v1/organisms/:id', requireAuth(), requireRole('agent'), requireScope('organism:write', 'memory:purge'), async (req, res) => {
-    const ghii = req.auth!.owner as string;
-    const id = req.params.id as string;
-
-    const organism = await storage.getOrganism(id);
-    if (!organism) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
-      return;
-    }
-
-    if (!isOrganismOwner(organism, ghii)) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the creator can delete'));
-      return;
-    }
-
-    // An AI's delete of a whole team waits for a lead (services/team/action-gate.ts, T7).
-    const held = await teamDeleteGate({ storage, config }, callerOf(req, config.nodeId, storage), [`organism.${id}.*`], 'delete the whole team');
-    if (held) { res.status(held.status).json(error(config.nodeId, held.code, held.message, held.status, held.details)); return; }
-
-    // Customer due diligence records the law keeps (AMLR art. 77) outlive the organism's own wish to
-    // go: they are the firm's, kept five years after each relationship ends (services/kyc/store.ts).
-    const kept = await retainedUntil(storage, config.nodeId, id);
-    if (kept) {
-      res.status(409).json(error(config.nodeId, 'KYC_RECORDS_RETAINED',
-        `Archive this organism instead: it keeps customer records the anti-money-laundering law holds ${kept.until ? `until ${kept.until}` : 'for five years after each relationship ends'}, and they go on their own then.`,
-        409, { cards: kept.cards, suspicions: kept.reports, until: kept.until, archive: `POST /v1/organisms/${id}/archive` }));
-      return;
-    }
-
-    // The organism and every record that belongs to it (services/organism/lifecycle.ts).
-    await deleteOrganismRecords(storage, config.nodeId, id, config);
-    res.json(success(config.nodeId, { deleted: true }));
-    emitChange('organisms');
+    const out = await deleteOrganismOp({ storage, config }, callerOf(req, config.nodeId, storage), req.params.id as string);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
+    res.json(success(config.nodeId, out.data));
   });
 
   /* ── POST /v1/organisms/:id/join — Join an organism ── */
