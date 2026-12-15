@@ -17,6 +17,8 @@
  * @usage
  *   import { registerOperatorConfigTools } from './operator-config.js';
  * @version-history
+ *   2026-12-15 — aimeat_operator_agent_configure calls services/agent/operator-configure.ts, its handler
+ *     body moved out unchanged, which POST /v1/agents/:name/configure runs for the CLI and connector tool.
  *   2026-12-14 — aimeat_operator_ai_config calls services/ai/operator-ai-config.ts, moved out unchanged,
  *     which POST /v1/ai/config runs for the CLI and connector tool.
  *   2026-12-13 — aimeat_operator_ai_config passes the node's baseUrl to resolveMcpWriteTarget, whose
@@ -72,66 +74,13 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, AgentRecord } from '../storage/interface.js';
+import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../services/operator/confirm.js';
-import { logger } from '../utils/logger.js';
-import { checkScopeAddition, recordScopeAddition } from '../services/agent/scope-add.js';
 import { operatorAiConfig } from '../services/ai/operator-ai-config.js';
-import {
-    normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile,
-    type AgentProfileFields,
-} from '../services/agent/profile-write.js';
+import { operatorAgentConfigure } from '../services/agent/operator-configure.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { isOperatorServiceAgent } from '../services/operator-services/agent-check.js';
-import { setAgentClearance } from '../services/agent/clearance.js';
-
-const CONFIGURE_ACTION = 'agent_configure';
-
-interface AgentConfigChange {
-    display_name?: string;
-    description?: string;
-    mode?: string;
-    tags?: string[];
-    scopes?: string[];
-    /** The highest classification label the agent may read; null = no limit (plan doc-mvdipuyqraas L2). */
-    clearance?: string | null;
-}
-
-function currentView(agent: AgentRecord): AgentConfigChange {
-    return {
-        display_name: agent.displayName,
-        description: agent.description,
-        mode: (agent as { mode?: string }).mode ?? 'interactive',
-        tags: agent.tags ?? [],
-        scopes: (agent as { defaultScopes?: string[] }).defaultScopes ?? [],
-        clearance: agent.clearance ?? null,
-    };
-}
-
-/** The tool's snake_case payload in the field names services/agent/profile-write.ts writes. */
-function profileFieldsOf(change: AgentConfigChange): AgentProfileFields {
-    return {
-        ...(change.display_name !== undefined ? { displayName: change.display_name } : {}),
-        ...(change.description !== undefined ? { description: change.description } : {}),
-        ...(change.mode !== undefined ? { mode: change.mode } : {}),
-        ...(change.tags !== undefined ? { tags: change.tags } : {}),
-        ...(change.scopes !== undefined ? { defaultScopes: change.scopes } : {}),
-    };
-}
-
-function diffOf(current: AgentConfigChange, proposed: AgentConfigChange): Record<string, { from: unknown; to: unknown }> {
-    const diff: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of Object.keys(proposed) as Array<keyof AgentConfigChange>) {
-        if (proposed[key] === undefined) continue;
-        if (JSON.stringify(current[key]) !== JSON.stringify(proposed[key])) {
-            diff[key] = { from: current[key], to: proposed[key] };
-        }
-    }
-    return diff;
-}
 
 export function registerOperatorConfigTools(
     mcp: McpServer,
@@ -160,126 +109,11 @@ export function registerOperatorConfigTools(
             annotations: annotationsFor('aimeat_operator_agent_configure'),
         },
         async ({ agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token }) => {
-            if (!callerOwner) return err('Could not resolve the calling agent\'s owner');
-            // One target resolution, the writer's: a bare name becomes a GAII under the CALLER's
-            // own owner, and anything already GAII-shaped has to survive the ownership check below
-            // before it is read or written. Both doors resolve a name the same way now.
-            const target = await loadSameOwnerAgent({ storage, config }, callerOwner, agent_name, '');
-            if (!target.ok) return err(`No agent "${agent_name}" under owner ${callerOwner}`);
-            const { gaii: targetGaii, agent } = target;
-
-            const proposed: AgentConfigChange = {};
-            if (display_name !== undefined) proposed.display_name = display_name;
-            if (description !== undefined) proposed.description = description;
-            if (mode !== undefined) proposed.mode = mode;
-            if (tags !== undefined) proposed.tags = tags;
-            if (scopes !== undefined) proposed.scopes = scopes;
-            if (clearance !== undefined) proposed.clearance = clearance === '' ? null : clearance;
-            if (Object.keys(proposed).length === 0) {
-                return ok({ agent: agent_name, current: currentView(agent), diff: {}, note: 'Nothing proposed — pass the fields to change.' });
-            }
-
-            // Privilege guard: scope changes may only narrow. Applies at propose time too,
-            // so a widening proposal is rejected before it can even be shown as approvable.
-            //
-            // This used to skip itself entirely when the target held '*' — `added.length > 0 &&
-            // !granted.has('*')` — on the reasoning that an agent with everything cannot gain
-            // anything. That held until exactly one scope stopped being covered by '*'. An agent
-            // could then propose ['*','memory:write-reserved'] for ITSELF and confirm it in the
-            // next call, because the confirm token binds to the caller: the "show this diff to the
-            // owner" step below is instruction text, not a gate. The end of that path is writing
-            // openrouter.settings into the owner's namespace.
-            //
-            // So: no escape hatch, and coverage is decided by utils/scope-coverage.ts rather than
-            // by testing for '*' here. Anything the target does not already effectively hold is an
-            // addition, whatever its current scopes look like.
-            //
-            // An addition passes only on the rule PATCH /v1/agents/:name/scopes asks
-            // (services/agent/scope-add.ts): the caller holds agent:permissions-add, which only the
-            // owner in person gives, and adds words it holds itself, never that word, never to
-            // itself. Asked at propose time and again at confirm, on the session's scopes narrowed to
-            // the caller's record, so a word the owner took away in between stops the change. The '*'
-            // self-escalation above stays refused: an agent never adds to its own list.
-            let scopesAdded: string[] = [];
-            if (proposed.scopes) {
-                const c = caller();
-                const check = checkScopeAddition({ gaii: c.principal, scopes: c.scopes, inPerson: c.inPerson,
-                    operatorService: !c.inPerson && await isOperatorServiceAgent(storage, config, c.principal) }, agent, proposed.scopes);
-                if (!check.ok) {
-                    const asked = (check.details.added as string[] | undefined) ?? [];
-                    return err(`${check.code}: ${check.message}${asked.length ? ` Asked to add: ${asked.join(', ')}.` : ''}`);
-                }
-                scopesAdded = check.added;
-            }
-
-            // The field vocabulary is services/agent/profile-write.ts, and it runs HERE as well as
-            // on the write, so a malformed tag or an empty scope list is refused before a token is
-            // minted and the diff the owner reads is the value that will be stored. Tags come back
-            // trimmed, lowercased and de-duplicated; the token binds to that form, and it has to,
-            // because that is what the confirm call will write.
-            const normalised = normaliseAgentProfile(config, profileFieldsOf(proposed));
-            if (!normalised.ok) return err(`${normalised.code}: ${normalised.message}`);
-
-            // The clearance has its own writer and its own rules (services/agent/clearance.ts): an
-            // agent lowers another agent's only, never its own, and a raise or a removal is the
-            // owner's in person, which an MCP session never is. Asked at propose time too, as a dry
-            // run, so a refused change is never shown as approvable.
-            if (proposed.clearance !== undefined) {
-                const check = await setAgentClearance({ storage, config }, caller(), agent_name, proposed.clearance, { dryRun: true });
-                if (!check.ok) return err(`${check.code}: ${check.message}`);
-            }
-            if (normalised.updates.tags !== undefined) proposed.tags = normalised.updates.tags;
-
-            const current = currentView(agent);
-            const diff = diffOf(current, proposed);
-            if (Object.keys(diff).length === 0) {
-                return ok({ agent: agent_name, current, diff, note: 'Proposed values equal current state — nothing to apply.' });
-            }
-
-            // PROPOSE: no token -> return the plan + a token bound to this exact payload.
-            if (!confirm_token) {
-                const token = await mintConfirmToken(agentGaii, CONFIGURE_ACTION, { targetGaii, proposed });
-                return ok({
-                    mode: 'proposal',
-                    agent: agent_name,
-                    current,
-                    proposed,
-                    diff,
-                    confirm_token: token,
-                    expires_in_seconds: 600,
-                    instructions: 'Show this diff to the owner. To apply EXACTLY this change, call the tool again with the same arguments plus confirm_token. Any change to the arguments invalidates the token.',
-                });
-            }
-
-            // CONFIRM: verify the token binds to this exact payload, then apply.
-            try {
-                await verifyConfirmToken(confirm_token, agentGaii, CONFIGURE_ACTION, { targetGaii, proposed });
-            } catch (e) {
-                if (e instanceof ConfirmTokenError) return err(`${e.code}: ${e.message}`);
-                throw e;
-            }
-
-            // ONE implementation. services/agent/profile-write.ts owns the same-owner check, the
-            // field rules and the Hello Integration step-list re-derive a mode change owes, the same
-            // way PATCH /v1/agents/:name/tags and /mode do. This door used to write the record
-            // itself, so a tag nobody else would accept got stored and a mode change left the
-            // onboarding flow counting against the wrong denominator.
-            const profile = profileFieldsOf(proposed);
-            let after = agent;
-            if (Object.keys(profile).length > 0) {
-                const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile);
-                if (!outcome.ok) return err(`${outcome.code}: ${outcome.message}`);
-                after = outcome.agent;
-            }
-            if (proposed.clearance !== undefined && 'clearance' in diff) {
-                const set = await setAgentClearance({ storage, config }, caller(), agent_name, proposed.clearance);
-                if (!set.ok) return err(`${set.code}: ${set.message}`);
-                after = set.agent;
-            }
-            // The owner reads every addition an agent made on the account feed and in the bell.
-            if ('scopes' in diff) await recordScopeAddition({ storage, config }, agentGaii, after, scopesAdded);
-            logger.info(`Operator-configure applied to ${targetGaii}`, { by: agentGaii, fields: Object.keys(diff) });
-            return ok({ mode: 'applied', agent: agent_name, applied: diff, current: currentView(after) });
+            // services/agent/operator-configure.ts, which POST /v1/agents/:name/configure runs for the CLI and connector tool.
+            const r = await operatorAgentConfigure({ storage, config }, { agentGaii, callerOwner, caller },
+                { agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token });
+            if (r.ok) return ok(r.data);
+            return err(r.code ? `${r.code}: ${r.message}` : r.message);
         },
     );
 

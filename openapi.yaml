@@ -17136,6 +17136,51 @@ paths:
           description: Neither the agent itself nor its owner in person.
         '404':
           description: No such agent.
+  /v1/agents/{name}/configure:
+    post:
+      operationId: configureSameOwnerAgent
+      summary: An agent configures a same-owner agent, propose then confirm
+      description: |
+        The node MCP tool `aimeat_operator_agent_configure` as a route, for the CLI and connector tool:
+        display name, description, mode, tags, scopes and clearance of an agent of the caller's owner.
+        Without `confirm_token` nothing is applied: the answer is `mode: proposal` with the current and
+        the proposed state, the field-level `diff` and a single-use `confirm_token` (10 minutes) bound to
+        exactly this change. The same body with the token applies it (`mode: applied`). Scope changes
+        only narrow, unless the caller holds `agent:permissions-add` (then only words it holds itself,
+        never to itself); clearance is only lowered by an agent. An agent only, with `agent:permissions`
+        and `agent:write`.
+      tags: [Identity]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+          description: The same-owner agent to configure.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name: { type: string }
+                description: { type: string }
+                mode: { type: string }
+                tags: { type: array, items: { type: string } }
+                scopes: { type: array, items: { type: string } }
+                clearance: { type: string, nullable: true }
+                confirm_token: { type: string }
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          description: A field the agent vocabulary refuses, or a confirm token that does not match the change.
+        '403':
+          description: Not an agent, a missing word, or a scope addition or clearance raise the caller may not make.
+        '404':
+          description: No such agent under the caller's owner.
   /v1/agents/{name}/clearance:
     patch:
       operationId: setAgentClearance

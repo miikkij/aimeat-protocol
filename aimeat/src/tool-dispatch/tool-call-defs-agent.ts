@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 -- aimeat_operator_agent_configure proposes then confirms through POST /v1/agents/:name/configure,
+ *     the node MCP tool's function; it applied each field at once (the developer's decision of 2026-12-15).
  *   2026-12-15 -- aimeat_operator_ai_config sends every call to POST /v1/ai/config, so a budget alone is
  *     proposed and an empty call reads the settings, as on the node MCP tool.
  *   2026-12-14 (round 2b) -- aimeat_operator_ai_config sends model choices and the confirm token to
@@ -90,7 +92,6 @@
  *   v1.0.0 -- 2026-07-13 -- Extracted from tool-call.ts (max-file-lines)
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import type { ApiResponse } from './api-client.js';
 import { agentCrewCliTools } from './tool-call-defs-agent-crew.js';
 import { agentStandingCliTools } from './tool-call-defs-agent-standing.js';
 import { agentV2CliTools } from './tool-call-defs-agent-v2.js';
@@ -813,41 +814,26 @@ export const agentTools: ConnectCliToolDefinition[] = [
     // MCP surface (mcp/tools/contacts.ts) but intentionally have no `aimeat connect call` shell handler,
     // so no orphan handler is added here.
     {
-        // Operator config-enactment. The server MCP tool runs propose-then-confirm with no single REST
-        // route; the shell path APPLIES DIRECTLY through the per-field routes that exist —
-        // PATCH /v1/agents/:name/{mode,tags,scopes,clearance}. Those routes carry the real authz: scopes admits the
-        // owner, or an agent holding agent:permissions + agent:write that narrows, and adds only with
-        // agent:permissions-add from its own words (the node MCP tool's rule,
-        // services/agent/scope-add.ts); mode/tags are same-owner with agent:write. display_name/description have no
-        // route (shell-unsupported).
+        // Operator config-enactment, PROPOSE-THEN-CONFIRM as the node MCP tool: POST /v1/agents/:name/configure
+        // runs services/agent/operator-configure.ts, the tool's own function. Without confirm_token nothing is
+        // applied and the answer is the diff and a token bound to it; with the token it applies. Until
+        // 2026-12-15 this handler applied each field at once through the per-field routes (the developer's
+        // decision of that day: the CLI works like MCP).
         name: 'aimeat_operator_agent_configure',
-        handler: async ({ client }, input) => {
+        handler: ({ client }, input) => {
             const target = requiredString(input, 'agent_name');
-            const applied: JsonObject = {};
-            const unsupported: string[] = [];
-            // A refused write is reported as the node's refusal and makes the whole answer a refusal:
-            // it read 'ok' whatever the route answered (secaudit 2026-10 follow-up, Part B; pitfalls §17).
-            let refused = false;
-            const step = async (field: string, call: Promise<ApiResponse>) => {
-                const resp = await call;
-                if (resp.ok === false) { refused = true; applied[field] = (resp.error ?? { code: 'REFUSED', message: 'The node refused this change.' }) as JsonObject; }
-                else applied[field] = (resp.data ?? 'ok') as JsonObject;
-            };
-            const mode = optionalString(input, 'mode');
-            if (mode !== undefined) await step('mode', client.patch(`/v1/agents/${encodeURIComponent(target)}/mode`, { mode }));
+            const body: JsonObject = {};
+            for (const k of ['display_name', 'description', 'mode', 'confirm_token'] as const) {
+                const v = optionalString(input, k);
+                if (v !== undefined) body[k] = v;
+            }
             const tags = optionalArray(input, 'tags');
-            if (tags !== undefined) await step('tags', client.patch(`/v1/agents/${encodeURIComponent(target)}/tags`, { tags }));
+            if (tags !== undefined) body.tags = tags as JsonObject[string];
             const scopes = optionalArray(input, 'scopes');
-            if (scopes !== undefined) await step('scopes', client.patch(`/v1/agents/${encodeURIComponent(target)}/scopes`, { scopes }));
-            // null is a value here (no limit), so it is forwarded as given; the route decides who may.
-            if (input.clearance !== undefined) await step('clearance', client.patch(`/v1/agents/${encodeURIComponent(target)}/clearance`, { clearance: input.clearance ?? null }));
-            if (optionalString(input, 'display_name') !== undefined) unsupported.push('display_name');
-            // PATCH /v1/agents/:name/description is the route the node MCP tool's change lands on; this
-            // handler called the field unsupported and left the description as it was.
-            const description = optionalString(input, 'description');
-            if (description !== undefined) await step('description', client.patch(`/v1/agents/${encodeURIComponent(target)}/description`, { description }));
-            const data = { agent: target, applied, ...(unsupported.length ? { unsupported, note: 'These fields have no REST route — use the server MCP tool or the profile UI.' } : {}) };
-            return refused ? { ok: false as const, data, error: { code: 'PARTLY_REFUSED', message: 'The node refused at least one change; `applied` names which.' } } : { ok: true as const, data };
+            if (scopes !== undefined) body.scopes = scopes as JsonObject[string];
+            // null is a value here (no limit), so it is forwarded as given; the service decides who may.
+            if (input.clearance !== undefined) body.clearance = input.clearance ?? null;
+            return client.post(`/v1/agents/${encodeURIComponent(target)}/configure`, body);
         },
     },
     {

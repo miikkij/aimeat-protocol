@@ -11,7 +11,7 @@
  *     3. aimeat_offer_price_set refuses a money amount without its currency and stores one with it.
  *     4. aimeat_checkout_complete completes a session with a money total through the named handler.
  *     5. aimeat_package_sale uses repository_link on needs, offer and revoke.
- *     6. aimeat_operator_agent_configure sets an agent's description; another owner's agent cannot.
+ *     6. aimeat_operator_agent_configure proposes, then sets an agent's description; another owner's agent cannot.
  *     7. aimeat_schedule_report_internal stores the agent's report; a person is refused (AGENT_ONLY).
  *     8. aimeat_operator_ai_config proposes and applies a model choice; an agent without the word is refused.
  *     9. aimeat_app_publish without content gives the upload address; the PUT publishes the app.
@@ -22,6 +22,10 @@
  *    11. aimeat_board_read and GET /v1/boards/:id/posts answer NOT_FOUND for a missing board.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-tool-parity
  * @version-history
+ *   2026-12-15 — 3: a fraction of a micro-unit is refused INVALID_INPUT, as on the node MCP; the CLI rounded it
+ *     down before (the developer's decision of 2026-12-15: the CLI checks values as MCP does).
+ *   2026-12-15 — 6: operator_agent_configure proposes, then applies on the confirm token, as the node MCP tool
+ *     (the developer's decision of 2026-12-15); its agent holds the tool's two words. It applied at once before.
  *   2026-12-14 — 12: the CLI handlers of aimeat_package_versions and aimeat_package_delete; the list names the
  *     version published, then archived, and the owner reads it archived on REST; another owner's agent is
  *     refused and the version is unchanged (Rule 2b, stub scan batch A).
@@ -95,10 +99,14 @@ await test('3. offer_price_set: a money amount without its currency is refused a
     assert(bare.ok === false && bare.error?.code === 'CURRENCY_REQUIRED', `no currency: ${JSON.stringify(bare).slice(0, 300)}`);
     const kept = await priceOf();
     assert(kept?.amount === 2_000_000 && kept?.currency === 'EUR', `the refused call changed the price: ${JSON.stringify(kept)}`);
-    const usd = await cli('aimeat_offer_price_set', op.token, { agent_name: worker.name, offer_id: 'cli-two', money_amount_micros: 2_500_000.6, money_currency: 'USD' });
+    // A fraction of a micro-unit is refused INVALID_INPUT by the CLI dispatch since 2026-12-15, as the node MCP
+    // refuses it (the catalog asks an integer; the developer's decision of 2026-12-15); the CLI rounded it down before.
+    const fraction = await cli('aimeat_offer_price_set', op.token, { agent_name: worker.name, offer_id: 'cli-two', money_amount_micros: 2_500_000.6, money_currency: 'USD' });
+    assert(fraction.ok === false && fraction.error?.code === 'INVALID_INPUT', `a fraction of a micro-unit: ${JSON.stringify(fraction).slice(0, 300)}`);
+    assert((await priceOf())?.amount === 2_000_000, 'the refused fraction changed the price');
+    const usd = await cli('aimeat_offer_price_set', op.token, { agent_name: worker.name, offer_id: 'cli-two', money_amount_micros: 2_500_000, money_currency: 'USD' });
     assert(usd.ok === true, `with USD: ${JSON.stringify(usd).slice(0, 300)}`);
     const now = await priceOf();
-    // Whole micro-units, rounded down as integerMicros does (commerce/money.ts: never invent value).
     assert(now?.amount === 2_500_000 && now?.currency === 'USD', `stored in whole micro-units and USD: ${JSON.stringify(now)}`);
     const back = await cli('aimeat_offer_price_set', op.token, { agent_name: worker.name, offer_id: 'cli-two', money_amount_micros: 2_000_000, money_currency: 'EUR' });
     assert(back.ok === true, `back to EUR: ${JSON.stringify(back).slice(0, 200)}`);
@@ -129,10 +137,20 @@ await test('5. package_sale: repository_link reaches needs, offer and revoke', a
 
 const descriptionOf = async () => (await json('/v1/agents', auth(op.token))).body.data.agents.find((a: any) => a.name === target.name)?.description ?? '';
 
-await test('6. operator_agent_configure: an agent sets its sibling\'s description; another owner\'s agent cannot', async () => {
-    const r = await cli('aimeat_operator_agent_configure', worker.token, { agent_name: target.name, description: `Set over the CLI ${STAMP}` });
-    assert(r.ok === true && r.data.applied?.description !== undefined && !(r.data.unsupported ?? []).includes('description'), `configure: ${JSON.stringify(r).slice(0, 300)}`);
+await test('6. operator_agent_configure: an agent proposes its sibling\'s description, confirms it, and the owner reads it; another owner\'s agent cannot', async () => {
+    // Since 2026-12-15 the CLI proposes then confirms, as the node MCP tool (the developer's decision),
+    // with the tool's two words; it applied the description at once before.
+    const configurer = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clicf${STAMP}`, scopes: ['agent:permissions', 'agent:write'] });
+    const before = await descriptionOf();
+    const input = { agent_name: target.name, description: `Set over the CLI ${STAMP}` };
+    const proposal = await cli('aimeat_operator_agent_configure', configurer.token, input);
+    assert(proposal.ok === true && proposal.data.mode === 'proposal' && typeof proposal.data.confirm_token === 'string', `propose: ${JSON.stringify(proposal).slice(0, 300)}`);
+    assert((await descriptionOf()) === before, 'a proposal changed the description');
+    const r = await cli('aimeat_operator_agent_configure', configurer.token, { ...input, confirm_token: proposal.data.confirm_token });
+    assert(r.ok === true && r.data.mode === 'applied' && r.data.applied?.description !== undefined, `confirm: ${JSON.stringify(r).slice(0, 300)}`);
     assert((await descriptionOf()) === `Set over the CLI ${STAMP}`, 'the owner does not read the new description');
+    const noWord = await json(`/v1/agents/${encodeURIComponent(target.name)}/configure`, auth(worker.token, { method: 'POST', body: JSON.stringify({ description: 'no word' }) }));
+    assert(noWord.status === 403 && noWord.body.error?.code === 'SCOPE_DENIED', `an agent without agent:permissions: ${noWord.status} ${JSON.stringify(noWord.body.error)}`);
     const other = await cli('aimeat_operator_agent_configure', stranger.token, { agent_name: target.name, description: 'hijack' });
     assert(other.ok === false, `another owner's agent changed it: ${JSON.stringify(other).slice(0, 300)}`);
     assert((await descriptionOf()) === `Set over the CLI ${STAMP}`, 'the refused call changed the description');

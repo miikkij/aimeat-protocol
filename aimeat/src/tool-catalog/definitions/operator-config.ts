@@ -9,6 +9,8 @@
  * @structure operatorConfigTools — the two definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-15 — aimeat_operator_agent_configure's description: the connector and the CLI propose then
+ *     confirm through POST /v1/agents/:name/configure, as the node MCP tool does.
  *   2026-12-14 — aimeat_operator_ai_config's description names POST /v1/ai/config for the CLI's model choices.
  *   2026-10-29 — aimeat_operator_agent_configure says when it adds scopes: agent:permissions-add, from the
  *     caller's own (wish-omistajan-ai-voi-lis-t-agenttien-oikeuksia-kun-omistaja-niin).
@@ -21,7 +23,7 @@ import type { AimeatToolDefinition } from './types.js';
 export const operatorConfigTools = [
     {
         name: 'aimeat_operator_agent_configure',
-        description: 'Configure a same-owner agent with PROPOSE-THEN-CONFIRM. Without confirm_token nothing is applied: the tool returns the current state, the proposed state, a field-level diff, and a single-use confirm_token (10 min TTL) bound to exactly this change — show the diff to the owner. Calling again with the same arguments plus the token applies it; changing anything invalidates the token. Configurable: display_name, description, mode, tags, scopes, clearance. Scope changes narrow the granted set; they add a permission only when you hold agent:permissions-add (the owner gives it on your page, signed in themselves), and then only permissions you hold yourself, never agent:permissions-add and never to yourself. The owner is told of every addition on their account feed and in their notifications. clearance (the highest classification the agent may read) may only be LOWERED here; raising or removing it is the owner\'s, in person, and no agent changes its own. (Connector/CLI apply directly through the per-field routes, which ask the same scopes and the same rule for adding scopes; display_name/description are shell-unsupported.)',
+        description: 'Configure a same-owner agent with PROPOSE-THEN-CONFIRM. Without confirm_token nothing is applied: the tool returns the current state, the proposed state, a field-level diff, and a single-use confirm_token (10 min TTL) bound to exactly this change — show the diff to the owner. Calling again with the same arguments plus the token applies it; changing anything invalidates the token. Configurable: display_name, description, mode, tags, scopes, clearance. Scope changes narrow the granted set; they add a permission only when you hold agent:permissions-add (the owner gives it on your page, signed in themselves), and then only permissions you hold yourself, never agent:permissions-add and never to yourself. The owner is told of every addition on their account feed and in their notifications. clearance (the highest classification the agent may read) may only be LOWERED here; raising or removing it is the owner\'s, in person, and no agent changes its own. The connector and the CLI work the same way, through POST /v1/agents/:name/configure.',
         caller: 'agent',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Configure Agent (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
