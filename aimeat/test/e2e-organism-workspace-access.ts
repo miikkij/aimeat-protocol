@@ -5,6 +5,8 @@
  *   which creates a consent grant. Covers: discovery, denied-before-approval, request, list-requests,
  *   approve → read, and deny → revoke.
  * @version-history
+ *   2026-12-15 — Rule 2b: the admin's record reads back; after the contributor's refused manifest and
+ *     share writes B's own export holds neither.
  *   2026-12-06 — 17c: the organism holds the provisioned readme, so the creator's write is a copy of
  *     their own (201) and the workspace shows it.
  *   2026-11-15 — 17c (audit M109): a presigned upload bound to the workspace lands bound.
@@ -208,6 +210,8 @@ await test('10f. Admin D auto-WRITES a record into WS (no contributor grant)', a
     const key = `${root()}.shared.tasks.admin-${Date.now()}.draft`;
     const w = await json('/v1/memory', { method: 'POST', headers: auth(D!.token), body: JSON.stringify({ key, value: { title: 'admin-authored task' }, visibility: 'private' }) });
     assert(w.status === 201 || w.status === 200, `admin write ${w.status}: ${JSON.stringify(w.body.error)}`);
+    const back = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(D!.token) });
+    assert(back.body.data?.value?.title === 'admin-authored task', `the admin's record does not read back: ${back.status} ${JSON.stringify(back.body.data?.value)}`);
 });
 
 // ─── Phase 2: workspace-scoped FILE visibility. A file BOUND to this workspace (visibility:'workspace',
@@ -329,6 +333,11 @@ await test('17a. Contributor B writes WS content, and is refused WS meta: the ma
 
     const s = await json('/v1/memory', { method: 'POST', headers: auth(B.token), body: JSON.stringify({ key: `${root()}.meta.share`, value: { public: true }, visibility: 'private' }) });
     assert(s.status === 403, `a contributor's own copy of the workspace share record must be refused, got ${s.status}: ${JSON.stringify(s.body.error ?? s.body.data)}`);
+    const bMeta = await json(`/v1/memory/export?prefix=${encodeURIComponent(`${root()}.meta.`)}`, { headers: auth(B.token) });
+    const bKeys = ((bMeta.body.data?.entries ?? []) as any[]).map(e => e.key);
+    assert(bMeta.status === 200 && !bKeys.includes(`${root()}.meta.manifest`) && !bKeys.includes(`${root()}.meta.share`), `B holds a refused meta copy: ${JSON.stringify(bKeys)}`);
+    const bTasks = await json(`/v1/memory/export?prefix=${encodeURIComponent(`${root()}.shared.tasks.b-`)}`, { headers: auth(B.token) });
+    assert(((bTasks.body.data?.entries ?? []) as any[]).length > 0, `the contributor's content does not read back: ${bTasks.status}`);
 });
 
 await test('17b. Admin D, an organism manager, still writes WS meta', async () => {

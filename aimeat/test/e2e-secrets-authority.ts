@@ -32,6 +32,8 @@
  *   THE RECEIVER runs on 127.0.0.1, which the runner admits with AIMEAT_ALLOW_PRIVATE_EGRESS=true,
  *   on E2E_SECRETS_AUTHORITY_PORT (28674 by default).
  * @version-history
+ *   2026-12-15 — Rule 2b: after a refused value, a refused switch and an MCP switch-off that waits for
+ *     the owner, GET /v1/ghii/me/secret-host-ask still reads on.
  *   2026-10-25 — 22 to 26: the owner's "Ask me before my secret is sent to a new address for the first
  *     time": on by default, an agent switching it off asks the owner, off lets the agent's code and the
  *     host field it set choose the first host, and on again asks again; 27 the refusal without
@@ -589,6 +591,8 @@ await test('26. switching it back on is at once for the agent, and the agent-set
     assert(typeof out.failed === 'string' && out.failed.startsWith('SECRET_HOST:') && deliveries.length === 0, `not asked again: ${JSON.stringify(out)}`);
     const bad = await json('/v1/ghii/me/secret-host-ask', { method: 'PUT', headers: auth(wildAgent.token), body: JSON.stringify({ on: 'no' }) });
     assert(bad.status === 400, `a value that is not true or false: ${bad.status}`);
+    const now = await json('/v1/ghii/me/secret-host-ask', { headers: auth(owner.token) });
+    assert(now.body.data?.setting?.on === true, `a refused value changed the setting: ${JSON.stringify(now.body?.data ?? now.body?.error)}`);
 });
 
 await test('27. an agent without memory:read neither reads nor switches it (403)', async () => {
@@ -597,6 +601,8 @@ await test('27. an agent without memory:read neither reads nor switches it (403)
     assert(r.status === 403, `read without memory:read: ${r.status}`);
     const w = await json('/v1/ghii/me/secret-host-ask', { method: 'PUT', headers: auth(narrow.token), body: JSON.stringify({ on: true }) });
     assert(w.status === 403, `switch without memory:write: ${w.status}`);
+    const now = await json('/v1/ghii/me/secret-host-ask', { headers: auth(owner.token) });
+    assert(now.body.data?.setting?.on === true, `a refused switch changed the setting: ${JSON.stringify(now.body?.data ?? now.body?.error)}`);
 });
 
 await test('28. over MCP, aimeat_secret_host_ask reads the setting, and switching it off asks the owner', async () => {
@@ -606,6 +612,8 @@ await test('28. over MCP, aimeat_secret_host_ask reads the setting, and switchin
     assert(!read.isError && read.data?.setting?.on === true, `read: ${read.text}`);
     const off = await callTool(session, 'aimeat_secret_host_ask', { on: false });
     assert(!off.isError && off.data?.approval_request?.status === 'awaiting_owner' && off.data?.setting?.on === true, `off: ${off.text}`);
+    const now = await json('/v1/ghii/me/secret-host-ask', { headers: auth(owner.token) });
+    assert(now.body.data?.setting?.on === true, `the setting moved before the owner approved: ${JSON.stringify(now.body?.data ?? now.body?.error)}`);
 });
 
 await stopReceiver();

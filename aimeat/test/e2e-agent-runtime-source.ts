@@ -13,6 +13,10 @@
 // The refusals matter as much as the writes. Both fields are same-owner gated, and both are
 // DECLARED rather than enforced — so what must be proven is that the node records them, serves them
 // back, and refuses another owner.
+//
+// @version-history
+//   2026-12-15 — Rule 2b: the agent's self-set run mode, the reported and cleared runtime source,
+//     and each refusal are read on the owner's GET /v1/agents row.
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -25,6 +29,12 @@ const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
 let passed = 0;
 let failed = 0;
+
+/** Rule 2b: the code-backed agent's row on the owner's GET /v1/agents. */
+async function storedRow(): Promise<any> {
+  const { body } = await json('/v1/agents', { headers: { Authorization: `Bearer ${tokA}` } });
+  return body.data.agents.find((a: any) => a.gaii === codeBacked);
+}
 
 async function test(name: string, fn: () => Promise<void>) {
   try { await fn(); passed++; console.log(`  ✅ ${name}`); }
@@ -112,6 +122,7 @@ await test('3. The AGENT can set its own — the door that did not exist', async
   });
   assert(set.status === 200, `agent self-set: ${set.status} ${JSON.stringify(set.body)}`);
   assert(set.body.data.run_mode === 'resident', `echoed: ${set.body.data.run_mode}`);
+  assert((await storedRow())?.run_mode === 'resident', 'the self-set run mode does not read back');
 });
 
 await test('4. Another owner is refused', async () => {
@@ -119,6 +130,7 @@ await test('4. Another owner is refused', async () => {
     method: 'PATCH', headers: { Authorization: `Bearer ${tokB}` }, body: JSON.stringify({ run_mode: 'spawn' }),
   });
   assert(denied.status === 403 || denied.status === 404, `cross-owner set must be refused, got ${denied.status}`);
+  assert((await storedRow())?.run_mode === 'resident', 'a refused cross-owner set changed the run mode');
 });
 
 await test('5. A value that is neither is refused', async () => {
@@ -202,6 +214,8 @@ await test('8. A JSON crew answers the same question with a revision', async () 
   assert(set.body.data.runtime_source.definitionRevision === 7, `revision: ${JSON.stringify(set.body.data.runtime_source)}`);
   // Replacing it drops the previous claim rather than merging — a half-old report is worse than none.
   assert(set.body.data.runtime_source.file === undefined, 'the previous file is gone, not merged');
+  const stored = (await storedRow())?.runtime_source;
+  assert(stored?.definitionRevision === 7 && stored?.file === undefined, `stored: ${JSON.stringify(stored)}`);
 });
 
 await test('9. null clears it', async () => {
@@ -210,6 +224,7 @@ await test('9. null clears it', async () => {
   });
   assert(cleared.status === 200, `clear: ${cleared.status}`);
   assert(cleared.body.data.runtime_source === null, `cleared: ${JSON.stringify(cleared.body.data.runtime_source)}`);
+  assert((await storedRow())?.runtime_source == null, 'the cleared source still reads');
 });
 
 await test('10. Something with no kind is refused', async () => {
@@ -217,6 +232,7 @@ await test('10. Something with no kind is refused', async () => {
     method: 'PATCH', headers: { Authorization: `Bearer ${tokA}` }, body: JSON.stringify({ runtime_source: { file: 'x.py' } }),
   });
   assert(bad.status === 400, `expected 400, got ${bad.status}`);
+  assert((await storedRow())?.runtime_source == null, 'a refused source was stored');
 });
 
 await test('11. Another owner cannot report on your agent', async () => {
@@ -226,6 +242,7 @@ await test('11. Another owner cannot report on your agent', async () => {
   });
   assert(denied.status === 403 || denied.status === 404, `cross-owner report must be refused, got ${denied.status}`);
   assert(othersAgent !== codeBacked, 'the two owners really do have different agents');
+  assert((await storedRow())?.runtime_source == null, 'a refused cross-owner report was stored');
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

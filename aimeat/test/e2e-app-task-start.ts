@@ -18,6 +18,7 @@
  *   agent's refusal for its own over MCP, and the app's refusal to turn it off.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-task-start
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's start and the task-start setting changes read back.
  *   v1.1.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.1.0 — 2026-11-19 — Section 3: the setting over MCP, the agent's own over MCP, the app's off.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, item 2.1).
@@ -190,15 +191,21 @@ await test('2b. The app\'s start is refused and the task stays queued for the ow
 await test('2c. The owner in person still starts it', async () => {
   const s = await startTask(owner.token, 'buyer', waitId);
   assert(s.status === 200 && s.body.data.task.status === 'active', `owner ${s.status}`);
+  assert(await taskStatus(owner.token, 'buyer', waitId) === 'active', 'the owner\'s start does not read back');
 });
 
 await test('2d. The owner\'s chat AI may set it over REST, and off again; the agent itself may not', async () => {
   const self = await setAppWaits(buyer.token, 'buyer', false);
   assert(self.status === 403, `agent itself ${self.status}`);
+  const waitsOf = async () => ((await json('/v1/agents', { headers: auth(owner.token) })).body?.data?.agents ?? [])
+    .find((a: any) => a.name === 'buyer')?.task_start_app_waits;
+  assert(await waitsOf() === true, 'the agent\'s refused change moved the setting');
   const off = await setAppWaits(chat.token, 'buyer', false);
   assert(off.status === 200 && off.body.data.task_start_app_waits === false, `chat off ${off.status} ${JSON.stringify(off.body)}`);
+  assert(await waitsOf() === false, 'off does not read back');
   const on = await setAppWaits(chat.token, 'buyer', true);
   assert(on.status === 200 && on.body.data.task_start_app_waits === true, `chat on ${on.status}`);
+  assert(await waitsOf() === true, 'on does not read back');
 });
 
 await test('2e. A value that is not true or false is refused, and a body with neither field still is', async () => {

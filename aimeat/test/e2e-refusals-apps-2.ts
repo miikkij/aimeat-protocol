@@ -15,6 +15,7 @@
  *   with expectHiddenFromOther and the 403 comes from the agent.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-apps-2
  * @version-history
+ *   2026-12-15 — Rule 2b: the owner's cancel of a tracked response reads back as cancelled.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
@@ -296,6 +297,7 @@ await test('tracked responses: an agent is refused every route, another owner fi
     assert(await stateOf() === 'replied', 'the refused cancels changed nothing');
     const ownCan = await json(`/v1/tracked-responses/${trackedId}/cancel`, { method: 'POST', headers: bearer(alice.token) });
     assert(ownCan.status === 200 && ownCan.body.data.trackedResponse.state === 'cancelled', `owner cancels: ${ownCan.status} ${short(ownCan.body?.data)}`);
+    assert(await stateOf() === 'cancelled', 'the cancel does not read back');
 });
 
 await test('tracked responses: an agent cannot evaluate the due contracts, classify a message or fill a record', async () => {
