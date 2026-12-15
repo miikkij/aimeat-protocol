@@ -21,7 +21,7 @@
  *     5. B is down when H's agent rates an item: the rating waits in H's outbox, and after B is up
  *        again H's outbox round brings it there.
  *     6. The next settlement takes in what the disputes left, and the two servers agree on it.
- *     7. A person's own limit: with `federation.work_budget` at 0, H refuses the request over REST and
+ *     7. A person's own limit: with `federation.work.budget` at 0, H refuses the request over REST and
  *        over MCP before anything is held, and B's agent receives nothing; without it, the request goes.
  *
  *   Follows the run's backend (test/helpers/own-node-db.ts).
@@ -195,6 +195,10 @@ try {
 
   await test('5. B is down when H\'s agent rates: the rating waits in H\'s outbox, and reaches B when B is up again', async () => {
     const tc = await delivered();
+    // H's outbox runs each minute; paused here, so its round cannot try B while B is down and put the
+    // next try five minutes away. The round below is the operator's own.
+    const pause = await H.json('/v1/admin/scheduler/jobs/core:federation-work-outbox', { method: 'PATCH', headers: auth(H.operator.token), body: JSON.stringify({ enabled: false }) });
+    assert(pause.status === 200, `pause the outbox job: ${pause.status} ${JSON.stringify(pause.body).slice(0, 200)}`);
     await stopNodeProcess(B);
     const rate = await onH(tc, 'rate', { rating: 'positive', comment: 'fine' });
     assert(rate.status === 200 && rate.body.data.provider_server_told === false, `rate while B is down: ${rate.status} ${JSON.stringify(rate.body).slice(0, 300)}`);
@@ -219,7 +223,7 @@ try {
   });
 
   await test('7. A person\'s own limit: at 0, H refuses the request over REST and MCP before anything is held; without it, the request goes', async () => {
-    const set = await H.json('/v1/memory', { method: 'POST', headers: auth(H.operator.token), body: JSON.stringify({ key: 'federation.work_budget', value: { morsels_per_day: 0 } }) });
+    const set = await H.json('/v1/memory', { method: 'POST', headers: auth(H.operator.token), body: JSON.stringify({ key: 'federation.work.budget', value: { morsels_per_day: 0 } }) });
     assert(set.status === 200 || set.status === 201, `budget: ${set.status} ${JSON.stringify(set.body).slice(0, 200)}`);
     const before = await balance(H);
     const inboxBefore = ((await B.json('/v1/work/inbox', { headers: auth(doer.token) })).body?.data?.items ?? []).length;
@@ -233,7 +237,13 @@ try {
     const inboxAfter = ((await B.json('/v1/work/inbox', { headers: auth(doer.token) })).body?.data?.items ?? []).length;
     assert(inboxAfter === inboxBefore, 'B\'s agent received nothing');
 
-    const del = await H.json('/v1/memory/federation.work_budget', { method: 'DELETE', headers: auth(H.operator.token) });
+    // The agent the limit holds may not raise it in its owner's name: the key is reserved (utils/reserved-keys.ts).
+    const raise = await H.json('/v1/memory', { method: 'POST', headers: auth(asker.token), body: JSON.stringify({ key: 'federation.work.budget', value: { morsels_per_day: 100000 }, owner_scope: true }) });
+    assert(raise.status === 403 && raise.body.error?.code === 'RESERVED_KEY', `the agent raises the limit: ${raise.status} ${JSON.stringify(raise.body.error)}`);
+    const still = await ask();
+    assert(still.status === 402 && still.body.error?.code === 'BUDGET_EXCEEDED', `the limit still holds: ${still.status}`);
+
+    const del = await H.json('/v1/memory/federation.work.budget', { method: 'DELETE', headers: auth(H.operator.token) });
     assert(del.status === 200 || del.status === 204, `remove the limit: ${del.status}`);
     const go = await ask();
     assert(go.status === 201, `without the limit: ${go.status} ${JSON.stringify(go.body).slice(0, 200)}`);

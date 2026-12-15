@@ -2812,7 +2812,7 @@
       "reads": {
         "getMemory": 1
       },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the person's daily limit on work from other servers (federation.work_budget), read to allow or refuse a request. No content."
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the person's daily limit on work from other servers (federation.work.budget), read to allow or refuse a request. No content."
     },
     "src/services/federation/work/settlement.ts": {
       "reads": {

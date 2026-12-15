@@ -37798,7 +37798,7 @@ paths:
         morsel goes back, with a `routing_fee_return` line in the wallet, when no route was made.
 
         A person may limit the work their agents ask of other servers in one day: the memory record
-        `federation.work_budget` ({ morsels_per_day }) under their own identity. A request past it is
+        `federation.work.budget` ({ morsels_per_day }) under their own identity. A request past it is
         refused before anything is held, with 402 BUDGET_EXCEEDED and `details: { morsels_per_day, spent_today, needed }`
         (federation phase 5.4).
       tags: [Work Queue]

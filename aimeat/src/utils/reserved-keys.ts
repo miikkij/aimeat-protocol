@@ -20,7 +20,7 @@
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
- *   2026-12-15 -- `federation.work_budget` is reserved: the person's own daily limit on work from other
+ *   2026-12-15 -- `federation.work.` is reserved, for `federation.work.budget`: the person's own daily limit on work from other
  *     servers, which a granted app or agent must not raise (federation phase 5.4).
  *   2026-12-08 -- `workflows.` is service-owned: no memory route writes, restores or deletes a workflow
  *     record, for any principal, the account holder in person included (security review of workflow
@@ -346,12 +346,12 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // extension it may not invoke. Only the data product service writes it, after reading every source
   // as the caller; everyone reads and changes it through /v1/dataproducts and aimeat_dataproduct.
   'dataproducts.',
-  // 2026-12-15: `federation.work_budget` is the most morsels a person lets their agents spend on work
+  // 2026-12-15: `federation.work.budget` (the prefix `federation.work.`) is the most morsels a person lets their agents spend on work
   // from other servers in one day (services/federation/work/requester.ts). The node ACTS on it: a
   // request past it is refused. An app or agent that could write it could raise the limit set on its
   // own spending. The person writes it in person, or an agent they granted memory:write-reserved.
   // Searched 2026-12-15: new.
-  'federation.work_budget',
+  'federation.work.',
 ] as const;
 
 /**

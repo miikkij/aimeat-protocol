@@ -24,7 +24,7 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
- *   v1.2.0 — 2026-12-15 — The person's day budget for work from other servers (federation.work_budget) is read before a request (phase 5.4, P21).
+ *   v1.2.0 — 2026-12-15 — The person's day budget for work from other servers (federation.work.budget) is read before a request (phase 5.4, P21).
  *   v1.1.0 — 2026-12-15 — A rating the provider's server does not take now is sent again later (outbox.ts; federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3; replaces the forward that no server took, M3).
  */
@@ -56,7 +56,7 @@ type Answer = { status: number; body: unknown };
  * their agents) may hold or spend on it in one UTC day. Absent: no limit. Written by the person or
  * their AI (aimeat_memory_write), read here before every request (federation phase 5.4, P21).
  */
-export const WORK_BUDGET_KEY = 'federation.work_budget';
+export const WORK_BUDGET_KEY = 'federation.work.budget';
 
 /** A refusal when this request would take the requester's account past its day's budget, else null. */
 async function budgetRefusal(storage: Storage, requesterGaii: string, total: number): Promise<Refusal | null> {
