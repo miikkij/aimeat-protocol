@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-15 — Section 11: msc_service_list before a new service (microservices.look_first).
  *   2026-12-15 — Section 11: a whole application on a Central's own address is skill aimeat-msc-applications.
  *   2026-12-14 — Section 9: ctx.files.write's visibilities, 'owner' among them, and how an agent names such a file.
  *   2026-12-14 — Section 3: `workspace.structure`, createWorkspace and addSpace as the caller.
@@ -486,7 +487,9 @@ work, that is the path: skill \`node:aimeat-msc-applications\` (\`microservices.
 **Which Central.** \`aimeat_appdev_overview\` answers \`microservices.central\`: the person's own (their
 memory record \`microservices.central\`, \`{ url, project }\`), the one the node's operator offers
 (\`AIMEAT_MSC_CENTRAL_URL\`), or null. With null, tell the person a service would fit and that they
-need a Central; never build the service somewhere else.
+need a Central; never build the service somewhere else. With a Central, look before you build:
+\`msc_service_list\` there shows the person's services, and one that already does the work is reused
+(\`microservices.look_first\`); this node never connects to the Central and cannot list them.
 
 **The person's key.** The person connects the Central to their AI with a key of their own:
 \`claude mcp add --transport http msc <url>/mcp --header "Authorization: Bearer <key>"\`. A person

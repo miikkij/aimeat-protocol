@@ -99,6 +99,24 @@ describe('applications on a Central, in aimeat_appdev_overview', () => {
         expect((apps.suggest_when as string[]).length).toBeGreaterThan(2);
     });
 
+    it('send the builder to what the Central already holds before it builds a service or an application', async () => {
+        const out = await microservicesFor(await storageWith(undefined), configWith('https://msc.node.test'), ALICE, view, seeing);
+        const first = String(out.look_first);
+        expect(first).toContain('msc_service_list');
+        expect(first).toContain('msc_app_list');
+        expect(first).toMatch(/before/i);
+        const none = await microservicesFor(await storageWith(undefined), configWith(''), ALICE, view, seeing);
+        expect(none.look_first).toBeUndefined();
+    });
+
+    it('name the data map rows that say which app shows which application', async () => {
+        const out = await microservicesFor(await storageWith(undefined), configWith('https://msc.node.test'), ALICE, view, seeing);
+        const map = String((out.applications as Record<string, unknown>).data_map);
+        expect(map).toContain('aimeat_datamap_set');
+        expect(map).toContain('embed.<application host>');
+        expect(map).toContain('external-service');
+    });
+
     it('are not offered on a node where neither the person nor the operator names a Central', async () => {
         const out = await microservicesFor(await storageWith(undefined), configWith(''), ALICE, view, seeing);
         expect(out.applications).toBeUndefined();

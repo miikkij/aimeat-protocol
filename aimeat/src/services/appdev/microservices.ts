@@ -31,6 +31,9 @@
  * @structure MICROSERVICES_RECORD_KEY · centralUrl(v) · storesFirst(config) · microservicesFor(storage, config, ownerGhii, view, reader) · applicationsPart()
  * @usage import { microservicesFor } from './appdev/microservices.js'; (services/appdev/overview.ts)
  * @version-history
+ *   v1.4.0 — 2026-12-15 — `look_first` (what the Central already holds, before anything new) and
+ *     `applications.data_map` (the rows that tie a host app to the application it shows)
+ *     (wish-msc-n-kyy-aimeatissa-tietokarttarivi-sovellussivun-osio-ja-l).
  *   v1.3.0 — 2026-12-15 — `applications`: an application on a Central's own address, shown in an app
  *     here with aimeat-embed, and skill node:aimeat-msc-applications; only when a Central is named
  *     (wish-msc-sovellukset-aimeatin-ohjeisiin-k-sikirja-skillit-ja-tiet).
@@ -118,9 +121,15 @@ export async function microservicesFor(
       : 'No Central is named for this person. When a service would fit, tell them so and that they need a Microservices Central: the operator can name one for the node (AIMEAT_MSC_CENTRAL_URL), or they ask one for access and keep its address in the memory record named in `record`. Never build the service somewhere else.',
     record: `aimeat_memory_write { key: "${MICROSERVICES_RECORD_KEY}", value: { url, project }, visibility: "owner" } names the person's own Central and their project there. Never a key in it.`,
     skill: 'node:aimeat-extension-builder, section 11 (when an extension is not enough): the access request, the keys, the extension that calls the service, the data map',
-    ...(central ? { applications: applicationsPart() } : {}),
+    ...(central ? { look_first: LOOK_FIRST, applications: applicationsPart() } : {}),
   };
 }
+
+/**
+ * What the Central already holds is read before anything new is made there. This node never
+ * connects to a Central, so it cannot list them itself: the builder's own connection does.
+ */
+const LOOK_FIRST = 'Before you suggest or build a service or an application on the Central, look at what it already holds for this person: msc_service_list and msc_app_list there (through your own connection to the Central, or through the person\'s attached MCP server msc with aimeat_mcp_call). Reuse a service that already does the work, and update an application the person already has rather than publishing a second one under another name. This node does not list them: it never connects to the Central.';
 
 /**
  * A Central may also publish a whole application on its own address, and an app here may show it.
@@ -137,6 +146,7 @@ function applicationsPart(): Record<string, unknown> {
     ],
     check: 'Before you offer it, call msc_whoami on the Central: it answers apps: true only when that Central publishes applications and the person\'s key may use them. Without it, offer a service only. The first publication of an application waits for an admin of that Central to approve it; tell the person.',
     show_in_an_app: 'The library aimeat-embed (/v1/libs/aimeat-embed.js, after aimeat-auth.js): AIMEAT.embed.mount(element, { src, title, height }) frames the application, which connects with connectHost() from its own /_msc/host.js (protocol msc-host/1). It gets hello, identity and data.get/set/list/remove only, with the person\'s permission asked once per application. Storage: one private memory record embed.<application host>, at most 20 items, 256 kB each, 900 kB together. The application\'s app.yaml names the host app\'s origin in frameAncestors, or no page may show it. An app that needs more of this node than that keeps that part in the host app.',
+    data_map: 'Record the link in the host app\'s data map (aimeat_datamap_set), so its App Catalog page shows it: one row for the application\'s storage with what "embed.<application host>", where "owner-memory-private" and whereExactly "https://<application host>/" (the application the app shows), and one row per backend service with where "external-service" and whereExactly "<the Central>/s/<service>".',
     next: 'Load skill node:aimeat-msc-applications (aimeat_skill_get) before you build: the fit check, the release package, publishing on the Central, the host app, moving an app\'s data.',
     skill: 'node:aimeat-msc-applications',
   };

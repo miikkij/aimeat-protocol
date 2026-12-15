@@ -12,6 +12,9 @@
  * @structure MSC_APPLICATIONS_SKILL_ENTRY
  * @usage import { MSC_APPLICATIONS_SKILL_ENTRY } from './builtin-skills.msc-applications.js';
  * @version-history
+ *   v1.2.0 — 2026-12-15 — Look at what the Central already holds before building; the data map rows
+ *     that tie the app to the application; the person's view of their permissions and retiring
+ *     (wish-msc-n-kyy-aimeatissa-tietokarttarivi-sovellussivun-osio-ja-l).
  *   v1.1.0 — 2026-12-15 — Another AI's connection to the Central (through the person's node, or its own
  *     client with OAuth or a device code), and three prompts a person gives another AI, with the node's
  *     and the Central's addresses as placeholders (wish-aimeat-msc-applications-skilliin-kehotteet-toiselle-teko-lyl).
@@ -60,6 +63,11 @@ Read \`aimeat_appdev_overview\` and its \`microservices\` part.
   \`microservices.next\` says (a device code the person approves; nobody copies a key), then call
   \`msc_guide\` and \`msc_whoami\` there. \`msc_whoami\` answers \`apps: true\` only when that Central
   publishes applications and the person's key may use them. Without it, a service is all you can offer.
+
+**Look at what is already there.** This node never connects to the Central, so it cannot list what
+the person has there. Before you build anything, call \`msc_app_list\` and \`msc_service_list\` on the
+Central: update an application the person already has rather than publishing a second one under
+another name, and reuse a service that already does the work.
 
 The Central's own \`msc_guide\` is the source for everything on its side: the package, \`app.yaml\`,
 the limits, the upload and the approval. Follow it where it differs from this skill.
@@ -127,6 +135,16 @@ address. Give the person a place in the app where they see what the application 
 permission back: \`AIMEAT.embed.grants()\` and \`AIMEAT.embed.revoke(origin, { forget })\`. The library's
 own description (\`aimeat_appdev_overview\`, library pack \`aimeat-embed\`) has every call and limit.
 
+**Record the link in the app's data map** (\`aimeat_datamap_set\`), so the app's App Catalog page
+shows which application it shows and which services it uses, and the person sees it without asking:
+
+- one row for the application's storage: \`what: "embed.<application host>"\`,
+  \`where: "owner-memory-private"\`, \`whereExactly: "https://<application host>/"\`, \`owner: "person"\`,
+  \`readers: "owner-only"\`, \`writers: ["the-app-for-the-person"]\`, \`shape: "one-record"\`, and the
+  other fields as the data really is;
+- one row per backend service: \`where: "external-service"\`,
+  \`whereExactly: "<the Central>/s/<service>"\`, for each family of data the service keeps.
+
 ## 5. Moving an app's data
 
 When an app here becomes an application on the Central, its data stays where it is until the person
@@ -150,6 +168,17 @@ Keep the old record until the person has checked the new one, then ask before yo
 
 Report to the person in their language: both addresses, what moved, what stayed in the app here and
 why, what waits for an admin, and what you did not test.
+
+## The permissions the person gave, and retiring
+
+- **The person's view.** Their Data wallet page lists every application they allowed, what each
+  keeps, and takes a permission back. From a chat: \`aimeat_memory_list\` with the prefix \`embed.\` and
+  \`owner_scope: true\` lists the records; to take a permission back, write the record again on its
+  version with \`granted: []\` (the items stay); to forget the application, delete the record. Ask first.
+- **Retiring.** When the app here is deleted or stops showing the application, ask the person
+  whether the application should stay public on the Central (\`msc_app_unpublish\` takes it off,
+  \`msc_app_delete\` removes it), and whether its record \`embed.<application host>\` goes too. The
+  Central and this node do not tell each other: nothing goes by itself.
 
 ## Another AI's connection to the Central
 
