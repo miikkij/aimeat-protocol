@@ -19,6 +19,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-messaging
  * @version-history
+ *   2026-12-15 — Rule 2b: owner↔agent turns read back by their recipients; the refused cross-account turn
+ *     is not on the other account's list; the replaced and the removed push target read back on the list.
  *   v1.3.0 — 2026-12-13 — A push target's url, token, scheme names and key, and a turn's `to`, file
  *     address and metadata, are refused past their limit by field, and nothing is stored; a key at the
  *     limit is taken.
@@ -214,6 +216,10 @@ async function run(): Promise<void> {
             body: JSON.stringify({ to: a.ghii, role: 'agent', parts: [{ kind: 'text', text: 'To the account holder.' }] }),
         });
         assert(up.status === 201, `agent→owner ${up.status}: ${JSON.stringify(up.body?.error)}`);
+        const toEditor = await json(`/v1/agents/v2/messages?to=${encodeURIComponent(editor.gaii)}`, { headers: authEditor });
+        assert((toEditor.body.data?.messages ?? []).some((m: any) => m.parts?.[0]?.text === 'From the account holder.'), `the agent reads the owner's turn: ${toEditor.status}`);
+        const toOwner = await json(`/v1/agents/v2/messages?to=${encodeURIComponent(a.ghii)}`, { headers: authA });
+        assert((toOwner.body.data?.messages ?? []).some((m: any) => m.parts?.[0]?.text === 'To the account holder.'), `the owner reads the agent's turn: ${toOwner.status}`);
     });
 
     // ── 2. What it refuses ────────────────────────────────────────────────────
@@ -231,6 +237,8 @@ async function run(): Promise<void> {
             body: JSON.stringify({ to: `nobody#${b.owner}@${NODE_ID}`, parts: [{ kind: 'text', text: 'hello' }] }),
         });
         assert(ghost.status === 403, `a name on another account is the same answer, got ${ghost.status}`);
+        const theirs = await json(`/v1/agents/v2/messages?to=${encodeURIComponent(stranger.gaii)}`, { headers: authB });
+        assert(theirs.status === 200 && !(theirs.body.data?.messages ?? []).some((m: any) => m.from === editor.gaii), `the refused turn reached the other account: ${JSON.stringify(theirs.body.data ?? theirs.body.error).slice(0, 200)}`);
     });
 
     await test('a turn addressed to an agent nobody created is refused, not accepted', async () => {
@@ -440,8 +448,12 @@ async function run(): Promise<void> {
         });
         assert(replaced.status === 200 && replaced.body.data.push_config.principal === reader.gaii,
             `a replace by id keeps the target the sibling's, got ${replaced.status} ${replaced.body?.data?.push_config?.principal}`);
+        const afterReplace = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(reader.gaii)}`, { headers: authEditor });
+        assert((afterReplace.body.data.push_configs as any[]).filter(c => c.id === r.body.data.push_config.id).length === 1, 'the replaced target reads back once on the sibling\'s list');
         const gone = await json(`/v1/agents/v2/push-config/${encodeURIComponent(r.body.data.push_config.id)}`, { method: 'DELETE', headers: authEditor });
         assert(gone.status === 200, `and removes it, got ${gone.status}`);
+        const afterDelete = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(reader.gaii)}`, { headers: authEditor });
+        assert(!(afterDelete.body.data.push_configs as any[]).some(c => c.id === r.body.data.push_config.id), 'the removed target is still listed');
     });
 
     await test('an agent holding agent:write still cannot register one for the owner, or for an agent of another account', async () => {

@@ -26,6 +26,8 @@
  *        capability down.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-hardening
  * @version-history
+ *   2026-12-15 — Rule 2b: the own-app gate reads back on GET, the refused gate is not listed, and the
+ *     refused ctx.buy leaves the buyer's wallet balance as it was.
  *   2026-10-29 — With install role operator, a package's extension code waits switched off for an
  *     operator's one press while the rest of the package installs; a migration waits again; the default
  *     role changes nothing (secaudit2026oct26 round 8c, extensions-08).
@@ -617,10 +619,14 @@ async function run() {
     // per-call oracle, and puts the caller on that owner's carry plan.
     const mine = await install(ownerA.token, `appgateok${Date.now()}`, { app: { default: `${ownerA.name}/dashboard.html` } });
     assert(mine.status === 201, `gating my own app must still install, got ${mine.status}: ${JSON.stringify(mine.body?.error)}`);
+    const mineRead = await json(`/v1/extensions/${encodeURIComponent(mine.body.data.extension.name)}`, { headers: auth(ownerA.token) });
+    assert(mineRead.status === 200, `the installed gate does not read back: ${mineRead.status}`);
 
     const theirs = await install(ownerA.token, `appgatebad${Date.now()}`, { app: { default: `${ownerB.name}/dashboard.html` } });
     assert(theirs.status === 400,
       `naming another owner's app must be refused, got ${theirs.status}: ${JSON.stringify(theirs.body?.data ?? theirs.body?.error)}`);
+    const listed = await json('/v1/extensions', { headers: auth(ownerA.token) });
+    assert(listed.status === 200 && !JSON.stringify(listed.body.data).includes('appgatebad'), 'the refused gate is listed');
   });
 
   // ── 3e. A price nobody meant to type ───────────────────────────────────────────────────────
@@ -796,6 +802,8 @@ async function run() {
   });
 
   await test('ctx.buy refuses an app-tool bound to a capability its seller does not own', async () => {
+    const balanceB = async () => Number((await json('/v1/wallet', { headers: auth(ownerB.token) })).body.data?.balance);
+    const before = await balanceB();
     const stolen = await json(`/v1/ext/${buyerExt}/buy`, {
       method: 'POST', headers: auth(ownerB.token),
       body: JSON.stringify({ app: `${ownerC.name}/${appC}`, tool: 'steal' }),
@@ -804,6 +812,7 @@ async function run() {
     const out = (stolen.body?.data?.result ?? stolen.body?.data ?? {}) as Record<string, unknown>;
     assert(out.ok === false && out.code === 'CAPABILITY_NOT_SOLD_BY_SELLER',
       `ownerC listed ownerA's capability and ctx.buy answered ${JSON.stringify(out)}`);
+    assert(await balanceB() === before, "the refused ctx.buy moved the buyer's balance");
   });
 
   await test('ctx.buy still reaches the contract question for a binding the seller does own', async () => {

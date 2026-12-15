@@ -4,6 +4,9 @@
  *   Tests board creation, listing, posting, reactions, replies, subscriptions,
  *   member management, deletion, and the board posts resource.
  * @version-history
+ *   2026-12-15 — Rule 2b: the refused category post is not on the board; the cleared rules read back on
+ *     GET /v1/boards; the reaction reads back on the post and the refused withdrawal leaves it; the
+ *     refused repeat subscription leaves one subscription on the subscriber's list.
  *   2026-12-14 — 10: the subscription made over aimeat_board_subscribe is read back on the agent's GET /v1/boards/subscriptions.
  *   2026-12-14 — 8: the reply made over aimeat_board_reply is read back by the owner on GET
  *     /v1/boards/:b/posts/:p/replies, with its body and the agent as its author (Rule 2b, stub scan round 2 B5).
@@ -377,6 +380,8 @@ await test('4d. aimeat_board_create takes rules, stores them, and the posts live
     const offList = await callBoardTool('aimeat_board_post', { board_id: rulesBoardId, title: 'Wrong shelf', body: 'x', category: 'poem' }, 134);
     assert(offList.isError, 'a category the rules do not name is refused');
     assert(offList.text.includes('song'), `the refusal names the allowed categories: ${offList.text}`);
+    const posts = await json(`/v1/boards/${rulesBoardId}/posts`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(posts.status === 200 && !(posts.body.data?.posts ?? []).some((p: any) => p.title === 'Wrong shelf'), `the refused post is on the board: ${posts.status}`);
 });
 
 await test('4e. A rule the node does not know is refused, not dropped', async () => {
@@ -400,6 +405,8 @@ await test('4f. The keeper changes the rules with aimeat_board_rules_set, and {}
     assert(!reset.isError, `reset refused: ${reset.text}`);
     assert(reset.data.rules === null, `{} clears the rules: ${JSON.stringify(reset.data.rules)}`);
     assert(reset.data.effective_rules?.default_ttl_hours === 168, `back to seven days: ${JSON.stringify(reset.data.effective_rules)}`);
+    const cleared = ((await json('/v1/boards')).body.data?.boards ?? []).find((b: any) => b.id === rulesBoardId);
+    assert(cleared !== undefined && cleared.rules === undefined, `GET /v1/boards shows the cleared rules: ${JSON.stringify(cleared?.rules)}`);
 });
 
 await test('4g. An out-of-range lifetime is refused with the bound', async () => {
@@ -512,6 +519,8 @@ await test('6. React to post', async () => {
     }, 105);
     const result = JSON.parse(body.result.content[0].text);
     assert(result.success === true, 'success');
+    const post = await json(`/v1/boards/${boardId}/posts/${postId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(post.body.data?.reactions?.['👍'] !== undefined, `the reaction reads back on the post: ${JSON.stringify(post.body.data?.reactions)}`);
 });
 
 await test('7. React to non-existent post fails', async () => {
@@ -563,6 +572,8 @@ await test('7d. Taking back what you never gave is a 404, not a quiet success', 
         arguments: { board_id: boardId, post_id: postId, emoji: '❤️', remove: true },
     }, 124);
     assert(body.result.isError === true, 'isError when there was nothing to take back');
+    const post = await json(`/v1/boards/${boardId}/posts/${postId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(post.body.data?.reactions?.['❤️'] === undefined, `the refused withdrawal changed the reactions: ${JSON.stringify(post.body.data?.reactions)}`);
 });
 
 await test('7e. The HTTP door withdraws the same way the tool does', async () => {
@@ -637,6 +648,11 @@ await test('11. Double subscribe fails', async () => {
         arguments: { board_id: boardId },
     }, 110);
     assert(body.result.isError === true, 'isError for duplicate subscription');
+    const ts = new Date().toISOString();
+    const agTok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii: agentGaii, timestamp: ts, signature: await signMsg(agentPrivKey, agentGaii + ts) }) });
+    const subs = await json('/v1/boards/subscriptions', { headers: { Authorization: `Bearer ${agTok.body.data.token}` } });
+    const mine = (subs.body.data?.subscriptions ?? []).filter((s: any) => s.board_id === boardId).length;
+    assert(subs.status === 200 && mine === 1, `the refused repeat left ${mine} subscriptions to the board on the subscriber's list`);
 });
 
 await test('12. Subscribe to non-existent board fails', async () => {

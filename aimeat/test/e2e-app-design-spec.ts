@@ -11,6 +11,7 @@
  *   that a stale spec is told on every app and never refused.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-design-spec
  * @version-history
+ *   2026-12-15 — Rule 2b: the new holder's first spec reads back on GET design-spec.
  *   v1.2.0 — 2026-11-27 — `confirm: true` marks the spec current without its text; refused when
  *     there is no spec, and for a stranger.
  *   v1.1.0 — 2026-10-27 — An erased account's spec and roadmap do not pass to the next holder of the
@@ -386,6 +387,8 @@ await test('FAILURE: the next holder of an erased name reads neither the spec no
     // The new holder starts their own spec.
     const w = await json(`/v1/apps/${erasedName}/${ERASED_APP}/design-spec`, { method: 'PUT', headers: auth(next.token), body: JSON.stringify({ markdown: SPEC_V2 }) });
     assert(w.status === 201 && w.body.data.design_spec?.revision === 1, `the new holder's first spec: ${w.status} ${JSON.stringify(w.body?.data?.design_spec ?? w.body?.error)}`);
+    const back = await json(`/v1/apps/${erasedName}/${ERASED_APP}/design-spec`, { headers: auth(next.token) });
+    assert(back.status === 200 && back.body.data.design_spec?.markdown === SPEC_V2, `the new holder reads the spec back: ${back.status} ${JSON.stringify(back.body?.data?.design_spec ?? back.body?.error)}`);
     await json(`/v1/owners/${erasedName}`, { method: 'DELETE', headers: auth(next.token) });
 });
 

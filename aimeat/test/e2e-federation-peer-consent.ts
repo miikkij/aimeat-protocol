@@ -40,6 +40,7 @@
  * @structure Setup · 1 refused without the consent · 2 the uses with the consent · 3 the consent ends
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-peer-consent
  * @version-history
+ *   2026-12-15 — Rule 2b: the replica written on the '*' consent reads back on B's public memory read.
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   v1.1.0 — 2026-10-22 — A replicate into a person's agent needs the owner's consent (R2, and the
  *     owner's-consent case); the suite joins the purpose tier (the developer's ruling of 2026-10-22).
@@ -271,6 +272,8 @@ try {
         assert(list.status === 200 && keysOf(list).includes('health.bob-note'), `list on '*': ${list.status} ${JSON.stringify(list.body)}`);
         const rep = await replicateAsA(bob.ghii, 'on-wildcard');
         assert(rep.status === 200, `replicate on '*': ${rep.status} ${JSON.stringify(rep.body)}`);
+        const stored = await B.json(`/v1/memory/${encodeURIComponent(bob.ghii)}/${encodeURIComponent(`replica:${A_ID}:on-wildcard`)}`);
+        assert(stored.status === 200 && stored.body.data?.value?.from === 'A', `the replica reads back on B: ${stored.status} ${JSON.stringify(stored.body.data ?? stored.body.error)}`);
         await revoke(bob, id);
     });
 } finally {

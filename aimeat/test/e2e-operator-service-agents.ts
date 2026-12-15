@@ -16,6 +16,8 @@
  *   token answers 401 and the agent leaves the list), the SSE domain withheld from agents without the
  *   word, and a person reading only their own state.
  * @version-history
+ *   2026-12-15 — Rule 2b: refused setting writes (REST, MCP, a person) read the admin view with no entry;
+ *     the provisioned agent and the agent under the freed name read back on their owner's list.
  *   v1.8.0 — 2026-11-27 — 4c: POST /v1/agents/import under a present entry's id is refused 403
  *     OPERATOR_SERVICE_KEY for the person (the route admits no agent) and no agent is made; a free name imports.
  *   v1.7.0 — 2026-11-27 — While an entry exists its id is the service's: an unauthenticated request, the
@@ -116,6 +118,11 @@ const provision = (token: string, owner: string, agentName = SVC, scopes?: strin
 const poll = (deviceCode: string) => json('/v1/agents/device-token', {
     method: 'POST', body: JSON.stringify({ device_code: deviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
 });
+/** The setting's stored entries, as the operator's admin view reads them: a refused PUT leaves none. */
+const storedEntries = async (): Promise<unknown[]> => {
+    const row = (await json(`/v1/admin/config?q=${SETTING}`, { headers: auth(OP.token) })).body.data?.schema?.[SETTING];
+    return Array.isArray(row?.value) ? row.value : [];
+};
 const agentsOf = async (owner: Owner) => {
     const r = await json('/v1/agents', { headers: auth(owner.token) });
     assert(r.status === 200, `agents of ${owner.name}: ${r.status}`);
@@ -217,6 +224,7 @@ await test('1. The setting refuses *, a domain wildcard, an own-tick word, a wor
         expectRefusal(r, 400, 'INVALID_INPUT');
         assert(String(r.body.error.details?.errors?.[0]?.reason).includes('description is required'), `no description: ${JSON.stringify(r.body.error.details)}`);
     }
+    assert((await storedEntries()).length === 0, 'a refused entry was stored');
 });
 
 await test('1b. The MCP config tool refuses a bad entry the same way, naming the field', async () => {
@@ -224,12 +232,14 @@ await test('1b. The MCP config tool refuses a bad entry the same way, naming the
     const r = await callTool(s, 'aimeat_admin_config_set', { changes: [{ path: SETTING, value: [entry({ scopes: ['memory:read', 'agent:write'] })] }] });
     assert(r.offered && r.isError, `refused: ${r.text.slice(0, 300)}`);
     assert(r.text.includes('scopes[1]') && r.text.includes('agent:write'), `names the field: ${r.text.slice(0, 300)}`);
+    assert((await storedEntries()).length === 0, 'the refused MCP entry was stored');
 });
 
 await test('2. Only an operator sets it (a person is refused)', async () => {
     const r = await setSetting(A.token, [entry(), entryB()]);
     expectRefusal(r, 403);
     assert(r.body.ok === false, 'refused');
+    assert((await storedEntries()).length === 0, "a person's refused PUT was stored");
 });
 
 await test('2b. device-authorize refuses an owner that is not text, before anything else', async () => {
@@ -529,6 +539,7 @@ await test('12. Service B\'s agent name with service A\'s credential, and A\'s n
     }
     const ok = await provision(credB.token, B.name, SVC_B);
     assert(ok.body.data?.auto_approved === true, `B's own credential for B's name: ${JSON.stringify(ok.body.data ?? ok.body.error).slice(0, 300)}`);
+    assert((await agentsOf(B)).some(x => x.name === SVC_B), "B's list does not hold the provisioned agent");
 });
 
 // ── Abuse: the named account ──
@@ -701,6 +712,7 @@ await test('22. Removing every entry removes the agents; the setting is empty ag
     const free = await json('/v1/agents', { method: 'POST', headers: auth(E.token),
         body: JSON.stringify({ name: SVC, owner: E.name, capabilities: ['memory'], model: 'gpt-4o', scopes: ['memory:read'] }) });
     assert(free.status === 201, `the name is free once the entry is gone: ${free.status} ${JSON.stringify(free.body.error ?? '')}`);
+    assert((await agentsOf(E)).some(x => x.name === SVC), "E's list does not hold the agent made under the freed name");
 });
 
 finish();

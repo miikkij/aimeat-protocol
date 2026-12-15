@@ -8,6 +8,8 @@
  *   memory. Each case was red on the code before its fix (review in portions, unit M2).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-storage-upload-limits
  * @version-history
+ *   2026-12-15 — Rule 2b: both completed chunked files read back at their size; the presigned URL is
+ *     used (PUT) and the stored bytes read back.
  *   2026-12-14 — aimeat_storage_delete over MCP: the agent's file is gone from aimeat_storage_download,
  *     GET /v1/storage/:key and the list; another owner's agent is refused and the file stays (Rule 2b, stub scan
  *     batch A).
@@ -27,6 +29,11 @@ const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const FILE_MAX = 10 * 1024 * 1024;
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+/** The byte length the owner reads back on GET /v1/storage/:key; -1 when the read is refused. */
+const storedBytes = async (token: string, key: string): Promise<number> => {
+    const r = await fetch(`${BASE}/v1/storage/${key.split('/').map(encodeURIComponent).join('/')}`, { headers: auth(token) });
+    return r.status === 200 ? (await r.arrayBuffer()).byteLength : -1;
+};
 
 async function setupOwner(label: string) {
     const name = `uplim${label}${Date.now()}`.toLowerCase();
@@ -123,6 +130,7 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         assert(answers.every(r => r.status === 200), `three parallel chunks of ${part} bytes: ${answers.map(r => r.status).join(', ')}`);
         const done = await json(`/v1/storage/upload/${id}/complete`, { method: 'POST', headers: auth(a.token), body: '{}' });
         assert(done.status === 201 && done.body.data.size === part * 3, `complete ${done.status}: ${JSON.stringify(done.body.error ?? done.body.data)}`);
+        assert(await storedBytes(a.token, done.body.data.key) === part * 3, 'the completed file does not read back at its size');
     });
 
     await test('chunks in sequence still fill one file up to the ceiling and complete (the designed use)', async () => {
@@ -134,6 +142,7 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         }
         const done = await json(`/v1/storage/upload/${id}/complete`, { method: 'POST', headers: auth(a.token), body: '{}' });
         assert(done.status === 201 && done.body.data.size === part * 3, `complete ${done.status}: ${JSON.stringify(done.body.error ?? done.body.data)}`);
+        assert(await storedBytes(a.token, done.body.data.key) === part * 3, 'the completed file does not read back at its size');
     });
 
     await test('a chunk index past what any upload may have is refused (400) and an empty chunk is refused', async () => {
@@ -174,6 +183,8 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         const data = Buffer.from('level words').toString('base64');
         const json400 = await json('/v1/storage', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ key: `uplim-word-j-${Date.now()}.txt`, data, mime_type: 'text/plain', visibility: 'everyone' }) });
         assert(json400.status === 400, `a JSON body with visibility "everyone": ${json400.status}`);
+        const list = JSON.stringify((await json('/v1/storage', { headers: auth(a.token) })).body.data);
+        assert(!list.includes('uplim-word-j-') && !list.includes('uplim-word-everyone-') && list.includes('uplim-word-owner-'), 'a refused visibility word left a file listed');
     });
 
     await test('a presigned upload of a workspace file that names no workspace gets no URL (400), as the write refuses it', async () => {
@@ -181,6 +192,9 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `presigned workspace with no workspace: ${r.status} ${JSON.stringify(r.body.error ?? Object.keys(r.body.data ?? {}))}`);
         const ok = await json('/v1/storage', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ key: `uplim-ps-${Date.now()}.txt`, mode: 'presigned', mime_type: 'text/plain', visibility: 'private' }) });
         assert(ok.status === 200 && typeof ok.body.data.upload_url === 'string', `presigned private: ${ok.status} ${JSON.stringify(ok.body.error)}`);
+        const put = await fetch((ok.body.data.upload_url as string).replace(/^(?!http)/, BASE), { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'presigned bytes' });
+        const putKey = put.status === 200 ? String(((await put.json()) as { key?: string }).key) : '';
+        assert(put.status === 200 && await storedBytes(a.token, putKey) === 'presigned bytes'.length, `the presigned PUT does not read back: ${put.status} ${putKey}`);
     });
 
     await test('another account reading a file by reference gets one answer whether the file exists or not; the owner\'s own agent still hears which', async () => {

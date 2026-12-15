@@ -12,6 +12,7 @@
 //   5. notify-owner tells the owner once per code.
 //   6. On a store place the request and its build code are the buyer's (the operator account) only.
 //
+// 2026-12-15 -- Rule 2b: the refused second request reads the place's request still in its first state.
 // v1.4.0 -- 2026-12-02 -- The first request is a store place's: with the build code and no server
 //   attached it waits for the operator with the code (pending.buildCode); BUILD_CONNECT_FIRST is gone.
 // v1.3.0 -- 2026-12-02 -- On a store place another account is refused 403 NOT_THE_BUYER on the read
@@ -173,6 +174,8 @@ try {
     await test('a second request from the place is refused with BUILD_REQUEST_EXISTS', async () => {
         const again = await json('/v1/build-with-you/request', bearer(operatorToken, { method: 'POST', body: JSON.stringify(spec) }));
         assert(again.status === 409 && again.body.error?.code === 'BUILD_REQUEST_EXISTS', `again ${again.status} ${again.text}`);
+        const kept = await json('/v1/build-with-you/request', bearer(operatorToken));
+        assert(kept.status === 200 && kept.body.data.request?.state === 'waiting-for-operator', `the refused repeat changed the request: ${kept.status} ${kept.text.slice(0, 300)}`);
     });
 
     await test('the operator routes refuse no credential, a wrong password and a customer', async () => {
