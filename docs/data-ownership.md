@@ -64,7 +64,9 @@ deleted it, and answers with `restorable_until`. `POST /v1/memory/{key}/restore`
 `aimeat_memory_restore` put it back; `GET /v1/memory/deleted` lists what is waiting.
 `aimeat/src/services/memory-bin-sweep.ts` removes for good what has passed the window, hourly and
 once shortly after start. `AIMEAT_MEMORY_DELETE_GRACE_DAYS` sets the window; zero makes a delete final
-at once.
+at once. A workspace document's comments stay while any copy of it is live or can be restored, so a
+restore brings them back; the sweep that removes its last copy removes them too
+(`aimeat/src/services/workspace/document-purge.ts`).
 
 **What skips the window, by design:** workspace rows, a whole workspace, deleting an organism and
 removing a Design Book part (all four need the `memory:purge` permission, an organism `organism:write`

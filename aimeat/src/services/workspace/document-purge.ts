@@ -1,0 +1,87 @@
+/**
+ * @file src/services/workspace/document-purge.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What a workspace document leaves when the bin sweep ends it for good: its comment thread.
+ *
+ *   A delete of a document puts its copies into the bin for the grace window, and its comments stay
+ *   live, so a restore brings the document back with its thread. Once the sweep purges the copies
+ *   and no copy of the document is left (no `.latest`, `.draft` or bare copy, under anyone, live or
+ *   in the bin), nothing could bring it back, and the thread was left for good under
+ *   `meta.comments.<space>~<id>.`. The sweep (services/memory-bin-sweep.ts) reads the binned
+ *   copies it is about to purge (binnedDocumentsBefore), purges, and then hands the documents to
+ *   dropThreadsOfPurgedDocuments, which removes each thread through the comments' own removal step
+ *   (services/organism/comments.ts removeDocumentThread).
+ *
+ *   Other ends of a document are not here: a workspace or organism delete removes every key under its
+ *   prefix, comments included (services/organism/delete-op.ts, lifecycle.ts deleteOrganismRecords),
+ *   and an account erasure keeps the person's documents and comments in the organism
+ *   (services/workspace/place-held.ts).
+ * @structure PurgedDocument · binnedDocumentsBefore · dropThreadsOfPurgedDocuments
+ * @usage const docs = await binnedDocumentsBefore(storage, cutoff); await storage.purgeDeletedMemory(cutoff);
+ *   await dropThreadsOfPurgedDocuments(storage, config, docs);
+ * @version-history
+ *   v1.0.0 — 2026-12-16 — Initial (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
+ */
+import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
+import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
+import { removeDocumentThread } from '../organism/comments.js';
+import { readWorkspaceManifest } from './meta.js';
+import { instanceFromKey } from './record-key.js';
+
+/** One document with a copy the sweep is about to purge: its workspace, its base key and one copy's key. */
+export interface PurgedDocument { organismId: string; ws: string; base: string; key: string }
+
+/** Rows of the bin read per page. */
+const PAGE = 500;
+
+/**
+ * The workspace documents with a copy in the bin deleted before `cutoffIso`, one entry per document.
+ * Read BEFORE the purge, which answers only a count.
+ */
+export async function binnedDocumentsBefore(storage: Storage, cutoffIso: string): Promise<PurgedDocument[]> {
+  const out = new Map<string, PurgedDocument>();
+  for (let offset = 0; ; offset += PAGE) {
+    const { items } = await storage.listAllDeletedMemory({ prefix: 'organism.', limit: PAGE, offset });
+    for (const r of items) {
+      const deletedAt = (r as { deletedAt?: string | Date | null }).deletedAt;
+      if (!deletedAt || new Date(deletedAt).toISOString() >= cutoffIso) continue;
+      const at = workspaceDocCopyOfKey(r.key);
+      if (!at) continue;
+      const base = `organism.${at.organismId}.w.${at.ws}.${at.rest}`;
+      if (!out.has(base)) out.set(base, { organismId: at.organismId, ws: at.ws, base, key: r.key });
+    }
+    if (items.length < PAGE) break;
+  }
+  return [...out.values()];
+}
+
+/** Whether any current copy of the document is left, live or in the bin, under anyone. */
+async function anyCopyLeft(storage: Storage, base: string): Promise<boolean> {
+  const copies = [base, `${base}.latest`, `${base}.draft`];
+  if ((await storage.getMemoryByKeysAnyOwner(copies)).length) return true;
+  // A draft a publish consumed is in the bin too, and counts: it can still be restored.
+  const binned = await storage.listAllDeletedMemory({ prefix: base, limit: 100 });
+  return binned.items.some((r) => copies.includes(r.key));
+}
+
+/**
+ * After the purge: remove the comment thread of each document no copy of which is left. A document
+ * whose workspace is gone has no thread left either (its delete removed the prefix). Answers how many
+ * comments went; the sweep catches what it throws.
+ */
+export async function dropThreadsOfPurgedDocuments(storage: Storage, config: AimeatConfig, docs: readonly PurgedDocument[]): Promise<number> {
+  let removed = 0;
+  for (const d of docs) {
+    if (await anyCopyLeft(storage, d.base)) continue;
+    const manifest = await readWorkspaceManifest(storage, d.organismId, d.ws, config.nodeId);
+    const types = (manifest?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown }>;
+    const namespaces = types.flatMap((t) => (typeof t.namespace === 'string' && t.namespace ? [t.namespace] : []));
+    const inst = instanceFromKey(`organism.${d.organismId}.w.${d.ws}`, namespaces, d.key);    if (!inst) continue;
+    // A comment names its space by the space's name or by its namespace, as its writer gave it.
+    const spaces = [inst.namespace, ...types.filter((t) => t.namespace === inst.namespace && typeof t.name === 'string').map((t) => t.name as string)];
+    removed += await removeDocumentThread(storage, config, d.organismId, d.ws, spaces, inst.instance);
+  }
+  return removed;
+}

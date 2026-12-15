@@ -21,8 +21,12 @@
  *   - Before the sweep: the old record cannot be restored; the young one is still listed
  *   - The sweep: the old row is gone, the young one and the live one are not
  *   - After: the young one is restored whole
+ *   - A workspace document's comment thread: kept while the document is in the bin and after its
+ *     restore; gone when the sweep purges its last copy; kept for a document whose draft is still live
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-bin-purge
  * @version-history
+ *   2026-12-16 — A workspace document's comment thread and the sweep
+ *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F05a-02).
  */
 
@@ -143,6 +147,71 @@ await test('The record inside the window is restored whole', async () => {
     const read = await json(`/v1/memory/${YOUNG}`, { headers: auth(token) });
     assert(read.status === 200 && read.body.data.value?.note === YOUNG, `it is back with its value: ${read.status} ${JSON.stringify(read.body)}`);
     assert(!(await binKeys()).includes(YOUNG), 'and out of the bin');
+});
+
+// ── A workspace document's comment thread ────────────────────────────────────
+// The thread stays while any copy of the document is live or in the bin, so a restore brings it back
+// with its comments; when the sweep purges the last copy, the thread goes
+// (services/workspace/document-purge.ts, wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
+
+console.log('\nA workspace document\'s comment thread');
+let orgId = '';
+let WS = '';
+const docKey = (id: string, suffix = '.latest') => `organism.${orgId}.w.${WS}.shared.notes.${id}${suffix}`;
+const threadOf = async (id: string): Promise<string[]> => {
+    const r = await json(`/v1/organisms/${orgId}/comments?ws=${WS}&space=notes&instance_id=${id}`, { headers: auth(token) });
+    assert(r.status === 200, `comments of ${id}: ${r.status} ${JSON.stringify(r.body)}`);
+    return (r.body.data.comments as Array<{ body: string }>).map(c => c.body);
+};
+const sweepNow = () => sweepMemoryBin(storage!, { memoryDeleteGraceDays: 7, nodeId: NODE_ID } as AimeatConfig);
+
+await test('Setup: two published notes with a comment each; the second also has an open draft', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(token), body: JSON.stringify({ name: `Bin threads ${stamp}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' }) });
+    assert(o.status === 201, `organism: ${o.status} ${JSON.stringify(o.body)}`);
+    orgId = o.body.data.organism.id;
+    const w = await json(`/v1/organisms/${orgId}/workspaces`, { method: 'POST', headers: auth(token), body: JSON.stringify({ name: 'Notes', manifest: { objectTypes: [
+        { name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', kind: 'document', writeRole: 'member' }] } }) });
+    assert(w.status === 201, `workspace: ${w.status} ${JSON.stringify(w.body)}`);
+    WS = w.body.data.ws;
+    for (const id of ['gone', 'kept']) {
+        const d = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, space: 'notes', id, value: { title: id, markdown: `# ${id}` } }) });
+        assert(d.status === 200 || d.status === 201, `draft ${id}: ${d.status} ${JSON.stringify(d.body)}`);
+        const p = await json(`/v1/organisms/${orgId}/publish`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, namespace: 'shared.notes', id }) });
+        assert(p.status === 200 || p.status === 201, `publish ${id}: ${p.status} ${JSON.stringify(p.body)}`);
+        const c = await json(`/v1/organisms/${orgId}/comments`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, space: 'notes', instance_id: id, body: `About ${id}` }) });
+        assert(c.status === 201, `comment on ${id}: ${c.status} ${JSON.stringify(c.body)}`);
+    }
+    const again = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ws: WS, space: 'notes', id: 'kept', value: { title: 'kept', markdown: '# kept, edited' } }) });
+    assert(again.status === 200 || again.status === 201, `the open draft: ${again.status} ${JSON.stringify(again.body)}`);
+    assert((await threadOf('gone')).join() === 'About gone' && (await threadOf('kept')).join() === 'About kept', 'both threads read back');
+});
+
+await test('During the grace window and after a restore, a deleted note keeps its thread', async () => {
+    const d = await json(`/v1/memory/${encodeURIComponent(docKey('gone'))}`, { method: 'DELETE', headers: auth(token) });
+    assert(d.status === 200, `delete: ${d.status} ${JSON.stringify(d.body)}`);
+    assert((await threadOf('gone')).join() === 'About gone', 'the thread of a note in the bin');
+    await sweepNow();
+    assert((await threadOf('gone')).join() === 'About gone', 'a sweep inside the window took the thread');
+    const r = await json(`/v1/memory/${encodeURIComponent(docKey('gone'))}/restore`, { method: 'POST', headers: auth(token), body: '{}' });
+    assert(r.status === 200, `restore: ${r.status} ${JSON.stringify(r.body)}`);
+    const back = await json(`/v1/memory/${encodeURIComponent(docKey('gone'))}`, { headers: auth(token) });
+    assert(back.status === 200 && (await threadOf('gone')).join() === 'About gone', `the note and its thread after the restore: ${back.status}`);
+});
+
+await test('The sweep that purges the last copy takes the thread; a note with its draft still live keeps its thread', async () => {
+    for (const id of ['gone', 'kept']) {
+        const d = await json(`/v1/memory/${encodeURIComponent(docKey(id))}`, { method: 'DELETE', headers: auth(token) });
+        assert(d.status === 200, `delete ${id}: ${d.status} ${JSON.stringify(d.body)}`);
+        assert(await backdateTombstone(docKey(id), new Date(Date.now() - 8 * DAY)) === 1, `backdate ${id}`);
+    }
+    // The publish put the draft it consumed into the bin before the delete: it is past the window too.
+    assert(await backdateTombstone(docKey('gone', '.draft'), new Date(Date.now() - 9 * DAY)) === 1, 'backdate the consumed draft of gone');
+    await sweepNow();
+    assert(await storage!.getMemory(ownerGhii, docKey('gone')) === null, 'the purged copy is gone');
+    const gone = await threadOf('gone');
+    assert(gone.length === 0, `the purged note's thread stayed: ${JSON.stringify(gone)}`);
+    const draft = await json(`/v1/memory/${encodeURIComponent(docKey('kept', '.draft'))}`, { headers: auth(token) });
+    assert(draft.status === 200 && (await threadOf('kept')).join() === 'About kept', `the note with a live draft lost its thread (draft ${draft.status})`);
 });
 
 try { await (storage as Storage | null)?.close?.(); } catch { /* the process is going away regardless */ }
