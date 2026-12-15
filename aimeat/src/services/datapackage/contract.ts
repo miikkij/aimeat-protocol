@@ -34,6 +34,8 @@
  * @usage
  *   import { buildDescriptor, contentHashOf, descriptorKey } from './contract.js';
  * @version-history
+ *   v1.7.1 -- 2026-12-15 -- PublishInput.confirmPersonalPublic says that from an app, an extension or an
+ *     unattended run it files a publish request (F-13af3a5d43). A comment only.
  *   v1.7.0 -- 2026-11-01 -- AimeatBlock.attribution and AimeatBlock.i18n (title, description and
  *     attribution per language), both inside the content hash; `licenses[]` carries the deed as `path`
  *     and the name as `title` (./licences.ts; WP10e A2, A3).
@@ -184,7 +186,8 @@ export interface PublishInput {
     /** Who reads it: 'public' (default), 'members', 'organism:<id>' or 'private' (./audience.ts). */
     visibility?: string;
     /** The owner confirms a public package whose producer's data map marks its data personal
-     *  (./personal-guard.ts). Not in the content hash. */
+     *  (./personal-guard.ts). Not in the content hash. From an app, an extension or an unattended run
+     *  it files a publish request instead of confirming. */
     confirmPersonalPublic?: boolean;
 }
 

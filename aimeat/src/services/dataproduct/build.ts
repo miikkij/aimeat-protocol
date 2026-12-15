@@ -20,6 +20,11 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const out = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-15 — runProduct gives the publish its app (ctx.app) and the personal columns it includes, so
+ *     the personal-data check asks about them; a run an app started or a schedule or a source change
+ *     fired cannot confirm on its own: its version is stored below public and one publish request asks
+ *     the owner, whose approval holds for the later versions (F-13af3a5d43, the developer's decision
+ *     of 2026-12-15, portion 10 decision 1).
  *   2026-12-14 — A run that a schedule or a source change fired, or that an app started, does not publish
  *     a package its owner withdrew: it fails with PACKAGE_WITHDRAWN, which says how to restore it, and
  *     the owner's own run by hand restores it as before (secaudit m11, F-36e7ad6604).
@@ -40,7 +45,8 @@ import type { PublishInput, TableSchema } from '../datapackage/contract.js';
 import { publishPackage } from '../datapackage/store.js';
 import { versionSourceTargets } from '../datapackage/source-labels.js';
 import { inferSchema, validateRows, type ValidationIssue } from '../datapackage/table.js';
-import { datapackagePublishGate, fileDatapackageAsk } from '../datapackage/publish-ask.js';
+import { datapackagePublishGate, askAfterPublish } from '../datapackage/publish-ask.js';
+import { requesterOf } from '../publish-requests/ask.js';
 import { closedNodeWarnings } from '../closed-node-level.js';
 import { descriptorToOdps, odpsToYamlDocument } from '../datapackage/odps.js';
 import { odpsAddress } from '../datapackage/odps-read.js';
@@ -203,6 +209,11 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
         // A run a schedule or a source change fired, or an app started, brings no withdrawn package back;
         // the owner's own run by hand does (datapackage/store.ts restoresWithdrawn).
         ...(ctx.schedule || ctx.app ? { unattended: true } : {}),
+        // The personal-data check asks about the app that started the run (its data map) and about the
+        // personal columns the run includes; a confirmation in the definition stands for the owner only
+        // on a run a person started (datapackage/personal-guard.ts, F-13af3a5d43).
+        ...(ctx.app ? { app: ctx.app } : {}),
+        ...(prepared.combined.personalIncluded.length ? { personalColumns: prepared.combined.personalIncluded } : {}),
     }, { labelSource });
     if (!out.ok) {
         const first = out.issues?.[0];
@@ -211,9 +222,9 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
             out.code === 'QUALITY_GATE' ? 422 : out.code === PERSONAL_DATA_PUBLIC || out.code === PACKAGE_WITHDRAWN ? 409 : 400);
     }
     emitChange('files');
-    const asked = gate.requester
-        ? await fileDatapackageAsk(store, ctx.caller.owner, gate.requester, ownerGhii, def.name, out.contentHash, gate.from)
-        : closedNodeWarnings(gate.warning);
+    // The gate's request, or the one a confirmation the run may not give on its own files.
+    const asked = await askAfterPublish(store, ctx.caller.owner, ownerGhii, def.name, out, gate, () => requesterOf(store, ctx.caller, ctx.app))
+        ?? closedNodeWarnings(gate.warning);
     return {
         package_id: out.descriptor.aimeat.packageId, content_hash: out.contentHash, descriptor_url: out.descriptorUrl,
         odps_url: odpsAddress(ctx.deps.config.baseUrl, ctx.caller.owner, def.name, out.contentHash),

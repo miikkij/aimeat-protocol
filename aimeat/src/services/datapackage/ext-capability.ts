@@ -49,6 +49,9 @@
  *     ...callerPackageReader(ext.installedBy, caller) });
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
+ *   v1.6.0 -- 2026-12-15 -- publish() with confirmPersonalPublic for a package an app's data map marks
+ *     personal returns `publishRequest` and stores the version below public: an extension cannot give
+ *     the owner's confirmation on its own (F-13af3a5d43, the developer's decision of 2026-12-15).
  *   v1.5.0 -- 2026-12-14 -- callerPackageReader: an extension of another account reads the caller's
  *     packages with the caller's own credential and scopes, not as the owner in person; the caller's
  *     own extension reads as before (the owner's decision of 2026-12-14, replacing the 2026-10-20
@@ -81,7 +84,9 @@ import { openPackage, parseRef, publishPackage, readRows, recordFailure, type Pr
 import { packageCopyTargets, versionSourceTargets } from './source-labels.js';
 import type { LabelTrail } from './label-trail.js';
 import { ownerAuthOf, type DatapackageReader } from './audience.js';
-import { datapackageGateOf, fileDatapackageAsk } from './publish-ask.js';
+import { datapackageGateOf, askAfterPublish } from './publish-ask.js';
+import { requesterOf } from '../publish-requests/ask.js';
+import type { PublishRequester } from '../publish-requests/store.js';
 import { askActors, type PublishActor } from '../publish-actors.js';
 import { localAccountName } from '../../utils/gaii.js';
 
@@ -223,9 +228,21 @@ export function makeExtensionDataPackage(deps: {
             }
             // Published at the level the package had, and making it public waits for the owner: a
             // return, not a throw, because the version did land. `publishRequest` says what to tell them.
-            const asked = gate?.kind === 'go' && gate.requester
-                ? await fileDatapackageAsk(store, localAccountName(ownerGhii), gate.requester, ownerGhii, input.name, out.contentHash, gate.from)
-                : null;
+            // Or the extension confirmed a public package from personal data on its own, which is not the
+            // owner's confirmation: the version landed below public and one request asks the owner
+            // (./personal-guard.ts, F-13af3a5d43). The one who asks is the principal behind the run.
+            const personalRequester = (): PublishRequester => {
+                const actor = deps.publishers?.[0];
+                if (!actor) {
+                    return producedBy.gaii.includes('#')
+                        ? { principal: producedBy.gaii, kind: 'agent', sub: producedBy.gaii }
+                        : { principal: ownerGhii, kind: 'person', sub: localAccountName(ownerGhii) };
+                }
+                const r = requesterOf(store, actor.caller, actor.app);
+                return actor.requesterPrincipal ? { ...r, principal: actor.requesterPrincipal } : r;
+            };
+            const asked = await askAfterPublish(store, localAccountName(ownerGhii), ownerGhii, input.name, out,
+                gate?.kind === 'go' ? gate : null, personalRequester);
             return {
                 packageId: out.descriptor.aimeat.packageId,
                 contentHash: out.contentHash,

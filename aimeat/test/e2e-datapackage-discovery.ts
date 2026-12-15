@@ -19,9 +19,14 @@
  *   D1.5 The ARD manifest, the API catalog and the bootstrap name the data catalogue.
  *   D1.6 aimeat://datapackage/{owner}/{name} reads the descriptor and the first rows as the session.
  *   D1.7 An app whose data map marks its data personal is refused a public publish (409
- *     PERSONAL_DATA_PUBLIC, nothing written) until the request confirms; the confirmation stays on the
- *     package; a map row naming the package's own family decides alone.
+ *     PERSONAL_DATA_PUBLIC, nothing written); the app's own confirmation files a publish request, the
+ *     owner's approval makes it public and stays on the package; a map row naming the package's own
+ *     family decides alone.
  * @version-history
+ *   v1.3.0 — 2026-12-15 — D1.7b: the app's own confirm_personal_public answers 202 with a publish
+ *     request, the package is not public until the owner approves it, and the next version is not
+ *     asked again (F-13af3a5d43, the developer's decision of 2026-12-15, portion 10 decision 1).
+ *     D1.7e: a public package keeps its public version for strangers while the app's version waits.
  *   v1.2.1 — 2026-11-18 — ODPS v4.2: the data holder is read under its language key (dataHolder.en).
  *   v1.2.0 — 2026-11-02 — The suite follows WP10e (fbf5ec149), whose source change these three
  *     assertions still described the old way, so they were red on main since then: D1.3a dct:license
@@ -430,11 +435,17 @@ await test('D1.7a The app\'s public publish is refused 409 PERSONAL_DATA_PUBLIC 
     assert(d.status === 404, `something was written: ${d.status}`);
 });
 
-await test('D1.7b Below public it is not asked; with the confirmation it goes public, and the next public version is not asked again', async () => {
+await test('D1.7b Below public it is not asked; the app\'s own confirmation files a publish request, the owner\'s approval makes it public, and the next public version is not asked again', async () => {
     const mem = await publish(appToken, G.two, 'members');
     assert(mem.status === 201, `members: ${show(mem)}`);
-    const ok = await publish(appToken, G.one, 'public', { confirm_personal_public: true });
-    assert(ok.status === 201, `confirmed: ${show(ok)}`);
+    // Assertion changed on the developer's decision of 2026-12-15 (portion 10 decision 1): an app's own confirmation now files a publish request
+    const asked = await publish(appToken, G.one, 'public', { confirm_personal_public: true });
+    assert(asked.status === 202 && String(asked.body.data?.publish_request?.approve_url ?? '').startsWith('http'), `confirmed by the app: ${show(asked)}`);
+    const closed = await call(`/v1/datapackages/${A.name}/${G.one}/rows/items`);
+    assert(closed.status === 404, `public before the owner approved: ${show(closed)}`);
+    const d = await call(`/v1/publish-requests/${asked.body.data.publish_request.request_id}/decision`, { token: A.token, body: { decision: 'approve' } });
+    assert(d.status === 200, `approve: ${show(d)}`);
+    assert((await call(`/v1/datapackages/${A.name}/${G.one}/rows/items`)).status === 200, 'anonymous does not read the approved package');
     const list = await call('/v1/datapackages', { token: A.token });
     const ptr = (list.body.data.packages as Body[]).find(p => p.name === G.one);
     assert(ptr?.personalPublicConfirmed?.at && ptr.visibility === 'public', `pointer ${JSON.stringify(ptr)}`);
@@ -451,6 +462,37 @@ await test('D1.7c A map row naming the package\'s own datapkg/ family decides al
     assert(r.status === 200 || r.status === 201, `public with an own "no" row: ${show(r)}`);
     const owner = await publish(A.token, `dscgown${stamp}`, 'public');
     assert(owner.status === 201, `the owner in person was asked: ${show(owner)}`);
+});
+
+await test('D1.7e A public package keeps its public version while the app\'s new version waits: strangers read the previous one as latest and by number on REST, OData and /v1/pub, and the new one after the approval', async () => {
+    const name = `dscgkeep${stamp}`;
+    const body = (label: string) => ({ name, changes: label, visibility: 'public', resources: [{ name: 'items', rows: [{ id: 1, label }, { id: 2, label: `${label}-2` }] }] });
+    const v1 = await call('/v1/datapackages', { token: A.token, body: body('keep-v1-old') });
+    assert(v1.status === 201, `the owner's public version: ${show(v1)}`);
+    const h1 = v1.body.data.content_hash as string;
+    const v2 = await call('/v1/datapackages', { token: appToken, body: { ...body('keep-v2-new'), confirm_personal_public: true } });
+    assert(v2.status === 202 && v2.body.data.publish_request?.request_id, `the app's version waits: ${show(v2)}`);
+    const h2 = v2.body.data.content_hash as string;
+    assert(h1 !== h2, 'two versions');
+    const latest = await call(`/v1/datapackages/${A.name}/${name}`);
+    assert(latest.status === 200 && latest.body.data.descriptor?.aimeat?.contentHash === h1, `a stranger's latest is the previous version: ${show(latest)}`);
+    const rowsNow = await call(`/v1/datapackages/${A.name}/${name}/rows/items`);
+    assert(rowsNow.status === 200 && rowsNow.text.includes('keep-v1-old') && !rowsNow.text.includes('keep-v2-new'), `rows: ${show(rowsNow)}`);
+    assert((await call(`/v1/datapackages/${A.name}/${name}?version=${encodeURIComponent(h1)}`)).status === 200, 'the previous version by number');
+    assert((await call(`/v1/datapackages/${A.name}/${name}?version=${encodeURIComponent(h2)}`)).status === 404, 'a stranger reads the waiting version by number');
+    const odata = await call(`/v1/odata/${A.name}/${name}/items`);
+    assert(odata.status === 200 && odata.text.includes('keep-v1-old') && !odata.text.includes('keep-v2-new'), `OData: ${show(odata)}`);
+    const pub1 = pathOf(v1.body.data.resources[0].url as string);
+    const pub2 = pathOf(v2.body.data.resources[0].url as string);
+    assert((await call(pub1)).status === 200, `/v1/pub of the previous version: ${pub1}`);
+    assert((await call(pub2)).status === 404, `/v1/pub of the waiting version: ${pub2}`);
+    const d = await call(`/v1/publish-requests/${v2.body.data.publish_request.request_id}/decision`, { token: A.token, body: { decision: 'approve' } });
+    assert(d.status === 200, `approve: ${show(d)}`);
+    const after = await call(`/v1/datapackages/${A.name}/${name}`);
+    assert(after.status === 200 && after.body.data.descriptor?.aimeat?.contentHash === h2, `after the approval latest is the new version: ${show(after)}`);
+    const rowsAfter = await call(`/v1/datapackages/${A.name}/${name}/rows/items`);
+    assert(rowsAfter.text.includes('keep-v2-new'), `rows after the approval: ${show(rowsAfter)}`);
+    assert((await call(pub2)).status === 200, '/v1/pub of the approved version');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

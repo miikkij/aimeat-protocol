@@ -32,6 +32,9 @@
  *   import { registerCoreDataPackageTools } from './core-datapackage.js';
  *   registerCoreDataPackageTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-15 — aimeat_datapackage_publish files its publish request through askAfterPublish, the
+ *     function POST /v1/datapackages uses, so a personal-data request is filed the same way on both
+ *     (F-13af3a5d43). An agent's publish asks what it asked before.
  *   2026-12-14 — aimeat_datapackage_export format url answers `odata_url`, and its spreadsheet recipe
  *     opens the OData feed in place of the CSV (the Google Sheets IMPORTDATA formula is gone), and
  *     aimeat_datapackage_publish's note names the feed for a spreadsheet: the CSV keeps a cell that
@@ -82,7 +85,8 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { datapackagePublishGate, fileDatapackageAsk } from '../services/datapackage/publish-ask.js';
+import { datapackagePublishGate, askAfterPublish } from '../services/datapackage/publish-ask.js';
+import { requesterOf } from '../services/publish-requests/ask.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { annotationsFor } from './annotations.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
@@ -249,9 +253,9 @@ export function registerCoreDataPackageTools(
             }
             // The open page hears about it, the same domain POST /v1/datapackages emits.
             emitChange('files');
-            const asked = gate.requester
-                ? await fileDatapackageAsk(store, caller().owner, gate.requester, ownerGhii, name, out.contentHash, gate.from)
-                : closedNodeWarnings(gate.warning);
+            // The gate's request, or the personal-data one POST /v1/datapackages files the same way.
+            const asked = await askAfterPublish(store, caller().owner, ownerGhii, name, out, gate, () => requesterOf(store, caller()))
+                ?? closedNodeWarnings(gate.warning);
             return jsonContent({
                 ...(await writeProvenanceEcho(storage, config, out.descriptor.aimeat.aiProvenanceId)),
                 // Published, not public yet: the owner approves (its next_step says what to tell them).

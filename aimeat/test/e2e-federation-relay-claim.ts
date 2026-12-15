@@ -18,6 +18,9 @@
  *
  *   Node R (receiver) 28293. Peers: relay-ok (permitted), relay-demoted (allowRouting false).
  * @version-history
+ *   v1.6.0 -- 2026-12-15 -- A new test: the overview marks the relay recorded without a claim "name
+ *     not verified" and the signed one as verified, and keeps the record (F-29cf179106). The earlier
+ *     assertions are unchanged.
  *   v1.5.2 -- 2026-10-23 -- The operator comes from setupOperator (a password and the password
  *     sign-in); POST /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
  *   v1.5.1 -- 2026-10-16 -- The node this suite starts follows the run's backend
@@ -528,6 +531,21 @@ await test('the federation answer says which peers relay with a claim, which wit
     assert(d.relay_claims.node_setting === nodeSetting, `the node's own answer: expected ${nodeSetting}, got ${d.relay_claims.node_setting}`);
     assert(d.relay_claims.default_becomes_required_in === '3.20.0' && d.relay_claims.optional_removed_in === '4.0.0',
         `the two versions are named: ${JSON.stringify(d.relay_claims)}`);
+});
+
+await test('the federation answer marks the relay recorded without a claim "name not verified", and the signed one as verified (F-29cf179106)', async () => {
+    const ov = await json('/v1/admin/federation/overview', { headers: auth() });
+    assert(ov.status === 200, `overview: ${ov.status}`);
+    const d = ov.body.data;
+    const demoted = d.roster.find((r: any) => r.node_id === DEMOTED_NODE);
+    assert(demoted.relay_claim.last_unclaimed_name_verified === false
+        && String(demoted.relay_claim.last_unclaimed_note).startsWith('name not verified'),
+        `the unproven record is marked: ${JSON.stringify(demoted.relay_claim)}`);
+    assert(String(d.relay_claims.not_ready_note).startsWith('name not verified'), `the not-ready list is marked: ${JSON.stringify(d.relay_claims)}`);
+    const ok = d.roster.find((r: any) => r.node_id === OK_NODE);
+    assert(ok.relay_claim.last_claimed_name_verified === true, `the signed record shows as verified: ${JSON.stringify(ok.relay_claim)}`);
+    // The record stays: the time of the unproven relay is still in the answer.
+    assert(typeof demoted.relay_claim.last_unclaimed_at === 'string', `the record is kept: ${JSON.stringify(demoted.relay_claim)}`);
 });
 
 // ── The sender's own policy is unchanged ─────────────────────────────────────

@@ -22,10 +22,14 @@
  *     D1  a Dataspace participant's catalogue offers the recorded usage terms, not the pointer's.
  *     G1  a confirmation of a public package from personal data written onto the pointer skips no
  *         question: the app's public publish without the confirmation is refused 409
- *         PERSONAL_DATA_PUBLIC (plan D1.7); G2 the confirmed publish and the next version still work.
+ *         PERSONAL_DATA_PUBLIC (plan D1.7); G2 the app's confirmation files a publish request, the
+ *         owner's approval makes it public, and the next version still works.
  *   Each test fails on the code before WP9e.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-datapackage-pointer-forgery
  * @version-history
+ *   v1.2.0 — 2026-12-15 — G2: the app's own confirmation answers 202 with a publish request; the owner's
+ *     approval makes the package public and the next version is not asked again (F-13af3a5d43, the
+ *     developer's decision of 2026-12-15, portion 10 decision 1).
  *   v1.1.0 — 2026-11-01 — G1, G2: the personal-data guard's confirmation (WP9e, plan D1.7).
  *   v1.0.0 — 2026-11-01 — Initial (WP9e, cc-jouni-dataulos).
  */
@@ -199,10 +203,15 @@ await test('G1. A confirmation an app writes onto the pointer skips no question:
     assert((await call('GET', `/v1/datapackages/${A.name}/${name}/rows/items`)).status === 404, 'anonymous reads the package');
 });
 
-await test('G2. Usage: with the confirmation the app\'s publish goes public, and its next public version is not asked again', async () => {
+await test('G2. Usage: the app\'s own confirmation files a publish request, the owner\'s approval makes it public, and its next public version is not asked again', async () => {
     const name = `pfg1${stamp}`;
-    const ok = await appPublish(name, 'public', { confirm_personal_public: true });
-    assert(ok.status === 201, `confirmed: ${show(ok)}`);
+    // Assertion changed on the developer's decision of 2026-12-15 (portion 10 decision 1): an app's own confirmation now files a publish request
+    const asked = await appPublish(name, 'public', { confirm_personal_public: true });
+    assert(asked.status === 202 && String(asked.body.data?.publish_request?.approve_url ?? '').startsWith('http'), `confirmed by the app: ${show(asked)}`);
+    assert((await call('GET', `/v1/datapackages/${A.name}/${name}/rows/items`)).status === 404, 'anonymous reads the package before the owner approved');
+    const d = await call('POST', `/v1/publish-requests/${asked.body.data.publish_request.request_id}/decision`, A.token, { decision: 'approve' });
+    assert(d.status === 200, `approve: ${show(d)}`);
+    assert((await call('GET', `/v1/datapackages/${A.name}/${name}/rows/items`)).status === 200, 'anonymous does not read the approved package');
     const next = await call('POST', '/v1/datapackages', app, { name, changes: 'second', visibility: 'public', resources: rows('G-next') });
     assert(next.status === 201, `the next public version was asked again: ${show(next)}`);
     assert((await call('GET', `/v1/datapackages/${A.name}/${name}/rows/items`)).status === 200, 'anonymous reads the confirmed public package');

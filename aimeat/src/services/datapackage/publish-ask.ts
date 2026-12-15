@@ -15,13 +15,18 @@
  *   ctx.datapackage.publish (./ext-capability.ts) and the workflow datapackage step ask the same
  *   decision through datapackageGateOf, about the principals behind the run
  *   (services/publish-actors.ts), because they reach publishPackage with no request to ask.
- * @structure DatapackageGate · datapackagePublishGate · datapackageGateOf · fileDatapackageAsk
+ * @structure DatapackageGate · datapackagePublishGate · datapackageGateOf · fileDatapackageAsk · askAfterPublish
  * @usage
  *   const gate = await datapackagePublishGate(deps, caller, app, ownerGhii, name, body.visibility);
  *   if (gate.kind === 'refused') → 403
  *   const out = await publishPackage(deps, ownerGhii, { ...input, visibility: gate.visibility }, producedBy);
  *   const asked = gate.requester && out.ok ? await fileDatapackageAsk(deps, owner, gate.requester, ownerGhii, name, out.contentHash, gate.from) : {};
  * @version-history
+ *   v1.5.0 -- 2026-12-15 -- fileDatapackageAsk takes `personal`: the request for a public package from
+ *     personal data that an app, an extension or an unattended run confirmed on its own says so, and its
+ *     approval records the owner's confirmation; askAfterPublish files whichever request a publish
+ *     needs (finding F-13af3a5d43, the developer's decision of 2026-12-15, portion 10 decision 1).
+ *     A version stored only beside a public one names that one as `target.previous`.
  *   v1.4.0 -- 2026-10-31 -- The package's current audience is the one the service recorded
  *     (readTrustedVisibility), so a pointer rewritten through the generic storage routes does not make
  *     a later public publish read as no raise (secaudit2026oct31w2 round 10).
@@ -80,17 +85,47 @@ export async function datapackageGateOf(
   return { kind: 'go', visibility: kept, requester: ask.requester, from: kept };
 }
 
-/** File the request for the version just published. A filing that fails is a warning on the success answer. */
+/**
+ * File the request for the version just published. A filing that fails is a warning on the success answer.
+ * `personal`: the producer confirmed a public package from personal data on its own (./store.ts
+ * personalAsk); the request says so (`target.personal_data`), and its approval records the owner's
+ * confirmation (publish-requests/apply-datapackage.ts).
+ */
 export async function fileDatapackageAsk(
   ctx: PublishStoreCtx, owner: string, requester: PublishRequester, ownerGhii: string, name: string, contentHash: string, from: string,
+  opts: { personal?: boolean; previous?: string } = {},
 ): Promise<{ publish_request?: ReturnType<typeof publishRequestedBody>; warnings?: Array<{ code: 'PUBLISH_NOT_ASKED'; message: string }> }> {
   const filed = await fileAsk(ctx, owner, requester, {
     kind: 'datapackage',
-    target: { owner: ownerGhii, name, version: contentHash },
-    title: `the data package ${name}`,
+    // `previous`: the public version the package stays on while this one waits, stored only.
+    target: { owner: ownerGhii, name, version: contentHash, ...(opts.personal ? { personal_data: 'yes' } : {}),
+      ...(opts.previous ? { previous: opts.previous } : {}) },
+    title: opts.personal ? `the data package ${name}, made from personal data` : `the data package ${name}`,
     name,
     change: { field: 'visibility', from, to: 'public' },
   });
   if (filed.ok) return { publish_request: publishRequestedBody(ctx, filed) };
   return { warnings: [{ code: 'PUBLISH_NOT_ASKED', message: `Published as ${from}, not public: ${filed.message}` }] };
+}
+
+/**
+ * The request a finished publish files, or null when it needs none: the gate's, for a raise to public
+ * the publisher may not make, else the personal-data one, when the producer confirmed a public package
+ * from personal data on its own (./store.ts personalAsk). The two never meet: a publish the gate held
+ * below public is not public, so the personal-data check asks nothing. `personalRequester` names who
+ * asks; it runs only for the personal-data request.
+ */
+export async function askAfterPublish(
+  ctx: PublishStoreCtx, owner: string, ownerGhii: string, name: string,
+  out: { contentHash: string; personalAsk?: { from: string; storedOnly?: true; previous?: string } },
+  gate: { requester: PublishRequester | null; from: string } | null,
+  personalRequester: () => PublishRequester,
+): Promise<Awaited<ReturnType<typeof fileDatapackageAsk>> | null> {
+  if (gate?.requester) return fileDatapackageAsk(ctx, owner, gate.requester, ownerGhii, name, out.contentHash, gate.from);
+  if (out.personalAsk) {
+    const { from, storedOnly, previous } = out.personalAsk;
+    return fileDatapackageAsk(ctx, owner, personalRequester(), ownerGhii, name, out.contentHash, from,
+      { personal: true, ...(storedOnly && previous ? { previous } : {}) });
+  }
+  return null;
 }

@@ -28,6 +28,9 @@
  *   - GET  /v1/datapackages/:owner/:name/rows/:resource   a paginated row window, or ?format=csv the whole resource
  * @usage app.use(dataPackagesRouter(config, storage))
  * @version-history
+ *   2026-12-15 -- POST /v1/datapackages from an app grant that sends confirm_personal_public for a
+ *     package its data map marks personal answers 202 with a publish request: the version is stored
+ *     below public until the owner approves (F-13af3a5d43, the developer's decision of 2026-12-15).
  *   2026-12-14 -- POST /v1/datapackages answers 409 PACKAGE_WITHDRAWN when an app publishes a package
  *     its owner withdrew: the owner restores it by publishing it again (services/datapackage/store.ts).
  *   v1.12.0 -- 2026-11-02 -- GET /v1/datapackages/shared: the owner's "Data you share" (WP11).
@@ -100,7 +103,8 @@ import { setPackageExchange } from '../services/exchange/datapackage.js';
 import { validateBody } from '../models/schemas.js';
 import { DatapackageExchangeSchema } from '../models/exchange-datapackage-schemas.js';
 import { exchangeOutcome, reconcileAfterPackageWrite } from '../services/exchange/projection.js';
-import { datapackagePublishGate, fileDatapackageAsk } from '../services/datapackage/publish-ask.js';
+import { datapackagePublishGate, askAfterPublish } from '../services/datapackage/publish-ask.js';
+import { requesterOf } from '../services/publish-requests/ask.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { callerOf } from '../middleware/caller.js';
 import { denyScope403, deny403 } from '../auth/deny.js';
@@ -248,9 +252,10 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
             return;
         }
         emitChange('files');
-        const asked = gate.requester
-            ? await fileDatapackageAsk(store, req.auth!.owner, gate.requester, ownerGhii, input.name, out.contentHash, gate.from)
-            : closedNodeWarnings(gate.warning);
+        // The gate's request, or the one a producer's own confirmation of personal data files (personal-guard.ts).
+        const asked = await askAfterPublish(store, req.auth!.owner, ownerGhii, input.name, out, gate,
+            () => requesterOf(store, callerOf(req, config.nodeId, storage), req.auth?.app))
+            ?? closedNodeWarnings(gate.warning);
         // 202 when the version was published at the audience the package had and making it public waits for the owner.
         res.status(asked.publish_request ? 202 : out.unchanged ? 200 : 201).json(success(config.nodeId, {
             ...asked,

@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.58.0 -- 2026-12-15 -- The federation paragraph says that the name on a relay without a claim is
+ *     not verified (not_ready_note, last_unclaimed_note; F-29cf179106).
  *   v1.57.0 -- 2026-12-14 -- Merging two networks: aimeat_network_agreement hand_over and retire (federation phase 4, 4.5).
  *   v1.56.0 -- 2026-12-14 -- Network agreements: aimeat_network_agreement (federation phase 4, 4.4).
  *   v1.55.0 -- 2026-12-13 -- Networks of nodes: the members behind, and the network's AIMEAT group (federation phase 3).
@@ -224,7 +226,8 @@ true: \`signin.reaches_nobody\` means the sign-in policy is on and admits nobody
 usually nobody's decision. \`book.age_days\` says whether the directory is worth mirroring again.
 \`relay_claims.not_ready\` names the peers still relaying here without a signed claim: the default
 is required from 3.20.0, so this node refuses those relays unless it is set to optional. Tell the
-operator. \`aimeat_admin_federation_relay_claim_set\` keeps one such peer on optional until it
+operator, and say that the name is not verified: such a relay is named by its sender, so the list
+is a sign and not proof (\`not_ready_note\`, and \`last_unclaimed_note\` on the peer's row). \`aimeat_admin_federation_relay_claim_set\` keeps one such peer on optional until it
 updates, or holds one to required while the node is on optional. Each row of the peer list says how the peer
 arrived (\`origin\`): a peer a package grant or an install set added without the operator is
 \`recorded\` with who asked. \`aimeat_admin_federation_peer_remove\` with \`emergency: true\` removes a peer

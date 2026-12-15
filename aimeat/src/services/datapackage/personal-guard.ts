@@ -21,14 +21,28 @@
  *
  *   WHICH PRODUCERS. An app grant (the token's own app id, never a body field), and an extension, linked
  *   to the owner's apps whose map names it (a row whose `where` or `whereExactly` names the extension,
- *   or whose family is in its `ext:{name}` namespace). An agent, a workflow step and the owner by hand
- *   have no data map of their own and are not asked here; an agent without publish:public goes through
- *   the publish request, where the owner decides anyway.
- * @structure personalRowsFor · personalPublicGuard · PERSONAL_DATA_PUBLIC
+ *   or whose family is in its `ext:{name}` namespace). A data product run is asked about the app that
+ *   started it and about the personal columns it includes. An agent, a workflow step and the owner by
+ *   hand have no data map of their own and are not asked here; an agent without publish:public goes
+ *   through the publish request, where the owner decides anyway.
+ *
+ *   WHOSE CONFIRMATION. The owner's. The owner in person, and an agent of the owner, confirm with the
+ *   flag on their own request, as before. An app, an extension, a workflow step and an unattended data
+ *   product run cannot confirm on their own: their confirmed publish of a package with no recorded
+ *   confirmation is published below public, and one datapackage publish request asks the owner
+ *   (publish-ask.ts fileDatapackageAsk, `personal`). The approval records the confirmation on the
+ *   service's record (publish-requests/apply-datapackage.ts), so the package's later versions pass.
+ * @structure personalRowsFor · AskedPlacement · placementWhileAsked · personalPublicGuard · PERSONAL_DATA_PUBLIC
  * @usage
- *   const guard = await personalPublicGuard(deps, ownerGhii, name, visibility, producedBy, input.confirmPersonalPublic, trusted.personalPublicConfirmed);
+ *   const guard = await personalPublicGuard(deps, ownerGhii, name, visibility, producer, input.confirmPersonalPublic, trusted.personalPublicConfirmed);
  *   if (!guard.ok) return refusal;
+ *   if (guard.askOwner) → publish below public, and the caller files the request
  * @version-history
+ *   v1.2.0 — 2026-12-15 — The confirmation is the owner's: an app, an extension or an unattended run
+ *     that sends it gets `askOwner`, and the publish files one publish request instead of going public;
+ *     a data product run's personal columns are checked here too (finding F-13af3a5d43, the
+ *     developer's decision of 2026-12-15, portion 10 decision 1). placementWhileAsked: a public
+ *     package keeps its public version while the new one waits, stored only.
  *   v1.1.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.1.0 — 2026-11-01 — Decides on the confirmation the service recorded, not the pointer's
@@ -51,6 +65,15 @@ export interface GuardProducer {
   app?: string;
   /** The extension whose action published. */
   extension?: string;
+  /** The columns a data product run includes that a source's data map marks personal (dataproduct/combine.ts). */
+  personalColumns?: readonly string[];
+  /**
+   * May this producer's own confirmation stand for the owner's? Only when a person asked for this
+   * publish now: the owner in person, or an agent of the owner, by hand (./store.ts restoresWithdrawn).
+   * An app, an extension, a workflow step and an unattended data product run may not: their
+   * confirmation files one publish request the owner approves (askOwner).
+   */
+  confirmsForOwner: boolean;
 }
 
 /**
@@ -79,7 +102,7 @@ function namesExtension(map: DataMap, ext: string): boolean {
 }
 
 /** The data maps of the producer: the app's own, or the owner's apps that name the extension. */
-async function producerMaps(storage: Storage, ownerGhii: string, producer: GuardProducer): Promise<Array<{ app: string; map: DataMap }>> {
+async function producerMaps(storage: Storage, ownerGhii: string, producer: Pick<GuardProducer, 'app' | 'extension'>): Promise<Array<{ app: string; map: DataMap }>> {
   const owner = localAccountName(ownerGhii);
   if (producer.app) {
     const [appOwner, filename] = producer.app.split('/');
@@ -103,7 +126,7 @@ async function producerMaps(storage: Storage, ownerGhii: string, producer: Guard
 
 /** The personal rows that decide for this package, with the app each is from. Empty: nothing to ask. */
 export async function personalRowsFor(
-  storage: Storage, ownerGhii: string, name: string, producer: GuardProducer,
+  storage: Storage, ownerGhii: string, name: string, producer: Pick<GuardProducer, 'app' | 'extension'>,
 ): Promise<Array<{ app: string; row: DataMapRow }>> {
   const maps = await producerMaps(storage, ownerGhii, producer);
   const out: Array<{ app: string; row: DataMapRow }> = [];
@@ -115,15 +138,44 @@ export async function personalRowsFor(
   return out;
 }
 
+/** Where a version waits while the owner is asked (./store.ts personalAsk). */
+export interface AskedPlacement {
+  /** The version's own audience while it waits. */
+  from: string;
+  /** The package is public now: the version is stored only, and the package's recorded audience and
+   *  `latest` stay on `previous`, so its readers keep reading that version until the approval. */
+  storedOnly?: true;
+  /** The version the package stands on while this one waits (with `storedOnly`). */
+  previous?: string;
+}
+
+/**
+ * Where a version waits while the owner is asked (askOwner). A public package keeps its public
+ * version: the new one is stored only, at private (`storedOnly`). Any other package takes the version
+ * at the audience it had, as a publish the gate holds below public does, and a package with no
+ * version, or a withdrawn one, takes it private. `had` is what the service recorded
+ * (./audience-record.ts trustedAudienceOf).
+ */
+export function placementWhileAsked(had: { current?: string; withdrawnAt?: string; visibility?: string }): AskedPlacement {
+  const level = had.current && !had.withdrawnAt ? (had.visibility ?? 'public') : undefined;
+  if (level === 'public') return { from: 'private', storedOnly: true, previous: had.current };
+  return { from: level ?? 'private' };
+}
+
 export type PersonalGuardResult =
-  | { ok: true; confirmedAt?: string }
+  /** `askOwner`: the producer confirmed on its own, so this version is published below public and one
+   *  publish request asks the owner; their approval records the confirmation (apply-datapackage.ts). */
+  | { ok: true; confirmedAt?: string; askOwner?: true }
   | { ok: false; code: typeof PERSONAL_DATA_PUBLIC; message: string; rows: Array<{ app: string; what: string; holds: string }> };
 
 /**
  * May this version go public? Ok when it is not going public, when the package has a confirmation the
  * service recorded (`recorded`, ./audience-record.ts trustedAudienceOf; never the pointer file's own
- * word, which an app with storage:write rewrites), when the producer's data map marks nothing personal, or when the request confirms (then
- * `confirmedAt` is the stamp to record). Refused otherwise, before any write.
+ * word, which an app with storage:write rewrites), when nothing personal is in it (the producer's data
+ * map, and the personal columns a data product run includes), or when the request confirms. A
+ * confirmation from a producer that may confirm for the owner (`confirmsForOwner`) gives `confirmedAt`,
+ * the stamp to record; one from an app, an extension or an unattended run gives `askOwner`. Refused
+ * otherwise, before any write.
  */
 export async function personalPublicGuard(
   deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, name: string, visibility: string,
@@ -131,24 +183,35 @@ export async function personalPublicGuard(
 ): Promise<PersonalGuardResult> {
   if (visibility !== 'public') return { ok: true };
   if (recorded) return { ok: true };
-  if (!producer.app && !producer.extension) return { ok: true };
-  let rows: Array<{ app: string; row: DataMapRow }>;
-  try {
-    rows = await personalRowsFor(deps.storage, ownerGhii, name, producer);
-  } catch (err) {
-    // A map that cannot be read is not a statement that the data is personal; the publish goes on.
-    logger.warn('datapackage: the producer\'s data map could not be read, the personal-data check is skipped', { package: name, error: String(err) });
-    return { ok: true };
+  const columns = producer.personalColumns ?? [];
+  if (!producer.app && !producer.extension && !columns.length) return { ok: true };
+  let rows: Array<{ app: string; row: DataMapRow }> = [];
+  if (producer.app || producer.extension) {
+    try {
+      rows = await personalRowsFor(deps.storage, ownerGhii, name, producer);
+    } catch (err) {
+      // A map that cannot be read is not a statement that the data is personal; the publish goes on.
+      logger.warn('datapackage: the producer\'s data map could not be read, the personal-data check is skipped', { package: name, error: String(err) });
+    }
   }
-  if (!rows.length) return { ok: true };
-  if (confirm === true) return { ok: true, confirmedAt: new Date().toISOString() };
-  const named = rows.slice(0, 5).map(r => `"${r.row.what}" (${r.row.holds || 'no description'}) in ${r.app}`).join('; ');
+  if (!rows.length && !columns.length) return { ok: true };
+  if (confirm === true) {
+    // The owner's confirmation is the owner's: a producer that is not the owner asking now cannot give
+    // it on its own (the developer's decision of 2026-12-15, portion 10 decision 1).
+    return producer.confirmsForOwner ? { ok: true, confirmedAt: new Date().toISOString() } : { ok: true, askOwner: true };
+  }
+  const named = [
+    ...rows.slice(0, 5).map(r => `"${r.row.what}" (${r.row.holds || 'no description'}) in ${r.app}`),
+    ...(columns.length ? [`the columns ${columns.join(', ')}`] : []),
+  ].join('; ');
   return {
     ok: false, code: PERSONAL_DATA_PUBLIC,
     rows: rows.map(r => ({ app: r.app, what: r.row.what, holds: r.row.holds })),
     message: `The data map of the app that produces this package marks its data as personal: ${named}. `
       + 'Publishing it to public puts that data at an address anyone can read. Nothing was written. '
       + 'Ask the owner: when they agree, send the publish again with confirm_personal_public: true '
-      + '(confirmPersonalPublic in an extension); or publish it to members, an organism or private instead.',
+      + '(confirmPersonalPublic in an extension); or publish it to members, an organism or private instead. '
+      + 'Sent by an app, an extension or an unattended run, the confirmation files one publish request, '
+      + 'and the package goes public when the owner approves it.',
   };
 }

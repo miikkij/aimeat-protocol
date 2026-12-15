@@ -28,6 +28,13 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-15 — A public package from personal data that an app, an extension or an unattended run
+ *     confirms on its own is published at the audience it had (a first version private) and answers
+ *     `personalAsk`, so the caller files one publish request; the owner's approval records the
+ *     confirmation. A package that is public keeps its public version as `latest` while the new one
+ *     waits, stored only. A data product run's personal columns reach the same check (F-13af3a5d43,
+ *     the developer's decision of 2026-12-15, portion 10 decision 1). ProducedBy and
+ *     restoresWithdrawn moved to ./produced-by.ts and are re-exported here.
  *   2026-12-14 — A withdrawal made while a publish writes its files holds: the record refuses a publish
  *     that may not restore it, publishPackage answers PACKAGE_WITHDRAWN and deletes the new version's
  *     files (change-prover, secaudit m11).
@@ -146,7 +153,8 @@ import { fileTarget } from '../classification/labels.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { closedNodeLevel } from '../closed-node-level.js';
 import { datapackageVisibilityDefault } from '../content-defaults.js';
-import { personalPublicGuard, PERSONAL_DATA_PUBLIC } from './personal-guard.js';
+import { personalPublicGuard, placementWhileAsked, PERSONAL_DATA_PUBLIC, type AskedPlacement } from './personal-guard.js';
+import { type ProducedBy, restoresWithdrawn } from './produced-by.js';
 import { pruneOldVersions } from './retention.js';
 import { noticeSuperseded } from './share-notices.js';
 import { emitChange } from '../event-bus.js';
@@ -169,34 +177,8 @@ function rehashHeldTo(held: AiProvenanceRecordRow[], bytes: Buffer): void {
     }
 }
 
-/** Who produced this version. Every road knows it; none of them may make it up. */
-export interface ProducedBy {
-    /** The exact principal: an owner GHII, an agent GAII, or the owner on an unattended road. */
-    gaii: string;
-    kind: Descriptor['aimeat']['producer']['kind'];
-    ref?: string;
-    schedule?: string;
-    run?: string;
-    /** `owner/filename` of the app whose grant published (the token's own app id). Not stored: it
-     *  links the publish to the app's data map (./personal-guard.ts). */
-    app?: string;
-    /** The extension whose action published. Not stored, for the same check. */
-    extension?: string;
-    /** No person asked for this publish now: a data product run that a schedule or a source change
-     *  fired, or that an app started. Not stored; it decides whether a withdrawn package comes back. */
-    unattended?: boolean;
-}
-
-/**
- * Does this publish bring a withdrawn package back? Only one a person asked for now: the owner, or an
- * agent or ecosystem app acting with the owner's rights, publishing by hand or running a data product
- * by hand. A scheduled or on-change product run, an extension, a workflow step and an app do not: they
- * act on their own, and the owner took the package down (F-70b50d77ab, F-36e7ad6604).
- */
-export function restoresWithdrawn(p: Pick<ProducedBy, 'kind' | 'app' | 'extension' | 'unattended'>): boolean {
-    if (p.app || p.extension || p.unattended) return false;
-    return p.kind === 'manual' || p.kind === 'agent' || p.kind === 'dataproduct';
-}
+// Who produced a version, and whether its publish restores a withdrawn package (./produced-by.ts).
+export { type ProducedBy, restoresWithdrawn } from './produced-by.js';
 
 export type PublishResult =
     | { ok: true; descriptor: Descriptor; contentHash: string; descriptorUrl: string; unchanged: boolean;
@@ -206,7 +188,12 @@ export type PublishResult =
          *  deleted — a deletion nobody can see is how a history disappears unnoticed. */
         pruned: string[];
         /** True for a dry run: nothing was stored. */
-        dryRun?: boolean }
+        dryRun?: boolean;
+        /** The producer confirmed a public package from personal data on its own (./personal-guard.ts
+         *  askOwner): the version was published at `from`, or with `storedOnly` stored beside the
+         *  public version `previous`, and the caller files one publish request
+         *  (./publish-ask.ts fileDatapackageAsk with `personal`). */
+        personalAsk?: AskedPlacement }
     | { ok: false; code: 'INVALID_INPUT' | 'QUALITY_GATE' | 'NOT_ORGANISM_MEMBER' | typeof PERSONAL_DATA_PUBLIC | typeof PACKAGE_WITHDRAWN; message: string; issues: ValidationIssue[] };
 
 /**
@@ -269,19 +256,25 @@ export async function publishPackage(
             from: await readTrustedVisibility(deps, ownerGhii, input.name),
         }).level;
     }
-    const audience = await checkAudienceWrite(storage, visibility, { sub: producedBy.gaii, owner: ownerName }, DATAPACKAGE_LEVELS);
-    if (!audience.ok) return { ok: false, code: audience.code, message: audience.message, issues: [] };
-    const fileVisibility = fileVisibilityOf(visibility);
     // Public from personal data: the producer's data map marks its data personal, so the owner
     // confirms first (./personal-guard.ts). Refused before any write; a confirmation is recorded on
     // the service's audience record this publish writes (./audience-record.ts), and an earlier one is
-    // read from there, never from the pointer file an app can rewrite.
+    // read from there, never from the pointer file an app can rewrite. One an app, an extension or an
+    // unattended run gives on its own is not the owner's: the version waits below public and the caller
+    // files one publish request whose approval records it (F-13af3a5d43).
     const recordedConfirmation = trustedBefore.personalPublicConfirmed;
-    const guard = await personalPublicGuard(deps, ownerGhii, input.name, visibility,
-        { ...(producedBy.app ? { app: producedBy.app } : {}), ...(producedBy.extension ? { extension: producedBy.extension } : {}) },
-        input.confirmPersonalPublic, recordedConfirmation);
+    const guard = await personalPublicGuard(deps, ownerGhii, input.name, visibility, {
+        ...(producedBy.app ? { app: producedBy.app } : {}), ...(producedBy.extension ? { extension: producedBy.extension } : {}),
+        ...(producedBy.personalColumns?.length ? { personalColumns: producedBy.personalColumns } : {}),
+        confirmsForOwner: restoresWithdrawn(producedBy),
+    }, input.confirmPersonalPublic, recordedConfirmation);
     if (!guard.ok) return { ok: false, code: guard.code, message: guard.message, issues: [] };
+    const personalAsk = guard.askOwner ? placementWhileAsked(trustedBefore) : undefined;
+    if (personalAsk) visibility = personalAsk.from;
     const personalPublicConfirmed = guard.confirmedAt ? { at: guard.confirmedAt, by: producedBy.gaii } : undefined;
+    const audience = await checkAudienceWrite(storage, visibility, { sub: producedBy.gaii, owner: ownerName }, DATAPACKAGE_LEVELS);
+    if (!audience.ok) return { ok: false, code: audience.code, message: audience.message, issues: [] };
+    const fileVisibility = fileVisibilityOf(visibility);
 
     // ── 0.5 Pictures. BEFORE inference and before the hash, because a rewritten reference changes
     //        the bytes, and two publishes of the same photographs must land on the same address.
@@ -449,6 +442,8 @@ export async function publishPackage(
         // audience changed) the catalogue entry take the one asked for. Only the pointer moved
         // before, so the files kept the tier they were first written at (./version-audience.ts).
         // A withdrawn package lost its catalogue entry, so publishing it again writes the entry back.
+        // A version stored only while the owner is asked moves nothing (./personal-guard.ts).
+        if (personalAsk?.storedOnly) return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: true, resources: resourceUrls, pruned: [], personalAsk };
         const moved = await setVersionAudience({ storage, config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, input.name, contentHash, visibility, {
             catalogue: ((await readTrustedVisibility(deps, ownerGhii, input.name)) ?? 'public') !== visibility
                 || !!(await trustedAudienceOf(storage, config.nodeId, ownerGhii, input.name, previous)).withdrawnAt,
@@ -471,7 +466,7 @@ export async function publishPackage(
         emitChange(DATAPACKAGES_DOMAIN, ownerGhii);
         // Nothing new was written, so nothing is pruned: retention trims what a NEW version pushed
         // out, and a re-publish of existing content pushed nothing out.
-        return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: true, resources: resourceUrls, pruned: [] };
+        return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: true, resources: resourceUrls, pruned: [], ...(personalAsk ? { personalAsk } : {}) };
     }
 
     // ── 4. Write. Bytes first, descriptor last: a descriptor is a promise about resources, and a
@@ -506,6 +501,9 @@ export async function publishPackage(
         return { ok: false, code: 'INVALID_INPUT', message: `storing the descriptor failed: ${wroteDescriptor.message}`, issues: [] };
     }
     await storeHeldProvenance(storage, held);
+    // Stored only, while the owner is asked about a public package (./personal-guard.ts): the
+    // pointer, the recorded audience and the catalogue stay on the public version until the approval.
+    if (personalAsk?.storedOnly) return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: false, resources: resourceUrls, pruned: [], personalAsk };
 
     // The product sheet is NOT stored: it is projected from the descriptor and the version's audience
     // when it is read (./odps-read.ts, GET /v1/datapackages/{owner}/{name}/odps), so it states the
@@ -547,7 +545,7 @@ export async function publishPackage(
             .catch(err => logger.warn('datapackage: the superseded notices failed', { package: descriptor.aimeat.packageId, error: String(err) }));
     }
 
-    return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: false, resources: resourceUrls, pruned };
+    return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: false, resources: resourceUrls, pruned, ...(personalAsk ? { personalAsk } : {}) };
 }
 
 /** The pointer as it stands now, or null when this package has never published a version. A pointer
