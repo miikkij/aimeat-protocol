@@ -12,6 +12,9 @@
  * @structure MSC_APPLICATIONS_SKILL_ENTRY
  * @usage import { MSC_APPLICATIONS_SKILL_ENTRY } from './builtin-skills.msc-applications.js';
  * @version-history
+ *   v1.1.0 — 2026-12-15 — Another AI's connection to the Central (through the person's node, or its own
+ *     client with OAuth or a device code), and three prompts a person gives another AI, with the node's
+ *     and the Central's addresses as placeholders (wish-aimeat-msc-applications-skilliin-kehotteet-toiselle-teko-lyl).
  *   v1.0.0 — 2026-12-15 — Initial (wish-msc-sovellukset-aimeatin-ohjeisiin-k-sikirja-skillit-ja-tiet).
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -147,5 +150,78 @@ Keep the old record until the person has checked the new one, then ask before yo
 
 Report to the person in their language: both addresses, what moved, what stayed in the app here and
 why, what waits for an admin, and what you did not test.
+
+## Another AI's connection to the Central
+
+Another AI (Codex, an agent of the person on this node, another Claude) needs its own way to the
+Central before it can follow this skill. Two ways, the first preferred for agents on this node:
+
+- **Through the person's node.** The person attaches the Central once as an MCP server of their own
+  (skill \`node:aimeat-mcp-servers\`: \`aimeat_mcp_attach { name: "msc", url: "<the Central>/mcp",
+  auth: "oauth" }\`, then \`aimeat_mcp_authorize\` and the person signs in at the Central). From then
+  on every agent of theirs calls its tools with \`aimeat_mcp_call { server: "msc", tool, arguments }\`
+  and needs no key of its own. Every such call acts as the person on the Central, so propose a grant
+  (\`aimeat_mcp_grant_set\`) that leaves out the delete, block and approval tools for an agent that
+  should not use them.
+- **Directly from the AI's own client.** Add the MCP server \`<the Central>/mcp\`; a Central signs the
+  person in with MCP OAuth in the browser. In Codex: \`codex mcp add msc --url <the Central>/mcp\`,
+  then \`codex mcp login msc\`. A client that cannot sign in that way asks for a key with a device
+  code: \`POST <the Central>/v1/device/code { "client_name": "<the AI and its machine>" }\`, give the
+  person \`verification_uri_complete\` to approve, poll \`POST <the Central>/v1/device/token
+  { "device_code" }\` every \`interval\` seconds, and keep the key in the client's secret store or an
+  environment variable (in Codex \`--bearer-token-env-var\`), never in a chat, a file or a repository.
+
+Either way, the AI then calls \`msc_whoami\` and \`msc_guide\` and goes on only when \`apps: true\`.
+
+## Prompts to give another AI
+
+The person copies one of these into the other AI. Before you give one, fill in \`<this node>\` with the
+address of this node and \`<the Central>\` with \`microservices.central.url\` from
+\`aimeat_appdev_overview\`.
+
+**Connect the Central to my AIMEAT** (for an AI that holds \`mcp:manage\`, or for the person):
+
+\`\`\`text
+Connect Microservices Central (<the Central>/mcp) to my AIMEAT at <this node>, so my agents can use it
+through one connection. Read skill node:aimeat-mcp-servers first (aimeat_skill_get) and follow it.
+1. aimeat_mcp_list: if a server named msc is there, go to step 4.
+2. aimeat_mcp_attach { name: "msc", url: "<the Central>/mcp", auth: "oauth",
+   title: "Microservices Central" }. Without the permission mcp:manage, tell me exactly what you
+   would attach, and I do it on my MCP page.
+3. aimeat_mcp_authorize { server: "msc" } answers an address. Give it to me; I sign in at the Central.
+   Then aimeat_mcp_tools { server: "msc", refresh: true }.
+4. aimeat_mcp_call { server: "msc", tool: "msc_whoami", arguments: {} }: tell me who the Central says
+   I am and whether it answers apps: true.
+5. Every call through it acts as me. Propose a grant for each agent that should do less, and set it
+   only on my yes.
+\`\`\`
+
+**Connect yourself to the Central** (for an AI with its own MCP client, such as Codex):
+
+\`\`\`text
+Connect yourself to Microservices Central at <the Central>/mcp, so you can publish my applications
+there. Read skill aimeat-msc-applications on <this node> first, part "Another AI's connection to the
+Central" (public: <this node>/v1/skills/aimeat-msc-applications). Add the server with MCP sign-in
+(OAuth) and let me sign in in the browser; if your client cannot, use the device code it describes
+and keep the key in your secret store or an environment variable, never in this chat or a file.
+Then call msc_whoami and tell me who the Central says I am and whether it answers apps: true.
+\`\`\`
+
+**Publish an application and show it in my app** (after either of the two above):
+
+\`\`\`text
+Publish an application on Microservices Central and show it in an app of mine on AIMEAT.
+- The application: <where it is: a folder, a repository, or an app of mine on AIMEAT>
+- Its name on the Central: <a-z, 0-9 and -, 3 to 40 characters>
+- The app that shows it: <a new app's name, or an existing app of mine>
+Read skill aimeat-msc-applications on <this node> first (aimeat_skill_get
+{ ref: "node:aimeat-msc-applications" }, or <this node>/v1/skills/aimeat-msc-applications) and follow
+it step by step; where this prompt and the skill differ, the skill wins, and on the Central's side its
+own msc_guide wins. Reach the Central through my AIMEAT (aimeat_mcp_call, server msc) or your own
+connection to it. The fit check ends with a report to me and waits for my yes. Nothing secret goes
+into the package. Tell me when the first publication waits for an admin. Ask me before you
+unpublish, delete, or move data. Report in my language: both addresses, what moved, what stayed in
+the app and why, what waits for an admin, and what you did not test.
+\`\`\`
 `,
 };
