@@ -9191,6 +9191,25 @@
     "toCatalog": "Katso julkiset sovellukset →",
     "loading": "Luetaan, mitä sovellus tarjoaa…"
   },
+  "embed": {
+    "consent": {
+      "title": "Sovellus pyytää lupaasi",
+      "address": "Osoite",
+      "saysTitle": "Sovellus kertoo nimekseen {{title}}.",
+      "saysMaker": "Sovellus kertoo tekijäkseen {{maker}}.",
+      "asks": "Se haluaa:",
+      "identity": "nähdä nimesi",
+      "data": "tallentaa omia tietojaan AIMEATiisi, ei mitään muuta",
+      "allow": "Salli",
+      "notNow": "Ei nyt"
+    },
+    "signIn": {
+      "title": "Kirjaudu ensin sisään",
+      "lead": "Tässä osoitteessa oleva sovellus pyytää jotain AIMEATistasi. Kirjaudu sisään, niin näet, mitä se pyytää.",
+      "button": "Kirjaudu sisään",
+      "notNow": "Ei nyt"
+    }
+  },
   "aiLabel": {
     "short": "Tekoälyn tuottama",
     "assisted": "Tekoälyavusteinen",

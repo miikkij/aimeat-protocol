@@ -13,6 +13,7 @@
  *   locales/*.json rather than from an SDK-local restatement that would drift.
  * @usage Picked up by tsconfig.sdk.json. No runtime effect.
  * @version-history
+ *   v1.1.0 - 2026-12-15 - The `embed` block: the host bridge's dialog strings (aimeat-embed).
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 5.
  */
 
@@ -25,4 +26,6 @@ declare module '*.css' {
 declare module '*.json' {
   /** The AI-label strings block, the one key an SDK library reads out of a locale bundle. */
   export const aiLabel: Record<string, string | Record<string, string>>;
+  /** The host bridge's dialog strings (aimeat-embed, embed/strings.js). */
+  export const embed: Record<string, Record<string, string>>;
 }

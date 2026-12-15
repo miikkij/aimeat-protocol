@@ -9188,6 +9188,25 @@
     "toCatalog": "Ver las aplicaciones públicas →",
     "loading": "Leyendo lo que ofrece esta aplicación…"
   },
+  "embed": {
+    "consent": {
+      "title": "Una aplicación te pide permiso",
+      "address": "Dirección",
+      "saysTitle": "La aplicación dice que se llama {{title}}.",
+      "saysMaker": "La aplicación dice que la hizo {{maker}}.",
+      "asks": "Quiere:",
+      "identity": "ver tu nombre",
+      "data": "guardar sus propios datos en tu AIMEAT, nada más",
+      "allow": "Permitir",
+      "notNow": "Ahora no"
+    },
+    "signIn": {
+      "title": "Inicia sesión primero",
+      "lead": "La aplicación de esta dirección pide algo de tu AIMEAT. Inicia sesión y verás qué pide.",
+      "button": "Iniciar sesión",
+      "notNow": "Ahora no"
+    }
+  },
   "aiLabel": {
     "short": "Generado por IA",
     "assisted": "Con ayuda de IA",

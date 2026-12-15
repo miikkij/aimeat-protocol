@@ -3239,6 +3239,15 @@
      "plain": "Apps that work with no connection An app that asks for it opens and keeps working on a train or a plane. Its page is kept on the device, a person's data has a copy there, and changes wait in order until the node answers again. With a connection the node's current version always wins. With no connection nobody is signed out: the app opens the copy of the person who signed in on that browser last, and sends nothing until the session is restored. Only at an app's own address, and only the files that address serves are kept: a file the page loads from another address is fetched as before and is missing with no connection. An app that does not ask is served as before. <meta name=\"aimeat-offline\" content=\"shell\">, /v1/libs/aimeat-offline.js, /sw-offline.js on the app origin, AIMEAT.auth.offlineIdentity()"
     },
     {
+     "slug": "g-10-frame-an-application-from-another-address",
+     "cells": [
+      "<strong>Frame an application from another address</strong>",
+      "A page here frames an application that runs on its own address, such as a Microservices Central application, and gives it three things only with the person's permission: their display name, an identifier that stays the same for that application and is different for every other one, and a small storage area of the application's own in the person's own memory. The application never gets a key, a token or any other data. The first time it asks, a dialog in the page shows the application's checked address first, its title and maker only as what the application says, and what it asks; the person allows it or answers Not now, which holds until the page reloads. A person who is not signed in is asked to sign in first. The page lists the applications the person allowed and takes a permission back, with or without the stored items; an open application is told at once, and also when the person signs out. Each application keeps one private memory record, <code>embed.&lt;its address&gt;</code>, written on its version so two tabs keep both writes. Limits: https addresses only (http for localhost), 20 items per application, 256 kB per item and 900 kB in all, 30 requests a second per frame. The protocol is <code>msc-host/1</code>.",
+      "<code>/v1/libs/aimeat-embed.js</code> (<code>AIMEAT.embed.mount</code>, <code>grants</code>, <code>revoke</code>), memory key <code>embed.&lt;host&gt;</code>"
+     ],
+     "plain": "Frame an application from another address A page here frames an application that runs on its own address, such as a Microservices Central application, and gives it three things only with the person's permission: their display name, an identifier that stays the same for that application and is different for every other one, and a small storage area of the application's own in the person's own memory. The application never gets a key, a token or any other data. The first time it asks, a dialog in the page shows the application's checked address first, its title and maker only as what the application says, and what it asks; the person allows it or answers Not now, which holds until the page reloads. A person who is not signed in is asked to sign in first. The page lists the applications the person allowed and takes a permission back, with or without the stored items; an open application is told at once, and also when the person signs out. Each application keeps one private memory record, embed.<its address>, written on its version so two tabs keep both writes. Limits: https addresses only (http for localhost), 20 items per application, 256 kB per item and 900 kB in all, 30 requests a second per frame. The protocol is msc-host/1. /v1/libs/aimeat-embed.js (AIMEAT.embed.mount, grants, revoke), memory key embed.<host>"
+    },
+    {
      "slug": "g-10-app-tools",
      "cells": [
       "<strong>App tools</strong>",
@@ -6072,6 +6081,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 631
+  "rows": 632
  }
 }

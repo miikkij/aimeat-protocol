@@ -8424,6 +8424,25 @@
     "toCatalog": "See the public apps →",
     "loading": "Reading what this app offers…"
   },
+  "embed": {
+    "consent": {
+      "title": "An application asks for your permission",
+      "address": "Address",
+      "saysTitle": "The application says its name is {{title}}.",
+      "saysMaker": "The application says {{maker}} made it.",
+      "asks": "It asks to:",
+      "identity": "see your name",
+      "data": "save its own data in your AIMEAT, nothing else",
+      "allow": "Allow",
+      "notNow": "Not now"
+    },
+    "signIn": {
+      "title": "Sign in first",
+      "lead": "The application at this address asks for something from your AIMEAT. Sign in, and then you see what it asks.",
+      "button": "Sign in",
+      "notNow": "Not now"
+    }
+  },
   "aiLabel": {
     "short": "AI-generated",
     "assisted": "AI-assisted",

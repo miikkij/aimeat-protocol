@@ -10,6 +10,7 @@
  * @structure SDK_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-15 - aimeat-embed (EMBED_PACKS, sdk-embed.ts): the host side of the host bridge msc-host/1.
  *   2026-12-14 - aimeat-auth 1.12.2: the changelog says the check whether the node answers is one
  *     HEAD request per page load.
  *   2026-12-14 - The library defects the guides recorded are fixed, and the aiDocs and changelogs say
@@ -224,6 +225,7 @@ import { SDK_UI_PACKS } from './sdk-ui.js';
 import { LIVING_PACKS } from './sdk-living.js';
 import { PROMPT_PACKS } from './sdk-prompt.js';
 import { OFFLINE_PACKS } from './sdk-offline.js';
+import { EMBED_PACKS } from './sdk-embed.js';
 import { DECIDE_PACKS } from './sdk-decide.js';
 import { REFINERY_PACKS } from './sdk-refinery.js';
 import { WORKFLOWS_PACKS } from './sdk-workflows.js';
@@ -614,6 +616,7 @@ export const SDK_PACKS: LibraryPack[] = [
   ...LIVING_PACKS,
   ...PROMPT_PACKS,
   ...OFFLINE_PACKS,
+  ...EMBED_PACKS,
   {
     id: 'aimeat-audio',
     kind: 'sdk',

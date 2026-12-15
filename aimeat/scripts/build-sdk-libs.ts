@@ -15,6 +15,7 @@
  *   - checkSdkLibs()  → --check: fail (non-zero) if any committed bundle is stale vs its sources
  * @usage  pnpm build:sdk   ·   pnpm check:sdk   (also run by `pnpm dev`)
  * @version-history
+ *   v1.19.0 - 2026-12-15 - Register aimeat-embed (AIMEAT.embed: the host side of the host bridge msc-host/1).
  *   v1.18.0 - 2026-12-08 - Register aimeat-app-space (AIMEAT.appSpace: an app's own space).
  *   v1.17.1 - 2026-11-22 - Comment only: the removed src/static/app-catalog.html is no longer named.
  *   v1.17.0 - 2026-11-10 - Register aimeat-offline (an app opens and keeps working with no connection).
@@ -114,6 +115,7 @@ export const SDK_LIBS: SdkLib[] = [
   { name: 'webhook', entry: 'webhook/index.js' },
   { name: 'prompt', entry: 'prompt/index.js' },
   { name: 'offline', entry: 'offline/index.js' },
+  { name: 'embed', entry: 'embed/index.js' },
 ];
 
 function banner(name: string): string {

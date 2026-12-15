@@ -16,6 +16,10 @@
  *   res.setHeader('Content-Security-Policy', appCsp());             // inline / draft preview
  *   res.setHeader('Content-Security-Policy', appCsp(apexOrigin, '', { sandboxed: true })); // isolated frame
  * @version-history
+ *   v1.5.0 — 2026-12-15 — frame-src takes `http://*.localhost:*` beside `http://localhost:*`: a
+ *     public application of Microservices Central runs on its own subdomain, and on a developer's
+ *     machine that subdomain is `<name>.apps.localhost`, which an app hosting it with aimeat-embed.js
+ *     must be able to frame. Both name only the viewer's own machine.
  *   v1.4.0 — 2026-09-25 — The isolated frame (audit A7-1): `opts.sandboxed` puts the `sandbox`
  *     directive in front, without allow-same-origin, so the app runs in an opaque origin wherever
  *     the bytes land, a direct open included, and names the node itself beside 'self' in the fetch
@@ -128,6 +132,6 @@ export function appCsp(apexOrigin = '', grantedOrigin = '', opts: { sandboxed?: 
     + "worker-src 'self' blob:; "
     + "manifest-src 'self'; "
     + "object-src 'none'; "
-    + `frame-src 'self' blob: data: https: http://localhost:*${apexAllow}; `
+    + `frame-src 'self' blob: data: https: http://localhost:* http://*.localhost:*${apexAllow}; `
     + `frame-ancestors ${ancestors}`;
 }

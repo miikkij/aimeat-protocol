@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * v2.23.0 - 2026-12-15 - aimeat-embed.js joins SDK_LIB_NAMES: an app hosts an application of its own address (AIMEAT.embed).
  * v2.22.0 - 2026-12-08 - aimeat-app-space.js joins SDK_LIB_NAMES: an app's own space (AIMEAT.appSpace).
  * v2.21.0 - 2026-12-02 - The aimeat-auth prelude carries the band beside the sign-in dialog (signInBand: auth.sign_in_band, _background, _text_color and _image), or null when the operator set neither a word nor a picture.
  * v2.20.0 - 2026-11-28 - The aimeat-auth prelude carries the node's public contact address (operatorContact, the first site.contacts email), which the password reset step names for an account without an email.
@@ -241,6 +242,9 @@ const SDK_LIB_NAMES = [
   // aimeat-offline.js — an app keeps working, and opens, with no connection: the kept page (the
   // app origin's /sw-offline.js), a copy of data on the device and the changes that wait.
   'offline',
+  // aimeat-embed.js — an app frames an application that runs on its own address (a public application
+  // of Microservices Central) and answers its host-bridge requests with the person's permission.
+  'embed',
 ] as const;
 
 function sendJavascriptLibrary(res: Response, source: string): void {
