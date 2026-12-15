@@ -8,6 +8,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-descriptions
  * @version-history
+ *   2026-12-15 — Rule 2b: each refused PATCH leaves 'Edited English.' on the listing.
  *   v1.3.0 — 2026-11-15 — The owner's agent without app:write is refused 403 SCOPE_DENIED on the PATCH.
  *   v1.2.0 — 2026-11-15 — Audit M239: description and name are asserted after the PATCH and the re-publish.
  *   v1.1.0 — 2026-09-04 — Who else can rewrite what an app says about itself. A description is the
@@ -121,11 +122,13 @@ console.log('\nPhase 4: validation');
 await test('PATCH with a non-object descriptions → 400', async () => {
     const r = await json(`/v1/apps/${FILE}`, auth({ method: 'PATCH', body: JSON.stringify({ descriptions: 'nope' }) }));
     assert(r.status === 400, `non-object descriptions must 400, got ${r.status}`);
+    assert((await manifest()).descriptions?.en === 'Edited English.', 'a refused PATCH changed the descriptions');
 });
 
 await test('PATCH with a non-string locale value → 400', async () => {
     const r = await json(`/v1/apps/${FILE}`, auth({ method: 'PATCH', body: JSON.stringify({ descriptions: { en: 123 } }) }));
     assert(r.status === 400, `non-string locale value must 400, got ${r.status}`);
+    assert((await manifest()).descriptions?.en === 'Edited English.', 'a refused PATCH changed the descriptions');
 });
 
 // ── Who else can rewrite what an app says about itself ──
@@ -147,6 +150,7 @@ await test('A second owner cannot rewrite this app\'s descriptions', async () =>
     // is not theirs is not there. Pinned to the one status, because a drift to 403 would confirm
     // which filenames another owner has published.
     assert(r.status === 404, `expected 404, got ${r.status}: ${JSON.stringify(r.body)}`);
+    assert((await manifest()).descriptions?.en === 'Edited English.', 'another owner\'s PATCH changed the descriptions');
 });
 
 await test('The owner\'s own agent without app:write cannot rewrite them (403 SCOPE_DENIED)', async () => {
@@ -158,6 +162,7 @@ await test('The owner\'s own agent without app:write cannot rewrite them (403 SC
         body: JSON.stringify({ descriptions: { en: 'written by an agent without app:write' } }),
     });
     assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert((await manifest()).descriptions?.en === 'Edited English.', 'a refused agent PATCH changed the descriptions');
 });
 
 await test('An unauthenticated caller cannot rewrite them either', async () => {

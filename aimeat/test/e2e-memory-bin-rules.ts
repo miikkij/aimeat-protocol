@@ -16,6 +16,7 @@
  *   record delete does.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-memory-bin-rules
  * @version-history
+ *   2026-12-15 — Rule 2b: the deleted workspace record reads 404; the restored workflow reads back.
  *   v1.0.0 — 2026-12-12 — Initial (review in portions, unit M1).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -152,6 +153,8 @@ await h.test('7. USE: an ordinary record of the same workspace is deleted throug
     assert(w.status === 201 || w.status === 200, `write ${err(w)}`);
     const d = await call('DELETE', `/v1/memory/${k(key)}`, alice.token);
     assert(d.status === 200, `delete ${err(d)}`);
+    const gone = await call('GET', `/v1/memory/${k(key)}`, alice.token);
+    assert(gone.status === 404, `a deleted record still reads: ${gone.status}`);
 });
 
 await h.test('8. USE: a record of an ordinary space named under shared.workflows. is deleted through the memory route', async () => {
@@ -196,6 +199,8 @@ await h.test('9. USE: a workflow deleted with DELETE /v1/workflows comes back fr
     }
     const again = await call('POST', `/v1/workflows/kulku/publish?${q}`, alice.token, {});
     assert(again.status === 200, `published again ${err(again)}`);
+    const back = await call('GET', `/v1/workflows/kulku?${q}`, alice.token);
+    assert(back.status === 200, `the restored workflow does not read back: ${err(back)}`);
 });
 
 h.finish();

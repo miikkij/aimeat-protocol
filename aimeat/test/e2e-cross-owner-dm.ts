@@ -8,6 +8,7 @@
  *   "listed"), a co-member of an archived organism, and a blocked co-member all stay requests or
  *   refused, and the rule reaches nobody outside the organism.
  * @version-history
+ *   2026-12-15 — Rule 2b: the message refused to an agent without messages:send is not in D's messages.
  *   v1.0.0 — 2026-11-19 — Initial.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cross-owner-dm
@@ -165,6 +166,8 @@ await test('10. A co-member\'s agent without messages:send is refused (403), org
     const reader = await agentOf(B, 'xodmreader', ['contacts:read']);
     const refused = await send(reader.token, D.ghii, 'no permission to send');
     expectRefusal(refused, 403);
+    const inbox = await json('/v1/messages/inbox', { headers: auth(D.token) });
+    assert(inbox.status === 200 && !JSON.stringify(inbox.body.data).includes('no permission to send'), `a refused message reached D: ${inbox.status}`);
 });
 
 finish();
