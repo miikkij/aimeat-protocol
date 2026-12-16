@@ -13,7 +13,9 @@
  *   membership map finds its node without it.
  *
  *   WHICH TOOLS. Reading, writing and searching organisms, workspaces and apps, and an organism's
- *   members, plus aimeat_discover (V4). Never an account, agent, wallet or operator tool: those
+ *   members, plus aimeat_discover (V4); since phase A.1 also finding and calling a capability or an
+ *   AI function, and reading, accepting and ending an EXCHANGE offering's contract for the member
+ *   account. Never an account, agent, wallet or operator tool: those
  *   belong to the home node. Making, archiving, moving or deleting an organism, a workspace or an app
  *   is not forwarded either; the person does that on the node itself.
  *
@@ -23,6 +25,7 @@
  * @structure MEMBER_NODE_TOOLS · NODE_FIELD · isMemberNodeTool() · withMemberNodeField()
  * @usage const def = withMemberNodeField(definition);
  * @version-history
+ *   v1.1.0 — 2026-12-16 — Capabilities (AI functions among them) and EXCHANGE offerings and contracts are forwarded (federation phase A.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3, decisions V3 and V4).
  */
 import { z } from 'zod';
@@ -45,6 +48,11 @@ export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
   'aimeat_app_list', 'aimeat_app_get', 'aimeat_app_tools_get', 'aimeat_app_tool_invoke',
   'aimeat_app_space_read', 'aimeat_app_space_rows_read', 'aimeat_app_space_write', 'aimeat_app_space_rows_append',
   'aimeat_app_feedback_send', 'aimeat_app_feedback_list',
+  // Capabilities, AI functions among them: find one and call it (federation phase A.1).
+  'aimeat_capabilities_list', 'aimeat_capabilities_get', 'aimeat_capabilities_invoke',
+  // EXCHANGE: read the offerings, accept one for the member account, read and end its contracts (phase A.1).
+  'aimeat_exchange_offerings', 'aimeat_exchange_offering_get', 'aimeat_exchange_accept',
+  'aimeat_exchange_contracts', 'aimeat_exchange_contract_off',
 ]);
 
 /** A node id as nodes name themselves: lowercase letters, digits and hyphens. */

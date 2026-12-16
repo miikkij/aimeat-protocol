@@ -24,6 +24,7 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
+ *   v1.4.0 — 2026-12-16 — The day budget counts forwarded calls beside agent work; workSpentToday() is shared with them (federation phase A.2).
  *   v1.3.0 — 2026-12-16 — A link that carries no routed work (a visiting-tier peer) is refused 403 POLICY_DENIED
  *     before the provider's server is asked its price or an escrow is held, as before phase 5.3 (nightly 2026-12-16).
  *   v1.2.0 — 2026-12-15 — The person's day budget for work from other servers (federation.work.budget) is read before a request (phase 5.4, P21).
@@ -49,6 +50,7 @@ import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire
 import { sendWorkStep, linkRefusal } from './send.js';
 import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
 import { withSettlementRoom } from '../../settlement-ceiling.js';
+import { forwardSpentToday, useBudgetOf } from '../member-act/pacing.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers?: ReadonlyMap<string, PeerInfo> };
 type Refusal = { error: string; status: number; code: string; details?: unknown };
@@ -61,21 +63,29 @@ type Answer = { status: number; body: unknown };
  */
 export const WORK_BUDGET_KEY = 'federation.work.budget';
 
-/** A refusal when this request would take the requester's account past its day's budget, else null. */
-async function budgetRefusal(storage: Storage, requesterGaii: string, total: number): Promise<Refusal | null> {
-  const ownerGhii = ownerGhiiOf(requesterGaii);
-  const limit = ((await storage.getMemory(ownerGhii, WORK_BUDGET_KEY))?.value as { morsels_per_day?: unknown } | undefined)?.morsels_per_day;
-  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 0) return null;
-  // The requester is of this node, so its owner's account name is local.
+/** What the person `ownerGhii`'s agent work on other servers holds or spent today (UTC). */
+export async function workSpentToday(storage: Storage, ownerGhii: string): Promise<number> {
+  // The person is of this node, so their account name is local.
   const ownerName = localAccountName(ownerGhii);
   const since = new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000).toISOString();
   const rows = await storage.listWorkByRequesters(await identitiesActingFor(storage, ownerName, ownerGhii));
-  const spent = rows
+  return rows
     .filter(w => w.federation?.side === 'requester' && w.createdAt >= since && !['cancelled', 'expired'].includes(w.status))
     .reduce((n, w) => n + (w.cost.total ?? 0), 0);
+}
+
+/**
+ * A refusal when this request would take the requester's account past its day's budget, else null.
+ * The budget covers agent work and forwarded calls together (federation phase A.2, member-act/pacing.ts).
+ */
+async function budgetRefusal(storage: Storage, requesterGaii: string, total: number): Promise<Refusal | null> {
+  const ownerGhii = ownerGhiiOf(requesterGaii);
+  const limit = await useBudgetOf(storage, ownerGhii);
+  if (limit === null) return null;
+  const spent = await workSpentToday(storage, ownerGhii) + await forwardSpentToday(storage, ownerGhii);
   if (spent + total <= limit) return null;
   return {
-    error: `Your limit for work from other servers is ${limit} morsels a day (${WORK_BUDGET_KEY}); ${spent} are held or spent today, and this request needs ${total}. Nothing was held. Raise the limit or ask again tomorrow.`,
+    error: `Your limit for work and use on other servers is ${limit} morsels a day (${WORK_BUDGET_KEY}); ${spent} are held or spent today, and this request needs ${total}. Nothing was held. Raise the limit or ask again tomorrow.`,
     status: 402, code: 'BUDGET_EXCEEDED', details: { morsels_per_day: limit, spent_today: spent, needed: total },
   };
 }

@@ -1,0 +1,235 @@
+/**
+ * @file test/e2e-federation-use-across.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description All use across servers (federation phase A, plan Development doc-mxppy9mlkjmo), between two
+ *   real nodes booted in this process: H, the person's home, and V, the node that holds their member
+ *   account and an app whose tools pace.
+ *
+ *   WHAT IT ASSERTS:
+ *     - A.1: the person's AI on H finds and calls a capability on V, and reads V's EXCHANGE offerings,
+ *       through H with `node`; on V the call runs as the member account's relay agent.
+ *     - A.2: a tool on V that paces is paid from the person's balance on H. H holds part of it with
+ *       the call, V lends the hold to the member account for the call and takes back what is left, and
+ *       V's signed receipt says what the call used. On the node MCP, the CLI handler and REST alike:
+ *       the person's balance on H falls by the toll exactly, H's wallet holds the hold and the return,
+ *       the member account on V ends at 0, V's app owner is credited, and both nodes' use counters
+ *       agree on the morsels and the calls. A tool that does not pace leaves the balance as it was.
+ *     - Refusals that move nothing: a day limit that leaves less than the toll (V refuses, H keeps the
+ *       balance, V's counter and the app owner unchanged), and V's settlement ceiling for H (429).
+ *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
+ * @version-history
+ *   v1.0.0 — 2026-12-16 — Initial (federation phase A.1 and A.2).
+ */
+import type { Server } from 'node:http';
+import { sign } from '../src/auth/keypair.js';
+import { audienceProof } from '../src/services/signed-node-request.js';
+import { pqRequestHeaders } from '../src/auth/pq-request.js';
+import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
+import { memberAccountName } from '../src/services/federation/member-account/account.js';
+import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
+import { useOnDay, utcDayOf } from '../src/services/federation/member-act/use-counter.js';
+import { USE_BUDGET_KEY } from '../src/services/federation/member-act/pacing.js';
+import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
+import { suitePort } from './helpers/free-port.js';
+import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
+import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+
+const stamp = Date.now().toString(36);
+const H_ID = `aimeat-home-ua-${stamp}`;
+const V_ID = `aimeat-visit-ua-${stamp}`;
+const EXT = `usetool${stamp}`;
+const FILE = `use-${stamp}.html`;
+const TOLL = 5;
+
+let H!: NodeState;
+let V!: NodeState;
+let person = { name: '', token: '' };
+let personGhii = '';
+let memberGhii = '';
+let agent!: McpAgent;
+let session!: McpSession;
+
+async function heartbeat(from: NodeState, to: NodeState): Promise<void> {
+    const payload = { node_id: from.nodeId, timestamp: new Date().toISOString(), version: 'v1', software_version: HOME_SIGN_IN_PEER_FROM, stats: { uptime_hours: 1 } };
+    const signed = JSON.stringify(payload);
+    const body = JSON.stringify({ ...payload, signature: await sign(from.nodeKey.privateKey, signed), ...await audienceProof(from.nodeKey.privateKey, signed, to.nodeId) });
+    const r = await to.json('/v1/federation/ping', { method: 'POST', body, headers: pqRequestHeaders(`${to.baseUrl}/v1/federation/ping`, { method: 'POST', body }) });
+    assert(r.status === 200, `signed heartbeat ${from.nodeId} → ${to.nodeId}: ${r.status} ${JSON.stringify(r.body)}`);
+}
+
+const balanceOn = async (n: NodeState, ghii: string): Promise<number> => (await n.storage.getGHII(ghii))?.morselBalance ?? 0;
+const vOwner = () => `${V.ownerName}@${V_ID}`;
+const today = () => utcDayOf();
+
+/** The person's wallet rows on H of one type for one request. */
+async function walletRows(type: string): Promise<Array<{ amount: number; trackingCode?: string; counterpartyGaii?: string }>> {
+    const rows = await H.storage.getTransactions(personGhii, 500);
+    return rows.filter(r => r.type === type);
+}
+
+const cli = (tool: string, token: string, input: Record<string, unknown>): Promise<any> => {
+    const def = CONNECT_CLI_TOOLS.find(t => t.name === tool);
+    assert(def !== undefined, `${tool} is not in the CLI dispatch table`);
+    return def!.handler({ client: new AimeatClient(H.baseUrl, token), config: { node_url: H.baseUrl, agent: 'e2e', owner: person.name }, agentPath: 'e2e' }, input);
+};
+
+/** Both nodes' counters of use between them today: what V lent to H's people, and what H's people used on V. */
+async function counters(): Promise<{ vIn: number; vCalls: number; hOut: number; hCalls: number }> {
+    const v = (await useOnDay(V.storage, today()))[H_ID];
+    const h = (await useOnDay(H.storage, today()))[V_ID];
+    return { vIn: v?.in ?? 0, vCalls: v?.calls_in ?? 0, hOut: h?.out ?? 0, hCalls: h?.calls_out ?? 0 };
+}
+
+/** The counters moved by `morsels` and `calls` on both nodes since `before`. */
+async function countersMoved(before: Awaited<ReturnType<typeof counters>>, morsels: number, calls: number): Promise<void> {
+    const now = await counters();
+    assert(now.vIn - before.vIn === morsels && now.hOut - before.hOut === morsels && now.vCalls - before.vCalls === calls && now.hCalls - before.hCalls === calls,
+        `counters moved by ${morsels} morsels and ${calls} calls on both nodes: before ${JSON.stringify(before)}, now ${JSON.stringify(now)}`);
+}
+
+const invokeInput = (tool: string) => ({ owner: V.ownerName, app: FILE, tool, input: { query: `q-${stamp}` }, node: V_ID });
+
+console.log('\n=== All use across servers: capabilities, offerings and paced app tools through the home ===\n');
+
+const servers: Server[] = [];
+try {
+    await test('H and V boot as member peers; the person signs in on V once and gets a member account, and lets H act there', async () => {
+        // The blocks of e2e-federation-member-act, which this suite shares: a lane runs one at a time.
+        H = await bootNode(suitePort(31500, RUNNER_BASE), H_ID, { federationAuthPolicy: 'all_peers' });
+        servers.push(H.server);
+        V = await bootNode(suitePort(31600, RUNNER_BASE), V_ID, { federationAuthPolicy: 'all_peers', federationMemberAccounts: true });
+        servers.push(V.server);
+        await setupOperator(H, `uahomeop${stamp}`);
+        await setupOperator(V, `uavisitop${stamp}`);
+        await addPeer(H, V_ID, V.baseUrl, V.nodeKey.publicKey, { tier: 'member', allow_federated_auth: true });
+        await addPeer(V, H_ID, H.baseUrl, H.nodeKey.publicKey, { tier: 'member', allow_federated_auth: true });
+        await heartbeat(H, V);
+        await heartbeat(V, H);
+        const p = await registerOwner(H.baseUrl, `uahome${stamp}`);
+        person = { name: p.name, token: p.token };
+        personGhii = `${p.name}@${H_ID}`;
+        memberGhii = `${memberAccountName(personGhii)}@${V_ID}`;
+        const signIn = await H.json('/v1/consent', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_identity', purpose: 'federation_login' }) });
+        assert(signIn.status === 201, `sign-in consent: ${signIn.status} ${JSON.stringify(signIn.body?.error)}`);
+        const a = await H.json('/v1/federation/auth/attest', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ audience: V_ID }) });
+        assert(a.status === 200, `attest: ${a.status} ${JSON.stringify(a.body)}`);
+        const s = await V.json('/v1/ghii/login/federated', { method: 'POST', body: JSON.stringify({ attestation: a.body.data.attestation, signature: a.body.data.signature }) });
+        assert(s.status === 200 && s.body.data.member_account === true, `member account sign-in: ${s.status} ${JSON.stringify(s.body?.data ?? s.body)}`);
+        const act = await H.json('/v1/consent', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
+        assert(act.status === 201, `act consent: ${act.status} ${JSON.stringify(act.body?.error)}`);
+        assert(await balanceOn(V, memberGhii) === 0, 'the member account holds no morsels of its own');
+        agent = await makeAgent(H.baseUrl, person, ['exchange:read', 'exchange:write', 'ext:invoke', 'work:request', 'social:read', 'memory:read'], `uaagent${stamp}`.slice(0, 30));
+        session = await openSession(H.baseUrl, agent.token, 'ua-agent');
+    });
+
+    await test('V\'s owner publishes an extension and an app whose tool `paced` paces 5 morsels and `free` none', async () => {
+        const manifest = JSON.stringify({
+            metadata: { name: EXT, version: '1.0.0', description: 'Use across servers fixture', author: 'e2e' },
+            actions: [{ id: 'echo', method: 'POST', path: '/echo', script: 'echo' }],
+            config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 },
+        });
+        const install = await V.json('/v1/extensions', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ manifest, scripts: { echo: 'export default async function(ctx,input){return {input,caller:ctx.caller.gaii,owner:ctx.caller.owner};}' } }) });
+        assert(install.status === 201, `install: ${install.status} ${JSON.stringify(install.body?.error)}`);
+        assert((await V.json(`/v1/extensions/${EXT}/activate`, { method: 'POST', headers: auth(V.ownerToken) })).status === 200, 'activate');
+        assert((await V.json('/v1/admin/capabilities/aggregate', { method: 'POST', headers: auth(V.ownerToken) })).status === 200, 'aggregate');
+        const base = { action_id: `ext:${EXT}:echo`, inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } };
+        const saved = await V.json('/v1/memory', {
+            method: 'POST', headers: auth(V.ownerToken),
+            body: JSON.stringify({ key: `apps.${FILE}.tools`, visibility: 'public', value: { version: 1, tools: [{ ...base, name: 'paced', tollMorsels: TOLL }, { ...base, name: 'free' }] } }),
+        });
+        assert(saved.status === 201, `tool manifest: ${saved.status} ${JSON.stringify(saved.body?.error)}`);
+    });
+
+    await test('A.1: the agent on H lists V\'s capabilities and calls the extension\'s one through H; on V it ran as the member account\'s relay agent', async () => {
+        const list = await callTool(session, 'aimeat_capabilities_list', { node: V_ID, callable: true });
+        assert(!list.isError && list.data.node === V_ID && JSON.stringify(list.data.result).includes(`ext:${EXT}:echo`), `list: ${list.text.slice(0, 400)}`);
+        const before = await balanceOn(H, personGhii);
+        const was = await counters();
+        const run = await callTool(session, 'aimeat_capabilities_invoke', { node: V_ID, id: `ext:${EXT}:echo`, input: { query: 'cap' } });
+        const relay = `${relayAgentName(agent.gaii)}#${memberAccountName(personGhii)}@${V_ID}`;
+        assert(!run.isError && run.data.node === V_ID && JSON.stringify(run.data.result).includes(relay), `invoke ran as the relay agent: ${run.text.slice(0, 400)}`);
+        // The action is sold by the paced tool, so calling it straight paces the same: from the person's balance at home.
+        const paced = run.data.paced as number;
+        assert(paced === TOLL && await balanceOn(H, personGhii) === before - paced, `the capability paced ${paced} from the home balance`);
+        await countersMoved(was, paced, 1);
+        const offers = await callTool(session, 'aimeat_exchange_offerings', { node: V_ID });
+        assert(!offers.isError && offers.data.node === V_ID, `offerings: ${offers.text.slice(0, 400)}`);
+    });
+
+    let providerBefore = 0;
+    await test('A.2 MCP: the paced tool on V costs the person on H the toll exactly; the hold comes back less what was used', async () => {
+        const before = await balanceOn(H, personGhii);
+        const was = await counters();
+        providerBefore = await balanceOn(V, vOwner());
+        const r = await callTool(session, 'aimeat_app_tool_invoke', invokeInput('paced'));
+        assert(!r.isError && r.data.node === V_ID && r.data.paced === TOLL, `paced call: ${r.text.slice(0, 400)}`);
+        assert(await balanceOn(H, personGhii) === before - TOLL, `H balance ${before} → ${await balanceOn(H, personGhii)}, expected −${TOLL}`);
+        const held = (await walletRows('federation_use_hold')).find(x => x.counterpartyGaii === V_ID);
+        const back = (await walletRows('federation_use_return')).find(x => x.trackingCode === held?.trackingCode);
+        assert(!!held && !!back && -held.amount - back.amount === TOLL, `hold ${JSON.stringify(held)} and return ${JSON.stringify(back)} differ by the toll`);
+        assert(await balanceOn(V, memberGhii) === 0, 'the member account ends at 0 on V');
+        assert(await balanceOn(V, vOwner()) > providerBefore, 'V\'s app owner is credited for the use');
+        await countersMoved(was, TOLL, 1);
+    });
+
+    await test('A.2 CLI and REST: the same call over the CLI handler and POST /v1/federation/forward paces the same, and the counters follow', async () => {
+        const before = await balanceOn(H, personGhii);
+        const was = await counters();
+        const c = await cli('aimeat_app_tool_invoke', agent.token, invokeInput('paced'));
+        assert(c.ok === true && c.data.node === V_ID && c.data.paced === TOLL, `CLI: ${JSON.stringify(c).slice(0, 400)}`);
+        const { node: _n, ...input } = invokeInput('paced');
+        void _n;
+        const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_app_tool_invoke', input }) });
+        assert(r.status === 200 && r.body.data.paced === TOLL, `REST: ${r.status} ${JSON.stringify(r.body).slice(0, 400)}`);
+        assert(await balanceOn(H, personGhii) === before - 2 * TOLL, 'H balance falls by two tolls');
+        assert(await balanceOn(V, memberGhii) === 0, 'the member account ends at 0 on V');
+        await countersMoved(was, 2 * TOLL, 2);
+    });
+
+    await test('A.2: a tool that does not pace leaves the person\'s balance and the counters as they were', async () => {
+        const before = await balanceOn(H, personGhii);
+        const was = await counters();
+        const r = await callTool(session, 'aimeat_app_tool_invoke', invokeInput('free'));
+        assert(!r.isError && r.data.paced === 0, `free call: ${r.text.slice(0, 400)}`);
+        assert(await balanceOn(H, personGhii) === before, 'balance unchanged');
+        await countersMoved(was, 0, 0);
+    });
+
+    await test('refusal: a day limit that leaves less than the toll is refused on V, and nothing moves on either node', async () => {
+        const spent = (await counters()).hOut;
+        const limit = await H.json('/v1/memory', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ key: USE_BUDGET_KEY, value: { morsels_per_day: spent + 3 } }) });
+        assert(limit.status === 201 || limit.status === 200, `day limit: ${limit.status} ${JSON.stringify(limit.body?.error)}`);
+        const before = await balanceOn(H, personGhii);
+        const provider = await balanceOn(V, vOwner());
+        const was = await counters();
+        const r = await callTool(session, 'aimeat_app_tool_invoke', invokeInput('paced'));
+        assert(r.isError && r.text.startsWith('INSUFFICIENT_MORSELS'), `refused on V: ${r.text.slice(0, 400)}`);
+        assert(await balanceOn(H, personGhii) === before, 'H balance unchanged');
+        assert(await balanceOn(V, memberGhii) === 0 && await balanceOn(V, vOwner()) === provider, 'V moved nothing');
+        await countersMoved(was, 0, 0);
+        // The person lifts the limit: a record without a number sets none.
+        const lifted = await H.json('/v1/memory', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ key: USE_BUDGET_KEY, value: {} }) });
+        assert(lifted.status === 201 || lifted.status === 200, `limit lifted: ${lifted.status}`);
+    });
+
+    await test('refusal: V\'s settlement ceiling for H leaves no room, the call is refused 429, and nothing moves', async () => {
+        const was = await counters();
+        const set = await V.json(`/v1/federation/peers/${H_ID}/settlement-ceiling`, { method: 'PUT', headers: auth(V.ownerToken), body: JSON.stringify({ settlement_ceiling: was.vIn + 1 }) });
+        assert(set.status === 200, `ceiling: ${set.status} ${JSON.stringify(set.body?.error)}`);
+        const before = await balanceOn(H, personGhii);
+        const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_app_tool_invoke', input: { owner: V.ownerName, app: FILE, tool: 'paced', input: { query: 'x' } } }) });
+        assert(r.status === 429 && r.body.error?.code === 'QUOTA_EXCEEDED', `ceiling refusal: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(await balanceOn(H, personGhii) === before && await balanceOn(V, memberGhii) === 0, 'nothing moved');
+        await countersMoved(was, 0, 0);
+        await V.json(`/v1/federation/peers/${H_ID}/settlement-ceiling`, { method: 'PUT', headers: auth(V.ownerToken), body: JSON.stringify({ settlement_ceiling: 'none' }) });
+    });
+} finally {
+    for (const s of servers) s.close();
+}
+
+finish();

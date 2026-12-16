@@ -7,6 +7,7 @@
  * @version-history
  *   2026-12-14 — aimeat_consent_grant says a "*" consent is held to the label cap of each record it opens
  *     (LABEL_CAPS_AUDIENCE, nothing stored) and that the owner's audience exception lets one through.
+ *   2026-12-16 — aimeat_capabilities_invoke says what `node` does: the call runs for the member account there, paced from home (federation phase A).
  *   2026-12-13 — aimeat_capabilities_invoke runs an AI function on another node (aifn:<owner>@<node>/<name>) through the node the caller attached.
  *   2026-12-12 — aimeat_capabilities_invoke takes dry_run, compare_version and check_output (AI functions phase 2).
  *   2026-12-12 — aimeat_capabilities_create, _update and _invoke describe AI functions; _invoke takes `version` (AI functions phase 1).
@@ -128,7 +129,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_capabilities_invoke',
-        description: 'Invoke a callable capability by id. Extension and manual-webhook capabilities run server-side and return results immediately; cortex capabilities are browser-only and return an error with usage instructions. An AI function (source type ai-function, id aifn:<owner>/<name>) runs as you on your own AI: your role settings and model policy apply and your key pays; `input` must match its input schema, `result` is always an object that matches its output schema, and `function` in the answer says the version, the model, whether your cache answered and the cost. A refusal starts with its code: INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND, or the AI call\'s own code. A function on another AIMEAT node (id aifn:<owner>@<node>/<name>) runs on that node as you there, through the node you attached with aimeat_mcp_attach and peer (signed in as an agent of yours there); PEER_NOT_ATTACHED says to attach it first. Discover invokable capabilities via aimeat_capabilities_list (callable=true).',
+        description: 'Invoke a callable capability by id. Extension and manual-webhook capabilities run server-side and return results immediately; cortex capabilities are browser-only and return an error with usage instructions. An AI function (source type ai-function, id aifn:<owner>/<name>) runs as you on your own AI: your role settings and model policy apply and your key pays; `input` must match its input schema, `result` is always an object that matches its output schema, and `function` in the answer says the version, the model, whether your cache answered and the cost. A refusal starts with its code: INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND, or the AI call\'s own code. A function on another AIMEAT node (id aifn:<owner>@<node>/<name>) runs on that node as you there, through the node you attached with aimeat_mcp_attach and peer (signed in as an agent of yours there); PEER_NOT_ATTACHED says to attach it first. With `node`, any capability of another AIMEAT server where the person has a member account runs there for that account, through this server; what it paces there is paced from the person\'s balance here, and the answer says it (`paced`). Discover invokable capabilities via aimeat_capabilities_list (callable=true).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Invoke Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

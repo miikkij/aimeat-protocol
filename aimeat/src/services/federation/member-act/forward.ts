@@ -26,6 +26,8 @@
  * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-16 — A call that paces carries a hold of the person's balance (`pacing_hold`); the receipt's `paced`
+ *     settles it, the rest comes back, and a call without a valid receipt returns all of it (federation phase A.2).
  *   2026-12-14 — The call carries the person's persistent identifier, signed (federation phase 4, 4.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
@@ -45,6 +47,8 @@ import { ACT_INPUT_MAX_BYTES, actSignedFields, receiptSchema, receiptValid, type
 import { actConsentRefusal, hasActConsent } from './consent.js';
 import { homeLogOf } from '../../identity/person-store.js';
 import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
+import { holdForForward, settleForwardHold } from './pacing.js';
+import { workSpentToday } from '../work/requester.js';
 
 export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }
 
@@ -52,7 +56,11 @@ export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: Re
 export interface ForwardCaller { principal: string; ownerGhii: string; scopes: readonly string[] }
 
 export interface ForwardRefusal { ok: false; status: number; code: string; message: string; details?: unknown; node: string }
-export interface ForwardSuccess { ok: true; node: string; result: unknown; request_id: string }
+export interface ForwardSuccess {
+  ok: true; node: string; result: unknown; request_id: string;
+  /** The morsels of the person's balance the call paced on the other server, when it could pace (phase A.2). */
+  paced?: number;
+}
 
 /** Each node's storage, config and live peer registry, filed at start (server-bootstrap/service-init.ts). */
 const filed = new PerNode<ForwardDeps>('none');
@@ -123,28 +131,43 @@ export async function forwardToolCall(
     // The persistent identifier: the other node finds the member account by it (federation phase 4).
     person_id: (await homeLogOf(storage, config, caller.ownerGhii)).id,
   };
-  const text = JSON.stringify(body);
-  if (Buffer.byteLength(text) > ACT_INPUT_MAX_BYTES) {
+  if (Buffer.byteLength(JSON.stringify(body)) > ACT_INPUT_MAX_BYTES) {
     return refusal(node, 413, 'TOO_LARGE', `The input is larger than ${ACT_INPUT_MAX_BYTES} bytes, the most one forwarded call carries.`);
   }
+  // A call that can pace takes a hold of the person's balance with it (phase A.2). Every answer below
+  // settles it: what the signed receipt says the call used stays out, the rest comes back.
+  const hold = await holdForForward({ storage }, {
+    ownerGhii: caller.ownerGhii, tool, requestId: body.request_id, node,
+    workSpent: () => workSpentToday(storage, caller.ownerGhii),
+  });
+  if (hold > 0) body.pacing_hold = hold;
+  const settleHold = (paced: number | null) => settleForwardHold({ storage }, { ownerGhii: caller.ownerGhii, node, requestId: body.request_id, hold, paced });
+  const text = JSON.stringify(body);
   const started = Date.now();
   const headers = await signNodeRequest(storage, config, node, actSignedFields(body));
-  if (!headers['x-signature']) return refusal(node, 503, 'NO_NODE_KEY', `${config.nodeId} has no signing key yet, so it cannot send calls to other servers.`);
+  if (!headers['x-signature']) {
+    await settleHold(null);
+    return refusal(node, 503, 'NO_NODE_KEY', `${config.nodeId} has no signing key yet, so it cannot send calls to other servers.`);
+  }
   const answer = await peerFetch(`${peer.url.replace(/\/+$/, '')}/v1/federation/act`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: text,
   }, { timeoutMs: call.timeoutMs ?? DEFAULT_FORWARD_MS });
-  const record = (outcome: 'ok' | 'refused' | 'error', reason: string, receiptSignature = '') => recordUsageCall({
+  const record = (outcome: 'ok' | 'refused' | 'error', reason: string, receiptSignature = '', paced = 0) => recordUsageCall({
     ownerGhii: caller.ownerGhii, actorGaii: caller.principal, actorKind: usageActorOfPrincipal(caller.principal), surface: 'federation',
     coordinate: `${tool}@${node}`, outcome, reason, durationMs: Date.now() - started,
-    meta: { request_id: body.request_id, direction: 'out', home_signature: headers['x-signature'], receipt_signature: receiptSignature },
+    ...(paced > 0 ? { chargedUnits: paced, unit: 'morsels' } : {}),
+    meta: { request_id: body.request_id, direction: 'out', home_signature: headers['x-signature'], receipt_signature: receiptSignature, ...(hold > 0 ? { pacing_hold: hold, paced } : {}) },
   });
   if (!answer.ok) {
+    await settleHold(null);
     record('error', answer.reason);
     return refusal(node, 502, 'NODE_UNREACHABLE', `${node} did not answer (${answer.reason}). Try again later.`);
   }
   const envelope = (answer.json ?? {}) as { data?: Record<string, unknown>; error?: { code?: string; message?: string } };
   if (answer.status >= 400 || !envelope.data) {
     const code = envelope.error?.code ?? 'FORWARD_REFUSED';
+    // Refused before it ran (no receipt): nothing of the hold was used.
+    await settleHold(null);
     record(answer.status === 403 || answer.status === 401 ? 'refused' : 'error', code);
     // The node said the person has no member account there: it leaves the person's map.
     if (code === 'NO_MEMBER_ACCOUNT') await forgetMemberNode(storage, caller.ownerGhii, node).catch(err => logger.warn('The membership map could not be updated', { node, error: (err as Error).message }));
@@ -155,6 +178,7 @@ export async function forwardToolCall(
   const ok = data.ok === true;
   const signedOver = ok ? data.result : data.error;
   if (!receipt.success || !await receiptValid(peer.publicKey, receipt.data, { request_id: body.request_id, node, home: config.nodeId, result: signedOver })) {
+    await settleHold(null);
     record('error', 'BAD_RECEIPT');
     logger.warn('A forwarded call came back without a valid receipt', { node, tool });
     return refusal(node, 502, 'BAD_RECEIPT', `${node} answered without a valid signed receipt, so the answer is not used.`);
@@ -165,11 +189,13 @@ export async function forwardToolCall(
     logger.warn('The membership map could not be updated', { node, error: (err as Error).message });
   }
   const status = typeof data.status === 'number' ? data.status : 200;
+  const paced = hold > 0 ? Math.min(hold, receipt.data.paced ?? 0) : 0;
+  await settleHold(hold > 0 ? paced : null);
   if (!ok) {
     const e = (data.error ?? {}) as { code?: string; message?: string; details?: unknown };
-    record(status === 403 || status === 401 ? 'refused' : 'error', e.code ?? 'FORWARD_REFUSED', receipt.data.signature);
+    record(status === 403 || status === 401 ? 'refused' : 'error', e.code ?? 'FORWARD_REFUSED', receipt.data.signature, paced);
     return refusal(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, e.details);
   }
-  record('ok', '', receipt.data.signature);
-  return { ok: true, node, result: data.result, request_id: body.request_id };
+  record('ok', '', receipt.data.signature, paced);
+  return { ok: true, node, result: data.result, request_id: body.request_id, ...(hold > 0 ? { paced } : {}) };
 }

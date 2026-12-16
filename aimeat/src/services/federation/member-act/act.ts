@@ -31,6 +31,8 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-16 — A call that holds morsels of the person's home balance runs with them lent to the member account,
+ *     within the home's settlement room, and the receipt signs what it used (`paced`, federation phase A.2).
  *   2026-12-14 -- A member account that follows its person to a new home renames the relay agents of the person's agents (identity/moved-notice.ts followRelayAgents; federation phase 4).
  *   2026-12-14 — The persistent identifier: checked against the person's log, and the member account found
  *     by it first; under one address a different identifier is a different person (federation phase 4, 4.1).
@@ -58,6 +60,7 @@ import { recordUsageCall } from '../../usage/usage-buffer.js';
 import { logger } from '../../../utils/logger.js';
 import { actSignedFields, inputHash, signReceipt, type ActBody, type ActReceipt } from './wire.js';
 import { ensureRelayAgent } from './relay-agent.js';
+import { withLentHold } from './pacing.js';
 import { memberOrganisms, noticeDepsOf, sendMembershipNotice, type MemberOrganism } from './memberships.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string; details?: unknown };
@@ -185,7 +188,15 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   const token = await issueJWT({
     sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes, relay: peer.nodeId,
   }, ACT_TOKEN_SECONDS);
-  const out = await invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name });
+  // A hold the home sent is lent to the member account for the call, within the room the settlement
+  // ceiling leaves that home today; what the call used goes in the receipt (federation phase A.2).
+  const hold = body.pacing_hold ?? 0;
+  const ran = await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id },
+    () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name }));
+  const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
+    ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
+    : ran.result;
+  const paced = ran.refused ? 0 : ran.paced;
   // A refusal goes back with its code and words; an allow address of THIS node's would send the
   // person to a page that is not theirs to use, so it is left out of what goes home.
   const error = out.ok ? undefined : {
@@ -199,12 +210,14 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   const receipt = await signReceipt(key.privateKey, {
     request_id: body.request_id, node: config.nodeId, home: peer.nodeId, ghii: body.ghii, agent: body.agent,
     tool: body.tool, status, result_hash: inputHash(out.ok ? result : error), at: new Date().toISOString(),
+    ...(hold > 0 ? { paced } : {}),
   });
   recordUsageCall({
     ownerGhii: account.ghii, actorGaii: relay.gaii, actorKind: 'agent', surface: 'federation',
     coordinate: `${body.tool}@${peer.nodeId}`, outcome: out.ok ? 'ok' : status === 403 || status === 401 ? 'refused' : 'error',
     reason: out.ok ? '' : out.code, durationMs: Date.now() - started,
-    meta: { request_id: body.request_id, direction: 'in', home_agent: body.agent, home_signature: act.homeSignature, receipt_signature: receipt.signature },
+    ...(paced > 0 ? { chargedUnits: paced, unit: 'morsels' } : {}),
+    meta: { request_id: body.request_id, direction: 'in', home_agent: body.agent, home_signature: act.homeSignature, receipt_signature: receipt.signature, ...(hold > 0 ? { pacing_hold: hold, paced } : {}) },
   });
   logger.info('A forwarded call ran for a member account', { home: peer.nodeId, tool: body.tool, ok: out.ok, status });
   const memberships = await memberOrganisms(storage, account.name);

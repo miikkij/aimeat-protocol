@@ -30,6 +30,8 @@
  * @usage const room = await settlementRoom(config, storage, from_node, amount);
  *        if (!room.ok) { await recordRefusedSettlement(config, storage, {...}); refuse(429); }
  * @version-history
+ *   2026-12-16 — The room also counts the morsels this server lent today to another server's people for forwarded
+ *     calls (federation/member-act/use-counter.ts, federation phase A.2).
  *   2026-12-15 — withSettlementRoom also holds a request's daily-limit read and escrow hold (change-prover run of phase 5.4).
  *   2026-12-15 — withSettlementRoom: one section, in this process, for every reader of the room and writer of
  *     what another server adds, the settlement route and the delivery of work alike (change-prover, phase 5.3).
@@ -43,6 +45,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { DAILY_ADDED_TYPES } from './mint-ceiling.js';
+import { useInToday } from './federation/member-act/use-counter.js';
 import { recordSecurityIncident, findSecurityIncident, saveSecurityIncident, type SecurityIncidentValue } from './security-incident.js';
 import { notify } from './notify.js';
 import { listOperatorGhiis } from './operators.js';
@@ -121,7 +124,7 @@ export async function peerSettlementCeiling(storage: Storage, nodeId: string): P
 
 /** Morsels the peer's settlements credited since the start of the UTC day. */
 async function creditedTodayBy(storage: Storage, nodeId: string): Promise<number> {
-  return storage.sumTransactionsSince(PEER_ADDED_TYPES, utcDay().since, nodeId);
+  return await storage.sumTransactionsSince(PEER_ADDED_TYPES, utcDay().since, nodeId) + await useInToday(storage, nodeId);
 }
 
 /** One peer's ceiling as the peer list, the route and the tool show it. */
@@ -211,10 +214,11 @@ export async function settlementRoom(
   if (setting === 'none') return { ok: true };
   const { since } = utcDay();
   if (typeof setting === 'number') {
-    const used = await storage.sumTransactionsSince(PEER_ADDED_TYPES, since, nodeId);
+    // What forwarded calls of that server's people used here today counts too (phase A.2).
+    const used = await storage.sumTransactionsSince(PEER_ADDED_TYPES, since, nodeId) + await useInToday(storage, nodeId);
     return used + amount > setting ? { ok: false, limit: setting, used, countsAgainst: 'peer' } : { ok: true };
   }
-  const used = await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, ...PEER_ADDED_TYPES], since);
+  const used = await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, ...PEER_ADDED_TYPES], since) + await useInToday(storage);
   const limit = config.maxOperatorMintPerDay;
   return used + amount > limit ? { ok: false, limit, used, countsAgainst: 'node' } : { ok: true };
 }

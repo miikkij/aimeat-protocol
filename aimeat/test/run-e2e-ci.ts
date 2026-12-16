@@ -48,6 +48,7 @@
  *     aimeat_skill_unlink and aimeat_agent_mode_set run to their result and read back (stub scan batch B).
  *   2026-12-14 -- e2e-tool-coverage-admin.ts joins the list (not the guard tier): operator tools run to their
  *     result and read back (stub scan batch A).
+ *   2026-12-16 -- e2e-federation-use-across.ts joins the list (not the guard tier): capabilities, offerings and paced app tools through the home (federation phase A).
  *   2026-12-16 -- e2e-archived-count-scale.ts joins the list (not the guard tier): the archive read and the archived count list every archived record past 5000 active rows.
  *   2026-12-15 -- e2e-archived-count.ts joins the list (not the guard tier): the overviews' archived count equals what aimeat_workspace_read archived:'only' lists.
  *   2026-12-15 -- e2e-federation-anchors.ts joins the list (not the guard tier): anchors that vouch for networks (federation phase 5.5).
@@ -1405,6 +1406,8 @@ const ALL_SUITES = [
     'test/e2e-federation-work-across.ts',
     'test/e2e-federation-work-settle.ts',
     'test/e2e-federation-anchors.ts',
+    // All use across servers: capabilities, offerings and paced app tools through the home (federation phase A).
+    'test/e2e-federation-use-across.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

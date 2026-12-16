@@ -24,6 +24,8 @@
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   v1.2.0 — 2026-12-16 — POST /v1/federation/forward answers `paced`, what the call paced on the other server
+ *     from the person's hold (federation phase A.2).
  *   v1.1.1 — 2026-12-15 — A `node` that names this node runs the call here (forwarded: false), as the node
  *     MCP does; the connector and the CLI answered 400 SAME_NODE (coherence C5, the developer's decision).
  *     Only a call that names no node asks the membership map (change-prover, m16).
@@ -107,7 +109,7 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details !== undefined ? { ...(out.details as object), node: out.node } : { node: out.node }));
       return;
     }
-    res.json(success(config.nodeId, { forwarded: true, node: out.node, request_id: out.request_id, result: out.result }));
+    res.json(success(config.nodeId, { forwarded: true, node: out.node, request_id: out.request_id, result: out.result, ...(out.paced !== undefined ? { paced: out.paced } : {}) }));
   });
 
   router.post('/v1/federation/act', nodeRate, validateBody(actBodySchema, config.nodeId), acceptCredential('member-act', { config, storage, peers }), async (req, res) => {

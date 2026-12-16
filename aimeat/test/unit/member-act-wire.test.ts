@@ -7,6 +7,8 @@
  *   and the sign-in consent never count as each other.
  * @usage pnpm exec vitest run test/unit/member-act-wire.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-16 — The hold a call carries and what its receipt says it used are signed, and a call
+ *     without a hold signs the fields it signed before (federation phase A.2).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { describe, it, expect } from 'vitest';
@@ -28,6 +30,12 @@ describe('what the home node signs', () => {
     expect(a.input_hash).toBe(inputHash(body.input));
     expect(actSignedFields({ ...body, input: { organism_id: 'o2', ws: 'w1' } }).input_hash).not.toBe(a.input_hash);
   });
+  it('covers a hold only when the call carries one, so a call without a hold signs what it signed before', () => {
+    expect(Object.keys(actSignedFields(body))).not.toContain('pacing_hold');
+    const held = actSignedFields({ ...body, pacing_hold: 40 });
+    expect(held.pacing_hold).toBe('40');
+    expect(actSignedFields({ ...body, pacing_hold: 41 }).pacing_hold).not.toBe(held.pacing_hold);
+  });
   it('covers the scopes in one order, so their order does not matter and a wider list does', () => {
     expect(actSignedFields({ ...body, scopes: ['memory:read', 'organism:read'] }).scopes).toBe(actSignedFields(body).scopes);
     expect(actSignedFields({ ...body, scopes: [...body.scopes, 'organism:write'] }).scopes).not.toBe(actSignedFields(body).scopes);
@@ -48,6 +56,20 @@ describe('the receipt', () => {
     expect(await receiptValid(key.publicKey, receipt, { ...expect0, request_id: 'fa-other0000000' })).toBe(false);
     const other = await generateKeyPair();
     expect(await receiptValid(other.publicKey, receipt, expect0)).toBe(false);
+  });
+  it('signs what the call used of the hold: a changed amount does not verify', async () => {
+    const key = await generateKeyPair();
+    const result = { ok: true };
+    const receipt = await signReceipt(key.privateKey, {
+      request_id: body.request_id, node: 'visit-node', home: 'home-node', ghii: body.ghii, agent: body.agent,
+      tool: 'aimeat_app_tool_invoke', status: 200, result_hash: inputHash(result), at: new Date().toISOString(), paced: 5,
+    });
+    const expect0 = { request_id: body.request_id, node: 'visit-node', home: 'home-node', result };
+    expect(await receiptValid(key.publicKey, receipt, expect0)).toBe(true);
+    expect(await receiptValid(key.publicKey, { ...receipt, paced: 1 }, expect0)).toBe(false);
+    const { paced: _p, ...without } = receipt;
+    void _p;
+    expect(await receiptValid(key.publicKey, without, expect0)).toBe(false);
   });
 });
 
@@ -79,5 +101,11 @@ describe('the forwarded tools', () => {
     expect(getAimeatToolDefinition('aimeat_wallet_balance')?.input.node).toBeUndefined();
     const plain = { name: 'aimeat_wallet_balance', input: {} } as never;
     expect(withMemberNodeField(plain)).toBe(plain);
+  });
+  it('include finding and calling a capability and the EXCHANGE offerings (phase A.1)', () => {
+    for (const t of ['aimeat_capabilities_invoke', 'aimeat_capabilities_list', 'aimeat_exchange_accept', 'aimeat_exchange_offerings']) {
+      expect(isMemberNodeTool(t)).toBe(true);
+      expect(getAimeatToolDefinition(t)?.input.node).toBeDefined();
+    }
   });
 });

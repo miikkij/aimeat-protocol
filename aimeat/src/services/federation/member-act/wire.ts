@@ -20,6 +20,8 @@
  *   signReceipt() · receiptValid()
  * @usage const headers = await signNodeRequest(storage, config, peer.nodeId, actSignedFields(body));
  * @version-history
+ *   v1.2.0 — 2026-12-16 — `pacing_hold` in the call and `paced` in the receipt, each signed only when present, so a
+ *     call that holds nothing signs the same fields as before (federation phase A.2).
  *   v1.1.0 — 2026-12-14 — `person_id`, the person's persistent identifier, among the signed fields
  *     (federation phase 4, 4.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
@@ -29,6 +31,9 @@ import { z } from 'zod';
 import { sign, verify } from '../../../auth/keypair.js';
 import { NODE_ID_SCHEMA } from '../../../tool-catalog/member-node.js';
 import { INPUT_LIMITS } from '../../../models/input-limits.js';
+
+/** The most one forwarded call holds of the person's balance (federation phase A.2, pacing.ts). */
+export const FORWARD_HOLD_MAX = 1000;
 
 /** The largest tool input a forwarded call carries, as JSON. The same as one memory value. */
 export const ACT_INPUT_MAX_BYTES = 1024 * 1024;
@@ -50,6 +55,8 @@ export const actBodySchema = z.object({
   ghii_created_at: z.string().max(INPUT_LIMITS.name).optional(),
   /** The person's persistent identifier (federation phase 4): the member account is found by it. */
   person_id: z.string().max(32).regex(/^ap1-[A-Za-z0-9_-]{22}$/).optional(),
+  /** Morsels the home node holds of the person's balance for what the call paces (federation phase A.2). */
+  pacing_hold: z.number().int().min(1).max(FORWARD_HOLD_MAX).optional(),
 }).strict();
 
 export type ActBody = z.infer<typeof actBodySchema>;
@@ -70,6 +77,8 @@ export function actSignedFields(body: ActBody): Record<string, string> {
     input_hash: inputHash(body.input),
     ghii_created_at: body.ghii_created_at ?? '',
     person_id: body.person_id ?? '',
+    // Only when the call holds something: a call without a hold signs what it signed before phase A.2.
+    ...(body.pacing_hold ? { pacing_hold: String(body.pacing_hold) } : {}),
   };
 }
 
@@ -86,6 +95,8 @@ export interface ActReceipt {
   status: number;
   result_hash: string;
   at: string;
+  /** The morsels of the home's hold the call used (federation phase A.2); absent when it held nothing. */
+  paced?: number;
   signature: string;
 }
 
@@ -93,6 +104,7 @@ export const receiptSchema = z.object({
   request_id: z.string().max(INPUT_LIMITS.id), node: NODE_ID_SCHEMA, home: NODE_ID_SCHEMA,
   ghii: z.string().max(INPUT_LIMITS.id), agent: z.string().max(INPUT_LIMITS.id), tool: z.string().max(INPUT_LIMITS.name),
   status: z.number().int(), result_hash: z.string().max(INPUT_LIMITS.id), at: z.string().max(INPUT_LIMITS.name),
+  paced: z.number().int().min(0).max(FORWARD_HOLD_MAX).optional(),
   signature: z.string().max(INPUT_LIMITS.key),
 });
 
@@ -101,6 +113,7 @@ export function receiptMessage(r: Omit<ActReceipt, 'signature'>): string {
   return `aimeat-member-act-receipt\n${JSON.stringify({
     request_id: r.request_id, node: r.node, home: r.home, ghii: r.ghii, agent: r.agent,
     tool: r.tool, status: r.status, result_hash: r.result_hash, at: r.at,
+    ...(r.paced !== undefined ? { paced: r.paced } : {}),
   })}`;
 }
 

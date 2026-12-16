@@ -44761,7 +44761,7 @@ paths:
                 input: { type: object, additionalProperties: true, description: "The tool's own input, without `node`." }
       responses:
         '200':
-          description: '`forwarded: true`, `node`, `request_id` and `result`: the tool''s answer on the other node. Or `forwarded: false` and this node''s id: the call stays here.'
+          description: '`forwarded: true`, `node`, `request_id` and `result`: the tool''s answer on the other node, and `paced`, the morsels of the person''s balance it paced there, for a tool that can pace (an app tool, a capability; federation phase A.2: this node holds up to 1000 within the person''s day limit `federation.work.budget`, and the rest comes back). Or `forwarded: false` and this node''s id: the call stays here.'
           content:
             application/json:
               schema:
@@ -44776,6 +44776,7 @@ paths:
                           node: { type: string }
                           request_id: { type: string }
                           result: {}
+                          paced: { type: integer, minimum: 0, description: "Morsels of the person's balance the call paced on the other node (a tool that can pace)." }
         '400':
           description: "NOT_FORWARDED — the tool works on this node only; VALIDATION_ERROR. A `node` that names this node is not refused; the answer is `forwarded: false` and the caller runs the tool here"
         '401':
@@ -44806,6 +44807,12 @@ paths:
         node's own routes and gates; content that may not leave its organism stays here. The answer
         carries the tool's result or refusal, the member account's organisms here, and a receipt this
         node signs over the result.
+
+        A call that can pace (an app tool, a capability) may carry `pacing_hold`, morsels the home holds
+        of the person's balance (federation phase A.2, signed only when present). This node checks the
+        daily room it gives the home's people first, lends the hold to the member account for the call,
+        takes back what the call left, and signs what it used as the receipt's `paced`. A hold past the
+        room is refused 429 QUOTA_EXCEEDED before anything runs.
       tags: [Federation]
       requestBody:
         required: true
@@ -44824,9 +44831,10 @@ paths:
                 input: { type: object, additionalProperties: true }
                 ghii_created_at: { type: string, description: "When the person's home account was made. A member account made for a home account of another time runs nothing (FED-35)." }
                 person_id: { type: string, pattern: '^ap1-[A-Za-z0-9_-]{22}$', description: "The person's persistent identifier, signed. The receiving node checks it against the person's log and finds the member account by it." }
+                pacing_hold: { type: integer, minimum: 1, maximum: 1000, description: "Morsels the home holds of the person's balance for what the call paces, signed. Absent for a call that cannot pace." }
       responses:
         '200':
-          description: '`ok`, `status`, `result` or `error`, `memberships` (the member account''s organisms here: `id`, `name`, `role`) and `receipt` (`request_id`, `node`, `home`, `ghii`, `agent`, `tool`, `status`, `result_hash`, `at`, `signature`).'
+          description: '`ok`, `status`, `result` or `error`, `memberships` (the member account''s organisms here: `id`, `name`, `role`) and `receipt` (`request_id`, `node`, `home`, `ghii`, `agent`, `tool`, `status`, `result_hash`, `at`, `paced` when the call carried a hold, `signature`).'
           content:
             application/json:
               schema:
