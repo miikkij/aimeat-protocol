@@ -474,7 +474,7 @@ body {
   <!-- Logo -->
   <div class="wizard-logo">
     <h1>AIMEAT</h1>
-    <div class="subtitle" data-i18n="wizard.subtitle">Node Setup Wizard</div>
+    <div class="subtitle" data-i18n="wizard.subtitle">Server setup</div>
   </div>
 
   <!-- Step Indicator -->
@@ -496,25 +496,28 @@ body {
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="step-panel active" id="step1">
     <div class="step-title" data-i18n="wizard.welcome.title">Welcome to AIMEAT</div>
-    <div class="step-desc" data-i18n="wizard.welcome.desc">AIMEAT — the Linux of AI. An open, federated, self-hosted AI operating system. Your data stays yours, your AI works for you. Let's set up your node.</div>
+    <div class="step-desc" data-i18n="wizard.welcome.desc">AIMEAT is the Linux of AI: an open AI system that runs on a server of your own and connects with other servers when you choose. Your data stays yours, and your AI works for you. Five steps set up this server and create your account on it.</div>
 
     <div class="wiz-card">
-      <label style="margin-bottom:.75rem; display:block;" data-i18n="wizard.welcome.chooseLang">Choose your language</label>
-      <div class="lang-cards">
-        <div class="lang-card selected" data-lang="en">
-          <div class="lang-flag">EN</div>
-          <div class="lang-name">English</div>
-        </div>
-        <div class="lang-card" data-lang="fi">
-          <div class="lang-flag">FI</div>
-          <div class="lang-name">Suomi</div>
-          <div class="lang-native">Finnish</div>
+      <div class="field">
+        <label data-i18n="wizard.welcome.chooseLang">Your own language</label>
+        <div class="hint" data-i18n="wizard.welcome.langHint">This setup uses it now, and your account keeps it: the server writes its messages and emails to you in this language. It is not a setting of the server: each person on it picks their own.</div>
+        <div class="lang-cards">
+          <div class="lang-card selected" data-lang="en">
+            <div class="lang-flag">EN</div>
+            <div class="lang-name">English</div>
+          </div>
+          <div class="lang-card" data-lang="fi">
+            <div class="lang-flag">FI</div>
+            <div class="lang-name">Suomi</div>
+            <div class="lang-native">Finnish</div>
+          </div>
         </div>
       </div>
     </div>
 
     <div class="btn-row">
-      <button class="btn btn-primary" data-go-step="2" data-i18n="wizard.btn.getStarted">Get Started</button>
+      <button class="btn btn-primary" data-go-step="2" data-i18n="wizard.btn.getStarted">Start</button>
     </div>
   </div>
 
@@ -522,31 +525,31 @@ body {
        STEP 2 — Node Configuration
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="step-panel" id="step2">
-    <div class="step-title" data-i18n="wizard.node.title">Node Configuration</div>
-    <div class="step-desc" data-i18n="wizard.node.desc">Configure basic settings for your AIMEAT node.</div>
+    <div class="step-title" data-i18n="wizard.node.title">Server settings</div>
+    <div class="step-desc" data-i18n="wizard.node.desc">These settings apply to the whole server and to everyone who uses it. The server saves them in its .env file and uses them after its next restart.</div>
 
     <div class="wiz-card">
       <div class="field">
-        <label data-i18n="wizard.node.nameLabel">Node Name</label>
-        <div class="hint" data-i18n="wizard.node.nameHint">A unique identifier for your node on the network (e.g. my-node-001)</div>
+        <label data-i18n="wizard.node.nameLabel">Server name</label>
+        <div class="hint" data-i18n="wizard.node.nameHint">The name of this server on the AIMEAT network. The addresses of the accounts on the server end with it, for example alice@my-server. Letters, digits, dots, hyphens and underscores.</div>
         <input type="text" id="nodeId" value="" placeholder="aimeat-local-001-dev" maxlength="256"><!-- js/input-limits.js id -->
       </div>
 
       <div class="field">
-        <label data-i18n="wizard.node.typeLabel">Node Type</label>
+        <label data-i18n="wizard.node.typeLabel">Who uses the server</label>
         <div class="radio-group">
           <label class="radio-card selected">
             <input type="radio" name="nodeType" value="personal" checked>
             <div>
-              <div class="radio-label" data-i18n="wizard.node.typePersonal">Personal</div>
-              <div class="radio-desc" data-i18n="wizard.node.typePersonalDesc">For your own data and AI agents</div>
+              <div class="radio-label" data-i18n="wizard.node.typePersonal">Only me</div>
+              <div class="radio-desc" data-i18n="wizard.node.typePersonalDesc">A personal server on your own computer or home network. It may use AI models that run on this computer or in your local network.</div>
             </div>
           </label>
           <label class="radio-card">
             <input type="radio" name="nodeType" value="full">
             <div>
-              <div class="radio-label" data-i18n="wizard.node.typeFull">Full</div>
-              <div class="radio-desc" data-i18n="wizard.node.typeFullDesc">Community node with extended features</div>
+              <div class="radio-label" data-i18n="wizard.node.typeFull">Other people too</div>
+              <div class="radio-desc" data-i18n="wizard.node.typeFullDesc">A server that other people reach over the internet. Its security settings are stricter: for example, it does not connect to addresses in its own local network. It can also host personal servers for other people, when you turn that on.</div>
             </div>
           </label>
         </div>
@@ -554,7 +557,7 @@ body {
 
       <div class="field">
         <label data-i18n="wizard.node.portLabel">Port</label>
-        <div class="hint" data-i18n="wizard.node.portHint">HTTP port the server listens on</div>
+        <div class="hint" data-i18n="wizard.node.portHint">The network port the server answers on. On this computer, its address is then http://localhost:&lt;port&gt;. Change it only if another program already uses the port.</div>
         <input type="number" id="nodePort" value="40050" min="1" max="65535">
       </div>
     </div>
@@ -569,24 +572,26 @@ body {
        STEP 3 — Create or Import Identity
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="step-panel" id="step3">
-    <div class="step-title" data-i18n="wizard.identity.title">Create Your Identity</div>
-    <div class="step-desc" data-i18n="wizard.identity.desc">Set up your owner account. You'll be the operator of this node.</div>
+    <div class="step-title" data-i18n="wizard.identity.title">Your account</div>
+    <div class="step-desc" data-i18n="wizard.identity.desc">Create your own account on this server. You become its operator: the person who manages the server and its settings. Other people create their own accounts later.</div>
 
     <!-- Identity mode toggle -->
     <div class="wiz-card">
       <div class="field">
-        <label data-i18n="wizard.identity.modeLabel">Identity Mode</label>
+        <label data-i18n="wizard.identity.modeLabel">Account key</label>
         <div class="radio-group">
           <label class="radio-card selected">
             <input type="radio" name="identityMode" value="create" checked>
             <div>
-              <div class="radio-label" data-i18n="wizard.identity.modeCreate">Create new identity</div>
+              <div class="radio-label" data-i18n="wizard.identity.modeCreate">New key</div>
+              <div class="radio-desc" data-i18n="wizard.identity.modeCreateDesc">The server makes a new key for your account. Choose this if you are not sure.</div>
             </div>
           </label>
           <label class="radio-card">
             <input type="radio" name="identityMode" value="import">
             <div>
-              <div class="radio-label" data-i18n="wizard.identity.modeImport">Import existing identity</div>
+              <div class="radio-label" data-i18n="wizard.identity.modeImport">Existing key</div>
+              <div class="radio-desc" data-i18n="wizard.identity.modeImportDesc">Your account uses the public key of an AIMEAT identity you already have. You still sign in with your username and password.</div>
             </div>
           </label>
         </div>
@@ -597,20 +602,20 @@ body {
     <div class="wiz-card" id="createFields">
       <div class="field">
         <label data-i18n="wizard.identity.usernameLabel">Username</label>
-        <div class="hint" data-i18n="wizard.identity.usernameHint">3-30 characters, lowercase letters, numbers, hyphens and underscores</div>
+        <div class="hint" data-i18n="wizard.identity.usernameHint">You sign in with it, and your address on the server starts with it (username@server-name). 3-30 characters: lowercase letters, numbers, hyphens and underscores.</div>
         <input type="text" id="username" placeholder="erkki" autocomplete="username" spellcheck="false" maxlength="256"><!-- js/input-limits.js id -->
         <div class="field-error" id="usernameError"></div>
       </div>
 
       <div class="field">
-        <label data-i18n="wizard.identity.displayLabel">Display Name</label>
-        <div class="hint" data-i18n="wizard.identity.displayHint">Optional, defaults to your username</div>
+        <label data-i18n="wizard.identity.displayLabel">Display name</label>
+        <div class="hint" data-i18n="wizard.identity.displayHint">The name other people see. Optional: if you leave it empty, the server uses your username.</div>
         <input type="text" id="displayName" placeholder="Erkki" maxlength="200"><!-- js/input-limits.js name -->
       </div>
 
       <div class="field">
         <label data-i18n="wizard.identity.emailLabel">Email</label>
-        <div class="hint" data-i18n="wizard.identity.emailHint">Optional, for verification and magic links</div>
+        <div class="hint" data-i18n="wizard.identity.emailHint">Optional. The server uses it to confirm your address and to send you sign-in links.</div>
         <input type="email" id="email" placeholder="erkki@example.com" autocomplete="email" maxlength="254"><!-- js/input-limits.js email -->
         <div class="field-error" id="emailError"></div>
       </div>
@@ -623,7 +628,7 @@ body {
       </div>
 
       <div class="field">
-        <label data-i18n="wizard.identity.confirmLabel">Confirm Password</label>
+        <label data-i18n="wizard.identity.confirmLabel">Password again</label>
         <input type="password" id="passwordConfirm" placeholder="********" autocomplete="new-password">
         <div class="field-error" id="confirmError"></div>
       </div>
@@ -632,8 +637,8 @@ body {
     <!-- Import mode fields -->
     <div class="wiz-card hidden" id="importFields">
       <div class="field">
-        <label data-i18n="wizard.identity.publicKeyLabel">Public Key (Ed25519, base64)</label>
-        <div class="hint" data-i18n="wizard.identity.publicKeyHint">Paste your existing Ed25519 public key</div>
+        <label data-i18n="wizard.identity.publicKeyLabel">Public key (Ed25519, base64)</label>
+        <div class="hint" data-i18n="wizard.identity.publicKeyHint">Paste the public key of your existing identity. The private key stays with you.</div>
         <textarea id="importPublicKey" rows="3" placeholder="base64-encoded Ed25519 public key" spellcheck="false"
           style="width:100%; background:var(--bg-input); border:1px solid var(--border); border-radius:8px;
           padding:.65rem .85rem; color:var(--text); font-size:.9rem; font-family:monospace; outline:none;
@@ -643,14 +648,14 @@ body {
 
       <div class="field">
         <label data-i18n="wizard.identity.usernameLabel">Username</label>
-        <div class="hint" data-i18n="wizard.identity.usernameHint">3-30 characters, lowercase letters, numbers, hyphens and underscores</div>
+        <div class="hint" data-i18n="wizard.identity.usernameHint">You sign in with it, and your address on the server starts with it (username@server-name). 3-30 characters: lowercase letters, numbers, hyphens and underscores.</div>
         <input type="text" id="importUsername" placeholder="erkki" autocomplete="username" spellcheck="false" maxlength="256"><!-- js/input-limits.js id -->
         <div class="field-error" id="importUsernameError"></div>
       </div>
 
       <div class="field">
-        <label data-i18n="wizard.identity.displayLabel">Display Name</label>
-        <div class="hint" data-i18n="wizard.identity.displayHint">Optional, defaults to your username</div>
+        <label data-i18n="wizard.identity.displayLabel">Display name</label>
+        <div class="hint" data-i18n="wizard.identity.displayHint">The name other people see. Optional: if you leave it empty, the server uses your username.</div>
         <input type="text" id="importDisplayName" placeholder="Erkki" maxlength="200"><!-- js/input-limits.js name -->
       </div>
 
@@ -662,7 +667,7 @@ body {
       </div>
 
       <div class="field">
-        <label data-i18n="wizard.identity.confirmLabel">Confirm Password</label>
+        <label data-i18n="wizard.identity.confirmLabel">Password again</label>
         <input type="password" id="importPasswordConfirm" placeholder="********" autocomplete="new-password">
         <div class="field-error" id="importConfirmError"></div>
       </div>
@@ -678,33 +683,33 @@ body {
        STEP 4 — Network
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="step-panel" id="step4">
-    <div class="step-title" data-i18n="wizard.network.title">Network</div>
-    <div class="step-desc" data-i18n="wizard.network.desc">Choose how your node connects to the AIMEAT network.</div>
+    <div class="step-title" data-i18n="wizard.network.title">Other servers</div>
+    <div class="step-desc" data-i18n="wizard.network.desc">Choose whether this server joins an existing AIMEAT network. In a network, people and their AIs can work with the people and the content on the other servers.</div>
 
     <div class="wiz-card">
       <div class="field">
-        <label data-i18n="wizard.network.anchorLabel">Anchor Operator</label>
+        <label data-i18n="wizard.network.anchorLabel">Connection to other servers</label>
         <div class="radio-group">
           <label class="radio-card selected">
             <input type="radio" name="anchor" value="standalone" checked>
             <div>
-              <div class="radio-label" data-i18n="wizard.network.standalone">Standalone (no federation)</div>
-              <div class="radio-desc" data-i18n="wizard.network.standaloneDesc">Independent node, no connection to other nodes</div>
+              <div class="radio-label" data-i18n="wizard.network.standalone">On its own</div>
+              <div class="radio-desc" data-i18n="wizard.network.standaloneDesc">The server does not connect to other servers. You can join a network later.</div>
             </div>
           </label>
           <label class="radio-card">
             <input type="radio" name="anchor" value="custom">
             <div>
-              <div class="radio-label" data-i18n="wizard.network.custom">Custom anchor</div>
-              <div class="radio-desc" data-i18n="wizard.network.customDesc">Connect to an existing AIMEAT network</div>
+              <div class="radio-label" data-i18n="wizard.network.custom">Join a network</div>
+              <div class="radio-desc" data-i18n="wizard.network.customDesc">The server joins a network through one of the network's servers. It trusts that server and copies the network's list of servers from it.</div>
             </div>
           </label>
         </div>
       </div>
 
       <div class="field hidden" id="genesisField">
-        <label data-i18n="wizard.network.genesisLabel">Genesis URL</label>
-        <div class="hint" data-i18n="wizard.network.genesisHint">URL of the network's genesis node (e.g. https://aimeat.io)</div>
+        <label data-i18n="wizard.network.genesisLabel">Address of the network's main server</label>
+        <div class="hint" data-i18n="wizard.network.genesisHint">The address of the server that started the network, for example https://aimeat.io.</div>
         <input type="url" id="genesisUrl" placeholder="https://aimeat.io" maxlength="2048"><!-- js/input-limits.js url -->
         <div class="field-error" id="genesisError"></div>
       </div>
@@ -720,17 +725,17 @@ body {
        STEP 5 — Summary + Launch
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="step-panel" id="step5">
-    <div class="step-title" data-i18n="wizard.summary.title">Review &amp; Launch</div>
-    <div class="step-desc" data-i18n="wizard.summary.desc">Review your settings and initialize the node.</div>
+    <div class="step-title" data-i18n="wizard.summary.title">Check and create</div>
+    <div class="step-desc" data-i18n="wizard.summary.desc">Check the settings. The button below creates your account and saves the server settings.</div>
 
     <div class="wiz-card">
       <table class="summary-table" id="summaryTable">
         <tr>
-          <td class="s-label" data-i18n="wizard.summary.nodeName">Node Name</td>
+          <td class="s-label" data-i18n="wizard.summary.nodeName">Server name</td>
           <td class="s-value" id="sumNodeId"></td>
         </tr>
         <tr>
-          <td class="s-label" data-i18n="wizard.summary.nodeType">Type</td>
+          <td class="s-label" data-i18n="wizard.summary.nodeType">Who uses it</td>
           <td class="s-value" id="sumNodeType"></td>
         </tr>
         <tr>
@@ -738,7 +743,7 @@ body {
           <td class="s-value" id="sumPort"></td>
         </tr>
         <tr>
-          <td class="s-label" data-i18n="wizard.summary.identityMode">Identity</td>
+          <td class="s-label" data-i18n="wizard.summary.identityMode">Account key</td>
           <td class="s-value" id="sumIdentityMode"></td>
         </tr>
         <tr>
@@ -746,7 +751,7 @@ body {
           <td class="s-value" id="sumUsername"></td>
         </tr>
         <tr>
-          <td class="s-label" data-i18n="wizard.summary.displayName">Display Name</td>
+          <td class="s-label" data-i18n="wizard.summary.displayName">Display name</td>
           <td class="s-value" id="sumDisplayName"></td>
         </tr>
         <tr>
@@ -754,7 +759,7 @@ body {
           <td class="s-value" id="sumEmail"></td>
         </tr>
         <tr>
-          <td class="s-label" data-i18n="wizard.summary.network">Network</td>
+          <td class="s-label" data-i18n="wizard.summary.network">Other servers</td>
           <td class="s-value" id="sumNetwork"></td>
         </tr>
       </table>
@@ -765,7 +770,7 @@ body {
     <div class="wiz-card hidden" id="setupCodeCard">
       <div class="field">
         <label for="setupCode" data-i18n="wizard.setupCode.label">Setup code</label>
-        <div class="hint" data-i18n="wizard.setupCode.hint">Other computers can reach this node, so creating its first owner needs the one-time code from the node's start log. Copy it from the line that starts with "Setup code".</div>
+        <div class="hint" data-i18n="wizard.setupCode.hint">Other computers can reach this server, so creating its first account needs the one-time code from the server's start log. Copy it from the line that starts with "Setup code".</div>
         <input type="text" id="setupCode" placeholder="XXXX-XXXX-XXXX" autocomplete="one-time-code" spellcheck="false">
         <div class="field-error" id="setupCodeError"></div>
       </div>
@@ -775,7 +780,7 @@ body {
 
     <div class="btn-row" id="step5Buttons">
       <button class="btn btn-secondary" data-go-step="4" data-i18n="wizard.btn.back">Back</button>
-      <button class="btn btn-success" id="initBtn" data-i18n="wizard.btn.initialize">Initialize Node</button>
+      <button class="btn btn-success" id="initBtn" data-i18n="wizard.btn.initialize">Create account and save settings</button>
     </div>
   </div>
 
@@ -787,90 +792,93 @@ body {
 // ────────────────────────────────────────────────────────────────────
 var T = {
   en: {
-    "wizard.subtitle": "Node Setup Wizard",
+    "wizard.subtitle": "Server setup",
     "wizard.welcome.title": "Welcome to AIMEAT",
-    "wizard.welcome.desc": "AIMEAT — the Linux of AI. An open, federated, self-hosted AI operating system. Your data stays yours, your AI works for you. Let's set up your node.",
-    "wizard.welcome.chooseLang": "Choose your language",
-    "wizard.btn.getStarted": "Get Started",
+    "wizard.welcome.desc": "AIMEAT is the Linux of AI: an open AI system that runs on a server of your own and connects with other servers when you choose. Your data stays yours, and your AI works for you. Five steps set up this server and create your account on it.",
+    "wizard.welcome.chooseLang": "Your own language",
+    "wizard.welcome.langHint": "This setup uses it now, and your account keeps it: the server writes its messages and emails to you in this language. It is not a setting of the server: each person on it picks their own.",
+    "wizard.btn.getStarted": "Start",
     "wizard.btn.back": "Back",
     "wizard.btn.next": "Next",
-    "wizard.btn.initialize": "Initialize Node",
+    "wizard.btn.initialize": "Create account and save settings",
 
-    "wizard.node.title": "Node Configuration",
-    "wizard.node.desc": "Configure basic settings for your AIMEAT node.",
-    "wizard.node.nameLabel": "Node Name",
-    "wizard.node.nameHint": "A unique identifier for your node on the network (e.g. my-node-001)",
-    "wizard.node.typeLabel": "Node Type",
-    "wizard.node.typePersonal": "Personal",
-    "wizard.node.typePersonalDesc": "For your own data and AI agents",
-    "wizard.node.typeFull": "Full",
-    "wizard.node.typeFullDesc": "Community node with extended features",
+    "wizard.node.title": "Server settings",
+    "wizard.node.desc": "These settings apply to the whole server and to everyone who uses it. The server saves them in its .env file and uses them after its next restart.",
+    "wizard.node.nameLabel": "Server name",
+    "wizard.node.nameHint": "The name of this server on the AIMEAT network. The addresses of the accounts on the server end with it, for example alice@my-server. Letters, digits, dots, hyphens and underscores.",
+    "wizard.node.typeLabel": "Who uses the server",
+    "wizard.node.typePersonal": "Only me",
+    "wizard.node.typePersonalDesc": "A personal server on your own computer or home network. It may use AI models that run on this computer or in your local network.",
+    "wizard.node.typeFull": "Other people too",
+    "wizard.node.typeFullDesc": "A server that other people reach over the internet. Its security settings are stricter: for example, it does not connect to addresses in its own local network. It can also host personal servers for other people, when you turn that on.",
     "wizard.node.portLabel": "Port",
-    "wizard.node.portHint": "HTTP port the server listens on",
+    "wizard.node.portHint": "The network port the server answers on. On this computer, its address is then http://localhost:<port>. Change it only if another program already uses the port.",
 
-    "wizard.identity.title": "Create Your Identity",
-    "wizard.identity.desc": "Set up your owner account. You'll be the operator of this node.",
-    "wizard.identity.modeLabel": "Identity Mode",
-    "wizard.identity.modeCreate": "Create new identity",
-    "wizard.identity.modeImport": "Import existing identity",
+    "wizard.identity.title": "Your account",
+    "wizard.identity.desc": "Create your own account on this server. You become its operator: the person who manages the server and its settings. Other people create their own accounts later.",
+    "wizard.identity.modeLabel": "Account key",
+    "wizard.identity.modeCreate": "New key",
+    "wizard.identity.modeCreateDesc": "The server makes a new key for your account. Choose this if you are not sure.",
+    "wizard.identity.modeImport": "Existing key",
+    "wizard.identity.modeImportDesc": "Your account uses the public key of an AIMEAT identity you already have. You still sign in with your username and password.",
     "wizard.identity.usernameLabel": "Username",
-    "wizard.identity.usernameHint": "3-30 characters, lowercase letters, numbers, hyphens and underscores",
-    "wizard.identity.displayLabel": "Display Name",
-    "wizard.identity.displayHint": "Optional, defaults to your username",
+    "wizard.identity.usernameHint": "You sign in with it, and your address on the server starts with it (username@server-name). 3-30 characters: lowercase letters, numbers, hyphens and underscores.",
+    "wizard.identity.displayLabel": "Display name",
+    "wizard.identity.displayHint": "The name other people see. Optional: if you leave it empty, the server uses your username.",
     "wizard.identity.emailLabel": "Email",
-    "wizard.identity.emailHint": "Optional, for verification and magic links",
+    "wizard.identity.emailHint": "Optional. The server uses it to confirm your address and to send you sign-in links.",
     "wizard.identity.passwordLabel": "Password",
     "wizard.identity.passwordHint": "At least 8 characters, with an upper-case letter, a lower-case letter and a digit. A common password is not accepted.",
-    "wizard.identity.confirmLabel": "Confirm Password",
-    "wizard.identity.publicKeyLabel": "Public Key (Ed25519, base64)",
-    "wizard.identity.publicKeyHint": "Paste your existing Ed25519 public key",
+    "wizard.identity.confirmLabel": "Password again",
+    "wizard.identity.publicKeyLabel": "Public key (Ed25519, base64)",
+    "wizard.identity.publicKeyHint": "Paste the public key of your existing identity. The private key stays with you.",
 
-    "wizard.network.title": "Network",
-    "wizard.network.desc": "Choose how your node connects to the AIMEAT network.",
-    "wizard.network.anchorLabel": "Anchor Operator",
-    "wizard.network.standalone": "Standalone (no federation)",
-    "wizard.network.standaloneDesc": "Independent node, no connection to other nodes",
-    "wizard.network.custom": "Custom anchor",
-    "wizard.network.customDesc": "Connect to an existing AIMEAT network",
-    "wizard.network.genesisLabel": "Genesis URL",
-    "wizard.network.genesisHint": "URL of the network's genesis node (e.g. https://aimeat.io)",
+    "wizard.network.title": "Other servers",
+    "wizard.network.desc": "Choose whether this server joins an existing AIMEAT network. In a network, people and their AIs can work with the people and the content on the other servers.",
+    "wizard.network.anchorLabel": "Connection to other servers",
+    "wizard.network.standalone": "On its own",
+    "wizard.network.standaloneDesc": "The server does not connect to other servers. You can join a network later.",
+    "wizard.network.custom": "Join a network",
+    "wizard.network.customDesc": "The server joins a network through one of the network's servers. It trusts that server and copies the network's list of servers from it.",
+    "wizard.network.genesisLabel": "Address of the network's main server",
+    "wizard.network.genesisHint": "The address of the server that started the network, for example https://aimeat.io.",
 
-    "wizard.summary.title": "Review & Launch",
-    "wizard.summary.desc": "Review your settings and initialize the node.",
-    "wizard.summary.nodeName": "Node Name",
-    "wizard.summary.nodeType": "Type",
+    "wizard.summary.title": "Check and create",
+    "wizard.summary.desc": "Check the settings. The button below creates your account and saves the server settings.",
+    "wizard.summary.nodeName": "Server name",
+    "wizard.summary.nodeType": "Who uses it",
     "wizard.summary.port": "Port",
     "wizard.summary.username": "Username",
-    "wizard.summary.displayName": "Display Name",
+    "wizard.summary.displayName": "Display name",
     "wizard.summary.email": "Email",
-    "wizard.summary.network": "Network",
-    "wizard.summary.standaloneValue": "Standalone",
-    "wizard.summary.customValue": "Custom anchor",
-    "wizard.summary.personalValue": "Personal",
-    "wizard.summary.fullValue": "Full",
+    "wizard.summary.network": "Other servers",
+    "wizard.summary.standaloneValue": "On its own",
+    "wizard.summary.customValue": "Join a network",
+    "wizard.summary.personalValue": "Only me",
+    "wizard.summary.fullValue": "Other people too",
     "wizard.summary.noneValue": "(none)",
-    "wizard.summary.identityMode": "Identity",
-    "wizard.summary.identityCreate": "New identity",
-    "wizard.summary.identityImport": "Imported key",
+    "wizard.summary.identityMode": "Account key",
+    "wizard.summary.identityCreate": "New key",
+    "wizard.summary.identityImport": "Existing key",
 
-    "wizard.init.working": "Initializing your node...",
-    "wizard.init.success": "Your node is ready!",
+    "wizard.init.working": "Setting up your server...",
+    "wizard.init.success": "Your server is ready.",
     "wizard.init.successDetail": "Redirecting to the portal...",
     "wizard.init.error": "Setup failed",
     "wizard.init.tryAgain": "Go back and fix the issue",
-    "wizard.init.accountReady": "Your account is ready, and you are the operator of this node.",
-    "wizard.init.settingsIntro": "The node keeps running with its current settings. This is what happened to the settings you changed:",
-    "wizard.init.settingWritten": "Saved to the .env file and used after the node restarts. Until then the node uses",
-    "wizard.init.settingNotWritten": "Not saved. The node keeps using",
-    "wizard.init.restartNeeded": "Restart the node to use the saved settings.",
+    "wizard.init.accountReady": "Your account is ready, and you are the operator of this server.",
+    "wizard.init.settingsIntro": "The server keeps running with its current settings. This is what happened to the settings you changed:",
+    "wizard.init.settingWritten": "Saved to the .env file and used after the server restarts. Until then the server uses",
+    "wizard.init.settingNotWritten": "Not saved. The server keeps using",
+    "wizard.init.restartNeeded": "Restart the server to use the saved settings.",
     "wizard.init.toPortal": "Continue to the portal",
-    "wizard.init.settingNodeId": "Node name",
-    "wizard.init.settingNodeType": "Node type",
+    "wizard.init.settingNodeId": "Server name",
+    "wizard.init.settingNodeType": "Who uses the server",
     "wizard.init.settingPort": "Port",
-    "wizard.init.settingGenesis": "Genesis node",
+    "wizard.init.settingGenesis": "Network's main server",
     "wizard.setupCode.label": "Setup code",
-    "wizard.setupCode.hint": "Other computers can reach this node, so creating its first owner needs the one-time code from the node's start log. Copy it from the line that starts with \"Setup code\".",
-    "wizard.validate.setupCodeRequired": "Enter the setup code from the node's start log",
+    "wizard.setupCode.hint": "Other computers can reach this server, so creating its first account needs the one-time code from the server's start log. Copy it from the line that starts with \"Setup code\".",
+    "wizard.validate.setupCodeRequired": "Enter the setup code from the server's start log",
 
     "wizard.validate.usernameRequired": "Username is required",
     "wizard.validate.usernameFormat": "3-30 chars: lowercase letters, numbers, hyphens, underscores",
@@ -878,80 +886,83 @@ var T = {
     "wizard.validate.passwordMin": "The password needs at least 8 characters, an upper-case letter, a lower-case letter and a digit.",
     "wizard.validate.passwordMatch": "Passwords do not match",
     "wizard.validate.emailFormat": "Please enter a valid email address",
-    "wizard.validate.publicKeyRequired": "Public key is required for import",
+    "wizard.validate.publicKeyRequired": "Paste the public key of your existing identity",
     "wizard.validate.publicKeyFormat": "Public key must be a valid base64 string",
-    "wizard.validate.genesisRequired": "Genesis URL is required when using a custom anchor",
+    "wizard.validate.genesisRequired": "Enter the address of the network's main server",
     "wizard.validate.genesisFormat": "Must start with http:// or https://"
   },
   fi: {
-    "wizard.subtitle": "Palvelimen asetusvelho",
+    "wizard.subtitle": "Palvelimen käyttöönotto",
     "wizard.welcome.title": "Tervetuloa AIMEATiin",
-    "wizard.welcome.desc": "AIMEAT — tekoälyn Linux. Avoin, federoitu, itse ajettava tekoälyn käyttöjärjestelmä. Tietosi pysyvät sinun, tekoälysi työskentelee puolestasi. Asetetaan palvelimesi kuntoon.",
-    "wizard.welcome.chooseLang": "Valitse kieli",
+    "wizard.welcome.desc": "AIMEAT on tekoälyn Linux: avoin tekoälyjärjestelmä, joka toimii omalla palvelimellasi ja liittyy muihin palvelimiin, kun itse niin päätät. Tietosi pysyvät sinun, ja tekoälysi tekee työtä sinulle. Viisi vaihetta ottaa tämän palvelimen käyttöön ja luo sinulle tilin.",
+    "wizard.welcome.chooseLang": "Oma kielesi",
+    "wizard.welcome.langHint": "Tämä käyttöönotto näkyy nyt tällä kielellä, ja tilisi muistaa valinnan: palvelin kirjoittaa sinulle viestit ja sähköpostit tällä kielellä. Kieli ei ole palvelimen asetus, vaan jokainen käyttäjä valitsee omansa.",
     "wizard.btn.getStarted": "Aloita",
     "wizard.btn.back": "Takaisin",
     "wizard.btn.next": "Seuraava",
-    "wizard.btn.initialize": "Alusta palvelin",
+    "wizard.btn.initialize": "Luo tili ja tallenna asetukset",
 
     "wizard.node.title": "Palvelimen asetukset",
-    "wizard.node.desc": "Määritä palvelimesi perusasetukset.",
+    "wizard.node.desc": "Nämä asetukset koskevat koko palvelinta ja kaikkia sen käyttäjiä. Palvelin tallentaa ne .env-tiedostoonsa ja ottaa ne käyttöön, kun se käynnistyy seuraavan kerran.",
     "wizard.node.nameLabel": "Palvelimen nimi",
-    "wizard.node.nameHint": "Yksilöivä tunnus palvelimellesi verkossa (esim. oma-palvelin-001)",
-    "wizard.node.typeLabel": "Palvelimen tyyppi",
-    "wizard.node.typePersonal": "Henkilökohtainen",
-    "wizard.node.typePersonalDesc": "Omille tiedoille ja tekoälyagenteille",
-    "wizard.node.typeFull": "Täysi",
-    "wizard.node.typeFullDesc": "Yhteisön palvelin, jossa on laajemmat ominaisuudet",
+    "wizard.node.nameHint": "Palvelimen nimi AIMEAT-verkossa. Palvelimen tilien osoitteet päättyvät siihen, esimerkiksi liisa@oma-palvelin. Kirjaimia, numeroita, pisteitä, väliviivoja ja alaviivoja.",
+    "wizard.node.typeLabel": "Kuka palvelinta käyttää",
+    "wizard.node.typePersonal": "Vain minä",
+    "wizard.node.typePersonalDesc": "Henkilökohtainen palvelin omalla tietokoneellasi tai kotiverkossasi. Se saa käyttää tekoälymalleja, jotka toimivat tällä tietokoneella tai lähiverkossasi.",
+    "wizard.node.typeFull": "Myös muut ihmiset",
+    "wizard.node.typeFullDesc": "Palvelin, jota muut käyttävät internetin kautta. Sen tietoturva-asetukset ovat tiukemmat: se ei esimerkiksi ota yhteyttä oman lähiverkkonsa osoitteisiin. Se voi myös ylläpitää henkilökohtaisia palvelimia muille, kun otat sen käyttöön.",
     "wizard.node.portLabel": "Portti",
-    "wizard.node.portHint": "HTTP-portti, jota palvelin kuuntelee",
+    "wizard.node.portHint": "Verkkoportti, josta palvelin vastaa. Tällä tietokoneella sen osoite on silloin http://localhost:<portti>. Vaihda portti vain, jos jokin toinen ohjelma käyttää sitä jo.",
 
-    "wizard.identity.title": "Luo tunnuksesi",
-    "wizard.identity.desc": "Määritä omistajakäyttäjä. Sinusta tulee tämän palvelimen operaattori.",
-    "wizard.identity.modeLabel": "Identiteetti",
-    "wizard.identity.modeCreate": "Luo uusi identiteetti",
-    "wizard.identity.modeImport": "Tuo olemassa oleva identiteetti",
+    "wizard.identity.title": "Sinun tilisi",
+    "wizard.identity.desc": "Luo itsellesi tili tälle palvelimelle. Sinusta tulee palvelimen ylläpitäjä: henkilö, joka hallitsee palvelinta ja sen asetuksia. Muut ihmiset luovat omat tilinsä myöhemmin.",
+    "wizard.identity.modeLabel": "Tilin avain",
+    "wizard.identity.modeCreate": "Uusi avain",
+    "wizard.identity.modeCreateDesc": "Palvelin tekee tilillesi uuden avaimen. Valitse tämä, jos et ole varma.",
+    "wizard.identity.modeImport": "Olemassa oleva avain",
+    "wizard.identity.modeImportDesc": "Tilisi käyttää sellaisen AIMEAT-identiteetin julkista avainta, joka sinulla on jo. Kirjaudut silti käyttäjänimellä ja salasanalla.",
     "wizard.identity.usernameLabel": "Käyttäjänimi",
-    "wizard.identity.usernameHint": "3–30 merkkiä: pieniä kirjaimia, numeroita, väliviivoja ja alaviivoja",
+    "wizard.identity.usernameHint": "Kirjaudut sillä, ja osoitteesi palvelimella alkaa sillä (käyttäjänimi@palvelimen-nimi). 3–30 merkkiä: pieniä kirjaimia, numeroita, väliviivoja ja alaviivoja.",
     "wizard.identity.displayLabel": "Näyttönimi",
-    "wizard.identity.displayHint": "Valinnainen, oletuksena käyttäjänimesi",
+    "wizard.identity.displayHint": "Nimi, jonka muut näkevät. Vapaaehtoinen: jos jätät sen tyhjäksi, palvelin käyttää käyttäjänimeäsi.",
     "wizard.identity.emailLabel": "Sähköposti",
-    "wizard.identity.emailHint": "Valinnainen, vahvistukseen ja kirjautumislinkkeihin",
+    "wizard.identity.emailHint": "Vapaaehtoinen. Palvelin vahvistaa osoitteesi ja lähettää siihen kirjautumislinkkejä.",
     "wizard.identity.passwordLabel": "Salasana",
     "wizard.identity.passwordHint": "Vähintään 8 merkkiä, joissa on iso kirjain, pieni kirjain ja numero. Yleistä salasanaa ei hyväksytä.",
-    "wizard.identity.confirmLabel": "Vahvista salasana",
+    "wizard.identity.confirmLabel": "Salasana uudelleen",
     "wizard.identity.publicKeyLabel": "Julkinen avain (Ed25519, base64)",
-    "wizard.identity.publicKeyHint": "Liitä olemassa oleva Ed25519-julkisavaimesi",
+    "wizard.identity.publicKeyHint": "Liitä olemassa olevan identiteettisi julkinen avain. Yksityinen avain pysyy sinulla.",
 
-    "wizard.network.title": "Verkko",
-    "wizard.network.desc": "Valitse, miten palvelimesi liittyy AIMEAT-verkkoon.",
-    "wizard.network.anchorLabel": "Ankkurioperaattori",
-    "wizard.network.standalone": "Itsenäinen (ei federointia)",
-    "wizard.network.standaloneDesc": "Itsenäinen palvelin, ei yhteyttä muihin palvelimiin",
-    "wizard.network.custom": "Mukautettu ankkuri",
-    "wizard.network.customDesc": "Liity olemassa olevaan AIMEAT-verkkoon",
-    "wizard.network.genesisLabel": "Genesis-URL",
-    "wizard.network.genesisHint": "Verkon genesis-palvelimen osoite (esim. https://aimeat.io)",
+    "wizard.network.title": "Muut palvelimet",
+    "wizard.network.desc": "Valitse, liittyykö tämä palvelin olemassa olevaan AIMEAT-verkkoon. Verkossa ihmiset ja heidän tekoälynsä voivat tehdä työtä muiden palvelimien ihmisten ja sisältöjen kanssa.",
+    "wizard.network.anchorLabel": "Yhteys muihin palvelimiin",
+    "wizard.network.standalone": "Oma erillinen palvelin",
+    "wizard.network.standaloneDesc": "Palvelin ei ota yhteyttä muihin palvelimiin. Voit liittyä verkkoon myöhemmin.",
+    "wizard.network.custom": "Liity verkkoon",
+    "wizard.network.customDesc": "Palvelin liittyy verkkoon yhden verkon palvelimen kautta. Se luottaa siihen palvelimeen ja kopioi siltä verkon palvelinluettelon.",
+    "wizard.network.genesisLabel": "Verkon pääpalvelimen osoite",
+    "wizard.network.genesisHint": "Sen palvelimen osoite, joka aloitti verkon, esimerkiksi https://aimeat.io.",
 
-    "wizard.summary.title": "Tarkista ja käynnistä",
-    "wizard.summary.desc": "Käy asetukset läpi ja alusta palvelin.",
+    "wizard.summary.title": "Tarkista ja luo",
+    "wizard.summary.desc": "Tarkista asetukset. Alla oleva painike luo tilisi ja tallentaa palvelimen asetukset.",
     "wizard.summary.nodeName": "Palvelimen nimi",
-    "wizard.summary.nodeType": "Tyyppi",
+    "wizard.summary.nodeType": "Kuka käyttää",
     "wizard.summary.port": "Portti",
     "wizard.summary.username": "Käyttäjänimi",
     "wizard.summary.displayName": "Näyttönimi",
     "wizard.summary.email": "Sähköposti",
-    "wizard.summary.network": "Verkko",
-    "wizard.summary.standaloneValue": "Itsenäinen",
-    "wizard.summary.customValue": "Mukautettu ankkuri",
-    "wizard.summary.personalValue": "Henkilökohtainen",
-    "wizard.summary.fullValue": "Täysi",
+    "wizard.summary.network": "Muut palvelimet",
+    "wizard.summary.standaloneValue": "Oma erillinen palvelin",
+    "wizard.summary.customValue": "Liity verkkoon",
+    "wizard.summary.personalValue": "Vain minä",
+    "wizard.summary.fullValue": "Myös muut ihmiset",
     "wizard.summary.noneValue": "(ei määritetty)",
-    "wizard.summary.identityMode": "Identiteetti",
-    "wizard.summary.identityCreate": "Uusi identiteetti",
-    "wizard.summary.identityImport": "Tuotu avain",
+    "wizard.summary.identityMode": "Tilin avain",
+    "wizard.summary.identityCreate": "Uusi avain",
+    "wizard.summary.identityImport": "Olemassa oleva avain",
 
-    "wizard.init.working": "Alustetaan palvelintasi...",
-    "wizard.init.success": "Palvelimesi on valmis!",
+    "wizard.init.working": "Palvelinta otetaan käyttöön...",
+    "wizard.init.success": "Palvelimesi on valmis.",
     "wizard.init.successDetail": "Ohjataan portaaliin...",
     "wizard.init.error": "Alustus epäonnistui",
     "wizard.init.tryAgain": "Palaa taaksepäin ja korjaa ongelma",
@@ -962,11 +973,11 @@ var T = {
     "wizard.init.restartNeeded": "Käynnistä palvelin uudelleen, niin se ottaa tallennetut asetukset käyttöön.",
     "wizard.init.toPortal": "Jatka portaaliin",
     "wizard.init.settingNodeId": "Palvelimen nimi",
-    "wizard.init.settingNodeType": "Palvelimen tyyppi",
+    "wizard.init.settingNodeType": "Kuka palvelinta käyttää",
     "wizard.init.settingPort": "Portti",
-    "wizard.init.settingGenesis": "Genesis-palvelin",
+    "wizard.init.settingGenesis": "Verkon pääpalvelin",
     "wizard.setupCode.label": "Käyttöönottokoodi",
-    "wizard.setupCode.hint": "Tähän palvelimeen pääsee muilta tietokoneilta, joten ensimmäisen omistajan luominen vaatii kertakäyttöisen koodin. Palvelin kirjoitti koodin käynnistyslokiinsa. Kopioi se riviltä, joka alkaa sanoilla \"Setup code\".",
+    "wizard.setupCode.hint": "Tähän palvelimeen pääsee muilta tietokoneilta, joten sen ensimmäisen tilin luominen vaatii kertakäyttöisen koodin. Palvelin kirjoitti koodin käynnistyslokiinsa. Kopioi se riviltä, joka alkaa sanoilla \"Setup code\".",
     "wizard.validate.setupCodeRequired": "Kirjoita käyttöönottokoodi palvelimen käynnistyslokista",
 
     "wizard.validate.usernameRequired": "Käyttäjänimi puuttuu",
@@ -975,9 +986,9 @@ var T = {
     "wizard.validate.passwordMin": "Salasanassa pitää olla vähintään 8 merkkiä, iso kirjain, pieni kirjain ja numero.",
     "wizard.validate.passwordMatch": "Salasanat eivät täsmää",
     "wizard.validate.emailFormat": "Tarkista sähköpostiosoite",
-    "wizard.validate.publicKeyRequired": "Tuonti tarvitsee julkisen avaimen",
+    "wizard.validate.publicKeyRequired": "Liitä olemassa olevan identiteettisi julkinen avain",
     "wizard.validate.publicKeyFormat": "Julkisen avaimen pitää olla kelvollinen base64-merkkijono",
-    "wizard.validate.genesisRequired": "Mukautettu ankkuri tarvitsee genesis-URL:n",
+    "wizard.validate.genesisRequired": "Kirjoita verkon pääpalvelimen osoite",
     "wizard.validate.genesisFormat": "Osoitteen pitää alkaa http:// tai https://"
   }
 };
