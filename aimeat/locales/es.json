@@ -22474,6 +22474,44 @@
         "text": "Tu IA crea y cambia aplicaciones aquí. Pídele, por ejemplo: «Hazme una aplicación que lleve mis pendientes.»"
       }
     },
+    "app": {
+      "name": "La página de una aplicación",
+      "intro": {
+        "text": "Todo sobre una aplicación en una página: qué hace, quién puede abrirla, sus versiones, qué le pide la ley y qué puede hacer tu IA con ella. En una aplicación tuya ves más que en la de otra persona."
+      },
+      "bar": {
+        "title": "Volver a la lista",
+        "text": "La cruz y el enlace bajo la barra cierran esta página y te llevan de vuelta a la lista. En una aplicación tuya, el lápiz edita sus datos."
+      },
+      "head": {
+        "title": "Qué es la aplicación",
+        "text": "Su nombre, su dueño y su archivo, qué hace y las marcas de su estado. Una marca que nombra lo que la ley todavía pide te lleva a esa sección."
+      },
+      "open": {
+        "title": "Abrir la aplicación",
+        "text": "Abre la versión publicada. Un borrador tiene su propio botón. La línea bajo los botones dice quién puede abrir la aplicación."
+      },
+      "band": {
+        "title": "Sus cifras",
+        "text": "Cuántas veces se ha abierto la aplicación, cuántas versiones tiene, su tamaño, cuándo cambió por última vez y cuántas copias han hecho otros."
+      },
+      "rail": {
+        "title": "En esta página",
+        "text": "Todas las secciones de la página, por grupos. Pulsa una para ir a ella. Una sección marcada todavía necesita algo de ti."
+      },
+      "railPhone": {
+        "title": "En esta página",
+        "text": "Ábrelo para ver todas las secciones de la página e ir a una."
+      },
+      "sections": {
+        "title": "Las secciones",
+        "text": "Cada sección trata un asunto de la aplicación, con el mismo número que en la lista. Muchas tienen un botón que copia un prompt listo para tu IA."
+      },
+      "ai": {
+        "title": "Cámbiala con tu propia IA",
+        "text": "Tu IA puede cambiar esta aplicación por ti. Pídele, por ejemplo: «Añade una búsqueda a mi aplicación.»"
+      }
+    },
     "admin": {
       "intro": {
         "title": "Administrar el servidor",

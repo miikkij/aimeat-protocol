@@ -11,6 +11,7 @@
  * @structure pageTourPieceIds() · pageTourParts(baseUrl) · pageTourPiece(id, baseUrl)
  * @usage const piece = pageTourPiece('agents', config.baseUrl); if (piece) send(piece.text);
  * @version-history
+ *   v1.1.0 — 2026-12-16 — The tour of one app's page, whose link names the app (`<owner>/<filename>`).
  *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
 import { readFileSync } from 'node:fs';
@@ -60,6 +61,7 @@ function startText(base: string): string {
         '',
         'A page with a tour has a compass beside the bell at the top. The tour lights one place at a time and says what it is and what it is for; the first visit offers it once.',
         'When the person asks what is on one of these pages, or wants to be shown around, give them the page\'s tour link: the page opens and its tour starts. Read the part `tours/<id>` for the steps in English, Finnish and Spanish.',
+        'A link with `<owner>/<filename>` names one app: put in the app\'s owner and file name (aimeat_app_list gives them), and the app\'s own page opens with its tour.',
         '',
         ...TOURS.map(t => `- ${en(t.titleKey)}${t.operator ? ' (only the operator of this AIMEAT)' : ''}: ${base}${t.address}#tour · ${t.steps.length} steps · part \`tours/${t.id}\``),
     ].join('\n');

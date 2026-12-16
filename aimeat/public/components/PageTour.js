@@ -23,10 +23,20 @@
  *   AN AI CAN SHOW A PAGE: an address that ends in `#tour` starts that page's tour once the page has
  *   drawn (the handbook's tier "tours" tells an AI so), and the window event `aimeat-page-tour` starts
  *   it from the page itself. The tour ends when the page changes.
+ *
+ *   THE TOUR FOLLOWS THE ADDRESS AS IT IS NOW. A page writes its own state into the address with
+ *   history.replaceState (Admin's ?tab=, App Catalog's ?view= and an open app's ?app=), and the
+ *   header does not draw again for that. So the address writes are announced as the window event
+ *   `aimeat-address` (announceAddressWrites), and the tour is chosen again on it and on Back: an
+ *   open app's details walk the app's tour, never the list's tour under them.
  * @structure PageTour({ t, path, search, locale, invite }) — invite=false keeps the invitation away
- *   (the design lab's demo)
+ *   (the design lab's demo, whose path names another page than the one open, and which follows
+ *   nothing) · announceAddressWrites()
  * @usage html`<${PageTour} t=${t} path=${currentPath} search=${location.search} locale=${locale} />`
  * @version-history
+ *   v1.2.0 — 2026-12-16 — The tour follows the address as it is now, not as the header last drew it:
+ *     the app details in App Catalog walked the list's tour
+ *     (wish-sovelluksen-tietojen-opastus-oma-kierros-ei-sovellukset-sivu).
  *   v1.1.0 — 2026-12-13 — The tours come from public/data/tours.json; an address ending in #tour
  *     starts the page's tour.
  *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
@@ -74,6 +84,26 @@ function dialogOpen() {
   return !!document.querySelector('dialog[open]');
 }
 
+/**
+ * Announce every address write of the page as the window event `aimeat-address`, once per page load.
+ * The SPA shell's own navigation also dispatches `aimeat-navigated`; this covers the writes a view
+ * makes itself, which nothing announced. The event is sent after the write, outside the caller's
+ * own code path, so a listener that sets state never runs inside another component's render.
+ */
+let announcing = false;
+export function announceAddressWrites() {
+  if (typeof window === 'undefined' || announcing) return;
+  announcing = true;
+  for (const name of ['pushState', 'replaceState']) {
+    const write = history[name];
+    history[name] = function announced(...args) {
+      const out = write.apply(this, args);
+      queueMicrotask(() => window.dispatchEvent(new Event('aimeat-address')));
+      return out;
+    };
+  }
+}
+
 /** The compass, as the kit's own tour button draws it. */
 const COMPASS = html`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>`;
@@ -85,7 +115,23 @@ export function PageTour({ t, path, search, locale, invite: offer = true }) {
     loadTours().then((list) => { if (alive) setTours(list); });
     return () => { alive = false; };
   }, []);
-  const def = tours ? tourFor(tours, path || '', search || '') : null;
+  // The header's page is the open one: its address is read as it is now. The design lab names another
+  // page and keeps the search it was given.
+  const follows = typeof location !== 'undefined' && (path || '') === location.pathname;
+  const [, setAddressSeen] = useState('');
+  useEffect(() => {
+    if (!follows) return undefined;
+    announceAddressWrites();
+    const follow = () => setAddressSeen(location.pathname + location.search);
+    window.addEventListener('aimeat-address', follow);
+    window.addEventListener('popstate', follow);
+    return () => {
+      window.removeEventListener('aimeat-address', follow);
+      window.removeEventListener('popstate', follow);
+    };
+  }, [follows]);
+  const here = follows ? location.search : (search || '');
+  const def = tours ? tourFor(tours, path || '', here) : null;
   const [running, setRunning] = useState(false);
   const [invite, setInvite] = useState(/** @type {{ n: number }|null} */ (null));
   const [failed, setFailed] = useState(false);
@@ -164,7 +210,9 @@ export function PageTour({ t, path, search, locale, invite: offer = true }) {
       });
     }, SETTLE_MS);
     return () => { alive = false; clearTimeout(timer); };
-  }, [def, path, search, end, say, start, offer]);
+    // The address as it is now, never the header's `search`: the header hands the address it read at
+    // its own last render, and a later render of it (the bell, the balance) would end a running tour.
+  }, [def, path, here, end, say, start, offer]);
 
   useEffect(() => () => end(), [end]);
 

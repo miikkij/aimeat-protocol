@@ -1,5 +1,5 @@
 {
-  "about": "The guided tours of the node's own pages. Read by the page (public/js/tours/registry.js, which holds how each named place is found on the screen) and by an AI through aimeat_handbook_get { tier: \"tours\" } (src/services/handbooks/page-tours.ts), so the screen and the AI walk the same steps in the same words. A step's words are the locale keys <words>.title and <words>.text, unless it names an existing key in titleKey or textKey. A step with a place lights that place; a step without one is a card in the middle. `match` says which addresses show the tour: `path` exactly, each `query` key one of the listed values (\"\" for absent), and `allow` the query keys that may be present (\"*\" for any). Raise `version` when the steps change, so a person who saw the old tour is invited again. test/unit/page-tours.test.ts holds the places, the words and the page code to each other.",
+  "about": "The guided tours of the node's own pages. Read by the page (public/js/tours/registry.js, which holds how each named place is found on the screen) and by an AI through aimeat_handbook_get { tier: \"tours\" } (src/services/handbooks/page-tours.ts), so the screen and the AI walk the same steps in the same words. A step's words are the locale keys <words>.title and <words>.text, unless it names an existing key in titleKey or textKey. A step with a place lights that place; a step without one is a card in the middle. `match` says which addresses show the tour: `path` exactly, each `query` key one of the listed values (\"\" for absent, \"*\" for any value that is not empty), and `allow` the query keys that may be present (\"*\" for any). Raise `version` when the steps change, so a person who saw the old tour is invited again. test/unit/page-tours.test.ts holds the places, the words and the page code to each other.",
   "tours": [
     {
       "id": "home",
@@ -80,6 +80,24 @@
         { "words": "tour.apps.search", "place": "apps.search" },
         { "words": "tour.apps.list", "place": "apps.list" },
         { "words": "tour.apps.ai" }
+      ]
+    },
+    {
+      "id": "app",
+      "version": 1,
+      "titleKey": "tour.app.name",
+      "address": "/v1/appcat?app=<owner>/<filename>",
+      "match": { "path": "/v1/appcat", "query": { "app": ["*"] }, "allow": "*" },
+      "steps": [
+        { "words": "tour.app.intro", "titleKey": "tour.app.name" },
+        { "words": "tour.app.bar", "place": "app.bar" },
+        { "words": "tour.app.head", "place": "app.head" },
+        { "words": "tour.app.open", "place": "app.open" },
+        { "words": "tour.app.band", "place": "app.band" },
+        { "words": "tour.app.rail", "place": "app.rail" },
+        { "words": "tour.app.railPhone", "place": "app.railFold" },
+        { "words": "tour.app.sections", "place": "app.sections" },
+        { "words": "tour.app.ai" }
       ]
     },
     {

@@ -22477,6 +22477,44 @@
         "text": "Tekoälysi rakentaa ja muuttaa sovelluksia täällä. Pyydä siltä esimerkiksi: ”Tee minulle sovellus, joka pitää kirjaa asioistani.”"
       }
     },
+    "app": {
+      "name": "Sovelluksen sivu",
+      "intro": {
+        "text": "Yhden sovelluksen kaikki asiat yhdellä sivulla: mitä se tekee, kuka sen voi avata, sen versiot, mitä laki siltä vaatii ja mitä tekoälysi voi sillä tehdä. Oman sovelluksesi sivulla näet enemmän kuin muiden sovellusten sivuilla."
+      },
+      "bar": {
+        "title": "Takaisin listaan",
+        "text": "Risti ja palkin alla oleva linkki sulkevat sivun ja vievät sinut takaisin listaan. Oman sovelluksesi tietoja muutat kynästä."
+      },
+      "head": {
+        "title": "Mikä sovellus on",
+        "text": "Sovelluksen nimi, omistaja ja tiedosto, mitä se tekee ja sen tilan merkit. Kun merkki kertoo, mitä laki vielä vaatii, se vie sinut siihen osioon."
+      },
+      "open": {
+        "title": "Avaa sovellus",
+        "text": "Avaa julkaistun version. Luonnoksella on oma painikkeensa. Painikkeiden alla lukee, kuka sovelluksen voi avata."
+      },
+      "band": {
+        "title": "Luvut",
+        "text": "Montako kertaa sovellus on avattu, montako versiota sillä on, sen koko, milloin sitä viimeksi muutettiin ja montako kopiota muut ovat siitä tehneet."
+      },
+      "rail": {
+        "title": "Tällä sivulla",
+        "text": "Sivun kaikki osiot ryhmittäin. Paina osiota, niin pääset siihen. Korostettu osio odottaa vielä jotain sinulta."
+      },
+      "railPhone": {
+        "title": "Tällä sivulla",
+        "text": "Avaa tästä sivun kaikki osiot ja siirry haluamaasi osioon."
+      },
+      "sections": {
+        "title": "Osiot",
+        "text": "Jokainen osio kertoo yhdestä sovelluksen asiasta, ja sen numero on sama kuin listassa. Monessa osiossa on painike, joka kopioi valmiin kehotteen tekoälyllesi."
+      },
+      "ai": {
+        "title": "Muuta omalla tekoälylläsi",
+        "text": "Tekoälysi voi muuttaa tätä sovellusta puolestasi. Pyydä siltä esimerkiksi: ”Lisää sovellukseeni haku.”"
+      }
+    },
     "admin": {
       "intro": {
         "title": "Palvelimen ylläpito",

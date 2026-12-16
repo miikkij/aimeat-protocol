@@ -21,6 +21,8 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-16 — Open details write ?app=<owner>/<file> into the address, as the deep link does, so a
+ *     reload and the header's page tour see the app's page and not the list.
  *   2026-12-08 — The view Organisation apps (?view=orgapps, appcat/org-apps.js), in the rail when the
  *     person's organisations have apps (app space phase 4).
  *   2026-12-05 — Get apps gets chooseView, so an installed entry's "your apps" opens Your apps.
@@ -226,14 +228,28 @@ export default function AppCat() {
   // language change) does not open them again over the page.
   const opened = useRef(false);
   useEffect(() => {
-    if (cat.detail) { opened.current = true; return; }
+    if (cat.detail) {
+      opened.current = true;
+      // Open details are named in the address as the deep link names them, so a reload, a shared
+      // link and the header's page tour (components/PageTour.js) all see the app's page, not the list.
+      const ref = appRef(cat.detail);
+      const url = new URL(location.href);
+      if (url.searchParams.get('app') !== ref) {
+        url.searchParams.set('app', ref);
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      }
+      // The deep-link effect below reads ?app= again on a sign-in or a reloaded listing: this app is
+      // already open, so it must not move the view under it.
+      linked.current = `${cat.me || ''}|${ref}`;
+      return;
+    }
     if (!opened.current) return;
     opened.current = false;
     const url = new URL(location.href);
     if (!url.searchParams.has('app')) return;
     url.searchParams.delete('app');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-  }, [cat.detail]);
+  }, [cat.detail, cat.me]);
   useEffect(() => {
     const ref = (new URLSearchParams(location.search).get('app') || '').trim();
     const slash = ref.indexOf('/');

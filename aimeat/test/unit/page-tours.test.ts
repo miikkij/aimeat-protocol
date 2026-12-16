@@ -10,6 +10,7 @@
  *   (services/handbooks/page-tours.ts) gives every tour's link and steps and refuses an id it does not have.
  * @usage cd aimeat && pnpm exec vitest run test/unit/page-tours.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-16 - An open app (?app=) has its own tour, not the list's.
  *   v1.0.0 - 2026-12-13 - Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -115,6 +116,13 @@ describe('which address has which tour', () => {
     expect(at('/v1/chat')).toBe('chat');
     expect(at('/v1/profile?tab=memory')).toBe('settings');
     expect(at('/v1/portal')).toBeNull();
+  });
+  it('gives an open app its own tour, never the list\'s tour under it', () => {
+    expect(at('/v1/appcat?app=alice/notes.html')).toBe('app');
+    expect(at('/v1/appcat?view=library&app=alice/notes.html')).toBe('app');
+    expect(at('/v1/appcat?view=community&app=bob/game.html&section=feedback')).toBe('app');
+    // An empty ?app= names no app, so it has no app tour.
+    expect(at('/v1/appcat?app=')).not.toBe('app');
   });
 });
 

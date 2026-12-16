@@ -21613,6 +21613,18 @@
       "list": { "title": "Your apps", "text": "One row for each app. Open one to see its own page and its settings." },
       "ai": { "title": "Build with your own AI", "text": "Your AI builds and changes apps here. Ask it, for example: \"Make me an app that keeps my errands.\"" }
     },
+    "app": {
+      "name": "An app's page",
+      "intro": { "text": "Everything about one app on one page: what it does, who may open it, its versions, what the law asks of it and what your AI can do with it. On your own app you see more than on somebody else's." },
+      "bar": { "title": "Back to the list", "text": "The cross and the link under the bar close this page and take you back to the list. On your own app the pencil edits its details." },
+      "head": { "title": "What the app is", "text": "Its name, its owner and file, what it does, and the marks of its state. A mark that names what the law still asks takes you to that section." },
+      "open": { "title": "Open the app", "text": "Opens the published version. A draft has a button of its own. The line under the buttons says who may open the app." },
+      "band": { "title": "Its numbers", "text": "How many times the app was opened, how many versions it has, its size, when it last changed and how many copies others have made." },
+      "rail": { "title": "On this page", "text": "Every section of the page, in groups. Press one to go to it. A marked section still needs something from you." },
+      "railPhone": { "title": "On this page", "text": "Open this to see every section of the page and go to one." },
+      "sections": { "title": "The sections", "text": "Each section is one matter of the app, with the same number as in the list. Many have a button that copies a ready prompt for your own AI." },
+      "ai": { "title": "Change it with your own AI", "text": "Your AI can change this app for you. Ask it, for example: \"Add a search to my app.\"" }
+    },
     "admin": {
       "intro": { "title": "Running the server", "text": "Here you run this server: its health, its people and agents, its money and its settings. This page is the overview." },
       "menu": { "text": "Every page that runs the server, in groups. The pages you need most are at the top." },

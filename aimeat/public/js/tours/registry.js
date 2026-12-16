@@ -22,6 +22,9 @@
  * @structure PLACES · loadTours() · tourFor(tours, path, search) → def|null · stepsNow(def, t) → kit steps
  * @usage const tours = await loadTours(); const def = tourFor(tours, location.pathname, location.search);
  * @version-history
+ *   v2.1.0 — 2026-12-16 — An app's details page (/v1/appcat?app=<owner>/<file>) has a tour of its
+ *     own: the places `app.*`, and a query value `*` in a match, which takes any value that is not
+ *     empty (wish-sovelluksen-tietojen-opastus-oma-kierros-ei-sovellukset-sivu).
  *   v2.0.0 — 2026-12-13 — The tours are data in public/data/tours.json, shared with the AI's handbook;
  *     this file keeps the places. Chat, Apps and the admin overview join.
  *   v1.0.0 — 2026-12-13 — Initial: Home, Agents and the Settings & Controls frame
@@ -114,6 +117,15 @@ export const PLACES = {
   // On a phone the same list is a fold at the top of the page.
   'admin.railFold': () => (first('.operator-frame-page nav.og-rail') ? null : first('.operator-frame-page details.og-rail-fold > summary')),
   'admin.start': () => first('.operator-frame-page .page-start'),
+  // An app's details stand in an overlay over the list of apps: every place is looked for inside it.
+  'app.bar': () => first('.overlay .overlay-bar'),
+  'app.head': () => first('.overlay .og-mast--thing .og-mast-main'),
+  'app.open': () => first('.overlay .og-mast--thing .og-mast-actions'),
+  'app.band': () => first('.overlay .number-band'),
+  'app.rail': () => first('.overlay .overlay-side'),
+  // On a phone the same list is a fold above the sections.
+  'app.railFold': () => (first('.overlay .overlay-side') ? null : first('.overlay details.og-rail-fold > summary')),
+  'app.sections': () => first('.overlay .overlay-body section.og-sec'),
 };
 
 /**
@@ -140,11 +152,16 @@ export function loadTours() {
   return loading;
 }
 
-/** @param {PageMatch} m @param {string} path @param {URLSearchParams} q */
+/**
+ * A query value `*` takes any value that is not empty: the app details page names one app of many
+ * (`?app=<owner>/<file>`).
+ * @param {PageMatch} m @param {string} path @param {URLSearchParams} q
+ */
 function matches(m, path, q) {
   if (!m || m.path !== path) return false;
   for (const [key, values] of Object.entries(m.query || {})) {
-    if (!values.includes(q.get(key) ?? '')) return false;
+    const value = q.get(key) ?? '';
+    if (!values.includes(value) && !(values.includes('*') && value !== '')) return false;
   }
   if (m.allow !== '*') {
     const allowed = new Set([...(m.allow || []), ...Object.keys(m.query || {})]);
