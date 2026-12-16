@@ -724,7 +724,7 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/caller-context.ts",
         "aimeat/src/utils/gaii.ts",
@@ -733,7 +733,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:1dadc68393247a272eabc5ea",
+      "digest": "sha256:ee7eb8c2b96d76f97141a801",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -768,7 +768,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:ec828b35cb6ab12150f3d851",
+      "digest": "sha256:4be1d3307ff7af3fcf69f1b8",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -795,7 +795,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:50e42af10b793399bad7c619",
+      "digest": "sha256:7dfc501dd1bedf47de063769",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1203,7 +1203,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "bd7fd4abedb0b732"
+      "aimeat/test/run-e2e-ci.ts": "2a653d53a3b79448"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "248dea228bf82418"
@@ -1211,7 +1211,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "bd7fd4abedb0b732"
+      "aimeat/test/run-e2e-ci.ts": "2a653d53a3b79448"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1301,7 +1301,7 @@
     },
     "project:aimeat-coherence-review": {
       "aimeat/src/services/caller-context.ts": "1673acdb0dc27cad",
-      "aimeat/src/utils/gaii.ts": "498cfe3348e69004",
+      "aimeat/src/utils/gaii.ts": "bb11e12b496f6bc2",
       "aimeat/src/services/record-cas.ts": "51609bc63a6bca70",
       "aimeat/src/utils/scope-coverage.ts": "67471249b45c88eb",
       "aimeat/.dependency-cruiser.cjs": "9b4924b6efd13a26",
