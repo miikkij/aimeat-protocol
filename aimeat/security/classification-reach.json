@@ -2434,6 +2434,12 @@
       },
       "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the person's daily limit on use of other servers (federation.work.budget), read to size the hold a forwarded call carries; the work request reads it through the same function. No content."
     },
+    "src/services/federation/member-act/use-from.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase A.4), the node's own read: the provider's own record of which servers its offerings were used from (federation.work.from.<month>), read for the provider's own overview. Node ids, network ids and counts; no content."
+    },
     "src/services/federation/member-act/use-counter.ts": {
       "reads": {
         "getMemory": 1
