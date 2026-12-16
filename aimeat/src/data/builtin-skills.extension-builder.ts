@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-16 — Section 8: one action sold as several app tools; a direct call settles one held tool
+ *     and runs with its lockedInput (services/extension-access/paywall.ts 3.5).
  *   2026-12-15 — Section 11: msc_service_list before a new service (microservices.look_first).
  *   2026-12-15 — Section 11: a whole application on a Central's own address is skill aimeat-msc-applications.
  *   2026-12-14 — Section 9: ctx.files.write's visibilities, 'owner' among them, and how an agent names such a file.
@@ -351,6 +353,12 @@ Every action can have two values, and they do different jobs:
 - A \`commercial\` block needs a money price, or the action a pacing amount above 0 for a free, paced
   action. \`commercial.payMorsels\` is the 3.x name of the pacing amount: read as pacing until node
   4.0.0, refused from 4.0.0 with \`MORSEL_PRICE_REMOVED\`. Write \`tollMorsels\`.
+- **One action, several products.** App tools that bind the same action are separate products, and a
+  tool's \`lockedInput\` fixes the fields that tell them apart (a tier, a dataset). A direct call to the
+  action (\`POST /v1/ext/<name>/<action>\`) settles the contract the caller holds on one of those
+  tools: one whose fixed fields the input already has, else the cheapest held. The action then runs
+  with that tool's \`lockedInput\` laid over the input, as the app tool's own route runs it, so a
+  contract on the cheap tool never buys the dear tool's input.
 - Ask why a flagged action is not on the market with \`POST /v1/exchange/reconcile\`
   \`{ "dry_run": true, "ext": "<name>" }\`.
 - Every listing says whether it delivers data. \`commercial.deliversData: true | false\` states it;
