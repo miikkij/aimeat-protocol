@@ -21,6 +21,9 @@
  * @usage const docs = await binnedDocumentsBefore(storage, cutoff); await storage.purgeDeletedMemory(cutoff);
  *   await dropThreadsOfPurgedDocuments(storage, config, docs);
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Two removals of a live document's thread closed (change-prover): a purged key
+ *     with a dotted tail no longer names the id before it, and the bin is read past its first 100 rows
+ *     under the document's prefix before a copy there is taken as gone.
  *   v1.0.0 — 2026-12-16 — Initial (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -61,9 +64,14 @@ export async function binnedDocumentsBefore(storage: Storage, cutoffIso: string)
 async function anyCopyLeft(storage: Storage, base: string): Promise<boolean> {
   const copies = [base, `${base}.latest`, `${base}.draft`];
   if ((await storage.getMemoryByKeysAnyOwner(copies)).length) return true;
-  // A draft a publish consumed is in the bin too, and counts: it can still be restored.
-  const binned = await storage.listAllDeletedMemory({ prefix: base, limit: 100 });
-  return binned.items.some((r) => copies.includes(r.key));
+  // A draft a publish consumed is in the bin too, and counts: it can still be restored. Every page is
+  // read: the bin under the prefix also holds the document's history rows and a sibling id's rows
+  // (`doc-1` is a prefix of `doc-10`), newest first, so one page could hide a restorable copy.
+  for (let offset = 0; ; offset += PAGE) {
+    const { items } = await storage.listAllDeletedMemory({ prefix: base, limit: PAGE, offset });
+    if (items.some((r) => copies.includes(r.key))) return true;
+    if (items.length < PAGE) return false;
+  }
 }
 
 /**
@@ -78,7 +86,11 @@ export async function dropThreadsOfPurgedDocuments(storage: Storage, config: Aim
     const manifest = await readWorkspaceManifest(storage, d.organismId, d.ws, config.nodeId);
     const types = (manifest?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown }>;
     const namespaces = types.flatMap((t) => (typeof t.namespace === 'string' && t.namespace ? [t.namespace] : []));
-    const inst = instanceFromKey(`organism.${d.organismId}.w.${d.ws}`, namespaces, d.key);    if (!inst) continue;
+    const inst = instanceFromKey(`organism.${d.organismId}.w.${d.ws}`, namespaces, d.key);
+    if (!inst) continue;
+    // Only the document the copy check was made for: a purged key with a dotted tail under an id
+    // (`notes.a.b`) reads as id `a`, whose own copies were never checked.
+    if (`organism.${d.organismId}.w.${d.ws}.${inst.namespace}.${inst.instance}` !== d.base) continue;
     // A comment names its space by the space's name or by its namespace, as its writer gave it.
     const spaces = [inst.namespace, ...types.filter((t) => t.namespace === inst.namespace && typeof t.name === 'string').map((t) => t.name as string)];
     removed += await removeDocumentThread(storage, config, d.organismId, d.ws, spaces, inst.instance);
