@@ -639,7 +639,7 @@ await test('Copies, decider: A lists both copies as the workspace\'s items; C ma
     assert(draft?.where?.kind === 'workspace' && draft.status === 'open', `draft entry: ${JSON.stringify(draft)}`);
     // Another owner who is no approver of the workspace is refused, and the entry stays open.
     const refused = await call('/v1/content/risk/accept', { token: C.token, body: { ref: bare.ref } });
-    assert(refused.status >= 400 && refused.status < 500, `C accepted A's workspace item: ${show(refused)}`);
+    assert(refused.status === 404 && refused.body?.error?.code === 'NOT_FOUND', `C accepted A's workspace item: ${show(refused)}`);
     const still = await listedCopy(copyKey('legacy'));
     assert(still?.status === 'open' && !still.accepted, `after the refusal: ${JSON.stringify(still)}`);
     const mcp = await openSession(BASE, agentC.token);

@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:2c030077bb0243581aeb5479"
+      "digest": "sha256:22b21ff177ac73721695fb08"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-15",
@@ -964,7 +964,7 @@
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/storage-files.ts": "d7908a0f6ffa70f8",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
-      "aimeat/src/services/memory-bin-sweep.ts": "d6e51fe4277e7639",
+      "aimeat/src/services/memory-bin-sweep.ts": "f52473451c0130f9",
       "aimeat/src/services/schema-lock-rule.ts": "cdd24287062eb450",
       "aimeat/src/services/librarian.ts": "894ec75b73852978",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",

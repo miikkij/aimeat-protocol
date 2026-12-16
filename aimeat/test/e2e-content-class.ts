@@ -831,7 +831,7 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
       assert(made.status === 200 && made.body.data.shared?.made_by === W.gaii, `${id} fingerprint ${made.status} ${JSON.stringify(made.body?.error ?? made.body?.data?.skipped)}`);
       // Another member may not delete W's document by its key; the document and its fingerprint stay.
       const refused = await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(V.token) });
-      assert(refused.status >= 400 && refused.status < 500, `V deletes W's document ${refused.status}`);
+      assert(refused.status === 404, `V deletes W's document ${refused.status}`);
       const kept = await facts();
       assert(kept.status === 200 && kept.body.data.shared?.made_by === W.gaii, `${id} after the refusal ${kept.status} ${JSON.stringify(kept.body?.data?.shared ?? kept.body?.error)}`);
       const del = door === 'rest' ? await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: auth(W.token) })

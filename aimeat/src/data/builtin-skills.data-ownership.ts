@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-16 — Section 4: a workspace document's comments stay while a copy can come back and go with its
+ *     last copy (services/workspace/document-purge.ts).
  *   2026-12-16 — Section 6: the plan's `outside` also names what the app's data map says has already
  *     left this server (an application on a Microservices Central), and how it is taken off there.
  *   2026-12-15 — Section 6: erasure removes the person's mandate book; the signed mandates stay and answer
@@ -343,7 +345,8 @@ What an export leaves out, and why:
 - \`aimeat_memory_delete\` moves a record to the bin, and so do \`aimeat_workspace_object_delete\` and
   the batch delete of workspace records (all three need \`memory:delete\`). The answer says until when it can come back
   (\`restorable_until\`): tell the person that date. The operator sets the window; zero means a delete
-  is final at once.
+  is final at once. A workspace document's comments stay while any copy of it can come back, return
+  with a restore, and go when its last copy leaves the bin.
 - \`aimeat_memory_restore\` with the same \`key\` puts it back, while the window is open. It needs
   \`memory:write\`. \`NOT_RESTORABLE\` means it was never deleted, is not theirs, or the window closed.
   \`MORSEL_PRICE_REMOVED\` means the record is an app tool manifest or an offers document that still
