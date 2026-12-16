@@ -20,6 +20,8 @@
  *   status and its own answer.
  * @structure StepSent · sendWorkStep()
  * @version-history
+ *   v1.2.0 — 2026-12-16 — linkRefusal: the direct link's refusal of routed work, asked by the requester
+ *     before it reads the price, so a visiting-tier peer is never contacted (nightly 2026-12-16).
  *   v1.1.0 — 2026-12-15 — An ack counts only for the step it names (`of`, tracking code) (change-prover run of phase 5.3).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3).
  */
@@ -79,16 +81,30 @@ async function ackIn(json: unknown, key: string, deps: Deps, fromNode: string, s
   return { step: read.step, signed: read.signed };
 }
 
+/**
+ * Whether the direct link with `targetNode` refuses routed work: a link that is not up, or one that
+ * carries none (a visiting-tier peer, allowRouting false). Null when there is no direct link or it
+ * carries work. Asked before anything is sent or held: the requester asks it before it reads the
+ * provider's price, so a visiting peer is never contacted and no escrow is held for it.
+ */
+export function linkRefusal(deps: Deps, targetNode: string): { status: number; code: 'POLICY_DENIED'; message: string } | null {
+  const link = linkTo(deps, targetNode);
+  if (!link) return null;
+  if (link.status !== 'active' && link.status !== 'degraded') {
+    return { status: 503, code: 'POLICY_DENIED', message: `The link with ${targetNode} is ${link.status}, so no work goes to it now.` };
+  }
+  if (link.allowRouting === false) {
+    return { status: 403, code: 'POLICY_DENIED', message: `The link with ${targetNode} carries no routed work.` };
+  }
+  return null;
+}
+
 /** Send `signed` to node `targetNode`. Never throws. */
 export async function sendWorkStep(deps: Deps, targetNode: string, signed: SignedWorkStep): Promise<StepSent> {
   const link = linkTo(deps, targetNode);
   if (link) {
-    if (link.status !== 'active' && link.status !== 'degraded') {
-      return { ok: false, status: 503, code: 'POLICY_DENIED', message: `The link with ${targetNode} is ${link.status}, so no work goes to it now.` };
-    }
-    if (link.allowRouting === false) {
-      return { ok: false, status: 403, code: 'POLICY_DENIED', message: `The link with ${targetNode} carries no routed work.` };
-    }
+    const refused = linkRefusal(deps, targetNode);
+    if (refused) return { ok: false, ...refused };
     const key = await deps.storage.getNodeKey();
     if (!key?.privateKey) return { ok: false, status: 503, code: 'NODE_KEY_MISSING', message: 'This node has no node key yet.' };
     const timestamp = new Date().toISOString();

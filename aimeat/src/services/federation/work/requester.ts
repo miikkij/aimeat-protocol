@@ -24,6 +24,8 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
+ *   v1.3.0 — 2026-12-16 — A link that carries no routed work (a visiting-tier peer) is refused 403 POLICY_DENIED
+ *     before the provider's server is asked its price or an escrow is held, as before phase 5.3 (nightly 2026-12-16).
  *   v1.2.0 — 2026-12-15 — The person's day budget for work from other servers (federation.work.budget) is read before a request (phase 5.4, P21).
  *   v1.1.0 — 2026-12-15 — A rating the provider's server does not take now is sent again later (outbox.ts; federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3; replaces the forward that no server took, M3).
@@ -44,7 +46,7 @@ import { localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
 import { identitiesActingFor } from '../../db/owner-identity.js';
 import { findMember } from '../network/relay-send.js';
 import { ackFor, signWorkStep, type WorkStatusMove, type WorkStep } from './wire.js';
-import { sendWorkStep } from './send.js';
+import { sendWorkStep, linkRefusal } from './send.js';
 import { enqueueWorkStep, waitsInOutbox } from './outbox.js';
 import { withSettlementRoom } from '../../settlement-ceiling.js';
 
@@ -113,6 +115,10 @@ export async function createRemoteWork(
   body: { action_id: string; provider_gaii: string; input: Record<string, unknown>; ttl_hours?: number; callback_url?: string; priority?: 'low' | 'normal' | 'high' },
 ): Promise<{ work: WorkRecord } | Refusal> {
   const { storage, config } = deps;
+  // A link that carries no routed work (a visiting-tier peer) is refused before its server is asked
+  // anything or an escrow is held, as the forward before phase 5.3 refused it (nightly 2026-12-16).
+  const refused = linkRefusal(deps, providerNode);
+  if (refused) return { error: refused.message, status: refused.status, code: refused.code };
   const read = await readToll(deps, providerNode, body.provider_gaii, body.action_id);
   if (!read.ok) return { error: read.error, status: read.status, code: read.code };
   const toll = body.priority === 'high' ? read.toll * 2 : read.toll;
