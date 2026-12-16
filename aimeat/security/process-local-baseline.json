@@ -1,6 +1,10 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/services/federation/member-act/pacing.ts :: map :: accountQueues": {
+      "count": 1,
+      "reason": "A second process has its own queue, so two forwarded calls of one person running in two processes at once can each see the other's lent hold in the member account's balance and give back the wrong remainder; what the person pays at home is still capped by each hold. (federation phase A.2)"
+    },
     "src/tool-dispatch/index.ts :: map :: valueSchemas": {
       "count": 1,
       "reason": "A cache of the value schemas the CLI dispatch builds from the tool catalog. A second process builds the same schemas from the same catalog; nothing breaks."

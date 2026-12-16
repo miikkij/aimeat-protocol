@@ -31,7 +31,7 @@ import { memberAccountName } from '../src/services/federation/member-account/acc
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { useOnDay, utcDayOf } from '../src/services/federation/member-act/use-counter.js';
 import { USE_BUDGET_KEY } from '../src/services/federation/member-act/pacing.js';
-import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
+import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
@@ -203,7 +203,7 @@ try {
     await test('refusal: a day limit that leaves less than the toll is refused on V, and nothing moves on either node', async () => {
         const spent = (await counters()).hOut;
         const limit = await H.json('/v1/memory', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ key: USE_BUDGET_KEY, value: { morsels_per_day: spent + 3 } }) });
-        assert(limit.status === 201 || limit.status === 200, `day limit: ${limit.status} ${JSON.stringify(limit.body?.error)}`);
+        assert(limit.status === 201, `day limit (a new record): ${limit.status} ${JSON.stringify(limit.body?.error)}`);
         const before = await balanceOn(H, personGhii);
         const provider = await balanceOn(V, vOwner());
         const was = await counters();
@@ -214,7 +214,7 @@ try {
         await countersMoved(was, 0, 0);
         // The person lifts the limit: a record without a number sets none.
         const lifted = await H.json('/v1/memory', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ key: USE_BUDGET_KEY, value: {} }) });
-        assert(lifted.status === 201 || lifted.status === 200, `limit lifted: ${lifted.status}`);
+        assert(lifted.status === 200, `limit lifted (the record updated): ${lifted.status}`);
     });
 
     await test('refusal: V\'s settlement ceiling for H leaves no room, the call is refused 429, and nothing moves', async () => {

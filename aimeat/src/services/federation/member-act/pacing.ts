@@ -103,6 +103,7 @@ export async function settleForwardHold(
 }
 
 /** One person's lent calls at a time in this process. */
+// process-local: A second process has its own queue, so two forwarded calls of one person running in two processes at once can each see the other's lent hold in the member account's balance and give back the wrong remainder; what the person pays at home is still capped by each hold.
 const accountQueues = new Map<string, Promise<unknown>>();
 function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = accountQueues.get(key) ?? Promise.resolve();

@@ -2422,17 +2422,23 @@
       },
       "why": "Reviewed 2026-12-11, the node's own read: the support upstream state record under the system identity __support_upstream__ (linked, waiting, declined, refused). No person's content."
     },
+    "src/services/federation/member-act/pacing.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the person's daily limit on use of other servers (federation.work.budget), read to size the hold a forwarded call carries; the work request reads it through the same function. No content."
+    },
+    "src/services/federation/member-act/use-counter.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase A.2), the node's own read: the per-day counter of morsels forwarded calls paced between this server and others, in the system namespace federation-settlement. Node ids and numbers; no content."
+    },
     "src/services/federation/work/outbox.ts": {
       "reads": {
         "listMemory": 3
       },
       "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet, read to send them, to keep a later move of the same item behind them, and to clear an erased account's items. Nothing is shown to anyone; each step goes only to the server it was made for."
-    },
-    "src/services/federation/work/requester.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the person's daily limit on work from other servers (federation.work.budget), read to allow or refuse a request. No content."
     },
     "src/services/federation/work/settlement.ts": {
       "reads": {
