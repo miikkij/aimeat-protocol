@@ -167,6 +167,17 @@ try {
         assert((await credentialOf('kc-keeper'))?.card_published === true, 'and the owner\'s list says so');
     });
 
+    await test('another owner cannot rekey alice\'s agent, and its published key set stays as it is', async () => {
+        const gaii = gaiiOf('kc-keeper');
+        const b = await registerOwner(BASE, `bobkc${Date.now().toString(36)}`);
+        const r = await json(`/v1/agents/${enc(gaii)}/rekey`, { method: 'POST', headers: bearer(b.token), body: '{}' });
+        expectRefusal(r, 403, 'ACCESS_DENIED');
+        // Read: the key set still names the key alice's agent holds, and the card is still served.
+        const jwks = await json(`/v1/agents/${enc(gaii)}/jwks.json`);
+        assert(jwks.status === 200 && jwks.body.keys[0].x === keysByAgent.get('kc-keeper')!.publicKey, `the key set is unchanged: ${jwks.status}`);
+        assert((await credentialOf('kc-keeper'))?.card_published === true, 'the card is still published');
+    });
+
     // ── C2, C3, C1: a new device takes an agent over and signs it out everywhere else ──
     let pqOldToken = '';
     let pqAddresses!: { card_url: string; jwks_url: string };

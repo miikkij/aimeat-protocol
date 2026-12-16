@@ -255,7 +255,7 @@
     },
     "src/routes/agents/offers.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 2,
         "listMemoryForOwners": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Commerce offer declarations: read-to-update, visibility-filtered listing and pricing."
@@ -4183,13 +4183,6 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A key existence scan (keys only)."
     },
-    "src/services/workspace/document-purge.ts": {
-      "reads": {
-        "listAllDeletedMemory": 2,
-        "getMemoryByKeysAnyOwner": 1
-      },
-      "why": "Written 2026-12-16 (bin sweep), the node's own read: the sweep lists the binned workspace document copies it is about to purge and checks whether any copy of each document is left, under anyone, before it removes the document's comment thread. Keys and existence only; no content goes to a caller."
-    },
     "src/services/workspace/content.ts": {
       "reads": {
         "listAllMemoryMeta": 1,
@@ -4197,6 +4190,13 @@
         "getMemoryByKeys": 1
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. 2026-11-04 (codebase analysis C7): with valuesOnDemand it loads the rows without values (listAllMemoryMeta), passes those rows through the reader, and reads the values (getMemoryByKeys, getMemory where a provider has no bulk read) only of rows the reader showed."
+    },
+    "src/services/workspace/document-purge.ts": {
+      "reads": {
+        "listAllDeletedMemory": 2,
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Written 2026-12-16 (bin sweep), the node's own read: the sweep lists the binned workspace document copies it is about to purge and checks whether any copy of each document is left, under anyone, before it removes the document's comment thread. Keys and existence only; no content goes to a caller."
     },
     "src/services/workspace/engagements.ts": {
       "reads": {

@@ -221,7 +221,7 @@ export function registerAgentCardRoutes(router: Router, config: AimeatConfig, st
     const identityDefects = cardIdentityDefects(card, agent.owner, config.nodeId, config.baseUrl);
     if (identityDefects.length > 0) {
       res.status(422).json(error(config.nodeId, 'CARD_REJECTED',
-        'That card says the agent is someone else or lives somewhere else. The details say which part; keep those as the card this agent is serving now has them.',
+        'That card changes the name, owner, node or addresses of the agent. Send it again with those parts unchanged.',
         undefined, { defects: identityDefects },
         [{ description: 'The card this agent is serving now, for comparison', method: 'GET', url: `/v1/agents/${encodeURIComponent(agent.gaii)}/card/info` }]));
       return;
