@@ -6,6 +6,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-capabilities
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: the owner's visibility change on an extension capability is read back with GET /v1/capabilities/:id.
  *   2026-11-15 -- Audit M126, M127: a non-operator is refused the admin list and override; a stranger's unvouch keeps another person's vouch.
  *   v1.3.0 -- 2026-11-08 -- Phase 10b and two tests on the second node: the page's hand-added form
@@ -86,6 +87,7 @@ import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp
 // The exact bodies the Capabilities page sends (Phase 10b and the moderated node in Phase 11).
 import { manualCreateBody, visibilityPatch, shownToAgents } from '../public/views/profile/capabilities/publish.js';
 import * as ed from '@noble/ed25519';
+import { sameJson } from './helpers/same-json.js';
 
 // ─── State ───
 const ownerName = 'captest-' + Math.random().toString(36).slice(2, 8);
@@ -204,7 +206,7 @@ await test('POST /v1/capabilities — cost.toll_morsels is taken as it is, with 
     const before = await costMorselsUses();
     const { status, body, headers } = await createWithCost({ toll_morsels: 3 });
     assert(status === 201, `status ${status}: ${JSON.stringify(body.error ?? body)}`);
-    assert(JSON.stringify(body.data.cost) === '{"toll_morsels":3}', `cost: ${JSON.stringify(body.data.cost)}`);
+    assert(sameJson(body.data.cost, JSON.parse('{"toll_morsels":3}')), `cost: ${JSON.stringify(body.data.cost)}`);
     assert(headers.get('deprecation') === null, `no Deprecation header expected, got ${headers.get('deprecation')}`);
     assert(await costMorselsUses() === before, 'the new name must not be counted');
 });
@@ -217,11 +219,11 @@ await test('POST and PUT /v1/capabilities — cost.morsels is taken with the Dep
     assert(created.headers.get('x-aimeat-removed-in') === '5.0.0', `X-AIMEAT-Removed-In: ${created.headers.get('x-aimeat-removed-in')}`);
     const id = created.body.data.id;
     const back = await json(`/v1/capabilities/${id}`, { headers: { 'Authorization': `Bearer ${ownerToken}` } });
-    assert(JSON.stringify(back.body.data.cost) === '{"toll_morsels":4}', `stored cost: ${JSON.stringify(back.body.data.cost)}`);
+    assert(sameJson(back.body.data.cost, JSON.parse('{"toll_morsels":4}')), `stored cost: ${JSON.stringify(back.body.data.cost)}`);
     const put = await json(`/v1/capabilities/${id}`, {
         method: 'PUT', headers: { 'Authorization': `Bearer ${ownerToken}` }, body: JSON.stringify({ cost: { morsels: 6 } }),
     });
-    assert(put.status === 200 && JSON.stringify(put.body.data.cost) === '{"toll_morsels":6}', `PUT ${put.status}: ${JSON.stringify(put.body.data?.cost ?? put.body)}`);
+    assert(put.status === 200 && sameJson(put.body.data.cost, JSON.parse('{"toll_morsels":6}')), `PUT ${put.status}: ${JSON.stringify(put.body.data?.cost ?? put.body)}`);
     assert(put.headers.get('deprecation') === 'true', `PUT Deprecation: ${put.headers.get('deprecation')}`);
     assert(await costMorselsUses() === before + 2, 'capability_cost_morsels should count two uses');
 });

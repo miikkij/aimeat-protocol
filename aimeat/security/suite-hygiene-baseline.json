@@ -66,11 +66,11 @@
   },
   "test/e2e-admin-doors.ts": {
    "ownHarness": 1,
-   "lines": 870
+   "lines": 871
   },
   "test/e2e-admin-features.ts": {
    "ownHarness": 1,
-   "lines": 1060
+   "lines": 1061
   },
   "test/e2e-admin-federation-page.ts": {
    "ownHarness": 1
@@ -187,7 +187,7 @@
   },
   "test/e2e-agent-onboarding.ts": {
    "ownHarness": 1,
-   "lines": 1751,
+   "lines": 1752,
    "lintErrors": 2
   },
   "test/e2e-agent-permission-ask.ts": {
@@ -218,7 +218,7 @@
   "test/e2e-agent-schedules.ts": {
    "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 1284
+   "lines": 1285
   },
   "test/e2e-agent-scope-add.ts": {
    "ownHarness": 1
@@ -276,7 +276,7 @@
   },
   "test/e2e-agent-v2.ts": {
    "ownHarness": 1,
-   "lines": 2165,
+   "lines": 2166,
    "lintErrors": 1
   },
   "test/e2e-agent-webhook.ts": {
@@ -296,7 +296,7 @@
    "ownHarness": 1,
    "deviceFlow": 1,
    "mcpOauth": 1,
-   "lines": 1295
+   "lines": 1296
   },
   "test/e2e-ai-ecosystem-caller.ts": {
    "ownHarness": 1
@@ -368,7 +368,7 @@
   "test/e2e-ai-provenance.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1007,
+   "lines": 1008,
    "lintErrors": 1
   },
   "test/e2e-ai-provider-allowlist.ts": {
@@ -378,7 +378,7 @@
   "test/e2e-ai-provider-stub.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1135
+   "lines": 1136
   },
   "test/e2e-ai-providers.ts": {
    "ownHarness": 1,
@@ -505,7 +505,7 @@
    "deviceFlow": 1,
    "mcpOauth": 1,
    "looseRefusal": 1,
-   "lines": 1976
+   "lines": 1977
   },
   "test/e2e-app-news.ts": {
    "ownHarness": 1
@@ -513,7 +513,7 @@
   "test/e2e-app-origin.ts": {
    "ownHarness": 1,
    "looseRefusal": 2,
-   "lines": 1421
+   "lines": 1422
   },
   "test/e2e-app-parties.ts": {
    "ownHarness": 1
@@ -717,7 +717,7 @@
   },
   "test/e2e-capabilities.ts": {
    "ownHarness": 1,
-   "lines": 1262,
+   "lines": 1263,
    "lintErrors": 1
   },
   "test/e2e-capability-extension-ref.ts": {
@@ -780,7 +780,7 @@
   },
   "test/e2e-classification.ts": {
    "ownHarness": 1,
-   "lines": 1065
+   "lines": 1066
   },
   "test/e2e-closed-node-levels.ts": {
    "ownHarness": 1
@@ -802,7 +802,7 @@
    "ownHarness": 1,
    "mcpOauth": 1,
    "looseRefusal": 2,
-   "lines": 1116
+   "lines": 1117
   },
   "test/e2e-companies.ts": {
    "ownHarness": 1,
@@ -822,7 +822,7 @@
   },
   "test/e2e-compliance-report.ts": {
    "ownHarness": 1,
-   "lines": 854
+   "lines": 855
   },
   "test/e2e-component-namespaces.ts": {
    "ownHarness": 1
@@ -853,7 +853,7 @@
   "test/e2e-connect-serve-loopback.ts": {
    "ownHarness": 1,
    "looseRefusal": 2,
-   "lines": 1612
+   "lines": 1613
   },
   "test/e2e-connect-tunnel-delivery.ts": {
    "ownHarness": 1
@@ -875,7 +875,7 @@
    "ownHarness": 1,
    "mcpOauth": 1,
    "looseRefusal": 1,
-   "lines": 2425
+   "lines": 2426
   },
   "test/e2e-connector-programs.ts": {
    "ownHarness": 1
@@ -893,7 +893,7 @@
   },
   "test/e2e-contacts.ts": {
    "ownHarness": 1,
-   "lines": 884
+   "lines": 885
   },
   "test/e2e-content-access-browser.ts": {
    "ownHarness": 1,
@@ -924,7 +924,7 @@
   },
   "test/e2e-core-jobs.ts": {
    "ownHarness": 1,
-   "lines": 820
+   "lines": 821
   },
   "test/e2e-cortex-board-ownership.ts": {
    "ownHarness": 1
@@ -1000,7 +1000,7 @@
   "test/e2e-designbook.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1470
+   "lines": 1471
   },
   "test/e2e-device-auth-requested-scopes.ts": {
    "ownHarness": 1,
@@ -1056,7 +1056,7 @@
   },
   "test/e2e-ecosystem-app-foundation.ts": {
    "ownHarness": 1,
-   "lines": 844
+   "lines": 845
   },
   "test/e2e-ecosystem-automation-recipe.ts": {
    "ownHarness": 1
@@ -1286,7 +1286,7 @@
   },
   "test/e2e-hooks.ts": {
    "ownHarness": 1,
-   "lines": 917,
+   "lines": 918,
    "lintErrors": 2
   },
   "test/e2e-html-pages.ts": {
@@ -1409,7 +1409,7 @@
   "test/e2e-mail-connections.ts": {
    "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 845
+   "lines": 846
   },
   "test/e2e-mail-read-consent.ts": {
    "ownHarness": 1,
@@ -1605,12 +1605,12 @@
   "test/e2e-mcp-workspaces.ts": {
    "ownHarness": 1,
    "looseRefusal": 2,
-   "lines": 1126
+   "lines": 1127
   },
   "test/e2e-mcp.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 1375,
+   "lines": 1376,
    "lintErrors": 2
   },
   "test/e2e-members-only-payments.ts": {
@@ -1638,7 +1638,7 @@
   },
   "test/e2e-memory-doors.ts": {
    "ownHarness": 1,
-   "lines": 841
+   "lines": 842
   },
   "test/e2e-memory-federation-remote.ts": {
    "ownHarness": 1,
@@ -1650,7 +1650,7 @@
   "test/e2e-memory-full.ts": {
    "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 1403,
+   "lines": 1404,
    "lintErrors": 2
   },
   "test/e2e-memory-group-binding.ts": {
@@ -1685,7 +1685,7 @@
    "ownHarness": 1,
    "mcpOauth": 1,
    "looseRefusal": 3,
-   "lines": 1765,
+   "lines": 1766,
    "lintErrors": 1
   },
   "test/e2e-money-path-races.ts": {
@@ -1854,7 +1854,7 @@
    "ownHarness": 1,
    "mcpOauth": 1,
    "looseRefusal": 1,
-   "lines": 955
+   "lines": 956
   },
   "test/e2e-package-compose-holder.ts": {
    "ownHarness": 1
@@ -1961,7 +1961,7 @@
   },
   "test/e2e-profile-tabs.ts": {
    "ownHarness": 1,
-   "lines": 1613,
+   "lines": 1614,
    "lintErrors": 3
   },
   "test/e2e-projects.ts": {
@@ -2024,7 +2024,7 @@
   },
   "test/e2e-realtime-rooms.ts": {
    "ownHarness": 1,
-   "lines": 1190
+   "lines": 1191
   },
   "test/e2e-realtime-signed-in-only.ts": {
    "ownHarness": 1
@@ -2060,7 +2060,7 @@
    "ownHarness": 1
   },
   "test/e2e-remake-home.ts": {
-   "lines": 891
+   "lines": 892
   },
   "test/e2e-rest-scope-gates.ts": {
    "ownHarness": 1,
@@ -2131,7 +2131,7 @@
   "test/e2e-security.ts": {
    "ownHarness": 1,
    "deviceFlow": 1,
-   "lines": 854,
+   "lines": 855,
    "lintErrors": 2
   },
   "test/e2e-seo-noindex.ts": {
@@ -2175,7 +2175,7 @@
   },
   "test/e2e-skills.ts": {
    "ownHarness": 1,
-   "lines": 1736,
+   "lines": 1737,
    "lintErrors": 2
   },
   "test/e2e-sse-revocation.ts": {
@@ -2232,7 +2232,7 @@
   },
   "test/e2e-tool-route-parity.ts": {
    "ownHarness": 1,
-   "lines": 1236
+   "lines": 1237
   },
   "test/e2e-totp-lifecycle.ts": {
    "ownHarness": 1
@@ -2287,7 +2287,7 @@
   "test/e2e-workflow-extension-step.ts": {
    "ownHarness": 1,
    "looseRefusal": 1,
-   "lines": 922
+   "lines": 923
   },
   "test/e2e-workflow-organism-writes.ts": {
    "ownHarness": 1,
@@ -2301,7 +2301,7 @@
   },
   "test/e2e-workflows.ts": {
    "ownHarness": 1,
-   "lines": 2060
+   "lines": 2061
   },
   "test/e2e-workspace-activity.ts": {
    "ownHarness": 1,
@@ -2322,7 +2322,7 @@
   },
   "test/e2e-workspace-fenced-space.ts": {
    "ownHarness": 1,
-   "lines": 889
+   "lines": 890
   },
   "test/e2e-workspace-grant-invite.ts": {
    "ownHarness": 1

@@ -7,6 +7,7 @@
  *   build seeded, and every YAML example in the CSM documentation.
  *
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.1 — 2026-11-07 — seedCsmTemplates is imported from services/csm/seed.ts, where it moved unchanged.
  *   v1.0.0 — 2026-10-11 — The runtime templates wrote minLength, maxLength, minimum, maxItems and
  *     default, the parser read only min/max, and every seeded schema enforced no limit at all.
@@ -20,6 +21,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { seedCsmTemplates } from '../../src/services/csm/seed.js';
 import { CSM_FIELD_KEYS, csmToJsonSchema, parseCsm, validateCsm } from '../../src/services/csm-parser.js';
 import { validateValueAgainstSchema } from '../../src/services/schema-validator.js';
+import { sameJson } from '../helpers/same-json.js';
 
 const TEMPLATE_DIR = join(import.meta.dirname, '../../docs/csm-examples');
 const REPO_ROOT = join(import.meta.dirname, '../../..');
@@ -109,7 +111,7 @@ describe('CSM runtime templates: the seeded schema carries what the template sta
       expect(lock, t.file).not.toBeNull();
       for (const e of expectationsOf(t.raw.data_schema as never)) {
         const got = at(lock!.schemaJson, e.path)?.[e.keyword];
-        if (JSON.stringify(got) !== JSON.stringify(e.value)) {
+        if (!sameJson(got, e.value)) {
           missing.push(`${t.file} ${e.path}.${e.keyword}: stated ${JSON.stringify(e.value)}, compiled ${JSON.stringify(got)}`);
         }
       }
@@ -190,7 +192,7 @@ describe('CSM documentation examples pass the parser', () => {
       const schema = csmToJsonSchema(def);
       for (const e of expectationsOf(raw.data_schema as never)) {
         const got = at(schema, e.path)?.[e.keyword];
-        if (JSON.stringify(got) !== JSON.stringify(e.value)) problems.push(`${b.where} ${e.path}.${e.keyword}: compiled ${JSON.stringify(got)}`);
+        if (!sameJson(got, e.value)) problems.push(`${b.where} ${e.path}.${e.keyword}: compiled ${JSON.stringify(got)}`);
       }
     }
     expect(complete).toBeGreaterThan(5);

@@ -8,6 +8,7 @@
  *   - A2: a space declared `versioned:false` (e.g. a request queue) keeps only .latest — publishing it
  *     (even with real changes) never writes a .version.N.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused stranger publish and the skipped republish read the records as
  *     they were; the admin's and the agent's publishes read back as .latest.
  *   v1.4.0 — 2026-11-15 — Audit M185, L131: a contributor is refused a meta.* publish by the namespace
@@ -44,6 +45,7 @@ async function json(path: string, opts: RequestInit = {}) {
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 async function setupOwner(label: string) {
     const name = `pg${label}${Date.now()}`;
@@ -220,7 +222,7 @@ await test('POSITIVE CONTROL: owner A still publishes, and the guard still skips
     });
     assert(r.status === 200, `owner publish ${r.status}: ${JSON.stringify(r.body)}`);
     assert(r.body.data.skipped === true, `an unchanged republish must skip, got ${JSON.stringify(r.body.data)}`);
-    assert(JSON.stringify(await latestValue(base)) === JSON.stringify(live) && await versionCount(base) === 0, 'the skipped publish left .latest as it was and wrote no version');
+    assert(sameJson(await latestValue(base), live) && await versionCount(base) === 0, 'the skipped publish left .latest as it was and wrote no version');
 });
 
 // ── A member's workspace role decides who publishes and reopens ──

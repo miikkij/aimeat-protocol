@@ -4,6 +4,7 @@
  *   sending, the directory and matching runs, push templates, CSM and MSM, genesis peers, and the
  *   node config doors mounted alongside them.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.8.0 — 2026-10-25 — Every setting the node reads is on the Config list (the ones that had no row
  *     until today among them), a secret only as whether it is set; section and q narrow it; a setting
  *     read on every use takes effect at once, one read at start is stored and waits for the restart,
@@ -64,6 +65,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 // ─── State ───
 let ownerToken = '';
@@ -656,7 +658,7 @@ await test('PUT /v1/admin/config \u2192 a list setting saved as text is a list, 
         await json(`/v1/admin/config/${encodeURIComponent(path)}`, authed({ method: 'DELETE' }));
     }
     const restored = await entryOf();
-    assert(JSON.stringify(restored.value) === JSON.stringify(before.value), `restored: ${JSON.stringify(restored.value)}`);
+    assert(sameJson(restored.value, before.value), `restored: ${JSON.stringify(restored.value)}`);
 });
 
 await test('PUT /v1/admin/config \u2192 a saved rate limit is enforced on the next requests, without a restart', async () => {

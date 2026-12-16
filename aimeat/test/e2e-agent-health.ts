@@ -17,9 +17,11 @@
  *   v1.0.0 — 2026-08-09 — Initial (V1-V4).
  *   2026-11-15 — Audit M092, L009: a second owner with two agents of its own joins in Phase 0, so the
  *     home card's counts are owner-scoped and a foreign user_code is proven ignored by the marker.
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -164,7 +166,7 @@ await test('the agent list is ordered, and the same on every call', async () => 
     const first = (await listAgents()).map(a => a.gaii);
     const second = (await listAgents()).map(a => a.gaii);
     const third = (await listAgents()).map(a => a.gaii);
-    assert(JSON.stringify(first) === JSON.stringify(second) && JSON.stringify(second) === JSON.stringify(third),
+    assert(sameJson(first, second) && sameJson(second, third),
         `the order changed between calls: ${JSON.stringify([first, second, third])}`);
     assert(first[0].startsWith('alpha-agent#'), `oldest first: got ${first[0]}`);
 });

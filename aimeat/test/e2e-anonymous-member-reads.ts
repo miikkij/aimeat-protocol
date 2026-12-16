@@ -13,6 +13,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-anonymous-member-reads
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-01 — aimeat_board_read refuses the minted anonymous token a private board, as the REST read
  *     routes do (secaudit2026oct31w2 round 11).
  *   2026-11-01 — Skills at 'members' and the board roster: aimeat_skill_list, aimeat_skill_get and
@@ -24,6 +25,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
@@ -256,7 +258,7 @@ await test('MCP aimeat_skill_list: the minted anonymous token lists the node ski
     const mcpNames = libraryNodeNames(r.data?.library);
     const rest = libraryNodeNames((await json('/v1/skills', as(anonToken))).body.data?.library);
     assert(!mcpNames.includes(membersNodeSkill), `minted token MCP library lists a members node skill: ${membersNodeSkill}`);
-    assert(JSON.stringify(mcpNames) === JSON.stringify(rest), `MCP ${mcpNames.join(', ')} vs REST ${rest.join(', ')}`);
+    assert(sameJson(mcpNames, rest), `MCP ${mcpNames.join(', ')} vs REST ${rest.join(', ')}`);
 });
 
 await test('usage: the minted anonymous token still reads a public skill over MCP, and still cannot publish', async () => {
@@ -309,7 +311,7 @@ await test('MCP aimeat_board_list: the minted anonymous token gets no roster and
     assert(!listed.some(b => b.id === anonAllowedBoard), 'a private board is listed to the minted token over MCP');
     const rest = ((await json('/v1/boards', as(anonToken))).body.data?.boards ?? []) as any[];
     const ids = (xs: any[]) => xs.map(b => b.id as string).sort();
-    assert(JSON.stringify(ids(listed)) === JSON.stringify(ids(rest)), `MCP ${ids(listed).length} boards vs REST ${ids(rest).length}`);
+    assert(sameJson(ids(listed), ids(rest)), `MCP ${ids(listed).length} boards vs REST ${ids(rest).length}`);
 });
 
 await test('MCP board posts resource of the private board: the minted anonymous token is refused, as on REST', async () => {

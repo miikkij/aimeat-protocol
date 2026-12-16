@@ -132,7 +132,10 @@ reading of the field-reach list 17 in ten tools, while 909 read-backs added to o
 and refusal tests for 372 routes found one (Platform Development Notes, the stub scan document,
 rounds 2 to 9 and 14; decided by Jouni, 2026-12-16). A read-back protects a test from future change;
 a comparison finds the defect that is already there. The comparison of a stored object compares
-values (`isDeepStrictEqual`), never JSON text, because PostgreSQL reorders the keys of a JSONB value.
+values, never JSON text, because PostgreSQL reorders the keys of a JSONB value: `sameJson(a, b)` from
+`aimeat/test/helpers/same-json.ts` (the JSON with every object's keys sorted) or `isDeepStrictEqual`.
+`pnpm check:json-text-compare` (in `check:fast`) refuses a test that compares two values as JSON
+text when an object can be on either side (2026-12-16, after two nightly reds of that kind).
 
 ### Rule 3: Test Before Claiming Done
 

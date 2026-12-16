@@ -14,12 +14,14 @@
  *   cannot pay either. Every case sends the request with no Authorization header at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-visitor-actions
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: test 7 reads the owner's extension list: no refused install is on it.
  *   v1.0.1 — 2026-11-08 — Tests 5 and 6 expect 403 VISITOR_READ_ONLY: the source changed by design (a named
  *     refusal keeps its code), the refusal it holds is the same.
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-7).
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -97,7 +99,7 @@ await test('1. A visitor with no Authorization header runs a public action, and 
   assert(d.anonymous === true, `ctx.caller.anonymous ${JSON.stringify(d)}`);
   assert(d.owner === '' && d.roles.length === 0 && d.scopes.length === 0, `no owner, roles or scopes: ${JSON.stringify(d)}`);
   assert(d.gaii.startsWith('anonymous'), `the visitor is not an account: ${d.gaii}`);
-  assert(JSON.stringify(d.catalogue) === JSON.stringify({ series: ['Harbour Lights'] }), `reads the extension's own memory: ${JSON.stringify(d.catalogue)}`);
+  assert(sameJson(d.catalogue, { series: ['Harbour Lights'] }), `reads the extension's own memory: ${JSON.stringify(d.catalogue)}`);
 });
 
 await test('2. The capabilities that act for a person are absent from a visitor\'s run', async () => {
@@ -131,7 +133,7 @@ await test('5. A visitor\'s run cannot write: the set is refused with VISITOR_RE
     && /VISITOR_READ_ONLY/.test(r.body.error.message),
     `expected the write refused, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
   const after = await visitor('catalogue');
-  assert(JSON.stringify(after.body.data.catalogue) === JSON.stringify({ series: ['Harbour Lights'] }), `catalogue changed: ${JSON.stringify(after.body.data.catalogue)}`);
+  assert(sameJson(after.body.data.catalogue, { series: ['Harbour Lights'] }), `catalogue changed: ${JSON.stringify(after.body.data.catalogue)}`);
 });
 
 await test('6. A visitor\'s run cannot delete either', async () => {

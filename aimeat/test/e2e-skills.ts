@@ -5,6 +5,7 @@
  *   consumer read), cross-owner visibility, MCP aimeat_skill_* tools, and the presigned
  *   skill-directory ZIP upload including traversal/symlink rejection.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: published skills, a refused publish, the agent's links and the operator agent
  *     configuration after an apply and after refused calls are read back.
  *   2026-11-19 — 27b3 reads the Atelier builder skill, and checks that the retired Classic one points to it.
@@ -118,6 +119,7 @@ async function rawFetch(path: string, opts: RequestInit = {}): Promise<Response>
 // ── ZIP builder (in-memory, for the presigned upload tests) ──
 import { ZipArchive } from 'archiver';
 import yauzl from 'yauzl';
+import { sameJson } from './helpers/same-json.js';
 
 function listZipEntries(buffer: Buffer): Promise<string[]> {
     return new Promise((resolvePromise, reject) => {
@@ -767,7 +769,7 @@ async function appGrantToken(scope: string): Promise<string> {
     });
     assert(tok.body.ok === true, `app token: ${JSON.stringify(tok.body.error)}`);
     const claims = JSON.parse(Buffer.from(String(tok.body.data.access_token).split('.')[1], 'base64url').toString());
-    assert(JSON.stringify(claims.scopes) === JSON.stringify([scope]), `the grant holds exactly ${scope}: ${JSON.stringify(claims.scopes)}`);
+    assert(sameJson(claims.scopes, [scope]), `the grant holds exactly ${scope}: ${JSON.stringify(claims.scopes)}`);
     return tok.body.data.access_token as string;
 }
 

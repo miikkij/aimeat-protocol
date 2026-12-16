@@ -15,11 +15,13 @@
  *   without a red test.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-agents-2
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { BASE, assert, expectHiddenFromOther, finish, json, test, type JsonResponse } from './helpers/harness.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -95,7 +97,7 @@ await test('the agent connectors: list, rename and forget refuse an agent withou
     const forgetA = await call(A, 'DELETE', '/v1/agents/v2/connectors/laptop-1');
     assert(forgetA.status === 404, `owner connector forget: ${why(forgetA)}`);
     const after = await call(A, 'GET', '/v1/agents/v2/connectors');
-    assert(JSON.stringify(after.body?.data) === JSON.stringify(listA.body?.data), 'the connector list is unchanged');
+    assert(sameJson(after.body?.data, listA.body?.data), 'the connector list is unchanged');
 });
 
 await test('agent-to-agent turns and a task by id refuse an agent without the read scope', async () => {
@@ -326,7 +328,7 @@ await test('presence: an agent without social:read reads nothing, one without so
     const put = await call(reader, 'PUT', '/v1/presence/me', { mode: 'manual', status: 'away' });
     assert(put.status === 403 && put.body?.error?.code === 'SCOPE_DENIED', `agent presence set: ${why(put)}`);
     const after = await call(reader, 'GET', '/v1/presence/me');
-    assert(JSON.stringify(after.body?.data?.config) === JSON.stringify(before.body?.data?.config), `presence after the refusal: ${JSON.stringify(after.body?.data?.config)}`);
+    assert(sameJson(after.body?.data?.config, before.body?.data?.config), `presence after the refusal: ${JSON.stringify(after.body?.data?.config)}`);
 });
 
 finish();

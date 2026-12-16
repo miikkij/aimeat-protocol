@@ -33,6 +33,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-held-account-names
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-held-account-names
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-09-26 — The start step for credentials: a deleted account's app grant, access token
  *     and session rows are gone after the start, a held grant is listed with its name, and "previous"
  *     deletes it.
@@ -53,6 +54,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -453,7 +455,7 @@ async function heldIncidents(token: string, name: string): Promise<any[]> {
             assert(d?.status === 'delivered' && /^erased:[0-9a-f]{24}$/.test(d.providerGaii), `dora's finished work: ${d?.status} ${d?.providerGaii}`);
             const own = await sql(s, 'SELECT gaii FROM wallet_transactions WHERE id IN (?, ?)',
                 'SELECT "gaii" FROM "Transaction" WHERE "txId" = ANY($1)', PG_URL ? [[`tx-hn-${carolName}`, `tx-hn-${doraName}`]] : [`tx-hn-${carolName}`, `tx-hn-${doraName}`]);
-            assert(JSON.stringify(own.map((r: any) => r.gaii)) === JSON.stringify([cGhii]), `the own lines: ${JSON.stringify(own)}`);
+            assert(sameJson(own.map((r: any) => r.gaii), [cGhii]), `the own lines: ${JSON.stringify(own)}`);
             assert(!!(await s.getEcosystemApp(apps[carolName].geai)), 'carol\'s app is gone');
             assert(!(await s.getEcosystemApp(apps[doraName].geai)), 'dora\'s app survived "previous"');
             assert(!(await s.getEcosystemApp(apps[erinName].geai)), 'the deleted account\'s app survived the start');
@@ -466,7 +468,7 @@ async function heldIncidents(token: string, name: string): Promise<any[]> {
                 grant: !!(await s.getAppGrant(`appgrant-hn-${erinName}`)), token: !!(await s.getPatByHash(`pat-hn-${erinName}`)),
                 sessions: await sessionRows(s, erinName),
             };
-            assert(JSON.stringify(erin) === JSON.stringify({ grant: false, token: false, sessions: 0 }), `what the deleted account was issued, after the start: ${JSON.stringify(erin)}`);
+            assert(sameJson(erin, { grant: false, token: false, sessions: 0 }), `what the deleted account was issued, after the start: ${JSON.stringify(erin)}`);
             assert(!!(await s.getAppGrant(`appgrant-hn-${carolName}`)), 'carol\'s grant is gone after "holder"');
             const dora = { grant: !!(await s.getAppGrant(`appgrant-hn-${doraName}`)), token: !!(await s.getPatByHash(`pat-hn-${doraName}`)) };
             assert(!dora.grant && !dora.token, `dora's grant and token after "previous": ${JSON.stringify(dora)}`);

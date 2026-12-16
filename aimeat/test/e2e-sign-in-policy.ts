@@ -33,6 +33,7 @@
  *   The setup token's expiry is proven in test/unit/sign-in-policy.test.ts, which can move time.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=sign-in-policy
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-02 — The band that names the server (auth.sign_in_band, _background, _text_color, _image):
  *     none by default; the operator sets the word, both colours and a picture, and the prelude carries
  *     them; the node serves its two pictures; a picture alone makes a band, and the operator's public file
@@ -56,6 +57,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner, ownerSignIn, tokenRoles, type RegisteredOwner } from './helpers/owner-login.js';
 import { SoftAuthenticator } from './helpers/soft-authenticator.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = process.env.E2E_SIGN_IN_POLICY_PORT ?? '28455';
 const BASE = `http://localhost:${PORT}`;
@@ -183,7 +185,7 @@ async function main() {
         };
         await test('DIALOG TEXTS: by default the prelude carries none, so the dialog keeps its built-in words', async () => {
             const t = await dialogTexts();
-            assert(JSON.stringify(t) === '{"title":{},"line":{}}', `defaults: ${JSON.stringify(t)}`);
+            assert(sameJson(t, JSON.parse('{"title":{},"line":{}}')), `defaults: ${JSON.stringify(t)}`);
         });
 
         await test('DIALOG TEXTS: the operator sets the Finnish headline and line and the English headline; the prelude carries them, Spanish stays built-in', async () => {
@@ -216,7 +218,7 @@ async function main() {
             ]);
             assert(r.status === 200, `empty: ${r.status} ${JSON.stringify(r.body?.error)}`);
             const t = await dialogTexts();
-            assert(JSON.stringify(t) === '{"title":{},"line":{}}', `emptied: ${JSON.stringify(t)}`);
+            assert(sameJson(t, JSON.parse('{"title":{},"line":{}}')), `emptied: ${JSON.stringify(t)}`);
         });
 
         // ── The band that names the server (auth.sign_in_band, _background, _text_color, _image) ──

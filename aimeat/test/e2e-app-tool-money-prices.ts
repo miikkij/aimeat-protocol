@@ -8,11 +8,14 @@
  *   second currency of a tool sold in two could not be bought at all.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-tool-money-prices
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — An agent of the seller without commerce:sell is refused aimeat_app_tools_publish, and the
  *     owner reads the stored tools unchanged; a JSON-RPC error counts as a refused call in mcpCall.
  *   2026-12-15 — Rule 2b: opened checkout sessions and published tools are read back.
  *   v1.0.0 — 2026-10-07 — Initial.
  */
+import { sameJson } from './helpers/same-json.js';
+
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
 let passed = 0, failed = 0;
@@ -77,7 +80,7 @@ await test('the catalog lists the pricesMoney-only tool with its USD price, and 
     assert(usd.priceMoney?.amount === 250000 && usd.priceMoney?.currency === 'USD', `its price: ${JSON.stringify(usd.priceMoney)}`);
     const dual = mine.find(t => t.name === 'dual');
     assert(dual?.priceMoney?.currency === 'EUR', `the dual tool's first price stays EUR: ${JSON.stringify(dual?.priceMoney)}`);
-    assert(JSON.stringify((dual?.pricesMoney ?? []).map((p: any) => [p.currency, p.amount])) === JSON.stringify([['EUR', 100000], ['USD', 120000]]),
+    assert(sameJson((dual?.pricesMoney ?? []).map((p: any) => [p.currency, p.amount]), [['EUR', 100000], ['USD', 120000]]),
         `both prices: ${JSON.stringify(dual?.pricesMoney)}`);
 });
 

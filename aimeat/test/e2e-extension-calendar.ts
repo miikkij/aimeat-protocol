@@ -15,12 +15,14 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=extension-calendar
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: after owner B's refused DELETE, owner A's extension still answers a call.
  *   v1.1.0 — 2026-10-25 — Rules the recurrence engine could not finish answer with no occurrence,
  *     and the node keeps answering (secaudit2026oct22).
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, brief 11).
  */
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -129,7 +131,7 @@ await test('Free time is what the busy intervals leave, of at least the asked le
         options: { from: '2026-10-12T05:00:00Z', to: '2026-10-12T12:00:00Z', minMinutes: 60 },
     });
     assert(r.status === 200, `free ${r.status}: ${JSON.stringify(r.body?.error)}`);
-    assert(JSON.stringify(r.body.data.list) === JSON.stringify([
+    assert(sameJson(r.body.data.list, [
         { start: '2026-10-12T05:00:00Z', end: '2026-10-12T06:00:00Z' }, { start: '2026-10-12T06:30:00Z', end: '2026-10-12T08:00:00Z' }, { start: '2026-10-12T09:45:00Z', end: '2026-10-12T12:00:00Z' },
     ]), `slots: ${JSON.stringify(r.body.data.list)}`);
 });

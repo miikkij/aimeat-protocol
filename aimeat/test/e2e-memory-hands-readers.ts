@@ -22,6 +22,7 @@
  *   - an ecosystem app still gets the hands on its own record.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-hands-readers
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.2 — 2026-12-15 — 1: the owner-scope read control answers 403 READ_AS_OWNER_REQUIRED with no value,
  *     not 404 (seventh chat walk).
  *   v1.0.1 — 2026-10-22 — 4b: an agent without memory:read is refused the hands with a 403
@@ -32,6 +33,7 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -184,7 +186,7 @@ await test('3. ...and the answer for a hidden key is the answer for a key nobody
     const none = await restHands(plain.token, K_NONE);
     for (const key of [K_PRIV, K_SIB]) {
         const d = await restHands(plain.token, key);
-        assert(JSON.stringify({ h: d.hands, n: d.note }) === JSON.stringify({ h: none.hands, n: none.note }),
+        assert(sameJson({ h: d.hands, n: d.note }, { h: none.hands, n: none.note }),
             `${key} answers differently from an unwritten key: ${JSON.stringify(d)} vs ${JSON.stringify(none)}`);
     }
 });

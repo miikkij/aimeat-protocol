@@ -14,6 +14,7 @@
  *   database from this process, and the node's real job, fired through the operator's door, folds
  *   the fourteen-month one and leaves the twelve-month one and a call of another kind alone.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the narrow agent's refused measurement write reads the owner's report unchanged.
  *   2026-10-20 — Phase 5's fourteen-month visitor is an account seen only then, not B, whose recent
  *     opens now carry B's GHII.
@@ -33,6 +34,7 @@ import { rebuildUsageRollup } from '../src/services/usage/rollup-engine.js';
 import { readAppVisitors, type AppVisitorsReport } from '../src/services/app/visitors.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -527,7 +529,7 @@ async function fireJob(jobId: string): Promise<void> {
     assert(after.opens.signed_in === before.opens.signed_in, `signed in ${before.opens.signed_in} → ${after.opens.signed_in}`);
     assert(after.opens.anonymous === before.opens.anonymous, `anonymous ${before.opens.anonymous} → ${after.opens.anonymous}`);
     assert(after.opens.signed_in_people === before.opens.signed_in_people, `people ${before.opens.signed_in_people} → ${after.opens.signed_in_people}`);
-    assert(JSON.stringify(after.opens.series) === JSON.stringify(before.opens.series), 'every day reads the same');
+    assert(sameJson(after.opens.series, before.opens.series), 'every day reads the same');
     const on = await json('/v1/admin/scheduler/jobs/core:usage-rollup', {
       method: 'PATCH', headers: authed(A.token), body: JSON.stringify({ enabled: true }),
     });

@@ -21,6 +21,7 @@
  *        tool does, and changes nothing; another owner finds no app.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-routes
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — 3b, 4b: the two new routes refuse an agent of the owner without the word (403) and
  *     answer the rightful caller.
  *   2026-12-15 — Initial.
@@ -31,6 +32,7 @@ import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeAiProvider, transcriptionJson } from './helpers/fake-ai-provider.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { sameJson } from './helpers/same-json.js';
 
 const STAMP = Date.now().toString(36).slice(-6);
 const auth = (token: string, opts: RequestInit = {}): RequestInit =>
@@ -171,7 +173,7 @@ try {
         const s = await openSession(BASE, builder.token, 'clr-space');
         const viaMcp = await callTool(s, 'aimeat_app_space_read', { app_id: appId, path: 'notes/hello.txt' });
         assert(!viaMcp.isError, `the node MCP tool: ${viaMcp.text.slice(0, 300)}`);
-        assert(JSON.stringify(viaMcp.data) === JSON.stringify(r.data), `the two answers differ: MCP ${viaMcp.text.slice(0, 300)} CLI ${short(r.data)}`);
+        assert(sameJson(viaMcp.data, r.data), `the two answers differ: MCP ${viaMcp.text.slice(0, 300)} CLI ${short(r.data)}`);
         const missing = await cli('aimeat_app_space_read', owner.token, { app_id: appId, path: 'notes/none.txt' });
         assert(missing.ok === false && missing.error?.code === 'NOT_FOUND', `a missing file: ${short(missing)}`);
         const stranger = await cli('aimeat_app_space_read', other.token, { app_id: appId, path: 'notes/hello.txt' });
@@ -195,7 +197,7 @@ try {
         assert(entry && entry.value?.text === `Three findings ${STAMP}.`, `the entry and its value: ${short(r.data.entries)}`);
         const s = await openSession(BASE, writer.token, 'clr-knowledge');
         const viaMcp = await callTool(s, 'aimeat_knowledge_get', { package_id: id });
-        assert(!viaMcp.isError && JSON.stringify(viaMcp.data) === JSON.stringify(r.data), `the two answers differ: MCP ${viaMcp.text.slice(0, 300)} CLI ${short(r.data)}`);
+        assert(!viaMcp.isError && sameJson(viaMcp.data, r.data), `the two answers differ: MCP ${viaMcp.text.slice(0, 300)} CLI ${short(r.data)}`);
         const refused = await cli('aimeat_knowledge_get', stranger.token, { package_id: id });
         assert(refused.ok === false && refused.error?.code === 'NOT_FOUND' && !JSON.stringify(refused).includes(`Three findings ${STAMP}`), `another owner's agent: ${short(refused)}`);
         packageId = id;
@@ -221,10 +223,10 @@ try {
         const viaMcp = await callTool(s, 'aimeat_app_manage', { action: 'seo', filename: FILE });
         assert(!viaMcp.isError, `the node MCP tool: ${viaMcp.text.slice(0, 300)}`);
         for (const k of ['state', 'own_words', 'own_words_min', 'note'] as const) {
-            assert(JSON.stringify(viaMcp.data[k]) === JSON.stringify(r.data[k]), `${k} differs: MCP ${JSON.stringify(viaMcp.data[k])}, CLI ${JSON.stringify(r.data[k])}`);
+            assert(sameJson(viaMcp.data[k], r.data[k]), `${k} differs: MCP ${JSON.stringify(viaMcp.data[k])}, CLI ${JSON.stringify(r.data[k])}`);
         }
         const after = await json(`/v1/apps/${encodeURIComponent(owner.name)}/${encodeURIComponent(FILE)}/audit?limit=50`, auth(owner.token));
-        assert(JSON.stringify(after.body.data?.entries ?? after.body.data) === JSON.stringify(before.body.data?.entries ?? before.body.data), 'a read wrote to the app\'s audit log');
+        assert(sameJson(after.body.data?.entries ?? after.body.data, before.body.data?.entries ?? before.body.data), 'a read wrote to the app\'s audit log');
         const refused = await cli('aimeat_app_manage', other.token, { action: 'seo', filename: FILE });
         assert(refused.ok === false && refused.error?.code === 'NOT_FOUND', `another owner: ${short(refused)}`);
     });

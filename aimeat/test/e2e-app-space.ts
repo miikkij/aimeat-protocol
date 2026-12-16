@@ -20,6 +20,7 @@
  *   A file answers byte ranges, HEAD and revalidation, as /v1/pub does.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-12-14 — aimeat_app_space_delete read back: the live key is gone on REST, the read and
  *     list tools while the draft keeps its copy, a deleted file is gone from read and list, and the key
  *     another person's agent was refused to delete still reads.
@@ -34,6 +35,7 @@ import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harne
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { appConsent } from './helpers/purpose-kit.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const stamp = Date.now();
@@ -345,7 +347,7 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
       assert(a.isError && /FORBIDDEN/.test(a.text), `${tool} for another person's agent: ${a.text}`);
     }
     const kept = await get(owner, key('levels.one'));
-    assert(kept.status === 200 && kept.body?.data?.version === keptBefore.body?.data?.version && JSON.stringify(kept.body?.data?.value) === JSON.stringify(keptBefore.body?.data?.value),
+    assert(kept.status === 200 && kept.body?.data?.version === keptBefore.body?.data?.version && sameJson(kept.body?.data?.value, keptBefore.body?.data?.value),
       `the refused delete or write changed levels.one: ${kept.status} ${JSON.stringify(kept.body?.data)}`);
     const noWord = await openSession(BASE, (await makeAgent(BASE, owner, ['memory:read'])).token);
     const refused = await callTool(noWord, 'aimeat_app_space_write', { app_id: appId, key: 'levels.one', value: 0 });

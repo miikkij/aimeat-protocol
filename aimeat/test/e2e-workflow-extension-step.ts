@@ -20,6 +20,7 @@
  *       is refused at save too — the second because such a step would green on any return at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflow-extension-step
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: the three refused saves read 404 on the owner's GET /v1/workflows/:id.
  *   2026-12-12 -- Test 11: a refused read answers 404 NOT_FOUND since 2026-12-11 (the memory read's existence fix); it asserted 403.
  *   2026-12-08 -- Test 13e drops the principal through helpers/run-record.ts (runs are table rows now).
@@ -73,6 +74,7 @@ import { createHash } from 'node:crypto';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { dropRunFields } from './helpers/run-record.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 /** An agent of `who` holding exactly `scopes`, signed in with its own key. */
@@ -647,7 +649,7 @@ await test('12f. A paging producer is followed to the end, and the package holds
     `expected all 12 rows, got ${pkg.body.data.descriptor.resources[0].rowCount}`);
   const rows = await json(`/v1/datapackages/${encodeURIComponent(owner.name)}/${PKG}/rows/rows?limit=20`);
   const ns = rows.body.data.rows.map((x: { n: number }) => Number(x.n));
-  assert(JSON.stringify(ns) === JSON.stringify([...Array(12).keys()]), `pages merged in order: ${ns.join(',')}`);
+  assert(sameJson(ns, [...Array(12).keys()]), `pages merged in order: ${ns.join(',')}`);
 
   const raw = await json('/v1/memory/page.raw', { headers: auth(owner.token) });
   assert(raw.body.data.value.pagesFetched === 3, `12 rows at 5 a page is 3 calls, got ${raw.body.data.value.pagesFetched}`);

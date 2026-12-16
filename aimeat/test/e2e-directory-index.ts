@@ -35,6 +35,7 @@
  *   cd aimeat && AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-dir.db \
  *     pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-directory-index
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 -- 2026-10-20 -- The three ways a consent ends, each read without forcing a rebuild: the
  *     REST revoke (which forced one until today, hiding the rest), the MCP revoke and the expiry job
  *     (secaudit 2026-10, consent-write:revoke-directory-refresh-optional).
@@ -46,6 +47,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -325,7 +327,7 @@ await test('buildDirectorySemantic maps interests and the address onto the entry
     assert(entry?.semantic, `the entry must carry a semantic block: ${short(entry)}`);
     assert(entry.semantic['@type'] === 'schema:Person', `@type: ${short(entry.semantic)}`);
     assert(entry.semantic['@context']?.schema === 'https://schema.org/', `@context: ${short(entry.semantic)}`);
-    assert(JSON.stringify(entry.semantic['schema:knowsAbout']) === JSON.stringify([INTEREST, 'directory-index']),
+    assert(sameJson(entry.semantic['schema:knowsAbout'], [INTEREST, 'directory-index']),
         `interests map to schema:knowsAbout: ${short(entry.semantic['schema:knowsAbout'])}`);
     const place = entry.semantic['schema:homeLocation'];
     assert(place?.['@type'] === 'schema:Place', `homeLocation: ${short(place)}`);

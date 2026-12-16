@@ -13,6 +13,7 @@
  *     for a burst, and a registry that does not answer holds the event at most reloadWaitMs;
  *   - reloadPeers, the stored-config reload and the maintenance refresh, which those registries are.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.1 — 2026-12-14 — The stuck-registry case asserts no millisecond bound: a relay without the cap
  *     never goes idle, which the test's own time limit catches; the bound measured machine load.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 2, e2-bus).
@@ -32,6 +33,7 @@ import { createMaintenanceCache } from '../../src/services/maintenance-cache.js'
 import type { FederationPeerRecord, MaintenanceState } from '../../src/storage/interface.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import type { AimeatConfig } from '../../src/config.js';
+import { sameJson } from '../helpers/same-json.js';
 
 const NODE = 'aimeat-bus-unit-001';
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -100,7 +102,7 @@ describe('bus relay: an event reaches the other process once', () => {
     emitPublicActivity(evt);
     await a.idle(); await settle(); await b.idle();
     expect(seen.length).toBe(2);
-    expect(JSON.stringify(seen[1]!.evt)).toBe(JSON.stringify(evt));
+    expect(sameJson(seen[1]!.evt, evt)).toBe(true);
     expect(seen[1]!.remote).toBe(true);
     expect(isRemoteEvent(evt)).toBe(false);
   });

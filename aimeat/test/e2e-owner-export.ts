@@ -27,6 +27,7 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-owner-export.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-owner-export
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-13 — Test 5 asserts that flags_against does NOT name who filed the flag and that its reason
  *     is there; until now it asserted the reporter was named. The owner changed that behaviour
  *     (Lifecycle Central decision-m4-security-review-decisions-knowledge-packages-account-expo, item 5).
@@ -52,6 +53,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -458,7 +460,7 @@ await test('3b. A credential is in the export as "configured", never as its stor
     assert(!whole.includes(OWNER_PROVIDER_KEY), 'the key itself is not in the export');
     const rec = (exported.memories as any[]).find(m => m.key === `ai.apikey.provider.${OWNER_PROVIDER_ID}`);
     assert(rec, `the record is listed: ${JSON.stringify((exported.memories as any[]).map(m => m.key))}`);
-    assert(JSON.stringify(rec.value) === JSON.stringify({ configured: true }), `redacted, got ${JSON.stringify(rec.value)}`);
+    assert(sameJson(rec.value, { configured: true }), `redacted, got ${JSON.stringify(rec.value)}`);
     // The ciphertext is what an export could carry out of the node's reach, so it is the thing the
     // assertion is about, not the plaintext (which was never in a memory record).
     assert(!whole.includes('"encrypted"'), 'no ciphertext of any credential rides along');

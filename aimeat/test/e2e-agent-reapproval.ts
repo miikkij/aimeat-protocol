@@ -17,6 +17,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=agent-reapproval
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-10-31 — Phase 7: an agent connected from a pasted prompt follows the device-token
  *     answer's next_steps.keep_your_key, and its reconnect is a proven return (secaudit2026oct22).
  *   v1.2.0 — 2026-10-26 — Phase 6: a crew's reconnect through the real `aimeat connect add` is shown
@@ -34,6 +35,7 @@ import { runCli } from './helpers/connect-cli.js';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `rap${Date.now() % 100000}`;
@@ -257,7 +259,7 @@ await test('re-approving with NO scopes issues the scopes the owner chose, not t
         assert(issued.includes(s), `the credential lost "${s}" that the owner had granted: ${JSON.stringify(issued)}`);
     }
     const stored = await storedScopes();
-    assert(JSON.stringify([...stored].sort()) === JSON.stringify([...issued].sort()),
+    assert(sameJson([...stored].sort(), [...issued].sort()),
         `the record and the credential disagree: record ${JSON.stringify(stored)} vs token ${JSON.stringify(issued)}`);
 });
 

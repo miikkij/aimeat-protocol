@@ -7,6 +7,7 @@
  *
  *   Nodes: A 28275 aimeat-test-001-pola; P 28276 aimeat-test-001-polp.
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 -- Audit M175: test 5b sends an ordinary second owner on A to the policy PUT, the pull
  *     and both promotes (403 each) and reads the policy version and the peer tier back unchanged.
  *   v1.2.1 -- 2026-10-23 -- setupOwner uses setupOperator (a password and the password sign-in); POST
@@ -38,6 +39,7 @@ import type { PeerInfo } from '../src/services/federation.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
 import type { Server } from 'node:http';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -278,7 +280,7 @@ await test('8. a policy that is unsigned or tampered is refused, and the local c
 
     // The caps this node grants a visitor are exactly what they were.
     const after = await capsNow();
-    assert(JSON.stringify(after) === JSON.stringify(before),
+    assert(sameJson(after, before),
       `the refused pulls must not widen our caps: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
   } finally {
     stub.close();

@@ -22,6 +22,7 @@
  *   e2e-x402-testnet.ts, opted into by setting AIMEAT_X402_TEST_FACILITATOR=false.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=x402
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: the refused token-contract address is not the stored payTo.
  *   v1.5.0 -- 2026-10-25 -- 5d: a settlement the payment service does not answer is 502
  *     X402_SETTLE_UNKNOWN, the buyer is told not to pay again, and the seller has a possible-payment
@@ -56,6 +57,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import { randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 async function setupOwner(label: string) {
     const name = `x4${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'X402', password: 'X402test1234' }) });
@@ -450,7 +452,7 @@ await test('Payout status reports the x402 rail and its network', async () => {
   assert((x.assets || []).every((a: any) => a.decimals === 6 && /^0x[a-fA-F0-9]{40}$/.test(a.address)),
     `every asset carries a real contract + decimals: ${JSON.stringify(x.assets)}`);
   // It must match what the node actually advertises to buyers — one truth, two surfaces.
-  assert(JSON.stringify([...x.currencies].sort()) === JSON.stringify([...advertised].sort()),
+  assert(sameJson([...x.currencies].sort(), [...advertised].sort()),
     `payout currencies match the UCP profile: ${JSON.stringify(x.currencies)} vs ${JSON.stringify(advertised)}`);
   assert(r.body.data.stripe && Array.isArray(r.body.data.stripe.currencies), 'the fiat rail is reported separately');
 });

@@ -12,11 +12,13 @@
  *   answering 2xx, and a read after a refused write shows the stored state as it was.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-ai-2
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -123,7 +125,7 @@ await test('the calibrator changes: agents without memory:write-as-owner are ref
 
     assert((await projectOf()).name === nameBefore, 'the name is unchanged');
     assert(await versionCount() === versionsBefore, 'no version was added');
-    assert(JSON.stringify(await batchIds()) === JSON.stringify(batchesBefore), 'the batches are as they were');
+    assert(sameJson(await batchIds(), batchesBefore), 'the batches are as they were');
 
     // The positive controls, in an order that leaves nothing behind.
     const put = await json(`/v1/calibrator/${project}`, { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ name: 'Blueprint prompt, renamed' }) });
@@ -154,7 +156,7 @@ await test('a classification scan: an agent without memory:write is refused and 
     const r2 = await json('/v1/classification/scan', { method: 'POST', headers: auth(plainReader.token), body: JSON.stringify({ keys: [key] }) });
     assert(r2.status === 403 && r2.body?.error?.code === 'SCOPE_DENIED', `scan with memory:read only: ${r2.status} ${short(r2.body?.error)}`);
     const after = await json(`/v1/classification/label?key=${encodeURIComponent(key)}`, { headers: auth(A.token) });
-    assert(JSON.stringify(after.body?.data) === JSON.stringify(before.body?.data), `the refused scans left the label as it was: ${short(after.body?.data)}`);
+    assert(sameJson(after.body?.data, before.body?.data), `the refused scans left the label as it was: ${short(after.body?.data)}`);
     // Classification is off on the runner's node, and turning it on is a node setting, not this suite's
     // subject: the owner's scan passes the gate and reaches the service, which says it is off.
     const own = await json('/v1/classification/scan', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ keys: [key] }) });

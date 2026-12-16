@@ -19,11 +19,13 @@
  *   writes and reads back its own `anonymous.*` record.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-anonymous-shared-agent-writes
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 16, F-24dce49ac7 and Remark 13).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now().toString(36).slice(-6);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -106,7 +108,7 @@ await test('3. MCP aimeat_skill_unlink: the anonymous token is refused, and the 
     const before = await sharedLinks();
     const r = await callTool(visitorOne, 'aimeat_skill_unlink', { ref });
     assert(r.isError && /AUTH_REQUIRED/.test(r.text), `MCP unlink by the anonymous token: ${r.text.slice(0, 200)}`);
-    assert(JSON.stringify(await sharedLinks()) === JSON.stringify(before), 'links unchanged');
+    assert(sameJson(await sharedLinks(), before), 'links unchanged');
 });
 
 await test('4. use kept: a member\'s agent links and unlinks the public skill over MCP', async () => {
@@ -138,7 +140,7 @@ await test('6. crew model choice of the shared agent: refused on REST and MCP, a
     const mcp = await callTool(visitorOne, 'aimeat_crew_llm_set', { choice });
     assert(mcp.isError && !mcp.text.includes('INVALID'), `MCP llm: ${mcp.text.slice(0, 200)}`);
     const llm = await json('/v1/agents/shared/crew/llm', { headers: auth(tokenTwo) });
-    assert(llm.status === before.status && JSON.stringify(llm.body?.data) === JSON.stringify(before.body?.data), `llm read: ${llm.status} ${JSON.stringify(llm.body?.data ?? llm.body?.error).slice(0, 200)}`);
+    assert(llm.status === before.status && sameJson(llm.body?.data, before.body?.data), `llm read: ${llm.status} ${JSON.stringify(llm.body?.data ?? llm.body?.error).slice(0, 200)}`);
 });
 
 await test('7. use kept: the anonymous token writes its own anonymous.* record and the second visitor reads it', async () => {

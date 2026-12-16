@@ -14,6 +14,7 @@
  *   The refusals are measured: a second owner sees none of the first owner's counts, an agent
  *   holding the wrong scope is refused on REST and has no such tool on MCP, and no token is 401.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.4.1 — 2026-10-12 — Test 8 publishes the proofread offer's morsel amount as tollMorsels instead
  *     of price.morsels, which node 4.0.0 refuses with MORSEL_PRICE_REMOVED; tests 9 to 11, 20 and 21
  *     had failed only because the offer never existed.
@@ -36,6 +37,7 @@ import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -284,9 +286,9 @@ await test('6. Sec-GPC: 1 and DNT: 1 count in the total and stay out of the chan
   const r = await report(S.token);
   assert(r.totals.requests === before.totals.requests + 2, `both requests are in the total, ${before.totals.requests} → ${r.totals.requests}`);
   assert(r.totals.opted_out === before.totals.opted_out + 2, `both are opted out, got ${r.totals.opted_out}`);
-  assert(JSON.stringify(r.channels) === JSON.stringify(before.channels), `the channels did not move: ${JSON.stringify(before.channels)} → ${JSON.stringify(r.channels)}`);
-  assert(JSON.stringify(r.ai_referrals) === JSON.stringify(before.ai_referrals), 'nor the AI referrals');
-  assert(JSON.stringify(r.assistant_fetches) === JSON.stringify(before.assistant_fetches), 'nor the AI fetches');
+  assert(sameJson(r.channels, before.channels), `the channels did not move: ${JSON.stringify(before.channels)} → ${JSON.stringify(r.channels)}`);
+  assert(sameJson(r.ai_referrals, before.ai_referrals), 'nor the AI referrals');
+  assert(sameJson(r.assistant_fetches, before.assistant_fetches), 'nor the AI fetches');
   assert(r.totals.people === before.totals.people, 'nor the people');
 });
 
@@ -376,7 +378,7 @@ await test('12. an agent holding signals:read gets the same report from aimeat_v
   const out = await callTool(session, 'aimeat_visibility_report', {});
   assert(!out.isError, `tool failed: ${out.text}`);
   assert(out.data.totals.requests === rest.totals.requests, `same totals, ${rest.totals.requests} vs ${out.data.totals.requests}`);
-  assert(JSON.stringify(out.data.channels) === JSON.stringify(rest.channels), 'same channels');
+  assert(sameJson(out.data.channels, rest.channels), 'same channels');
   assert(typeof out.data.reading.not_seen === 'string' && out.data.reading.not_seen.length > 20, 'the report says what it cannot see');
 });
 
@@ -676,7 +678,7 @@ await test('21. the seller\'s report shows the three under claude by stage, the 
   const started = r.agents.checkouts.reduce((n: number, c: any) => n + c.started, 0);
   assert(started === 4, `four agent checkouts in all (copilot 1, claude 3), got ${JSON.stringify(r.agents.checkouts)}`);
   const mcp = await callTool(await openSession(readerAgent), 'aimeat_visibility_report', {});
-  assert(!mcp.isError && JSON.stringify(mcp.data.agents) === JSON.stringify(r.agents), 'MCP gives the same section');
+  assert(!mcp.isError && sameJson(mcp.data.agents, r.agents), 'MCP gives the same section');
 });
 
 console.log('\nPhase 8 — nothing that identifies a visitor is at rest');

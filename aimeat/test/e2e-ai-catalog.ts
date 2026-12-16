@@ -17,6 +17,7 @@
  *   catalogue; a retired model shows to the owner whose provider uses it.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-catalog.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-09-28 — Initial (V4 of the System 2 plan).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -33,6 +34,7 @@ import {
   startFakeAiProvider, chatJson, anthropicJson, anthropicError, type FakeAiProvider, type RecordedRequest,
 } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = process.env.E2E_AI_CATALOG_PORT ?? '28440';
 const BASE = `http://localhost:${PORT}`;
@@ -176,7 +178,7 @@ async function setupOwner(label: string): Promise<Owner> {
       const r = await refresh();
       assert(r.status === 200 && r.body.data.written === false, `nothing written: ${JSON.stringify(r.body.data)}`);
       const after = (await json('/v1/ai/catalog/meta')).body.data;
-      assert(JSON.stringify(after.counts) === JSON.stringify(before.counts) && after.snapshot === before.snapshot, `counts kept: ${JSON.stringify(after.counts)}`);
+      assert(sameJson(after.counts, before.counts) && after.snapshot === before.snapshot, `counts kept: ${JSON.stringify(after.counts)}`);
       assert(after.sources.openrouter?.lastError?.message, `the failure is recorded: ${JSON.stringify(after.sources.openrouter)}`);
       Object.assign(serving, samples);
     });

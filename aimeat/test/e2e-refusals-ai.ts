@@ -14,11 +14,13 @@
  *   owner's answer shows only that the gate admitted them (not 401 and not 403), and says so.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-ai
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -183,7 +185,7 @@ await test('the roles, the routing and the recommended models: an agent without 
         assert(put.status === 403 && put.body?.error?.code === 'SCOPE_DENIED', `${agent.name} changes the roles: ${put.status} ${short(put.body?.error)}`);
     }
     const rolesAfter = (await json('/v1/ai/roles', { headers: auth(A.token) })).body.data;
-    assert(JSON.stringify(rolesAfter.roles) === JSON.stringify(rolesBefore.roles), `the refused change left the roles as they were: ${short(rolesAfter.roles)}`);
+    assert(sameJson(rolesAfter.roles, rolesBefore.roles), `the refused change left the roles as they were: ${short(rolesAfter.roles)}`);
     const own = await json('/v1/ai/roles', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ roles: {} }) });
     assert(own.status === 200, `the owner saves the roles: ${own.status} ${short(own.body?.error)}`);
 });

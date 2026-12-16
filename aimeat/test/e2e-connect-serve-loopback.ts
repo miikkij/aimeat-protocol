@@ -60,6 +60,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -282,7 +283,7 @@ await test('GET parity — same status + envelope as the direct node call', asyn
   assert(proxied.body.ok === direct.body.ok, 'envelope ok mismatch');
   assert(proxied.body.protocol === direct.body.protocol, `protocol ${proxied.body.protocol} != ${direct.body.protocol}`);
   assert(proxied.body.node === direct.body.node, `node ${proxied.body.node} != ${direct.body.node}`);
-  assert(JSON.stringify(proxied.body.data?.tasks) === JSON.stringify(direct.body.data?.tasks), 'tasks payload mismatch');
+  assert(sameJson(proxied.body.data?.tasks, direct.body.data?.tasks), 'tasks payload mismatch');
 });
 
 await test('POST parity — write through the proxy matches a direct write', async () => {
@@ -1258,7 +1259,7 @@ await test('/local/status shows both owners distinctly', async () => {
   const ids = ((st.body.data?.principals ?? []) as any[]).map(p => p.id).sort();
   assert(ids.length === 2 && ids[0] !== ids[1], `principals[].id must be identifying: ${JSON.stringify(ids)}`);
   assert(ids.every((i: string) => i.includes('#') && i.includes('@')), `principals[].id must be the GAII: ${JSON.stringify(ids)}`);
-  assert(JSON.stringify(ids) === JSON.stringify(gaiis), `the two lists describe the same daemon: ${JSON.stringify([ids, gaiis])}`);
+  assert(sameJson(ids, gaiis), `the two lists describe the same daemon: ${JSON.stringify([ids, gaiis])}`);
 });
 
 await test('A task for one owner\'s concierge reaches that owner and never the other', async () => {

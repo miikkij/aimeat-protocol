@@ -7,6 +7,7 @@
  *   progress tracking, DELETE cancellation, role enforcement, full 11-step
  *   completion flow, readiness score verification, and auto-check on GET.
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- 3b: a step's `description` is its words, equal to descriptionText. The test asserted
  *                  the defect: it required `description` to differ, so to stay the raw i18n key (ninth walk).
  *   2026-12-15 -- Rule 2b: the self-set tags are read back from the agent's public card.
@@ -79,6 +80,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ONBOARDING_STEP_IDS, STEP_HOWTO, getStepDefinition } from '../src/models/agent-onboarding-schemas.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -286,7 +288,7 @@ await test('3b. GET enriches steps with descriptionText + howTo and returns step
     // step_guide keys === step ids.
     const guideKeys = Object.keys(data.step_guide).sort();
     const stepIds = steps.map(s => s.id).sort();
-    assert(JSON.stringify(guideKeys) === JSON.stringify(stepIds), `step_guide keys != step ids: ${JSON.stringify(guideKeys)}`);
+    assert(sameJson(guideKeys, stepIds), `step_guide keys != step ids: ${JSON.stringify(guideKeys)}`);
 
     // summary reachability: gates only on the 12 required steps.
     assert(data.summary.required_total === 12, `required_total ${data.summary.required_total} != 12`);

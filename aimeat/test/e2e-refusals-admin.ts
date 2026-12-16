@@ -13,11 +13,13 @@
  *   sweep unseen.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-admin
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -196,7 +198,7 @@ await test('the compliance register: the draft, the use cases and the question s
     const put = await call(bob, 'PUT', '/v1/admin/compliance/questionnaire', { ...before, questions: [] });
     assert(put.status === 403 && put.body?.error?.code === DENIED, `question set as bob: ${put.status} ${short(put.body)}`);
     const after = await read();
-    assert(JSON.stringify(after) === JSON.stringify(before), 'the question set changed after a refused write');
+    assert(sameJson(after, before), 'the question set changed after a refused write');
     const opPut = await call(op, 'PUT', '/v1/admin/compliance/questionnaire', before);
     assert(opPut.status === 200, `question set as operator: ${opPut.status} ${short(opPut.body)}`);
 });

@@ -12,6 +12,7 @@
  *   agent sends its work, and cannot read the build instructions about it.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-ties
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-02 — Section 6: a waiting proposal lists `holds`, `place_default` and `beyond_place`, and on a
  *     store place the approved agent holds exactly the listed words.
  *   2026-12-02 — Section 1a: an agent proposed in mode autonomous starts its first run on the owner's
@@ -28,6 +29,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -599,7 +601,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
 
         const mine = await json(q(orgId, support), { headers: authA });
         assert(mine.status === 200, `status ${mine.status}: ${JSON.stringify(mine.body?.error)}`);
-        assert(JSON.stringify(mine.body.data.spaces) === JSON.stringify([{ name: 'request', namespace: 'shared.support-requests', description: 'What a customer asks.', tool_only: false }]),
+        assert(sameJson(mine.body.data.spaces, [{ name: 'request', namespace: 'shared.support-requests', description: 'What a customer asks.', tool_only: false }]),
             `spaces: ${JSON.stringify(mine.body.data.spaces)}`);
 
         const theirs = await json(q(orgId, support), { headers: authB });
@@ -621,7 +623,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
         }
         const counted = await json(`${q(orgId, support)}&include=counts`, { headers: authA });
         assert(counted.status === 200, `counts ${counted.status}: ${JSON.stringify(counted.body?.error)}`);
-        assert(JSON.stringify(counted.body.data.spaces) === JSON.stringify([{ name: 'request', namespace: 'shared.support-requests', description: 'What a customer asks.', tool_only: false, records: 2 }]),
+        assert(sameJson(counted.body.data.spaces, [{ name: 'request', namespace: 'shared.support-requests', description: 'What a customer asks.', tool_only: false, records: 2 }]),
             `two published records and one draft: ${JSON.stringify(counted.body.data.spaces)}`);
         const plain = await json(q(orgId, support), { headers: authA });
         assert(!('records' in plain.body.data.spaces[0]), `no count unless asked: ${JSON.stringify(plain.body.data.spaces)}`);
@@ -729,7 +731,7 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
             const ok = await approve(row.id, { first_run: false });
             assert(ok.status === 200, `approve ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
             const held = [...ok.body.data.agent.scopes].sort();
-            assert(JSON.stringify(held) === JSON.stringify([...row.holds].sort()),
+            assert(sameJson(held, [...row.holds].sort()),
                 `the approved agent holds what the page showed: ${JSON.stringify(held)} vs ${JSON.stringify([...row.holds].sort())}`);
         } finally {
             await put('');

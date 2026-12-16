@@ -8,6 +8,7 @@
  *   from the chat principal) is refused with the pointer to the right tool.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-crew
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-12-14 — The runtime stand-in records each trial's prompt: 6 reads that the runtime ran the
  *     trial once, and 6b refuses another owner's agent a trial on this agent, with nothing reaching the
  *     runtime and the crew unchanged.
@@ -21,6 +22,7 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { callTool as callShared, makeAgent, openSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -159,7 +161,7 @@ await test('2. aimeat_crew_get on an empty agent: no definition, online', async 
 await test('3. aimeat_crew_validate returns the runtime\'s messages verbatim', async () => {
     const r = await callTool(session, 'aimeat_crew_validate', { target_agent_name: agentName, doc: badDoc });
     assert(!r.isError, `validate: ${r.text}`);
-    assert(r.data.valid === false && JSON.stringify(r.data.errors) === JSON.stringify(BAD_ERRORS), `verbatim: ${r.text}`);
+    assert(r.data.valid === false && sameJson(r.data.errors, BAD_ERRORS), `verbatim: ${r.text}`);
 });
 await test('4. aimeat_crew_publish with a dirty doc is refused with CREW_INVALID and writes nothing', async () => {
     const r = await callTool(session, 'aimeat_crew_publish', { target_agent_name: agentName, doc: badDoc });

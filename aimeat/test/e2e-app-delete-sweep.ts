@@ -19,6 +19,7 @@
  *   delete, and the delete reads the same rows whichever way they were written.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-delete-sweep
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); another account that is
  *     not the operator is refused the admin delete (403 ACCESS_DENIED) and the app stays.
  *   v1.1.0 — 2026-11-19 — The list, the fixture and the database read moved to
@@ -36,6 +37,7 @@ import {
 } from './helpers/app-sweep-fixture.js';
 
 import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -121,7 +123,7 @@ await test('the other person\'s AI settings name B and no longer A', async () =>
     assert(!roles.bindings[`${A.id}#writer`] && !!roles.bindings[`${B.id}#writer`], `bindings: ${JSON.stringify(roles.bindings)}`);
     const prefs = (await storage.getMemory(OTHER.ghii, 'openrouter.settings'))?.value as { app_quotas: Record<string, unknown>; app_allowlist: string[] };
     assert(!prefs.app_quotas[A.id] && !!prefs.app_quotas[B.id], `quotas: ${JSON.stringify(prefs.app_quotas)}`);
-    assert(JSON.stringify(prefs.app_allowlist) === JSON.stringify([B.id]), `allowlist: ${JSON.stringify(prefs.app_allowlist)}`);
+    assert(sameJson(prefs.app_allowlist, [B.id]), `allowlist: ${JSON.stringify(prefs.app_allowlist)}`);
 });
 
 await test('deleting an app that is not there answers 404 and leaves B alone', async () => {

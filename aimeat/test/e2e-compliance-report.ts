@@ -23,6 +23,7 @@
  *   inspection.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-compliance-report
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the operator's report index is read after each refused snapshot.
  *   v1.3.0 — 2026-10-29 — Who sees an app's data: an app only its user sees has no register or notice
  *     gap and the node record covers it, one that shows personal data to anyone needs both, a map in
@@ -72,6 +73,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner as registerPasswordOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function sign(privB64: string, message: string): Promise<string> {
@@ -365,7 +367,7 @@ await test('A dry-run write returns what would be stored and stores nothing', as
     assert(preview.body.data.would_store[0].id === 'uc-preview-only', 'the preview should echo what would land');
 
     const after = await json(USECASES, { headers: auth(op.token) });
-    assert(JSON.stringify(after.body.data.usecases.map((u: any) => u.id).sort()) === JSON.stringify(beforeIds),
+    assert(sameJson(after.body.data.usecases.map((u: any) => u.id).sort(), beforeIds),
         'the dry run changed the register, which is the one thing it must never do');
 });
 

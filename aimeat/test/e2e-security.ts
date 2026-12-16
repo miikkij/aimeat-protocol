@@ -5,6 +5,7 @@
  *   Security tab composite (owner-only) with GHII CORS input validation.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-security
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-16 — 9d: an invalid JWT answers 401 INVALID_TOKEN, not AUTH_REQUIRED (QA audit F1-01).
  *   v1.3.1 — 2026-10-12 — The actions are published with pricing.toll_morsels; node 4.0.0 refuses
  *            pricing.base_morsels (MORSEL_PRICE_REMOVED), so the same-owner work tests failed at the
@@ -54,6 +55,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -732,7 +734,7 @@ await test('10e. A second principal replaying another\'s idempotency key is not 
     });
     // A's cached envelope carries A's record identity. Being handed it byte-for-byte is the leak;
     // this route's body happens not to echo the value, so identity is what the comparison must use.
-    assert(JSON.stringify(bB.data) !== JSON.stringify(bA.data),
+    assert(!sameJson(bB.data, bA.data),
         `B was served A's cached response verbatim: ${JSON.stringify(bB.data).slice(0, 220)}`);
     assert(!JSON.stringify(bB).includes('owner A wrote this'),
         `B was served A's content: ${JSON.stringify(bB).slice(0, 220)}`);
@@ -772,7 +774,7 @@ await test('11. GET /v1/security/overview folds GHII CORS + per-agent CORS + ses
     // ghii partition mirrors GET /v1/ghii/cors
     assert(d.ghii && Array.isArray(d.ghii.allowed_origins) && d.ghii.allowed_origins.includes('https://example.test'), `ghii cors: ${JSON.stringify(d.ghii)}`);
     const ghiiSingle = await json('/v1/ghii/cors', { headers: { Authorization: `Bearer ${ownerAToken}` } });
-    assert(JSON.stringify(d.ghii.allowed_origins) === JSON.stringify(ghiiSingle.body.data.allowed_origins), 'ghii matches /v1/ghii/cors');
+    assert(sameJson(d.ghii.allowed_origins, ghiiSingle.body.data.allowed_origins), 'ghii matches /v1/ghii/cors');
     // agents partition — Owner A's agent A present, inheriting the GHII origins (no per-agent read)
     const agA = (d.agents || []).find((a: any) => a.gaii === agentAGaii);
     assert(agA, `agent A present in agents: ${JSON.stringify((d.agents || []).map((a: any) => a.gaii))}`);

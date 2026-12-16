@@ -7,6 +7,7 @@
  *   and a blocking or failing hook refuses the request it guards.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-hooks
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.2 — 2026-11-15 — Audit M072: a hook-blocked request leaves no row at any status (read from the
  *     requester's sent list), and exactly one pending item is in the provider's inbox.
  *   v1.0.1 — 2026-10-12 — The hook actions are published with pricing.toll_morsels: node 4.0.0 refuses
@@ -30,6 +31,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
@@ -327,7 +329,7 @@ await test('8. Blocked work was NOT created', async () => {
     // The inbox shows pending only, so a row stored at any other status would hide from it. The
     // requester's sent list shows every status, and it is unchanged by the blocked request (M072).
     const after = await sentCodes();
-    assert(JSON.stringify(after) === JSON.stringify(sentBeforeBlock), `the blocked request left a row: before ${JSON.stringify(sentBeforeBlock)}, after ${JSON.stringify(after)}`);
+    assert(sameJson(after, sentBeforeBlock), `the blocked request left a row: before ${JSON.stringify(sentBeforeBlock)}, after ${JSON.stringify(after)}`);
 });
 
 // ─── Phase 3: Pre-Hook Failure = Block (fail-closed) ───

@@ -24,6 +24,7 @@
  *     test/run-e2e-ci.ts --test=memory-doors
  *
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the bulk control entry and the absent refused batch, and the format-locked
  *     record after two refused PUTs, are read back.
  *   2026-12-14 — The hands test finds the oldest hand by first_at, not by its place in a list sorted by
@@ -48,6 +49,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -855,7 +857,7 @@ await test('the hands on a key count a delete, and come back newest first across
   const deleter = hands.find(h => h.namespace === agentGaii && h.writer === ownerGhii);
   assert(deleter?.deletes === 1, `the owner's delete of the agent's copy is a hand: ${JSON.stringify(hands)}`);
   const times = hands.map(h => h.last_at);
-  assert(JSON.stringify(times) === JSON.stringify([...times].sort().reverse()), `newest first: ${JSON.stringify(times)}`);
+  assert(sameJson(times, [...times].sort().reverse()), `newest first: ${JSON.stringify(times)}`);
   assert(hands.reduce((a, b) => (b.first_at < a.first_at ? b : a)).namespace === ownerGhii, `the owner's own first write is the oldest (by first_at, not last_at: see 2026-12-14 in the header): ${JSON.stringify(hands)}`);
 });
 

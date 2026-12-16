@@ -21,6 +21,7 @@
  *   dead connection gives
  * @usage cd aimeat && node --import tsx test/e2e-mail-connections.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.2 — 2026-10-16 — The node this suite starts follows the run's backend
  *     (test/helpers/own-node-db.ts); it was SQLite on both runs (QA audit P1-02).
  *   v1.3.1 — 2026-10-09 — A round starts as the owner's browser does and finishes with its cookie
@@ -47,6 +48,7 @@ import type { Server } from 'node:http';
 import type { RecordedCall } from './helpers/fake-mail-upstreams.js';
 import { BROWSER_START, roundCookie } from './helpers/oauth-round.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = parseInt(process.env.E2E_MAIL_PORT ?? '28286', 10);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -504,7 +506,7 @@ try {
     const notYours = await resolveMailboxSender(ctx, `${stranger}@${NODE_ID}`, gmailSend);
     const missing = await resolveMailboxSender(ctx, ownerGhii, 'no-such-connection');
     assert('code' in notYours && notYours.code === 'NO_SUCH_MAILBOX', `not-yours: ${JSON.stringify(notYours)}`);
-    assert(JSON.stringify(notYours) === JSON.stringify(missing), 'the two refusals differ, which enumerates connections');
+    assert(sameJson(notYours, missing), 'the two refusals differ, which enumerates connections');
   });
   await test('a mailbox waiting to be reconnected is refused before anything is composed', async () => {
     const parked = await seed('parked-send-1', 'google-mail-send', { shape: 'oauth2', accessToken: 'at-x' },

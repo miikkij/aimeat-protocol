@@ -35,10 +35,12 @@
  *   - Cleanup: the register back to empty
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-compliance-tools
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W27: F17-01).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36);
@@ -229,7 +231,7 @@ await test('aimeat_compliance_register_write: the operator\'s writer stores the 
     const r = await callTool(opWrite, 'aimeat_compliance_register_write', { part: 'usecases', value: USECASE });
     assert(!r.isError && r.data.total === 1, `write: ${r.text.slice(0, 300)}`);
     const ids = await storedUseCaseIds();
-    assert(JSON.stringify(ids) === JSON.stringify([USECASE.usecases[0].id]), `stored: ${short(ids)}`);
+    assert(sameJson(ids, [USECASE.usecases[0].id]), `stored: ${short(ids)}`);
 });
 
 // ─── The snapshot shelf ───

@@ -18,12 +18,14 @@
  *     5. the kit bundle, its stylesheet and the library catalogue carry the ornaments.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=designbook-ornaments
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: after another account's refused proposal under my id, my part is read back unchanged.
  *   v1.1.0 — 2026-10-30 — The eleven sets: seeded, previewed whole, proposed, refused in words, adopted
  *     as one ornamentSet line, in the bundle, the stylesheet and the catalogue.
  *   v1.0.0 — 2026-10-29 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -57,7 +59,7 @@ await test('The node seeds the 23 ornament figures and the 11 sets, published', 
 });
 await test('A set part reads back as the set it names', async () => {
   const one = await json('/v1/designbook/ornament-set-art-deco');
-  assert(one.status === 200 && JSON.stringify(one.body.data?.part?.body) === JSON.stringify({ set: 'art-deco' }), `read ${one.status} ${JSON.stringify(one.body.data?.part?.body)}`);
+  assert(one.status === 200 && sameJson(one.body.data?.part?.body, { set: 'art-deco' }), `read ${one.status} ${JSON.stringify(one.body.data?.part?.body)}`);
 });
 await test('A part reads back as the figure it names, and the shelf map has the group', async () => {
   const one = await json('/v1/designbook/ornament-frame');
@@ -95,7 +97,7 @@ await test('A proposal inside the bounds lands as proposed and keeps only what d
   assert(r.status === 201 || r.status === 200, `propose ${r.status} ${JSON.stringify(r.body.error)}`);
   const back = await json(`/v1/designbook/${id}`, { headers: auth(me.token) });
   assert(back.body.data?.part?.status === 'proposed', `status ${back.body.data?.part?.status}`);
-  assert(JSON.stringify(back.body.data?.part?.body) === JSON.stringify({ ornament: 'frame', params: { leaves: 2 }, look: 'lounge' }), `body ${JSON.stringify(back.body.data?.part?.body)}`);
+  assert(sameJson(back.body.data?.part?.body, { ornament: 'frame', params: { leaves: 2 }, look: 'lounge' }), `body ${JSON.stringify(back.body.data?.part?.body)}`);
 });
 await test('A figure the kit does not draw, a knob it does not take and a number past its bounds are refused in words', async () => {
   const propose = (body: unknown) => json('/v1/designbook', {
@@ -123,7 +125,7 @@ await test('A set proposal keeps its own knob and only what differs', async () =
   });
   assert(r.status === 201 || r.status === 200, `propose ${r.status} ${JSON.stringify(r.body.error)}`);
   const back = await json(`/v1/designbook/${id}`, { headers: auth(me.token) });
-  assert(JSON.stringify(back.body.data?.part?.body) === JSON.stringify({ set: 'chaotic', params: { mess: 2 } }), `body ${JSON.stringify(back.body.data?.part?.body)}`);
+  assert(sameJson(back.body.data?.part?.body, { set: 'chaotic', params: { mess: 2 } }), `body ${JSON.stringify(back.body.data?.part?.body)}`);
 });
 
 console.log('\n4. Taking one');

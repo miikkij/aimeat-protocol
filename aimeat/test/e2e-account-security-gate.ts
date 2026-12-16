@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-account-security-gate
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the owner's own identity-record delete reads back as 404 from GET /v1/ghii/me.
  *   2026-11-19 — POST /v1/ghii/verify/eudiw sends `state`, which the contract now requires; without it the
  *     request-body check answered 400 before the route's own answer.
@@ -51,6 +52,7 @@ import { ownerSignIn, ownerToken } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { ownerKeySignInOn, OWNER_KEY_LOGIN_REMOVED_IN } from './helpers/owner-key-sign-in.js';
 import { seedEmailVerification } from './helpers/verified-email.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -439,7 +441,7 @@ async function main() {
         expectAnswer(await req(grantedAgentToken, 'PUT', '/v1/ghii/cors', { allowed_origins: origins }), 200, 'set the origins');
         const set = await req(grantedAgentToken, 'GET', '/v1/ghii/cors');
         expectAnswer(set, 200, 'read the origins');
-        assert(JSON.stringify(set.body.data.allowed_origins) === JSON.stringify(origins), `read back: ${JSON.stringify(set.body.data)}`);
+        assert(sameJson(set.body.data.allowed_origins, origins), `read back: ${JSON.stringify(set.body.data)}`);
         expectAnswer(await req(grantedAgentToken, 'PUT', '/v1/ghii/cors', { allowed_origins: null }), 200, 'restore the default');
         const back = await req(grantedAgentToken, 'GET', '/v1/ghii/cors');
         assert(back.body.data.allowed_origins === null && back.body.data.inherited === true, `read back: ${JSON.stringify(back.body.data)}`);

@@ -14,12 +14,14 @@
  *     - the entry page is served as a page, and the skill it names is served.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-app-wall
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-20 — Initial (wish-organisaation-oma-appisein-kollegoiden-apit-n-kyviin-eri-kul,
  *     wish-uusi-sis-ntulo-perusteet-opitaan-isoa-tavoitetta-rakentaessa).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const STAMP = Date.now().toString(36);
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
@@ -73,7 +75,7 @@ await test('A member sees the two apps opened to the organism, newest first, and
   assert(r.status === 200, `wall ${r.status} ${JSON.stringify(r.body?.error)}`);
   const apps = r.body.data.apps as Body[];
   const files = apps.map(a => a.filename);
-  assert(JSON.stringify(files) === JSON.stringify([B_APP, A_APP]), `the wall: ${JSON.stringify(files)}`);
+  assert(sameJson(files, [B_APP, A_APP]), `the wall: ${JSON.stringify(files)}`);
   assert(r.body.data.organism?.name === `Training ${STAMP}`, `the organism: ${JSON.stringify(r.body.data.organism)}`);
   const a = apps.find(x => x.filename === A_APP)!;
   assert(a.owner === alice.name && a.name === `Restock ${STAMP}` && a.description.includes('does one job'), `the app's facts: ${JSON.stringify(a)}`);

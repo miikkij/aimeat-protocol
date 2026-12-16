@@ -15,11 +15,13 @@
  *   organism's owners and admins name apps, and only apps the node knows.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-join
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused invite_only join leaves the person off the organism.
  *   v1.0.0 — 2026-11-29 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { BASE, appConsent, assert, auth, harness, json } from './helpers/purpose-kit.js';
+import { sameJson } from './helpers/same-json.js';
 
 const h = harness('An app joins its person into an organism that named the app');
 const STAMP = Date.now().toString(36);
@@ -78,7 +80,7 @@ await h.test('setup: the maker publishes two apps and makes six organisms, four 
         assert(r.status === 200, `name the app on ${id}: ${r.status} ${JSON.stringify(r.body?.error)}`);
     }
     const r = await name(other.token, othersNaming, [APP_REF()]);
-    assert(r.status === 200 && JSON.stringify(r.body?.data?.organism?.joinApps) === JSON.stringify([APP_REF()]), `the other account names the app: ${r.status} ${JSON.stringify(r.body?.data?.organism?.joinApps ?? r.body?.error)}`);
+    assert(r.status === 200 && sameJson(r.body?.data?.organism?.joinApps, [APP_REF()]), `the other account names the app: ${r.status} ${JSON.stringify(r.body?.data?.organism?.joinApps ?? r.body?.error)}`);
 });
 
 await h.test('setup checks: join_apps takes only apps the node knows, at most 20, only from an owner or admin, and an empty list clears it', async () => {

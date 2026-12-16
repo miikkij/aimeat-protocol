@@ -3,6 +3,7 @@
  * @description E2E tests for MCP memory-extended module — 2 tools: full-text search and
  *   public memory cross-agent read.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 14 reads the record back after the versioned and the unversioned write.
  *   2026-11-15 — Audit L076: the visibility-filtered search must find the public record before its loop.
  *   2026-10-15 — 6d: the search follows one rule, values only, six levels, word start (feature-list audit #52).
@@ -47,6 +48,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -607,7 +609,7 @@ await test('14. the current expected_version succeeds, and omitting it still wor
     assert(unlocked.body.result?.isError !== true, 'omitting expected_version must behave exactly as before');
     const after = await mcpRpc('tools/call', { name: 'aimeat_memory_read', arguments: { key: LOCK_KEY } }, 218);
     const stored = JSON.parse(after.body.result.content[0].text);
-    assert(JSON.stringify(stored.value ?? stored.record?.value) === '{"round":3}', `the last write reads back: ${after.body.result.content[0].text.slice(0, 200)}`);
+    assert(sameJson(stored.value ?? stored.record?.value, JSON.parse('{"round":3}')), `the last write reads back: ${after.body.result.content[0].text.slice(0, 200)}`);
 });
 
 // ─── Summary ───

@@ -33,6 +33,7 @@
  *   because the runner pins AIMEAT_ALLOW_PRIVATE_EGRESS=true (run-e2e-server.ts) — the same flag
  *   e2e-living-hooks and e2e-connections use to put a real counterparty on the machine.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the owner's vault list is read after every refused write and after a name is stored again.
  *   v1.3.2 — 2026-10-27 — The receiver listens on a port the OS chooses; its fixed default was inside
  *     the range the claims board hands out, and a session holding it refused the suite.
@@ -56,7 +57,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ownerSignIn } from './helpers/owner-login.js';
-
+import { sameJson } from './helpers/same-json.js';
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 // The receiver's port is the OS's choice (0), read back once it listens; E2E_SECRETS_PORT still fixes
@@ -825,7 +826,7 @@ await test('a secret stored with a host goes only there, from its first call on'
         method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ value: HOSTED_VALUE, host }),
     });
     assert(put.status === 200, `store with a host ${put.status}: ${JSON.stringify(put.body.error)}`);
-    assert(JSON.stringify(put.body.data.hosts) === JSON.stringify([host]), `hosts: ${JSON.stringify(put.body.data)}`);
+    assert(sameJson(put.body.data.hosts, [host]), `hosts: ${JSON.stringify(put.body.data)}`);
     assert(put.body.data.hostBinding?.how === 'set' && put.body.data.hostBinding.by === owner.ghii, `hostBinding: ${JSON.stringify(put.body.data.hostBinding)}`);
     deliveries.length = 0;
     const away = await json('/v1/ext/secret-probe/probe', {

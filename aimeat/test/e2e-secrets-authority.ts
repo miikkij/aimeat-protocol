@@ -32,6 +32,7 @@
  *   THE RECEIVER runs on 127.0.0.1, which the runner admits with AIMEAT_ALLOW_PRIVATE_EGRESS=true,
  *   on E2E_SECRETS_AUTHORITY_PORT (28674 by default).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: after a refused value, a refused switch and an MCP switch-off that waits for
  *     the owner, GET /v1/ghii/me/secret-host-ask still reads on.
  *   2026-10-25 — 22 to 26: the owner's "Ask me before my secret is sent to a new address for the first
@@ -50,6 +51,7 @@
 import { createServer, type Server } from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -249,7 +251,7 @@ await test("4. BRING YOUR OWN KEY: the caller's secret with a host is sent throu
         assert(arrived(path)[0]?.headers['x-api-key'] === 'zz-v58-bound-zz', `the receiver got: ${JSON.stringify(arrived(path))}`);
     }
     const row = await rowOf(owner.token, 'V58_BOUND');
-    assert(row.hostBinding?.how === 'set' && JSON.stringify(row.hosts) === JSON.stringify([RECEIVER_BOUND]), `binding moved: ${JSON.stringify(row)}`);
+    assert(row.hostBinding?.how === 'set' && sameJson(row.hosts, [RECEIVER_BOUND]), `binding moved: ${JSON.stringify(row)}`);
 });
 
 await test("5. …and never to another host the stranger's script names", async () => {

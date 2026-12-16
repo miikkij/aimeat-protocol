@@ -19,6 +19,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-field-adds
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — storage_upload: the federate mark is read back from GET /v1/storage (the agent) and
  *     GET /v1/memory/files (the owner), which list it since 2026-12-15.
  *   2026-12-15 — Rule 2b: a refused capability source stores nothing; a refused post lifetime lists no post.
@@ -29,7 +30,7 @@
  */
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession, type ToolAnswer } from './helpers/mcp-session.js';
-
+import { sameJson } from './helpers/same-json.js';
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 
@@ -644,7 +645,7 @@ console.log('\nThe other read filters');
         // bounded=true: the tool makes the route's bounded read since 2026-11-24, as the connector does.
         const rest = await get(`/v1/organisms/${orgId}/workspace/index?ws=${encodeURIComponent(ws)}&archived=only&bounded=true`, o.agent.token);
         assert(rest.status === 200, `REST index archived only: ${rest.status} ${JSON.stringify(rest.body.error)}`);
-        assert(JSON.stringify(only.data) === JSON.stringify(rest.body.data), `tool and route answer the same archived read: ${JSON.stringify(only.data).slice(0, 200)} / ${JSON.stringify(rest.body.data).slice(0, 200)}`);
+        assert(sameJson(only.data, rest.body.data), `tool and route answer the same archived read: ${JSON.stringify(only.data).slice(0, 200)} / ${JSON.stringify(rest.body.data).slice(0, 200)}`);
     });
 
     await test('package_list: category filters the list as on the route', async () => {

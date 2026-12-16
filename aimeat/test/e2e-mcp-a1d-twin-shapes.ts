@@ -16,6 +16,7 @@
  *   The first owner on the runner's emptied database is the operator.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-a1d-twin-shapes
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — Initial (portion 17 coherence remarks 8, 18, 19, 21). On the old code: 8a answered
  *     "No app …" without NOT_FOUND, 18a had no split_id, 19a stored the approval under the bare name, and
  *     21a saw no `organisms` event.
@@ -23,6 +24,7 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { BASE, assert, json, test, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now().toString(36).slice(-6);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
@@ -124,7 +126,7 @@ await test('18b. aimeat_commerce_beneficiary_splits lists the same fields as GET
     assert(rest.status === 200 && rest.body.data.count === 1, `REST: ${rest.status} ${JSON.stringify(rest.body).slice(0, 200)}`);
     const viaTool = r.data.splits[0];
     for (const [k, v] of Object.entries(rest.body.data.splits[0] as Record<string, unknown>)) {
-        assert(JSON.stringify(viaTool[k]) === JSON.stringify(v), `field ${k}: MCP ${JSON.stringify(viaTool[k])} REST ${JSON.stringify(v)}`);
+        assert(sameJson(viaTool[k], v), `field ${k}: MCP ${JSON.stringify(viaTool[k])} REST ${JSON.stringify(v)}`);
     }
     assert(viaTool.poolPercent === 25, `the stored field stays: ${JSON.stringify(viaTool).slice(0, 200)}`);
 });

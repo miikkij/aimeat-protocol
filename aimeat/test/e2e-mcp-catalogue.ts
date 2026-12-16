@@ -2,6 +2,7 @@
  * @file e2e-mcp-catalogue.ts
  * @description E2E tests for MCP catalogue module — 3 tools: agent directory, public boards, people directory.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-20 — Phase 4 asks the opt-in question both doors now ask: aimeat_catalogue_directory
  *     answers from the same DirectoryService as GET /v1/catalogue/directory, so the two list the same
  *     people, and an owner with a public profile and no federation consent is in neither. The old
@@ -48,6 +49,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -489,7 +491,7 @@ await test('13. Both doors list the owner who granted a federation consent', asy
 
     const restPeople = rest.map(e => e.ghii).sort();
     const mcpPeople = entries.map(e => e.ghii).sort();
-    assert(JSON.stringify(restPeople) === JSON.stringify(mcpPeople),
+    assert(sameJson(restPeople, mcpPeople),
         `the two doors list different people: REST ${JSON.stringify(restPeople)} vs MCP ${JSON.stringify(mcpPeople)}`);
 });
 

@@ -10,12 +10,15 @@
  *   caller without a token is refused, and one owner's summary holds nothing of another's.
  *   At a heavy account's size the full answer was 6.4 MB on every mount (performance work 2026-11).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.1 — 2026-11-12 — The owner's content pipeline reads nothing on arrival, so a text file it
  *     stores in the background no longer lands between the file listing and the file count.
  *   v1.1.0 — 2026-11-10 — Files a page at a time: files_limit and files_exclude_prefix on the mount,
  *     limit, offset and exclude_prefix on GET /v1/memory/files, paging reaches every file once.
  *   v1.0.0 — 2026-11-10 — Initial.
  */
+import { sameJson } from './helpers/same-json.js';
+
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -98,7 +101,7 @@ await test('GET /v1/memory/tab?summary=true sends no rows and says what the full
   const s = m.summary;
   assert(Array.isArray(m.items) && m.items.length === 0, `no rows in the summary answer, got ${m.items.length}`);
   assert(m.total === full.body.data.memory.total && m.total === items.length, `total ${m.total} vs ${items.length}`);
-  assert(JSON.stringify(m.quota) === JSON.stringify(full.body.data.memory.quota), 'the same quota');
+  assert(sameJson(m.quota, full.body.data.memory.quota), 'the same quota');
   assert(!full.body.data.memory.summary, 'the full answer carries no summary (the old answer)');
   const spaces = new Map<string, any>();
   for (const it of items) {
@@ -119,7 +122,7 @@ await test('GET /v1/memory/tab?summary=true sends no rows and says what the full
   assert(mine && mine.kind === 'plain' && mine.count === 5 && mine.public_n === 1 && mine.members_n === 1, `the written space: ${JSON.stringify(mine)}`);
   assert(s.spaces.some((x: any) => x.id === '_other' && x.kind === 'other'), 'a key without a dot is in _other');
   const recent = [...items].sort((a, b) => (at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : 0)).slice(0, 5).map(at);
-  assert(JSON.stringify(s.recent.map(at)) === JSON.stringify(recent), 'the five newest changes');
+  assert(sameJson(s.recent.map(at), recent), 'the five newest changes');
   assert(s.public.count === items.filter(i => i.visibility === 'public').length && s.public.keys.includes(`${SPACE}.bravo`), `public ${JSON.stringify(s.public)}`);
   assert(s.members.count === items.filter(i => i.visibility === 'members').length, `members ${s.members.count}`);
   assert(s.changed_today === items.filter(i => at(i) >= hourAgo).length && s.changed_today >= 6, `changed since an hour ago: ${s.changed_today}`);

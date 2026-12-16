@@ -13,10 +13,12 @@
  *     owner's mute of the app holds.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ecosystem-own-tick-sender
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { generateKeyPair } from '../src/auth/keypair.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -88,7 +90,7 @@ await test('the pending list names the own-tick words of a request', async () =>
   assert(row, 'request listed');
   assert(JSON.stringify([...(row.own_tick_scopes ?? [])].sort()) === JSON.stringify(['memory:read-as-owner', 'receivers:manage']),
     `own_tick_scopes: ${JSON.stringify(row.own_tick_scopes)}`);
-  assert(JSON.stringify(row.requested_scopes) === JSON.stringify(ASK), `requested_scopes unchanged: ${JSON.stringify(row.requested_scopes)}`);
+  assert(sameJson(row.requested_scopes, ASK), `requested_scopes unchanged: ${JSON.stringify(row.requested_scopes)}`);
 });
 
 await test('an approval without scopes does not grant the words the owner did not tick', async () => {

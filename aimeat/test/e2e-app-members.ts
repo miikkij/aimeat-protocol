@@ -7,6 +7,7 @@
  *   behind. A 200 proved none of them.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-members
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the owner reads the carry plan after a stranger's refused PUT (still none).
  *   2026-11-15 — Audit M042: a stranger is refused DELETE /members/seen/{account} and the guest stays listed.
  *   v1.2.3 — 2026-10-13 — The priced capabilities' manifests carry tollMorsels: from 4.0.0 POST
@@ -25,6 +26,7 @@
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2).
  */
 import { markEmailVerified } from './helpers/verified-email.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
@@ -1250,7 +1252,7 @@ await test('an agent of the owner needs exchange:grant to approve or remove a me
 
     // The refusals refused rather than half-acting: the roster is exactly as it was.
     const after = await rosterOf();
-    assert(JSON.stringify(after) === JSON.stringify(before),
+    assert(sameJson(after, before),
         `the roster moved under a refused agent: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
 
     // And the owner's own session still does both — owner sessions bypass scopes, so what the gate

@@ -19,6 +19,7 @@
  *   membership IS the access) · 16 reading numbers back · 17 publishing later
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-connections
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the OAuth client list is read after each refused client delete and put.
  *   2026-11-15 — Audit M256, L042: a refused publish is read back from the history as rejected; the
  *     swapped schedule publishes exactly once and A's own history is searched for a leak.
@@ -76,6 +77,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { startFakeProvider, type FakeProvider } from './helpers/fake-oauth-provider.js';
 import { BROWSER_START, roundCookie, roundCookieLine, readRoundRow } from './helpers/oauth-round.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const FAKE_PORT = Number(new URL(process.env.AIMEAT_CONNECT_FAKE_BASE_URL ?? 'http://127.0.0.1:28388').port);
@@ -537,7 +539,7 @@ async function main(): Promise<void> {
       const byB = await api(`/v1/connections/agents/${second.id}`, { method: 'DELETE', bearer: jwtB });
       const missing = await api('/v1/connections/agents/00000000-0000-0000-0000-000000000000', { method: 'DELETE', bearer: jwtB });
       assert(byB.status === 404 && missing.status === 404, `another owner: ${byB.status} / ${missing.status}`);
-      assert(JSON.stringify(byB.data.error) === JSON.stringify(missing.data.error), 'not-yours and absent answer differently');
+      assert(sameJson(byB.data.error, missing.data.error), 'not-yours and absent answer differently');
       // The owner's OWN connection is not an agent's: this route does not take it.
       const own = await api(`/v1/connections/agents/${connA}`, { method: 'DELETE', bearer: jwtA });
       assert(own.status === 404, `the agents' route revoked the owner's own connection: ${own.status}`);
@@ -581,7 +583,7 @@ async function main(): Promise<void> {
       const notYours = await api(`/v1/connections/${connA}`, { method: 'DELETE', bearer: jwtB });
       const missing = await api('/v1/connections/00000000-0000-0000-0000-000000000000', { method: 'DELETE', bearer: jwtB });
       assert(notYours.status === 404 && missing.status === 404, `${notYours.status} / ${missing.status}`);
-      assert(JSON.stringify(notYours.data.error) === JSON.stringify(missing.data.error),
+      assert(sameJson(notYours.data.error, missing.data.error),
         'the two 404s differ, which enumerates other people\'s connections');
     });
     await test("A's connection survived B's attempt", async () => {

@@ -6,6 +6,7 @@
  *   Covers: priced call (table), provider-reported cost, unpriced model (cost stays null,
  *   not 0), per-run drill-down, group_by, owner isolation, and auth gating.
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 -- 2026-11-15 -- Audit M062: the owner's agent is refused the billing export, JSON and CSV.
  *   v1.0.0 -- 2026-07-10 -- Initial creation for LEDGER TARGET-016
  */
@@ -54,6 +55,7 @@ async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -205,13 +207,13 @@ await test('8b. /usage/overview == GET /usage?group_by=model (totals+groups) + G
     const usage = await json(`/v1/ledger/usage?agent=${encodeURIComponent(a.agentGaii)}&group_by=model`, {
         headers: { Authorization: `Bearer ${a.ownerToken}` },
     });
-    assert(JSON.stringify(d.totals) === JSON.stringify(usage.body.data.totals), 'totals match /usage?group_by=model');
-    assert(JSON.stringify(d.groups) === JSON.stringify(usage.body.data.groups), 'groups match /usage?group_by=model');
+    assert(sameJson(d.totals, usage.body.data.totals), 'totals match /usage?group_by=model');
+    assert(sameJson(d.groups, usage.body.data.groups), 'groups match /usage?group_by=model');
 
     const runs = await json(`/v1/ledger/usage/runs?agent=${encodeURIComponent(a.agentGaii)}&limit=50`, {
         headers: { Authorization: `Bearer ${a.ownerToken}` },
     });
-    assert(JSON.stringify(d.runs) === JSON.stringify(runs.body.data.runs), 'runs match /usage/runs');
+    assert(sameJson(d.runs, runs.body.data.runs), 'runs match /usage/runs');
 });
 
 await test('8c. usage/overview cross-owner isolation: a different owner sees ZERO', async () => {

@@ -19,6 +19,7 @@
  *   - 1-11: the eleven cases of 09 section 2, in that order
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-model-policy.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-10-20 — Test 14: a scheduled ai job's answer goes through the shared memory write
  *     service, so an output key naming a shared space that does not exist fails the run and stores
  *     nothing, while an ordinary key still writes with its visibility and tags (secaudit 2026-10).
@@ -42,6 +43,7 @@ import {
   startFakeAiProvider, chatJson, modelsJson, type FakeAiProvider,
 } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 // Its own port, outside the 40251-up range sessions claim; the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_MODEL_POLICY_PORT ?? '28438';
@@ -252,7 +254,7 @@ const toolJson = (r: any) => JSON.parse(r?.result?.content?.[0]?.text ?? '{}');
 
     await test('4. an app\'s own list binds it: a model outside it is 403 at the app layer', async () => {
       const pub = await publish(a, 'policy-meta.html', `<meta name="aimeat-ai" content="generates=text; discloses=yes; models=${SECOND}">`);
-      assert(JSON.stringify(pub.ai_posture?.models) === JSON.stringify([SECOND]), `the list is on the posture: ${JSON.stringify(pub.ai_posture)}`);
+      assert(sameJson(pub.ai_posture?.models, [SECOND]), `the list is on the posture: ${JSON.stringify(pub.ai_posture)}`);
       const r = await complete(a, { model: 'stub/good-model', app_id: `${a.name}/policy-meta.html` });
       assert(r.status === 403 && r.body.error?.code === 'AI_MODEL_NOT_ALLOWED', `got ${r.status} ${r.body.error?.code}`);
       assert(r.body.error.details.layer === 'app' && r.body.error.details.source === 'app-meta', `layer ${JSON.stringify(r.body.error.details)}`);
@@ -269,7 +271,7 @@ const toolJson = (r: any) => JSON.parse(r?.result?.content?.[0]?.text ?? '{}');
 
     await test('6. an unreadable models= entry still publishes, is left out, and is named in a hint', async () => {
       const pub = await publish(a, 'policy-bad.html', `<meta name="aimeat-ai" content="generates=text; models=claude-opus,${GOOD}">`);
-      assert(JSON.stringify(pub.ai_posture?.models) === JSON.stringify([GOOD]), `the good entry stays: ${JSON.stringify(pub.ai_posture?.models)}`);
+      assert(sameJson(pub.ai_posture?.models, [GOOD]), `the good entry stays: ${JSON.stringify(pub.ai_posture?.models)}`);
       assert((pub.ai_hints ?? []).some((h: string) => h.includes('claude-opus')), `the hint names it: ${JSON.stringify(pub.ai_hints)}`);
     });
 
@@ -340,7 +342,7 @@ const toolJson = (r: any) => JSON.parse(r?.result?.content?.[0]?.text ?? '{}');
       const applied = toolJson(await mcpCall(admin, 'aimeat_ai_policy_set', { policy: { mode: 'custom', allow: [SECOND] }, confirm_token: proposal.confirm_token }));
       assert(applied.mode === 'applied', `applied: ${JSON.stringify(applied).slice(0, 300)}`);
       const after = await json('/v1/ai/policy', { headers: auth(a.token) });
-      assert(after.body.data.policy.mode === 'custom' && JSON.stringify(after.body.data.policy.allow) === JSON.stringify([SECOND]), `in force: ${JSON.stringify(after.body.data.policy)}`);
+      assert(after.body.data.policy.mode === 'custom' && sameJson(after.body.data.policy.allow, [SECOND]), `in force: ${JSON.stringify(after.body.data.policy)}`);
       const reused = await mcpCall(admin, 'aimeat_ai_policy_set', { policy: { mode: 'open' }, confirm_token: proposal.confirm_token });
       const reusedText = String(reused?.result?.content?.[0]?.text ?? '');
       assert(reused?.result?.isError === true && /^(TOKEN_USED|PAYLOAD_MISMATCH):/.test(reusedText),

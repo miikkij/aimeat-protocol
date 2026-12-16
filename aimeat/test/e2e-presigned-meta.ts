@@ -19,6 +19,7 @@
  *      as proof of a new deployment. Phase 3 therefore reads the server back and INVOKES the action
  *      after every upsert — the response is exactly the thing that was lying.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.1 — 2026-11-15 — Audit M103: the fixture writes ext memory, read back after the update:true
  *     upsert. Audit L108: activate:true is read back from GET /v1/extensions/:name.
  *   v1.1.0 — 2026-07-26 — Prove the upsert by read-back + invoke (not by the response); Phase 4 adds
@@ -27,6 +28,7 @@
  */
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `pmowner${Date.now() % 1000000}`;
@@ -249,7 +251,7 @@ async function main() {
         });
         assert(r.status === 200 && r.body.ok, `invoke: ${r.status} ${JSON.stringify(r.body)}`);
         const m = await json(`/v1/memory/ext:${EXT}/state`);
-        assert(m.status === 200 && JSON.stringify(m.body.data?.value) === JSON.stringify(STATE), `ext memory before: ${m.status} ${JSON.stringify(m.body.data?.value ?? m.body.error)}`);
+        assert(m.status === 200 && sameJson(m.body.data?.value, STATE), `ext memory before: ${m.status} ${JSON.stringify(m.body.data?.value ?? m.body.error)}`);
     });
 
     await test('presigned upload WITHOUT update still refuses an existing name (409)', async () => {
@@ -293,7 +295,7 @@ async function main() {
 
     await test('the upsert PRESERVED the ext memory the v1 action wrote', async () => {
         const m = await json(`/v1/memory/ext:${EXT}/state`);
-        assert(m.status === 200 && JSON.stringify(m.body.data?.value) === JSON.stringify(STATE), `ext memory after the upsert: ${m.status} ${JSON.stringify(m.body.data?.value ?? m.body.error)}`);
+        assert(m.status === 200 && sameJson(m.body.data?.value, STATE), `ext memory after the upsert: ${m.status} ${JSON.stringify(m.body.data?.value ?? m.body.error)}`);
     });
 
     await test('presigned upload with activate:true activates a fresh install', async () => {

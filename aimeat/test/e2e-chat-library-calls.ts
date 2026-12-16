@@ -20,11 +20,13 @@
  *     5. a near miss that has nothing to do with a library keeps the general answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=chat-library-calls
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-14 — Initial.
  */
 import { BASE, assert, finish, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const GUIDE = 'route:GET /v1/library-packs/{id}';
 const LIST = 'route:GET /v1/library-packs';
@@ -80,7 +82,7 @@ await test('3. a guess at the library file names the guide capability with its i
 await test('4. a /v1/libs guess with no library named gets the guide and the list capability', async () => {
     const r = await callTool(chat, 'aimeat_invoke', { capability: 'route:GET /v1/libs/{name}', input: { path: { name: 'x' } } });
     assert(r.isError && r.data?.code === 'NO_SUCH_CAPABILITY', `expected NO_SUCH_CAPABILITY: ${r.text.slice(0, 300)}`);
-    assert(JSON.stringify(r.data.details?.did_you_mean) === JSON.stringify([GUIDE, LIST]), `did_you_mean: ${JSON.stringify(r.data.details?.did_you_mean)}`);
+    assert(sameJson(r.data.details?.did_you_mean, [GUIDE, LIST]), `did_you_mean: ${JSON.stringify(r.data.details?.did_you_mean)}`);
     assert(r.data.details?.run?.input?.path?.id === '<library id>', `run: ${JSON.stringify(r.data.details?.run)}`);
     const list = await callTool(chat, 'aimeat_invoke', { capability: LIST, input: {} });
     const ids = (list.data?.result?.packs ?? []).map((p: { id: string }) => p.id);

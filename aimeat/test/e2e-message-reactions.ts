@@ -20,6 +20,7 @@
  *   32200 and 32300).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-message-reactions
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the thread read after the MCP take-back, after the two 404 refusals and after
  *     the take-back while rate-limited shows each mark gone or never written.
  *   2026-12-12 — The limits on new marks: 20 different marks per person and message (409), the same
@@ -38,6 +39,7 @@ import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from '.
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -195,7 +197,7 @@ try {
         const word = await react(A, alice, local.id, 'thanks');
         assert(word.status === 201, `word: ${word.status}`);
         const seen = await marksSeenBy(A, carol, local.conversationId, local.id);
-        assert(JSON.stringify(seen.map(s => [s.reaction, s.by.length])) === JSON.stringify([['✓', 1], ['thanks', 1]]), `carol sees ${JSON.stringify(seen)}`);
+        assert(sameJson(seen.map(s => [s.reaction, s.by.length]), [['✓', 1], ['thanks', 1]]), `carol sees ${JSON.stringify(seen)}`);
     });
 
     await test('one\'s own mark comes back off, and only one\'s own', async () => {

@@ -21,6 +21,7 @@
  *   review a label suggestion or a policy proposal, a non-operator does not move the switch.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: a loosening refused over the connector leaves the switch at 'all' on read.
  *   2026-11-13 — The connector daemon's start limit follows AIMEAT_E2E_SERVER_READY_MS, as the node's
  *     does: on a loaded machine the daemon missed its fixed 40 s and eight tests failed on that
@@ -71,6 +72,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -559,11 +561,11 @@ await test('REST explorer: the owner sees every classification on their own and 
   const r = await json('/v1/classification/labels', { headers: auth(alice.token) });
   assert(r.status === 200 && r.body.data.subject === alice.ghii, `explorer: ${r.status} ${JSON.stringify(r.body?.error)}`);
   const keys = (r.body.data.items as any[]).map(x => x.key).sort();
-  assert(JSON.stringify(keys) === JSON.stringify([AGT.hidden, AGT.warning, OWN.allowed, OWN.hidden, OWN.warning].sort()), `items: ${keys.join(', ')}`);
+  assert(sameJson(keys, [AGT.hidden, AGT.warning, OWN.allowed, OWN.hidden, OWN.warning].sort()), `items: ${keys.join(', ')}`);
   const item = (r.body.data.items as any[]).find(x => x.key === OWN.warning);
   assert(item.labelDetail?.aiVisibility === 'warning' && item.source === 'human' && item.locked === true, `an item's shape: ${JSON.stringify(item)}`);
   const f = await json('/v1/classification/labels?label=luottamuksellinen', { headers: auth(alice.token) });
-  assert(JSON.stringify((f.body.data.items as any[]).map(x => x.key).sort()) === JSON.stringify([AGT.warning, OWN.warning].sort()), `label filter: ${JSON.stringify(f.body.data.items.map((x: any) => x.key))}`);
+  assert(sameJson((f.body.data.items as any[]).map(x => x.key).sort(), [AGT.warning, OWN.warning].sort()), `label filter: ${JSON.stringify(f.body.data.items.map((x: any) => x.key))}`);
 });
 
 await test('REST explorer pages: limit 2 walks all five with the cursor, and a made-up cursor is refused', async () => {
@@ -1011,7 +1013,7 @@ await test('SCAN (v76): the agent without memory:read-as-owner gets private reco
   const r = await json('/v1/classification/scan', { method: 'POST', headers: auth(raoPlain.token), body: JSON.stringify({ keys: [RAO.secret, RAO.sib, RAO.none] }) });
   assert(r.status === 200, `scan: ${r.status} ${JSON.stringify(r.body?.error)}`);
   assert((r.body.data.classified as any[]).length === 0, `classified: ${JSON.stringify(r.body.data.classified)}`);
-  assert(JSON.stringify([...r.body.data.missing].sort()) === JSON.stringify([RAO.none, RAO.secret, RAO.sib].sort()), `missing: ${JSON.stringify(r.body.data.missing)}`);
+  assert(sameJson([...r.body.data.missing].sort(), [RAO.none, RAO.secret, RAO.sib].sort()), `missing: ${JSON.stringify(r.body.data.missing)}`);
   assert(/memory:read-as-owner/.test(r.body.data.note ?? ''), `note: ${JSON.stringify(r.body.data.note)}`);
 });
 
@@ -1021,7 +1023,7 @@ await test('SCAN (v76): a prefix leaves the hidden keys out of the queue, on RES
   assert(!mcp.isError, `node MCP: ${mcp.text.slice(0, 200)}`);
   for (const [name, out] of [['REST', rest.body?.data], ['node MCP', mcp.payload]] as const) {
     const queued = [...(out?.queued ?? [])].sort();
-    assert(JSON.stringify(queued) === JSON.stringify([RAO.mine, RAO.shared].sort()), `${name} queued: ${JSON.stringify(out?.queued)}`);
+    assert(sameJson(queued, [RAO.mine, RAO.shared].sort()), `${name} queued: ${JSON.stringify(out?.queued)}`);
     assert(/memory:read-as-owner/.test(out?.note ?? ''), `${name} note: ${JSON.stringify(out?.note)}`);
   }
 });
@@ -1031,13 +1033,13 @@ await test('SCAN, the uses that stay: the agent judges its own and the owner-vis
   // budget counts as no match (detect.ts), which is the rules' business, not this one's.
   const own = await json('/v1/classification/scan', { method: 'POST', headers: auth(raoPlain.token), body: JSON.stringify({ keys: [RAO.mine, RAO.shared] }) });
   const ownKeys = ((own.body?.data?.classified ?? []) as any[]).map(c => c.key).sort();
-  assert(own.status === 200 && JSON.stringify(ownKeys) === JSON.stringify([RAO.mine, RAO.shared].sort()), `own and owner-visible: ${JSON.stringify(own.body?.data)}`);
+  assert(own.status === 200 && sameJson(ownKeys, [RAO.mine, RAO.shared].sort()), `own and owner-visible: ${JSON.stringify(own.body?.data)}`);
   const word = await json('/v1/classification/scan', { method: 'POST', headers: auth(raoWord.token), body: JSON.stringify({ keys: [RAO.secret, RAO.sib] }) });
   const wordKeys = ((word.body?.data?.classified ?? []) as any[]).map(c => c.key).sort();
-  assert(word.status === 200 && JSON.stringify(wordKeys) === JSON.stringify([RAO.secret, RAO.sib].sort()) && !word.body.data.note, `the agent with the word: ${JSON.stringify(word.body?.data)}`);
+  assert(word.status === 200 && sameJson(wordKeys, [RAO.secret, RAO.sib].sort()) && !word.body.data.note, `the agent with the word: ${JSON.stringify(word.body?.data)}`);
   const person = await json('/v1/classification/scan', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ prefix: 'rao.' }) });
   const all = [...(person.body?.data?.queued ?? [])].sort();
-  assert(person.status === 200 && JSON.stringify(all) === JSON.stringify([RAO.mine, RAO.secret, RAO.shared, RAO.sib].sort()) && !person.body.data.note, `the owner: ${JSON.stringify(person.body?.data)}`);
+  assert(person.status === 200 && sameJson(all, [RAO.mine, RAO.secret, RAO.shared, RAO.sib].sort()) && !person.body.data.note, `the owner: ${JSON.stringify(person.body?.data)}`);
 });
 
 await test('READ-AS-OWNER labels: the owner lowers the two private records\' labels with her reasons, and makes an exception on hers', async () => {

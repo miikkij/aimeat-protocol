@@ -9,6 +9,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=designbook
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the part is read back after the refused proposals, the refused publish, the retire and the
  *     refused re-proposal of a retired address.
  *   2026-11-08 — A genre the node serves previews anonymously while a part by its id is in proposal
@@ -103,6 +104,7 @@
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -506,7 +508,7 @@ const GOOD_BODY = {
         const first = await publish('numbers over one list is this app');
         assert(first.status === 201, `publish ${first.status}: ${JSON.stringify(first.body?.error)}`);
         const told = first.body.data.next_steps?.design_book_parts;
-        assert(JSON.stringify(told?.reasons) === JSON.stringify({ took: 1, passed: 1, made: 1, shared: true }), `the publish says what it wrote down: ${JSON.stringify(told)}`);
+        assert(sameJson(told?.reasons, { took: 1, passed: 1, made: 1, shared: true }), `the publish says what it wrote down: ${JSON.stringify(told)}`);
         assert(told.counted.includes('leiska-dashboard'), 'a part the notes say was TAKEN is counted as named, with no meta');
 
         // WRITING DOWN and COUNTING happened; KEEPING did not. Public, like the part.
@@ -1297,7 +1299,7 @@ const GOOD_BODY = {
         const adopt = await json(`/v1/designbook/${ambientId}/adopt`, { method: 'POST', headers: auth(other.token), body: JSON.stringify({ filename: otherApp }) });
         assert(adopt.status === 200 && adopt.body.data.kind === 'ambient', `adopt ${adopt.status}: ${JSON.stringify(adopt.body?.error)}`);
         const layout = (await json(`/v1/apps/${other.name}/${otherApp}/ui`)).body.data.layout;
-        assert(JSON.stringify(layout.ambient) === JSON.stringify({ preset: 'waves', alpha: 0.2, speed: 0.75 }),
+        assert(sameJson(layout.ambient, { preset: 'waves', alpha: 0.2, speed: 0.75 }),
             `the layer lands as the arrangement's ambient: ${JSON.stringify(layout.ambient)}`);
         assert(Array.isArray(layout.blocks) && layout.blocks.length > 0, 'the arrangement SURVIVED — an ambient merges, never replaces');
         assert(layout.look === before.body.data.layout.look && layout.look === 'editorial', `the app's own look survives (${layout.look})`);
@@ -1402,7 +1404,7 @@ const GOOD_BODY = {
         assert(adopt.status === 200 && adopt.body.data.kind === 'effect', `adopt ${adopt.status}: ${JSON.stringify(adopt.body?.error)}`);
         const layout = (await json(`/v1/apps/${other.name}/${otherApp}/ui`)).body.data.layout;
         const hero = layout.blocks.find((b: any) => b.component === 'hero');
-        assert(JSON.stringify(hero?.effect) === JSON.stringify({ id: 'glitch', params: { strength: 0.8 } }), `the effect wears on the hero block: ${JSON.stringify(hero)}`);
+        assert(sameJson(hero?.effect, { id: 'glitch', params: { strength: 0.8 } }), `the effect wears on the hero block: ${JSON.stringify(hero)}`);
         assert(layout.blocks.length === before.blocks.length && layout.ambient?.preset === 'waves' && layout.look === 'editorial',
             `the arrangement, its ambient and its look survived: ${layout.blocks.length} of ${before.blocks.length} blocks, ${JSON.stringify(layout.ambient)}, ${layout.look}`);
         // A pass over the layer lands on the arrangement's ambient, the newest two kept.

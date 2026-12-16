@@ -27,6 +27,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -197,7 +198,7 @@ await test('8c. The directory interface answers a message with the list the card
   const parts = r.body.result?.message?.parts as any[] | undefined;
   const data = parts?.find(p => p.data !== undefined)?.data;
   assert(data && Array.isArray(data.agents), `a data part with agents, got ${JSON.stringify(r.body.result).slice(0, 300)}`);
-  assert(JSON.stringify(data.agents) === JSON.stringify(card.agents), 'the answer is the list the card carries');
+  assert(sameJson(data.agents, card.agents), 'the answer is the list the card carries');
   // The 0.3 shape a 0.3 client sends reaches the same answer through the SDK's compat layer.
   const legacy = await send('0.3', 'message/send', { message: { kind: 'message', messageId: 'dir-2', role: 'user', parts: [{ kind: 'text', text: 'list' }] } });
   assert(legacy.status === 200 && !legacy.body.error, `message/send (0.3): ${legacy.status} ${JSON.stringify(legacy.body).slice(0, 300)}`);

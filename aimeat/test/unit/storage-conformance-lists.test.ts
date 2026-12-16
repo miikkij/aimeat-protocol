@@ -19,6 +19,7 @@
  *   ordered lists
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-lists.test.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-02 — listOperatorNames: only the active operator accounts, by name, within the limit.
  *   2026-10-26 — listDisabledOwnerNames: only the disabled accounts, oldest first, within the limit.
  *   2026-10-25 — Subdomain sites: listSubdomainSitesPage pages in byte order of the label, and origin
@@ -31,6 +32,7 @@ import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { createdAccountIsOperator } from '../../src/services/owner/provisioning.js';
+import { sameJson } from '../helpers/same-json.js';
 
 const SQLITE_PATH = `./test/.conformance-lists-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
@@ -138,7 +140,7 @@ describe('the cross-owner listing window (QA audit D4-05)', () => {
       }
       const whole = (await s.listAllMemory({ prefix })).items.map(m => `${m.key}|${m.ownerGaii}`);
       const meta = await s.listAllMemoryMeta({ prefix, limit: 9, offset: 9 });
-      return { total, pagesEqualWhole: JSON.stringify(pages) === JSON.stringify(whole), count: whole.length, metaTotal: meta.total, metaPage: meta.items.map(m => `${m.key}|${m.ownerGaii}`.split(p).join('')), firstKeys: whole.slice(0, 3).map(k => k.split(p).join('')) };
+      return { total, pagesEqualWhole: sameJson(pages, whole), count: whole.length, metaTotal: meta.total, metaPage: meta.items.map(m => `${m.key}|${m.ownerGaii}`.split(p).join('')), firstKeys: whole.slice(0, 3).map(k => k.split(p).join('')) };
     });
     const v = same(r);
     // 30 keys × 2 owners, minus the expired ones (i = 3, 10, 17, 24 → 4 keys × 2 owners).

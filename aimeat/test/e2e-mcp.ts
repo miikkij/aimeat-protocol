@@ -5,6 +5,7 @@
  *   and the agent-registration discovery documents (/auth.md + the agent_auth block on
  *   /.well-known/oauth-authorization-server).
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: the read-only agent's refused write is read back as absent.
  *   v1.6.4 -- 2026-12-08 -- Phase 13: a PKCE flow without `resource` gets a token bound to the MCP
  *     endpoint in every release, and the endpoint takes it; a missing resource is no longer counted.
@@ -83,6 +84,7 @@ import { authorizeParams, mcpPkce, tokenParams, type McpPkce } from './helpers/m
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { MCP_OAUTH_LAX_REMOVED_IN } from '../src/mcp/oauth-binding.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -267,7 +269,7 @@ await test('1b. /auth.md serves agent-registration instructions as text/markdown
         `embedded agent_auth.register_uri: ${embedded.agent_auth?.register_uri}`);
     assert(typeof embedded.agent_auth?.skill === 'string', 'embedded agent_auth.skill');
     const wellKnown = await json('/.well-known/oauth-authorization-server');
-    assert(JSON.stringify(embedded.agent_auth) === JSON.stringify(wellKnown.body.agent_auth),
+    assert(sameJson(embedded.agent_auth, wellKnown.body.agent_auth),
         'embedded agent_auth matches the well-known metadata byte-for-byte');
     // The document must describe THIS node's real flow, not boilerplate.
     assert(md.includes(NODE_ID), 'names this node');

@@ -47,6 +47,7 @@
  *   manifest they start from had already lost its list. The set-up, the owner's "Guard:" and the
  *   clean-up pass.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.3 — 2026-11-23 — The header names the kind of app it was measured on, not the app.
  *   v1.1.2 — 2026-11-08 — The agent-owned legacy form is stored by the agent itself. Since
  *     secaudit2026nov08b round 15 (services/intake/form-owner.ts) a form writes as the identity that
@@ -88,6 +89,7 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function signMsg(privB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
@@ -758,7 +760,7 @@ await test('Refused: an agent without the word PUTs the manifest with the fenced
     const before = await counted();
     const removed = await putManifest(asAgent(), withType(before, 'minutes', withoutList));
     assertChangeRefused(removed, 'list removed');
-    assert(removed.body.error.details?.reason === 'FENCE_CHANGE' && JSON.stringify(removed.body.error.details.spaces) === JSON.stringify([{ space: 'minutes', change: 'extensions' }]),
+    assert(removed.body.error.details?.reason === 'FENCE_CHANGE' && sameJson(removed.body.error.details.spaces, [{ space: 'minutes', change: 'extensions' }]),
         `the refusal names the space and the kind of change: ${JSON.stringify(removed.body.error.details)}`);
     assertChangeRefused(await putManifest(asAgent(), withType(before, 'minutes', o => ({ ...o, extensions: [] }))), 'list emptied');
     assertChangeRefused(await putManifest(asAgent(), withType(before, 'minutes', o => ({ ...o, extensions: [...o.extensions, entry(O.ownerName, EXT_OTHER)] }))), 'list widened');
@@ -815,7 +817,7 @@ await test('Guard: an agent without the word still adds a space, adds a new spac
     const now = await counted();
     assert(now.objectTypes.some(o => o.name === 'fresh') && now.objectTypes.some(o => o.name === 'extra') && now.objectTypes.some(o => o.name === 'extra2'), `the spaces are there: ${now.objectTypes.map(o => o.name).join(', ')}`);
     assert((await typeOf('open'))?.writeRole === 'admin', 'the space with no fence changed');
-    assert(JSON.stringify((await typeOf('minutes'))?.extensions) === JSON.stringify([entry(O.ownerName, EXT)]), 'the fenced space is as it was');
+    assert(sameJson((await typeOf('minutes'))?.extensions, [entry(O.ownerName, EXT)]), 'the fenced space is as it was');
 });
 
 await test('Direct: an agent holding organism:direct removes a fenced space\'s list, REST and MCP', async () => {
@@ -849,16 +851,16 @@ await test('Named: the owner in person names an extension of theirs on a space w
     assert(pre.status === 200, `before the naming the agent writes directly ${pre.status}: ${JSON.stringify(pre.body?.error)}`);
     const r = await nameExtensions(asOwner(), 'open', [`${O.ownerName}/${EXT}`]);
     assert(r.status === 200, `name the extension ${r.status}: ${JSON.stringify(r.body?.error)}`);
-    assert(r.body.data.space?.name === 'open' && r.body.data.space.namespace === NS2_OPEN && JSON.stringify(r.body.data.space.extensions) === JSON.stringify([entry(O.ownerName, EXT)])
-        && JSON.stringify(r.body.data.added) === JSON.stringify([entry(O.ownerName, EXT)]), `the answer is the space with its list: ${JSON.stringify(r.body.data)}`);
-    assert(JSON.stringify((await typeOf('open'))?.extensions) === JSON.stringify([entry(O.ownerName, EXT)]), 'the manifest that counts holds the entry');
+    assert(r.body.data.space?.name === 'open' && r.body.data.space.namespace === NS2_OPEN && sameJson(r.body.data.space.extensions, [entry(O.ownerName, EXT)])
+        && sameJson(r.body.data.added, [entry(O.ownerName, EXT)]), `the answer is the space with its list: ${JSON.stringify(r.body.data)}`);
+    assert(sameJson((await typeOf('open'))?.extensions, [entry(O.ownerName, EXT)]), 'the manifest that counts holds the entry');
     assertRefused(await draft(asAgent(), WS2, 'open', 'o-after'), 'the agent\'s direct write after the naming');
     const viaTool = await invoke(EXT, 'put', { ws: WS2, space: 'open', ns: NS2_OPEN, id: 'o-tool' });
     assert(viaTool.status === 200, `the named extension writes ${viaTool.status}: ${JSON.stringify(viaTool.body?.error)}`);
     // By namespace, with one entry that is already there and one that is new: it adds, and nothing is removed.
     const again = await nameExtensions(asOwner(), NS2_OPEN, [`${O.ownerName}/${EXT}`, `${O.ownerName}/${EXT_OTHER}`]);
-    assert(again.status === 200 && JSON.stringify(again.body.data.added) === JSON.stringify([entry(O.ownerName, EXT_OTHER)])
-        && JSON.stringify(again.body.data.space.extensions) === JSON.stringify([entry(O.ownerName, EXT), entry(O.ownerName, EXT_OTHER)]), `the second call adds one: ${again.status} ${JSON.stringify(again.body?.data ?? again.body?.error)}`);
+    assert(again.status === 200 && sameJson(again.body.data.added, [entry(O.ownerName, EXT_OTHER)])
+        && sameJson(again.body.data.space.extensions, [entry(O.ownerName, EXT), entry(O.ownerName, EXT_OTHER)]), `the second call adds one: ${again.status} ${JSON.stringify(again.body?.data ?? again.body?.error)}`);
     const same = await nameExtensions(asOwner(), 'open', [`${O.ownerName}/${EXT}`]);
     assert(same.status === 200 && same.body.data.added.length === 0 && same.body.data.space.extensions.length === 2, `an entry already there is not an error: ${same.status} ${JSON.stringify(same.body?.data ?? same.body?.error)}`);
 });
@@ -868,7 +870,7 @@ await test('Named: on a row space, the extension\'s row call is admitted once th
     const refused = await rowCall();
     assert(refused.status === 403, `before the naming the row call is refused, got ${refused.status} ${JSON.stringify(refused.body?.error ?? refused.body?.data)}`);
     const r = await nameExtensions(asOwner(), 'log', [`${O.ownerName}/${EXT_ROWS}`]);
-    assert(r.status === 200 && r.body.data.space?.backing === 'rows' && JSON.stringify(r.body.data.space.extensions) === JSON.stringify([entry(O.ownerName, EXT_ROWS)]), `name the extension on the row space ${r.status}: ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
+    assert(r.status === 200 && r.body.data.space?.backing === 'rows' && sameJson(r.body.data.space.extensions, [entry(O.ownerName, EXT_ROWS)]), `name the extension on the row space ${r.status}: ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
     const admitted = await rowCall();
     assert(admitted.status === 200, `after the naming the row call is admitted ${admitted.status}: ${JSON.stringify(admitted.body?.error)}`);
     const rows = await json(`/v1/organisms/${orgId}/workspace/rows/log?ws=${WS2}`, { headers: asOwner() });
@@ -914,10 +916,10 @@ await test('Refused: a plain member, another account, an agent without organism:
 
 await test('Named: an agent holding organism:direct, and a hosted app\'s grant, name an extension of their account', async () => {
     const byAgent = await nameExtensions(auth(direct.token), 'minutes', [`${O.ownerName}/${EXT_OTHER}`]);
-    assert(byAgent.status === 200 && JSON.stringify(byAgent.body.data.space.extensions) === JSON.stringify([entry(O.ownerName, EXT), entry(O.ownerName, EXT_OTHER)]),
+    assert(byAgent.status === 200 && sameJson(byAgent.body.data.space.extensions, [entry(O.ownerName, EXT), entry(O.ownerName, EXT_OTHER)]),
         `the agent with the permission ${byAgent.status}: ${JSON.stringify(byAgent.body?.data ?? byAgent.body?.error)}`);
     const byApp = await nameExtensions(auth(appToken), 'minutes', [`${O.ownerName}/${EXT_ROWS}`]);
-    assert(byApp.status === 200 && byApp.body.data.space.extensions.length === 3 && JSON.stringify(byApp.body.data.added) === JSON.stringify([entry(O.ownerName, EXT_ROWS)]),
+    assert(byApp.status === 200 && byApp.body.data.space.extensions.length === 3 && sameJson(byApp.body.data.added, [entry(O.ownerName, EXT_ROWS)]),
         `the hosted app's grant ${byApp.status}: ${JSON.stringify(byApp.body?.data ?? byApp.body?.error)}`);
     // The app's own way in adds; it does not open the space to an agent's direct write.
     assertRefused(await draft(asAgent(), WS2, 'minutes', 'm-after-app'), 'the fence still holds after the app named its extension');

@@ -23,6 +23,7 @@
  *     package with a CSM and a cortex schema part on its key installs (round 15).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=csm-ownership
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-08 — Sections 5 and 6 (secaudit2026nov08b round 15: memory-write-violations-describe-unreadable-csm-lock,
  *     csm-family-decided-by-name-not-registering-account).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14: in-use-counts-other-accounts-receivers,
@@ -30,6 +31,7 @@
  *     schema-lock-table-public-read).
  */
 import { registerOwner, setupOperator, ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
@@ -346,7 +348,7 @@ await test('6a attack: the next account of an erased installer\'s name is refuse
         const exact = await put(`csm.${name}.reading`, 'exact');
         assert(exact.status === 403 && codeOf(exact) === 'SCHEMA_PATTERN_NOT_YOURS', `the new account locks a key under it: ${show(exact)}`);
         const after = await call(`/v1/csm/${enc(name)}`, { token: B.token });
-        assert(after.status === 200 && JSON.stringify(after.body.data.csm.json_schema) === JSON.stringify(before.body.data.csm.json_schema),
+        assert(after.status === 200 && sameJson(after.body.data.csm.json_schema, before.body.data.csm.json_schema),
             `the CSM's published schema changed: ${show(after)}`);
     } finally {
         await call(`/v1/owners/${eName}`, { token: t2, method: 'DELETE' });

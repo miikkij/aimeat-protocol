@@ -24,6 +24,7 @@
  *     7  a workspace workflow bound to the function runs it on the AI of the member its step names
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions-share.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 import { appConsent } from './helpers/purpose-kit.js';
@@ -31,6 +32,7 @@ import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node
 import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { test, assert, json as harnessJson, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 // 28474/28475 are this suite's own pair (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_FUNCTIONS_SHARE_PORT ?? '28474';
@@ -187,7 +189,7 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
             const cd = card.body?.data?.function?.definition;
             assert(card.status === 200 && cd?.floor?.recipients === FLOOR.recipients && cd?.floor?.madeByAi === true, `card ${err(card)}`);
             assert(!JSON.stringify(card.body).includes('MARK-SECRET') && card.body.data.function?.prompt_export === undefined, 'the prompt shows at closed');
-            assert(cd?.visibility === undefined && JSON.stringify(cd?.ai) === '{}', `who it is shared with, or the model, shows to someone not on the owner's side: ${JSON.stringify(cd)}`);
+            assert(cd?.visibility === undefined && sameJson(cd?.ai, JSON.parse('{}')), `who it is shared with, or the model, shows to someone not on the owner's side: ${JSON.stringify(cd)}`);
             const i = await invoke(bob.token, ref, { input: { text: 'x' } });
             assert(i.status === 403 && i.body.error?.code === 'FUNCTION_BOUND_USE_ONLY', `direct ${err(i)}`);
             // Through the app, a dry run's trace keeps the model and the body kind with the author.

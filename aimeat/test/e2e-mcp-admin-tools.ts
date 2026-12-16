@@ -40,6 +40,7 @@
  *   - The account's own tools: secrets, access, usage report, agent statistics
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-tools
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the operator's hook binding reads back on aimeat_admin_hooks.
  *   v1.5.1 — 2026-12-14 — aimeat_admin_sso_update read back on aimeat_admin_sso_get: the name and the
  *     login visibility are stored, not only answered.
@@ -65,6 +66,7 @@ import { buildIdpMetadataXml, FAKE_IDP } from './helpers/fake-saml-idp.js';
 import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
 import { HOOK_NAMES } from '../src/services/hooks.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36);
@@ -304,7 +306,7 @@ await test("aimeat_admin_hooks: refused to the ordinary owner's agent; the opera
     const r = await callTool(opAdmin, 'aimeat_admin_hooks', {});
     assert(!r.isError && Array.isArray(r.data.hooks), `operator hooks: ${r.text.slice(0, 300)}`);
     const listed = r.data.hooks.map((h: any) => h.name);
-    assert(JSON.stringify([...listed].sort()) === JSON.stringify([...HOOK_NAMES].sort()), `the overview lists exactly the node's moments: ${JSON.stringify(listed)}`);
+    assert(sameJson([...listed].sort(), [...HOOK_NAMES].sort()), `the overview lists exactly the node's moments: ${JSON.stringify(listed)}`);
     for (const g of GATE_MOMENTS) assert(listed.includes(g), `the gate ${g} is listed`);
 });
 
@@ -354,9 +356,9 @@ await test("aimeat_admin_cors_set: refused to the ordinary owner's agent, the li
     assertHandlerRefusal(await callTool(memAdmin, 'aimeat_admin_cors_set', { who: member.name, origins: [ORIGIN] }), 'member cors_set');
     assert((await corsListOf(member.ghii)) === null, 'the refused list landed');
     const r = await callTool(opAdmin, 'aimeat_admin_cors_set', { who: member.name, origins: [ORIGIN] });
-    assert(!r.isError && r.data.kind === 'person' && JSON.stringify(r.data.allowed_origins) === JSON.stringify([ORIGIN]),
+    assert(!r.isError && r.data.kind === 'person' && sameJson(r.data.allowed_origins, [ORIGIN]),
         `operator cors_set: ${r.text.slice(0, 300)}`);
-    assert(JSON.stringify(await corsListOf(member.ghii)) === JSON.stringify([ORIGIN]), 'the overview does not show the list');
+    assert(sameJson(await corsListOf(member.ghii), [ORIGIN]), 'the overview does not show the list');
     const bad = await callTool(opAdmin, 'aimeat_admin_cors_set', { who: member.name, origins: ['ftp://nope'] });
     assert(bad.isError && /INVALID_INPUT/.test(bad.text), `a bad origin: ${bad.text.slice(0, 200)}`);
 });

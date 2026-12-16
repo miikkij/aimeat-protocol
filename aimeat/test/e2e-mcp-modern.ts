@@ -19,6 +19,7 @@
  *   (mcp/principal-bus.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-modern
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the memory:read agent's refused write is read back as absent.
  *   v1.1.0 — 2026-11-21 — resources/list_changed per owner: red before the fix (the second owner's
  *     stream heard the first owner's write), green after (wish-mcp-kuuntelukanava-kertoo-toisen-omistajan-muistikirjoituste).
@@ -27,6 +28,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, toolNames, type McpAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const MODERN = '2026-07-28';
@@ -117,7 +119,7 @@ await test('tools/list on 2026-07-28 is the same list a 2025 session gets, marke
     const modernNames = (r.body.result?.tools ?? []).map((t: any) => t.name).sort();
     const legacyNames = (await toolNames(await openSession(BASE, agent.token, 'e2e-mcp-modern-legacy'))).sort();
     assert(modernNames.length > 0, 'the modern list is not empty');
-    assert(JSON.stringify(modernNames) === JSON.stringify(legacyNames), `the lists differ: modern ${modernNames.length}, legacy ${legacyNames.length}`);
+    assert(sameJson(modernNames, legacyNames), `the lists differ: modern ${modernNames.length}, legacy ${legacyNames.length}`);
     assert(r.body.result?.ttlMs === 0, `ttlMs is 0 until notifications reach every client (decision 14): ${r.body.result?.ttlMs}`);
 });
 

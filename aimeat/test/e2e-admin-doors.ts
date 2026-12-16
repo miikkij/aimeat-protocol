@@ -16,6 +16,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts \
  *     --test=e2e-admin-doors
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.3 — 2026-12-15 — Rule 2b: the catalogue is read after a refused duplicate scaffold and action.
  *   v1.2.2 — 2026-11-07 — The CSM setup expects the owner's prefix on the registered name: a new CSM's
  *     name starts with its owner's account (developer ruling 2026-11-07). The setup no longer matched the
@@ -32,6 +33,7 @@
 import { existsSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { registerOwner, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -622,11 +624,11 @@ await test('PUT /v1/admin/ghii/:ghii/cors sets the origins, and the list shows t
         body: JSON.stringify({ allowed_origins: origins }),
     }));
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-    assert(JSON.stringify(body.data.allowed_origins) === JSON.stringify(origins), 'the answer echoes the origins');
+    assert(sameJson(body.data.allowed_origins, origins), 'the answer echoes the origins');
 
     const list = await json('/v1/admin/ghii', op());
     const row = (list.body.data.ghii_users as any[]).find(u => u.ghii === mailGhii);
-    assert(JSON.stringify(row.allowed_origins) === JSON.stringify(origins), 'the stored record carries them');
+    assert(sameJson(row.allowed_origins, origins), 'the stored record carries them');
 });
 
 await test('PUT .../cors refuses a value that is not an array, and an origin that is not a URL', async () => {

@@ -45,12 +45,14 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=memory-patch-mcp
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-12-15 — 23-26: provenance on a patch (sixth chat walk: a declared patch was refused,
  *     and the undeclared one stamped a person's facts as model-written).
  *   v1.0.0 — 2026-11-09 — Initial.
  */
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `mpat${Date.now() % 100000}`;
@@ -76,7 +78,7 @@ function assert(cond: boolean, msg: string) {
 /** Equal as JSON, whatever the key order: PostgreSQL's jsonb hands keys back in its own order. */
 const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon)
     : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon((v as Record<string, unknown>)[k])])) : v;
-const same = (a: unknown, b: unknown) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+const same = (a: unknown, b: unknown) => sameJson(canon(a), canon(b));
 
 async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });

@@ -28,6 +28,7 @@
  *   registers: Stripe's id for the UCP card, and a kept-card handler for the renewal.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=money-path-races
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the consumer's balance reads the same after the refused second deliver.
  *   2026-11-15 — Audit L084 (e2e-memory-full's key-ceiling half, held here where the config is
  *     in-process): the next new key past memoryMaxKeysPerAgent is 413 QUOTA_EXCEEDED and not stored.
@@ -46,6 +47,7 @@ import { cancelSubscription, runSubscriptionRenewals, SUBSCRIPTION_PREFIX } from
 import { registerExchangeRunTools } from '../src/mcp/exchange-run.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = parseInt(process.env.E2E_RACES_PORT ?? '28296', 10);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -330,7 +332,7 @@ await test('PUT, complete and cancel on a checkout that does not exist, or is an
     // Key order is not kept by a PostgreSQL jsonb column, so the two answers are compared by content.
     const canonical = (v: unknown): unknown => Array.isArray(v) ? v.map(canonical)
         : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, canonical(x)])) : v;
-    assert(first.status === 200 && second.status === 200 && JSON.stringify(canonical(first.body)) === JSON.stringify(canonical(second.body)),
+    assert(first.status === 200 && second.status === 200 && sameJson(canonical(first.body), canonical(second.body)),
         `replayed: ${first.status} ${second.status} ${JSON.stringify(first.body).slice(0, 200)} / ${JSON.stringify(second.body).slice(0, 200)}`);
 });
 

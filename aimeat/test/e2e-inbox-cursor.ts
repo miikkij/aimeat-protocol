@@ -4,6 +4,7 @@
  *   Covers all cursor edge cases: no cursor, valid cursor with/without new events, malformed cursors,
  *   expired cursors, has_more with limit, and approximate cursor_status.
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.2 -- 2026-11-15 -- Test 10 asserts M037's walk: limit=1 meets every inbox item exactly once.
  *     It was red against the route that read `limit` tasks per status before the cursor; the route
  *     now reads the open tasks whole first (src/routes/agent-integration.ts).
@@ -64,6 +65,7 @@ async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -378,7 +380,7 @@ await test('10. Walk through all items one at a time using cursors', async () =>
     const walked = collected.map(i => i.id);
     assert(new Set(walked).size === walked.length, `duplicates in the walk: ${JSON.stringify(walked)}`);
     const all = (fullBody.data.items as any[]).map(i => i.id).sort();
-    assert(JSON.stringify([...walked].sort()) === JSON.stringify(all), `walk ${JSON.stringify(walked)} differs from ${JSON.stringify(all)}`);
+    assert(sameJson([...walked].sort(), all), `walk ${JSON.stringify(walked)} differs from ${JSON.stringify(all)}`);
 });
 
 // ─── Test 6: Whose inbox is it ───

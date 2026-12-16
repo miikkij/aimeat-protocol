@@ -5,6 +5,7 @@
  *   contact never resets the DM first-contact gate), blocked-row handling, the q filter,
  *   cross-owner isolation, and exact-match email resolve (found / not-found / invalid / unauth).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-31 — 44: removing a blocked person who has a card is refused before the card is removed;
  *     after the block is lifted the card is there and the removal goes through (secaudit 2026-10-31 inv-15).
  *   2026-10-17 — 29, 33, 39: messages:read, messages:send and contacts:read are one-press, so the tool
@@ -71,6 +72,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -785,7 +787,7 @@ await test('35. An app of the owner\'s own holding contacts:read lists the owner
     const r = await listAs(app);
     assert(r.status === 200, `the app was refused: ${r.status} ${JSON.stringify(r.body.error)}`);
     const rows = r.body.data.contacts as any[];
-    assert(JSON.stringify(ids(rows)) === JSON.stringify(ids(await contactsOf(H.token))), `the app reads the owner's whole book: ${JSON.stringify(ids(rows))}`);
+    assert(sameJson(ids(rows), ids(await contactsOf(H.token))), `the app reads the owner's whole book: ${JSON.stringify(ids(rows))}`);
     const person = rows.find(c => c.contact_id === hPersonId);
     assert(person?.display_name === 'Hanna Book' && person?.note === 'from the fair' && typeof person?.email === 'string', `the owner's card on the person: ${JSON.stringify(person)}`);
     const b = rows.find(c => c.contact_id === B.ghii);
@@ -813,7 +815,7 @@ await test('37. The book stays read-only for the app: a save, an edit and a remo
     const del = await json(`/v1/contacts/${encodeURIComponent(hPersonId)}`, { method: 'DELETE', headers: auth(app) });
     assert(del.status === 403, `a removal by the app: ${del.status}`);
     const after = await contactsOf(H.token);
-    assert(JSON.stringify(ids(after)) === JSON.stringify(before), `the book changed: ${JSON.stringify(ids(after))}`);
+    assert(sameJson(ids(after), before), `the book changed: ${JSON.stringify(ids(after))}`);
     assert(after.find(c => c.contact_id === hPersonId)?.note === 'from the fair', 'the card is untouched');
 });
 
@@ -821,7 +823,7 @@ await test('38. An agent holding contacts:read lists its owner\'s book on REST a
     const reader = await agentOf(H, 'bookreader', ['contacts:read']);
     const r = await listAs(reader.token);
     assert(r.status === 200, `the agent was refused: ${r.status} ${JSON.stringify(r.body.error)}`);
-    assert(JSON.stringify(ids(r.body.data.contacts)) === JSON.stringify(ids(await contactsOf(H.token))), `the agent reads its owner's book: ${JSON.stringify(ids(r.body.data.contacts))}`);
+    assert(sameJson(ids(r.body.data.contacts), ids(await contactsOf(H.token))), `the agent reads its owner's book: ${JSON.stringify(ids(r.body.data.contacts))}`);
     const b = (r.body.data.contacts as any[]).find(c => c.contact_id === B.ghii);
     assert(b?.last_message === null && b?.conversation_id === null, `no conversation without messages:read-as-owner: ${JSON.stringify(b)}`);
 
@@ -851,7 +853,7 @@ await test('40. Cross-owner: another owner\'s agent holding contacts:read reads 
     const r = await listAs(theirs.token);
     assert(r.status === 200, `B's agent: ${r.status} ${JSON.stringify(r.body.error)}`);
     const rows = r.body.data.contacts as any[];
-    assert(JSON.stringify(ids(rows)) === JSON.stringify(ids(await contactsOf(B.token))), `B's agent reads B's book: ${JSON.stringify(ids(rows))}`);
+    assert(sameJson(ids(rows), ids(await contactsOf(B.token))), `B's agent reads B's book: ${JSON.stringify(ids(rows))}`);
     assert(!rows.some(c => c.contact_id === hPersonId), 'H\'s saved person is not in it');
     // No parameter names whose book is read: a query naming H changes nothing.
     const named = await listAs(theirs.token, `?owner=${encodeURIComponent(H.ghii)}&q=${encodeURIComponent('Hanna')}`);
@@ -880,7 +882,7 @@ await test('42. An agent without messages:send is refused the save and the remov
     assert(save.status === 403, `save without the word: ${save.status} ${JSON.stringify(save.body.error)}`);
     const del = await json(`/v1/contacts/${encodeURIComponent(hPersonId)}`, { method: 'DELETE', headers: auth(reader.token) });
     assert(del.status === 403, `removal without the word: ${del.status}`);
-    assert(JSON.stringify(ids(await contactsOf(H.token))) === JSON.stringify(before), 'the book changed');
+    assert(sameJson(ids(await contactsOf(H.token)), before), 'the book changed');
 });
 
 await test('43. Cross-owner: another owner\'s agent holding messages:send removes nothing from H\'s book', async () => {

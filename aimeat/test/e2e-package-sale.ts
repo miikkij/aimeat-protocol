@@ -28,6 +28,7 @@
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the known node's purchase is read back as a grant on R's entitlements.
  *   2026-12-14 — Phase 11: aimeat_package_sale grant and revoke by S's operator's agent read back on R's
  *     entitlements, a non-operator's agent refused; aimeat_package_sellers remove and add by the author's agent
@@ -69,6 +70,7 @@ import { cleanupPackagePeers } from '../src/services/packages/peer/package-peer-
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 let passed = 0;
 let failed = 0;
@@ -386,7 +388,7 @@ await test('Another buyer on S cannot buy for n1, which the first buyer holds; t
     assert(done.status !== 200 && /another buyer/.test(done.body.error?.message ?? '') && /refunded/i.test(done.body.error?.message ?? ''),
         `refused: ${done.status} ${JSON.stringify(done.body)}`);
     const after = (await grantsOn(kit)).find(x => x.nodeId === n1.node_id);
-    assert(JSON.stringify(after) === JSON.stringify(before), `n1's grant is unchanged: ${JSON.stringify(after)}`);
+    assert(sameJson(after, before), `n1's grant is unchanged: ${JSON.stringify(after)}`);
 });
 
 console.log('\nPhase 5 — Price changes and a renewal by hand');
@@ -509,7 +511,7 @@ await test('A sale the repository refuses (a known node under another key) answe
     assert(total > 0 && booksAfter.charged - booksBefore.charged === total && booksAfter.refunded - booksBefore.refunded === total,
         `the card's books: charged ${booksAfter.charged - booksBefore.charged}, refunded ${booksAfter.refunded - booksBefore.refunded}, expected ${total} each`);
     const after = (await grantsOn(kit)).find(x => x.nodeId === B.nodeId);
-    assert(JSON.stringify(after) === JSON.stringify(before), `B's grant is unchanged: ${JSON.stringify(after)}`);
+    assert(sameJson(after, before), `B's grant is unchanged: ${JSON.stringify(after)}`);
     const rec = await S.json(`/v1/memory/${encodeURIComponent(`commerce.undelivered.${create.body.data.session.id}`)}`, { headers: auth(opsToken) });
     assert(rec.status === 404, `a refunded payment leaves no undelivered record: ${rec.status} ${JSON.stringify(rec.body)}`);
 });

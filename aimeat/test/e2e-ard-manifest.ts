@@ -10,12 +10,14 @@
  *   owner who is not the operator cannot publish a node-wide skill (403), so cannot fill the
  *   manifest with entries of their own.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-27 — The MCP entry is the SEP-2127 card (/v1/mcp/server-card), served as its media type.
  *   2026-10-26 — Initial (wish-ai-catalog-well-known-ai-catalog-json-ard).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ard-manifest
 
 import { registerOwner, tokenRoles } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -58,7 +60,7 @@ const URN = /^urn:air:[a-zA-Z0-9.-]+(:[a-zA-Z0-9._-]+)+$/;
     });
 
     await test('both paths answer the same document', async () => {
-        assert(JSON.stringify(ard.json) === JSON.stringify(legacy.json), 'ard.json and ai-catalog.json differ');
+        assert(sameJson(ard.json, legacy.json), 'ard.json and ai-catalog.json differ');
     });
 
     await test('the top level is exactly specVersion, host and entries (ai-catalog allows no other member)', async () => {
@@ -112,8 +114,8 @@ const URN = /^urn:air:[a-zA-Z0-9.-]+(:[a-zA-Z0-9._-]+)+$/;
         const byType = (t: string) => ard.json.entries.filter((e: any) => e.type === t).map((e: any) => new URL(e.url).pathname).sort();
         const agentCards = (directory.agents ?? []).map((a: any) => new URL(a.agent_card).pathname).sort();
         const skillFiles = (index.skills ?? []).map((s: any) => new URL(s.url).pathname).sort();
-        assert(JSON.stringify(byType('application/a2a-agent-card+json')) === JSON.stringify(agentCards), 'the agents differ from the A2A directory');
-        assert(JSON.stringify(byType('application/agent-skills+md')) === JSON.stringify(skillFiles), 'the skills differ from the Agent Skills index');
+        assert(sameJson(byType('application/a2a-agent-card+json'), agentCards), 'the agents differ from the A2A directory');
+        assert(sameJson(byType('application/agent-skills+md'), skillFiles), 'the skills differ from the Agent Skills index');
     });
 
     await test('robots.txt and the API catalog point at the manifest', async () => {
@@ -146,7 +148,7 @@ const URN = /^urn:air:[a-zA-Z0-9.-]+(:[a-zA-Z0-9._-]+)+$/;
         const r = await fetch(`${BASE}/.well-known/ard.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"entries":[]}' });
         assert(r.status === 404 || r.status === 405, `POST → ${r.status}`);
         const after = await doc('/.well-known/ard.json');
-        assert(JSON.stringify(after.json) === JSON.stringify(before.json), 'the manifest changed after a POST');
+        assert(sameJson(after.json, before.json), 'the manifest changed after a POST');
     });
 
     console.log(`\n  ${passed} passed, ${failed} failed`);

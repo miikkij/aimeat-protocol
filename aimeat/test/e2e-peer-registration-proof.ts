@@ -25,6 +25,7 @@
  *   routes the sweep found · cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-peer-registration-proof
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 -- 2026-10-29 -- Phase 2: a seller naming this node's own id is refused with 400
  *     SELF_NODE_ID and writes nothing, whatever the card at the given address says, and a grant
  *     naming it is refused as before (secaudit2026oct26 round 8c, federation-07).
@@ -59,6 +60,7 @@ import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 let passed = 0;
 let failed = 0;
@@ -343,7 +345,7 @@ await test('An unsigned request, or one signed with another key, naming the wait
     const list = await peerList();
     assert(!list.peers.some(p => p.node_id === waiting), `not registered: ${JSON.stringify(list.peers.find(p => p.node_id === waiting))}`);
     const after = list.pending_registrations.find(p => p.node_id === waiting);
-    assert(JSON.stringify(after) === JSON.stringify(before), `the pending record is unchanged: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+    assert(sameJson(after, before), `the pending record is unchanged: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
 });
 
 await test('The node\'s first signed request reads its card, registers it, and is served what it was sold', async () => {

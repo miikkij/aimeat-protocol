@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-16: check:json-text-compare, no test under test/ compares two values as JSON text when an object can be on either side (PostgreSQL reorders a JSONB value's keys); sameJson in test/helpers/same-json.ts instead.
  *  - 2026-12-15: check:mail-mint-routes (slow), a route a caller with no credential reaches that sends mail or mints a credential or a session asks three questions (deactivated, two-step, a limiter), or the skip is listed in security/mail-mint-routes.json.
  *  - 2026-12-15: check:test-readbacks, Rule 2b in the registered E2E suites: no new write asserted done without a read-back, and no new refused write without a later read (security/test-readback-baseline.json).
  *  - 2026-12-14: check:mcp-test-calls asks a second question: every tool run to a successful result in an E2E test, and a write tool read back (security/tool-result-exemptions.json).
@@ -141,6 +142,9 @@ export const FAST_CHECKS = [
     // Wish wish-tarkistus-luokalle-load-dependent-timing (2026-12-14): the PDF and ZIP readers' 16 KB
     // inflate and the classification budget on the wall clock passed alone and failed under load.
     { script: 'check:load-dependent-timing', label: 'No production code lets its result or budget depend on how busy the machine is: inflate steps, ZIP entry reads, work budgets and work loops' },
+    // Wish wish-tarkistus-luokalle-jsonb-key-order-text-compare (2026-12-16): e2e-help and
+    // e2e-refusals-ai-3 compared JSON text, and PostgreSQL's JSONB key order turned them red.
+    { script: 'check:json-text-compare', label: 'No test compares two values as JSON text when an object can be on either side; sameJson instead' },
     // Wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli (2026-10-27): about 370
     // Zod strings had no length limit, and 46 of about 790 writing routes checked their body by schema.
     { script: 'check:string-bounds', label: 'Every Zod string under src/ has a length limit from models/input-limits.ts' },

@@ -9,12 +9,14 @@
 // the trial's start+poll shape, cross-owner → 403, and the window prune.
 //
 // @version-history
+//   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
 //   2026-12-15 — Rule 2b: the refused llm choices leave no 'coding' on GET /v1/agents/:name/crew/llm.
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -169,7 +171,7 @@ await test('7. Validate returns the runtime\'s messages verbatim', async () => {
   const { status, body } = await json(crew('/validate'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: badDoc }) });
   assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.data.valid === false, 'invalid');
-  assert(JSON.stringify(body.data.errors) === JSON.stringify(BAD_ERRORS), `errors verbatim: ${JSON.stringify(body.data.errors)}`);
+  assert(sameJson(body.data.errors, BAD_ERRORS), `errors verbatim: ${JSON.stringify(body.data.errors)}`);
   const inv = await tunnel!.waitForInvoke(500);
   assert(inv?.capability === 'crew.validate', 'the invoke frame carried crew.validate');
   assert(typeof inv?.timeout_ms === 'number' && inv.timeout_ms > 0, 'timeout_ms travels with the invoke');
@@ -185,7 +187,7 @@ await test('9. Publish a bad doc → 422 CREW_INVALID with the messages, nothing
   const { status, body } = await json(crew('/publish'), { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ doc: badDoc }) });
   assert(status === 422, `status ${status}: ${JSON.stringify(body)}`);
   assert(body.error?.code === 'CREW_INVALID', `code ${body.error?.code}`);
-  assert(JSON.stringify(body.error?.details?.errors) === JSON.stringify(BAD_ERRORS), 'details carry the verbatim errors');
+  assert(sameJson(body.error?.details?.errors, BAD_ERRORS), 'details carry the verbatim errors');
   const mem = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/crews.registry.${agentName}`, { headers: auth(ownerToken) });
   assert(mem.status === 404, 'nothing published');
 });
@@ -253,7 +255,7 @@ await test('15. Try → 202 with an id, then done with the runtime\'s output; no
   assert(done.result?.output === 'ran once with: kissoista', `output ${JSON.stringify(done.result)}`);
   const after = await crewKeyNames();
   assert(before.length > 0, `the live key and its versions are listed: ${before.join(', ')}`);
-  assert(JSON.stringify(after) === JSON.stringify(before), `a trial writes no key: before ${before.join(', ')} / after ${after.join(', ')}`);
+  assert(sameJson(after, before), `a trial writes no key: before ${before.join(', ')} / after ${after.join(', ')}`);
   // Earlier validates left unread invoke frames in the harness buffer; read forward to the try.
   let inv: any = null;
   for (let i = 0; i < 20; i++) {

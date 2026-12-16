@@ -7,6 +7,7 @@
  *   poll-before-approval). Also unit-asserts the gaii.ts GEAI/GAII discrimination. Additive: the
  *   agent path is unaffected (regression covered by e2e-agent-onboarding).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the record is read back after the refreshed GEAI's refused delete.
  *   2026-11-15 — Phase 10: a hello declaring a memory area and an organism area shows and stores only
  *     the organism area, and the app still writes and reads its own namespace (audit 2026-11 L045).
@@ -94,6 +95,7 @@ import { registerOwner } from './helpers/owner-login.js';
 // The Outside apps row's own body builder (pure, no imports), so this asserts what the page sends.
 import { chosenAreas } from '../public/views/profile/ecosystem-tab.helpers.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
@@ -820,7 +822,7 @@ await test('An organisms-wide area the owner unticks on the row is not granted; 
   // Compared field by field: PostgreSQL's jsonb keeps the areas but not the order of their keys.
   const shown = (row?.requested_data_areas ?? []) as Array<{ area: string; pattern: string; rights: string[] }>;
   assert(shown.length === asked.length && asked.every((a, i) => shown[i].area === a.area && shown[i].pattern === a.pattern
-    && JSON.stringify(shown[i].rights) === JSON.stringify(a.rights)), `the row has the areas to show: ${JSON.stringify(shown)}`);
+    && sameJson(shown[i].rights, a.rights)), `the row has the areas to show: ${JSON.stringify(shown)}`);
   // Exactly the body the Outside apps row sends: the Read only preset and the areas left ticked.
   const ok = await json(`/v1/ecosystem-apps/${row.user_code}/approve`, {
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },

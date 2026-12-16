@@ -21,11 +21,13 @@
  *   v1.0.0 — 2026-07-31 — Initial.
  *   v1.1.0 — 2026-11-15 — Audit L059: anonymous prompt fetches leave the operator's funnel count and
  *     a fresh owner unmarked.
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -239,7 +241,7 @@ await test('An anonymous prompt fetch marks no account: the operator funnel coun
     for (const q of ['', '?lang=fi', '?format=txt']) assert((await fetch(`${BASE}/v1/prompts/hello-mcp${q}`)).status === 200, `anonymous fetch ${q}`);
     await sleep(1500);   // the marker write is fire-and-forget
     const after = await opened();
-    assert(JSON.stringify(after) === JSON.stringify(before), `anonymous fetches marked accounts: before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
+    assert(sameJson(after, before), `anonymous fetches marked accounts: before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`);
     const m = await json(`/v1/memory/${encodeURIComponent(MARKER_KEY)}?soft=1`, auth(ownerC.token));
     assert(m.status === 200 && m.body.data?.exists === false, `owner C has a marker: ${JSON.stringify(m.body.data)}`);
     await json(`/v1/owners/${ownerC.name}`, auth(ownerC.token, { method: 'DELETE' }));

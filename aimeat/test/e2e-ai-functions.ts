@@ -27,6 +27,7 @@
  *     8  removal: record and row together, and the name free again
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused duplicate, older and renamed versions read back on GET as the kept
  *     version; the runner's refused create is not there; refused jobs left no job on either owner's list;
  *     the recreated function reads back at 1.0.0.
@@ -42,6 +43,7 @@ import { startFakeAiProvider, chatJson, type FakeAiProvider, type RecordedReques
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { test, assert, json as harnessJson, finish } from './helpers/harness.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
+import { sameJson } from './helpers/same-json.js';
 
 // 28456/28457 are this suite's own pair (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_FUNCTIONS_PORT ?? '28456';
@@ -127,7 +129,7 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             assert(cap.id === id && cap.source?.type === 'ai-function' && cap.source?.ref === id && cap.source?.version === '1.0.0', `row ${JSON.stringify(cap?.source)} ${cap?.id}`);
             assert(cap.visibility === 'private' && cap.status === 'active' && cap.callable === true, `defaults ${cap.visibility} ${cap.status} ${cap.callable}`);
             assert(cap.ownerGhii === alice.ghii, `owner ${cap.ownerGhii}`);
-            assert(JSON.stringify(cap.outputSchema) === JSON.stringify(OUTPUT), 'the row carries the output schema');
+            assert(sameJson(cap.outputSchema, OUTPUT), 'the row carries the output schema');
             assert(Array.isArray(cap.tags) && cap.tags.includes('ai-function'), `tags ${cap.tags}`);
         });
 
@@ -237,7 +239,7 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             assert(again.status === 200 && again.body.data.function?.cached === true && again.body.data.function?.model_calls === 0, `again ${JSON.stringify(again.body.data?.function)}`);
             assert(again.body.data.function?.cached_at, 'a cached result says when it was made');
             assert(sentFor(provider, 'OFFER-3A').length === n, 'the provider was not asked again');
-            assert(JSON.stringify(again.body.data.result) === JSON.stringify(first.body.data.result), 'the same result');
+            assert(sameJson(again.body.data.result, first.body.data.result), 'the same result');
         });
 
         await test('3b. Another input, another caller and changed AI settings each miss the cache', async () => {

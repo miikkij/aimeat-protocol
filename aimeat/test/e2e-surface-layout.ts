@@ -13,6 +13,7 @@
  *   pressing the delete cross beside a JSON blob they did not recognise.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=surface-layout
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.1 — 2026-12-15 — Rule 2b: the stored home layout is read after the refused unknown block, portal
  *     block and wrong-type setting, and is as GOOD_HOME stored it.
  *   v1.3.0 — 2026-11-14 — The home's contents menu (`contentsMenu`): stored and read by a member,
@@ -24,6 +25,7 @@
  *   v1.0.0 — 2026-08-26 — Initial suite.
  */
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -281,7 +283,7 @@ await test('PUT an unknown block → 422, and the message names it', async () =>
     }));
     assert(status === 422, `expected 422, got ${status}`);
     assert(String(body.error?.message).includes('home.nope'), `message: ${body.error?.message}`);
-    assert(JSON.stringify(await homeBlockIds()) === JSON.stringify(STORED_HOME), 'the stored layout changed');
+    assert(sameJson(await homeBlockIds(), STORED_HOME), 'the stored layout changed');
 });
 
 await test('PUT a portal block onto home → 422, and the message names the surface', async () => {
@@ -290,7 +292,7 @@ await test('PUT a portal block onto home → 422, and the message names the surf
     }));
     assert(status === 422, `expected 422, got ${status}`);
     assert(String(body.error?.message).includes('home surface'), `message: ${body.error?.message}`);
-    assert(JSON.stringify(await homeBlockIds()) === JSON.stringify(STORED_HOME), 'the stored layout changed');
+    assert(sameJson(await homeBlockIds(), STORED_HOME), 'the stored layout changed');
 });
 
 await test('PUT two blocks sharing a key → 422', async () => {
@@ -324,7 +326,7 @@ await test('A refused write leaves the previous layout exactly as it was', async
         body: JSON.stringify({ v: 1, blocks: [{ id: 'home.trust', key: 't' }, { id: 'home.nope', key: 'n' }] }),
     }));
     const after = await homeBlockIds();
-    assert(JSON.stringify(before) === JSON.stringify(after), `layout changed: ${before} → ${after}`);
+    assert(sameJson(before, after), `layout changed: ${before} → ${after}`);
 });
 
 // ─── The home's contents menu ───
@@ -434,7 +436,7 @@ await test('A passage carrying a script tag → 422, named, and nothing stored',
     }));
     assert(status === 422, `expected 422, got ${status}`);
     assert(String(body.error?.message).includes('<script>'), `message: ${body.error?.message}`);
-    assert(JSON.stringify(await homeBlockIds()) === JSON.stringify(before), 'the layout was left alone');
+    assert(sameJson(await homeBlockIds(), before), 'the layout was left alone');
 });
 
 await test('POST /v1/site/freeform with an unusable name → 422', async () => {

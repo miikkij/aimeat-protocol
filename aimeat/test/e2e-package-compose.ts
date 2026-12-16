@@ -14,6 +14,7 @@
  *   - Phase 7: the skills bound to the apps travel, install bound to the installed copy, never
  *     overwrite the installer's own skill, update, and leave with the uninstall
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: two composed packages are read back on GET /v1/packages/:groupId.
  *   v1.1.1 — 2026-10-13 — The shop's priced tool carries tollMorsels: from 4.0.0 POST /v1/memory refuses
  *     price.morsels on a tool manifest (MORSEL_PRICE_REMOVED).
@@ -24,6 +25,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-compose
 
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -640,7 +642,7 @@ await test('Compose carries each bound skill as a component that depends on its 
     assert(skills.length === 2, `two skill components, got ${JSON.stringify((body.data.components ?? []).map((c: any) => c.id))}`);
     const guide = skills.find((c: any) => c.id === `skill-${GUIDE}`);
     assert(!!guide, `the guide is a component, got ${skills.map((c: any) => c.id).join(', ')}`);
-    assert(JSON.stringify(guide.dependencies) === JSON.stringify([APP_SKILLED]), `depends on the app, got ${JSON.stringify(guide.dependencies)}`);
+    assert(sameJson(guide.dependencies, [APP_SKILLED]), `depends on the app, got ${JSON.stringify(guide.dependencies)}`);
     assert(guide.meta?.skill?.bindsTo === APP_SKILLED, `meta.skill.bindsTo, got ${JSON.stringify(guide.meta)}`);
     const files = JSON.parse(guide.content).files;
     assert(Object.keys(files).join(',') === 'SKILL.md,references/fields.md', `files in a stable order, got ${Object.keys(files).join(',')}`);

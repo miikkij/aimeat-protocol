@@ -12,6 +12,7 @@
  *   and a signed-in one must read the same thing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ui-components
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — The list answers `app_kit` over MCP and REST alike, and the kit and the specification
  *     parts it names are served and name AIMEAT.atelier.i18n (ninth walk, 15.12).
  *   2026-12-14 — aimeat_ui_component_get by name answers the catalogue source's entry field for field
@@ -30,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { getUiComponent } from '../src/services/ui-library/catalogue.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -86,7 +88,7 @@ await test('The list is public, and names components and shapes with their pages
 await test('A signed-in caller reads exactly what an anonymous one reads', async () => {
     const r = await json('/v1/ui/components', { headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(r.status === 200, `signed in: ${r.status}`);
-    assert(JSON.stringify(r.body.data.components) === JSON.stringify(listed), 'the same rows');
+    assert(sameJson(r.body.data.components, listed), 'the same rows');
 });
 
 await test('kind, status and q narrow the list', async () => {
@@ -94,12 +96,12 @@ await test('kind, status and q narrow the list', async () => {
     assert(shapes.length > 0 && shapes.every((c: any) => c.kind === 'shape' && c.module === null), 'only shapes, none with a module');
     const unused = (await json('/v1/ui/components?status=unused')).body.data.components;
     const ids = (rows: any[]) => rows.map(c => c.id).sort();
-    assert(JSON.stringify(ids(unused)) === JSON.stringify(ids(listed.filter(c => c.status === 'unused'))), 'unused returns exactly the unused catalogue entries');
+    assert(sameJson(ids(unused), ids(listed.filter(c => c.status === 'unused'))), 'unused returns exactly the unused catalogue entries');
     assert(!unused.some((c: any) => c.id === 'chip'), 'the active chip is absent from unused results');
     assert(unused.every((c: any) => c.status === 'unused' && c.pages.length === 0), 'unused parts name no page');
     const active = (await json('/v1/ui/components?status=active')).body.data.components;
     assert(active.length > 0 && active.some((c: any) => c.id === 'chip'), 'active returns the chip now used by the interface');
-    assert(JSON.stringify(ids(active)) === JSON.stringify(ids(listed.filter(c => c.status === 'active'))), 'active returns exactly the active catalogue entries');
+    assert(sameJson(ids(active), ids(listed.filter(c => c.status === 'active'))), 'active returns exactly the active catalogue entries');
     const found = (await json('/v1/ui/components?q=' + encodeURIComponent('tool call'))).body.data.components;
     assert(found.some((c: any) => c.id === 'work-log'), `q finds the work log: ${found.map((c: any) => c.id)}`);
 });
@@ -222,10 +224,10 @@ await test('Over MCP, the tools answer what the route answers', async () => {
     assert(list?.result?.isError !== true, `list errored: ${JSON.stringify(list?.result ?? list).slice(0, 300)}`);
     const overMcp = JSON.parse(list.result.content[0].text);
     const overHttp = (await json('/v1/ui/components?kind=component')).body.data;
-    assert(JSON.stringify(overMcp.components) === JSON.stringify(overHttp.components), 'the same rows over both doors');
+    assert(sameJson(overMcp.components, overHttp.components), 'the same rows over both doors');
     // An AI building an app looked here for AIMEAT.atelier.i18n (ninth walk, 15.12): the list says
     // where an app's parts are, and what it names is served and holds the call.
-    assert(overMcp.app_kit?.script === '/v1/libs/aimeat-atelier.js' && JSON.stringify(overMcp.app_kit) === JSON.stringify(overHttp.app_kit)
+    assert(overMcp.app_kit?.script === '/v1/libs/aimeat-atelier.js' && sameJson(overMcp.app_kit, overHttp.app_kit)
         && overMcp.app_kit.languages.includes('AIMEAT.atelier.i18n.use('), `app_kit: ${JSON.stringify(overMcp.app_kit)}`);
     const kit = await fetch(`${BASE}${overMcp.app_kit.script}`);
     assert(kit.status === 200 && /i18n/.test(await kit.text()), `the kit is served with its i18n: ${kit.status}`);
@@ -237,7 +239,7 @@ await test('Over MCP, the tools answer what the route answers', async () => {
     const one = await mcpRpc('tools/call', { name: 'aimeat_ui_component_get', arguments: { id: 'composer' } }, 4);
     const entry = JSON.parse(one.result.content[0].text);
     const http = (await json('/v1/ui/components/composer')).body.data;
-    assert(JSON.stringify(entry) === JSON.stringify(http), 'the same entry over both doors');
+    assert(sameJson(entry, http), 'the same entry over both doors');
 });
 
 await test('Over MCP, an unknown part is refused with NOT_FOUND', async () => {
@@ -254,7 +256,7 @@ await test('Over MCP, one entry by its name is the entry the catalogue holds, fi
     const entry = JSON.parse(r.result.content[0].text);
     const source = getUiComponent('step-card');
     assert(!!source, 'the catalogue holds step-card');
-    const differ = Object.keys(source!).filter(k => JSON.stringify(entry[k]) !== JSON.stringify((source as unknown as Record<string, unknown>)[k]));
+    const differ = Object.keys(source!).filter(k => !sameJson(entry[k], (source as unknown as Record<string, unknown>)[k]));
     assert(differ.length === 0, `the entry differs from the catalogue's in: ${differ.join(', ')}`);
     assert(entry.id === 'step-card' && entry.module === '/components/StepCard.js' && entry.data?.shape?.startsWith('StepCard('), `the fields: ${JSON.stringify({ id: entry.id, module: entry.module })}`);
 });

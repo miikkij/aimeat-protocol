@@ -14,6 +14,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-onboarding-funnel
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-15 — Audit M018 (a real uxtest-* account is activated and still excluded) and
  *     M019 (the two negatives are read for a 2 s window instead of once after a fixed sleep).
  *   v1.1.0 — 2026-08-07 — Cohorts are now grouped by week × track (remake phase 0), so the cohort
@@ -24,6 +25,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -83,7 +85,7 @@ const waitForActivation = async (token: string) => {
 const changedWithin = async (token: string, expected: unknown, windowMs = 2000) => {
     for (const end = Date.now() + windowMs; Date.now() < end; await sleep(250)) {
         const v = await readActivation(token);
-        if (JSON.stringify(v) !== JSON.stringify(expected)) return v ?? 'removed';
+        if (!sameJson(v, expected)) return v ?? 'removed';
     }
     return null;
 };

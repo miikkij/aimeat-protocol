@@ -19,6 +19,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the open items after a repeated and a refused ask, the enrolled and attached cards,
  *     a proposal, the crew definition after refused publish and seeds, the run mode after a refused change
  *     and the daemon's credential after a refused migrate are read back.
@@ -45,6 +46,7 @@ import { CompactSign, importJWK, exportJWK, generateKeyPair, calculateJwkThumbpr
 import * as ed from '@noble/ed25519';
 import { createHash, randomUUID } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -415,7 +417,7 @@ async function run() {
         const spawn = await json('/v1/agents?run_mode=spawn', { headers: authA });
         const names = (spawn.body.data.agents as any[]).map(x => x.name).sort();
         const expectSpawn = BASIC_NAMES.filter(n => n !== 'concierge').sort();
-        assert(JSON.stringify(names) === JSON.stringify(expectSpawn),
+        assert(sameJson(names, expectSpawn),
             `the filter should return exactly the spawn agents, got ${JSON.stringify(names)}`);
         // And the filter genuinely separates them: the resident one is absent from that answer and
         // present in its own, which is the property the roster read depends on.
@@ -549,7 +551,7 @@ async function run() {
         const afterEnv = after.body.data.value ?? after.body.data.memory?.value;
         assert(afterEnv.revision === beforeEnv.revision,
             `the press must not write a new revision, was ${beforeEnv.revision} now ${afterEnv.revision}`);
-        assert(JSON.stringify(afterEnv.doc) === JSON.stringify(beforeEnv.doc),
+        assert(sameJson(afterEnv.doc, beforeEnv.doc),
             'and must not change the document');
         assert(edited.status === 200 || edited.status >= 400, 'publish either worked or was refused; either way the press left it alone');
     });

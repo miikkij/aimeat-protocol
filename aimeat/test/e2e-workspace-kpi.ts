@@ -11,6 +11,7 @@
  *   the organism overview, an objective's level/serves/until in both overviews, and the workspace
  *   manifest version lock (expected_version, 409 VERSION_CONFLICT).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-12-15 — G1 to G4: an organism manifest that declares spaces refuses a write that drops
  *     them (in person, node MCP, CLI handler) and keeps them through the patch form and the policy write;
  *     test 13 first removes the manifest test 9 wrote, which declares a space.
@@ -40,6 +41,7 @@ import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { sameJson } from './helpers/same-json.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 async function mkOwner(name: string) {
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: 'WsKpi1234' }) });
@@ -313,7 +315,7 @@ await test('16. a member who is not an admin, and another owner, are refused the
     const o = await json('/v1/memory', { method: 'POST', headers: auth(otherTok), body: JSON.stringify({ key: orgKey(), value: { objectives: [objective('by-other', 'Another owner tries')] }, visibility: 'private' }) });
     assert(o.status === 403 || o.status === 404, `another owner wrote the organism manifest: ${o.status} ${JSON.stringify(o.body?.error)}`);
     const after = await orgObjectiveIds(creatorTok);
-    assert(JSON.stringify(after) === JSON.stringify(before), `the objectives changed: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    assert(sameJson(after, before), `the objectives changed: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
     assert(!after.includes('by-member') && !after.includes('by-other'), 'a refused objective landed');
 });
 
@@ -321,7 +323,7 @@ await test('17. the schema still holds: a bad objective in the organism manifest
     const before = await orgObjectiveIds(creatorTok);
     const bad = await writeMem(orgKey(), { objectives: [{ id: 'no-statement', status: 'someday' }] });
     assert(bad.status === 422, `a bad objective was accepted: ${bad.status} ${JSON.stringify(bad.body?.error)}`);
-    assert(JSON.stringify(await orgObjectiveIds(creatorTok)) === JSON.stringify(before), 'the refused manifest changed the objectives');
+    assert(sameJson(await orgObjectiveIds(creatorTok), before), 'the refused manifest changed the objectives');
     const idx = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}`, { headers: auth(creatorTok) });
     const version = idx.body.data.manifest_version;
     const ws = await writeMem(`${root()}.meta.manifest`, { objectives: [objective('ws-only', 'No envelope')] });

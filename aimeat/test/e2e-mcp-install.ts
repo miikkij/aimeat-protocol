@@ -23,10 +23,12 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=mcp-install
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-08-27 — Initial.
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 100000;
@@ -138,7 +140,7 @@ await test('The door tells a second principal nothing about the first', async ()
     const cfg = await named.json() as any;
     assert(Object.keys(cfg.servers)[0] === bob.toLowerCase(),
         `the name is the caller's to pick, got ${JSON.stringify(Object.keys(cfg.servers))}`);
-    assert(JSON.stringify(cfg) === JSON.stringify(JSON.parse(anon.replace(/"aimeat"/, `"${bob.toLowerCase()}"`))),
+    assert(sameJson(cfg, JSON.parse(anon.replace(/"aimeat"/, `"${bob.toLowerCase()}"`))),
         `naming the server must change the name and nothing else: ${JSON.stringify(cfg)}`);
 });
 

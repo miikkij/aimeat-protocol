@@ -4,6 +4,7 @@
  *   handling of the webhook secret.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-webhook
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: test 12 reads the agent's webhook back after its own DELETE (not configured).
  *   2026-11-15 — Audit M264: 4a2 PUTs a link-local metadata URL, which only the SSRF check refuses
  *     (400 INVALID_URL), and reads the stored webhook back unchanged.
@@ -65,6 +66,7 @@ import { createHash, createHmac } from 'node:crypto';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -251,7 +253,7 @@ await test('4a2. PUT with a link-local metadata URL returns 400 INVALID_URL and 
     });
     assert(status === 400 && body.error?.code === 'INVALID_URL', `expected 400 INVALID_URL, got ${status} ${JSON.stringify(body.error)}`);
     const after = await json(`/v1/agents/${agentName}/webhook`, { headers: { Authorization: `Bearer ${ownerToken}` } });
-    assert(JSON.stringify(after.body.data) === JSON.stringify(before.body.data), `the stored webhook changed: ${JSON.stringify(after.body.data)}`);
+    assert(sameJson(after.body.data, before.body.data), `the stored webhook changed: ${JSON.stringify(after.body.data)}`);
 });
 
 await test('4b. PUT with too-short secret returns 400', async () => {
@@ -400,7 +402,7 @@ await test('6b. GET /integration/overview folds webhook + delivery log + onboard
     // not-started; the computed object otherwise).
     const ob = await json(`/v1/agents/${agentName}/onboarding`, { headers: { Authorization: `Bearer ${ownerToken}` } });
     const expected = ob.body?.data?.post_onboarding_checklist ?? null;
-    assert(JSON.stringify(d.onboarding.post_onboarding_checklist) === JSON.stringify(expected),
+    assert(sameJson(d.onboarding.post_onboarding_checklist, expected),
         `checklist should match GET /onboarding: got ${JSON.stringify(d.onboarding.post_onboarding_checklist)} vs ${JSON.stringify(expected)}`);
 });
 

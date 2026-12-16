@@ -30,6 +30,7 @@
  * @structure stub AI provider · owner/agent setup · one describe-ish block per acceptance item
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-provenance
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the private and public declarations and the https-source mint resolve back.
  *   v1.6.2 — 2026-11-28 — The 25-call step below moved to test/e2e-ai-transparency-pool.ts, so this
  *     suite stays under its line baseline (secaudit2026nov26).
@@ -60,6 +61,7 @@
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -834,7 +836,7 @@ async function startStub(): Promise<void> {
         const cop = d.code_of_practice;
         assert(cop.signatory === (wantCopSections.length > 0),
             `signatory should follow AIMEAT_AI_COP_SECTIONS, got ${cop.signatory}`);
-        assert(JSON.stringify(cop.sections) === JSON.stringify(wantCopSections),
+        assert(sameJson(cop.sections, wantCopSections),
             `sections ${JSON.stringify(cop.sections)} != configured ${JSON.stringify(wantCopSections)}`);
         if (cop.signatory) {
             // Section 1 is the provider commitment. A node that says it does not watermark text and

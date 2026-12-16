@@ -9,6 +9,7 @@
  *   that B's own upload still installs and can still be replaced by B.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cortex-upload-ownership
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: B reads the cortex record back after the REST-offered ZIP install.
  *   2026-11-15 — Audit M232: after B's 1.0.1 re-upload, B activates the cortex and the served lib holds the v2 bytes.
  *   2026-10-05 — POST /v1/cortex mode presigned answers an upload URL that installs, and the same gate
@@ -26,6 +27,7 @@ import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ZipArchive } from 'archiver';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -461,7 +463,7 @@ await test('An active cortex redeployed by ZIP is taken down and activated again
     assert(on.status === 200, `the person activates: ${on.status} ${JSON.stringify(on.body)}`);
     const bGhii = `${B.owner}@${NODE_ID}`;
     const before = await publishedUnder(liveName, oldAction);
-    assert(JSON.stringify(before) === JSON.stringify([bGhii]), `the activation publishes under the person's GHII: ${JSON.stringify(before)}`);
+    assert(sameJson(before, [bGhii]), `the activation publishes under the person's GHII: ${JSON.stringify(before)}`);
     assert(await posts() === 1, 'the activation opened the board with its seed post');
 
     const second = await putZip(await cortexUploadUrl(B), await makeZip([
@@ -479,9 +481,9 @@ await test('An active cortex redeployed by ZIP is taken down and activated again
     assert(boardLeft === 0, `the board of the replaced activation is still there with ${boardLeft} post(s)`);
     assert(second.body.status === 'active' && detail.body.data?.status === 'active',
         `the redeployed cortex is active again: ${second.body.status} / ${detail.body.data?.status}`);
-    assert(JSON.stringify(artifacts.actionIds) === JSON.stringify([newAction]) && artifacts.actionProvider === B.agentGaii,
+    assert(sameJson(artifacts.actionIds, [newAction]) && artifacts.actionProvider === B.agentGaii,
         `the record names the new activation and who made it: ${JSON.stringify(artifacts)}`);
-    assert(JSON.stringify(newNow) === JSON.stringify([B.agentGaii]), `the new action is published under the uploader: ${JSON.stringify(newNow)}`);
+    assert(sameJson(newNow, [B.agentGaii]), `the new action is published under the uploader: ${JSON.stringify(newNow)}`);
 
     const del = await json(`/v1/cortex/${LIVE_ENC}`, { ...asB, method: 'DELETE' });
     assert(del.status === 200, `uninstall ${del.status}: ${JSON.stringify(del.body)}`);

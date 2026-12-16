@@ -23,6 +23,7 @@
  *   suites of one lane run one after another)
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store-named.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the non-operator's refused rule change reads the operator's rule unchanged.
  *   v1.3.0 — 2026-12-14 — aimeat_admin_file_store_remove read back on the operator's REST list and tool and by a
  *     refused upload; an owner's agent is refused a remove and the store stays.
@@ -46,6 +47,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { suitePort } from './helpers/free-port.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeS3, type FakeS3 } from './helpers/fake-s3.js';
+import { sameJson } from './helpers/same-json.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? `http://localhost:${process.env.AIMEAT_PORT ?? '80'}`;
 const PORT = String(suitePort(30600, RUNNER_BASE));
@@ -415,7 +417,7 @@ async function main() {
         await test('a store takes the files it is for: a small text stays in the database, a small sound and a large file go to the store', async () => {
             const add = await setNodeStore('media', { kind: 's3', endpoint: s3.url, bucket: ARCHIVE_BUCKET, access_key_id: KEY_ID, secret_access_key: SECRET, prefix: MEDIA_PREFIX, selectable: true });
             assert(add.status === 201, `${add.status} ${JSON.stringify(add.body)}`);
-            assert(JSON.stringify(add.body.data.store.takes) === JSON.stringify({ min_mb: 1, kinds: ['video', 'audio'] }), JSON.stringify(add.body.data.store.takes));
+            assert(sameJson(add.body.data.store.takes, { min_mb: 1, kinds: ['video', 'audio'] }), JSON.stringify(add.body.data.store.takes));
 
             const note = await upload(A.token, 'a/media-note.txt', 'a small note for media', 'node:media');
             assert(note.status === 201 && note.body.data.store === 'database', `${note.status} ${JSON.stringify(note.body.data ?? note.body.error)}`);

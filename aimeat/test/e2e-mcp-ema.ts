@@ -25,6 +25,7 @@
  *   The operator (the suite's first account) puts the two settings back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-ema
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-12-15 — 1d: the operator's agent changes the MCP half while the grant is on, over MCP and
  *     REST, as the developer decided on 2026-12-15 (F-08df7c65bb, F-6a9f38180e); it asserted PERSON_REQUIRED.
  *   v1.1.0 — 2026-12-06 — 4e: the operator's list of approved programs holds on the jwt-bearer grant.
@@ -41,6 +42,7 @@ import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-s
 import { buildSamlResponse, buildIdpMetadataXml, requestIdFromAuthorizeUrl } from './helpers/fake-saml-idp.js';
 import { requireCleanSsoState } from './helpers/sso-state.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const TYP = 'oauth-id-jag+jwt';
@@ -260,9 +262,9 @@ try {
     const widen = await callTool(session, 'aimeat_admin_sso_update', { id: CONN, mcp_groups: [{ group: 'staff', preset: 'assistant' }] });
     assert(!widen.isError && widen.data.connection.mcp_access.live === true, `the operator's agent changes the MCP half while it is on: ${widen.text.slice(0, 300)}`);
     const widened = await json(`/v1/admin/sso/connections/${CONN}`, { headers: auth(op.token) });
-    assert(JSON.stringify(widened.body?.data?.connection?.mcp_access?.groups) === JSON.stringify([{ group: 'staff', preset: 'assistant' }]), `the operator reads the agent's group map: ${JSON.stringify(widened.body?.data?.connection?.mcp_access)}`);
+    assert(sameJson(widened.body?.data?.connection?.mcp_access?.groups, [{ group: 'staff', preset: 'assistant' }]), `the operator reads the agent's group map: ${JSON.stringify(widened.body?.data?.connection?.mcp_access)}`);
     const back = await callTool(session, 'aimeat_admin_sso_update', { id: CONN, mcp_groups: MCP_HALF.mcp_groups });
-    assert(!back.isError && JSON.stringify(back.data.connection.mcp_access.groups) === JSON.stringify(MCP_HALF.mcp_groups), `the map put back: ${back.text.slice(0, 300)}`);
+    assert(!back.isError && sameJson(back.data.connection.mcp_access.groups, MCP_HALF.mcp_groups), `the map put back: ${back.text.slice(0, 300)}`);
     // Changed on the developer's decision of 2026-12-15 (agent with the permission changes a connection live)
     const second = await updateConnection(opAgent.token, { mcp_issuer: `${IDP}/second`, mcp_jwks_uri: `${IDP}/jwks` }, OTHER);
     assert(second.status === 200 && second.body.data.connection.mcp_access.issuer === `${IDP}/second`, `the agent names an issuer over REST while it is on: ${second.status} ${JSON.stringify(second.body?.error)}`);

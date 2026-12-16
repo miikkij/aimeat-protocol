@@ -31,6 +31,7 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-refinery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-refinery.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 7g: an agent connects its own mailbox (it starts the round, the owner confirms), runs a
  *     definition naming it to done, and the owner reads the rows it filed (Rule 2b, stub scan round 2 B11).
  *   v1.1.0 — 2026-10-20 — Section 7: the run map is fenced on the starter. While the owner's batch is
@@ -58,6 +59,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeMailServer, type FakeMailServer } from '../scripts/lib/fake-mail-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 // Its own port, outside the 40251-up range sessions claim; the mailbox takes an ephemeral one.
 const PORT = process.env.E2E_REFINERY_PORT ?? '28449';
@@ -499,7 +501,7 @@ async function row(owner: Owner, org: string, ws: string, id: string): Promise<a
       body: JSON.stringify({ kind: 'refinery', cron: '0 6 * * *', display_name: 'Mail refinery', input: { prefix: 'mt', extra: 'dropped' } }) });
     assert(c.status === 201, `create ${c.status} ${JSON.stringify(c.body?.error)}`);
     const sched = c.body.data.schedule;
-    assert(JSON.stringify(sched.input) === JSON.stringify({ prefix: 'mt' }), `input ${JSON.stringify(sched.input)}`);
+    assert(sameJson(sched.input, { prefix: 'mt' }), `input ${JSON.stringify(sched.input)}`);
     const before = (await json('/v1/memory/mt.runs', { headers: auth(A.token) })).body.data.value.length;
     const t = await json(`/v1/schedules/${sched.id}/trigger`, { method: 'POST', headers: auth(A.token), body: '{}' });
     assert(t.status === 200 && t.body.data.outcome === 'ran', `trigger ${t.status} ${JSON.stringify(t.body?.data ?? t.body?.error)}`);

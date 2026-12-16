@@ -27,11 +27,13 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=context-index
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-11-09 — Phase 1b, tags (claim 9).
  *   v1.0.0 — 2026-11-08 — Initial (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
  */
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `ctxi${Date.now() % 100000}`;
@@ -173,7 +175,7 @@ async function tagsOf(key: string): Promise<string[]> {
     assert(r.status === 200, `read ${key} ${r.status}`);
     return r.body.data.tags;
 }
-const same = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+const same = (a: string[], b: string[]) => sameJson([...a].sort(), [...b].sort());
 
 await test('A whole rewrite over MCP that names no tags keeps the context\'s tags', async () => {
     writer = await agentOf(owner, ownerToken, 'ctx-writer', ['memory:read', 'memory:write', 'memory:read-as-owner', 'memory:write-as-owner']);

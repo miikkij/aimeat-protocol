@@ -5,6 +5,7 @@
  *   schema validation, quota enforcement, and edge cases.
  *   This test suite catches bugs like using PUT to create new keys (should 404).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: bulk writes, the app's ordinary PATCH and the merged-size key read back;
  *     refused foreign-agent bulk/import, reserved-key PATCH and oversized probe shown to store nothing.
  *   v1.0.0 — 2026-03-14 — Initial comprehensive memory E2E test suite
@@ -40,6 +41,7 @@ import { createServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { registerOwner, ownerSignIn, setupOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 // ─── Boot embedded server ───
 const TEST_PORT = parseInt(process.env.E2E_PORT ?? '40251', 10);
@@ -866,10 +868,10 @@ await test('a bounded listing with values answers the first N items of the unbou
             const part = await json(`${c.path}&limit=${k}`, { headers: c.headers() });
             assert(part.status === 200, `${c.path}&limit=${k}: status ${part.status}`);
             const d = part.body.data;
-            const expected = all.items.slice(0, k); const at = Array.from({ length: Math.max(expected.length, d.items.length) }, (_, i) => i).find(i => JSON.stringify(expected[i]) !== JSON.stringify(d.items[i]));
+            const expected = all.items.slice(0, k); const at = Array.from({ length: Math.max(expected.length, d.items.length) }, (_, i) => i).find(i => !sameJson(expected[i], d.items[i]));
             assert(at === undefined, `${c.path}&limit=${k}: items differ from the first ${k} of the unbounded listing at item ${at} (${expected[at ?? 0]?.key ?? d.items[at ?? 0]?.key}): unbounded ${JSON.stringify(expected[at ?? 0])}, bounded ${JSON.stringify(d.items[at ?? 0])}`);
             assert(d.total === all.total, `${c.path}&limit=${k}: total ${d.total}, unbounded ${all.total}`);
-            assert(JSON.stringify(d.quota) === JSON.stringify(all.quota), `${c.path}&limit=${k}: quota ${JSON.stringify(d.quota)}, unbounded ${JSON.stringify(all.quota)}`);
+            assert(sameJson(d.quota, all.quota), `${c.path}&limit=${k}: quota ${JSON.stringify(d.quota)}, unbounded ${JSON.stringify(all.quota)}`);
             const cut = k < all.total;
             assert((d.truncated === true) === cut, `${c.path}&limit=${k}: truncated ${d.truncated}`);
             assert(cut ? d.shown === k : d.shown === undefined, `${c.path}&limit=${k}: shown ${d.shown}`);

@@ -31,6 +31,7 @@
  *   because the runner pins AIMEAT_ALLOW_PRIVATE_EGRESS=true (run-e2e-server.ts) — the same flag
  *   e2e-connections and e2e-ai-jobs use to put a real counterparty on the machine.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused DELETE send and the rate-limited send read the receiver's
  *     deliveries as unchanged.
  *   v1.3.0 — 2026-10-27 — An agent of the same owner without ext:invoke is refused at the action
@@ -54,6 +55,7 @@
 import { createServer, type Server } from 'node:http';
 import { LIVING_HOOKS } from '../src/data/builtin-extensions/living-hooks.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -245,7 +247,7 @@ await test('the whole body arrives at the receiver, unchanged', async () => {
     assert(typeof r.data.ms === 'number' && r.data.ms >= 0, `ms: ${r.data.ms}`);
     assert(deliveries.length === 1, `deliveries: ${deliveries.length}`);
     const got = JSON.parse(deliveries[0].body);
-    assert(JSON.stringify(got) === JSON.stringify(PAYLOAD), 'the body that arrived is not the body that was sent');
+    assert(sameJson(got, PAYLOAD), 'the body that arrived is not the body that was sent');
     assert(deliveries[0].method === 'POST', `method: ${deliveries[0].method}`);
     assert(String(deliveries[0].headers['content-type']).includes('application/json'), 'no JSON content type');
 });

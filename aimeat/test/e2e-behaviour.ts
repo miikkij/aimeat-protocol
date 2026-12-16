@@ -14,6 +14,7 @@
  *   refused on REST and has no such tool on MCP; no token is 401; a beacon for an unknown app, for
  *   another node's owner or of the wrong shape counts nothing.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 7: aimeat_visibility_behaviour_set refused to an agent without signals:write (the fix route still
  *     FIXER_OFF), and the switch read back on the owner's REST report.
  *   2026-10-23 — Tests 2 and 3 read the report once the beacons are counted (behaviourOnce): the
@@ -30,6 +31,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as ed from '@noble/ed25519';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -302,7 +304,7 @@ await test('6b. with the fixer off, a run on request is refused with FIXER_OFF; 
 await test('7. an agent with signals:read and signals:write reads the same report and switches the fixer on over MCP', async () => {
   const rest = await behaviour(S.token, `?app=${encodeURIComponent(filename)}`);
   const mcp = await callTool(writerAgent, 'aimeat_visibility_behaviour', { app: filename });
-  assert(!mcp.isError && JSON.stringify(mcp.data.apps) === JSON.stringify(rest.apps), `same apps on MCP: ${mcp.text.slice(0, 200)}`);
+  assert(!mcp.isError && sameJson(mcp.data.apps, rest.apps), `same apps on MCP: ${mcp.text.slice(0, 200)}`);
   // Refusal (Rule 2b, 2026-12-14): an agent without signals:write switches nothing; the fix route still answers FIXER_OFF.
   const readOnly = await makeAgent(S, ['signals:read']);
   const narrowSet = await callTool(readOnly, 'aimeat_visibility_behaviour_set', { fixer: true });

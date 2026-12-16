@@ -18,6 +18,7 @@
  * @usage cd aimeat && rm -f test/.ownerrepair.db* && AIMEAT_PORT=28432 AIMEAT_DB_PATH=test/.ownerrepair.db \
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-organism-owner-repair
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: every refused removal, transfer and repair reads the organism's creator,
  *     owners or roster unchanged; the member removal reads back off the roster.
  *   v1.0.0 — 2026-08-15 — Initial, with the operator break-glass it was written to hold in place.
@@ -28,6 +29,7 @@ import { createStorage, type StorageProvider } from '../src/storage/storage-fact
 import type { Storage } from '../src/storage/interface.js';
 import { pinnedSqlitePath } from './helpers/server-db.js';
 import { registerOwner as registerWithPassword, ownerToken as passwordToken } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -243,7 +245,7 @@ async function main() {
     await test('the operator reads the ownership state first', async () => {
         const r = await json(`/v1/admin/organisms/${orgId}/ownership`, { headers: auth(opToken) });
         assert(r.body.ok === true, `read: ${r.status} ${JSON.stringify(r.body)}`);
-        assert(JSON.stringify(r.body.data!.owners) === JSON.stringify([TAKER]), `owners read as ${JSON.stringify(r.body.data!.owners)}`);
+        assert(sameJson(r.body.data!.owners, [TAKER]), `owners read as ${JSON.stringify(r.body.data!.owners)}`);
         // The fact that never moves: the founder made this, whoever holds it now.
         assert(r.body.data!.created_by === FOUNDER, `created_by reads as ${r.body.data!.created_by}`);
         assert((r.body.data!.members as any[]).length === 2, 'the roster is not what the repair will change');
@@ -255,7 +257,7 @@ async function main() {
         });
         assert(r.body.ok === true, `repair: ${r.status} ${JSON.stringify(r.body)}`);
         assert(r.body.data!.added === FOUNDER, `added is ${r.body.data!.added}`);
-        assert(JSON.stringify(r.body.data!.owners) === JSON.stringify([TAKER, FOUNDER]),
+        assert(sameJson(r.body.data!.owners, [TAKER, FOUNDER]),
             `owners are ${JSON.stringify(r.body.data!.owners)} — the repair must be additive, not a handover`);
 
         const rec = await orgRecord(orgId, founderToken);
@@ -275,7 +277,7 @@ async function main() {
     await test('the founder takes the taker off the owners, then out of the organism', async () => {
         const off = await json(`/v1/organisms/${orgId}/owners/${TAKER}`, { method: 'DELETE', headers: auth(founderToken) });
         assert(off.body.ok === true, `remove owner: ${off.status} ${JSON.stringify(off.body)}`);
-        assert(JSON.stringify(off.body.data!.owners) === JSON.stringify([FOUNDER]), `owners are ${JSON.stringify(off.body.data!.owners)}`);
+        assert(sameJson(off.body.data!.owners, [FOUNDER]), `owners are ${JSON.stringify(off.body.data!.owners)}`);
         const rec = await orgRecord(orgId, founderToken);
         assert(rec.creatorGhii === FOUNDER, `the mirror did not follow owners[0]: ${rec.creatorGhii}`);
         assert((rec.admins as string[]).includes(TAKER), 'the departing owner lost their seat entirely');

@@ -9,6 +9,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-template-proposals).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-11-27 — The recipe a template carries: proposed, read back on both lists and both
  *     gets, kept by an upsert without one, replaced and removed on PATCH /v1/appdev/templates/:id, and
  *     the PATCH taken from the owner's agent and refused to another owner and a caller without a session
@@ -59,6 +60,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -379,7 +381,7 @@ await test('GET /v1/appdev/pitfalls/index answers what aimeat_appdev_pitfall_lis
         const { status, body } = await rest(A, `/v1/appdev/pitfalls/index${q ? `?${q}` : ''}`);
         assert(status === 200, `index ${q} answered ${status}`);
         const tool = JSON.parse((await A.call('aimeat_appdev_pitfall_list', args)).result.content[0].text);
-        assert(JSON.stringify(body.data) === JSON.stringify(tool), `index ${q} differs from the MCP tool`);
+        assert(sameJson(body.data, tool), `index ${q} differs from the MCP tool`);
     }
     const all = await rest(A, '/v1/appdev/pitfalls/index');
     assert(all.body.data.pitfalls.some((p: any) => p.source === 'curated'), 'the curated registry is missing from the index');

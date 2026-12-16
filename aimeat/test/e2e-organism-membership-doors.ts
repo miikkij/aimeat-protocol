@@ -21,6 +21,7 @@
  *   Phase 9  401 on every door
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-organism-membership-doors
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused demotion, the added owner and its refused repeat, the refused
  *     invitations, the refused and the already-member accepts, and the refused repeat add are read back
  *     on the organism, its invitation list and its roster.
@@ -65,6 +66,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
@@ -370,7 +372,7 @@ await test('18. DELETE owners refusals: missing organism, non-owner, and somebod
 await test('19. An owner steps down and keeps a seat as admin; the LAST owner cannot leave', async () => {
     const step = await json(`/v1/organisms/${org}/owners/${encodeURIComponent(M.name)}`, { method: 'DELETE', headers: auth(M.token) });
     assert(step.status === 200 && step.body.data.removed === M.name, `step down ${step.status}: ${JSON.stringify(step.body.error)}`);
-    assert(JSON.stringify(step.body.data.owners) === JSON.stringify([CR.name]), `one owner left: ${JSON.stringify(step.body.data.owners)}`);
+    assert(sameJson(step.body.data.owners, [CR.name]), `one owner left: ${JSON.stringify(step.body.data.owners)}`);
     const read = await json(`/v1/organisms/${org}`, { headers: auth(CR.token) });
     assert((read.body.data.organism.admins || []).includes(M.name), `the departing owner stays an admin: ${JSON.stringify(read.body.data.organism.admins)}`);
 

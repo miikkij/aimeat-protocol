@@ -18,6 +18,7 @@
  *   attestation. The runner pins AIMEAT_FEDERATION_AUTH_POLICY=all_peers and private egress.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-namesake
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the unapproved device agent is not on the namesake's list; after the refused
  *     delete the message still reads, and the refused send and broadcast never reach bob.
  *   v1.9.0 — 2026-11-23 — GET /v1/settings/proactive refuses the visitor by the route's own check. The
@@ -74,6 +75,7 @@ import { readFileSync } from 'node:fs';
 import * as ed from '@noble/ed25519';
 import { parse as parseYaml } from 'yaml';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -557,7 +559,7 @@ async function run() {
         const block = await json(`/v1/messages/contacts/${encodeURIComponent(bob.ghii)}/block`, as(fedToken, { method: 'POST' }));
         assert(block.status === 403, `block: expected 403, got ${block.status}: ${JSON.stringify(block.body).slice(0, 300)}`);
         const after = await json('/v1/messages/contacts', as(alice.token));
-        assert(JSON.stringify(after.body.data.contacts) === JSON.stringify(before.body.data.contacts),
+        assert(sameJson(after.body.data.contacts, before.body.data.contacts),
             `the visitor changed the local account's contacts: ${JSON.stringify(before.body.data.contacts)} → ${JSON.stringify(after.body.data.contacts)}`);
     });
 

@@ -17,6 +17,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -186,7 +187,7 @@ await test('5. Forward-proxy parity — GET /v1/memory == direct HTTP', async ()
   const direct = await json('/v1/memory', { headers: { Authorization: `Bearer ${fullAgentToken}` } });
   assert(viaTunnel.status === direct.status, `status parity: tunnel ${viaTunnel.status} vs direct ${direct.status}`);
   assert(viaTunnel.body.ok === direct.body.ok, 'ok parity');
-  assert(JSON.stringify(viaTunnel.body.data) === JSON.stringify(direct.body.data), 'data envelope parity');
+  assert(sameJson(viaTunnel.body.data, direct.body.data), 'data envelope parity');
   await t.close();
 });
 

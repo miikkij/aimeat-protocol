@@ -22,6 +22,7 @@
  *   (test/helpers/fake-ai-provider.ts), as e2e-workflows.ts does.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=sandbox-demos
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 -- 2026-12-05 -- Initial, with `pnpm sandbox --demo`.
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
@@ -33,6 +34,7 @@ import { APPROVAL, DRAFT, GROUP_ID, GROUP_NAME, ORG_NAME, REMINDER, WS_NAME } fr
 import { CONNECTION, GROUPS } from '../scripts/sandbox-demos/directory-groups.js';
 
 import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -190,7 +192,7 @@ await test('a second run of every demo adds nothing', async () => {
     await runAll('second');
     assert(JSON.stringify(team()) === firstIds, `the ids the second run returned: ${short(team())} against ${firstIds}`);
     const after = await snapshot(team().organism!, team().ws!);
-    for (const k of Object.keys(before)) assert(JSON.stringify(after[k]) === JSON.stringify(before[k]), `${k} changed: ${short(before[k])} -> ${short(after[k])}`);
+    for (const k of Object.keys(before)) assert(sameJson(after[k], before[k]), `${k} changed: ${short(before[k])} -> ${short(after[k])}`);
     assert(!logs['second:directory-groups']!.some(l => /turned sso\.enabled on/.test(l)) && logs['second:directory-groups']!.some(l => /sso\.enabled is on already/.test(l)), `the second log: ${short(logs['second:directory-groups'])}`);
     assert(!logs['second:team-workflows']!.some(l => /^(made|added|gave|sent|saved|started)/.test(l)), `the second run made something: ${short(logs['second:team-workflows'])}`);
 });

@@ -19,6 +19,7 @@
  *   Part C the arms that generate nothing · Part D refusals
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=iam-generated-extension
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: D3 reads the extension after the refused install (404) and after the
  *     owner's install (its three actions).
  *   v1.2.0 — 2026-10-17 — D2: a memory:read agent is offered aimeat_extension_install and
@@ -52,6 +53,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -260,7 +262,7 @@ await test('A3. check.js accumulates the ladder: a higher tier holds every lower
     assert(caps.editor.sort().join(',') === 'edit,publish,read', `editor inherits reader's read: ${JSON.stringify(caps.editor)}`);
     assert(caps.reader.join(',') === 'read', `reader holds its own only: ${JSON.stringify(caps.reader)}`);
     const levels = JSON.parse(/const LEVELS = (\{.*?\});/s.exec(s)![1]);
-    assert(JSON.stringify(levels) === '{"admin":0,"editor":10,"reader":20}', `the ordinals: ${JSON.stringify(levels)}`);
+    assert(sameJson(levels, JSON.parse('{"admin":0,"editor":10,"reader":20}')), `the ordinals: ${JSON.stringify(levels)}`);
     assert(/const DEFAULT_ROLE = null;/.test(s), `no defaultRole reaches the gate: ${/const DEFAULT_ROLE = .*/.exec(s)?.[0]}`);
     // The gate keeps no roster of its own: the whole point of generating it.
     assert(s.includes('ctx.caller'), 'the caller\'s standing arrives resolved');
@@ -350,7 +352,7 @@ await test('B1. A single wildcard level takes the early arm and produces an empt
     const ext = r.data.extension;
     assert(ext.name === 'bo-solo-iam', `slug of an app id with no extension: ${ext.name}`);
     const caps = JSON.parse(/const CAPS = (\{.*?\});/s.exec(ext.scripts['check.js'] as string)![1]);
-    assert(JSON.stringify(caps) === '{"root":["*"]}', `the wildcard arm returns early and accumulates nothing: ${JSON.stringify(caps)}`);
+    assert(sameJson(caps, JSON.parse('{"root":["*"]}')), `the wildcard arm returns early and accumulates nothing: ${JSON.stringify(caps)}`);
     // Every declared capability is '*', which the enum drops — so the enum is empty rather than
     // carrying a permission nobody can ask about.
     assert(/permission: \{ type: string, enum: \[\] \}/.test(ext.manifest as string),
@@ -358,7 +360,7 @@ await test('B1. A single wildcard level takes the early arm and produces an empt
     assert(/command: \{ type: string, enum: \["wipe"\] \}/.test(ext.manifest as string), 'and the one command id');
     assert((ext.manifest as string).includes('Roles: root.'), 'the description names the single role');
     const labels = JSON.parse(/const LABELS = (\{.*?\});/s.exec(ext.scripts['roles.js'] as string)![1]);
-    assert(JSON.stringify(labels) === '{"root":"Root"}', `one label: ${JSON.stringify(labels)}`);
+    assert(sameJson(labels, JSON.parse('{"root":"Root"}')), `one label: ${JSON.stringify(labels)}`);
     assert(r.data.matrix.root.needsConfirmation.join(',') === 'wipe', 'and the irreversible command still asks for confirmation');
 });
 

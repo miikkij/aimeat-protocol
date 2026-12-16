@@ -21,6 +21,7 @@
  *   9 the idle reaper.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-rooms
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — The federated room's peer is registered with a generated Ed25519 key instead of 32
  *     random bytes, which are a curve point only about half the time: a peer key must be one since
  *     audit 2026-11 L056. No assertion changed.
@@ -46,6 +47,7 @@ import type { AddressInfo } from 'node:net';
 import { registerOwner } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { WS_QUERY_TOKEN_REMOVED_IN } from '../src/config/security.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const WS_BASE = BASE.replace(/^http/, 'ws').replace(/\/+$/, '');
@@ -595,7 +597,7 @@ await test('ws upgrade — with security.ws_query_token off, ?token= is refused 
         assert(refused.status === 401, `a query token must be refused when the setting is off, got ${refused.status}`);
         assert(refused.code === 'WS_QUERY_TOKEN_DISABLED', `refusal code: "${refused.code}"`);
         const after = removed ? await queryTokenCountersWithoutUse('realtime') : await queryTokenUses('realtime');
-        assert(JSON.stringify(after) === JSON.stringify(before), `a refused query token is not counted as a use: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+        assert(sameJson(after, before), `a refused query token is not counted as a use: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
         const viaHeader = await upgradeAnswer(`room=${room}&nick=header`, authA());
         assert(viaHeader.status === 101, `the Authorization header must still open the socket, got ${viaHeader.status}`);
         const ticket = (await mintTicket('realtime', authA())).body.data.ticket as string;

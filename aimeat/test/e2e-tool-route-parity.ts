@@ -42,6 +42,7 @@
  *   off again at its end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-tool-route-parity
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — BOARD-MEMBERS reads the board's reader list on alice's GET /v1/boards after the
  *     allowed and the refused changes.
  *   2026-12-15 — Rule 2b: approval requests are read back on GET /v1/organisms/:id/approvals, joins on the
@@ -70,6 +71,7 @@
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
 import { makeAgent, openSession, callTool, mcpRpc, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
@@ -1004,7 +1006,7 @@ await test('B7 USE KEPT: alice\'s agent lists her own apps on the route and the 
     const tool = await callTool(pbAliceMcp, 'aimeat_app_list', { own: true, limit: 200 });
     assert(!tool.isError, `tool: ${tool.text.slice(0, 200)}`);
     const toolNames = (tool.data.apps as Body[]).map(a => a.filename as string).sort();
-    assert(restNames.includes(PB_APP) && JSON.stringify(restNames) === JSON.stringify(toolNames), `route ${restNames} / tool ${toolNames}`);
+    assert(restNames.includes(PB_APP) && sameJson(restNames, toolNames), `route ${restNames} / tool ${toolNames}`);
 });
 
 await test('B7 FIXED: the anonymous credential is refused own and building on the route (401) and the tool (UNAUTHORIZED) alike', async () => {
@@ -1236,7 +1238,7 @@ await test('B5 USE KEPT: the worker agent\'s own records are listed alike on the
     assert(rest.status === 200, `route: ${show(rest)}`);
     const entries = rest.body.data.items as Body[];
     const fromRoute = entries.map(e => e.key as string).sort();
-    assert(fromResource.length === 3 && JSON.stringify(fromResource) === JSON.stringify(fromRoute), `resource ${fromResource} / route ${fromRoute} (${show(rest)})`);
+    assert(fromResource.length === 3 && sameJson(fromResource, fromRoute), `resource ${fromResource} / route ${fromRoute} (${show(rest)})`);
 });
 
 // B8: one app read by GET /v1/apps/:owner/:filename (serves the app) and aimeat_app_get (its detail).

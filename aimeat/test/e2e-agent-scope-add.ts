@@ -19,10 +19,12 @@
  *     - the owner in person still sets any list, and that leaves no agent line on the feed.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-scope-add
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-10-29 — Initial (wish-omistajan-ai-voi-lis-t-agenttien-oikeuksia-kun-omistaja-niin).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
@@ -115,7 +117,7 @@ await test('DENIAL: a word the adder does not hold (403 SCOPE_NOT_HELD), the wor
     assert(self.status === 403, `its own list: ${self.status} ${JSON.stringify(self.body?.error)}`);
     const other = await setScopes(adder.token, bobAgent.name, ['memory:read', 'memory:write']);
     assert(other.status === 404, `another owner's agent: ${other.status} ${JSON.stringify(other.body?.error)}`);
-    assert(JSON.stringify(await scopesOf(target.name)) === JSON.stringify(before), 'target unchanged by the refusals');
+    assert(sameJson(await scopesOf(target.name), before), 'target unchanged by the refusals');
     assert((await addedEvents()).length === 1, 'no feed line for a refusal');
 });
 

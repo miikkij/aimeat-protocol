@@ -6,6 +6,7 @@
  *   steps via simulated task completion (the onTaskTerminal hook). Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the run an agent with workflow:write starts is read back from the owner's run list.
  *   2026-12-15 — The memory route refuses the owner's private record to memory:read alone with 403
  *     READ_AS_OWNER_REQUIRED and no value, not 404 (seventh chat walk).
@@ -128,6 +129,7 @@ import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { COST_CAP_MORSELS_REMOVED_IN } from '../src/services/workflow/store.js';
 import { plantMemoryRecord } from './helpers/plant-memory.js';
+import { sameJson } from './helpers/same-json.js';
 
 function parseSSE(text: string): any[] {
   const out: any[] = [];
@@ -392,7 +394,7 @@ async function run() {
     assert(d.steps.fetch?.state === 'output-red' && d.steps.write?.state === 'input-red', `inline verdicts: ${JSON.stringify(d.steps)}`);
     const { body: rec } = await json(`/v1/workflows/news/runs/${d.runId}`, { headers: auth });
     const recStates = Object.fromEntries(Object.entries(rec.data.steps).map(([k, s]: [string, any]) => [k, s.state]));
-    assert(JSON.stringify(Object.fromEntries(Object.entries(d.steps).map(([k, s]: [string, any]) => [k, s.state]))) === JSON.stringify(recStates) && d.status === rec.data.status, `inline ${d.status} ${JSON.stringify(d.steps)} vs run record ${rec.data.status} ${JSON.stringify(recStates)}`);
+    assert(sameJson(Object.fromEntries(Object.entries(d.steps).map(([k, s]: [string, any]) => [k, s.state])), recStates) && d.status === rec.data.status, `inline ${d.status} ${JSON.stringify(d.steps)} vs run record ${rec.data.status} ${JSON.stringify(recStates)}`);
     // The resolved vars: where <run-date> became a concrete date. A pre-flight check cannot see
     // this any other way, and a wrong date here is the difference between a run that publishes and
     // one that greens every step against yesterday's output.

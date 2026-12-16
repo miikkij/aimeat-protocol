@@ -24,6 +24,7 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-decide.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-ai-decide.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — 13a: the memory route refuses the scoped agent 403 READ_AS_OWNER_REQUIRED with no value,
  *     not 404 (seventh chat walk).
  *   v1.9.0 — 2026-10-22 — Phase 13 (secaudit 2026-10, v83 and v84): a run started by an agent without
@@ -66,6 +67,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
+import { sameJson } from './helpers/same-json.js';
 
 // Its own port, outside the 40251-up range sessions claim; the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_DECIDE_PORT ?? '28436';
@@ -1179,7 +1181,7 @@ const QUESTIONS = {
     const hidden = run?.results?.[SECRET];
     const absent = run?.results?.['vis13.absent.note'];
     assert(hidden?.error?.code === 'NOT_FOUND' && String(hidden.error.message).includes('memory:read-as-owner'), `private record: ${JSON.stringify(hidden)}`);
-    assert(JSON.stringify(absent?.error) === JSON.stringify(hidden?.error), `absent ${JSON.stringify(absent)} vs hidden ${JSON.stringify(hidden)}`);
+    assert(sameJson(absent?.error, hidden?.error), `absent ${JSON.stringify(absent)} vs hidden ${JSON.stringify(hidden)}`);
     assert(!JSON.stringify(seen.slice(before)).includes(SECRET_TEXT), 'the private value reached the decision model');
   });
 

@@ -14,6 +14,7 @@
  *   reads only the kinds its words cover, and is told which ones it could not read.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=home-waiting
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-12-12 — A reply row opens its own conversation: `href` is the conversation's path on the
  *     Messages page and `url` the whole address (TARGET-098).
  *   v1.2.0 — 2026-12-02 — The kind agent_task: a task of the person's agent that waits for their OK
@@ -28,6 +29,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const KINDS = ['agent_proposal', 'agent_sign_in', 'agent_task', 'invitation', 'publish_request', 'reply', 'help_question', 'workflow_input', 'team', 'open_item', 'unread', 'approval', 'join_request'];
 
@@ -96,7 +98,7 @@ const waiting = (tok: string, q = '') => json(`/v1/home/waiting${q}`, { headers:
         const d = r.body.data;
         assert(d.total === 0, `total ${d.total}: ${JSON.stringify(d.items)}`);
         assert(Array.isArray(d.items) && d.items.length === 0, `items ${JSON.stringify(d.items)}`);
-        assert(JSON.stringify(Object.keys(d.by_kind).sort()) === JSON.stringify([...KINDS].sort()), `kinds ${JSON.stringify(d.by_kind)}`);
+        assert(sameJson(Object.keys(d.by_kind).sort(), [...KINDS].sort()), `kinds ${JSON.stringify(d.by_kind)}`);
         assert(Object.values(d.by_kind).every(v => v === 0), `counts ${JSON.stringify(d.by_kind)}`);
         assert(d.withheld === undefined && d.partial === undefined, `withheld ${d.withheld} partial ${d.partial}`);
         assert(typeof d.note === 'string' && d.note.includes('act_with'), `note ${d.note}`);
@@ -210,7 +212,7 @@ const waiting = (tok: string, q = '') => json(`/v1/home/waiting${q}`, { headers:
         const m = await call('aimeat_home_waiting', { limit: 5 });
         assert(!m.isError, `MCP: ${m.text.slice(0, 200)}`);
         const v = JSON.parse(m.text);
-        assert(v.total === d.total && JSON.stringify(v.by_kind) === JSON.stringify(d.by_kind) && JSON.stringify(v.withheld) === JSON.stringify(d.withheld), `MCP ${m.text.slice(0, 300)} vs REST ${JSON.stringify(d).slice(0, 300)}`);
+        assert(v.total === d.total && sameJson(v.by_kind, d.by_kind) && sameJson(v.withheld, d.withheld), `MCP ${m.text.slice(0, 300)} vs REST ${JSON.stringify(d).slice(0, 300)}`);
     });
 
     // ── An organism's approvals and join requests: the two kinds the Settings overview listed alone

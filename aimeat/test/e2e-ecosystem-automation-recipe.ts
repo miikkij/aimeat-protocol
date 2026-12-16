@@ -21,6 +21,7 @@
  *   B6 NOTE: the actual SMTP email needs live SMTP + an owner notification email; without SMTP the node
  *   logs "email skipped (not configured)" and only writes the in-app report — which is what (h) asserts.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.2 — 2026-12-15 — Rule 2b: the recipe is read back after both PUTs and after the refused unknown agent.
  *   v1.2.1 — 2026-11-15 — Audit M043: the non-matching key, the disabled recipe and email:false are
  *     each checked after a positive control written later has demonstrably run, not after a sleep.
@@ -75,6 +76,7 @@ async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -223,7 +225,7 @@ await test('PUT with an unknown agent → 400 UNKNOWN_AGENT', async () => {
   assert(status === 400, `expected 400, got ${status}: ${JSON.stringify(body)}`);
   assert(body.error?.code === 'UNKNOWN_AGENT', `expected UNKNOWN_AGENT, got ${body.error?.code}`);
   const r = (await json(`/v1/ecosystem-apps/${APP}/automation/recipe`, { headers: { Authorization: `Bearer ${ownerToken}` } })).body.data.recipe;
-  assert(JSON.stringify(r?.agents) === JSON.stringify([AGENT]), `the refused PUT changed the recipe: ${JSON.stringify(r)}`);
+  assert(sameJson(r?.agents, [AGENT]), `the refused PUT changed the recipe: ${JSON.stringify(r)}`);
 });
 
 // ─── (c) App not connected → 404 ───
@@ -771,7 +773,7 @@ await test('After every refusal the recipe is byte-for-byte what it was', async 
   assert(!!now, 'the recipe still exists');
   assert(now.id === recipeBefore.id, `recipe id changed: ${recipeBefore.id} → ${now.id}`);
   assert(now.organism === recipeBefore.organism, `organism changed: ${recipeBefore.organism} → ${now.organism}`);
-  assert(JSON.stringify(now.agents) === JSON.stringify(recipeBefore.agents), `agents changed: ${JSON.stringify(now.agents)}`);
+  assert(sameJson(now.agents, recipeBefore.agents), `agents changed: ${JSON.stringify(now.agents)}`);
   assert(now.trigger.keyGlob === recipeBefore.trigger.keyGlob, `keyGlob changed: ${now.trigger.keyGlob}`);
 });
 

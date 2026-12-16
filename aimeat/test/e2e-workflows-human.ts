@@ -9,6 +9,7 @@
  *   unit-covered (test/unit/workflow-human-input.test.ts — the 60s sweep isn't black-box-able). Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows-human
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 — 2026-11-15 — Audit L125: every fixed sleep after a task end or an answer is a bounded poll
  *     of the run (waitRun) until the expected step state, so a slower dispatch no longer races them.
  *   v1.2.0 — 2026-10-08 — aiprov D16: a review keeps the reviewed content's level (an assisted draft
@@ -44,6 +45,7 @@ async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const ownerName = `hwfowner${Date.now()}`;
@@ -743,7 +745,7 @@ async function run() {
     assert(history.folded === 4, `folded counts every run that went, got ${history.folded}`);
     assert(history.keeps.runs === 50 && history.keeps.failed_days === 90, `the answer says what is kept: ${JSON.stringify(history.keeps)}`);
     const folded = history.runs.map((r: any) => r.runId).sort();
-    assert(JSON.stringify(folded) === JSON.stringify(keepIds.slice(0, 4).sort()), 'the four oldest runs are the ones that went');
+    assert(sameJson(folded, keepIds.slice(0, 4).sort()), 'the four oldest runs are the ones that went');
     const line = history.runs[0];
     assert(line.status === 'cancelled' && line.mode === 'full-live' && line.steps === 1 && line.green === 0, `a line has the result and the step counts: ${JSON.stringify(line)}`);
     assert(typeof line.ms === 'number' && typeof line.startedAt === 'string', `a line has the day and the duration: ${JSON.stringify(line)}`);

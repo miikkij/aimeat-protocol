@@ -28,6 +28,7 @@
  *   has not run it yet.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mail-read-consent
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.1 — 2026-10-16 — The backend skip prints "1 skipped", so the runner shows a skip and not a
  *     green suite with no test (QA audit P1-04).
  *   v1.3.0 — 2026-09-26 — The agents' button calls POST /v1/agents/:name/read-through (test 1b), and
@@ -49,6 +50,7 @@ import type { ConnectionRecord } from '../src/models/connection-schemas.js';
 import { loadConfig, type AimeatConfig } from '../src/config.js';
 import { serverSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -337,7 +339,7 @@ await test('4. The owner\'s tap adds connections:read-through and nothing else, 
     for (const was of before) {
         const now = after.find(x => x.grant_id === was.grant_id)!;
         const expected = was.grant_id === g.reader.grant_id ? [...was.scopes, READ_WORD] : was.scopes;
-        assert(JSON.stringify([...now.scopes].sort()) === JSON.stringify([...expected].sort()), `${was.app}: ${JSON.stringify(was.scopes)} → ${JSON.stringify(now.scopes)}`);
+        assert(sameJson([...now.scopes].sort(), [...expected].sort()), `${was.app}: ${JSON.stringify(was.scopes)} → ${JSON.stringify(now.scopes)}`);
     }
     const again = await json(door(g.reader.grant_id), { method: 'POST', headers: auth(A.token) });
     assert(again.status === 200 && again.body.data.added === false, `a second tap: ${again.status} ${JSON.stringify(again.body.data ?? again.body.error)}`);
@@ -358,7 +360,7 @@ await test('5. A refresh keeps the word the owner added, though the app declares
     const words = await refreshReader();
     assert(words.includes(READ_WORD) && words.includes('connections:use'), `the refreshed token: ${words.join(' ')}`);
     const row = await readerRow();
-    assert(JSON.stringify(row.owner_added_scopes) === JSON.stringify([READ_WORD]), `the grant says the owner added it: ${JSON.stringify(row.owner_added_scopes)}`);
+    assert(sameJson(row.owner_added_scopes, [READ_WORD]), `the grant says the owner added it: ${JSON.stringify(row.owner_added_scopes)}`);
 });
 
 await test('5b. The owner takes it away on the grants page, and a refresh does not bring it back', async () => {
@@ -415,7 +417,7 @@ await test('7. The owner\'s tap on the agent\'s button adds connections:read-thr
     assert(self.status === 403, `the agent itself: ${self.status} ${JSON.stringify(self.body.error)}`);
     const other = await json(agentDoor(ag.reader.name), { method: 'POST', headers: auth(A.token) });
     assert(other.status === 404, `another owner: ${other.status} ${JSON.stringify(other.body.error)}`);
-    assert(JSON.stringify(await scopesOf(ag.reader.gaii)) === JSON.stringify(before[ag.reader.gaii]), 'a refused call changed the agent');
+    assert(sameJson(await scopesOf(ag.reader.gaii), before[ag.reader.gaii]), 'a refused call changed the agent');
 
     // Pressed the way the bell presses it: the stored button's method and endpoint (test 1b holds them
     // to the door), the owner's session.
@@ -423,13 +425,13 @@ await test('7. The owner\'s tap on the agent\'s button adds connections:read-thr
     assert(tap.status === 200 && tap.body.data.added === true, `the tap: ${tap.status} ${JSON.stringify(tap.body.error ?? tap.body.data)}`);
     for (const a of Object.values(ag)) {
         const expected = a.gaii === ag.reader.gaii ? [...before[a.gaii], READ_WORD].sort() : before[a.gaii];
-        assert(JSON.stringify(await scopesOf(a.gaii)) === JSON.stringify(expected), `${a.name}: ${JSON.stringify(before[a.gaii])} → ${JSON.stringify(await scopesOf(a.gaii))}`);
+        assert(sameJson(await scopesOf(a.gaii), expected), `${a.name}: ${JSON.stringify(before[a.gaii])} → ${JSON.stringify(await scopesOf(a.gaii))}`);
     }
     const again = await json(agentDoor(ag.reader.name), { method: 'POST', headers: auth(D.token) });
     assert(again.status === 200 && again.body.data.added === false, `a second tap: ${again.status} ${JSON.stringify(again.body.data ?? again.body.error)}`);
     const plain = await json(agentDoor(ag.plain.name), { method: 'POST', headers: auth(D.token) });
     assert(plain.status === 409 && plain.body.error?.code === 'NOT_ELIGIBLE', `an agent that may not use its accounts: ${plain.status} ${JSON.stringify(plain.body.error)}`);
-    assert(JSON.stringify(await scopesOf(ag.plain.gaii)) === JSON.stringify(before[ag.plain.gaii]), 'the refused agent was changed');
+    assert(sameJson(await scopesOf(ag.plain.gaii), before[ag.plain.gaii]), 'the refused agent was changed');
 });
 
 await test('7b. The owner takes it away on the same door, and only that word goes', async () => {

@@ -13,6 +13,7 @@
  *   person activates over REST publishes its actions under the same GHII.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=catalogue-identity
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the rejected work is read back as cancelled.
  *   v1.4.1 — 2026-10-12 — The service and the action are published with their pacing amount as
  *     toll_morsels / pricing.toll_morsels; node 4.0.0 refuses the old price_morsels and
@@ -32,6 +33,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner as registerWithPassword, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -283,7 +285,7 @@ await test("An agent activates its person's cortex and the person deactivates it
     const on = await json(`/v1/cortex/${name}/activate`, { ...auth(agentTok), method: 'POST' });
     assert(on.status === 200, `the agent activates: ${on.status} ${JSON.stringify(on.body)}`);
     const published = await publishedUnder(name, actionId);
-    assert(JSON.stringify(published) === JSON.stringify([agentGaii]),
+    assert(sameJson(published, [agentGaii]),
         `the agent's activation publishes under its own GAII: ${JSON.stringify(published)}`);
 
     const off = await json(`/v1/cortex/${name}/deactivate`, { ...auth(aTok), method: 'POST' });
@@ -311,7 +313,7 @@ await test("An operator deactivates another owner's cortex: none of its actions 
     const on = await json(`/v1/cortex/${name}/activate`, { ...auth(aTok), method: 'POST' });
     assert(on.status === 200, `the owner activates: ${on.status} ${JSON.stringify(on.body)}`);
     const published = await publishedUnder(name, actionId);
-    assert(JSON.stringify(published) === JSON.stringify([aGhii]),
+    assert(sameJson(published, [aGhii]),
         `the owner's activation publishes under their GHII: ${JSON.stringify(published)}`);
 
     const off = await json(`/v1/cortex/${name}/deactivate`, { ...auth(opTok), method: 'POST' });
@@ -350,7 +352,7 @@ await test("An ecosystem app of the person activates their cortex: the work on i
     const on = await json(`/v1/cortex/${name}/activate`, { ...auth(appTok), method: 'POST' });
     assert(on.status === 200, `the app activates: ${on.status} ${JSON.stringify(on.body)}`);
     const published = await publishedUnder(name, actionId);
-    assert(JSON.stringify(published) === JSON.stringify([geai]), `the app's activation publishes under its GEAI: ${JSON.stringify(published)}`);
+    assert(sameJson(published, [geai]), `the app's activation publishes under its GEAI: ${JSON.stringify(published)}`);
 
     const req = await json('/v1/work/request', {
         ...auth(bTok), method: 'POST',

@@ -6,6 +6,7 @@
  *   authorization, lifecycle, agent budget defaults, cross-agent targeting, occurrences.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-schedules
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 4b reads the schedule list back for the refused schedule.
  *   2026-11-15 — Audit M008, L017: test 16 reads the agent's default constraint off a later schedule; 48b refuses both create routes without task:write.
  *   2026-11-15 — Audit L037: test 20 names the other owner in the body, expects exactly 404
@@ -68,6 +69,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -301,7 +303,7 @@ await test('6b. GET /v1/scheduler/tab folds schedule aggregate + agent names', a
     const single = await json('/v1/schedules', { headers: auth1 });
     const compIds = d.schedules.managed.map((s: any) => s.id).sort();
     const singleIds = single.body.data.managed.map((s: any) => s.id).sort();
-    assert(JSON.stringify(compIds) === JSON.stringify(singleIds), 'managed schedules match /v1/schedules');
+    assert(sameJson(compIds, singleIds), 'managed schedules match /v1/schedules');
     assert(compIds.includes(agentTaskScheduleId) && compIds.includes(aiScheduleId), 'both managed schedules present in composite');
     assert(Array.isArray(d.schedules.extensions) && Array.isArray(d.schedules.agentInternal), 'extensions + agentInternal are arrays');
     // agents = the owner's agent names (create-schedule dropdown)

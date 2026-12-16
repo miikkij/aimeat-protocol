@@ -34,6 +34,7 @@
  *   test is what crosses the wire, and the storage of both is the same code either way.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-two-real-nodes
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Cross-node work runs since federation phase 5.3, so the three steps that asserted the old
  *     forward's refusal (502 PEER_REFUSED with B's 401) assert the new refusal of an action B does not publish.
  *   2026-12-14 — An outbound settlement debits A's operator with a federation_settlement_out row; the
@@ -75,6 +76,7 @@ import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helper
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
@@ -451,7 +453,7 @@ try {
         const directory = new Map<string, ServiceSummary>();
         await runHeartbeatCycle(A.config, A.storage, peers, directory, { everyPeer: true });
         const first = windowOpen ? ['unsigned', 'signed'] : ['signed'];
-        assert(JSON.stringify(asked) === JSON.stringify(first), `first round: ${JSON.stringify(asked)}, expected ${JSON.stringify(first)}`);
+        assert(sameJson(asked, first), `first round: ${JSON.stringify(asked)}, expected ${JSON.stringify(first)}`);
         assert(directory.has(id), 'the summary taken on the signed retry is in the directory');
         await runHeartbeatCycle(A.config, A.storage, peers, directory, { everyPeer: true });
         assert(JSON.stringify(asked.slice(first.length)) === JSON.stringify(['signed']),

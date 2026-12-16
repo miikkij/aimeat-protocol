@@ -21,6 +21,7 @@
  *     POST /v1/outbound/send take; another owner's agent is refused the same id.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-rest-parity
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the person sent to by their identity reads the message in their requests.
  *   2026-11-10 — A cursor walk of the owner-scope listing gives the same keys on GET /v1/memory?cursor
  *     and aimeat_memory_list with `cursor`, each once.
@@ -31,6 +32,7 @@ import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { markEmailVerified } from './helpers/verified-email.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -246,7 +248,7 @@ await test('Memory: a multi-word search returns the same keys on both surfaces',
     const mcp = await agent.session.call('aimeat_memory_search', { query: 'alpha gamma' });
     assert(!mcp.isError, `MCP search: ${mcp.text}`);
     const mcpKeys = (mcp.data.hits as any[]).map(h => h.key).filter((k: string) => k.startsWith(MEM)).sort();
-    assert(JSON.stringify(restKeys) === JSON.stringify(mcpKeys), `REST ${JSON.stringify(restKeys)} vs MCP ${JSON.stringify(mcpKeys)}`);
+    assert(sameJson(restKeys, mcpKeys), `REST ${JSON.stringify(restKeys)} vs MCP ${JSON.stringify(mcpKeys)}`);
     assert(restKeys.includes(`${MEM}.one`) && restKeys.includes(`${MEM}.two`) && !restKeys.includes(`${MEM}.three`),
         `either word finds its record and neither finds the third: ${JSON.stringify(restKeys)}`);
 });
@@ -266,7 +268,7 @@ await test('Memory: the owner-scope listing lists a key held by the owner and th
     const items = Array.isArray(mcp.data) ? mcp.data : mcp.data.items;
     const mcpKeys = (items as any[]).map(i => i.key).sort();
     assert(restKeys.filter(k => k === shared).length === 1, `REST lists ${shared} ${restKeys.filter(k => k === shared).length} times`);
-    assert(JSON.stringify(restKeys) === JSON.stringify(mcpKeys), `REST ${JSON.stringify(restKeys)} vs MCP ${JSON.stringify(mcpKeys)}`);
+    assert(sameJson(restKeys, mcpKeys), `REST ${JSON.stringify(restKeys)} vs MCP ${JSON.stringify(mcpKeys)}`);
 });
 
 await test('A cursor walk of the owner-scope listing gives the same keys on REST and aimeat_memory_list, each once', async () => {
@@ -289,8 +291,8 @@ await test('A cursor walk of the owner-scope listing gives the same keys on REST
         if (page.data.next_cursor === null) break;
         cursor = page.data.next_cursor;
     }
-    assert(JSON.stringify(walkRest) === JSON.stringify(whole), `REST walk ${JSON.stringify(walkRest)} vs whole ${JSON.stringify(whole)}`);
-    assert(JSON.stringify(walkMcp) === JSON.stringify(whole), `MCP walk ${JSON.stringify(walkMcp)} vs whole ${JSON.stringify(whole)}`);
+    assert(sameJson(walkRest, whole), `REST walk ${JSON.stringify(walkRest)} vs whole ${JSON.stringify(whole)}`);
+    assert(sameJson(walkMcp, whole), `MCP walk ${JSON.stringify(walkMcp)} vs whole ${JSON.stringify(whole)}`);
 });
 
 // ── Organism archive ─────────────────────────────────────────────────────────

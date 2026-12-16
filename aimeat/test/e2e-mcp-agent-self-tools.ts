@@ -21,6 +21,7 @@
  *   - Phase 5: narrowing a '*' agent
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-agent-self-tools
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 2a: the owner reads the reported event on GET /v1/agents/:name/telemetry and another owner is
  *     refused 403; 2c: the activity carries the node's record of the calls it served the agent, the telemetry
  *     report among them, and the owner reads the same count on REST (Rule 2b, stub scan round 2 B6, B25).
@@ -33,6 +34,7 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -221,7 +223,7 @@ await test('5a. scope narrow: the \'*\' agent uses memory:write once, and the ma
     assert(!r.isError && Array.isArray(r.data.scopes) && !r.data.scopes.includes('*') && r.data.scopes.includes('memory:write'),
         `narrow: ${r.text.slice(0, 300)}`);
     const row = await rowOf(star);
-    assert(JSON.stringify(row?.default_scopes) === JSON.stringify(r.data.scopes), `the stored list: ${short(row?.default_scopes)}`);
+    assert(sameJson(row?.default_scopes, r.data.scopes), `the stored list: ${short(row?.default_scopes)}`);
 });
 
 await test('5b. scope narrow: an agent that no longer holds \'*\' is refused, and the tool is not offered without agent:permissions', async () => {

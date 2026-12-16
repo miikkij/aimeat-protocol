@@ -19,6 +19,7 @@
  *   - Phase 4: the CLI and connector tool, through its handler: refused, published, read back, called
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-tools-key
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 7 reads the manifest published under an id that names no app back from memory.
  *   2026-12-14 — Phase 5: an app with no manifest answers ok with `publishes_tools: false` and a
  *     sentence; an app closed to the reader and an unknown app keep 404 APP_TOOLS_NOT_FOUND.
@@ -46,6 +47,7 @@ import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -312,7 +314,7 @@ await test('10. CLI: an invalid manifest is refused (INVALID_TOOL_MANIFEST) and 
     const r = await cli('aimeat_app_tools_publish', { app_id: APP, tools: [{ description: 'no name', price: 'abc' }] });
     assert(r.ok === false && r.error?.code === 'INVALID_TOOL_MANIFEST', `not refused: ${JSON.stringify(r).slice(0, 300)}`);
     const after = await stored();
-    assert(after.version === before.version && JSON.stringify(after.value) === JSON.stringify(before.value), 'the stored manifest changed');
+    assert(after.version === before.version && sameJson(after.value, before.value), 'the stored manifest changed');
 });
 
 await test('11. CLI: a valid manifest lands under the filename with the next version, and the agent reads it back', async () => {

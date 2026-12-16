@@ -29,6 +29,7 @@
  *   setting back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-gateway-egress
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 5f: aimeat_mcp_registry_set narrows a registry server to one owner; the registry list reads
  *     the allowlist back, the named owner's call is answered and another owner's is not, and an owner's
  *     agent is refused with the list unchanged (Rule 2b, stub scan batch A).
@@ -45,6 +46,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
 import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const UPSTREAM_PORT = Number(new URL(BASE).port || '40251') + 265;
 const UPSTREAM_URL = `http://127.0.0.1:${UPSTREAM_PORT}/mcp`;
@@ -346,7 +348,7 @@ try {
     const theirs = await json(`/v1/mcp-servers/${serverId}/call`, { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ tool: 'echo', arguments: { text: 'x' } }) });
     const absent = await json(`/v1/mcp-servers/${randomUUID()}/call`, { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ tool: 'echo', arguments: { text: 'x' } }) });
     expectRefusal(theirs, 404, 'NOT_FOUND');
-    assert(JSON.stringify(theirs.body.error) === JSON.stringify(absent.body.error), `the same answer: ${JSON.stringify(theirs.body.error)} and ${JSON.stringify(absent.body.error)}`);
+    assert(sameJson(theirs.body.error, absent.body.error), `the same answer: ${JSON.stringify(theirs.body.error)} and ${JSON.stringify(absent.body.error)}`);
   });
 
   await test('4b. The operator in person switches registry-only off, and the server answers its owner again and nobody else', async () => {

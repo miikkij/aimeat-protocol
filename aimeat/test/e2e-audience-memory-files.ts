@@ -12,6 +12,7 @@
  * @structure Setup · 1-6 memory · 7-12 files · 13-15 PATCH a file · 16 leaving · Cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-audience-memory-files
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: a malformed organism id stores no key; the refused PATCHes by another owner
  *     and by nobody leave the file at 'members' on the list.
  *   v1.2.0 — 2026-11-28 — 16c: a member who leaves takes their organism records with them; they read
@@ -24,6 +25,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 let passed = 0, failed = 0;
@@ -204,7 +206,7 @@ await test('9. C, C\'s agent and anonymous get the 404 of a missing file', async
     assert(ca.status === 404 && ca.body.error?.code === 'NOT_FOUND', `C's agent ${ca.status} ${JSON.stringify(ca.body)}`);
     // The same answer, byte for byte, as a key nobody holds.
     const none = await readFile(`${fileKey}.none`, C.token);
-    assert(none.status === 404 && JSON.stringify(none.body.error) === JSON.stringify(c.body.error), `missing ${none.status} ${JSON.stringify(none.body)}`);
+    assert(none.status === 404 && sameJson(none.body.error, c.body.error), `missing ${none.status} ${JSON.stringify(none.body)}`);
     const anon = await readFile(fileKey);
     assert(anon.status === 404, `anonymous ${anon.status}`);
 });

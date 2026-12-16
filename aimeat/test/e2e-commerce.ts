@@ -8,6 +8,7 @@
  *   cross-owner 403/404 isolation Rule 10 requires.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=commerce
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 17 and 22 read the checkout session after the refused and the allowed complete.
  *   2026-11-28 — 10b and 10c moved to test/e2e-commerce-session-removal.ts, so this suite stays under
  *     its line baseline (secaudit2026nov26).
@@ -78,6 +79,7 @@ import { connectAgentByDevice } from './helpers/agent-device.js';
 import { removedOn } from './helpers/node-release.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { REST_SCOPE_GATES_ENFORCED_IN } from '../src/utils/rest-scope-release.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function setupOwner(label: string) {
     const name = `com${label}${Date.now()}`;
@@ -803,7 +805,7 @@ await test('32. MCP Server Card embeds the catalog inline (default mode) + keeps
     const feed = await (await fetch(`${BASE}/v1/commerce/feed`)).json() as any;
     const feedSkus = (feed.products || []).filter((p: any) => p.id.startsWith('app-tool:')).map((p: any) => p.id).sort();
     const cardSkus = (ct.tools || []).filter((t: any) => t.priceMoney).map((t: any) => t.sku).sort();
-    assert(JSON.stringify(feedSkus) === JSON.stringify(cardSkus), `feed/card sku drift: ${JSON.stringify({ feedSkus, cardSkus })}`);
+    assert(sameJson(feedSkus, cardSkus), `feed/card sku drift: ${JSON.stringify({ feedSkus, cardSkus })}`);
 });
 
 // ─── Seller payment rails: the credentials a seller brings themselves ───

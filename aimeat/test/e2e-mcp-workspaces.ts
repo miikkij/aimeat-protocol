@@ -5,6 +5,7 @@
  *   schema) via REST, then drives the tools as the owner's agent over MCP, and checks the
  *   membership gate with a second owner's organism.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 14, 15c, 39 and 40 read the workspace back after the write or the refusal.
  *   2026-12-06 — 24b reads the manifest through the workspace read and writes the creator's copy: the
  *     organism holds the provisioned manifest since 2026-12-05.
@@ -84,6 +85,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function signMsg(privB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'));
@@ -243,7 +245,7 @@ await test('3d. a key from ANOTHER workspace or organism stays missing, by its o
     const rd = await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: foreign }, 1034);
     const data = JSON.parse(rd.result.content[0].text);
     assert((data.items || []).length === 0, 'nothing is returned for a key that is not in this workspace');
-    assert(JSON.stringify(data.missing) === JSON.stringify(foreign), `missing names what was asked, got ${JSON.stringify(data.missing)}`);
+    assert(sameJson(data.missing, foreign), `missing names what was asked, got ${JSON.stringify(data.missing)}`);
 });
 
 await test('4. write_draft rejects a schema-invalid record', async () => {
@@ -615,7 +617,7 @@ await test('13b. read returns the LOCKED schemas, keyed by namespace, and update
     const u = await A.client.call('aimeat_workspace_update', { organism_id: bootOrgId, ws: bootWs.id, schemas: data.schemas }, 1133);
     assert(u.result.isError !== true, `resending the read map must be accepted: ${u.result.content?.[0]?.text}`);
     const again = JSON.parse((await A.client.call('aimeat_workspace_read', { organism_id: bootOrgId, ws: bootWs.id }, 1134)).result.content[0].text);
-    assert(JSON.stringify(again.schemas['shared.items']) === JSON.stringify(locked), 'the lock survives the round-trip unchanged');
+    assert(sameJson(again.schemas['shared.items'], locked), 'the lock survives the round-trip unchanged');
 });
 
 await test('13c. the batch-open branch does NOT carry schemas (they belong with the manifest)', async () => {
@@ -1059,10 +1061,10 @@ await test('44. GET /workspace/index answers what aimeat_workspace_read answers,
     const idx = await restAs(A.agentToken, `/v1/organisms/${orgId}/workspace/index?ws=${WS}&bounded=true`);
     assert(idx.status === 200, `index ${idx.status}: ${JSON.stringify(idx.body.error)}`);
     const tool = JSON.parse((await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS }, 144)).result.content[0].text);
-    assert(JSON.stringify(idx.body.data) === JSON.stringify(tool), 'the index differs from the MCP tool');
+    assert(sameJson(idx.body.data, tool), 'the index differs from the MCP tool');
     const opened = await restAs(A.agentToken, `/v1/organisms/${orgId}/workspace/index?ws=${WS}&ids=n1,no-such-id&space=note&bounded=true`);
     const toolOpened = JSON.parse((await A.client.call('aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['n1', 'no-such-id'], space: 'note' }, 1441)).result.content[0].text);
-    assert(opened.status === 200 && JSON.stringify(opened.body.data) === JSON.stringify(toolOpened), `opened ids differ: ${JSON.stringify(opened.body).slice(0, 300)}`);
+    assert(opened.status === 200 && sameJson(opened.body.data, toolOpened), `opened ids differ: ${JSON.stringify(opened.body).slice(0, 300)}`);
     assert((opened.body.data.missing ?? []).includes('no-such-id'), 'an unknown id is reported missing');
 });
 

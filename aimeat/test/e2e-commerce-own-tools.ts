@@ -16,7 +16,10 @@
  *     catalog); A's agent holds ext:invoke, the word the backing extension action asks from 4.0.0.
  *   v1.2.0 — 2026-12-14 — 601 own tools: the own half was cut at 500 in the store's order and said
  *     nothing (incident get-v1-commerce-tools-include-own-cuts-an-owner-s-own-app-to).
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
+import { sameJson } from './helpers/same-json.js';
+
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
 let passed = 0, failed = 0;
@@ -143,13 +146,13 @@ await test('anonymous: the catalog lists the priced tools only, and include=own 
     assert(anonymous.every(t => t.own === undefined), 'no entry carries own');
     const flagged = await catalog(undefined, '?include=own');
     assert(flagged.status === 200, `flagged anonymous ${flagged.status}`);
-    assert(JSON.stringify(skus(flagged.body.tools)) === JSON.stringify(skus(anonymous)), 'include=own without a token is the anonymous answer');
+    assert(sameJson(skus(flagged.body.tools), skus(anonymous)), 'include=own without a token is the anonymous answer');
 });
 
 await test('A\'s agent without the flag gets the anonymous catalog, in the same order', async () => {
     const r = await catalog(aAgent);
     assert(r.status === 200, `catalog ${r.status}: ${JSON.stringify(r.body?.error)}`);
-    assert(JSON.stringify(skus(r.body.tools)) === JSON.stringify(skus(anonymous)), 'the unflagged answer did not change');
+    assert(sameJson(skus(r.body.tools), skus(anonymous)), 'the unflagged answer did not change');
 });
 
 let ownEntry: any;
@@ -159,7 +162,7 @@ await test('A\'s agent with include=own sees A\'s free callable tool once, marke
     assert(r.status === 200, `catalog ${r.status}: ${JSON.stringify(r.body?.error)}`);
     const tools: any[] = r.body.tools;
     assert(r.body.total === tools.length, 'total counts every entry');
-    assert(JSON.stringify(skus(tools.slice(0, anonymous.length))) === JSON.stringify(skus(anonymous)), 'the priced entries come first, unchanged');
+    assert(sameJson(skus(tools.slice(0, anonymous.length)), skus(anonymous)), 'the priced entries come first, unchanged');
     const own = tools.slice(anonymous.length);
     assert(own.length === 1, `exactly one own entry: ${JSON.stringify(own.map(t => t.sku))}`);
     ownEntry = own[0];
@@ -167,7 +170,7 @@ await test('A\'s agent with include=own sees A\'s free callable tool once, marke
     assert(ownEntry.app === `${a.name}/${A_FREE}` && ownEntry.ownerName === a.name, `app ${ownEntry.app} owner ${ownEntry.ownerName}`);
     assert(ownEntry.own === true && ownEntry.price === null, `own ${ownEntry.own} price ${JSON.stringify(ownEntry.price)}`);
     assert(ownEntry.fulfillment === 'call' && ownEntry.description === 'A runs this for free', `fulfillment ${ownEntry.fulfillment}`);
-    assert(JSON.stringify(ownEntry.inputSchema) === JSON.stringify(schema), 'inputSchema as published');
+    assert(sameJson(ownEntry.inputSchema, schema), 'inputSchema as published');
     assert(typeof ownEntry.webmcp?.invoke === 'string' && ownEntry.webmcp.invoke.endsWith(`/v1/apps/${a.name}/${A_FREE}/webmcp/tools/free_call`), `invoke ${ownEntry.webmcp?.invoke}`);
     assert(ownEntry.checkout_item === undefined, 'an own free tool has nothing to check out');
     assert(tools.filter(t => t.name === 'free_call').length === 1, 'listed once');
@@ -229,7 +232,7 @@ await test('A\'s agent with include=own gets all 601 own tools in key order, and
     }
     const apps = bigOwn.map(t => t.appId as string);
     const sorted = [...apps].sort((x, y) => (`apps.${x}.tools` < `apps.${y}.tools` ? -1 : `apps.${x}.tools` > `apps.${y}.tools` ? 1 : 0));
-    assert(JSON.stringify(apps) === JSON.stringify(sorted), 'own entries come in key order');
+    assert(sameJson(apps, sorted), 'own entries come in key order');
 });
 
 await test('the 601st own tool, past the old cut at 500 in any order, runs on its listed invoke URL', async () => {

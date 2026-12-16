@@ -10,6 +10,7 @@
  *       subdomain form (x-app-origin + x-subdomain).
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-app-origin.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-12 — An app with no icon image keeps its manifest icons and the node's /favicon.ico; after
  *     an upload the manifest lists the app's picture alone, for any and maskable, at the size read
  *     from its header, and /favicon.ico serves the picture.
@@ -79,6 +80,7 @@ import { resolve } from 'node:path';
 import { hostRequest, type HostResponse } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = process.env.E2E_APP_ORIGIN_PORT ?? '28262';
 const BASE = `http://localhost:${PORT}`;
@@ -469,7 +471,7 @@ async function main() {
 
             // Chrome installs from the manifest: the app's picture alone (after the emoji SVG it lost), any and maskable, at its header's size; and the tab's /favicon.ico is the same 70 bytes, cached five minutes.
             const man = (await onAppOrigin('/manifest.webmanifest', SUB)).json<{ icons?: unknown[] }>();
-            assert(JSON.stringify(man.icons) === JSON.stringify(['any', 'maskable'].map((purpose) => ({ src: '/apple-touch-icon.png', sizes: '1x1', type: 'image/png', purpose }))), `the app's own picture in place of the emoji and the apex icons: ${JSON.stringify(man.icons)}`);
+            assert(sameJson(man.icons, ['any', 'maskable'].map((purpose) => ({ src: '/apple-touch-icon.png', sizes: '1x1', type: 'image/png', purpose }))), `the app's own picture in place of the emoji and the apex icons: ${JSON.stringify(man.icons)}`);
             const fav = await onAppOrigin('/favicon.ico', SUB);
             assert(fav.status === 200 && (fav.header('content-type') ?? '').includes('image/png') && fav.header('content-length') === '70' && fav.header('x-content-type-options') === 'nosniff' && /max-age=300\b/.test(fav.header('cache-control') ?? ''), `the favicon is the app's PNG: ${fav.status} ${fav.header('content-type')} ${fav.header('content-length')} ${fav.header('cache-control')}`);
         });
@@ -700,7 +702,7 @@ async function main() {
             const r = await json('/.well-known/oauth-protected-resource');
             assert(r.status === 200, `status ${r.status}`);
             assert(r.body.resource === BASE, `the bare URL must name the origin, got: ${r.body.resource}`);
-            assert(JSON.stringify(r.body.authorization_servers) === JSON.stringify([BASE]), `apex AS: ${JSON.stringify(r.body.authorization_servers)}`);
+            assert(sameJson(r.body.authorization_servers, [BASE]), `apex AS: ${JSON.stringify(r.body.authorization_servers)}`);
         });
 
         // …and the MCP endpoint keeps a document of its own, at the address §3.1 gives it. Without
@@ -717,7 +719,7 @@ async function main() {
             assert(res.status === 200, `status ${res.status}`);
             const body = res.json<any>();
             assert(body.resource === APP_ORIGIN, `resource is this origin, got: ${body.resource}`);
-            assert(JSON.stringify(body.authorization_servers) === JSON.stringify([BASE]),
+            assert(sameJson(body.authorization_servers, [BASE]),
                 `the node issues the tokens: ${JSON.stringify(body.authorization_servers)}`);
             assert(body.aimeat?.app === `${owner}/${filename}`, `names the app: ${JSON.stringify(body.aimeat)}`);
             assert(body.aimeat?.app_id === filename, 'the app id keeps its extension');

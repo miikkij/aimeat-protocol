@@ -31,10 +31,12 @@
  *     operator's agent
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-operator-site-tools
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W27: F11b-01, F16a-02).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36);
@@ -184,7 +186,7 @@ await test("aimeat_theme_policy_set: refused to the ordinary owner's agent, the 
     const refused = await callTool(memTheme, 'aimeat_theme_policy_set', { offered: ['aimeat', themeId], default: themeId });
     assertHandlerRefusal(refused, 'member policy_set', /ACCESS_DENIED|runs this installation/);
     const mid = (await json('/v1/themes/all', authed(op.token))).body.data.policy;
-    assert(JSON.stringify(mid) === JSON.stringify(before), `the refused policy landed: ${short(mid)}`);
+    assert(sameJson(mid, before), `the refused policy landed: ${short(mid)}`);
 
     const ok = await callTool(opTheme, 'aimeat_theme_policy_set', { offered: ['aimeat', themeId], default: 'aimeat' });
     assert(!ok.isError && ok.data.saved === true, `operator policy_set: ${ok.text.slice(0, 300)}`);

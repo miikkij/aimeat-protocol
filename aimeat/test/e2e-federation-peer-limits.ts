@@ -20,6 +20,7 @@
  *   summary and resolve · 5 package repository doors
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-peer-limits
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-04 — M's node card listens on 28981, in the band a suite's fixed ports belong to
  *     (scripts/check-suite-ports.ts). It listened on 49981, in the range Windows hands out by itself:
  *     on a machine where Windows had reserved 49898-49997 the listen failed with EACCES before the
@@ -42,6 +43,7 @@ import { audienceProof, deliveryProof, signedGetHeaders, SERVICE_SUMMARY_PURPOSE
 import { bodyDigest, SALE_PURPOSE, CLAIM_PURPOSE } from '../src/services/packages/sale/package-sale-auth.js';
 import { performKeyExchange } from '../src/services/federation/helpers.js';
 import { bootNode, setupOperator, addPeer, startFakePeer, seen, auth, type NodeState } from './helpers/federation-two-node.js';
+import { sameJson } from './helpers/same-json.js';
 
 let passed = 0;
 let failed = 0;
@@ -211,7 +213,7 @@ await test('R5b. An OLDER replicate of the same key is refused as incoming_older
     const r = await asM('/v1/federation/replicate', stale);
     assert(r.status === 200 && r.body.data?.conflict_resolution === 'incoming_older', `older replicate: ${r.status} ${JSON.stringify(r.body)}`);
     const stored = await V.storage.getMemory(gaii, `replica:${M_NODE}:${key}`);
-    assert(JSON.stringify(stored?.value) === JSON.stringify({ from: 'peer M' }), `the older replicate overwrote the newer value: ${JSON.stringify(stored?.value)}`);
+    assert(sameJson(stored?.value, { from: 'peer M' }), `the older replicate overwrote the newer value: ${JSON.stringify(stored?.value)}`);
     const conflicts = (await V.storage.listMemory(gaii, {})).filter(m => m.key.includes('._conflict_'));
     assert(conflicts.length === 1, `a refused older replicate wrote a conflict copy: ${JSON.stringify(conflicts.map(m => m.key))}`);
 });

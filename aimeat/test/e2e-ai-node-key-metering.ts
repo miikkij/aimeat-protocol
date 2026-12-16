@@ -35,6 +35,7 @@
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-node-key-metering
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.2 -- 2026-11-21 -- U6 asserts the provider is cut off when the caller leaves: the proxy's abort
  *     listens on the response's close since llm-proxy.ts v1.14.2; settled once, as before.
  *   v1.0.1 -- 2026-10-28 -- Port 40465 -> 28465, main's move of fixed suite ports out of the claims range.
@@ -51,6 +52,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeAiProvider, chatJson, sseChat, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 // Its own port, in the suites' fixed band (28000-29999) outside what the claims board hands out; the
 // stub takes an ephemeral one.
@@ -232,7 +234,7 @@ const frame = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
       const r = await proxy(t, { messages: [{ role: 'user', content: 'U4TOOLS hello' }], tools, tool_choice: 'auto', max_tokens: 16 });
       assert(r.status === 200, `status ${r.status}`);
       const sent = stub.requestsFor('chat').filter(marked('U4TOOLS')).at(-1)!;
-      assert(JSON.stringify(sent.json?.tools) === JSON.stringify(tools) && sent.json?.tool_choice === 'auto', `the tools as given: ${JSON.stringify(sent.json?.tools)}`);
+      assert(sameJson(sent.json?.tools, tools) && sent.json?.tool_choice === 'auto', `the tools as given: ${JSON.stringify(sent.json?.tools)}`);
       assert(sent.json?.model === NODE_MODEL, `on the node's model, got ${sent.json?.model}`);
     });
 

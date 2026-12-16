@@ -45,6 +45,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(priv: string, message: string): Promise<string> {
@@ -521,7 +522,7 @@ await test('15. From the chat: an agent sends a broadcast and reads its results 
     const r = await callTool(s, 'aimeat_dm_broadcast_summary', { broadcast_id: id });
     assert(!r.isError && r.data.broadcast_id === id && r.data.total === 2 && r.data.mode === 'broadcast', `summary: ${r.text.slice(0, 300)}`);
     const who = (r.data.recipients as any[]).map(x => x.recipient).sort();
-    assert(JSON.stringify(who) === JSON.stringify([bob.ghii, carol.ghii].sort()), `the two recipients: ${JSON.stringify(who)}`);
+    assert(sameJson(who, [bob.ghii, carol.ghii].sort()), `the two recipients: ${JSON.stringify(who)}`);
     // The same answer over REST, for the agent that sent it.
     const rest = await json(`/v1/messages/broadcast/${id}`, { headers: { Authorization: `Bearer ${agent.token}` } });
     assert(rest.status === 200 && rest.body.data.total === 2, `REST by the agent: ${rest.status}`);

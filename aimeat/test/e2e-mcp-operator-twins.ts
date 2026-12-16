@@ -16,11 +16,13 @@
  *        answered the owner's balance and left the last three out.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-operator-twins
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — Initial (portion 17, F-df9bc59a9b and coherence C7).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { BASE, assert, json, test, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now().toString(36).slice(-6);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -168,11 +170,11 @@ await test('2a. alice holds morsels; the tool and the route answer alice\'s agen
     assert(viaTool && viaRest, 'alice\'s agent is on both lists');
     assert(viaRest.morsel_balance === 0, `the route answers the agent record's balance, which is 0: ${viaRest.morsel_balance}`);
     assert(viaTool.morsel_balance === viaRest.morsel_balance, `morsel_balance: tool ${viaTool.morsel_balance}, route ${viaRest.morsel_balance}`);
-    assert(JSON.stringify(viaTool.default_scopes) === JSON.stringify(viaRest.default_scopes)
+    assert(sameJson(viaTool.default_scopes, viaRest.default_scopes)
         && Array.isArray(viaTool.default_scopes) && viaTool.default_scopes.includes('wallet:read'),
         `default_scopes: tool ${JSON.stringify(viaTool.default_scopes)}, route ${JSON.stringify(viaRest.default_scopes)}`);
     for (const field of Object.keys(viaRest)) {
-        assert(JSON.stringify(viaTool[field]) === JSON.stringify(viaRest[field]), `${field}: tool ${JSON.stringify(viaTool[field])}, route ${JSON.stringify(viaRest[field])}`);
+        assert(sameJson(viaTool[field], viaRest[field]), `${field}: tool ${JSON.stringify(viaTool[field])}, route ${JSON.stringify(viaRest[field])}`);
     }
 });
 

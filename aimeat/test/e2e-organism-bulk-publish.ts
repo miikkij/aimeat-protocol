@@ -6,6 +6,7 @@
  *   version, ownership), drafts are consumed, an unchanged re-publish is change-guard skipped, and the
  *   route's authorization holds (non-member → 403, publish review gate → 409).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-15 — Audit M237, M238: the publish review gate refuses the batch (409) and gates
  *     the single publish (202); parity compares owner, visibility, tags and the write guard.
  *   v1.1.0 — 2026-09-26 — A record the batch refuses opens none of its embedded files, and the record
@@ -31,6 +32,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 async function setupOwner(label: string) {
     const name = `bp${label}${Date.now()}`;
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'BP', password: 'BulkPub12' }) });
@@ -111,7 +113,7 @@ await test('Batch publish == single publish: owner, visibility and tags, and the
         assert(!!s.item && !!b.item, `${copy}: both records exist (${!!s.item}/${!!b.item})`);
         assert(s.item.owner_gaii === `${A.name}@${s.node}` && b.item.owner_gaii === s.item.owner_gaii, `${copy} owner: single ${s.item.owner_gaii}, batch ${b.item.owner_gaii}`);
         assert(b.item.visibility === s.item.visibility, `${copy} visibility: single ${s.item.visibility}, batch ${b.item.visibility}`);
-        assert(JSON.stringify([...(b.item.tags ?? [])].sort()) === JSON.stringify([...(s.item.tags ?? [])].sort()) && (s.item.tags ?? []).includes('m238'),
+        assert(sameJson([...(b.item.tags ?? [])].sort(), [...(s.item.tags ?? [])].sort()) && (s.item.tags ?? []).includes('m238'),
             `${copy} tags: single ${JSON.stringify(s.item.tags)}, batch ${JSON.stringify(b.item.tags)}`);
     }
     // The guard: a second publish over an existing record in an append-only space is refused on both.

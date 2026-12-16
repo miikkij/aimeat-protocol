@@ -22,6 +22,7 @@
  *   THE RECEIVER runs on 127.0.0.1, which the runner admits with AIMEAT_ALLOW_PRIVATE_EGRESS=true,
  *   on E2E_SHARED_SECRET_PORT (28676 by default).
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 11: the list starts empty and the colleague is refused; the agent's set over
  *     aimeat_extension_config_set then admits the colleague's call with the installer's key, and the
  *     plain agent's refused set leaves the list as it was (Rule 2b, stub scan round 2 B22).
@@ -33,6 +34,7 @@ import { createServer, type Server } from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const RECEIVER_PORT = parseInt(process.env.E2E_SHARED_SECRET_PORT ?? '28676', 10);
@@ -163,10 +165,10 @@ await test('4. a secret not stored, or stored with no host, is refused and nothi
 
 await test('5. the installer in person shares the key; the public detail names it, never its value', async () => {
     const r = await share(EXT, installer.token, [KEY]);
-    assert(r.status === 200 && JSON.stringify(r.body?.data?.shared_vault_secrets) === JSON.stringify([KEY]), `share: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 200 && sameJson(r.body?.data?.shared_vault_secrets, [KEY]), `share: ${r.status} ${JSON.stringify(r.body)}`);
     const d = await json(`/v1/extensions/${EXT}`, { headers: auth(colleague.token) });
     const detail = d.body?.data?.extension ?? d.body?.data;
-    assert(JSON.stringify(detail?.shared_vault_secrets) === JSON.stringify([KEY]), `detail: ${JSON.stringify(detail?.shared_vault_secrets)}`);
+    assert(sameJson(detail?.shared_vault_secrets, [KEY]), `detail: ${JSON.stringify(detail?.shared_vault_secrets)}`);
     assert(!JSON.stringify(d.body).includes(VALUE), 'the detail carries the value');
 });
 
@@ -204,7 +206,7 @@ await test('9. an update of the extension keeps the list, and the use keeps work
     assert(put.status === 200, `update ${put.status}: ${JSON.stringify(put.body?.error)}`);
     const d = await json(`/v1/extensions/${EXT}`, { headers: auth(installer.token) });
     const detail = d.body?.data?.extension ?? d.body?.data;
-    assert(JSON.stringify(detail?.shared_vault_secrets) === JSON.stringify([KEY]), `after update: ${JSON.stringify(detail?.shared_vault_secrets)}`);
+    assert(sameJson(detail?.shared_vault_secrets, [KEY]), `after update: ${JSON.stringify(detail?.shared_vault_secrets)}`);
     deliveries.length = 0;
     const out = await probe(EXT, colleague.token, '/after-update', KEY);
     assert(out.failed === null && arrived('/after-update')[0]?.headers['x-api-key'] === VALUE, `after update: ${JSON.stringify(out)}`);
@@ -232,7 +234,7 @@ await test('11. over MCP, an agent of the installer holding secrets:manage sets 
     const manager = await makeAgent(BASE, installer, ['ext:write', 'ext:invoke', 'secrets:manage']);
     const session = await openSession(BASE, manager.token, 'shared-secret');
     const ok = await callTool(session, 'aimeat_extension_config_set', { name: EXT, shared_vault_secrets: [KEY] });
-    assert(!ok.isError && JSON.stringify(ok.data?.shared_vault_secrets) === JSON.stringify([KEY]), `manager: ${ok.text}`);
+    assert(!ok.isError && sameJson(ok.data?.shared_vault_secrets, [KEY]), `manager: ${ok.text}`);
     deliveries.length = 0;
     const admitted = await probe(EXT, colleague.token, '/after-mcp', KEY);
     assert(admitted.failed === null && arrived('/after-mcp')[0]?.headers['x-api-key'] === 'zz-rotated-zz', `the colleague's call after the MCP set: ${JSON.stringify(admitted)}`);
@@ -242,7 +244,7 @@ await test('11. over MCP, an agent of the installer holding secrets:manage sets 
     assert(no.isError && no.text.startsWith('SECRETS_MANAGE_REQUIRED'), `plain agent: ${no.text}`);
     const d = await json(`/v1/extensions/${EXT}`, { headers: auth(installer.token) });
     const detail = d.body?.data?.extension ?? d.body?.data;
-    assert(JSON.stringify(detail?.shared_vault_secrets) === JSON.stringify([KEY]), `the refused set changed the list: ${JSON.stringify(detail?.shared_vault_secrets)}`);
+    assert(sameJson(detail?.shared_vault_secrets, [KEY]), `the refused set changed the list: ${JSON.stringify(detail?.shared_vault_secrets)}`);
     const both = await callTool(session, 'aimeat_extension_config_set', { name: EXT, shared_vault_secrets: [KEY], config: { x: 1 } });
     assert(both.isError && both.text.startsWith('INVALID_INPUT'), `both: ${both.text}`);
 });

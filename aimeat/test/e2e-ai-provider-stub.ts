@@ -39,6 +39,7 @@
  *   - phase 9: the living-document pulse's derive loop, its gate, its stop and its guards
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-provider-stub.ts
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-21 -- The node it starts is test/helpers/ai-provider-stub-node.ts (pure extraction, 800-line limit).
  *   2026-11-21 -- 2b2: a caller that leaves a streamed proxy answer cancels the provider call, and a
  *     stream read to the end is not cancelled (the abort listens on the response's close now).
@@ -90,6 +91,7 @@ import {
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
+import { sameJson } from './helpers/same-json.js';
 
 // 28314/28315 are this suite's own pair. E2E_AI_STUB_PORT is already e2e-ai-provenance's variable,
 // so these carry their own names rather than quietly moving that suite's stub.
@@ -648,7 +650,7 @@ const carries = (marker: string) => (r: RecordedRequest) => r.body.includes(mark
         } });
         const verbose = await transcribe({ verbose: true });
         assert(verbose.status === 200, `verbose: ${verbose.status} ${JSON.stringify(verbose.body?.error)}`);
-        assert(JSON.stringify(verbose.body.data.segments) === JSON.stringify([{ start: 0, end: 1.5, text: 'One.' }, { start: 1.5, end: 3.5, text: 'Two.' }]),
+        assert(sameJson(verbose.body.data.segments, [{ start: 0, end: 1.5, text: 'One.' }, { start: 1.5, end: 3.5, text: 'Two.' }]),
             `segments: ${JSON.stringify(verbose.body.data.segments)}`);
         assert(verbose.body.data.seconds === 3.5, `the verbose duration stands in for usage.seconds: ${verbose.body.data.seconds}`);
         provider.queue('transcriptions', transcriptionJson({ text: 'unmeasured' }));

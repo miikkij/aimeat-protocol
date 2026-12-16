@@ -13,6 +13,7 @@
  * @structure setup (provider ext + priced manifest + consumer contract) · one test per (surface × principal)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=money-audit
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — Audit M085: an anonymous POST /v1/capabilities/:id/invoke is 401 and moves no balance.
  *   2026-10-31 — BROKEN BINDING: a contracted call to a tool bound to a missing capability, or to another
  *     owner's, costs nothing on the REST door and its MCP twin (secaudit 2026-10-31 inv-05).
@@ -57,6 +58,7 @@ import { registerExchangeRunTools } from '../src/mcp/exchange-run.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -851,7 +853,7 @@ await test('PROJECTION · reconciling twice changes nothing — the source is th
     const put = await json('/v1/memory', { method: 'POST', headers: auth(provider.token), body: JSON.stringify({ key: `apps.${APP}.tools`, visibility: 'public', value: rec.body.data.value ?? rec.body.data.record?.value }) });
     assert(put.status === 201 || put.status === 200, `re-put ${put.status}`);
     const second = await snap();
-    assert(JSON.stringify(first) === JSON.stringify(second), `idempotent:\n  before ${JSON.stringify(first)}\n  after  ${JSON.stringify(second)}`);
+    assert(sameJson(first, second), `idempotent:\n  before ${JSON.stringify(first)}\n  after  ${JSON.stringify(second)}`);
 });
 
 // ── GRANTS: the provider carries a member instead of billing them ────────────────────────────────
@@ -1258,7 +1260,7 @@ await test('MERGE · operator-only, and a dry run changes nothing', async () => 
     assert(dry.body.data.dry_run === true, 'it reports itself as a dry run');
     assert(typeof dry.body.data.scanned === 'number' && dry.body.data.scanned > 0, `it scanned something: ${dry.body.data.scanned}`);
     const after = await json('/v1/exchange/entitlements', { headers: auth(consumer.token) });
-    assert(JSON.stringify(before.body.data) === JSON.stringify(after.body.data), 'and wrote nothing');
+    assert(sameJson(before.body.data, after.body.data), 'and wrote nothing');
 });
 
 // ── ONE CHOKEPOINT ───────────────────────────────────────────────────────────────────────────────

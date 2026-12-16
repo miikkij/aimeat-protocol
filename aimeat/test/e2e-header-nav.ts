@@ -19,9 +19,11 @@
  *            list. The copy had fallen two links behind the node (`learn`, `exchange`), failing three
  *            tests over a correct change; and the reorder fixture now covers every id, because the
  *            service normalizes a saved order to include them all and a partial list cannot round-trip.
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
 import { PUBLIC_NAV_LINK_IDS } from '../src/services/site.js';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -136,13 +138,13 @@ await test('PUT /v1/site/header-nav (operator) — reorder + hide one → 200', 
         body: JSON.stringify({ order: NEW_ORDER, hidden: ['business'] }),
     }));
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-    assert(JSON.stringify(body.data.order) === JSON.stringify(NEW_ORDER), `order: ${JSON.stringify(body.data.order)}`);
+    assert(sameJson(body.data.order, NEW_ORDER), `order: ${JSON.stringify(body.data.order)}`);
     assert(body.data.hidden.length === 1 && body.data.hidden[0] === 'business', `hidden: ${JSON.stringify(body.data.hidden)}`);
 });
 
 await test('GET /v1/site/header-nav — reflects saved config', async () => {
     const { body } = await json('/v1/site/header-nav');
-    assert(JSON.stringify(body.data.order) === JSON.stringify(NEW_ORDER), `order: ${JSON.stringify(body.data.order)}`);
+    assert(sameJson(body.data.order, NEW_ORDER), `order: ${JSON.stringify(body.data.order)}`);
     assert(body.data.hidden.includes('business'), 'business should be hidden');
 });
 
@@ -153,7 +155,7 @@ console.log('\nValidation');
 // visitor renders reads it, so a 422 that wrote first would be the worse bug.
 async function assertSavedConfigKept(): Promise<void> {
     const { body } = await json('/v1/site/header-nav');
-    assert(JSON.stringify(body.data.order) === JSON.stringify(NEW_ORDER), `the refused save changed order: ${JSON.stringify(body.data.order)}`);
+    assert(sameJson(body.data.order, NEW_ORDER), `the refused save changed order: ${JSON.stringify(body.data.order)}`);
     assert(JSON.stringify(body.data.hidden) === JSON.stringify(['business']), `the refused save changed hidden: ${JSON.stringify(body.data.hidden)}`);
 }
 

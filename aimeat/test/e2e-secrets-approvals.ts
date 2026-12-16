@@ -26,6 +26,7 @@
  *   THE RECEIVER runs on 127.0.0.1 (the runner admits private egress) on E2E_SECRETS_APPROVALS_PORT,
  *   28675 by default.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 26: aimeat_secret_approval_withdraw over MCP by the owner's agent; the owner reads the approval
  *     gone and the extension's next call is refused; another owner's agent is refused and the approval stays
  *     (Rule 2b, stub scan batch A).
@@ -45,6 +46,7 @@ import { openSession, callTool } from './helpers/mcp-session.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { keepExtensionFirstUseOnce, FIRST_USE_KEEP_KEY, FIRST_USE_KEEP_STEP_KEY } from '../src/services/extension/first-use-keep.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -226,7 +228,7 @@ await test('1. uses_secrets is stored and public with the extension; a host with
     const r = await json(`/v1/extensions/${OWN_EXT}`);
     const uses = r.body.data?.extension?.uses_secrets ?? [];
     const one = uses.find((u: any) => u.name === 'K_APP');
-    assert(one && JSON.stringify(one.hosts) === JSON.stringify([RECEIVER_HOST]) && one.why === WHY, `uses_secrets: ${JSON.stringify(uses)}`);
+    assert(one && sameJson(one.hosts, [RECEIVER_HOST]) && one.why === WHY, `uses_secrets: ${JSON.stringify(uses)}`);
     const bad = await json('/v1/extensions', {
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ manifest: manifestFor(`sap-bad-${STAMP}`, 'https://api.example.com'), scripts: { 'actions/probe.js': PROBE_JS, 'actions/fixed.js': FIXED_JS } }),
@@ -242,7 +244,7 @@ await test("2. OLD USE: the owner's app binds an unbound secret on first use to 
     const out = await probe(OWN_EXT, appToken, `${RECEIVER}/app`, 'K_APP');
     assert(out.failed === null, `refused: ${out.failed}`);
     assert(arrived('/app')[0]?.key === 'zz-app-zz', `the receiver got: ${JSON.stringify(deliveries)}`);
-    assert(JSON.stringify((await rowOf(owner.token, 'K_APP')).hosts) === JSON.stringify([RECEIVER_HOST]), 'not bound');
+    assert(sameJson((await rowOf(owner.token, 'K_APP')).hosts, [RECEIVER_HOST]), 'not bound');
 });
 
 await test("3. OLD USE: the owner's chat agent, without secrets:manage, binds on first use to the declared host", async () => {
@@ -280,7 +282,7 @@ await test('4. OLD USE: an unattended workflow step binds on first use to the de
         await sleep(250);
     }
     assert(arrived('/unattended')[0]?.key === 'zz-unatt-zz', `the receiver got: ${JSON.stringify(deliveries)}`);
-    assert(JSON.stringify((await rowOf(owner.token, 'K_UNATT')).hosts) === JSON.stringify([RECEIVER_HOST]), 'not bound');
+    assert(sameJson((await rowOf(owner.token, 'K_UNATT')).hosts, [RECEIVER_HOST]), 'not bound');
 });
 
 await test('5. HOLE: a host the extension did not declare is refused, nothing is sent or bound, and the refusal names the allow page', async () => {
@@ -617,7 +619,7 @@ await test('23. OLD CODE: an extension a \'*\' agent wrote before the update bin
     deliveries.length = 0;
     const out = await probe(MARK_EXT, appToken, `${RECEIVER}/old-code`, 'K_OLD');
     assert(out.failed === null && arrived('/old-code')[0]?.key === 'zz-old-zz', `an app's first use: ${JSON.stringify(out)}`);
-    assert(JSON.stringify((await rowOf(owner.token, 'K_OLD')).hosts) === JSON.stringify([RECEIVER_HOST]), 'not bound');
+    assert(sameJson((await rowOf(owner.token, 'K_OLD')).hosts, [RECEIVER_HOST]), 'not bound');
     await store(owner.token, 'K_UNATT', 'zz-unatt-again-zz');
     deliveries.length = 0;
     const un = await runFixedUnattended(MARK_EXT, `sap-oldwf-${STAMP}`);

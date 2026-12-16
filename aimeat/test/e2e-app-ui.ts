@@ -7,6 +7,7 @@
  *   never refused has never been tested.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-ui
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused anonymous write leaves the layout at source none.
  *   v1.4.0 — 2026-11-27 — The catalogue carries `frames` (wish-atelier-contextual-templates-pyynt-lohko-ask).
  *   v1.3.0 — 2026-10-30 — The read of an app not published yet answers the catalogue with no layout; the write still answers 404.
@@ -24,6 +25,7 @@
  *   v1.0.0 — 2026-08-27 — Initial (TARGET-074 phase 2).
  */
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -109,7 +111,7 @@ const GOOD_LAYOUT = {
         assert(cat.nav_modes.includes('canvas') && cat.nav_modes.includes('deck'),
             'every navigation mode ships from day one (decided 2026-08-27)');
         assert(cat.looks.includes('vivid') && cat.looks.includes('flat'), 'the looks are part of the vocabulary');
-        assert(JSON.stringify(cat.frames) === '[{"id":"pages"},{"id":"tool"},{"id":"stage"},{"id":"reading"}]',
+        assert(sameJson(cat.frames, JSON.parse('[{"id":"pages"},{"id":"tool"},{"id":"stage"},{"id":"reading"}]')),
             `the page frames an app plan takes: ${JSON.stringify(cat.frames)}`);
     });
 
@@ -540,7 +542,7 @@ const GOOD_LAYOUT = {
         });
         assert(w.status === 422, `expected 422, got ${w.status}`);
         const after = await json(`/v1/apps/${o.name}/${filename}/ui`);
-        assert(JSON.stringify(after.body.data.layout) === JSON.stringify(before.body.data.layout),
+        assert(sameJson(after.body.data.layout, before.body.data.layout),
             'a refused write must change nothing');
     });
 

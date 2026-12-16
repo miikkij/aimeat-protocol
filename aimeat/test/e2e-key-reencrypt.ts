@@ -16,6 +16,7 @@
  *   The stored rows are read from the node's database to see which key sealed them.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-key-reencrypt
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 4a of 2026-11-05).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -31,6 +32,7 @@ import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { decrypt, getEncryptionKey } from '../src/services/encryption.js';
 import { nodeKeyRowSealedWith } from '../src/storage/node-key-at-rest.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = 29620;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -110,7 +112,7 @@ try {
     await test('1. One data key: the status names it, the job is refused and nothing is written, a person who is not the operator is refused', async () => {
         const st = await json('/v1/admin/encryption/reencrypt', { headers: auth(operator.token) });
         assert(st.status === 200, `status ${st.status}: ${JSON.stringify(st.body?.error)}`);
-        assert(JSON.stringify(st.body.data.ring) === JSON.stringify({ keys: [0], current: 0 }), `ring ${JSON.stringify(st.body.data.ring)}`);
+        assert(sameJson(st.body.data.ring, { keys: [0], current: 0 }), `ring ${JSON.stringify(st.body.data.ring)}`);
         assert(st.body.data.job === null && st.body.data.old_key_removable === false, `job ${JSON.stringify(st.body.data.job)}`);
         const go = await json('/v1/admin/encryption/reencrypt', { method: 'POST', headers: auth(operator.token), body: '{}' });
         assert(go.status === 409 && go.body?.error?.code === 'ONE_DATA_KEY', `start ${go.status} ${JSON.stringify(go.body?.error)}`);
@@ -135,7 +137,7 @@ try {
 
     await test('3. Second key current: REST and MCP name both keys; the job moves everything to key 1 and says key 0 may go', async () => {
         const st = await json('/v1/admin/encryption/reencrypt', { headers: auth(operator.token) });
-        assert(JSON.stringify(st.body.data.ring) === JSON.stringify({ keys: [0, 1], current: 1 }), `ring ${JSON.stringify(st.body.data.ring)}`);
+        assert(sameJson(st.body.data.ring, { keys: [0, 1], current: 1 }), `ring ${JSON.stringify(st.body.data.ring)}`);
         // The operator's own agent holding operator:admin, as an operator's AI reaches the node.
         const agent = await makeAgent(BASE, operator, ['operator:admin']);
         const session = await openSession(BASE, agent.token, 'e2e-key-reencrypt');
@@ -179,7 +181,7 @@ try {
     await test('5. Key 0 removed: the node starts on key 1 alone with its identity, and the vault secret opens with it', async () => {
         const st = await json('/v1/admin/encryption/reencrypt', { headers: auth(operator.token) });
         assert(st.status === 200, `status ${st.status}: ${JSON.stringify(st.body?.error)} (an old session token verifies only with the same node identity)`);
-        assert(JSON.stringify(st.body.data.ring) === JSON.stringify({ keys: [1], current: 1 }), `ring ${JSON.stringify(st.body.data.ring)}`);
+        assert(sameJson(st.body.data.ring, { keys: [1], current: 1 }), `ring ${JSON.stringify(st.body.data.ring)}`);
         assert(!/does not open with the AIMEAT_ENCRYPTION_KEY/.test(log), 'the node key copy did not open at start');
         const onlyB = getEncryptionKey({ encryptionKey: null, totpSecretEncryptionKey: null, encryptionKey1: B, encryptionKeyCurrent: 1 })!;
         assert(decrypt(moved.secret, onlyB) === 'tok-12345', 'the vault secret does not open with key 1');

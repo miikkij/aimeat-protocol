@@ -13,12 +13,14 @@
  *        a bulk revoke by app_id does not reach another provider's grant.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=service-namespace-lists
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-27 -- Initial (secaudit2026oct26: listSplitsByProvider:any-namespace-bensplit-records,
  *     routes/admin.ts:dashboard:any-namespace-platform-fee-records,
  *     listAllEntitlements:any-namespace-entitlement-records).
  */
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 1_000_000;
@@ -113,7 +115,7 @@ await test('8a. An account and its agent do not write commerce.platform-fee. thr
   const agent = await write(malloryAgent, `commerce.platform-fee.snlag${stamp}`, { fee: 1_000_000, currency: 'EUR' });
   assert(agent.status === 403 && agent.body.error?.code === 'RESERVED_KEY', `the agent: ${agent.status} ${JSON.stringify(agent.body)}`);
   const after = await operatorFees();
-  assert(JSON.stringify(after) === JSON.stringify(before), `the figure moved: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+  assert(sameJson(after, before), `the figure moved: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
 });
 
 console.log('\n9. Metered contracts and grants');

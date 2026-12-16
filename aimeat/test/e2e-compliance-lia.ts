@@ -27,12 +27,14 @@
  *   The trial that ended is in test/unit/compliance-lia.test.ts: it needs the clock moved.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-compliance-lia
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-11-14 — An agent with compliance:write approves; the owner keeps the approval in
  *     person; the setting compliance.balancing_test (Jouni, 2026-11-14).
  *   v1.0.0 — 2026-11-13 — Initial.
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
@@ -166,7 +168,7 @@ await test('DRAFT: the purpose and basis, the data and the safeguards are filled
     assert(it.facts.nodeSafeguards.length >= 3 && it.facts.nodeSafeguards.every((s: Body) => s.text), `section 5: ${it.facts.nodeSafeguards.length}`);
     assert(it.facts.reminders.length === 1, `the employment reminder: ${JSON.stringify(it.facts.reminders)}`);
     // The only answer is the one the app shows: employees are in a dependent position.
-    assert(JSON.stringify(it.answers) === JSON.stringify({ 'balance-dependent': 'yes' }), `only evidence is answered: ${JSON.stringify(it.answers)}`);
+    assert(sameJson(it.answers, { 'balance-dependent': 'yes' }), `only evidence is answered: ${JSON.stringify(it.answers)}`);
     assert(it.answerSources['answers.balance-dependent'] === 'evidence', `marked as evidence: ${JSON.stringify(it.answerSources)}`);
     assert(it.outcome === undefined && it.unfinished.outcome === true, 'the outcome is never prefilled');
     questionIds = (d.body.data.questions as Body[]).flatMap(s => (s.questions as Body[]).map(x => x.id as string));

@@ -16,6 +16,7 @@
  *      refuses an unknown medium.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ai-provenance-served
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: the refused unknown-medium write leaves the record's value and medium as they were.
  *   v1.1.0 -- 2026-10-12 -- The setup aims the node at the loopback provider with a provider of the
  *     owner's own (PUT /v1/ai/providers/:id and PUT /v1/ai/routing) instead of PUT
@@ -24,6 +25,7 @@
  */
 import { createServer } from 'node:http';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -262,7 +264,7 @@ try {
     // The tool's input schema is the catalog's, so the SDK refuses the call before the handler runs.
     assert(bad.result?.isError === true && JSON.stringify(bad).includes('media_kind'), `an unknown medium is refused over MCP: ${JSON.stringify(bad)}`);
     const kept = await call(`/v1/memory/${encodeURIComponent(mkey)}?agent=${encodeURIComponent(agentGaii)}`, undefined, alice.token);
-    assert(kept.data?.meta?.provenance?.record?.mediaKind === 'data' && JSON.stringify(kept.data?.data?.value) === JSON.stringify({ rows: [1, 2, 3] }), `the refused write changed the record: ${kept.text.slice(0, 300)}`);
+    assert(kept.data?.meta?.provenance?.record?.mediaKind === 'data' && sameJson(kept.data?.data?.value, { rows: [1, 2, 3] }), `the refused write changed the record: ${kept.text.slice(0, 300)}`);
   });
 } finally {
   peer.closeAllConnections(); await new Promise<void>(resolve => peer.close(() => resolve()));

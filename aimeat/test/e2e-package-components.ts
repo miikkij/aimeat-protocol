@@ -28,6 +28,7 @@
  *   Part G reserved keys · Part H the owner-write words · Part I a cortex component
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-components
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: after the refused relist of a listed listing, the gallery still shows it.
  *   v1.6.0 -- 2026-12-03 -- Part G: a reserved key is refused at the package write (PACKAGE_INVALID, RELEASE.md V1); setup no longer matched.
  *   v1.5.0 -- 2026-09-26 -- Part I2: a package's cortex in the standard form (components under `spec`)
@@ -68,6 +69,7 @@ async function json(path: string, opts: RequestInit = {}) {
 
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -215,7 +217,7 @@ console.log('\nPart B — memory components');
 await test('B1. Declared entries land under their OWN keys, with their own visibility', async () => {
     const index = await json(`/v1/memory/${encodeURIComponent(`${MEM_PREFIX}.index`)}`, { headers: authH(A.token) });
     assert(index.status === 200, `index ${index.status}: ${JSON.stringify(index.body.error)}`);
-    assert(JSON.stringify(index.body.data.value) === '{"items":["a","b"]}', `value: ${JSON.stringify(index.body.data.value)}`);
+    assert(sameJson(index.body.data.value, JSON.parse('{"items":["a","b"]}')), `value: ${JSON.stringify(index.body.data.value)}`);
     assert(index.body.data.visibility === 'private', `the declared visibility is kept: ${index.body.data.visibility}`);
     assert((index.body.data.tags ?? []).includes('ledger'), `and the declared tags: ${JSON.stringify(index.body.data.tags)}`);
 
@@ -243,7 +245,7 @@ await test('B3. JSON with no `entries` lands whole, under the component\'s regis
     assert(r.status === 200, `${name} → ${r.status}: ${JSON.stringify(r.body.error)}`);
     deepStrictEqual(r.body.data.value, { threshold: 7, unit: 'days' }, 'the whole object');
     const man = await json(`/v1/memory/${encodeURIComponent(`_pkg:${name}`)}`, { headers: authH(A.token) });
-    assert(JSON.stringify(man.body.data.value) === JSON.stringify([name]), `the manifest names the one key: ${JSON.stringify(man.body.data.value)}`);
+    assert(sameJson(man.body.data.value, [name]), `the manifest names the one key: ${JSON.stringify(man.body.data.value)}`);
 });
 
 await test('B4. A body that is not JSON at all is stored as the string it is', async () => {
@@ -968,7 +970,7 @@ await test('I2. A package\'s cortex in the standard form registers its component
     const types = ((detail.body.data?.components ?? []) as any[]).map(c => c.type).sort();
     const artifacts = detail.body.data?.activation_artifacts ?? {};
     assert(JSON.stringify(types) === JSON.stringify(['lib', 'prompt', 'schema']), `the components the manifest names are registered: ${JSON.stringify(types)}`);
-    assert(JSON.stringify(artifacts.schemaKeys) === JSON.stringify([keyPattern]) && JSON.stringify(artifacts.promptKeys) === JSON.stringify([promptKey]),
+    assert(sameJson(artifacts.schemaKeys, [keyPattern]) && sameJson(artifacts.promptKeys, [promptKey]),
         `the record lists the lock and the prompt the registration wrote: ${JSON.stringify(artifacts)}`);
     const refused = await noTitle();
     assert(refused.status === 422, `the schema lock is in force while the package is installed: ${refused.status} ${JSON.stringify(refused.body.error ?? refused.body.data)}`);

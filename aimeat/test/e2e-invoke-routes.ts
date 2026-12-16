@@ -18,11 +18,13 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=invoke-routes
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-14 — Initial, with route capabilities.
  */
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -161,7 +163,7 @@ async function run() {
         const out = await callTool(withWallet.token, 'aimeat_invoke', { capability: RUNS, input: { query: { limit: 5 } } });
         assert(!out.isError, `invoke failed: ${out.text.slice(0, 300)}`);
         assert(out.data?.capability === RUNS, `it names what it ran: ${out.data?.capability}`);
-        assert(JSON.stringify(Object.keys(out.data?.result ?? {}).sort()) === JSON.stringify(Object.keys(rest.body.data ?? {}).sort()),
+        assert(sameJson(Object.keys(out.data?.result ?? {}).sort(), Object.keys(rest.body.data ?? {}).sort()),
             `the same answer as REST: ${JSON.stringify(out.data?.result)} vs ${JSON.stringify(rest.body.data)}`);
     });
 

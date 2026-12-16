@@ -8,6 +8,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=profile-tabs
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — The uploaded and the pasted portfolio page are read back where GET /v1/portfolio/config
  *     points, which serves the stored page also while the page is off.
  *   2026-12-15 — Rule 2b: the memory update and delete, the knowledge import and clones (entries),
@@ -46,6 +47,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
@@ -790,7 +792,7 @@ await test('PATCH /v1/agents/:name/scopes — narrowing to read-only takes effec
     });
     assert(status === 200, `scopes readonly: status ${status}: ${JSON.stringify(body.error)}`);
     const stored = await storedScopes();
-    assert(JSON.stringify([...stored].sort()) === JSON.stringify([...READONLY_SCOPES].sort()),
+    assert(sameJson([...stored].sort(), [...READONLY_SCOPES].sort()),
         `the record must hold exactly what was sent, got ${JSON.stringify(stored)}`);
 
     // The proof the echo cannot give: a token minted now must be refused where it could write before.
@@ -819,7 +821,7 @@ await test('PATCH /v1/agents/:name/scopes — widening back to standard is store
     });
     assert(status === 200, `scopes standard: status ${status}: ${JSON.stringify(body.error)}`);
     const stored = await storedScopes();
-    assert(JSON.stringify([...stored].sort()) === JSON.stringify([...STANDARD_SCOPES].sort()),
+    assert(sameJson([...stored].sort(), [...STANDARD_SCOPES].sort()),
         `the record must hold exactly what was sent, got ${JSON.stringify(stored)}`);
     const wideToken = await mintProfileAgentToken();
     const write = await authJson('/v1/memory', wideToken, {

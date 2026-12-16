@@ -8,6 +8,7 @@
  *   Ports: G 28278, P1 28279, P2 28280. Each node has a database of its own on the run's backend
  *   (test/helpers/own-node-db.ts), one per port.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.4 — 2026-11-16 — Test 7 takes the genuine book from P1's mirror, not from G: G's book
  *     timer re-assembled the book between tests 6 and 7 on a slow nightly, and the control then
  *     applied a newer version instead of meeting the version gate.
@@ -30,6 +31,7 @@ import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -219,7 +221,7 @@ await test('7. a book that is unsigned or tampered is refused, and the mirrored 
       `an unsigned book must not apply: ${JSON.stringify(unsigned.body?.data ?? unsigned.body)}`);
 
     const after = await nodeIds();
-    assert(JSON.stringify(after) === JSON.stringify(before),
+    assert(sameJson(after, before),
       `the refused pulls must not change the directory: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
     assert(!after.includes('aimeat-impostor-001'), 'and the spliced node must not be in it');
   } finally {

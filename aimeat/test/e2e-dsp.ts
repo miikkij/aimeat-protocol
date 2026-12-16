@@ -20,12 +20,14 @@
  *   Surfaces: MCP aimeat_dataspace; the operator status read.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=dsp
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8).
  */
 import { createServer, type Server } from 'node:http';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { dspSchemaErrors } from './helpers/dsp-schemas.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
@@ -178,7 +180,7 @@ async function run(): Promise<void> {
         openOfferId = ds.hasPolicy[0]['@id'];
         assert(openOfferId.endsWith(':open') && !('target' in ds.hasPolicy[0]), `the open offer: ${JSON.stringify(ds.hasPolicy)}`);
         assert(ds.distribution[0].format === 'HttpData-PULL', 'pull distribution');
-        assert(JSON.stringify(r.body['@context']) === JSON.stringify(CTX), `only the DSP context: ${JSON.stringify(r.body['@context'])}`);
+        assert(sameJson(r.body['@context'], CTX), `only the DSP context: ${JSON.stringify(r.body['@context'])}`);
         const one = await dsp(`/catalog/datasets/${encodeURIComponent(PUB_ID())}`, X);
         assert(one.status === 200, show(one));
         valid(one.body, 'Dataset');

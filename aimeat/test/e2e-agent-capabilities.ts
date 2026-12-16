@@ -8,6 +8,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-agent-capabilities
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 20b: aimeat_hello_test runs start to finish over MCP; the owner reads the run open, then the
  *     returned map, on GET /v1/agents/:name/capability-map; a sibling's finish is refused while the run is open
  *     (Rule 2b, stub scan batch A).
@@ -78,6 +79,7 @@ import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { QUESTIONS, SITUATIONS } from '../src/services/onboarding/capability-test.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -557,7 +559,7 @@ await test('17. An able agent does every step: each item but the open test task 
     assert(finish.status === 200, `finish ${finish.status}: ${JSON.stringify(finish.body)}`);
     const map = finish.body.data.map;
     const result = Object.fromEntries(map.items.map((i: any) => [i.id, i.result]));
-    assert(JSON.stringify(result) === JSON.stringify({
+    assert(sameJson(result, {
         handbook: 'pass', skills: 'pass', memory: 'pass', error_recovery: 'pass', scope: 'pass', task: 'fail', message: 'pass', wake: 'skipped',
     }), `items: ${JSON.stringify(map.items)}`);
     assert(map.level === 'weaknesses' && map.running === false && !('pending' in map), `map: ${JSON.stringify(map)}`);

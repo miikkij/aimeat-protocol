@@ -30,6 +30,7 @@
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-openrouter-region
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.1 -- 2026-11-01 -- R8: /v1/privacy?lang=fi reaches the Finnish page.
  *   v1.1.0 -- 2026-11-01 -- R10, R11: tool calling in the region's list, and the buyer's choice eu-only (Jouni, 2026-11-01).
  *   v1.0.0 -- 2026-10-31 -- Initial (Jouni, 2026-10-31).
@@ -44,6 +45,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { startFakeAiProvider, chatJson, modelsJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 // Its own port, in the suites' fixed band (28000-29999); the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_OPENROUTER_REGION_PORT ?? '28494';
@@ -278,7 +280,7 @@ const arrivals = (stub: FakeAiProvider, marker: string) =>
         const chat = await chatWithTools(other, 'R11CHAT');
         assert(chat.status === 200, `chat: ${chat.status} ${JSON.stringify(chat.body?.error ?? chat.body)}`);
         assert(JSON.stringify(arrivals(stub, 'R11CHAT')) === '["eu"]', `arrived at ${JSON.stringify(arrivals(stub, 'R11CHAT'))}`);
-        assert(JSON.stringify(modelsAsked(stub, 'R11CHAT')) === JSON.stringify([EU_ONLY_TEXT_MODEL]), `model: ${JSON.stringify(modelsAsked(stub, 'R11CHAT'))}`);
+        assert(sameJson(modelsAsked(stub, 'R11CHAT'), [EU_ONLY_TEXT_MODEL]), `model: ${JSON.stringify(modelsAsked(stub, 'R11CHAT'))}`);
         // A model the caller names that the EU lacks is refused with the reason, and nothing is sent.
         const named = await complete(other, { prompt: 'R11US hello', model: US_MODEL });
         assert(named.status === 400 && named.body.error?.code === 'AI_MODEL_NOT_IN_REGION' && /EU only/.test(named.body.error.message), `named: ${named.status} ${JSON.stringify(named.body?.error)}`);

@@ -16,6 +16,7 @@
  *   names aimeat_extension_activate (ext/extension-update-needs-new-version-and-activation).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=extension-zip-lifecycle
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-11-21 — The shared harness (test/helpers/harness.ts).
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round A6).
  */
@@ -23,6 +24,7 @@ import { deflateRawSync, crc32 } from 'node:zlib';
 import { parse as parseYaml } from 'yaml';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 /** Minimal deflated ZIP writer (as test/e2e-scheduled-ext-files.ts), so the suite needs no dependency. */
 function makeZip(files: Record<string, string>): Buffer {
@@ -172,7 +174,7 @@ await test('6. ?full=true answers a manifest and the scripts, and the two instal
     assert(after.body.data.extension.version === '1.0.3', `version ${after.body.data.extension.version}`);
     const again = parseYaml(after.body.data.extension.manifest);
     again.metadata.version = doc.metadata.version;
-    assert(JSON.stringify(again) === JSON.stringify(doc), 'the reinstalled extension reads back as the manifest it was installed from');
+    assert(sameJson(again, doc), 'the reinstalled extension reads back as the manifest it was installed from');
 });
 
 await test('7. Without a sign-in ?full=true is refused, and the plain read carries no manifest', async () => {

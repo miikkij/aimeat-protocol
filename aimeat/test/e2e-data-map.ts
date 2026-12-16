@@ -11,6 +11,7 @@
  *   that guessing cannot come back without turning this suite red.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=data-map
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — A comment says the MCP refusal now carries its code; no assertion changed (portion 17 remark 8).
  *   2026-12-15 — leaves, held, elsewhere or machinery sent as anything but a list is refused naming its
  *     row, on REST and over MCP, and the stored map reads back unchanged (ninth walk, 15.12).
@@ -27,6 +28,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -468,7 +470,7 @@ async function publish(o: Owner, filename: string, htmlText: string = APP_HTML):
         assert((w.body.data.findings ?? []).length === 0, `nothing missing: ${JSON.stringify(w.body.data.findings)}`);
         const r = await json(`/v1/datamap/apps/${o.name}/probe-invites.html`);
         assert(r.status === 200, `a caller with no token reads the map: ${r.status}`);
-        assert(JSON.stringify(r.body.data.data_map?.invites) === JSON.stringify(stated.invites),
+        assert(sameJson(r.body.data.data_map?.invites, stated.invites),
             `the statement is public, as the rest of the map: ${JSON.stringify(r.body.data.data_map?.invites)}`);
         // The machinery word alone is a statement too.
         const word = await json(`/v1/datamap/apps/${o.name}/probe-invites.html`, {

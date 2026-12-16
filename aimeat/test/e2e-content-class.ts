@@ -37,6 +37,7 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-content-class.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-content-class.ts
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — Test 13b: DELETE /v1/memory/:key and aimeat_memory_delete on a published document take its
  *     shared fingerprint, so a new document under the same id has none; a member's refused delete leaves
  *     the document and its fingerprint (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -75,6 +76,7 @@ import { startFakeMailServer, type FakeMailServer } from '../scripts/lib/fake-ma
 import { ownerSignIn } from './helpers/owner-login.js';
 import { buildXmp } from '../src/services/provenance-embed/xmp.js';
 import { markPng } from '../src/services/provenance-embed/raster.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = process.env.E2E_CONTENT_CLASS_PORT ?? '28451';
 const BASE = `http://localhost:${PORT}`;
@@ -337,7 +339,7 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
       const d = body?.error?.details ?? {};
       const url = String(d.allow_url ?? '');
       const where = d.one_press === true ? url.includes('/v1/allow?') && url.includes(`need=${encodeURIComponent(word)}`) : url.includes('/v1/profile?tab=agents');
-      return where && url.includes(`agent=${agentName}`) && JSON.stringify(d.needed) === JSON.stringify([word])
+      return where && url.includes(`agent=${agentName}`) && sameJson(d.needed, [word])
         && (body?.hints?.next_actions ?? []).some((a: any) => a.url === url);
     };
     assert(allowsAt(r.body, readerName, 'ai:use'), `no allow address for ai:use ${JSON.stringify(r.body?.error)} ${JSON.stringify(r.body?.hints)}`);
@@ -734,7 +736,7 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
     const byW = await facts(W);
     const byV = await facts(V);
     assert(byW.status === 200 && byW.body.data.facts.profile?.at === made.body.data.facts.profile?.at && byW.body.data.shared.stale === false, `the writer sees the reader's one ${JSON.stringify(byW.body?.data?.shared ?? byW.body?.error)}`);
-    assert(JSON.stringify(byW.body.data.facts.profile) === JSON.stringify(byV.body.data.facts.profile) && byW.body.data.profile_sections?.length === 3, 'two readers, two fingerprints');
+    assert(sameJson(byW.body.data.facts.profile, byV.body.data.facts.profile) && byW.body.data.profile_sections?.length === 3, 'two readers, two fingerprints');
     assert(!byW.body.data.facts.profile.detailKey && byW.body.data.fingerprint?.lines?.length === 5, `the tag ${JSON.stringify(byW.body.data.fingerprint)}`);
     // Who may not read the document gets what a missing one gets, on every route.
     for (const who of [N, X]) {

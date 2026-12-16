@@ -22,6 +22,7 @@
  *   v1.4.0 — 2026-10-12 — The agents hold ext:invoke as well, the word node 4.0.0 asks on the
  *            extension action route (REST scope gates): there the agent tests were refused at the
  *            route, and the stranger-agent refusals of tests 8 and 12 passed on that refusal.
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=iam-extension
 
@@ -45,6 +46,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 async function setupOwner(label: string) {
     const name = `iamext${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'IAM Ext', password: 'IamExt1234' }) });
@@ -133,7 +135,7 @@ await test('1. claim + getState seed BBS levels + an empty command manifest', as
     aGaii = data(await admin('claim')).ownerGhii;
     assert(!!aGaii, 'claim returned an ownerGhii');
     const s = data(await admin('getState'));
-    assert(JSON.stringify(s.levels) === JSON.stringify({ admin: 0, editor: 10, viewer: 20 }), `levels: ${JSON.stringify(s.levels)}`);
+    assert(sameJson(s.levels, { admin: 0, editor: 10, viewer: 20 }), `levels: ${JSON.stringify(s.levels)}`);
     assert(Array.isArray(s.commands) && s.commands.length === 0, `commands: ${JSON.stringify(s.commands)}`);
 });
 
@@ -205,7 +207,7 @@ await test('6. a DIFFERENT authenticated owner CANNOT drive the admin surface', 
 
     // The refusals were real: none of what B tried to write landed.
     const after = data(await admin('getState'));
-    assert(JSON.stringify(after.levels) === JSON.stringify({ admin: 0, editor: 10, viewer: 20 }), `levels must be untouched: ${JSON.stringify(after.levels)}`);
+    assert(sameJson(after.levels, { admin: 0, editor: 10, viewer: 20 }), `levels must be untouched: ${JSON.stringify(after.levels)}`);
     assert(after.roles.viewer.length === 1 && after.roles.viewer[0] === 'read', `viewer role must be untouched: ${JSON.stringify(after.roles.viewer)}`);
     assert(after.commands.every((c: any) => c.id !== 'pwn'), `command manifest must be untouched: ${JSON.stringify(after.commands)}`);
     assert(after.assignments[bGhii] === undefined, `B must not have assigned itself a role: ${JSON.stringify(after.assignments)}`);
@@ -359,7 +361,7 @@ await test('11. an admin op with a missing or misnamed field refuses by name and
     // The proof is the stored state, not the answers above.
     const after = data(await admin('getState'));
     for (const field of ['assignments', 'roles', 'levels', 'commands', 'subject'] as const) {
-        assert(JSON.stringify(after[field]) === JSON.stringify(before[field]),
+        assert(sameJson(after[field], before[field]),
             `${field} must be untouched: before ${JSON.stringify(before[field])}, after ${JSON.stringify(after[field])}`);
     }
     assert(after.config.defaultRole === before.config.defaultRole, `defaultRole must be untouched: ${JSON.stringify(after.config)}`);

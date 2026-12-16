@@ -19,6 +19,7 @@
  *   - another owner's app and another owner's agent reach THEIR owner's mailbox and never this one.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=dm-read-as-owner
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-12-12 — 12 and 13: every conversation and message the reads and sends return carries
  *     `url`, the address of ids only that opens it on the owner's Messages page, reading still marks
  *     nothing, and the id opens nothing for another owner (TARGET-098).
@@ -30,6 +31,7 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -486,7 +488,7 @@ await test('13. The address grants nothing: another owner holding the id reads n
     const thread = await json(`/v1/messages/conversations/${encodeURIComponent(carolThreadWithAlice.conversationId)}`, bearer(bob.token));
     assert(thread.status === 200 && thread.body.data.messages.length === 0 && !thread.body.data.conversation, `bob read alice's thread by its id: ${JSON.stringify(thread.body.data)}`);
     const unknown = await json(`/v1/messages/conversations/${encodeURIComponent('no-such-conversation-' + stamp)}`, bearer(bob.token));
-    assert(JSON.stringify({ ...unknown.body.data, url: '' }) === JSON.stringify({ ...thread.body.data, url: '' }), `an unknown id and another person's id should read the same: ${JSON.stringify(unknown.body.data)} vs ${JSON.stringify(thread.body.data)}`);
+    assert(sameJson({ ...unknown.body.data, url: '' }, { ...thread.body.data, url: '' }), `an unknown id and another person's id should read the same: ${JSON.stringify(unknown.body.data)} vs ${JSON.stringify(thread.body.data)}`);
 });
 
 await test('11. Unauthenticated is 401 on all four', async () => {

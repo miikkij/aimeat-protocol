@@ -45,6 +45,7 @@
  * @usage
  *   cd aimeat && pnpm exec node --import tsx test/e2e-core-jobs.ts
  * @version-history
+ *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: a refused trigger leaves the daily-allowance job's lastRunAt as it was.
  *   2026-11-19 -- Comment: EUDIW no longer refuses to boot; FTN stays the flow this suite turns on.
  *   2026-11-15 -- Audit M121: an archive prune before 2019 deletes none of today's archived rows.
@@ -76,6 +77,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner as registerPasswordOwner, ownerToken as passwordToken, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -597,7 +599,7 @@ async function run(): Promise<void> {
         // backdate a visit, so the folding branch is proven where storage can be written directly:
         // test/unit/visit-retention.test.ts and e2e-app-visitors phase 5, on both backends.
         const after = await namedOpens();
-        assert(JSON.stringify(after) === JSON.stringify(before), `a seconds-old visit must keep its account: ${short(before)} → ${short(after)}`);
+        assert(sameJson(after, before), `a seconds-old visit must keep its account: ${short(before)} → ${short(after)}`);
     });
 
     // ── Phase 5 ───────────────────────────────────────────────────────────────

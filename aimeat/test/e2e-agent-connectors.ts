@@ -22,6 +22,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connectors
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.4.0 — 2026-12-13 — The kinds are gone (decision on the agent's identities and capability test,
  *     ruling 2): every worker carries run_mode, used_by_app, introduced and capability, and no kind.
  *   v1.3.0 — 2026-12-12 — The Agents page's read (GET /v1/home/agents?all=1): every worker with its
@@ -40,8 +41,8 @@ import { CompactSign, importJWK, exportJWK, generateKeyPair, calculateJwkThumbpr
 import * as ed from '@noble/ed25519';
 import { createHash, randomUUID } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ENROL_CAPABILITY = 'aimeat.agents.enrol';
@@ -539,7 +540,7 @@ async function run() {
         const one = await homeAgents(authA, '?agent=record-watcher');
         const w = (one.body.data.workers as any[])[0];
         assert(w?.when === 'records', `it works when a record arrives, got ${JSON.stringify(w?.when)}`);
-        assert(JSON.stringify(w?.watches) === JSON.stringify([watched]), `and the answer names the spaces, got ${JSON.stringify(w?.watches)}`);
+        assert(sameJson(w?.watches, [watched]), `and the answer names the spaces, got ${JSON.stringify(w?.watches)}`);
         // "records" in listen_for with no space named wakes on nothing: the runtime subscribes the
         // spaces the definition names, so such an agent works when asked.
         const q = await propose('record-nowhere', { connector: SERVER, crew_def: { ...DEF, listen_for: ['tasks', 'records'] } });

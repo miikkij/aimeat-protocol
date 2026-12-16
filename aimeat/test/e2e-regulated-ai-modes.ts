@@ -24,6 +24,7 @@
  *       whether a register puts it in force; a map with no domain carries none.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-regulated-ai-modes
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-21 — The data map read's regulated_ai, REST and MCP.
  *   v1.1.0 — 2026-11-21 — The drop mode (Jouni, 2026-11-21).
  *   v1.0.0 — 2026-11-21 — Initial (plan doc-mwnnp9xz9814, feature audit item 1.3).
@@ -33,6 +34,7 @@ import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now();
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -181,7 +183,7 @@ await test('PROTECT: far reads the record with the name, phone, identity code an
     assert(/\[phone-[0-9a-f]{8}\]/.test(v.note) && /\[person-id-[0-9a-f]{8}\]/.test(v.note) && /\[email-[0-9a-f]{8}\]/.test(v.note), `the stand-ins: ${v.note}`);
     assert(String(v.note).startsWith('Soita '), `the rest of the text stays: ${v.note}`);
     const again = (await records(far.token, patients)).get('r1');
-    assert(JSON.stringify(again?.value) === JSON.stringify(v), `stable: ${JSON.stringify(again?.value)} vs ${JSON.stringify(v)}`);
+    assert(sameJson(again?.value, v), `stable: ${JSON.stringify(again?.value)} vs ${JSON.stringify(v)}`);
     const own = (await records(alice.token, patients)).get('r1');
     assert(own?.value?.name === NAME && own.value.note === NOTE, `POSITIVE CONTROL, alice on her own screen: ${JSON.stringify(own?.value)}`);
     const other = (await records(far.token, plain)).get('r1');
@@ -292,15 +294,15 @@ await test('DATA MAP: a row that names health shows what an outside model gets; 
     };
     assert((await setModes(['health=local'])).status === 200, 'operator local');
     const before = await read(FILE);
-    assert(JSON.stringify(before.regulated_ai) === JSON.stringify({ health: { mode: 'local', in_force: false } }), `before a register: ${JSON.stringify(before.regulated_ai)}`);
+    assert(sameJson(before.regulated_ai, { health: { mode: 'local', in_force: false } }), `before a register: ${JSON.stringify(before.regulated_ai)}`);
     const reg = await call('PUT', `/v1/compliance/docs/registers?${q({ scope: 'app', app: FILE })}`, alice.token, {
         items: [{ id: 'visits', title: 'Visits', type: 'personal', purpose: 'patient', legalBasis: ['contract'], specialBasis: 'health-care',
             domains: ['health'], retentionMonths: 120, aiMode: 'block' }] });
     assert(reg.status === 200 && reg.body.data.stored === true, `app register: ${reg.status} ${JSON.stringify(reg.body?.error)}`);
     const after = await read(FILE);
-    assert(JSON.stringify(after.regulated_ai) === JSON.stringify({ health: { mode: 'block', in_force: true } }), `with the register (its block over local): ${JSON.stringify(after.regulated_ai)}`);
+    assert(sameJson(after.regulated_ai, { health: { mode: 'block', in_force: true } }), `with the register (its block over local): ${JSON.stringify(after.regulated_ai)}`);
     const viaMcp = await callTool(farMcp, 'aimeat_datamap_get', { app: `${alice.name}/${FILE}` });
-    assert(!viaMcp.isError && JSON.stringify((viaMcp.data as Body)?.regulated_ai) === JSON.stringify(after.regulated_ai), `MCP: ${viaMcp.text.slice(0, 400)}`);
+    assert(!viaMcp.isError && sameJson((viaMcp.data as Body)?.regulated_ai, after.regulated_ai), `MCP: ${viaMcp.text.slice(0, 400)}`);
     const plainMap = await read(PLAIN_FILE);
     assert(plainMap.data_map?.held?.length === 1 && !('regulated_ai' in plainMap), `no domain, no regulated_ai: ${JSON.stringify(plainMap.regulated_ai)}`);
     for (const file of [FILE, PLAIN_FILE]) await call('DELETE', `/v1/apps/${file}`, alice.token);

@@ -18,6 +18,7 @@
  *     share once the organism exists, and the owner's later choice kept
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sets
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the three refused publishes leave the filename off the author's app list.
  *   v1.2.0 — 2026-12-14 — Phase 7: a skill component's `meta.skill.visibility: "organism"` (fourth chat walk C5).
  *   v1.1.0 — 2026-10-10 — Phase 4: a refusal only the write found (an invalid visibility) is refused
@@ -27,6 +28,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -238,7 +240,7 @@ await test('A second set with the same organism key joins the buyer\'s organism;
     assert(mine.status === 201, `buyer's second set: ${mine.status} ${JSON.stringify(mine.body?.error)}`);
     const org2 = mine.body.data.record.organisms.main;
     assert(org2?.id === record.organisms.main.id, `joined, not a second organism: ${org2?.id} vs ${record.organisms.main.id}`);
-    assert(JSON.stringify(org2.workspaces) === JSON.stringify(record.organisms.main.workspaces), `the same workspace: ${JSON.stringify(org2.workspaces)} vs ${JSON.stringify(record.organisms.main.workspaces)}`);
+    assert(sameJson(org2.workspaces, record.organisms.main.workspaces), `the same workspace: ${JSON.stringify(org2.workspaces)} vs ${JSON.stringify(record.organisms.main.workspaces)}`);
     const theirs = await install2(authorToken);
     assert(theirs.status === 201 && theirs.body.data.record.organisms.main.id !== record.organisms.main.id, `another person's own organism: ${theirs.status} ${JSON.stringify(theirs.body?.data?.record?.organisms ?? theirs.body?.error)}`);
 });
@@ -302,7 +304,7 @@ await test('The package with a skill for the members is written, and its sheet n
     assert(r.status === 201, `written: ${r.status} ${JSON.stringify(r.body).slice(0, 500)}`);
     const got = await json(`/v1/packages/${encodeURIComponent(`${GUIDED}::${author}`)}`, { headers: authed(buyerToken) });
     const sheet = got.body.data?.sheet ?? got.body.data?.package?.sheet;
-    assert(JSON.stringify(sheet?.guidesForMembers) === JSON.stringify([TEAM_GUIDE]) && sheet?.guides?.length === 2, `the sheet: ${JSON.stringify(sheet).slice(0, 500)}`);
+    assert(sameJson(sheet?.guidesForMembers, [TEAM_GUIDE]) && sheet?.guides?.length === 2, `the sheet: ${JSON.stringify(sheet).slice(0, 500)}`);
 });
 
 await test('A bundle whose package asks for an organism it does not make is refused, naming the key', async () => {

@@ -4,6 +4,7 @@
  * @structure Authenticated fixtures; free calls and caller identity; refusal paths; cleanup.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-tool-free-mcp
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-17 — The raw route runs an action that only a free paced tool sells (`paced-only`), where
  *     it answered 402; an action a money-priced tool sells still answers 402.
  *   2026-10-13 — From 4.0.0 POST /v1/memory refuses a manifest with price.morsels, so the `priced` tool
@@ -22,6 +23,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = randomBytes(5).toString('hex'), EXT = 'freetool' + stamp, FILE = 'free-' + stamp + '.html';
@@ -146,7 +148,7 @@ try {
     assert(http.status === 200, 'REST ' + http.status + ' ' + JSON.stringify(http.body.error));
     assert(!mcp.isError, 'MCP ' + mcp.text);
     const httpResult = echo(http.body.data), mcpResult = echo(mcp.data);
-    assert(JSON.stringify(httpResult) === JSON.stringify(mcpResult), 'identical results from both surfaces');
+    assert(sameJson(httpResult, mcpResult), 'identical results from both surfaces');
     assert(mcpResult.caller === actor.gaii && mcpResult.owner === buyer.owner, 'consumer agent identity survives loopback');
     assert(mcpResult.roles.includes('agent') && !mcpResult.roles.includes('owner'), 'agent never becomes provider or owner');
     assert(mcpResult.scopes.includes('social:read') && !mcpResult.scopes.includes('memory:write'), 'scopes preserved');

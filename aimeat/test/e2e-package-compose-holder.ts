@@ -11,6 +11,7 @@
  *   - Phase 2: compose (what travels and what is named) and the ZIP export
  *   - Phase 3: another account's public cortex travels while active, and is named while inactive
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: after the composer's refused activation the held cortex's lib is still not served.
  *   v1.1.0 — 2026-11-01 — Phase 3: another account's public, active cortex travels with a note naming
  *     its installer, and a public, inactive one stays in expects.cortex (Jouni's ruling).
@@ -22,6 +23,7 @@
 
 import yauzl from 'yauzl';
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 /** Every file entry of a ZIP, decompressed and joined as text. */
 function zipText(buffer: Buffer): Promise<string> {
@@ -191,7 +193,7 @@ await test('Compose packages the composer\'s own cortexes and names the holder\'
     const pkg = await json(`/v1/packages/${encodeURIComponent(groupId)}`, { headers: authed(composerToken) });
     const comps = pkg.body.data?.components ?? [];
     const cortexIds = comps.filter((c: any) => c.type === 'cortex').map((c: any) => c.id).sort();
-    assert(JSON.stringify(cortexIds) === JSON.stringify([`cortex-${OWN_BARE}`, `cortex-${OWN_NS}`].sort()),
+    assert(sameJson(cortexIds, [`cortex-${OWN_BARE}`, `cortex-${OWN_NS}`].sort()),
         `only the composer's own cortexes travel, got ${JSON.stringify(cortexIds)}`);
     const ownLibs = comps.filter((c: any) => c.type === 'cortex').map((c: any) => JSON.stringify(JSON.parse(c.content).libs)).join(' ');
     assert(ownLibs.includes('own-bare-lib') && ownLibs.includes('own-ns-lib'),
@@ -207,7 +209,7 @@ await test('Compose packages the composer\'s own cortexes and names the holder\'
         assert(!expects.cortex.includes(n), `the composer's own ${n} travels, so it is not an expectation`);
     }
     const app = comps.find((c: any) => c.id === APP);
-    assert(JSON.stringify((app?.dependencies ?? []).slice().sort()) === JSON.stringify(cortexIds),
+    assert(sameJson((app?.dependencies ?? []).slice().sort(), cortexIds),
         `the app depends on the packaged cortexes, got ${JSON.stringify(app?.dependencies)}`);
 });
 
@@ -264,7 +266,7 @@ await test('Compose carries the holder\'s public, active cortexes and names the 
     const pkg = await json(`/v1/packages/${encodeURIComponent(pubGroupId)}`, { headers: authed(composerToken) });
     const comps = pkg.body.data?.components ?? [];
     const cortexIds = comps.filter((c: any) => c.type === 'cortex').map((c: any) => c.id).sort();
-    assert(JSON.stringify(cortexIds) === JSON.stringify([`cortex-${PUB_BARE}`, `cortex-${PUB_NS}`].sort()),
+    assert(sameJson(cortexIds, [`cortex-${PUB_BARE}`, `cortex-${PUB_NS}`].sort()),
         `the public, active cortexes travel, got ${JSON.stringify(cortexIds)}`);
     const libs = comps.filter((c: any) => c.type === 'cortex').map((c: any) => JSON.stringify(JSON.parse(c.content).libs)).join(' ');
     assert(libs.includes('pub-bare-lib') && libs.includes('pub-ns-lib'), `they travel with their lib files, got ${libs}`);

@@ -19,6 +19,7 @@
  *       public record to private does not wait;
  *     - erasing the owner removes the held content.
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-12-13 — The owner reads each item's preview in the request and in the notice.
  *   v1.1.0 — 2026-12-13 — Two merge patches in a row: the second merges onto the first held change.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
@@ -30,6 +31,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now();
 
@@ -191,7 +193,7 @@ await test('The owner approves once: all four are public with their new content'
         const r = await anonRecord(ns, key);
         assert(r.status === 200 && r.body.data.value.v === v, `${key}: ${short(r.body)}`);
     }
-    assert(JSON.stringify(await heldCount(nodeId, groupId)) === JSON.stringify({ memory: 0, files: 0 }), 'no held content stays after approval');
+    assert(sameJson(await heldCount(nodeId, groupId), { memory: 0, files: 0 }), 'no held content stays after approval');
 });
 
 await test('The same for a public file\'s bytes, on POST /v1/storage and aimeat_storage_upload', async () => {
@@ -266,9 +268,9 @@ await test('Two merge patches in a row wait as one change with both fields; a fu
     const d = await decide(id, 'approve');
     assert(d.status === 200 && d.body.data.request.state === 'approved', `approve: ${d.status} ${short(d.body)}`);
     const seven = (await anonRecord(A.ghii, k('seven'))).body.data.value;
-    assert(JSON.stringify(seven) === JSON.stringify({ a: 2, b: 2 }), `both patches are public: ${short(seven)}`);
+    assert(sameJson(seven, { a: 2, b: 2 }), `both patches are public: ${short(seven)}`);
     const eight = (await anonRecord(A.ghii, k('eight'))).body.data.value;
-    assert(JSON.stringify(eight) === JSON.stringify({ c: 3 }), `the full write replaced the held patch: ${short(eight)}`);
+    assert(sameJson(eight, { c: 3 }), `the full write replaced the held patch: ${short(eight)}`);
 });
 
 await test('Kept: an agent with publish:public changes a public record at once', async () => {
@@ -294,10 +296,10 @@ await test('Erasing the owner removes the held content', async () => {
     const id = w.body.data.publish_request.request_id as string;
     const u = await upload(eAgent.token, fileKey('erase'), 'held bytes');
     assert(u.status === 202 && u.body.data.publish_request.request_id === id, `upload: ${u.status} ${short(u.body)}`);
-    assert(JSON.stringify(await heldCount(nodeId, id)) === JSON.stringify({ memory: 1, files: 1 }), 'held before the erasure');
+    assert(sameJson(await heldCount(nodeId, id), { memory: 1, files: 1 }), 'held before the erasure');
     const del = await call(`/v1/owners/${E.name}`, { token: E.token, method: 'DELETE' });
     assert(del.status === 200, `erase: ${del.status} ${short(del.body)}`);
-    assert(JSON.stringify(await heldCount(nodeId, id)) === JSON.stringify({ memory: 0, files: 0 }), `held after the erasure: ${short(await heldCount(nodeId, id))}`);
+    assert(sameJson(await heldCount(nodeId, id), { memory: 0, files: 0 }), `held after the erasure: ${short(await heldCount(nodeId, id))}`);
 });
 
 await test('Cleanup: the gate back to off', async () => {

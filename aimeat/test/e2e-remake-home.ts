@@ -19,6 +19,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-remake-home
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — Audit M060, M061: an agent token is refused ai-client, room and both ui-track routes; a fresh account's feed holds only its own account_created row.
  *   v1.4.0 — 2026-10-17 — The stored page is read at html.url with the owner's session, and an
  *     anonymous read is refused. The old assertion read it anonymously, which was the hole itself
@@ -39,6 +40,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { expectHiddenFromOther } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -264,7 +266,7 @@ await test('FAILURE MODE: a paste without the block changes nothing in journey.s
     assert(status === 200, `paste ${status}`);
     const after = await journeyRecord(tokenProfile);
     assert(after.version === before.version, `no write without the block: v${before.version} → v${after.version}`);
-    assert(JSON.stringify(after.value) === JSON.stringify(before.value), 'the record is unchanged');
+    assert(sameJson(after.value, before.value), 'the record is unchanged');
 });
 
 await test('FAILURE MODE: a broken block changes nothing, and still never reaches the page', async () => {

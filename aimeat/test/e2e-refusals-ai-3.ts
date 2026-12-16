@@ -13,6 +13,7 @@
  *   a refused write shows the stored state as it was.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-ai-3
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — The theme's style is compared as values: PostgreSQL's JSONB stores the keys in its own
  *     order, so the same style differed as text and the suite was red on that backend (nightly 2026-12-16).
  *   2026-12-15 — Rule 2b: the person's own theme choice reads back.
@@ -22,6 +23,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -183,7 +185,7 @@ await test('who chooses the theme: an owner who is not the operator is refused t
     const put = await json('/v1/themes/policy', { method: 'PUT', headers: auth(B.token), body: JSON.stringify({ personalChoice: !before.personalChoice }) });
     assert(put.status === 403 && put.body?.error?.code === 'ACCESS_DENIED', `policy: ${put.status} ${short(put.body?.error)}`);
     const after = (await json('/v1/themes/all?summary=1')).body.data.policy;
-    assert(JSON.stringify(after) === JSON.stringify(before), `the refused change left the policy as it was: ${short(after)}`);
+    assert(sameJson(after, before), `the refused change left the policy as it was: ${short(after)}`);
     const own = await json('/v1/themes/policy', {
         method: 'PUT', headers: auth(O.token), body: JSON.stringify({ personalChoice: before.personalChoice, offered: before.offered, default: before.default }),
     });

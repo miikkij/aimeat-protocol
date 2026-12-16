@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  * @version-history
+ *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-12-14 — aimeat_workflow_fork read back on A's REST read of the copy (the forked version's steps);
  *     B's agent naming A's workflow is refused and no copy appears under A or B.
  *   v1.0.0 — 2026-12-09 — Initial (workflow pipelines plan, landing L5).
@@ -34,6 +35,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { appGrantToken } from './helpers/purpose-kit.js';
+import { sameJson } from './helpers/same-json.js';
 
 const AI_PORT = 28931;
 const OWN_PORT = 28932;
@@ -207,7 +209,7 @@ await test('fork copies a version into a new workflow of the caller, a parent bi
     // Read-back (Rule 2b, 2026-12-14): A reads the MCP copy on REST, holding the version 2 it was forked from.
     const mcpCopy = await get(A, `/v1/workflows/${copy}-2`);
     const writerV2 = (await get(A, `/v1/workflows/${WRITER}`)).body.data;
-    assert(mcpCopy.status === 200 && mcpCopy.body.data.version === 1 && JSON.stringify(mcpCopy.body.data.steps) === JSON.stringify(writerV2.steps),
+    assert(mcpCopy.status === 200 && mcpCopy.body.data.version === 1 && sameJson(mcpCopy.body.data.steps, writerV2.steps),
         `A's REST read of the MCP copy: ${mcpCopy.status} ${short(mcpCopy.body.data?.steps ?? mcpCopy.body.error)}`);
     // Refusal: B's agent names A's workflow; A's workflows are not in B's keyspace, and no copy appears under A.
     const bAgent = await makeAgent(BASE, B, ['workflow:read', 'workflow:write'], `sfforkb${STAMP}`);
