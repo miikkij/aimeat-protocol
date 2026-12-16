@@ -15,6 +15,8 @@
  *   failure the whole feature exists to prevent.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-draft.test.ts
  * @version-history
+ *   2026-12-17 — A drafted entry passes the register's own schema: an agent capability longer than a
+ *     register line made the entry impossible to take in. It asserted the hole closed in draft.ts v1.5.1.
  *   2026-12-12 — The stub answers listCapabilities (the AI functions the draft reads) with none.
  *   2026-11-26 — The stub answers the grouped evidence read (aiProvenanceActivity) in place of pages of
  *     records. The setup no longer matched the draft's reads; the source was right.
@@ -27,6 +29,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { draftRegisterFromActivity } from '../../src/services/compliance/draft.js';
+import { UseCaseSchema } from '../../src/services/compliance/register.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { DataMap } from '../../src/services/data-map/data-map-types.js';
@@ -315,5 +318,18 @@ describe('every app that uses AI is in the draft, not only the ones with a gap',
       ...taskgrid, stored: [{ id: 'uc-taskgrid', title: 'Staffing', apps: ['tessa/taskgrid.html'] }],
     }), CONFIG);
     expect(draft.usecases).toEqual([]);
+  });
+
+  it('every drafted entry fits the register, so taking it in is never refused for a long line', async () => {
+    const long = 'x'.repeat(450);
+    const draft = await draftRegisterFromActivity(storageWith({
+      usage: [{ agentGaii: 'scout#alice@test-node', model: 'a/one' }],
+      agents: [{ gaii: 'scout#alice@test-node', name: 'scout', displayName: 'Scout', capabilities: [long, 'short'] }],
+    }), CONFIG);
+    expect(draft.usecases).toHaveLength(1);
+    const { risk: _risk, ...entry } = draft.usecases[0];
+    const parsed = UseCaseSchema.safeParse(entry);
+    expect(parsed.success ? [] : parsed.error.issues.map(i => i.path.join('.'))).toEqual([]);
+    expect(draft.usecases[0].systems?.[1]).toBe('short');
   });
 });

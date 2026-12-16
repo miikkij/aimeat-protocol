@@ -40,6 +40,8 @@
  *   const draft = await draftRegisterFromActivity(storage, config, { sinceDays: 30 });
  *   res.json(success(config.nodeId, draft));
  * @version-history
+ *   v1.5.1 — 2026-12-17 — Every drafted entry is cut to the register's limits (fitToRegister): an agent
+ *     capability or an app statement over 300 characters made the entry impossible to take in.
  *   v1.5.0 — 2026-12-12 — Every AI function is its own entry, with its stated purpose, the models its runs used, and an
  *     Annex III area its purpose names proposed (ai-functions/register-feed.ts; AI functions phase 4).
  *   v1.4.0 — 2026-11-26 — The evidence of who generated, who published and which app ran which model
@@ -225,6 +227,28 @@ const publiclyServed = (app: { parked?: boolean; operatorHidden?: boolean; acces
  * proposed again, so running this after a partial register adds what is missing rather than
  * duplicating what is there.
  */
+/**
+ * A drafted entry cut to the register's own limits (UseCaseSchema in register.ts). The text comes
+ * from whoever wrote an agent's capabilities or an app's statements, and one line longer than the
+ * register takes made the whole entry impossible to take in, one at a time or with the rest.
+ */
+const LINE = 300;
+const NOTE = 2000;
+const LIST = 100;
+function fitToRegister(u: ComplianceUseCase): ComplianceUseCase {
+  const lines = (v?: string[]) => (v ? v.slice(0, LIST).map(s => s.slice(0, LINE)) : v);
+  return {
+    ...u,
+    title: u.title.slice(0, LINE),
+    ...(u.systems ? { systems: lines(u.systems) } : {}),
+    ...(u.models ? { models: lines(u.models) } : {}),
+    ...(u.apps ? { apps: lines(u.apps) } : {}),
+    ...(u.answerNotes ? {
+      answerNotes: Object.fromEntries(Object.entries(u.answerNotes).map(([q, n]) => [q, String(n).slice(0, NOTE)])),
+    } : {}),
+  };
+}
+
 export async function draftRegisterFromActivity(
   storage: Storage, config: AimeatConfig, opts: { sinceDays?: number } = {},
 ): Promise<RegisterDraft> {
@@ -428,7 +452,7 @@ export async function draftRegisterFromActivity(
 
   // Each entry with its verdict, so a page shows the questions asked of it and the class its answers
   // give; the register's write strips `risk`, which is derived on read.
-  const withRisk = usecases.map(u => ({ ...u, risk: classifyUseCase(u, questionnaire) }));
+  const withRisk = usecases.map(fitToRegister).map(u => ({ ...u, risk: classifyUseCase(u, questionnaire) }));
   return {
     usecases: withRisk,
     proposals,
