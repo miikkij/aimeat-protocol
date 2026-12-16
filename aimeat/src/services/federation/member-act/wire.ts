@@ -20,6 +20,8 @@
  *   signReceipt() · receiptValid()
  * @usage const headers = await signNodeRequest(storage, config, peer.nodeId, actSignedFields(body));
  * @version-history
+ *   v1.3.0 — 2026-12-16 — `money_room` in the call and `money`, the charges, in the receipt, each signed only when present
+ *     (federation phase A.3).
  *   v1.2.0 — 2026-12-16 — `pacing_hold` in the call and `paced` in the receipt, each signed only when present, so a
  *     call that holds nothing signs the same fields as before (federation phase A.2).
  *   v1.1.0 — 2026-12-14 — `person_id`, the person's persistent identifier, among the signed fields
@@ -57,7 +59,19 @@ export const actBodySchema = z.object({
   person_id: z.string().max(32).regex(/^ap1-[A-Za-z0-9_-]{22}$/).optional(),
   /** Morsels the home node holds of the person's balance for what the call paces (federation phase A.2). */
   pacing_hold: z.number().int().min(1).max(FORWARD_HOLD_MAX).optional(),
+  /** What the person's day limit at home leaves in money, per currency in micro-units (federation phase A.3). */
+  money_room: z.record(z.string().regex(/^[A-Z]{3}$/), z.number().int().min(0)).optional(),
 }).strict();
+
+/** One money charge a receipt signs: the tracking code, the amount in micro-units and the currency. */
+const moneyChargeSchema = z.object({
+  id: z.string().min(1).max(INPUT_LIMITS.id), amount: z.number().int().min(1), currency: z.string().regex(/^[A-Z]{3}$/),
+}).strict();
+
+/** A money room as one string: the currencies in code-point order, so both nodes sign the same text. */
+export function moneyRoomText(room: Record<string, number> | undefined): string {
+  return room ? JSON.stringify(Object.keys(room).sort().map(c => [c, room[c]])) : '';
+}
 
 export type ActBody = z.infer<typeof actBodySchema>;
 
@@ -79,6 +93,7 @@ export function actSignedFields(body: ActBody): Record<string, string> {
     person_id: body.person_id ?? '',
     // Only when the call holds something: a call without a hold signs what it signed before phase A.2.
     ...(body.pacing_hold ? { pacing_hold: String(body.pacing_hold) } : {}),
+    ...(body.money_room ? { money_room: moneyRoomText(body.money_room) } : {}),
   };
 }
 
@@ -97,6 +112,8 @@ export interface ActReceipt {
   at: string;
   /** The morsels of the home's hold the call used (federation phase A.2); absent when it held nothing. */
   paced?: number;
+  /** The money charges the call booked for the member account (federation phase A.3); absent when none. */
+  money?: Array<{ id: string; amount: number; currency: string }>;
   signature: string;
 }
 
@@ -105,6 +122,7 @@ export const receiptSchema = z.object({
   ghii: z.string().max(INPUT_LIMITS.id), agent: z.string().max(INPUT_LIMITS.id), tool: z.string().max(INPUT_LIMITS.name),
   status: z.number().int(), result_hash: z.string().max(INPUT_LIMITS.id), at: z.string().max(INPUT_LIMITS.name),
   paced: z.number().int().min(0).max(FORWARD_HOLD_MAX).optional(),
+  money: z.array(moneyChargeSchema).max(100).optional(),
   signature: z.string().max(INPUT_LIMITS.key),
 });
 
@@ -114,6 +132,7 @@ export function receiptMessage(r: Omit<ActReceipt, 'signature'>): string {
     request_id: r.request_id, node: r.node, home: r.home, ghii: r.ghii, agent: r.agent,
     tool: r.tool, status: r.status, result_hash: r.result_hash, at: r.at,
     ...(r.paced !== undefined ? { paced: r.paced } : {}),
+    ...(r.money?.length ? { money: r.money } : {}),
   })}`;
 }
 

@@ -25,6 +25,8 @@
  *   contract from opposite ends: the door calls one of them, never both.
  * @structure settleMeteredCharge · resolvePacingToll · chargePacing · SettlementResult · BeneficiaryAccrual
  * @version-history
+ *   2026-12-16 — A money charge for a member account's forwarded call asks its person's room at home first, and its
+ *     payable names the home server, which owes it on the statement (federation/member-act/money.ts, phase A.3).
  *   2026-11-04 — The money rail's beneficiary accrual books through settlePurchase, in one transaction
  *     (commerce/settle-purchase.ts; codebase analysis 2026-11-03, item B2).
  *   v1.2.4 — 2026-10-25 — A pacing reversal credits the payer only the shares it took back, plus the
@@ -57,6 +59,8 @@ import { reverseAccrual } from '../../commerce/beneficiary-book.js';
 import { settlePurchase } from '../../commerce/settle-purchase.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { memberMoneyRefusal, noteMemberMoney } from '../federation/member-act/money.js';
+import { notePayableBilledVia } from '../../commerce/payable-book.js';
 
 /**
  * Book this call's beneficiary shares, optionally including destinations the capability named for
@@ -296,11 +300,17 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
   let providerNet = 0;
 
   if (price > 0) {
+    // A member account's forwarded call: its person's room at home is asked first (federation phase A.3).
+    const overRoom = memberMoneyRefusal(ownerGhiiOf(caller), price, currency);
+    if (overRoom) return { kind: 'failed', reason: overRoom };
     const settled = await settleEntitlementMoney(storage, config, {
       consumerGhii: ownerGhiiOf(caller), providerGhii: ent.providerGhii, priceMicros: price, currency, feePct: rakePct, reference,
     });
     if (!settled.ok) return { kind: 'failed', reason: settled.reason };
     trackingCode = settled.trackingCode;
+    // Booked for a forwarded call: the home server owes it on the statement, so the payable names it.
+    const home = noteMemberMoney(ownerGhiiOf(caller), { id: trackingCode, amount: price, currency });
+    if (home) await notePayableBilledVia(storage, ent.providerGhii, trackingCode, home);
     // What the accrual rail actually credited the provider. Taken from the settlement rather than
     // recomputed, so the two can never disagree about the rake.
     providerNet = settled.net;

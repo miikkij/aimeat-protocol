@@ -20,6 +20,8 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
  * @version-history
+ *   v1.1.0 — 2026-12-16 — A.3: a money offering accepted through H, its charge signed and recorded on both nodes, V's payable
+ *     naming H, and a money limit that refuses before anything is booked.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.1 and A.2).
  */
 import type { Server } from 'node:http';
@@ -30,6 +32,7 @@ import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { memberAccountName } from '../src/services/federation/member-account/account.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { useOnDay, utcDayOf } from '../src/services/federation/member-act/use-counter.js';
+import { listPayables } from '../src/commerce/payable-book.js';
 import { USE_BUDGET_KEY } from '../src/services/federation/member-act/pacing.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
@@ -45,6 +48,8 @@ const V_ID = `aimeat-visit-ua-${stamp}`;
 const EXT = `usetool${stamp}`;
 const FILE = `use-${stamp}.html`;
 const TOLL = 5;
+/** The money price of the tool `sold`, in micro-units: 0.25 EUR. */
+const PRICE = 250_000;
 
 let H!: NodeState;
 let V!: NodeState;
@@ -52,6 +57,7 @@ let person = { name: '', token: '' };
 let personGhii = '';
 let memberGhii = '';
 let agent!: McpAgent;
+let offeringId = '';
 let session!: McpSession;
 
 async function heartbeat(from: NodeState, to: NodeState): Promise<void> {
@@ -130,7 +136,8 @@ try {
     await test('V\'s owner publishes an extension and an app whose tool `paced` paces 5 morsels and `free` none', async () => {
         const manifest = JSON.stringify({
             metadata: { name: EXT, version: '1.0.0', description: 'Use across servers fixture', author: 'e2e' },
-            actions: [{ id: 'echo', method: 'POST', path: '/echo', script: 'echo' }],
+            // `sell` is the action the money-priced tool sells; `echo` stays free to call as a capability.
+            actions: [{ id: 'echo', method: 'POST', path: '/echo', script: 'echo' }, { id: 'sell', method: 'POST', path: '/sell', script: 'echo' }],
             config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 },
         });
         const install = await V.json('/v1/extensions', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ manifest, scripts: { echo: 'export default async function(ctx,input){return {input,caller:ctx.caller.gaii,owner:ctx.caller.owner};}' } }) });
@@ -140,9 +147,20 @@ try {
         const base = { action_id: `ext:${EXT}:echo`, inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } };
         const saved = await V.json('/v1/memory', {
             method: 'POST', headers: auth(V.ownerToken),
-            body: JSON.stringify({ key: `apps.${FILE}.tools`, visibility: 'public', value: { version: 1, tools: [{ ...base, name: 'paced', tollMorsels: TOLL }, { ...base, name: 'free' }] } }),
+            body: JSON.stringify({ key: `apps.${FILE}.tools`, visibility: 'public', value: { version: 1, tools: [
+                { ...base, name: 'paced', tollMorsels: TOLL }, { ...base, name: 'free' },
+                { ...base, name: 'sold', action_id: `ext:${EXT}:sell`, outputSchema: { type: 'object', properties: { caller: { type: 'string' } } }, pricesMoney: [{ amount: PRICE, currency: 'EUR' }] },
+            ] } }),
         });
         assert(saved.status === 201, `tool manifest: ${saved.status} ${JSON.stringify(saved.body?.error)}`);
+        const app = await V.json('/v1/apps', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({
+            filename: FILE, name: 'Use across', description: 'Use across servers fixture app.', category: 'tool',
+            content: Buffer.from('<!DOCTYPE html><html><body>use across</body></html>', 'utf8').toString('base64') }) });
+        assert(app.status === 201, `app: ${app.status} ${JSON.stringify(app.body?.error)}`);
+        const listed = await V.json('/v1/exchange/offerings', { method: 'POST', headers: auth(V.ownerToken),
+            body: JSON.stringify({ kind: 'app-tool', app_id: FILE, tool: 'sold', title: 'Sold across', usage_terms: { derivatives: true, resale: false, attribution: true } }) });
+        assert(listed.status === 201, `offering: ${listed.status} ${JSON.stringify(listed.body?.error)}`);
+        offeringId = listed.body.data.offering.offeringId;
     });
 
     await test('A.1: the agent on H lists V\'s capabilities and calls the extension\'s one through H; on V it ran as the member account\'s relay agent', async () => {
@@ -227,6 +245,48 @@ try {
         assert(await balanceOn(H, personGhii) === before && await balanceOn(V, memberGhii) === 0, 'nothing moved');
         await countersMoved(was, 0, 0);
         await V.json(`/v1/federation/peers/${H_ID}/settlement-ceiling`, { method: 'PUT', headers: auth(V.ownerToken), body: JSON.stringify({ settlement_ceiling: 'none' }) });
+    });
+
+    /** The person's tally of money charged on other servers today, per currency (micro-units). */
+    const tally = async (): Promise<Record<string, number>> => ((await H.storage.getMemory(personGhii, `federation.work.money.${today()}`))?.value ?? {}) as Record<string, number>;
+    const moneyCounters = async () => ({
+        vIn: (await useOnDay(V.storage, today()))[H_ID]?.money_in?.EUR ?? 0,
+        hOut: (await useOnDay(H.storage, today()))[V_ID]?.money_out?.EUR ?? 0,
+    });
+
+    await test('A.3: the agent on H accepts V\'s money offering for the member account through H, and reads the contract back there', async () => {
+        const offers = await callTool(session, 'aimeat_exchange_offerings', { node: V_ID });
+        assert(!offers.isError && JSON.stringify(offers.data.result).includes(offeringId), `the offering is listed on V: ${offers.text.slice(0, 400)}`);
+        const acc = await callTool(session, 'aimeat_exchange_accept', { node: V_ID, offering_id: offeringId, cap_units: 10 * PRICE });
+        assert(!acc.isError && acc.data.node === V_ID, `accept: ${acc.text.slice(0, 400)}`);
+        const mine = await callTool(session, 'aimeat_exchange_contracts', { node: V_ID });
+        assert(!mine.isError && JSON.stringify(mine.data.result).includes('sold'), `the contract reads back on V: ${mine.text.slice(0, 400)}`);
+    });
+
+    await test('A.3: the money tool is charged on V, the receipt signs the charge, and both nodes, the tally and V\'s payable agree; V bills H, not the member account', async () => {
+        const was = await moneyCounters();
+        const before = (await tally()).EUR ?? 0;
+        const r = await callTool(session, 'aimeat_app_tool_invoke', invokeInput('sold'));
+        assert(!r.isError && Array.isArray(r.data.money) && r.data.money.length === 1 && r.data.money[0].amount === PRICE && r.data.money[0].currency === 'EUR', `charged call: ${r.text.slice(0, 400)}`);
+        assert(((await tally()).EUR ?? 0) === before + PRICE, `the person's tally grows by the price: ${JSON.stringify(await tally())}`);
+        const now = await moneyCounters();
+        assert(now.vIn - was.vIn === PRICE && now.hOut - was.hOut === PRICE, `both counters: before ${JSON.stringify(was)}, now ${JSON.stringify(now)}`);
+        const payable = (await listPayables(V.storage, vOwner())).find(p => p.trackingCode === r.data.money[0].id);
+        assert(!!payable && payable.billedVia === H_ID && payable.amount > 0, `V's payable names H: ${JSON.stringify(payable)}`);
+    });
+
+    await test('refusal: a money limit that leaves less than the price is refused on V before anything is booked', async () => {
+        const spent = (await tally()).EUR ?? 0;
+        const limit = await H.json('/v1/memory', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ key: USE_BUDGET_KEY, value: { money_per_day: { EUR: spent + PRICE - 1 } } }) });
+        assert(limit.status === 200, `money limit (the record updated): ${limit.status} ${JSON.stringify(limit.body?.error)}`);
+        const was = await moneyCounters();
+        const payables = (await listPayables(V.storage, vOwner())).length;
+        const r = await callTool(session, 'aimeat_app_tool_invoke', invokeInput('sold'));
+        assert(r.isError, `refused: ${r.text.slice(0, 300)}`);
+        assert(((await tally()).EUR ?? 0) === spent, 'the tally is unchanged');
+        const now = await moneyCounters();
+        assert(now.vIn === was.vIn && now.hOut === was.hOut && (await listPayables(V.storage, vOwner())).length === payables, 'nothing booked on V');
+        await H.json('/v1/memory', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ key: USE_BUDGET_KEY, value: {} }) });
     });
 } finally {
     for (const s of servers) s.close();

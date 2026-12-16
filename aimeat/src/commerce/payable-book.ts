@@ -6,9 +6,11 @@
  *   (`commerce.payable.{trackingCode}` under the seller's GHII) listing what they are owed or have
  *   received and on which rail. AIMEAT never holds the money — this is bookkeeping the receipt and
  *   the Wallet tab read, shared by every money handler so one sale is booked one way.
- * @structure PayableEntry · bookPayable · listPayables
+ * @structure PayableEntry · bookPayable · notePayableBilledVia · listPayables
  * @usage await bookPayable(ctx, sellerGhii, trackingCode, { amount, currency, method: 'stripe', status: 'settled' });
  * @version-history
+ *   2026-12-16 — notePayableBilledVia: a charge to a member account's forwarded call names the server that owes it on the
+ *     statement (`billedVia`, federation phase A.3).
  *   2026-10-18 — bookPayable appends on the record's version (services/record-cas.ts), so two entries
  *     booked under one tracking code at the same moment both persist
  *     (wish-ei-atomisen-kirjoituksen-107-avointa-kohtaa-korjataan-raha-j).
@@ -28,6 +30,12 @@ export interface PayableEntry {
   method: string;
   status: 'settled' | 'pending';
   at: string;
+  /**
+   * The server that owes this on the money statement of the two servers' settlement, for a charge to a
+   * member account's forwarded call: the seller invoices that server's operator, not the member account
+   * (federation phase A.3).
+   */
+  billedVia?: string;
 }
 
 const payableKey = (trackingCode: string): string => `commerce.payable.${trackingCode}`;
@@ -40,6 +48,14 @@ export async function bookPayable(
   await updateRecord(ctx.storage, toGhii, payableKey(trackingCode),
     v => ({ ...((v as { items?: unknown[] } | null | undefined) ?? {}) }),
     value => ({ ...value, items: [...(Array.isArray(value.items) ? value.items : []), { ...entry, at }] }),
+    { tag: 'commerce', visibility: 'owner' });
+}
+
+/** Mark the entries of `trackingCode` in the seller's book as owed by server `node` on the statement (phase A.3). */
+export async function notePayableBilledVia(storage: Storage, sellerGhii: string, trackingCode: string, node: string): Promise<void> {
+  await updateRecord(storage, sellerGhii, payableKey(trackingCode),
+    v => ({ ...((v as { items?: unknown[] } | null | undefined) ?? {}) }),
+    value => ({ ...value, items: (Array.isArray(value.items) ? value.items : []).map(e => ({ ...(e as object), billedVia: node })) }),
     { tag: 'commerce', visibility: 'owner' });
 }
 

@@ -21,9 +21,10 @@
  *   Record: system namespace `federation-settlement`, `use.<YYYY-MM>`, one per month, holding per day
  *   and per other server `{ in, out, calls_in, calls_out }`. Server bookkeeping without any person's
  *   identity, kept like the settlement records.
- * @structure UseDay · useMonthKey() · addUse() · useInToday() · useOnDay()
+ * @structure UseDay · useMonthKey() · addUse() · addMoneyUse() · useInToday() · useOnDay()
  * @usage await addUse(storage, { peer, day, direction: 'in', morsels: 5, calls: 1 });
  * @version-history
+ *   v1.1.0 — 2026-12-16 — Money per currency beside the morsels (addMoneyUse; federation phase A.3).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.2).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -32,8 +33,14 @@ import { updateRecord } from '../../record-cas.js';
 export const NS_USE = 'federation-settlement';
 const TAG = 'federation-use-counter';
 
-/** One other server's use on one day, from this server's view. */
-export interface UseDay { in: number; out: number; calls_in: number; calls_out: number }
+/**
+ * One other server's use on one day, from this server's view. `money_in` and `money_out` are the money
+ * forwarded calls were charged, per currency in micro-units (federation phase A.3).
+ */
+export interface UseDay {
+  in: number; out: number; calls_in: number; calls_out: number;
+  money_in?: Record<string, number>; money_out?: Record<string, number>;
+}
 type Month = { days: Record<string, Record<string, UseDay>> };
 
 export const useMonthKey = (day: string): string => `use.${day.slice(0, 7)}`;
@@ -60,6 +67,23 @@ export async function addUse(
     row[a.direction] = Math.max(0, row[a.direction] + a.morsels);
     const calls = a.direction === 'in' ? 'calls_in' : 'calls_out';
     row[calls] = row[calls] + (a.calls ?? 0);
+    day[a.peer] = row;
+    return { days: { ...cur.days, [a.day]: day } };
+  }, { tag: TAG });
+}
+
+/** Add `amount` micro-units of `currency` to `peer`'s money `direction` on `day` (federation phase A.3). */
+export async function addMoneyUse(
+  storage: Storage, a: { peer: string; day: string; direction: 'in' | 'out'; currency: string; amount: number },
+): Promise<void> {
+  if (a.amount <= 0) return;
+  await updateRecord(storage, NS_USE, useMonthKey(a.day), parseMonth, cur => {
+    const day = { ...(cur.days[a.day] ?? {}) };
+    const row = { ...EMPTY, ...(day[a.peer] ?? {}) };
+    const key = a.direction === 'in' ? 'money_in' : 'money_out';
+    const money = { ...(row[key] ?? {}) };
+    money[a.currency] = (money[a.currency] ?? 0) + a.amount;
+    row[key] = money;
     day[a.peer] = row;
     return { days: { ...cur.days, [a.day]: day } };
   }, { tag: TAG });

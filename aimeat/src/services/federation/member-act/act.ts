@@ -31,6 +31,8 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-16 — Money a call is charged is held to the room the person's limit leaves at home (`money_room`), signed in
+ *     the receipt (`money`) and written as usage rows for the money statement (federation phase A.3).
  *   2026-12-16 — A call that holds morsels of the person's home balance runs with them lent to the member account,
  *     within the home's settlement room, and the receipt signs what it used (`paced`, federation phase A.2).
  *   2026-12-14 -- A member account that follows its person to a new home renames the relay agents of the person's agents (identity/moved-notice.ts followRelayAgents; federation phase 4).
@@ -61,6 +63,8 @@ import { logger } from '../../../utils/logger.js';
 import { actSignedFields, inputHash, signReceipt, type ActBody, type ActReceipt } from './wire.js';
 import { ensureRelayAgent } from './relay-agent.js';
 import { withLentHold } from './pacing.js';
+import { withMemberMoney } from './money.js';
+import { addMoneyUse, utcDayOf } from './use-counter.js';
 import { memberOrganisms, noticeDepsOf, sendMembershipNotice, type MemberOrganism } from './memberships.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string; details?: unknown };
@@ -191,12 +195,15 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   // A hold the home sent is lent to the member account for the call, within the room the settlement
   // ceiling leaves that home today; what the call used goes in the receipt (federation phase A.2).
   const hold = body.pacing_hold ?? 0;
+  // Money the call is charged is collected for the receipt and held to the person's room at home (phase A.3).
   const ran = await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id },
-    () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name }));
+    () => withMemberMoney({ accountGhii: account.ghii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
+      () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name })));
   const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
     ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
-    : ran.result;
+    : ran.result.result;
   const paced = ran.refused ? 0 : ran.paced;
+  const charges = ran.refused ? [] : ran.result.charges;
   // A refusal goes back with its code and words; an allow address of THIS node's would send the
   // person to a page that is not theirs to use, so it is left out of what goes home.
   const error = out.ok ? undefined : {
@@ -211,6 +218,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
     request_id: body.request_id, node: config.nodeId, home: peer.nodeId, ghii: body.ghii, agent: body.agent,
     tool: body.tool, status, result_hash: inputHash(out.ok ? result : error), at: new Date().toISOString(),
     ...(hold > 0 ? { paced } : {}),
+    ...(charges.length ? { money: charges } : {}),
   });
   recordUsageCall({
     ownerGhii: account.ghii, actorGaii: relay.gaii, actorKind: 'agent', surface: 'federation',
@@ -219,6 +227,15 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
     ...(paced > 0 ? { chargedUnits: paced, unit: 'morsels' } : {}),
     meta: { request_id: body.request_id, direction: 'in', home_agent: body.agent, home_signature: act.homeSignature, receipt_signature: receipt.signature, ...(hold > 0 ? { pacing_hold: hold, paced } : {}) },
   });
+  // Each money charge is one usage row the money statement lists, and the day's counter for the home.
+  for (const c of charges) {
+    recordUsageCall({
+      ownerGhii: account.ghii, actorGaii: relay.gaii, actorKind: 'agent', surface: 'federation',
+      coordinate: `money:${body.tool}@${peer.nodeId}`, outcome: 'ok', reason: '', chargedUnits: c.amount, unit: 'money', currency: c.currency,
+      meta: { tracking_code: c.id, direction: 'in', call: body.request_id },
+    });
+    await addMoneyUse(storage, { peer: peer.nodeId, day: utcDayOf(), direction: 'in', currency: c.currency, amount: c.amount });
+  }
   logger.info('A forwarded call ran for a member account', { home: peer.nodeId, tool: body.tool, ok: out.ok, status });
   const memberships = await memberOrganisms(storage, account.name);
   return out.ok

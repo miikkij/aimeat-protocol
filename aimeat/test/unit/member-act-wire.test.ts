@@ -7,6 +7,7 @@
  *   and the sign-in consent never count as each other.
  * @usage pnpm exec vitest run test/unit/member-act-wire.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-16 — The money room a call carries and the charges its receipt signs (federation phase A.3).
  *   v1.1.0 — 2026-12-16 — The hold a call carries and what its receipt says it used are signed, and a call
  *     without a hold signs the fields it signed before (federation phase A.2).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
@@ -36,6 +37,12 @@ describe('what the home node signs', () => {
     expect(held.pacing_hold).toBe('40');
     expect(actSignedFields({ ...body, pacing_hold: 41 }).pacing_hold).not.toBe(held.pacing_hold);
   });
+  it('covers a money room only when present, in one order of its currencies', () => {
+    expect(Object.keys(actSignedFields(body))).not.toContain('money_room');
+    const a = actSignedFields({ ...body, money_room: { EUR: 100, USD: 5 } }).money_room;
+    expect(a).toBe(actSignedFields({ ...body, money_room: { USD: 5, EUR: 100 } }).money_room);
+    expect(actSignedFields({ ...body, money_room: { EUR: 101, USD: 5 } }).money_room).not.toBe(a);
+  });
   it('covers the scopes in one order, so their order does not matter and a wider list does', () => {
     expect(actSignedFields({ ...body, scopes: ['memory:read', 'organism:read'] }).scopes).toBe(actSignedFields(body).scopes);
     expect(actSignedFields({ ...body, scopes: [...body.scopes, 'organism:write'] }).scopes).not.toBe(actSignedFields(body).scopes);
@@ -56,6 +63,19 @@ describe('the receipt', () => {
     expect(await receiptValid(key.publicKey, receipt, { ...expect0, request_id: 'fa-other0000000' })).toBe(false);
     const other = await generateKeyPair();
     expect(await receiptValid(other.publicKey, receipt, expect0)).toBe(false);
+  });
+  it('signs the money charges: a changed or dropped charge does not verify', async () => {
+    const key = await generateKeyPair();
+    const result = { ok: true };
+    const receipt = await signReceipt(key.privateKey, {
+      request_id: body.request_id, node: 'visit-node', home: 'home-node', ghii: body.ghii, agent: body.agent,
+      tool: 'aimeat_app_tool_invoke', status: 200, result_hash: inputHash(result), at: new Date().toISOString(),
+      money: [{ id: 'inv_1', amount: 250000, currency: 'EUR' }],
+    });
+    const expect0 = { request_id: body.request_id, node: 'visit-node', home: 'home-node', result };
+    expect(await receiptValid(key.publicKey, receipt, expect0)).toBe(true);
+    expect(await receiptValid(key.publicKey, { ...receipt, money: [{ id: 'inv_1', amount: 1, currency: 'EUR' }] }, expect0)).toBe(false);
+    expect(await receiptValid(key.publicKey, { ...receipt, money: [] }, expect0)).toBe(false);
   });
   it('signs what the call used of the hold: a changed amount does not verify', async () => {
     const key = await generateKeyPair();

@@ -22,7 +22,8 @@
  * @structure withMemberNodeForward(register, deps)
  * @usage const forwarded = withMemberNodeForward(gated, { principal: () => agentGaii, scopes: () => scopes, config });
  * @version-history
- *   v1.1.0 — 2026-12-16 — The answer names what the call paced on the other server (`paced`, federation phase A.2).
+ *   v1.1.0 — 2026-12-16 — The answer names what the call paced on the other server (`paced`, federation phase A.2), and the
+ *     money it was charged there (`money`, phase A.3).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import type { AimeatConfig } from '../config.js';
@@ -43,9 +44,9 @@ export interface MemberNodeForwardDeps {
 }
 
 /** The forwarded answer as the tool's result: text, and structured content when the tool declares an output schema. */
-function forwardedResult(node: string, result: unknown, structured: boolean, paced?: number): TextResult {
-  // `paced`: the morsels of the person's balance the call paced there (federation phase A.2).
-  const payload = { node, result, ...(paced !== undefined ? { paced } : {}) };
+function forwardedResult(node: string, result: unknown, structured: boolean, paced?: number, money?: unknown[]): TextResult {
+  // `paced`: the morsels of the person's balance the call paced there (phase A.2); `money`: what it was charged (A.3).
+  const payload = { node, result, ...(paced !== undefined ? { paced } : {}), ...(money?.length ? { money } : {}) };
   return {
     content: [{ type: 'text', text: JSON.stringify(payload) }],
     ...(structured ? { structuredContent: payload } : {}),
@@ -87,7 +88,7 @@ export function withMemberNodeForward(register: AnyFn, deps: MemberNodeForwardDe
       const node = await nodeForCall(fd, caller.ownerGhii, input);
       if (node) {
         const out = await forwardToolCall(fd, caller, { node, tool: name, input: local });
-        return out.ok ? forwardedResult(out.node, out.result, structured, out.paced) : toolError(out.code, `${out.message} (${out.node})`);
+        return out.ok ? forwardedResult(out.node, out.result, structured, out.paced, out.money) : toolError(out.code, `${out.message} (${out.node})`);
       }
       const result = await run();
       if (name !== 'aimeat_discover') return result;

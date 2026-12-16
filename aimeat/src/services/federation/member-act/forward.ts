@@ -26,6 +26,8 @@
  * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-16 — A call that can charge money carries the room the person's money limit leaves (`money_room`); the
+ *     receipt's `money` goes to the person's tally, the counter and the usage rows of the statement (federation phase A.3).
  *   2026-12-16 — A call that paces carries a hold of the person's balance (`pacing_hold`); the receipt's `paced`
  *     settles it, the rest comes back, and a call without a valid receipt returns all of it (federation phase A.2).
  *   2026-12-14 — The call carries the person's persistent identifier, signed (federation phase 4, 4.1).
@@ -47,7 +49,8 @@ import { ACT_INPUT_MAX_BYTES, actSignedFields, receiptSchema, receiptValid, type
 import { actConsentRefusal, hasActConsent } from './consent.js';
 import { homeLogOf } from '../../identity/person-store.js';
 import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
-import { holdForForward, settleForwardHold } from './pacing.js';
+import { holdForForward, settleForwardHold, PACED_TOOLS } from './pacing.js';
+import { moneyRoomOf, recordMoneyOut } from './money.js';
 import { workSpentToday } from '../work/requester.js';
 
 export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }
@@ -60,6 +63,8 @@ export interface ForwardSuccess {
   ok: true; node: string; result: unknown; request_id: string;
   /** The morsels of the person's balance the call paced on the other server, when it could pace (phase A.2). */
   paced?: number;
+  /** The money the other server charged the call, as its receipt signs it (phase A.3). */
+  money?: Array<{ id: string; amount: number; currency: string }>;
 }
 
 /** Each node's storage, config and live peer registry, filed at start (server-bootstrap/service-init.ts). */
@@ -141,6 +146,9 @@ export async function forwardToolCall(
     workSpent: () => workSpentToday(storage, caller.ownerGhii),
   });
   if (hold > 0) body.pacing_hold = hold;
+  // The money the person's limit leaves today travels with a call that can charge money (phase A.3).
+  const moneyRoom = PACED_TOOLS.has(tool) ? await moneyRoomOf(storage, caller.ownerGhii) : null;
+  if (moneyRoom) body.money_room = moneyRoom;
   const settleHold = (paced: number | null) => settleForwardHold({ storage }, { ownerGhii: caller.ownerGhii, node, requestId: body.request_id, hold, paced });
   const text = JSON.stringify(body);
   const started = Date.now();
@@ -191,11 +199,28 @@ export async function forwardToolCall(
   const status = typeof data.status === 'number' ? data.status : 200;
   const paced = hold > 0 ? Math.min(hold, receipt.data.paced ?? 0) : 0;
   await settleHold(hold > 0 ? paced : null);
+  // Money the other server charged, as its receipt signs it: the person's tally, the counter and one
+  // usage row per charge for the money statement (phase A.3).
+  const charges = receipt.data.money ?? [];
+  if (charges.length) {
+    try {
+      await recordMoneyOut(storage, caller.ownerGhii, node, charges);
+    } catch (err) {
+      logger.error('A forwarded call\'s money could not be recorded', { node, requestId: body.request_id, error: (err as Error).message });
+    }
+    for (const c of charges) {
+      recordUsageCall({
+        ownerGhii: caller.ownerGhii, actorGaii: caller.principal, actorKind: usageActorOfPrincipal(caller.principal), surface: 'federation',
+        coordinate: `money:${tool}@${node}`, outcome: 'ok', reason: '', chargedUnits: c.amount, unit: 'money', currency: c.currency,
+        meta: { tracking_code: c.id, direction: 'out', call: body.request_id },
+      });
+    }
+  }
   if (!ok) {
     const e = (data.error ?? {}) as { code?: string; message?: string; details?: unknown };
     record(status === 403 || status === 401 ? 'refused' : 'error', e.code ?? 'FORWARD_REFUSED', receipt.data.signature, paced);
     return refusal(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, e.details);
   }
   record('ok', '', receipt.data.signature, paced);
-  return { ok: true, node, result: data.result, request_id: body.request_id, ...(hold > 0 ? { paced } : {}) };
+  return { ok: true, node, result: data.result, request_id: body.request_id, ...(hold > 0 ? { paced } : {}), ...(charges.length ? { money: charges } : {}) };
 }
