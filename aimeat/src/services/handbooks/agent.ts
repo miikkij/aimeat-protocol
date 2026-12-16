@@ -8,6 +8,7 @@
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
  *   2026-12-16 — Their own nodes: aimeat_own_node (federation phase C.1); what the networks offer (C.3).
+ *   2026-12-16 — Publications to partners: aimeat_publication and aimeat_publication_follow (federation phase E).
  *   2026-12-16 — Outsiders on a company node: aimeat_organism_invite_email sign_in, home, external_days (federation phase D).
  *   v1.121.1 -- 2026-12-15 -- The organism's own manifest needs no workspace fields; a KPI's equals may be a list of conditions.
  *   v1.121.0 -- 2026-12-15 -- Organisms: aimeat_organism_delete and aimeat_workspace_delete, and that nothing comes back.
@@ -736,6 +737,8 @@ first; to keep it read-only instead, use \`aimeat_organism_archive\`.
 **Their own nodes.** When the person wants a backup node, a node to try things on, a device, a work node or a node that offers a capability in a network their home node is in, \`aimeat_own_node\` makes the one-time code on the network's hub with nobody approving it, when the network's rules allow that kind: call it on the hub, or with \`node\` set to the hub when the person has a member account there. \`list\` shows what they may attach and what they have; give the code to the new node's operator, who joins with it; \`remove\` withdraws one. What the person's networks offer now: \`aimeat_capabilities_list\` with \`network: true\` names each capability's node, and lists only nodes connected now; a capability of theirs with visibility \`network\` or \`tag:<tag>\` is offered to the network.
 
 **Inviting someone from outside the company.** \`aimeat_organism_invite_email\` with \`sign_in\` names the one way the invitee signs in to accept: \`home\` (their own AIMEAT account on another server, named in \`home\` as \`name@server\`), \`google\` or \`password\`; \`external_days\` makes them an outsider who sees only the organisms they were invited to and whose account closes after that many days. Another way of signing in is refused and the invitation stays unused.
+
+**Sharing with partners: publications.** When the person wants partners to follow a manual, update notes, prices or device status and send feedback back, \`aimeat_publication\` makes the publication, issues a signed credential for each partner's key with its audience tags, posts changes for an audience, and answers the feedback (the same statuses as app feedback; \`known_title\` lists an item as a known issue without the sender's name). A partner's AI uses \`aimeat_publication_follow\` on its own node: follow with the credential, read the local copy, send feedback, and narrow the credential for a reseller when the publisher allows it.
 
 **A person who leaves hands their knowledge over.** When your owner says they leave, change role or hand work over, load the skill \`aimeat-handover\`: you find the topics, interview them a little at a time, and write one draft per topic into their own memory under \`handover.<topic>\`. Only your owner, signed in, decides which team gets each topic; there is no tool for that step. A topic handed over becomes a document the team holds itself, so it stays when their account goes. When they ask whether a workspace they wrote in stays after they leave, \`aimeat_account_export\` with \`action: "plan"\` answers \`stays_after_erasure\`: what of theirs each shared place keeps.
 

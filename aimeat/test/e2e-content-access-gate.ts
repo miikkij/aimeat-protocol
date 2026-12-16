@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-16 — The holder routes of a publication and the publisher's notice (federation phase E) join the open list:
+ *     each takes only a credential its strategy verifies before the handler.
  *   2026-12-16 — POST /v1/federation/networks/{}/held/ack (federation phase B.4), /directory (C.3) and /own-nodes (C.1)
  *     join the open list: the first two take only a request the member signed, the last sits behind requireAuth.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
@@ -204,6 +206,11 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // member to hub ('network-member'), a request the member signed. A person's own-node code (phase C.1) sits
     // behind requireAuth, open in the gate as every federation POST is.
     'POST /v1/federation/networks/{}/held/ack', 'POST /v1/federation/networks/{}/directory', 'POST /v1/federation/networks/{}/own-nodes',
+    // A publication's holder at the publisher (phase E, credential 'publication-holder'): the chain from this node's own
+    // signature and a request signed with the key its last link names. A publisher's notice at a following node
+    // ('publication-notice'): signed with the keys read from the publisher's card.
+    'POST /v1/federation/publications/{}/{}/query', 'POST /v1/federation/publications/{}/{}/feedback', 'POST /v1/federation/publications/{}/{}/ack',
+    'POST /v1/federation/publications/{}/{}/notify', 'POST /v1/federation/publications/{}/{}/revoke', 'POST /v1/federation/publication-notice',
     // Across two networks under an agreement (phase 5.2): hub to hub ('network-agreement'), signed by the partner hub.
     'POST /v1/federation/agreements/member-lookup', 'POST /v1/federation/agreements/relay',
     // Work between two servers over a direct link (phase 5.3): a signed peer step, refused without the routing right.
