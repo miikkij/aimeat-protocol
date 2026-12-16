@@ -24,7 +24,9 @@
     "src/routes/packages.ts:POST:/v1/packages/compose-set packages:publish": "packages:publish is split out of packages:write (2026-12-05, wish-p-syavain-joka-saa-vain-julkaista-paketit), and packages:write and packages:* still cover it (COVERED_BY_WIDER_WORD in utils/scope-coverage.ts), which requireScope and the MCP tool filter (scopeAllowsTool) both read. So every principal that passed with packages:write passes now and nothing narrows; test/e2e-access-token-presets.ts holds it for a packages:write key on REST.",
     "src/routes/packages.ts:POST:/v1/packages/import packages:publish": "packages:publish is split out of packages:write (2026-12-05, wish-p-syavain-joka-saa-vain-julkaista-paketit), and packages:write and packages:* still cover it (COVERED_BY_WIDER_WORD in utils/scope-coverage.ts), which requireScope and the MCP tool filter (scopeAllowsTool) both read. So every principal that passed with packages:write passes now and nothing narrows; test/e2e-access-token-presets.ts holds it for a packages:write key on REST.",
     "src/routes/templates.ts:POST:/v1/templates packages:publish": "packages:publish is split out of packages:write (2026-12-05, wish-p-syavain-joka-saa-vain-julkaista-paketit), and packages:write and packages:* still cover it (COVERED_BY_WIDER_WORD in utils/scope-coverage.ts), which requireScope and the MCP tool filter (scopeAllowsTool) both read. So every principal that passed with packages:write passes now and nothing narrows; test/e2e-access-token-presets.ts holds it for a packages:write key on REST.",
-    "aimeat_package_status_set packages:publish": "The tool asked app:write and asks packages:publish now (2026-12-05, wish-p-syavain-joka-saa-vain-julkaista-paketit), so a release key that holds packages:publish and not app:write sets a package's status over MCP as it does over REST. packages:write, packages:* and * cover the word, so every agent holding one of them keeps the tool. An agent holding app:write and none of those loses this one tool on MCP; its REST twins PATCH /v1/packages/:groupId/status and /versions/:version take app:write or packages:publish (requireAnyScope), so that agent still sets the status over REST. A tool names one set of words, all of which it asks, so the tool cannot take either word."
+    "aimeat_package_status_set packages:publish": "The tool asked app:write and asks packages:publish now (2026-12-05, wish-p-syavain-joka-saa-vain-julkaista-paketit), so a release key that holds packages:publish and not app:write sets a package's status over MCP as it does over REST. packages:write, packages:* and * cover the word, so every agent holding one of them keeps the tool. An agent holding app:write and none of those loses this one tool on MCP; its REST twins PATCH /v1/packages/:groupId/status and /versions/:version take app:write or packages:publish (requireAnyScope), so that agent still sets the status over REST. A tool names one set of words, all of which it asks, so the tool cannot take either word.",
+    "aimeat_publication memory:read": "2026-12-16 (federation phase E): the tool is new in the same change and was never on main or on a node, so no agent was approved without the word; the catalog carries the read word and each action asks its route's own word (tool-catalog/action-scopes.ts).",
+    "aimeat_publication_follow memory:read": "2026-12-16 (federation phase E): the tool is new in the same change and was never on main or on a node, so no agent was approved without the word; the catalog carries the read word and each action asks its route's own word (tool-catalog/action-scopes.ts)."
   },
   "tools": {
     "aimeat_access_list": ["account:security"],
@@ -519,8 +521,8 @@
     "aimeat_portfolio_publish": ["storage:write"],
     "aimeat_privacy_proof": ["wallet:read"],
     "aimeat_provenance_embed": ["storage:write"],
-    "aimeat_publication": ["memory:write"],
-    "aimeat_publication_follow": ["social:write"],
+    "aimeat_publication": ["memory:read"],
+    "aimeat_publication_follow": ["memory:read"],
     "aimeat_publish_requests": ["memory:write"],
     "aimeat_receiver": ["receivers:read"],
     "aimeat_refinery_classes": [],
