@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:426b2b59a068391839360f6f"
+      "digest": "sha256:393813fa5cf79c07c782247f"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-16",
@@ -464,7 +464,7 @@
       "aimeat/src/services/operator-services/person-switch.ts": "97e549e9fd995443",
       "aimeat/src/services/operator-services/sweep.ts": "a9b502bfd436d6d4",
       "aimeat/src/services/agent/credential-cut.ts": "c5b957fda58fe7fa",
-      "aimeat/src/routes/agents-v2/card.ts": "b1bec8da97c31f06",
+      "aimeat/src/routes/agents-v2/card.ts": "87f843ca22eddc94",
       "aimeat/src/services/operator-services/write-fence.ts": "72d8330cf4d6c0f9",
       "aimeat/src/services/operator-services/listing.ts": "033af10196721372",
       "aimeat/src/services/operator-services/required.ts": "7b1b11c5ebc18961",
