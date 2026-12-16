@@ -200,6 +200,24 @@ try {
         assert((await V.json('/v1/publications/manual', { method: 'PATCH', headers: auth(V.ownerToken), body: JSON.stringify({ feedback_route: 'direct' }) })).status === 200, 'route direct');
     });
 
+    await test('A\'s agent works the follow on MCP: reads the local copy, sends feedback and reads its status; without social:write it is refused', async () => {
+        const worker = await makeAgent(A.baseUrl, { name: A.ownerName, token: A.ownerToken }, ['memory:read', 'social:write'], `pubaworker${stamp}`.slice(0, 30));
+        const s = await openSession(A.baseUrl, worker.token, 'publications-follower');
+        const read = await callTool(s, 'aimeat_publication_follow', { action: 'read', publisher: V_ID, publication: 'manual' });
+        assert(!read.isError && read.data?.following?.head === 4, `local copy on MCP: ${read.text}`);
+        const sent = await callTool(s, 'aimeat_publication_follow', { action: 'feedback', publisher: V_ID, publication: 'manual', kind: 'wish', text: 'Add a Finnish quick guide', lang: 'fi' });
+        assert(!sent.isError && sent.data?.feedback?.status === 'new', `feedback on MCP: ${sent.text}`);
+        const status = await callTool(s, 'aimeat_publication_follow', { action: 'status', publisher: V_ID, publication: 'manual' });
+        assert((status.data?.items as any[])?.some(i => i.id === sent.data.feedback.id && i.kind === 'wish'), `read back on MCP: ${status.text}`);
+        const reader = await makeAgent(A.baseUrl, { name: A.ownerName, token: A.ownerToken }, ['memory:read'], `pubafreader${stamp}`.slice(0, 30));
+        const r = await openSession(A.baseUrl, reader.token, 'publications-follow-reader');
+        const before = (await V.json('/v1/publications/manual/feedback', { headers: auth(V.ownerToken) })).body.data.items.length;
+        const refused = await callTool(r, 'aimeat_publication_follow', { action: 'feedback', publisher: V_ID, publication: 'manual', text: 'not allowed' });
+        assert(refused.isError && /SCOPE_DENIED/.test(refused.text), `memory:read alone is refused: ${refused.text}`);
+        const after = (await V.json('/v1/publications/manual/feedback', { headers: auth(V.ownerToken) })).body.data.items.length;
+        assert(after === before, `the refused feedback wrote nothing: ${before} → ${after}`);
+    });
+
     await test('a new change reaches A\'s node as a notice, and A pulls it without being asked', async () => {
         assert((await V.json('/v1/publications/manual/changes', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ title: 'v3.3', version: '3.3' }) })).status === 201, 'change 5');
         let head = 0;

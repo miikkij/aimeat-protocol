@@ -8,16 +8,29 @@
  *   its credential, keeps a local copy, sends feedback and narrows its credential further down. One
  *   handler each on the node MCP (mcp/publication.ts) and the CLI dispatch, over the routes of
  *   routes/federation-peer/publications.ts.
- * @structure PUBLICATION_ACTIONS · FOLLOW_ACTIONS · publicationTools
+ * @structure PUBLICATION_ACTIONS · FOLLOW_ACTIONS · PUBLICATION_SCOPES · FOLLOW_SCOPES · publicationTools
  * @usage import { publicationTools } from './definitions/publication.js';
  * @version-history
- *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
+ *   v1.0.0 — 2026-12-16 — Initial (federation phase E). The catalog carries the read word; each action asks its
+ *     own (PUBLICATION_SCOPES, FOLLOW_SCOPES through action-scopes.ts), as its REST route does.
  */
 import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
 export const PUBLICATION_ACTIONS = ['list', 'create', 'update', 'issue', 'revoke', 'post', 'feedback', 'feedback_update', 'acks'] as const;
 export const FOLLOW_ACTIONS = ['list', 'follow', 'read', 'unfollow', 'pull', 'feedback', 'status', 'known', 'ack', 'notify', 'revoke', 'narrow'] as const;
+
+/** Each action's word, as its REST route asks it: a read memory:read, a change of a publication memory:write. */
+export const PUBLICATION_SCOPES: Record<typeof PUBLICATION_ACTIONS[number], string> = {
+  list: 'memory:read', feedback: 'memory:read', acks: 'memory:read',
+  create: 'memory:write', update: 'memory:write', issue: 'memory:write', revoke: 'memory:write', post: 'memory:write', feedback_update: 'memory:write',
+};
+/** Each action's word for a follower: reading the local copy memory:read, everything that acts social:write. */
+export const FOLLOW_SCOPES: Record<typeof FOLLOW_ACTIONS[number], string> = {
+  list: 'memory:read', read: 'memory:read',
+  follow: 'social:write', unfollow: 'social:write', pull: 'social:write', feedback: 'social:write', status: 'social:write',
+  known: 'social:write', ack: 'social:write', notify: 'social:write', revoke: 'social:write', narrow: 'social:write',
+};
 
 const TAGS = z.record(z.string().max(32), z.array(z.string().max(64)).min(1).max(20));
 const SIGNED = z.object({ text: z.string().max(65536), signature: z.string().max(512), pq_signature: z.string().max(8192).optional() }).strict();
@@ -35,7 +48,7 @@ export const publicationTools = [
     caller: 'agent',
     visibility: agentEverywhere,
     annotations: { title: 'Publications to partners', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-    scope: 'memory:write',
+    scope: 'memory:read',
     surfaces: ['agent'],
     input: {
       action: { type: 'string', enum: [...PUBLICATION_ACTIONS], description: 'list (the default), create, update, issue, revoke, post, feedback, feedback_update or acks.', zod: z.enum(PUBLICATION_ACTIONS) },
@@ -80,7 +93,7 @@ export const publicationTools = [
     caller: 'agent',
     visibility: agentEverywhere,
     annotations: { title: 'Follow a publication', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    scope: 'social:write',
+    scope: 'memory:read',
     surfaces: ['agent'],
     input: {
       action: { type: 'string', enum: [...FOLLOW_ACTIONS], description: 'list (the default), follow, read, unfollow, pull, feedback, status, known, ack, notify, revoke or narrow.', zod: z.enum(FOLLOW_ACTIONS) },

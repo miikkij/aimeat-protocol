@@ -475,6 +475,9 @@ const REST_NOT_A_HOSTED_APP: Record<string, string> = {
   'POST /v1/connections/{id}/read/{resource} filename': 'A file in a connected account.',
   'GET /v1/pub/{gaii}/{key} ?filename': 'The name a downloaded file is saved as.',
   'POST /v1/signals/{owner}/{streamId}/hit ref': 'A signal\'s reference.',
+  'POST /v1/publications/{id}/changes ref': 'Where in a publication a change is: a section and a language (federation phase E).',
+  'POST /v1/publications/following/{publisher}/{id}/ask target': 'Where in a publication a piece of feedback is about: version, section, language, region, device.',
+  'POST /v1/federation/publications/{owner}/{id}/feedback target': 'The same target, as the holder sends it to the publisher.',
 };
 
 /** REST inputs that are the AI budget's app id (services/ai/app-id.ts). */

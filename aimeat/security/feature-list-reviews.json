@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:92f0397a1dbf324016290aa7"
+      "digest": "sha256:1791a82171243990a5942d0b"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-16",
@@ -1319,6 +1319,7 @@
       "aimeat/src/routes/federation-peer/peers.ts": "79c8419781d785ba",
       "aimeat/src/routes/federation-peer/policy-book.ts": "1c97de6cc38d4d22",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
+      "aimeat/src/routes/federation-peer/publications.ts": "aa3a9433eeeab65a",
       "aimeat/src/routes/federation-peer/relay-schemas.ts": "cd3ca2c0e51c75f1",
       "aimeat/src/routes/federation-auth.ts": "87e92600a3e09250",
       "aimeat/src/routes/federation-settlements.ts": "50bd180f426896ca",

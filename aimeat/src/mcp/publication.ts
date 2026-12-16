@@ -20,6 +20,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
+import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
 import {
   createPublication, listPublications, updatePublication, issueCredential, revokeCredential, postChange, feedbackList,
   feedbackUpdate, safetyAcks, type Out,
@@ -53,8 +54,7 @@ export function registerPublicationTools(mcp: McpServer, storage: Storage, confi
     const c = caller();
     const a = args as Record<string, unknown>;
     const action = String(a.action ?? 'list');
-    const reads = action === 'list' || action === 'feedback' || action === 'acks';
-    const word = reads ? 'memory:read' : 'memory:write';
+    const word = requiredScopeForAction('aimeat_publication', action) ?? 'memory:write';
     if (!c.has(word)) return denied('aimeat_publication', word, c);
     const id = str(a.id) ?? '';
     if (action === 'list') return reply(await listPublications(deps, c.owner));
@@ -105,7 +105,7 @@ export function registerPublicationTools(mcp: McpServer, storage: Storage, confi
     const c = caller();
     const a = args as Record<string, unknown>;
     const action = String(a.action ?? 'list');
-    const word = action === 'list' || action === 'read' ? 'memory:read' : 'social:write';
+    const word = requiredScopeForAction('aimeat_publication_follow', action) ?? 'social:write';
     if (!c.has(word)) return denied('aimeat_publication_follow', word, c);
     if (action === 'list') return reply(await listFollowing(deps, c.owner));
     const publication = str(a.publication) ?? '';
