@@ -74,7 +74,6 @@ import { localAccountName } from '../utils/gaii.js';
 import { chargePacing, resolvePacingToll, type PacingCharge } from '../services/metered/settlement.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { noteMemberUse } from '../services/federation/member-act/money.js';
-import { appToolCoordinate } from '../services/exchange/market.js';
 
 /** One sellable app-tool as every discovery surface sees it. */
 export interface PricedAppTool {
@@ -434,8 +433,9 @@ export async function paceFreeToolUse(args: {
   // A forwarded call's use is noted for the provider's view of where its users came from (federation phase A.4).
   const noteUse = () => {
     if (localAccountName(caller) === ownerName) return;
-    const c = appToolCoordinate(ownerName, appId, tool.name);
-    noteMemberUse(caller, `${ownerName}@${config.nodeId}`, `${c.ext}/${c.action}`);
+    // The metered coordinate of an app tool (exchange/market.ts appToolCoordinate), written here: importing
+    // market.ts from this file closes an import cycle through team/action-gate.ts and agent/ties.ts.
+    noteMemberUse(caller, `${ownerName}@${config.nodeId}`, `apptool:${ownerName}/${appId}/${tool.name}`);
   };
   if (toll <= 0) { noteUse(); return { kind: 'run', pass: 'unpriced', charge: null }; }
   if (args.anonymous) return { kind: 'anonymous', toll };
