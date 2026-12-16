@@ -19,11 +19,14 @@
  *   is asked first (settlement-ceiling.ts), and a hold past it is refused 429 before anything moves.
  *   The hold is lent to the member account as `federation_use_lent` and counted in the use counter
  *   (use-counter.ts); the call runs on the node's own paths, which charge the member account as any
- *   caller; what is left is taken back as `federation_use_unused` and off the counter. One person's
- *   calls run one at a time in this process, so what is left is this call's alone.
+ *   caller; what is left is taken back as `federation_use_unused` and off the counter. Every forwarded
+ *   call of one person, with a hold or without, runs one at a time in this process, so what is left is
+ *   this call's alone.
  * @structure PACED_TOOLS · forwardSpentToday() · holdForForward() · settleForwardHold() · withLentHold()
  * @usage const hold = await holdForForward(deps, owner, tool, requestId, node);
  * @version-history
+ *   v1.1.0 — 2026-12-16 — Every forwarded call of an account waits in its queue, one without a hold too, and the take-back
+ *     takes what the account still holds when its first debit fails (change-prover run of phase A.2).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.2).
  */
 import { randomUUID } from 'node:crypto';
@@ -114,6 +117,17 @@ function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * Take `left` back off the account; what was taken. When something outside the queue spent from the
+ * account meanwhile (the person signed in there themselves), take what it still holds of it, never more.
+ */
+async function takeBack(storage: Storage, accountGhii: string, left: number): Promise<number> {
+  if (left <= 0) return 0;
+  if (await storage.debitBalance(accountGhii, left)) return left;
+  const still = Math.min(left, Math.max(0, (await storage.getGHII(accountGhii))?.morselBalance ?? 0));
+  return still > 0 && await storage.debitBalance(accountGhii, still) ? still : 0;
+}
+
 export type LentRefusal = { refused: true; status: 429; code: 'QUOTA_EXCEEDED'; message: string };
 
 /**
@@ -125,9 +139,11 @@ export async function withLentHold<T>(
   deps: { config: AimeatConfig; storage: Storage }, a: { accountGhii: string; home: string; hold: number; requestId: string },
   call: () => Promise<T>,
 ): Promise<{ refused: false; result: T; paced: number } | LentRefusal> {
-  if (a.hold <= 0) return { refused: false, result: await call(), paced: 0 };
   const { storage, config } = deps;
+  // Every forwarded call of the account waits its turn, a call without a hold too: run beside a lent
+  // call, it would spend that call's hold (change-prover run of phase A.2).
   return oneAtATime(a.accountGhii, async () => {
+    if (a.hold <= 0) return { refused: false as const, result: await call(), paced: 0 };
     const day = utcDayOf();
     const lent = await withSettlementRoom(async (): Promise<LentRefusal | null> => {
       const room = await settlementRoom(config, storage, a.home, a.hold);
@@ -152,14 +168,12 @@ export async function withLentHold<T>(
     } finally {
       // What the call left of the hold goes back off the account and off the counter, whatever happened.
       const after = (await storage.getGHII(a.accountGhii))?.morselBalance ?? 0;
-      let left = Math.max(0, Math.min(a.hold, after - (before - a.hold)));
-      if (left > 0 && await storage.debitBalance(a.accountGhii, left)) {
+      const left = await takeBack(storage, a.accountGhii, Math.max(0, Math.min(a.hold, after - (before - a.hold))));
+      if (left > 0) {
         await storage.addTransaction({
           id: `tx-${randomUUID()}`, gaii: a.accountGhii, type: 'federation_use_unused', amount: -left,
           counterpartyGaii: a.home, trackingCode: a.requestId, timestamp: new Date().toISOString(),
         });
-      } else {
-        left = 0;
       }
       paced = a.hold - left;
       // A call counts when it used something, as the home counts it from the receipt.
