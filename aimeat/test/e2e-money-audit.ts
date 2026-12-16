@@ -13,8 +13,6 @@
  * @structure setup (provider ext + priced manifest + consumer contract) · one test per (surface × principal)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=money-audit
  * @version-history
- *   2026-12-16 — LOCKED INPUT: a contract on one money product of an action runs the raw route with
- *     that product's fixed input; a holder of two gets the one their input asks for, at its price.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — Audit M085: an anonymous POST /v1/capabilities/:id/invoke is 401 and moves no balance.
  *   2026-10-31 — BROKEN BINDING: a contracted call to a tool bound to a missing capability, or to another
@@ -1808,68 +1806,6 @@ await test('BROKEN BINDING · a contracted call to a missing or borrowed capabil
         assert(after.budget.calls === before.budget.calls && after.budget.spent_units === before.budget.spent_units,
             `REST + MCP ${tool}: the contract meter moved by ${after.budget.calls - before.budget.calls} calls, ${after.budget.spent_units - before.budget.spent_units} units`);
     }
-});
-
-// ── LOCKED INPUT on the raw route (2026-12-16) ──────────────────────────────────────────────────
-// Two money products on one action, told apart by a fixed field. The raw route settled the contract
-// the caller held and ran the caller's own input, so the cheap contract bought the dear product's
-// answer (appdev pitfall paid-action-needs-its-own-price, reproduced on a sandbox). Last in the file:
-// it sells `freebie`, which the APP GRANT tests above read as sold by nobody.
-const APP_TIER = `moneytier-${Date.now()}.html`;
-const echoOf = (r: { body: any }): any => r.body?.data?.result?.echo ?? r.body?.data?.echo;
-
-await test('LOCKED INPUT · a contract on the cheap product runs the raw action with that product\'s fixed input', async () => {
-    const base = { action_id: `ext:${EXT}:freebie`, inputSchema: IN_SCHEMA, outputSchema: OUT_SCHEMA, usageTerms: TERMS, exchange: true };
-    const tools = [
-        { ...base, name: 'basic', description: 'Basic tier', priceMoney: { amount: 10000, currency: 'EUR' }, lockedInput: { q: 'basic' } },
-        { ...base, name: 'premium', description: 'Premium tier', priceMoney: { amount: 500000, currency: 'EUR' }, lockedInput: { q: 'premium' } },
-    ];
-    const put = await json('/v1/memory', { method: 'POST', headers: auth(provider.token),
-        body: JSON.stringify({ key: `apps.${APP_TIER}.tools`, visibility: 'public', value: { version: 1, tools } }) });
-    assert(put.status === 201 || put.status === 200, `manifest ${put.status}: ${JSON.stringify(put.body?.error)}`);
-
-    const buyer = await setupOwner('tier');
-    const off = await json('/v1/exchange/offerings', { headers: auth(buyer.token) });
-    const basic = (off.body.data.offerings as any[]).find(o => o.providerOwner === provider.name && o.action === 'basic');
-    assert(!!basic, `the basic tier is listed: ${JSON.stringify((off.body.data.offerings as any[]).filter(o => o.providerOwner === provider.name).map(o => o.action))}`);
-    const acc = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ offering_id: basic.offeringId, cap_units: 100000 }) });
-    assert(acc.status === 201, `accept ${acc.status}: ${JSON.stringify(acc.body?.error)}`);
-
-    // The holder of the basic tier sends the premium tier's value straight to the raw route.
-    const raw = await json(`/v1/ext/${EXT}/freebie`, { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ q: 'premium' }) });
-    assert(raw.status === 200, `the held contract settles: ${raw.status} ${JSON.stringify(raw.body?.error)}`);
-    assert(echoOf(raw)?.q === 'basic', `the action ran with the held product's fixed input, got ${JSON.stringify(raw.body?.data)}`);
-    const held = await contract(buyer.token, `apptool:${provider.name}/${APP_TIER}`, 'basic');
-    assert(held?.budget?.spent_units === 10000, `the basic contract was charged its own price once: ${JSON.stringify(held?.budget)}`);
-
-    // The product's own door gives the same answer for the same input.
-    const door = await json(`/v1/apps/${encodeURIComponent(provider.name)}/${encodeURIComponent(APP_TIER)}/webmcp/tools/basic`,
-        { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ input: { q: 'premium' } }) });
-    assert(door.status === 200 && echoOf(door)?.q === 'basic', `the app-tool door agrees: ${door.status} ${JSON.stringify(door.body?.data ?? door.body?.error)}`);
-
-    // FAILURE: a caller with no contract is refused, and the read shows nothing was charged to anyone.
-    const stranger = await setupOwner('tier2');
-    const sb = await balance(stranger.token);
-    const refused = await json(`/v1/ext/${EXT}/freebie`, { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ q: 'premium' }) });
-    assert(refused.status === 402, `no contract → 402, got ${refused.status} ${JSON.stringify(refused.body?.error)}`);
-    assert(await balance(stranger.token) === sb, 'the refused caller paid nothing');
-});
-
-await test('LOCKED INPUT · a caller holding both tiers gets the one their input asks for, at its price', async () => {
-    const both = await setupOwner('tier3');
-    const off = await json('/v1/exchange/offerings', { headers: auth(both.token) });
-    for (const tier of ['basic', 'premium']) {
-        const o = (off.body.data.offerings as any[]).find(x => x.providerOwner === provider.name && x.action === tier);
-        const acc = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(both.token), body: JSON.stringify({ offering_id: o.offeringId, cap_units: 1000000 }) });
-        assert(acc.status === 201, `accept ${tier}: ${acc.status} ${JSON.stringify(acc.body?.error)}`);
-    }
-    const cExt = `apptool:${provider.name}/${APP_TIER}`;
-    const r = await json(`/v1/ext/${EXT}/freebie`, { method: 'POST', headers: auth(both.token), body: JSON.stringify({ q: 'premium' }) });
-    assert(r.status === 200 && echoOf(r)?.q === 'premium', `the premium input runs as premium: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
-    const premium = await contract(both.token, cExt, 'premium');
-    const basic = await contract(both.token, cExt, 'basic');
-    assert(premium?.budget?.spent_units === 500000 && (basic?.budget?.spent_units ?? 0) === 0,
-        `the premium contract paid, the basic one did not: premium ${JSON.stringify(premium?.budget)}, basic ${JSON.stringify(basic?.budget)}`);
 });
 
 console.log(`\n═══ MONEY AUDIT: ${passed} passed, ${failed} failed (${passed + failed} total) ═══\n`);

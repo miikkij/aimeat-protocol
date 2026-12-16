@@ -18,6 +18,8 @@
  *   2026-12-16 -- e2e-agent-push-registrant.ts and e2e-agent-import-trust.ts join the list (not the guard
  *     tier): a rekey or a migration ends only the delivery targets the old credential registered, and an
  *     imported agent's trust score is capped at 50 (security review portion 19).
+ *   2026-12-16 -- e2e-paywall-locked-input.ts and e2e-pub-filename.ts join the list (not the guard tier),
+ *     beside the suites their steps would have grown past the line baseline (money-audit, storage-visibility).
  *   2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 -- e2e-agent-holder-change.ts and e2e-agent-key-change.ts join the list (not the guard tier): a
  *     move, a migration, a rekey, a device takeover and the end of an approval end the old holder's
@@ -1941,6 +1943,8 @@ const ALL_SUITES = [
     // on every upload route, with the owner's one-press answer for an app (secaudit2026oct31w2 round 11).
     'test/e2e-company-page-key.ts',
     'test/e2e-money-audit.ts',
+    // A direct extension call settled on an app-tool contract runs with that product's lockedInput (paywall.ts 3.5).
+    'test/e2e-paywall-locked-input.ts',
     'test/e2e-x402.ts',
     'test/e2e-x402-testnet.ts',
     'test/e2e-organism-membership.ts',
@@ -2464,6 +2468,8 @@ const ALL_SUITES = [
     'test/e2e-presigned-meta.ts',
     'test/e2e-memory-file-presigned.ts',
     'test/e2e-storage-visibility.ts',
+    // GET /v1/pub ?filename= names the saved file (routes/storage-files.ts).
+    'test/e2e-pub-filename.ts',
     // A file link opened in a new tab (no session) goes to /v1/file-open (middleware/file-open-redirect.ts).
     'test/e2e-file-open-link.ts',
     // Visibility 'organism:<id>' on memory records and stored files: members read, others refused.

@@ -1,0 +1,59 @@
+/**
+ * @file test/e2e-pub-filename.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description GET /v1/pub/:gaii/{key} takes `?filename=`, the name the bytes are saved as. A
+ *   browser ignores `<a download>` on another origin (MDN), so an app on its own subdomain could not
+ *   name a download of a node file: it was saved under the key's last segment, and two apps saved
+ *   files with no extension (appdev pitfalls, a CV saved as `cv.file.resume-json`). The name is
+ *   cleaned as the handle mode cleans it; without the parameter the answer is what it was.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pub-filename
+ * @version-history
+ *   v1.0.0 -- 2026-12-16 -- Initial (pitfall review 2026-12-16, group A item 7; routes/storage-files.ts).
+ */
+import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+
+const TAG = Date.now().toString(36).slice(-6);
+const KEY = `cv-${TAG}.file.resume-json`;
+const CONTENT = 'a public file whose key has no useful extension';
+
+console.log('\nGET /v1/pub ?filename= names the saved file');
+
+let owner: RegisteredOwner;
+let url = '';
+
+await test('setup: an owner stores a public file under a key that is no file name', async () => {
+    owner = await registerOwner(BASE, `pubname${TAG}`);
+    const put = await json('/v1/storage', {
+        method: 'POST', headers: { Authorization: `Bearer ${owner.token}` },
+        body: JSON.stringify({ key: KEY, data: Buffer.from(CONTENT).toString('base64'), mime_type: 'application/json', visibility: 'public' }),
+    });
+    assert(put.status === 201, `upload ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    url = `${BASE}/v1/pub/${encodeURIComponent(owner.ghii)}/${encodeURIComponent(KEY)}`;
+});
+
+await test('a reader with no account gets the bytes saved under the name asked for, in both header forms', async () => {
+    const name = 'Ansioluettelo – Äänekoski.json';
+    const r = await fetch(`${url}?filename=${encodeURIComponent(name)}`);
+    assert(r.status === 200, `named: ${r.status}`);
+    const cd = r.headers.get('content-disposition') ?? '';
+    assert(cd.includes(`filename*=UTF-8''${encodeURIComponent(name)}`), `the saved name is the one asked for, got: ${cd}`);
+    assert(!cd.includes(KEY), `the key is not the saved name, got: ${cd}`);
+    assert(await r.text() === CONTENT, 'the bytes are the stored file');
+});
+
+await test('FAILURE: a hostile name cannot add a header or a path', async () => {
+    const r = await fetch(`${url}?filename=${encodeURIComponent('../../etc/passwd\r\nX-Injected: yes')}`);
+    assert(r.status === 200, `hostile name: ${r.status}`);
+    assert(r.headers.get('x-injected') === null, 'a newline in the name must not become a header');
+    assert(!(r.headers.get('content-disposition') ?? '').includes('/'), `path separators do not survive: ${r.headers.get('content-disposition')}`);
+});
+
+await test('without the parameter the key still names the file, as before', async () => {
+    const r = await fetch(url);
+    assert(r.status === 200, `plain: ${r.status}`);
+    assert((r.headers.get('content-disposition') ?? '').includes(`filename="${KEY}"`), `the key names the file: ${r.headers.get('content-disposition')}`);
+});
+
+finish();

@@ -2468,9 +2468,6 @@
   "test/unit/editor-sanitizer-compare.test.ts": {
    "lintErrors": 1
   },
-  "test/unit/format-duration.test.ts": {
-   "lintErrors": 1
-  },
   "test/unit/init-wizard-writers.test.ts": {
    "lintErrors": 1
   },
