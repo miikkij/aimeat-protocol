@@ -33,6 +33,7 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-16 — 'publication-holder' and 'publication-notice' are signature strategies (federation phase E).
  *   2026-12-15 — 'network-relay' is a signature strategy (federation phase 5.1: the hub hands a member an envelope).
  *   2026-12-14 — 'person-move', 'network-agreement' and 'network-handover' are signature strategies (federation
  *     phase 4: the home move, network agreements and merging); each verifies with checkNodeRequest before
@@ -123,6 +124,11 @@ const SIGNATURE_STRATEGIES = [
     // credential with the pinned hub key and the request with checkNodeRequest against the key it names, before
     // the handler (credential-strategies-node.ts networkMemberGrant; services/federation/network/relay-attachments.ts).
     'network-member-grant',
+    // A publication's holder: holderGate verifies the chain from this node's own signature down and the request
+    // with checkNodeRequest against the key the last link names, before the handler (credential-strategies-node.ts
+    // publicationHolder; services/federation/publications/holder-ops.ts). A publisher's notice: noticeRefusal
+    // verifies it with the keys read from the publisher's card (services/federation/publications/follower.ts).
+    'publication-holder', 'publication-notice',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */

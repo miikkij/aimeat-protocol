@@ -19,6 +19,7 @@
  *
  * @version-history
  *   2026-12-16 — registerDirectoryRoutes: the network's directory of capabilities (federation phase C.3).
+ *   2026-12-16 — registerPublicationRoutes: a publication network, its credentials and feedback (federation phase E).
  *   2026-12-16 — registerOwnNodeRoutes: a person's own nodes (federation phase C.1).
  *   2026-12-15 — registerAnchorRoutes: anchors that vouch for networks (federation phase 5.5).
  *   v1.3.0 — 2026-12-13 — registerNetworkRoutes: networks (federation phase 1, network membership).
@@ -43,6 +44,7 @@ import { registerOverviewRoutes } from './federation-peer/overview.js';
 import { registerNetworkRoutes } from './federation-peer/network.js';
 import { registerAnchorRoutes } from './federation-peer/anchors.js';
 import { registerOwnNodeRoutes } from './federation-peer/own-nodes.js';
+import { registerPublicationRoutes } from './federation-peer/publications.js';
 import { registerDirectoryRoutes } from './federation-peer/directory.js';
 
 export function federationPeerRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Router {
@@ -56,6 +58,7 @@ export function federationPeerRouter(config: AimeatConfig, storage: Storage, pee
     registerLinkInviteRoutes(router, config, storage);
     registerNetworkRoutes(router, config, storage, peers);
     registerOwnNodeRoutes(router, config, storage, peers);
+    registerPublicationRoutes(router, config, storage);
     registerDirectoryRoutes(router, config, storage, peers);
     registerAnchorRoutes(router, config, storage, peers);
     // The Federation page in one read. Last, because it matches an exact path and nothing above it

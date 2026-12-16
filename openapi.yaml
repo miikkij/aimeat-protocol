@@ -382,6 +382,40 @@ components:
       description: Ed25519 signature of the challenge for token acquisition
 
   schemas:
+    PublicationTags:
+      type: object
+      description: Audience tags as { dimension → values }, at most 8 dimensions of 1 to 20 values (federation phase E).
+      maxProperties: 8
+      additionalProperties:
+        type: array
+        minItems: 1
+        maxItems: 20
+        items: { type: string, maxLength: 64 }
+    PublicationSignedDocument:
+      type: object
+      description: A signed document; `text` is the exact JSON that was signed (Ed25519, and ML-DSA-65 when the signer has it).
+      additionalProperties: false
+      required: [text, signature]
+      properties:
+        text: { type: string, maxLength: 65536 }
+        signature: { type: string, maxLength: 512 }
+        pq_signature: { type: string, maxLength: 8192 }
+    UseRightChain:
+      type: array
+      description: A use-right credential, the publisher's signed document first and each narrowing after it (federation phase E, P11 and P12).
+      minItems: 1
+      maxItems: 5
+      items: { $ref: '#/components/schemas/PublicationSignedDocument' }
+    PublicationTarget:
+      type: object
+      description: Where in a publication a piece of feedback is about.
+      additionalProperties: false
+      properties:
+        version: { type: string, maxLength: 64 }
+        section: { type: string, maxLength: 200 }
+        lang: { type: string, maxLength: 32 }
+        region: { type: string, maxLength: 64 }
+        device: { type: string, maxLength: 200 }
     GhiiMagicLinkOpenPress:
       type: object
       required: [token]
@@ -75723,6 +75757,602 @@ paths:
           description: NETWORK_NOT_FOUND — this node runs no network with that id
         '429':
           $ref: '#/components/responses/RateLimited'
+
+  /v1/publications:
+    get:
+      operationId: listPublications
+      summary: Your publications to partners
+      description: |
+        Federation phase E. The signed-in account's publications, with how many live credentials each has,
+        its change head and its open feedback. memory:read. The same as aimeat_publication action list.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { description: The publications., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+    post:
+      operationId: createPublication
+      summary: Make a publication partners follow with a use-right credential
+      description: |
+        Federation phase E. A publication (a manual, update notes, a price list, device status) that
+        partner nodes and agents follow with a credential this node signs. `narrowing` lets a holder pass a
+        narrower credential on (P12, off by default); `feedback_route` "chain" takes feedback only from the
+        publisher's own partners (P18, "direct" by default). memory:write. aimeat_publication action create.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, title]
+              properties:
+                id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,47}$' }
+                title: { type: string, minLength: 1, maxLength: 200 }
+                narrowing: { type: boolean }
+                feedback_route: { type: string, enum: [direct, chain] }
+      responses:
+        '201': { description: Made., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '409': { description: PUBLICATION_EXISTS }
+
+  /v1/publications/{id}:
+    patch:
+      operationId: updatePublication
+      summary: Change a publication's title, narrowing or feedback route
+      description: Federation phase E. memory:write. aimeat_publication action update.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                narrowing: { type: boolean }
+                feedback_route: { type: string, enum: [direct, chain] }
+      responses:
+        '200': { description: Changed., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: PUBLICATION_NOT_FOUND }
+
+  /v1/publications/{id}/credentials:
+    post:
+      operationId: issuePublicationCredential
+      summary: Give a partner a signed use-right credential
+      description: |
+        Federation phase E, P11. This node signs a credential for the holder's key (a partner node's key with
+        `holder_node`, or an agent's own key): the publications it covers (`publications`, default the path's
+        id), the audience `tags`, `may_narrow` (the publication must allow narrowing) and `days`. The answer's
+        `credential` is what the holder shows; give it with this node's address. memory:write.
+        aimeat_publication action issue.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [holder_key]
+              properties:
+                publications: { type: array, minItems: 1, maxItems: 50, items: { type: string, maxLength: 256 } }
+                holder_key: { type: string, maxLength: 256 }
+                holder_pq_key: { type: string, maxLength: 4096 }
+                holder_node: { type: string, maxLength: 128 }
+                label: { type: string, maxLength: 200 }
+                tags: { $ref: '#/components/schemas/PublicationTags' }
+                may_send: { type: array, maxItems: 1, items: { type: string, enum: [feedback] } }
+                may_narrow: { type: boolean }
+                days: { type: integer, minimum: 1, maximum: 730 }
+      responses:
+        '201': { description: 'The credential: serial, expires_at, credential (UseRightChain).', content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: PUBLICATION_NOT_FOUND }
+        '409': { description: NARROWING_OFF }
+        '503': { description: NODE_KEY_MISSING }
+
+  /v1/publications/{id}/credentials/{serial}:
+    delete:
+      operationId: revokePublicationCredential
+      summary: Revoke a use-right credential and everything narrowed from it
+      description: Federation phase E, R41. Revoked in every publication of the account. memory:write. aimeat_publication action revoke.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: serial, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Revoked., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: PUBLICATION_NOT_FOUND }
+
+  /v1/publications/{id}/changes:
+    post:
+      operationId: postPublicationChange
+      summary: Post a change to a publication's change stream
+      description: |
+        Federation phase E, R30. The change gets the next number and the previous change's hash. `audience`
+        names who it is for (none means every holder). A `safety` notice asks every holder of its audience
+        to acknowledge it (R34). Holders that asked to be told get a signed notice. memory:write.
+        aimeat_publication action post.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                kind: { type: string, enum: [update, notice, safety] }
+                title: { type: string, minLength: 1, maxLength: 200 }
+                text: { type: string, maxLength: 3000 }
+                version: { type: string, maxLength: 64 }
+                ref:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    section: { type: string, maxLength: 200 }
+                    lang: { type: string, maxLength: 32 }
+                audience: { $ref: '#/components/schemas/PublicationTags' }
+      responses:
+        '201': { description: The change., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: PUBLICATION_NOT_FOUND }
+
+  /v1/publications/{id}/changes/{seq}/acks:
+    get:
+      operationId: getPublicationSafetyAcks
+      summary: Who acknowledged a safety notice, and which holders of its audience have not
+      description: Federation phase E, R34. memory:read. aimeat_publication action acks.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: seq, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: The acknowledgements., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: PUBLICATION_NOT_FOUND; CHANGE_NOT_FOUND }
+
+  /v1/publications/{id}/feedback:
+    get:
+      operationId: listPublicationFeedback
+      summary: The feedback holders sent back
+      description: |
+        Federation phase E, P17. The same items and statuses as app feedback (new, read, working, fixed,
+        declined, duplicate), with the holder, who passed its credential on and the target. memory:read.
+        aimeat_publication action feedback.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: The items., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: PUBLICATION_NOT_FOUND }
+
+  /v1/publications/{id}/feedback/{itemId}:
+    patch:
+      operationId: updatePublicationFeedback
+      summary: Answer a piece of feedback, or list it as a known issue
+      description: |
+        Federation phase E, P17 and P19. `known` lists the item as a known issue for its `audience`, in the
+        publisher's own words, without the sender's name; null takes it off. `acknowledge` acknowledges a
+        safety observation. A status change is sent to a holder that asked to be told. memory:write.
+        aimeat_publication action feedback_update.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                status: { type: string, enum: [new, read, working, fixed, declined, duplicate] }
+                reply: { type: string, maxLength: 2000 }
+                fixed_version: { type: string, maxLength: 64 }
+                duplicate_of: { type: string, maxLength: 64 }
+                known:
+                  type: object
+                  nullable: true
+                  additionalProperties: false
+                  required: [title]
+                  properties:
+                    title: { type: string, minLength: 1, maxLength: 200 }
+                    audience: { $ref: '#/components/schemas/PublicationTags' }
+                acknowledge: { type: boolean }
+      responses:
+        '200': { description: The item., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: PUBLICATION_NOT_FOUND; FEEDBACK_NOT_FOUND }
+
+  /v1/publications/following:
+    get:
+      operationId: listFollowedPublications
+      summary: The publications you follow on other nodes
+      description: Federation phase E. memory:read. aimeat_publication_follow action list.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      responses:
+        '200': { description: The follows., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+    post:
+      operationId: followPublication
+      summary: Follow a publication with the credential its publisher gave this node
+      description: |
+        Federation phase E. The node reads the publisher's card, checks that the credential is the
+        publisher's and made for this node's key, asks the publisher to send change notices to
+        POST /v1/federation/publication-notice, and pulls the changes into a local copy. social:write.
+        aimeat_publication_follow action follow.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [publisher_url, publication, credential]
+              properties:
+                publisher_url: { type: string, maxLength: 2048 }
+                publication: { type: string, maxLength: 256 }
+                credential: { $ref: '#/components/schemas/UseRightChain' }
+      responses:
+        '201': { description: Following., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR; INVALID_CREDENTIAL }
+        '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
+        '403': { description: SCOPE_DENIED; NOT_THIS_NODE; NOT_COVERED; CREDENTIAL_EXPIRED }
+        '502': { description: PUBLISHER_UNREACHABLE }
+
+  /v1/publications/following/{publisher}/{id}:
+    get:
+      operationId: getFollowedPublication
+      summary: The local copy of a followed publication
+      description: Federation phase E. What this node's people and agents read, without asking the publisher. memory:read. aimeat_publication_follow action read.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: publisher, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The local copy., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: NOT_FOLLOWING }
+    delete:
+      operationId: unfollowPublication
+      summary: Stop following a publication
+      description: Federation phase E. The publisher is asked to stop its notices, and the local copy goes. social:write. aimeat_publication_follow action unfollow.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: publisher, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Stopped., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED }
+        '404': { description: NOT_FOLLOWING }
+
+  /v1/publications/following/{publisher}/{id}/pull:
+    post:
+      operationId: pullFollowedPublication
+      summary: Pull a followed publication's changes now
+      description: Federation phase E. The publisher answers a document it signed, checked against its card's keys. social:write. aimeat_publication_follow action pull.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: publisher, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Pulled., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED; CREDENTIAL_REVOKED; CREDENTIAL_EXPIRED }
+        '404': { description: NOT_FOLLOWING }
+        '502': { description: PUBLISHER_UNREACHABLE; PUBLISHER_ERROR }
+
+  /v1/publications/following/{publisher}/{id}/ask:
+    post:
+      operationId: askFollowedPublisher
+      summary: Send feedback, read its status or the known issues, acknowledge, set notices or revoke at the publisher
+      description: |
+        Federation phase E. `what` feedback (kind, text, same_as, target), status, known, ack (seq), notify
+        (url, null to stop) or revoke (narrowed, a credential this node narrowed). Sent to the publisher as
+        the credential's holder. social:write. aimeat_publication_follow actions feedback, status, known,
+        ack, notify and revoke.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: publisher, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [what]
+              properties:
+                what: { type: string, enum: [feedback, status, known, ack, notify, revoke] }
+                kind: { type: string, maxLength: 32 }
+                text: { type: string, maxLength: 4000 }
+                same_as: { type: string, maxLength: 64 }
+                target: { $ref: '#/components/schemas/PublicationTarget' }
+                seq: { type: integer, minimum: 1 }
+                url: { type: string, maxLength: 2048, nullable: true }
+                narrowed: { $ref: '#/components/schemas/PublicationSignedDocument' }
+      responses:
+        '200': { description: The publisher's answer., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED; SEND_NOT_ALLOWED; FEEDBACK_VIA_ISSUER; CREDENTIAL_REVOKED }
+        '404': { description: NOT_FOLLOWING; FEEDBACK_NOT_FOUND; CHANGE_NOT_FOUND }
+        '429': { description: FEEDBACK_LIMIT }
+        '502': { description: PUBLISHER_UNREACHABLE }
+
+  /v1/publications/following/{publisher}/{id}/narrow:
+    post:
+      operationId: narrowPublicationCredential
+      summary: Narrow this node's credential for someone further down
+      description: |
+        Federation phase E, P12. This node signs a credential for the new holder's key, named as narrowed
+        from its own: no wider in publications, audience or end, only when its own may be narrowed. The
+        publisher checks the whole chain. social:write. aimeat_publication_follow action narrow.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: publisher, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [holder_key]
+              properties:
+                holder_key: { type: string, maxLength: 256 }
+                holder_pq_key: { type: string, maxLength: 4096 }
+                holder_node: { type: string, maxLength: 128 }
+                label: { type: string, maxLength: 200 }
+                tags: { $ref: '#/components/schemas/PublicationTags' }
+                days: { type: integer, minimum: 1, maximum: 730 }
+                may_narrow: { type: boolean }
+                may_send_feedback: { type: boolean }
+      responses:
+        '201': { description: 'The narrowed credential (UseRightChain) and the publisher''s address.', content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: UNAUTHORIZED }
+        '403': { description: SCOPE_DENIED; NARROWING_WIDER }
+        '404': { description: NOT_FOLLOWING }
+
+  /v1/federation/publications/{owner}/{id}/query:
+    post:
+      operationId: queryPublicationAsHolder
+      summary: A holder reads the changes, its own feedback's status or the known issues
+      description: |
+        Federation phase E. Credential `publication-holder`: the chain in the body, the request signed with
+        the key its last document names (x-source-node, x-timestamp, x-audience, x-nonce, x-signature,
+        purpose publication). `what` changes answers a document this node signs with the changes after
+        `since` for the holder's audience (`truncated` when older ones were dropped); status answers the
+        holder's own items; known answers the known issues of its audience without sender names.
+      tags: [Federation]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential, what]
+              properties:
+                credential: { $ref: '#/components/schemas/UseRightChain' }
+                what: { type: string, enum: [changes, status, known] }
+                since: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: The answer., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR; INVALID_CREDENTIAL }
+        '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
+        '403': { description: NOT_COVERED; CREDENTIAL_REVOKED; CREDENTIAL_EXPIRED; NARROWING_OFF; NARROWING_WIDER }
+        '404': { description: PUBLICATION_NOT_FOUND }
+
+  /v1/federation/publications/{owner}/{id}/feedback:
+    post:
+      operationId: sendPublicationFeedbackAsHolder
+      summary: A holder sends feedback to the publisher
+      description: |
+        Federation phase E, P17 and P18. Credential `publication-holder`. Kinds bug, wish, question, praise,
+        fix (a proposed correction) and safety (a safety observation, never withdrawn); `same_as` confirms a
+        known issue of the holder's audience. At most 10 open items and 20 a day per holder. When the
+        publication takes feedback through the chain, a narrowed credential is refused FEEDBACK_VIA_ISSUER.
+      tags: [Federation]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential]
+              properties:
+                credential: { $ref: '#/components/schemas/UseRightChain' }
+                kind: { type: string, maxLength: 32 }
+                text: { type: string, maxLength: 4000 }
+                same_as: { type: string, maxLength: 64 }
+                target: { $ref: '#/components/schemas/PublicationTarget' }
+      responses:
+        '201': { description: Received., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
+        '403': { description: SEND_NOT_ALLOWED; FEEDBACK_VIA_ISSUER; NOT_COVERED; CREDENTIAL_REVOKED }
+        '404': { description: PUBLICATION_NOT_FOUND; FEEDBACK_NOT_FOUND }
+        '429': { description: FEEDBACK_LIMIT }
+
+  /v1/federation/publications/{owner}/{id}/ack:
+    post:
+      operationId: ackPublicationSafetyNotice
+      summary: A holder acknowledges a safety notice
+      description: Federation phase E, R34. Credential `publication-holder`. Only a safety notice of the holder's audience.
+      tags: [Federation]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential, seq]
+              properties:
+                credential: { $ref: '#/components/schemas/UseRightChain' }
+                seq: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Acknowledged., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
+        '403': { description: NOT_COVERED; CREDENTIAL_REVOKED }
+        '404': { description: PUBLICATION_NOT_FOUND; CHANGE_NOT_FOUND }
+
+  /v1/federation/publications/{owner}/{id}/notify:
+    post:
+      operationId: setPublicationNotify
+      summary: A holder sets where change notices go, or stops them
+      description: Federation phase E, R30. Credential `publication-holder`. The address passes the node's outbound address check.
+      tags: [Federation]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential, url]
+              properties:
+                credential: { $ref: '#/components/schemas/UseRightChain' }
+                url: { type: string, maxLength: 2048, nullable: true }
+      responses:
+        '200': { description: Set., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: URL_NOT_ALLOWED }
+        '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
+        '403': { description: NOT_COVERED; CREDENTIAL_REVOKED }
+        '404': { description: PUBLICATION_NOT_FOUND }
+
+  /v1/federation/publications/{owner}/{id}/revoke:
+    post:
+      operationId: revokeNarrowedPublicationCredential
+      summary: A holder revokes a credential it narrowed from its own
+      description: Federation phase E, R41. Credential `publication-holder`; `narrowed` is the document the holder signed.
+      tags: [Federation]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [credential, narrowed]
+              properties:
+                credential: { $ref: '#/components/schemas/UseRightChain' }
+                narrowed: { $ref: '#/components/schemas/PublicationSignedDocument' }
+      responses:
+        '200': { description: Revoked., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: INVALID_CREDENTIAL }
+        '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
+        '403': { description: NOT_YOURS; NOT_COVERED; CREDENTIAL_REVOKED }
+        '404': { description: PUBLICATION_NOT_FOUND }
+
+  /v1/federation/publication-notice:
+    post:
+      operationId: receivePublicationNotice
+      summary: A publisher tells a following node that a publication changed
+      description: |
+        Federation phase E. Credential `publication-notice`: a document signed with the keys this node read
+        from the publisher's card when it followed. It carries no content; this node then pulls the changes
+        for every follow of the publication with its own credential.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [notice]
+              properties:
+                notice: { $ref: '#/components/schemas/PublicationSignedDocument' }
+      responses:
+        '200': { description: Pulled., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
+        '400': { description: VALIDATION_ERROR }
+        '401': { description: INVALID_SIGNATURE }
+        '404': { description: NOT_FOLLOWING }
 
   /v1/federation/own-nodes:
     get:

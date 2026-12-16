@@ -29,8 +29,11 @@
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
  *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
+ *   publicationHolder · PublicationNotice · publicationNotice ·
  *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-16 — 'publication-holder' and 'publication-notice': a use-right credential's holder and a publisher's
+ *     change notice (federation phase E).
  *   2026-12-15 — 'network-member-grant': a member of a shared network asking for an attachment's download (phase 5.1).
  *   2026-12-15 — 'network-relay': a network's hub handing this member an envelope (federation phase 5.1).
  *   2026-12-14 — 'network-agreement': another hub's signed message of a network agreement (federation phase 4, 4.4).
@@ -76,6 +79,8 @@ import { handoverJoinRefusal, type HandoverJoin } from '../services/federation/n
 import { relayRequestRefusal, type RelayedFrom } from '../services/federation/network/relay-receive.js';
 import { memberGrantRefusal, type MemberGrantAsker } from '../services/federation/network/relay-attachments.js';
 import type { ActBody } from '../services/federation/member-act/wire.js';
+import { holderGate, type HolderCtx } from '../services/federation/publications/holder-ops.js';
+import { noticeRefusal, type FollowRecord } from '../services/federation/publications/follower.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -314,6 +319,32 @@ export const networkMemberGrant = ({ config, storage }: { config: AimeatConfig; 
     const checked = await memberGrantRefusal(storage, config, req.headers, req.body);
     if (!checked.ok) return send(res, config, checked);
     return { sourceNode: checked.sourceNode, network: checked.network };
+};
+
+/**
+ * The holder of a use-right credential of one of this node's publications (services/federation/
+ * publications/holder-ops.ts holderGate, the one verifier): the chain is this node's and live, it covers
+ * the route's publication, and the request is signed with the key its last link names.
+ */
+export const publicationHolder = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<HolderCtx>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await holderGate({ storage, config }, {
+        owner: String(req.params.owner ?? ''), id: String(req.params.id ?? ''), headers: req.headers,
+        method: req.method, path: req.originalUrl, body: bodyOf(req) as { credential?: unknown },
+    });
+    if (!checked.ok) return send(res, config, checked);
+    return checked;
+};
+
+/** The follows on this node of the publication a checked notice names. */
+export interface PublicationNotice { follows: FollowRecord[] }
+
+/** A publisher's signed change notice (services/federation/publications/follower.ts noticeRefusal). */
+export const publicationNotice = ({ config, storage }: { config: AimeatConfig; storage: Storage }) => async (req: Request, res: Response): Promise<Verdict<PublicationNotice>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await noticeRefusal({ storage, config }, (bodyOf(req) as { notice?: unknown }).notice);
+    if (!checked.ok) return send(res, config, checked);
+    return { follows: checked.follows };
 };
 
 /** A node that holds the key its claim names. */

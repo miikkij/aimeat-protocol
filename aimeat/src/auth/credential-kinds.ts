@@ -15,6 +15,8 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-16 — 'publication-holder' and 'publication-notice': a use-right credential's holder asking a publisher, and the
+ *     publisher's change notice to a following node (federation phase E).
  *   2026-12-15 — 'network-member-grant': a member of a shared network asking for a message attachment's download (phase 5.1).
  *   2026-12-15 — 'network-relay': a network's hub handing this member an envelope from another member (federation phase 5.1).
  *   2026-12-14 — 'network-handover': a member of a handed-over network joining (federation phase 4, 4.5).
@@ -222,6 +224,19 @@ export const CREDENTIAL_KINDS = {
             + 'joined (services/federation/network/relay-receive.ts relayRequestRefusal). The envelope is then checked by itself: '
             + 'the sender\'s membership credential signed by the hub and live, the envelope signed by the key it names, the roles '
             + 'allowing messages, inside five minutes and once (relay-envelope.ts openEnvelope). Nothing is written before both.',
+        admitsNoCredential: false,
+    },
+    'publication-holder': {
+        credential: 'The holder of a use-right credential of one of this node\'s publications: another node or an agent with its own '
+            + 'key and no account here. The chain of signed credentials in the body, the first signed by this node, each next one by '
+            + 'the holder of the one above it and no wider than it, none revoked or ended, covering the route\'s publication; and a '
+            + 'request signed with the key the last one names (services/federation/publications/holder-ops.ts holderGate).',
+        admitsNoCredential: false,
+    },
+    'publication-notice': {
+        credential: 'A publisher\'s notice that a publication someone on this node follows changed: a document signed with the keys '
+            + 'this node read from the publisher\'s card when it followed (services/federation/publications/follower.ts noticeRefusal). '
+            + 'It carries no content; the node then pulls the changes with its own credential.',
         admitsNoCredential: false,
     },
     'network-member-grant': {

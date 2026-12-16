@@ -684,6 +684,20 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's payout address."
     },
+    "src/services/federation/publications/follower.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: the follow records under the node's own namespace __publications__ (the credential, the publisher's keys and the local copy a person asked the node to keep), read for that person or to match a publisher's signed notice; what reaches a person is their own follow."
+    },
+    "src/services/federation/publications/store.ts": {
+      "reads": {
+        "getMemory": 4,
+        "listMemory": 3
+      },
+      "why": "Reviewed 2026-12-16 (federation phase E), the node's own read: a publication's record, change stream, feedback and followers under the node's own namespace __publications__, keyed by the owner's account; the publisher reads its own, a holder gets only its audience's changes and its own feedback through holder-ops.ts, and the export and erasure read the person's own."
+    },
     "src/services/account/external-round.ts": {
       "reads": {
         "listMemory": 1

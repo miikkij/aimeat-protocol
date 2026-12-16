@@ -31,6 +31,7 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-16 — 'publication-holder' and 'publication-notice' (credential-strategies-node.ts, federation phase E).
  *   2026-12-14 — A UCP platform's signed request must name this node as its host (./own-host.ts), be
  *     signed within five minutes, and a request that changes state is taken once unless it carries an
  *     Idempotency-Key; a signed read may be repeated inside the window (F-0fbbd776e5).
@@ -91,10 +92,12 @@ import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
     memberAct, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
+    publicationHolder, publicationNotice, type PublicationNotice,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
 import type { CheckedAct } from '../services/federation/member-act/act.js';
+import type { HolderCtx } from '../services/federation/publications/holder-ops.js';
 import type { MoveMessage } from '../services/identity/move-wire.js';
 import type { AgreementMessage } from '../services/federation/network/agreement-hub.js';
 import type { HandoverJoin } from '../services/federation/network/agreement-handover.js';
@@ -146,6 +149,10 @@ export interface CredentialPrincipals {
     'network-relay': RelayedFrom;
     /** The member node that asks for an attachment's download, and the network it showed. */
     'network-member-grant': MemberGrantAsker;
+    /** The checked chain, the publication and its holder. */
+    'publication-holder': HolderCtx;
+    /** The follows of the publication the notice names. */
+    'publication-notice': PublicationNotice;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -198,6 +205,9 @@ export interface StrategyOptions {
     'network-handover': { config: AimeatConfig; storage: Storage };
     'network-relay': { config: AimeatConfig; storage: Storage };
     'network-member-grant': { config: AimeatConfig; storage: Storage };
+    /** The publication is the route's :owner and :id. */
+    'publication-holder': { config: AimeatConfig; storage: Storage };
+    'publication-notice': { config: AimeatConfig; storage: Storage };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -443,6 +453,8 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'network-handover': networkHandover,
     'network-relay': networkRelay,
     'network-member-grant': networkMemberGrant,
+    'publication-holder': publicationHolder,
+    'publication-notice': publicationNotice,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,
