@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:1c42701610207c21010094fc"
+      "digest": "sha256:c853c4001ee7e3a45f861649"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -654,7 +654,7 @@
       "digest": "sha256:211fe94d36fb1531c0091070"
     },
     "project:aimeat-app-building": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/builder/app-layers.ts",
         "aimeat/src/routes/app-templates.ts",
@@ -666,7 +666,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:ad6950728bbe0b57ebed9c36",
+      "digest": "sha256:e293e16735e2bd50cd375782",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -983,7 +983,7 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13",
-      "aimeat/src/services/app/publish.ts": "c8faa39c82222576",
+      "aimeat/src/services/app/publish.ts": "040ff5217e061d76",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "51d9c51950e79205",
@@ -1189,8 +1189,8 @@
       "aimeat/src/data/compliance-lia.ts": "9f5985709f737ccf"
     },
     "node:aimeat-find-my-app": {
-      "aimeat/src/mcp/apps.ts": "80542cdc7db1d10e",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
+      "aimeat/src/mcp/apps.ts": "72d6bf9ec0b5a095",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "360051b3968c1b61",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
       "aimeat/public/views/appcat.js": "dd694bb5b581b90e"
     },

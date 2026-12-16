@@ -201,7 +201,7 @@
       "digest": "sha256:3658b0d8d6dc196490620b18"
     },
     "10. Apps": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -222,10 +222,10 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:68f85a519272d3704400f935"
+      "digest": "sha256:88def82c35f08728297b8de9"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:cb24a1e17ea5dac0e67f7a73"
+      "digest": "sha256:f45f9e219f1ac3800424ce28"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
@@ -1106,7 +1106,7 @@
       "aimeat/src/services/app/config.ts": "96bdc3469500e35f",
       "aimeat/src/routes/apps/read.ts": "cbbaab495807a689",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "22b392b7e625c3f4",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "360051b3968c1b61",
       "aimeat/src/services/app/fork-gate.ts": "e2fa52dfd85108c1",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/app/lineage.ts": "626a0b907ec974eb",
@@ -1149,7 +1149,7 @@
       "aimeat/src/data/library-packs/vendored-media.ts": "28ceec528cc4b6e4",
       "aimeat/src/data/library-packs/vendored-motion.ts": "47b1418f6c0b0108",
       "aimeat/src/data/library-packs/vendored.ts": "2e981cb05c8a9991",
-      "aimeat/src/tool-catalog/definitions/designbook.ts": "a749a4a99ff66fbe",
+      "aimeat/src/tool-catalog/definitions/designbook.ts": "c94ece8bf2d36a4c",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/design-book/kit-defaults.ts": "e10d00f1e784914a",
       "aimeat/src/routes/themes.ts": "c8d53d1a264821ff",
