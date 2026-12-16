@@ -12,6 +12,9 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-16 — inline-assets-and-data sends files and the manifest to the app's own space (aimeat-assets
+ *     1.4.0 writes there when the page has one), as the learned entry on shared content says; the
+ *     two had given opposite advice. grid-track-blowout names both ways scrollWidth misleads.
  *   2026-12-14 — apps-localhost-cross-site names the fix: a node at aimeat.localhost with apps at
  *     apps.aimeat.localhost, as pnpm sandbox now runs, where an app signs itself in.
  *   2026-12-08 — +inline-assets-and-data, warned by services/app/inline-data.ts.
@@ -303,11 +306,11 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     enforcedBy: 'inline-data:inlineDataFindings',
     title: 'Pictures, sounds and game data written into the page instead of stored as files',
     symptom: 'The app is one HTML file of megabytes: pictures and fonts as base64 `data:` addresses, and dialogue, levels or a campaign in `<script type="application/json">` blocks. Every player downloads all of it on every visit, every AI edit reads it, and changing one picture or one line of dialogue means publishing the whole app again. Publishing warns past 200 kB of base64 files or 100 kB of JSON blocks (`app_hints`, pitfall `inline-assets-and-data`).',
-    fix: 'Store each file on the node: `AIMEAT.assets.upload(file, { app })` puts it at a public /v1/pub/<owner>/<key> address that every player reads without signing in. List it in the app\'s manifest with `AIMEAT.assets.library({ app })`: `lib.add(kind, key, { file: put.url })` and `lib.save()`, where the kinds are images, atlases, audio, fonts, tilemaps, videos and `data` for the game\'s own JSON. Every player\'s page reads that manifest from the publisher\'s public record with `await lib.load()`. A Phaser game then loads everything with `AIMEAT.phaser.preloadPack(this, lib)` and reads a data file in a scene with `this.cache.json.get(key)`; a page without Phaser reads one with `await lib.json(key)`. Uploading again under the same key changes the file for every player without a new publish. One small icon or one font inline is fine.',
+    fix: 'Store each file on the node, in the app\'s own space: load aimeat-app-space.js and name the app id on the page, and `AIMEAT.assets.upload(file, { app })` puts the file in the space\'s `assets/` folder, where every player reads it without signing in. Without the app space it goes to a public /v1/pub/<owner>/<key> address of whoever uploads, which only fits an app with one publisher. List it in the app\'s manifest with `AIMEAT.assets.library({ app })`: `lib.add(kind, key, { file: put.url })` and `lib.save()`, where the kinds are images, atlases, audio, fonts, tilemaps, videos and `data` for the game\'s own JSON; with the app space the manifest is the space key `assets`. Every player\'s page reads it with `await lib.load()`, which reads the app space first. A Phaser game then loads everything with `AIMEAT.phaser.preloadPack(this, lib)` and reads a data file in a scene with `this.cache.json.get(key)`; a page without Phaser reads one with `await lib.json(key)`. Uploading again under the same key changes the file for every player without a new publish. One small icon or one font inline is fine.',
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
-    updatedAt: '2026-12-08',
+    updatedAt: '2026-12-16',
     verifiedAt: '2026-12-08',
     verifiedVersion: '4.5.0',
   }),
@@ -617,11 +620,11 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     enforcedBy: 'app-mobile-lint:gridTrackFindings',
     title: 'One wide child inflates a 1fr grid track and the whole page overflows',
     symptom: 'ONE view overflows horizontally on mobile while sibling views are fine — a non-wrapping table/<pre>/long code inside an overflow-x:auto wrapper still pushes the page wide, because the grid track grew to its min-content.',
-    fix: 'Use grid-template-columns: ... minmax(0,1fr) and/or min-width:0 on the grid/flex children so the track can shrink and the inner overflow-x:auto actually scrolls. Verify per element at 390px: `[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5)` must be empty; under the shells\' body{overflow-x:clip} a scrollWidth check passes while the track is still too wide.',
+    fix: 'Use grid-template-columns: ... minmax(0,1fr) and/or min-width:0 on the grid/flex children so the track can shrink and the inner overflow-x:auto actually scrolls. Verify per element at 390px: `[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5)` must be empty. Do not judge it by scrollWidth: it counts content that overflow hides (MDN, Element.scrollWidth), so under the shells\' body{overflow-x:clip} document.documentElement.scrollWidth can pass while a track is still too wide, and body.scrollWidth can fail (467 against 390) while nothing is visible past the edge.',
     appliesTo: ['mobile'],
     severity: 'warn',
     source: 'curated',
-    updatedAt: '2026-09-13',
+    updatedAt: '2026-12-16',
     ...CHECKED,
   }),
   E({
