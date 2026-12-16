@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-16 -- The value check names each issue's code as the node's validation does (nul_byte,
+ *     too_long, …; models/validation-issues.ts), in `issues` and in the message.
  *   2026-12-15 -- organismDeleteCliTools: aimeat_organism_delete and aimeat_workspace_delete.
  *   2026-12-15 -- withDeclaredInputOnly checks the values of the given fields against zodShapeFor(name), the
  *     schema the node MCP registers, and refuses INVALID_INPUT with each field and reason; it checked names only.
@@ -69,6 +71,8 @@ import { z } from 'zod';
 import { getAimeatToolDefinition } from '../tool-catalog/definitions.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { patchOf } from '../utils/zod-patch.js';
+import { validationDetails } from '../models/validation-issues.js';
+import { DEFAULT_LOCALE } from '../i18n.js';
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
 import type { ApiResponse } from './api-client.js';
 
@@ -318,11 +322,13 @@ function catalogValueRefusal(name: string, input: Record<string, unknown>): ApiR
     if (!schema) return null;
     const parsed = schema.safeParse(input);
     if (parsed.success) return null;
-    const issues = parsed.error.issues.map(issue => ({
-        field: issue.path.map(String).join('.') || '(input)',
-        reason: issue.message,
-    }));
-    // `issues` names each field and its reason beside the message a person reads.
-    const refusal = { ok: false as const, error: { code: 'INVALID_INPUT', message: `${name}: ${issues.map(i => `${i.field}: ${i.reason}`).join('; ')}`, issues } };
+    // The codes the node's own validation names (models/validation-issues.ts: nul_byte, too_long, …), so
+    // a client branches on the same code over the CLI as over the node MCP and REST.
+    const issues = parsed.error.issues.map(issue => {
+        const code = validationDetails([issue], input, DEFAULT_LOCALE)[0]?.code;
+        return { field: issue.path.map(String).join('.') || '(input)', reason: issue.message, ...(code ? { code } : {}) };
+    });
+    // `issues` names each field, its reason and its code beside the message a person reads.
+    const refusal = { ok: false as const, error: { code: 'INVALID_INPUT', message: `${name}: ${issues.map(i => `${i.field}: ${i.reason}${i.code ? ` (${i.code})` : ''}`).join('; ')}`, issues } };
     return refusal as ApiResponse;
 }

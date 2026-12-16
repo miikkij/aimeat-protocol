@@ -7,7 +7,6 @@
     "aimeat_admin_service_access": "The node MCP registers the operator tool only for a session with operator rights; the CLI handler reads the member's own view of the operator services, which REST gives every member.",
     "aimeat_ai_policy_set": "With no fields the CLI handler reads the current policy, which the agent may read; the node MCP tool needs its setting permission for every call. A change is refused on both surfaces.",
     "aimeat_ai_routing_set": "With no fields the CLI handler reads the current routing, which the agent may read; the node MCP tool needs its setting permission for every call. A change is refused on both surfaces.",
-    "aimeat_operator_agent_configure": "With no fields the CLI handler reads the agent configuration, which the agent may read; the node MCP tool is the operator's and refuses a session without operator rights. A change is refused on both surfaces.",
     "aimeat_commerce_beneficiary_payout": "Both surfaces ask for a quote. With nothing payable, GET /v1/commerce/beneficiary/payout, which the CLI handler calls, answers 200 with payable false (held by test/e2e-beneficiary-split.ts), and the node MCP tool refuses with the reason (held by test/e2e-mcp-beneficiary.ts).",
     "aimeat_package_check_updates": "With no package source (federation off, no default repository, no install set naming a repository) the node MCP refuses with PACKAGE_FEDERATION_DISABLED, which test/e2e-mcp-package-tools.ts test 14 holds; POST /v1/instances/check-updates, which the CLI handler calls, runs the check and answers what it found."
   }
