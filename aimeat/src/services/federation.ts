@@ -11,6 +11,8 @@
  *   - gaiiCache/peerFailures: in-memory resolution cache and consecutive-failure counters
  *
  * @version-history
+ *   2026-12-16 — runHeartbeatCycle counts a ping answer that names another node as a failed heartbeat:
+ *     a peer whose address came to serve a rebuilt node had stayed `active` with a fresh last_seen.
  *   2026-10-29 — Re-exports peerRegistry (peer-registry.ts), the peer map that knows its node's own id
  *     (secaudit2026oct26 round 8c, federation-07).
  *   2026-10-24 — isPersonalNodeAgentOf; resolveGaii routes to a personal node only an entry that is
@@ -437,6 +439,16 @@ export async function runHeartbeatCycle(
                 }, { timeoutMs: TIMEOUT_MS });
                 // Unreachable, a redirect, a timeout or an answer over the ceiling: counted as a failed heartbeat below.
                 if (!resp.ok) throw new Error(resp.message);
+                // The ping route answers any caller, so a 2xx proves only that something answers at the
+                // address. An answer naming another node means the address now serves a different node
+                // (one rebuilt under a new id and key): a failed heartbeat, so the peer degrades and goes
+                // offline instead of reading `active` while nothing can be delivered to it. An answer that
+                // names no node is still taken, as an older peer's.
+                const answeredNode = (resp.json as { data?: { node_id?: unknown } } | undefined)?.data?.node_id;
+                if (resp.status >= 200 && resp.status < 300 && typeof answeredNode === 'string' && answeredNode !== peer.nodeId) {
+                    logger.warn('federation: the peer\'s address answers as another node; the heartbeat counts as failed', { peer: peer.nodeId, url: peer.url, answered: answeredNode });
+                    throw new Error(`answered as ${answeredNode}`);
+                }
 
                 if (resp.status >= 200 && resp.status < 300) {
                     const previousStatus = peer.status;
