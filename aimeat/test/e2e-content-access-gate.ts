@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-16 — POST /v1/federation/networks/{}/held/ack (federation phase B.4), /directory (C.3) and /own-nodes (C.1)
+ *     join the open list: the first two take only a request the member signed, the last sits behind requireAuth.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — The anchor routes (POST /v1/federation/anchors, /anchors/sync, /anchor/vouches; phase 5.5)
  *     join the open list: the operator's own, refused to anyone else by their own requireAuth and
@@ -198,6 +200,10 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // A message between two members through the hub (federation phase 5.1): member to hub (credential
     // 'network-member') and hub to member ('network-relay'), each a request the sending node signed.
     'POST /v1/federation/networks/{}/relay', 'POST /v1/federation/relayed', 'POST /v1/federation/network-storage/grant',
+    // What the hub kept for an absent member (phase B.4), and a member's list for the network's directory (phase C.3):
+    // member to hub ('network-member'), a request the member signed. A person's own-node code (phase C.1) sits
+    // behind requireAuth, open in the gate as every federation POST is.
+    'POST /v1/federation/networks/{}/held/ack', 'POST /v1/federation/networks/{}/directory', 'POST /v1/federation/networks/{}/own-nodes',
     // Across two networks under an agreement (phase 5.2): hub to hub ('network-agreement'), signed by the partner hub.
     'POST /v1/federation/agreements/member-lookup', 'POST /v1/federation/agreements/relay',
     // Work between two servers over a direct link (phase 5.3): a signed peer step, refused without the routing right.
