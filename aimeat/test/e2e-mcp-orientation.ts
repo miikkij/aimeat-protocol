@@ -22,6 +22,7 @@
  *   2026-11-28 — A part is held to HARD_PART_CHARS (50 000); 24 000 is the recommended size and no
  *     longer fails the suite (Jouni, 2026-11-28).
  *   2026-11-20 — 17c: the parts include `screens` (the phone and the desktop).
+ *   2026-12-16 — 17s: the tour of one app's page, whose link names the app.
  *   2026-12-13 — 17s, 17t: tier "tours" and "tours/<id>", the guided tours of the node's own pages
  *     with the link that starts each, the same on MCP and REST, and a tour that does not exist on both.
  *   2026-11-19 — 15-17, 17e, 17f, 18, 19: the Classic specification and shells are retired; its
@@ -745,9 +746,13 @@ async function main() {
             const start = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours' } }, 474)).body);
             const rest = await fetch(`${BASE}/v1/prompts/tours/sections/start?format=txt`).then(r => r.text());
             assert(start === rest, `MCP equals REST: ${start.slice(0, 120)}`);
-            for (const link of ['/v1/home#tour', '/v1/home?agents=1#tour', '/v1/profile#tour', '/v1/chat#tour', '/v1/appcat#tour', '/v1/admin#tour']) {
+            for (const link of ['/v1/home#tour', '/v1/home?agents=1#tour', '/v1/profile#tour', '/v1/chat#tour', '/v1/appcat#tour', '/v1/appcat?app=<owner>/<filename>#tour', '/v1/admin#tour']) {
                 assert(start.includes(`${BASE}${link}`), `the list gives ${link}: ${start.slice(0, 300)}`);
             }
+            // One app's page: the link names the app, and the list says how to fill it in.
+            assert(start.includes('aimeat_app_list'), `the list says where an app's owner and file name come from: ${start.slice(0, 600)}`);
+            const app = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours/app' } }, 478)).body);
+            assert(app.includes('- fi: **Takaisin listaan**') && app.includes('- en: **Open the app**'), `the app page's steps: ${app.slice(0, 400)}`);
             const agents = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours/agents' } }, 475)).body);
             assert(agents.includes(`${BASE}/v1/home?agents=1#tour`), 'a tour names its own link');
             assert(agents.includes('- en: **Your agents**') && agents.includes('- fi: **Agenttisi**') && agents.includes('- es: **Tus agentes**'),
@@ -755,7 +760,7 @@ async function main() {
             assert(agents.includes('No key is revoked'), 'a step that reuses the page\'s own words reads them');
             const list = await json('/v1/prompts/tours/sections');
             const parts = list.body.data.parts as Array<{ id: string; chars: number }>;
-            assert(parts.map(p => p.id).join(',') === 'start,home,agents,settings,chat,apps,admin', `the parts: ${parts.map(p => p.id)}`);
+            assert(parts.map(p => p.id).join(',') === 'start,home,agents,settings,chat,apps,app,admin', `the parts: ${parts.map(p => p.id)}`);
             for (const p of parts) assert(p.chars > 0 && p.chars < HARD_PART, `${p.id} fits one tool result: ${p.chars}`);
             const served = await fetch(`${BASE}/data/tours.json`);
             assert(served.status === 200 && Array.isArray((await served.json()).tours), 'the page reads the same index');
