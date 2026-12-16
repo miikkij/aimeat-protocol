@@ -65,6 +65,7 @@ import { EnvelopeSchema, HubIdSchema, SignedDocumentSchema } from './relay-schem
 import { heldReceiver, receiveRelayed } from '../../services/federation/network/relay-receive.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
 import { heldFor, dropHeld, HAND_OVER_AT_ONCE } from '../../services/federation/network/relay-hold.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 
 const RoleSchema = z.object({
   id: z.string().min(2).max(48),
@@ -78,7 +79,7 @@ const RoleSchema = z.object({
   // Any node may join in this role with no code (federation phase C.4).
   join: z.literal('open').optional(),
   // The only tools the people of a node in this role may call on other nodes (federation phase D.2).
-  calls: z.array(z.string().regex(/^aimeat_[a-z0-9_]{1,80}$/)).max(100).optional(),
+  calls: z.array(z.string().max(INPUT_LIMITS.id).regex(/^aimeat_[a-z0-9_]{1,80}$/)).max(100).optional(),
 }).strict();
 const CreateBody = z.object({ id: z.string().min(2).max(48), name: z.string().min(1).max(120), roles: z.array(RoleSchema).max(50).optional() }).strict();
 const RolesBody = z.object({ roles: z.array(RoleSchema).min(1).max(50) }).strict();

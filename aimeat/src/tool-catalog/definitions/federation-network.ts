@@ -20,6 +20,7 @@
  */
 import { z } from 'zod';
 import { OwnNodesRuleInput } from '../../models/own-nodes-schemas.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
 /** An id of a network or a role: what networkIdProblem() and roleIdProblem() in documents.ts take. */
@@ -46,7 +47,7 @@ const ROLE = z.object({
     connects_to: z.union([z.literal('*'), z.array(z.string().max(48)).max(50)]),
     own_nodes: OWN_NODES_INPUT.optional(),
     join: z.literal('open').optional(),
-    calls: z.array(z.string().regex(/^aimeat_[a-z0-9_]{1,80}$/)).max(100).optional(),
+    calls: z.array(z.string().max(INPUT_LIMITS.id).regex(/^aimeat_[a-z0-9_]{1,80}$/)).max(100).optional(),
 }).strict();
 
 export const federationNetworkTools = [

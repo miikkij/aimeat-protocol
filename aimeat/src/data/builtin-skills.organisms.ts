@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-16 — An email invitation can bring in an outsider (sign_in, external_days), who creates no
+ *     organism (federation phase D.1).
  *   2026-12-15 — Groups: an owner removes an identity provider an operator bound to the organism
  *     (detach_connection; F-dd4309bf83).
  *   2026-12-14 — A shaped create's workspaces carry ws, kind, name and spaces; an organism for a package
@@ -177,7 +179,11 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   keep). Deleting or archiving the organism unbinds its apps, which stay with the people who answer
   for them.
 - **Inviting** another person happens with \`aimeat_organism_invite\` or by email
-  (\`aimeat_organism_invite_email\`); the invited person accepts on their own page.
+  (\`aimeat_organism_invite_email\`); the invited person accepts on their own page. To invite someone
+  from outside the company, name how they sign in with \`sign_in\` (\`home\` with their account on their
+  own AIMEAT server in \`home\`, \`google\` or \`password\`) and how long they stay with \`external_days\`:
+  they see only the organisms they were invited to, cannot create one (\`EXTERNAL_ACCOUNT\`), and their
+  account closes after the last day.
 - **Asking for access**: an app or a page can be opened to one organism's members only. A person it
   refuses asks from that page, or their AI asks with \`aimeat_access_request\`. The organism's owners
   and admins read the requests with \`aimeat_organism_join_requests\` (each says which app or page it

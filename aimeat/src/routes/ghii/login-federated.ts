@@ -109,7 +109,7 @@ export function registerFederatedLoginRoutes(
       // session of its own would reach everything (federation phase D.2, network/role-calls.ts). The
       // member account is still made, because a forwarded call runs as it; only the session is refused.
       const callsOnly = !!(await roleCallsFor(storage, config.nodeId, peer.nodeId));
-      const refuseCallsOnly = () => res.status(403).json(error(config.nodeId, 'CALLS_ONLY', `The people of ${peer.nodeId} reach this node only through the calls its role in the network names, made from their own node.`));
+      const refuseCallsOnly = () => res.status(403).json(error(config.nodeId, 'CALLS_ONLY', `Use your own node: the people of ${peer.nodeId} reach this node only through the calls its role in the network names.`));
       // A member account when this node's operator allows them for that peer (federation phase 2):
       // the person's own account here, found by their home GHII, with an ordinary owner session.
       if (memberAccountsAllowed(config, peer)) {

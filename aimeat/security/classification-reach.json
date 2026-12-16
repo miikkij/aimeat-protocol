@@ -684,6 +684,18 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's payout address."
     },
+    "src/services/account/external-round.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase D.1), the node's own read: the outsider marks under the node's own namespace, an account name and an end date each; no content is shown to anyone from here."
+    },
+    "src/services/account/external.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-16 (federation phase D.1), the node's own read: one outsider mark (account name and end date) under the node's own namespace, read to decide what the account may list and create."
+    },
     "src/services/account/event-task-keep.ts": {
       "reads": {
         "getMemory": 1
