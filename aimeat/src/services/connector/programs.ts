@@ -26,13 +26,15 @@
  *   const out = await reportAgentPrograms(ctx, caller, req.body);            // PUT /v1/agents/:name/programs
  *   const out = await setProgramDecision(ctx, { caller }, id, hash, 'allow'); // PUT /v1/agents/v2/connectors/:id/programs/:hash
  * @version-history
+ *   v1.1.0 — 2026-12-16 — A report keeps the connector's decisions and questions within PROGRAM_ASKS_MAX
+ *     (programs-view.ts boundProgramAsks; security review portion 21, F-9fedb13a90).
  *   v1.0.0 — 2026-10-31 — Initial (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { findConnector, listConnectors, liveConnectorOf, mutateConnector } from './registry.js';
-import { programStatusOf, type ProgramAsk, type ProgramSource, type StoredAgentPrograms, type ProgramView } from './programs-view.js';
+import { boundProgramAsks, programStatusOf, type ProgramAsk, type ProgramSource, type StoredAgentPrograms, type ProgramView } from './programs-view.js';
 import { recordProgramDecision } from './program-decision.js';
 import { fileAsk, requesterOf } from '../publish-requests/ask.js';
 import { approveUrl, effectiveState, readPublishRequest } from '../publish-requests/store.js';
@@ -136,7 +138,7 @@ export async function reportAgentPrograms(ctx: Ctx, caller: CallerContext, body:
     const asks = { ...(rec.program_asks ?? {}) };
     // A "yes" the machine has acted on is spent; a "no" stays, because it may be newer than the machine's trust.
     if (p.status === 'allowed' && asks[p.hash]?.decision !== 'declined') delete asks[p.hash];
-    rec.program_asks = asks;
+    rec.program_asks = boundProgramAsks(asks, programs);
     return { write: true, result: { p, ask: asks[p.hash] } };
   });
   if (stored === null) return fail(409, 'NOT_ON_A_CONNECTOR', 'The computer this agent runs on could not be recorded. Try again in a moment.');
@@ -151,7 +153,7 @@ export async function reportAgentPrograms(ctx: Ctx, caller: CallerContext, body:
       if (requestId) {
         ask = { decision: null, decided_at: null, request_id: requestId };
         await mutateConnector(ctx, caller.owner, installId, (rec) => {
-          rec.program_asks = { ...(rec.program_asks ?? {}), [stored.p.hash]: rec.program_asks?.[stored.p.hash]?.decision ? rec.program_asks[stored.p.hash] : ask! };
+          rec.program_asks = boundProgramAsks({ ...(rec.program_asks ?? {}), [stored.p.hash]: rec.program_asks?.[stored.p.hash]?.decision ? rec.program_asks[stored.p.hash] : ask! }, rec.programs ?? {});
           return { write: true, result: null };
         });
       }

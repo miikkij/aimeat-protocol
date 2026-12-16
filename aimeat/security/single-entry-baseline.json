@@ -295,10 +295,6 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/index-start.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "src/middleware/readiness-gate.ts": {
         "count": 1,
         "why": "UNREVIEWED"
@@ -367,9 +363,9 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/services/connect-tunnel.ts": {
+      "src/services/connect-tunnel/connection.ts": {
         "count": 1,
-        "why": "UNREVIEWED"
+        "why": "tunnelHolderRefusal: who may hold a connector tunnel entry, asked of the verified token on the raw WebSocket upgrade (index-start.ts) and on the attach frame (connect-tunnel.ts), where no request and no caller object exist. It replaced the two role tests those files held, one each (security review portion 21, coherence remark 2)."
       },
       "src/services/consent/write.ts": {
         "count": 1,

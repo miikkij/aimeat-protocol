@@ -2,7 +2,7 @@
   "about": "When each section of docs/AIMEAT-Feature-List.md was last read against the code it describes, which files or folders that code is (a folder means every file git tracks under it), and which promises of a refusal or a limit a test holds. pnpm check:feature-list fails when a watched file changes after the review, so whoever changed the code re-reads the section; and when a promise's sentence, its test file or the string the test must contain is gone. The watches are the folders and files the section's rows describe: the routes, services and tool catalog entries behind them, chosen so that the code under one section changes on at most about four days a week (measured with git log over 30 days on 2026-11-19), with a specific subfolder or file preferred to a whole services folder. Re-stamp after reading with: pnpm check:feature-list --record \"<section heading>\". A promise no test holds is rewritten in the list to what the code does, never listed here. Reasoning: aimeat/scripts/check-feature-list.ts.",
   "sections": {
     "1. Connecting an AI": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/mcp/oauth.ts",
         "aimeat/src/mcp/oauth-consent-info.ts",
@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:d7febe7aba8430d0e4bec421"
+      "digest": "sha256:9d25999552c5d609c6a7707f"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-16",
@@ -836,9 +836,9 @@
       "aimeat/src/services/mcp-client/cleanup.ts": "52c2d6026df2de23",
       "aimeat/src/services/mcp-client/credential.ts": "f34e198b7fc82481",
       "aimeat/src/services/mcp-client/gateway-view.ts": "d35dd7e4fb981090",
-      "aimeat/src/services/mcp-client/grants.ts": "1652c22f0c53e827",
+      "aimeat/src/services/mcp-client/grants.ts": "b1f48169eac687f6",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
-      "aimeat/src/services/mcp-client/invoke.ts": "14fe9546fbccae77",
+      "aimeat/src/services/mcp-client/invoke.ts": "b31795d0a59b5d76",
       "aimeat/src/services/mcp-client/oauth.ts": "f86b643b3265fc8f",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/pool.ts": "bc8e7ff176cc1b3d",
@@ -847,7 +847,7 @@
       "aimeat/src/services/mcp-client/registry.ts": "3ee16d5d98457ae1",
       "aimeat/src/services/mcp-client/stdio-policy.ts": "66b71b01f90d95d2",
       "aimeat/src/services/mcp-client/transport-secrets.ts": "1480b86d882b3485",
-      "aimeat/src/services/mcp-client/transport.ts": "061e635a994ad08d",
+      "aimeat/src/services/mcp-client/transport.ts": "52b9c870a16f5bbe",
       "aimeat/src/services/mcp-client/upstream-error.ts": "40082f5664fa2d42",
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "99843829e2ac79e2",
       "aimeat/src/routes/connect-install.ts": "88e57c7803086b1b"

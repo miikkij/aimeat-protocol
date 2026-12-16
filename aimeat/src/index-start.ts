@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The connector tunnel upgrade asks tunnelHolderRefusal (services/connect-tunnel/connection.ts),
+ *     the rule the attach frame asks too: the node's shared anonymous token is refused with 403 FORBIDDEN,
+ *     and a refused owner token now carries that code as well (security review portion 21, F-be0c725465).
  *   2026-12-16 — The stop can end in a new process of the node instead of the exit: index-start registers
  *     it as the node's restart (services/node/lifecycle.ts setRestarter), which the setup route asks
  *     for after it saved the server settings, and a process a restart started stops when the one that
@@ -363,6 +366,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const { isAnonymousMode, isOwnerPrincipal } = await import('./auth/middleware.js');
     const { isNodeAccount } = await import('./services/audience.js');
     const { CONNECT_TUNNEL_PATH } = await import('./services/connect-tunnel.js');
+    const { tunnelHolderRefusal } = await import('./services/connect-tunnel/connection.js');
     const { realtimeMaxPayload, upgradeClientKey, visitorMayJoin, EchatDoor } = await import('./services/realtime/upgrade-guards.js');
     // Cap forward-tunnel frame size (ws defaults to 100 MiB). An authenticated
     // agent could otherwise buffer huge frames in memory (cheap DoS). Sized a
@@ -452,12 +456,10 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           const { payload, token } = auth;
           // Only scoped external principals (agent OR ecosystem app) may hold a forward tunnel.
           // Owner/operator sessions bypass scopes and are not the connector's transport. The
-          // tunnel manager keys by identity.sub, so a GEAI tunnel needs no further change.
-          if (!payload.roles?.includes('agent') && !payload.roles?.includes('ecosystem')) {
-            socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-            socket.destroy();
-            return;
-          }
+          // tunnel manager keys by identity.sub, so a GEAI tunnel needs no further change. The node's
+          // shared anonymous agent is refused too; the attach frame asks the same rule.
+          const holderRefusal = tunnelHolderRefusal(payload);
+          if (holderRefusal) { refuseUpgrade(socket, 403, 'FORBIDDEN', holderRefusal); return; }
 
           // Which installation this socket belongs to. A header rather than a claim in the
           // token, because it is a property of the MACHINE and the token is a property of the

@@ -19,6 +19,12 @@
  * @structure RemoteCallResult · callRemoteTool · listRemoteTools · toolCacheHash
  * @usage const r = await callRemoteTool({ storage, config, server, tool, args, caller, scopes });
  * @version-history
+ *   2026-12-16 — A tool call the far side answers with a JSON-RPC error, or that times out, is that call's
+ *     failure (TOOL_FAILED, 502): the shared server is not parked and nobody's pooled session is dropped,
+ *     so one user of a node-wide or group server can no longer take its tools from everybody. A server
+ *     that does not answer, an HTTP 401 or 403 and a tool listing park it as before (security review
+ *     portion 21, F-16a3957368). A call admitted under a grant's call cap is held until its usage row is
+ *     written, so calls sent at once no longer pass the cap together (F-9a36855def).
  *   2026-12-15 — The usage row's answerChars is counted by answerTextChars (models/answer-budget.ts), the
  *     count node tools use; this file's own copy is gone (coherence R7). Same numbers.
  *   2026-12-05 — A call this node did not send emits the `mcp-servers` change for its account, so the
@@ -475,6 +481,17 @@ function httpStatusOf(err: unknown): number | undefined {
   return typeof e?.code === 'number' ? e.code : undefined;
 }
 
+/**
+ * The far side answered this one request with a JSON-RPC error (the SDK's ProtocolError: a negative
+ * numeric `code` and no HTTP status), or the SDK gave up waiting for its answer (SdkError
+ * REQUEST_TIMEOUT). Neither is an HTTP refusal or a transport that does not connect.
+ */
+function isOneCallsFailure(err: unknown): boolean {
+  const e = err as { status?: unknown; code?: unknown } | null;
+  if (typeof e?.status === 'number') return false;
+  return (typeof e?.code === 'number' && e.code < 0) || e?.code === 'REQUEST_TIMEOUT';
+}
+
 /** The guarded fetch's ceiling was hit (transport.ts, utils/read-capped.ts), not the network. */
 function isResponseTooLarge(err: unknown): boolean {
   return err instanceof ResponseTooLargeError || (err as { code?: unknown } | null)?.code === 'RESPONSE_TOO_LARGE';
@@ -492,6 +509,8 @@ async function parkAndDescribe(
   storage: Storage, server: McpServerRecord, err: unknown,
   /** The person whose own sign-in the call spent, on a server that takes personal sign-ins. */
   person?: string,
+  /** True for one tools/call (callRemoteTool); false for a tool listing, which is about the server. */
+  oneCall = false,
 ): Promise<{ code: RemoteCallRefusal; message: string }> {
   const raw = err instanceof Error ? err.message : String(err);
 
@@ -525,6 +544,20 @@ async function parkAndDescribe(
   // What is stored and logged from here on: no endpoint, no upstream body (upstream-error.ts). An
   // upstream that echoes the request's headers would otherwise put the Bearer in the log.
   const told = describeUpstreamError(err);
+  // ONE CALL'S OWN FAILURE (security review portion 21, F-16a3957368). A tool call the far side
+  // answered with a JSON-RPC error, or one that ran past CALL_TIMEOUT_MS, says something about that
+  // call (the tool it named, its arguments, how long its work takes), and the caller chose those. The
+  // server's row is shared by everybody a node-wide or group server admits, so such a failure parks
+  // nothing and drops nobody's session: the words in the far side's message are never read as a
+  // credential problem either. A server that does not answer, an HTTP 401 or 403 on its credential
+  // and the tool listing (the operator's probe, the attach and the refresh) still park it.
+  if (oneCall && isOneCallsFailure(err)) {
+    logger.info('mcp-client: one call failed at the far side; the server is not parked', { server: server.slug, error: told });
+    return {
+      code: 'TOOL_FAILED',
+      message: `"${server.slug}" did not complete this call. Check the tool name and its arguments, or try again later.`,
+    };
+  }
   if (isUnauthorized(err) && person && takesPersonalSignIn(server)) {
     // One person's account at the far side refused: their sign-in is parked, and the server, which
     // everybody else still reaches with their own, stays as it is.
@@ -574,6 +607,9 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
   // What the row says beside the outcome: the digests and what the classification found. Names,
   // codes and digests only; never an argument, an answer, an address or a credential.
   const meta: Record<string, unknown> = {};
+  // A call held under its grant's call cap is released when its row is written (grants.ts), in the
+  // same synchronous step, so the next call counts it in the row or in the hold and never in neither.
+  let releaseHold: (() => void) | undefined;
   const record = (outcome: 'ok' | 'refused' | 'error', reason = '', answerChars = 0): void => {
     recordUsageCall({
       ownerGhii,
@@ -590,6 +626,8 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
     });
     // A call this node did not send is something the account's pages show, so they read again.
     if (outcome === 'refused') emitChange('mcp-servers', ownerGhii);
+    releaseHold?.();
+    releaseHold = undefined;
   };
 
   if (!server.enabled || server.status === 'disabled') {
@@ -618,11 +656,14 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
     // holds nothing, and is refused like one that holds nothing, rather than breaking the call.
     scopes: input.scopes ?? [],
     ownerInPerson: input.ownerInPerson === true,
+    // This call is made now, so under a call cap it is held until its row is written (record()).
+    hold: true,
   });
   if (!access.allowed) {
     record('refused', access.code);
     return { ok: false, code: 'NOT_GRANTED', message: access.message };
   }
+  releaseHold = access.release;
   // The grant's fixed arguments WIN over what the caller sent. "Only in project SUPPORT" is not a
   // suggestion, and a caller supplying its own project must not steer out of the fence.
   const effectiveArgs = applyLockedInput(args, access.lockedInput);
@@ -723,7 +764,7 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
       isError,
     };
   } catch (err) {
-    const described = await parkAndDescribe(storage, server, err, personal ? ownerGhii : undefined);
+    const described = await parkAndDescribe(storage, server, err, personal ? ownerGhii : undefined, true);
     record('error', described.code);
     return { ok: false, ...described };
   }

@@ -34,6 +34,9 @@
  * @structure ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
+ *   2026-12-16 -- A caller's work is fenced by its gaii and the key pin it holds (consumerPin): two key
+ *     holders under one gaii no longer read, continue or cancel each other's work, nor share a daily
+ *     limit. Work written before keeps matching on the gaii (security review portion 21, F-b14783a1d8).
  *   2026-12-12 -- The daily limit is counted again when a quote is paid, after the payment claim and
  *     with work being paid counted, so quotes taken before paying cannot all be paid.
  *   2026-12-12 -- The seller's choice per offer: an offer sold only to buyers with an account refuses a
@@ -76,7 +79,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { fromA2APart } from './projection.js';
 import { findSellableOffering, priceForForeignCaller, A2A_X402_EXTENSION } from './offering.js';
-import type { ForeignPeer } from './foreign.js';
+import { foreignPeerPin, type ForeignPeer } from './foreign.js';
 import {
   newWorkId, putWork, getWork, isOpenForPayment, claimWorkForPayment, settleWorkPayment, releaseWorkPayment,
   cancelOpenWork, listWorkByProvider, type AgentWork,
@@ -211,10 +214,21 @@ export class ForeignA2AHandler implements A2ARequestHandler {
     return this.card;
   }
 
+  /**
+   * Is this work the caller's? The gaii AND the pin the caller holds: two key holders may present one
+   * gaii (their pins differ by JWKS host, a2a/foreign.ts), and the gaii text alone let the second read,
+   * continue and cancel the first's work (F-b14783a1d8). Work written before the pin was recorded keeps
+   * matching on the gaii.
+   */
+  private isOwn(work: AgentWork): boolean {
+    return work.consumerGaii === this.peer.gaii
+      && (work.consumerPin === undefined || work.consumerPin === foreignPeerPin(this.peer));
+  }
+
   /** Work this caller owns, or nothing. The fence on every read a stranger makes. */
   private async ownWork(workId: string): Promise<AgentWork> {
     const work = await getWork(this.storage, workId);
-    if (!work || work.consumerGaii !== this.peer.gaii) {
+    if (!work || !this.isOwn(work)) {
       // Same answer for "not yours" and "not there": otherwise this is an oracle for other
       // people's work ids.
       throw new JsonRpcTaskNotFoundError({ message: 'No such task of yours.' });
@@ -278,6 +292,7 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       // The stranger's own identity, written down as it gave it. Not resolved into anything local:
       // it has no account here and inventing one would be the decision this path avoids.
       consumerGaii: this.peer.gaii,
+      consumerPin: foreignPeerPin(this.peer),
       consumerOwner: '',
       providerGhii: offering.providerGhii,
       providerOwner: offering.providerOwner,
@@ -316,7 +331,7 @@ export class ForeignA2AHandler implements A2ARequestHandler {
     const limit = offering.perBuyerDailyLimit ?? A2A_FOREIGN_DAILY_DEFAULT;
     const since = Date.now() - 86_400_000;
     const bought = (await listWorkByProvider(this.storage, offering.providerOwner)).filter(w =>
-      w.workId !== except && w.consumerGaii === this.peer.gaii && w.offeringId === offering.offeringId
+      w.workId !== except && this.isOwn(w) && w.offeringId === offering.offeringId
       && (w.chargedUnits > 0 || w.state === 'paying') && w.state !== 'cancelled' && Date.parse(w.createdAt) >= since).length;
     if (bought >= limit) {
       throw rpcError(A2A_FOREIGN_CODE.DAILY_LIMIT, `You have bought this offer ${bought} times in 24 hours, which is as many as its seller allows one buyer. Try again tomorrow.`);

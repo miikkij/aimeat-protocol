@@ -8,9 +8,11 @@
  *   holds state or touches a socket -- the manager in ./connect-tunnel.ts owns all of that and
  *   re-exports these names, so every existing import keeps working.
  * @structure ConnectFrame; WorkspaceSpaceRef; ConnectTunnelStats; parseWorkspaceRecordKey();
- *   spaceKeyOf(); coerceSpaceRef()
+ *   spaceKeyOf(); coerceSpaceRef(); SPACE_SUBSCRIPTIONS_MAX; SPACE_REF_MAX_CHARS; spaceRefWithinLimit()
  * @usage import type { ConnectFrame } from './wire.js';
  * @version-history
+ *   v1.7.0 -- 2026-12-16 -- SPACE_SUBSCRIPTIONS_MAX and SPACE_REF_MAX_CHARS: the record subscriptions of
+ *     one identity are bounded in number and length (security review portion 21, F-e7add2c4c8).
  *   v1.6.0 -- 2026-12-01 -- `timeout_ms` on a request: a forward of the LLM route may ask for that route's turn limit.
  *   v1.5.0 -- 2026-10-11 -- `reason` on auth_revoked ('moved' | 'deleted'), so a connector can tell
  *     an agent that went to another connector from a credential it may mint again.
@@ -132,6 +134,21 @@ export function spaceKeyOf(organismId: string, ws: string, space: string): strin
   return `${organismId}|${ws}|${space}`;
 }
 
+/**
+ * The most workspace spaces one tunnel identity holds a record subscription for. Each is kept for the
+ * socket's life and read on every workspace record write of the node, and a subscribe frame named any
+ * number of them (security review portion 21, F-e7add2c4c8). A space past this is rejected
+ * `limit_reached`; an agent that follows several workspaces subscribes to a few spaces in each.
+ */
+export const SPACE_SUBSCRIPTIONS_MAX = 256;
+/** The longest organism id, workspace id or space name a subscription takes; longer is `too_long`. */
+export const SPACE_REF_MAX_CHARS = 256;
+
+/** True when every field of the reference is within SPACE_REF_MAX_CHARS. */
+export function spaceRefWithinLimit(ref: WorkspaceSpaceRef): boolean {
+  return ref.organism_id.length <= SPACE_REF_MAX_CHARS && ref.ws.length <= SPACE_REF_MAX_CHARS && ref.space.length <= SPACE_REF_MAX_CHARS;
+}
+
 /** Validate one subscribe-frame entry into a WorkspaceSpaceRef, or null if malformed. */
 export function coerceSpaceRef(raw: unknown): WorkspaceSpaceRef | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -155,7 +172,7 @@ export interface ConnectTunnelStats {
    *  ACK_DEDUP_WINDOW per socket. Reported so an operator can watch the number instead of taking a
    *  heap snapshot — the way this structure was found the first time. */
   ackDedupEntries: number;
-  /** Space subscriptions currently held, summed over every live socket. Bounded by what agents
-   *  actually subscribe to, and reported for the same reason. */
+  /** Space subscriptions currently held, summed over every live socket. At most
+   *  SPACE_SUBSCRIPTIONS_MAX per identity, and reported for the same reason. */
   subscriptionEntries: number;
 }

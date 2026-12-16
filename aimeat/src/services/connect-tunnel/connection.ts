@@ -7,14 +7,41 @@
  *   PURE EXTRACTION from connect-tunnel.ts, which passed the 800-line cap when the connection
  *   gained the run modes its connector presents. The type is the same type; the manager imports it
  *   and nothing else changed.
- * @structure ConnectConnection
+ *
+ *   WHO MAY HOLD AN ENTRY. tunnelHolderRefusal is the one rule both admission points ask: the WebSocket
+ *   upgrade (index-start.ts) and the `attach` frame (connect-tunnel.ts handleAttach).
+ * @structure ConnectConnection · tunnelHolderRefusal(payload)
  * @usage import type { ConnectConnection } from './connection.js';
  * @version-history
+ *   v1.2.0 — 2026-12-16 — tunnelHolderRefusal: the role test both admission points made, and the refusal
+ *     of the node's shared anonymous agent. Its token was taken for an ordinary agent, so the last visitor
+ *     to connect held the shared agent's backlog and every delivery addressed to it, and closed the
+ *     previous visitor's socket (security review portion 21, F-be0c725465).
  *   v1.1.0 — 2026-10-11 — `stopped`, for an agent that is stopped.
  *   v1.0.0 — 2026-10-02 — Extracted from connect-tunnel.ts, with the `runModes` field added there.
  */
 import type { WebSocket } from 'ws';
 import type { VerifiedToken } from '../../auth/jwt.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+
+/**
+ * Why this verified token may not hold a tunnel entry, or null when it may. Only a scoped external
+ * principal (an agent or an ecosystem app) holds one: owner and operator sessions bypass scopes and are
+ * not a connector's transport. The node's shared anonymous agent is refused too, whichever credential
+ * carries it: every visitor holds that one identity, so a tunnel for it would give one visitor the
+ * deliveries and the backlog addressed to all of them. The shared webhook was closed for the same reason
+ * (services/anonymous-principal-records.ts).
+ */
+export function tunnelHolderRefusal(payload: VerifiedToken): string | null {
+  if (!payload.roles?.includes('agent') && !payload.roles?.includes('ecosystem')) {
+    return 'Only an agent or an ecosystem app may use this connection.';
+  }
+  if (isAnonymousPrincipal(payload)) {
+    return 'The shared anonymous access of this server does not hold a connector connection. '
+      + 'Sign in with your own account and connect your own agent.';
+  }
+  return null;
+}
 
 export interface ConnectConnection {
   principal: string;

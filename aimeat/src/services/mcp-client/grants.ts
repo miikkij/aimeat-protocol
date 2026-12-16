@@ -28,6 +28,9 @@
  *   listMcpGrants · removeMcpGrant · resolveMcpAccess
  * @usage const verdict = await resolveMcpAccess({ storage, owner, server, grantee, tool, scopes });
  * @version-history
+ *   2026-12-16 — A call admitted under a call cap is held, and counted, until its usage row is written
+ *     (AccessInput.hold, McpAccess.release), so calls sent at the same moment no longer pass the cap
+ *     together (security review portion 21, F-9a36855def).
  *   2026-10-16 — A node-wide server reads the grants of the caller's own owner (grantOwnerFor), so an
  *     owner's grant for their agent on a server the node offers is enforced and another owner's is
  *     never read; grantCannotNarrow refuses only somebody else's personal server; invalidGrantExpiry
@@ -168,7 +171,9 @@ export async function removeMcpGrant(
 }
 
 export type McpAccess =
-  | { allowed: true; lockedInput?: Record<string, unknown> }
+  /** `release`: present when the call was held under a call cap (AccessInput.hold); the caller runs it
+   *  once the call's usage row is written, or when the call is not made after all. */
+  | { allowed: true; lockedInput?: Record<string, unknown>; release?: () => void }
   | { allowed: false; code: McpAccessRefusal; message: string };
 
 export type McpAccessRefusal = 'NO_SCOPE' | 'TOOL_NOT_GRANTED' | 'TOOL_NOT_READ_ONLY' | 'GRANT_EXPIRED' | 'CAP_REACHED';
@@ -188,6 +193,53 @@ export interface AccessInput {
    * owner's GHII. Left out, the caller is not the owner in person.
    */
   ownerInPerson?: boolean;
+  /**
+   * True for a call that will be MADE now (callRemoteTool): under a call cap it is held, and counted,
+   * until its usage row is written. Left out for a question that sends nothing (which tools to offer).
+   */
+  hold?: boolean;
+}
+
+/**
+ * Calls admitted under a call cap whose usage row is not written yet: per grantee and server, the
+ * sequence number of each and when it was taken. The cap is counted from usage rows written when a
+ * call ENDS, so without this every call in flight saw the same count and an agent made as many calls
+ * as it could send at once (security review portion 21, F-9a36855def). A call counts the calls held
+ * before it, so of calls sent at once exactly the cap's number pass. A hold older than HOLD_MAX_MS is
+ * not counted, so a call that never released its hold costs the cap nothing for long.
+ */
+// process-local: a second process does not see this process's calls in flight, so calls sent at once to two processes pass the cap by at most one batch per process; the unflushed usage tail counted here (pendingUsageCalls) has the same reach.
+const heldCalls = new Map<string, Map<number, number>>();
+const heldSeq = { next: 0 };
+/** Past the longest a proxied call may take (invoke.ts CALL_TIMEOUT_MS, 60 s) and its connect. */
+const HOLD_MAX_MS = 3 * 60_000;
+
+function holdCall(key: string): number {
+  const ticket = ++heldSeq.next;
+  const held = heldCalls.get(key) ?? new Map<number, number>();
+  held.set(ticket, Date.now());
+  heldCalls.set(key, held);
+  return ticket;
+}
+
+/** How many calls of this key were held before `ticket` and are still held. */
+function heldBefore(key: string, ticket: number): number {
+  const held = heldCalls.get(key);
+  if (!held) return 0;
+  const oldest = Date.now() - HOLD_MAX_MS;
+  let n = 0;
+  for (const [t, at] of held) {
+    if (at < oldest) held.delete(t);
+    else if (t < ticket) n += 1;
+  }
+  return n;
+}
+
+function releaseCall(key: string, ticket: number): void {
+  const held = heldCalls.get(key);
+  if (!held) return;
+  held.delete(ticket);
+  if (held.size === 0) heldCalls.delete(key);
 }
 
 /**
@@ -279,10 +331,16 @@ export async function resolveMcpAccess(input: AccessInput): Promise<McpAccess> {
     }
   }
 
+  let release: (() => void) | undefined;
   if (grant.callCap && tool) {
+    // Held BEFORE the count is awaited, so calls sent at the same moment are ordered by their tickets.
+    const key = `${grantee}\n${server.slug}`;
+    const ticket = input.hold ? holdCall(key) : 0;
     const since = new Date(Date.now() - grant.callCap.windowHours * 3_600_000).toISOString();
-    const used = await countRecentCalls(storage, grantee, server.slug, since);
+    const used = await countRecentCalls(storage, grantee, server.slug, since)
+      + (ticket ? heldBefore(key, ticket) : 0);
     if (used >= grant.callCap.count) {
+      if (ticket) releaseCall(key, ticket);
       return {
         allowed: false,
         code: 'CAP_REACHED',
@@ -290,11 +348,13 @@ export async function resolveMcpAccess(input: AccessInput): Promise<McpAccess> {
           + `${grant.callCap.windowHours} hours, which is its limit.`,
       };
     }
+    if (ticket) release = () => releaseCall(key, ticket);
   }
 
   return {
     allowed: true,
     ...(grant.lockedInput ? { lockedInput: grant.lockedInput } : {}),
+    ...(release ? { release } : {}),
   };
 }
 

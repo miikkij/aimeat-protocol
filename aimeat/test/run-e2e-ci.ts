@@ -40,6 +40,9 @@
  *     tools answer what their REST twins answer (security review portion 17, coherence C1 to C6).
  *   2026-12-16 -- e2e-mcp-a1d-limits.ts joins the list (not the guard tier): company and docsign tools count
  *     in their REST route's limit over MCP too (security review portion 17).
+ *   2026-12-16 -- e2e-connect-tunnel-anonymous.ts and e2e-connect-tunnel-subscribe-limits.ts join the list
+ *     (not the guard tier): the connector tunnel refuses the shared anonymous token, and one identity's
+ *     record subscriptions are bounded (security review portion 21).
  *   2026-12-16 -- e2e-anonymous-shared-agent-self.ts, e2e-agent-routes-account-bound.ts and
  *     e2e-agent-reads-own-rules.ts join the list (not the guard tier): the top-level agent routes of
  *     security review portion 20.
@@ -2385,6 +2388,10 @@ const ALL_SUITES = [
     'test/e2e-connect-tunnel.ts',
     'test/e2e-connect-tunnel-multiplex.ts',
     'test/e2e-connect-tunnel-delivery.ts',
+    // The shared anonymous token holds no tunnel, at the upgrade or on an attach (portion 21).
+    'test/e2e-connect-tunnel-anonymous.ts',
+    // The record subscriptions of one tunnel identity are bounded in number and length (portion 21).
+    'test/e2e-connect-tunnel-subscribe-limits.ts',
     // A task starts on its own or waits for the owner's OK: the agent's setting and the task's word,
     // the notice with a Start button, the owner's own AI starting on their word, and the floor.
     'test/e2e-task-start.ts',

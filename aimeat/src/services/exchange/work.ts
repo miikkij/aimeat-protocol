@@ -17,6 +17,8 @@
  *   // on delivery the exchange route settles via settleMeteredCoordinate against the consumer.
  *   res.json(success(nodeId, { work: await workView(storage, config, w) }));
  * @version-history
+ *   2026-12-16 — AgentWork.consumerPin: the key pin of the A2A caller with no account that opened the
+ *     work, by which the A2A handler fences it (security review portion 21, F-b14783a1d8).
  *   2026-11-08 — claimWorkForPayment / settleWorkPayment / releaseWorkPayment / cancelOpenWork: an A2A
  *     paid turn claims the work (`paying`) on its record's version before it collects, writes the paid
  *     record only while it holds that claim, and a cancel is written on the version it read
@@ -49,6 +51,13 @@ export interface AgentWork {
   workId: string;
   offeringId: string;
   consumerGaii: string;
+  /**
+   * Work an A2A caller with no account opened: the id of the key pin that caller holds
+   * (services/a2a/foreign.ts foreignPeerPin). Two key holders may present one gaii, so the A2A
+   * handler fences the work by this, not by `consumerGaii` alone. Absent on local work and on A2A
+   * work written before 2026-12-16, which keeps matching on the gaii.
+   */
+  consumerPin?: string;
   consumerOwner: string;
   providerGhii: string;
   providerOwner: string;

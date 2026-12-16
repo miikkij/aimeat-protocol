@@ -32,6 +32,8 @@
  * @usage const wire = await resolveWireAddress(storage, server);
  *   if (wire.ok) await client.connect(buildTransport(wire.server, credential));
  * @version-history
+ *   2026-12-16 — The headers of a record's transport are dropped on a redirect that leaves the server's
+ *     origin, like the credential's own (security review portion 21, F-e833bf1122).
  *   2026-10-27 — A peer's address loses its trailing slashes through stripTrailingSlashes, not a
  *     backtracking regex (secaudit2026oct26, selfAddressRefusal-trailing-slash-regex-quadratic).
  *   2026-10-20 — The MCP client is the SDK v2 client package (@modelcontextprotocol/client), with the 2025 handshake it keeps by default (SDK v2 migration step 4a).
@@ -232,8 +234,10 @@ export function buildTransport(
   const credHeaders = authHeaders(credential);
   const headers = { ...(t.headers ?? {}), ...credHeaders };
   const url = new URL(t.url);
-  // Every header the credential became is dropped on a cross-origin redirect, whatever its name.
-  const guarded = guardedFetchNaming(Object.keys(credHeaders));
+  // Every header the credential became is dropped on a cross-origin redirect, whatever its name, and so
+  // is every header of the record's own transport: those values are sealed at rest as secrets
+  // (transport-secrets.ts), so they are kept from another origin the same way (F-e833bf1122).
+  const guarded = guardedFetchNaming([...Object.keys(credHeaders), ...Object.keys(t.headers ?? {})]);
   // The loop brake rides on EVERY request, set at the moment of sending rather than when the pooled
   // client was built: one client serves many calls, and each call may be passing through a different
   // chain of nodes. See hops.ts. Without a node id there is nothing to name, so nothing is added.

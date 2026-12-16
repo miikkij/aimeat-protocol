@@ -201,6 +201,10 @@
       "count": 1,
       "reason": "The server's pseudonym key, read once from its record under system@<node>; every process reads the same record, so a second process gets the same key."
     },
+    "src/services/mcp-client/grants.ts :: map :: heldCalls": {
+      "count": 1,
+      "reason": "Calls admitted under a grant's call cap and still in flight, counted until their usage row is written. A second process does not see this process's calls in flight, so calls sent at once to two processes pass the cap by at most one batch per process; the unflushed usage tail the cap counts (pendingUsageCalls) has the same reach."
+    },
     "src/services/mcp-client/call-digest.ts :: let :: cached": {
       "count": 1,
       "reason": "The node's digest key for proxied MCP calls, read once from its record under system@<node>; every process reads the same record, so a second process gets the same key and computes the same digests."

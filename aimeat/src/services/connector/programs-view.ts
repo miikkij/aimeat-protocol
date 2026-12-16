@@ -20,11 +20,46 @@
  *   at the machine after saying no on the node has changed their mind there.
  *
  *   Pure: no storage, no request. connector-registry.ts stores the fields and calls programViewsOf.
- * @structure StoredAgentPrograms · ProgramAsk · ProgramView · programStatusOf · programViewsOf
+ * @structure PROGRAM_ASKS_MAX · boundProgramAsks · StoredAgentPrograms · ProgramAsk · ProgramView ·
+ *   programStatusOf · programViewsOf
  * @usage const views = programViewsOf(rec.programs, rec.program_asks, liveAgents, approveUrl);
  * @version-history
+ *   v1.1.0 — 2026-12-16 — PROGRAM_ASKS_MAX and boundProgramAsks: the connector's decisions and
+ *     questions are kept within a number, the ones no agent reports any more dropped first (security
+ *     review portion 21, F-9fedb13a90).
  *   v1.0.0 — 2026-10-31 — Initial (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
  */
+
+/**
+ * The most decisions and questions one connector keeps. A decision is kept apart from the report, so a
+ * hash no agent reports any more kept its entry for ever, and an agent that reported a new hash each
+ * time grew its owner's record without a bound (security review portion 21, F-9fedb13a90). Past this
+ * number the oldest entries whose hash no agent on the connector reports are dropped; an entry for a
+ * hash an agent reports now is always kept. A connector holds one row per agent, so this is several
+ * times what a machine with many agents needs.
+ */
+export const PROGRAM_ASKS_MAX = 64;
+
+/**
+ * `asks` within PROGRAM_ASKS_MAX, for every write of the connector's `program_asks`: the oldest
+ * entries (in the order they were added) that no row of `programs` names go first.
+ */
+export function boundProgramAsks(
+  asks: Record<string, ProgramAsk>, programs: Record<string, StoredAgentPrograms>,
+): Record<string, ProgramAsk> {
+  const hashes = Object.keys(asks);
+  let over = hashes.length - PROGRAM_ASKS_MAX;
+  if (over <= 0) return asks;
+  const named = new Set(Object.values(programs).map(p => p.hash));
+  const out = { ...asks };
+  for (const h of hashes) {
+    if (over <= 0) break;
+    if (named.has(h)) continue;
+    delete out[h];
+    over -= 1;
+  }
+  return out;
+}
 
 /** How the machine came to trust a hash, as its own record says. */
 export type ProgramSource = 'connected' | 'adopted' | 'approved';

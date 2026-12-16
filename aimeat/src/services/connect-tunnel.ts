@@ -25,6 +25,10 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-16 -- The attach frame asks tunnelHolderRefusal, the rule the upgrade asks too, so the node's
+ *     shared anonymous token is refused (security review portion 21, F-be0c725465). A subscribe frame keeps
+ *     an identity within SPACE_SUBSCRIPTIONS_MAX spaces of at most SPACE_REF_MAX_CHARS per field; the rest
+ *     is rejected `limit_reached` or `too_long` (F-e7add2c4c8).
  *   2026-12-01 -- An identity attached again on the same socket (a credential renewal) keeps its record
  *     subscriptions; they were cleared, and the agent stopped receiving record pushes with no error.
  *   2026-11-08 -- Several processes: the held identities are checked again every HELD_IDENTITY_RECHECK_MS, so a
@@ -144,13 +148,13 @@ export const CONNECT_TUNNEL_PATH = '/v1/connect/tunnel';
 // and are re-exported here, so every existing importer of this file is untouched.
 export type { ConnectFrame, WorkspaceSpaceRef, ConnectTunnelStats } from './connect-tunnel/wire.js';
 import type { ConnectFrame, WorkspaceSpaceRef, ConnectTunnelStats } from './connect-tunnel/wire.js';
-import { spaceKeyOf, coerceSpaceRef } from './connect-tunnel/wire.js';
+import { spaceKeyOf, coerceSpaceRef, spaceRefWithinLimit, SPACE_SUBSCRIPTIONS_MAX } from './connect-tunnel/wire.js';
 import { revokeByTokenId, revokeByGaii, revokeByOwner, type GaiiCutReason, type OwnerCutWhy } from './connect-tunnel/revocation.js';
 import { tellOtherProcesses, listenToOtherProcesses, type TunnelControlTarget } from './connect-tunnel/cross-process.js';
 import { recheckHeldIdentities, HELD_IDENTITY_RECHECK_MS } from './connect-tunnel/recheck.js';
 import { singleProcess } from './process-lease.js';
 // One identity's entry in the connection map: a pure extraction (max-file-lines, 2026-10-02).
-import type { ConnectConnection } from './connect-tunnel/connection.js';
+import { tunnelHolderRefusal, type ConnectConnection } from './connect-tunnel/connection.js';
 import { emitTunnelSocketOpened, emitTunnelSocketClosed } from './connect-tunnel/hooks.js';
 import { nodeContext, provideNodeService } from './node/context.js';
 
@@ -416,10 +420,10 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       const payload = await verifyJWT(token);
       if (!payload?.sub) { refuse('ATTACH_UNAUTHORIZED', 'That credential did not verify.'); return; }
       if (await credentialRevoked(token, payload)) { refuse('ATTACH_UNAUTHORIZED', 'That credential has been revoked.'); return; }
-      if (!payload.roles?.includes('agent') && !payload.roles?.includes('ecosystem')) {
-        refuse('ATTACH_FORBIDDEN', 'Only an agent or an ecosystem app may use this connection.');
-        return;
-      }
+      // The same rule the upgrade asks (connect-tunnel/connection.ts): a scoped agent or ecosystem app,
+      // and never the node's shared anonymous agent.
+      const holderRefusal = tunnelHolderRefusal(payload);
+      if (holderRefusal) { refuse('ATTACH_FORBIDDEN', holderRefusal); return; }
       // THE NAME MUST BE THE CREDENTIAL'S OWN. Trusting `frame.agent` over the verified `sub` would
       // let a daemon file one agent's proven credential under another agent's name and then act as
       // that one — the gate reads the normalized value, never the raw request (invariant 13).
@@ -627,6 +631,14 @@ export class ConnectTunnelManager implements TunnelControlTarget {
     for (const raw of specs) {
       const ref = coerceSpaceRef(raw);
       if (!ref) continue;  // malformed entry — drop silently
+      // Bounded before the access read (F-e7add2c4c8): a name past the length limit, and a new space
+      // past the identity's limit, are refused with their reason; a space already held is accepted again.
+      if (!spaceRefWithinLimit(ref)) { rejected.push({ organism_id: ref.organism_id.slice(0, 64), ws: ref.ws.slice(0, 64), space: ref.space.slice(0, 64), reason: 'too_long' }); continue; }
+      const held = this.subscriptions.get(conn.principal);
+      if ((held?.size ?? 0) >= SPACE_SUBSCRIPTIONS_MAX && !held?.has(spaceKeyOf(ref.organism_id, ref.ws, ref.space))) {
+        rejected.push({ ...ref, reason: 'limit_reached' });
+        continue;
+      }
       const allowed = await this.canPrincipalReadSpace(conn, ref.organism_id, ref.ws);
       if (!allowed) { rejected.push({ ...ref, reason: 'access_denied' }); continue; }
       this.addSubscription(conn.principal, ref);

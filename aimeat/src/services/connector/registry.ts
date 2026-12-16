@@ -36,6 +36,9 @@
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-16 — The record is written on the version that was read (record-cas.ts updateRecord), and a
+ *     change is re-applied when another process wrote meanwhile, so a program decision, a rename or a
+ *     placement is no longer lost to a sync on another process (security review portion 21, F-b20b678bb6).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   v1.3.0 — 2026-10-31 — A connector's row keeps the programs it may start for its agents and the
@@ -61,6 +64,7 @@ import { parseGAII, runAsNode } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { programViewsOf, type StoredAgentPrograms, type ProgramAsk, type ProgramView } from './programs-view.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
 
 /** Where an owner's connectors live, in the owner's own namespace. */
 export const CONNECTORS_KEY = 'agents.connectors.registry';
@@ -135,44 +139,37 @@ const fail = (status: number, code: string, message: string): Fail => ({ ok: fal
 
 const ghiiOf = (ctx: RegistryContext, owner: string) => `${owner}@${ctx.config.nodeId}`;
 
-async function readRegistry(ctx: RegistryContext, owner: string): Promise<Registry> {
-  const row = await ctx.storage.getMemory(ghiiOf(ctx, owner), CONNECTORS_KEY);
-  const value = (row?.value ?? {}) as Partial<Registry>;
+/** The stored value as a registry, a fresh copy each time it is read. */
+function parseRegistry(stored: unknown): Registry {
+  const value = (stored ?? {}) as Partial<Registry>;
   return {
     connectors: Array.isArray(value.connectors) ? value.connectors.filter(c => c && typeof c.id === 'string') : [],
     wanted: value.wanted && typeof value.wanted === 'object' ? { ...value.wanted } : {},
   };
 }
 
-async function writeRegistry(ctx: RegistryContext, owner: string, next: Registry): Promise<void> {
-  const ownerGhii = ghiiOf(ctx, owner);
-  const row = await ctx.storage.getMemory(ownerGhii, CONNECTORS_KEY);
-  const now = new Date().toISOString();
-  await ctx.storage.setMemory({
-    key: CONNECTORS_KEY,
-    ownerGaii: ownerGhii,
-    value: next as unknown as Record<string, unknown>,
-    visibility: 'owner',
-    tags: ['agent-connectors'],
-    ttlHours: null,
-    version: (row?.version ?? 0) + 1,
-    createdAt: row?.createdAt ?? now,
-    updatedAt: now,
-  });
+async function readRegistry(ctx: RegistryContext, owner: string): Promise<Registry> {
+  return parseRegistry((await ctx.storage.getMemory(ghiiOf(ctx, owner), CONNECTORS_KEY))?.value);
 }
 
 /**
  * One change to an owner's record at a time. The record is read, changed and written back, and a
- * connect, a disconnect and an enrolment can land in the same second.
+ * connect, a disconnect and an enrolment can land in the same second. The chain orders the changes
+ * of this process; the write is made on the version that was read (record-cas.ts updateRecord), so
+ * a change another process wrote meanwhile is read again and the change re-applied over it, instead
+ * of being overwritten (security review portion 21, F-b20b678bb6). `change` may run more than once.
  */
 const chains = new Map<string, Promise<unknown>>();
 function mutate<T>(ctx: RegistryContext, owner: string, change: (reg: Registry) => { write: boolean; result: T } | Promise<{ write: boolean; result: T }>): Promise<T> {
   const key = `${ctx.config.nodeId}\n${owner}`;
   const run = async (): Promise<T> => {
-    const reg = await readRegistry(ctx, owner);
-    const out = await change(reg);
-    if (out.write) await writeRegistry(ctx, owner, reg);
-    return out.result;
+    let result!: T;
+    await updateRecord(ctx.storage, ghiiOf(ctx, owner), CONNECTORS_KEY, parseRegistry, async (reg) => {
+      const out = await change(reg);
+      result = out.result;
+      return out.write ? reg : UNCHANGED;
+    }, { tag: 'agent-connectors', visibility: 'owner' });
+    return result;
   };
   const next = (chains.get(key) ?? Promise.resolve()).then(run, run);
   // eslint-disable-next-line aimeat/no-silent-catch -- the failure goes to this change's own caller through `next`; the chain only has to stay unbroken for the change after it

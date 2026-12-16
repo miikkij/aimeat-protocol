@@ -40,9 +40,13 @@
  *   What it may then do is decided entirely by whether a published offering says so, which is
  *   services/a2a/offering.ts and not this file.
  *
- * @structure ForeignPeer · identifyForeignCaller() · FOREIGN_HEADERS
+ * @structure ForeignPeer · identifyForeignCaller() · foreignPeerPin() · FOREIGN_HEADERS
  * @usage const who = await identifyForeignCaller(config, storage, req.headers);
  * @version-history
+ *   v1.5.0 — 2026-12-16 — Only the exact host a DNS node name gives is that node; a subdomain's pin
+ *     names its host, so a party serving a subdomain no longer takes the agent's name first and locks
+ *     it out (F-e0d3772bc1). foreignPeerPin: the pin's id, by which the handler fences a caller's work
+ *     (F-b14783a1d8). Security review portion 21.
  *   v1.4.0 — 2026-10-27 — A pin belongs to the gaii and, unless the JWKS host is the node the gaii
  *     names, to that host too, keyed by a full hash; a pin under the earlier cut key still counts for
  *     the same gaii and host (secaudit2026oct26, jwks-origin-unbound-to-claimed-node). The JWKS is read
@@ -112,12 +116,27 @@ function isDnsName(name: string): boolean {
 }
 
 /**
- * Is the JWKS host the node the gaii names? True for a DNS node name served from itself or a
- * subdomain of itself. An opaque node name (an AIMEAT node id, or a non-AIMEAT client's own word)
- * names no host, so its pin is keyed with the JWKS host: the agent's own host keeps its own pin.
+ * Is the JWKS host the node the gaii names? True only for a DNS node name served from that exact
+ * host: the agent's home node (Core FED-19), which is also how an AIMEAT node's own cards are held,
+ * with the JWKS at the node's own address (agent/card.ts). A subdomain is not the node: a domain's
+ * subdomains are often served by other parties (hosted sites, app subdomains), and counting them let
+ * one of those pin the name first and lock the agent out (security review portion 21, F-e0d3772bc1).
+ * A subdomain's card still gets in, under a pin that names its host. An opaque node name (an AIMEAT
+ * node id, or a non-AIMEAT client's own word) names no host, so its pin is keyed with the JWKS host
+ * too: the agent's own host keeps its own pin.
  */
 function jwksHostIsClaimedNode(claimedNode: string, jwksHost: string): boolean {
-  return !!jwksHost && isDnsName(claimedNode) && (jwksHost === claimedNode || jwksHost.endsWith(`.${claimedNode}`));
+  return !!jwksHost && isDnsName(claimedNode) && jwksHost === claimedNode;
+}
+
+/**
+ * The id of the pin a verified foreign caller holds: the same key its pin is stored under, the gaii
+ * alone when the JWKS host is the node the gaii names, otherwise the gaii and that host. Two key
+ * holders under one gaii hold two pins, and work filed by one is fenced from the other by this id
+ * (a2a/foreign-handler.ts, F-b14783a1d8).
+ */
+export function foreignPeerPin(peer: ForeignPeer): string {
+  return peerKey(peer.gaii, peer.hostIsNode ? null : (peer.keyHost ?? hostOf(peer.jwksUri)));
 }
 
 /**
