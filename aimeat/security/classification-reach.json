@@ -1682,9 +1682,9 @@
     },
     "src/services/content/risk-keys.ts": {
       "reads": {
-        "getMemory": 3
+        "getMemory": 4
       },
-      "why": "Written 2026-11-21 (content risk marks), the node's own read: whether a person's contentclass.risk or a workspace's meta.contentrisk record exists before one entry is removed from it. The entries hold no words of any content."
+      "why": "Written 2026-11-21 (content risk marks), the node's own read: whether a person's contentclass.risk or a workspace's meta.contentrisk record exists before one entry is removed from it. The entries hold no words of any content. 2026-12-16: dropDocumentCopyRiskEntries reads the workspace's record once to remove the entries of a deleted or published-over document copy; same kind of read."
     },
     "src/services/content/risk-store.ts": {
       "reads": {
@@ -3113,9 +3113,9 @@
     },
     "src/services/organism/comments.ts": {
       "reads": {
-        "listAllMemory": 2
+        "listAllMemory": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Comments pass reader.show. 2026-09-30: deleteComment() reads one comment row to check its author before a soft delete; it hands no content to the caller (moved here unchanged from the DELETE route in routes/organisms/workspace-read.ts)."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Comments pass reader.show. 2026-09-30: deleteComment() reads one comment row to check its author before a soft delete; it hands no content to the caller (moved here unchanged from the DELETE route in routes/organisms/workspace-read.ts). 2026-12-16: the bin sweep lists a purged document's comment rows to remove them (removeCommentRow); the node's own read, no content goes to a caller."
     },
     "src/services/organism/decision-archive.ts": {
       "reads": {
@@ -4182,6 +4182,13 @@
         "listMemoryKeysByPrefix": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A key existence scan (keys only)."
+    },
+    "src/services/workspace/document-purge.ts": {
+      "reads": {
+        "listAllDeletedMemory": 2,
+        "getMemoryByKeysAnyOwner": 1
+      },
+      "why": "Written 2026-12-16 (bin sweep), the node's own read: the sweep lists the binned workspace document copies it is about to purge and checks whether any copy of each document is left, under anyone, before it removes the document's comment thread. Keys and existence only; no content goes to a caller."
     },
     "src/services/workspace/content.ts": {
       "reads": {
