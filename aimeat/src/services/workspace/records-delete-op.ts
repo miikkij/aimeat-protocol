@@ -7,11 +7,14 @@
  *   services/workspace/tool-ops.ts when that file reached the line ceiling; it re-exports every name,
  *   so no importer changes.
  * @structure BATCH_DELETE_MAX · DeleteRecordsBatchArgs · DeleteRecordsBatchData · deleteRecordsBatchOp() ·
- *   afterRecordsGone() · afterDocumentKeyGone()
+ *   afterRecordsGone() · afterDocumentKeyGone() · afterDocumentKeyBack()
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
  *   await afterRecordsGone(deps, caller.principalView, { orgId, ws, namespace, ids: [id] });
  * @version-history
+ *   2026-12-16 — afterDocumentKeyBack(): a document copy restored from the bin goes back into its
+ *     section at the place its delete took it out of; the fingerprint is made again by the next
+ *     inspection (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
  *   2026-12-16 — afterDocumentKeyGone(): DELETE /v1/memory/:key and aimeat_memory_delete on a workspace
  *     document's copy run afterRecordsGone as the batch delete does; they left the shared fingerprint and
  *     the section filing behind (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
@@ -43,7 +46,7 @@
 import { checkDeleteGuard } from '../write-guards.js';
 import { workflowSpaceRefusal, workflowKeyRefusal } from './workflow-space.js';
 import { dropDeletedDocumentMarks } from './write.js';
-import { unfileDeletedDocument } from './member-changes.js';
+import { unfileDeletedDocument, refileRestoredDocument } from './member-changes.js';
 import { resolveDocumentSpace, isRefusal, type ChangeCaller } from './change-core.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
@@ -268,5 +271,28 @@ export async function afterDocumentKeyGone(deps: WorkspaceOpsDeps, caller: Chang
         await dropDeletedDocumentMarks(deps.storage, deps.config.nodeId, [`${root}.${at.rest}`]);
     } catch (err) {
         logger.warn('afterDocumentKeyGone: the delete stands, a mark or an index entry may stay', { key, error: String(err) });
+    }
+}
+
+/**
+ * The reverse of afterDocumentKeyGone's filing, for a copy of a workspace document restored from the
+ * bin (POST /v1/memory/:key/restore and aimeat_memory_restore, services/memory/bin.ts
+ * restoreMemoryRecord): the document goes back into its space's section index at the place its delete
+ * took it out of (member-changes.ts refileRestoredDocument). The shared fingerprint is not put back:
+ * the next inspection makes it again. A key that is no document copy, or lies in no declared space,
+ * is left alone. Never throws.
+ */
+export async function afterDocumentKeyBack(deps: WorkspaceOpsDeps, caller: ChangeCaller, key: string): Promise<void> {
+    const at = workspaceDocCopyOfKey(key);
+    if (!at) return;
+    try {
+        const manifest = await readWorkspaceManifest(deps.storage, at.organismId, at.ws, deps.config.nodeId);
+        const namespaces = (manifest?.objectTypes ?? []).flatMap(o => (typeof o?.namespace === 'string' && o.namespace ? [o.namespace] : []));
+        const inst = instanceFromKey(rootOf(at.organismId, at.ws), namespaces, key);
+        if (!inst) return;
+        await refileRestoredDocument({ storage: deps.storage, config: deps.config }, caller,
+            { orgId: at.organismId, ws: at.ws, namespace: inst.namespace, docId: inst.instance });
+    } catch (err) {
+        logger.warn('afterDocumentKeyBack: the restore stands, the document may be in no section', { key, error: String(err) });
     }
 }

@@ -31,10 +31,16 @@
  *   - setWorkspaceSections() — replace one document space's section index (what the page sends)
  *   - fileDocumentInSection() — file one document under one section (the draft write's `section`)
  *   - unfileDeletedDocument() — take a deleted document out of the index (the delete tools)
+ *   - refileRestoredDocument() — file a document restored from the bin back where it was (the restore doors)
  * @usage
  *   const r = await addWorkspaceSpaces({ storage, config }, caller, { orgId, ws, spaces });
  *   if (!isRefusal(r)) res.status(r.status === 'pending_approval' ? 202 : 200).json(...);
  * @version-history
+ *   v1.1.0 — 2026-12-16 — unfileDeletedDocument keeps where the document stood (sections.ts FormerPlace),
+ *     and refileRestoredDocument files a document restored from the bin back there; a restore brought
+ *     back the record only, in no section (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
+ *     The unfiling no longer counts `.version.N` history rows as a copy, so a published document deleted
+ *     by its `.latest` key leaves its section; its history rows kept it filed under an id the page no longer showed.
  *   v1.0.2 — 2026-12-13 — A section change is applied to the index as it is when written
  *     (writeSections on its version): two documents filed at the same moment both stay filed
  *     (coherence review 2026-12-13, C5).
@@ -49,7 +55,10 @@ import {
 } from './change-core.js';
 import { suggestSpaces, suggestSectionOps, type SuggestionView } from './suggestions.js';
 import { findWorkspaceRegistration, type MemberChangeRule } from './meta.js';
-import { validateSections, diffSections, applySectionOps, type Section, type SectionOp } from './sections.js';
+import {
+    validateSections, diffSections, applySectionOps, readFormerPlaces, placeDocument,
+    type Section, type SectionOp, type FormerPlaces,
+} from './sections.js';
 import { emitChange } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { logger } from '../../utils/logger.js';
@@ -208,8 +217,10 @@ export async function fileDocumentInSection(
 /**
  * Take a deleted document out of the section index of its space. Housekeeping: done at once for any
  * active member, and only when no copy of the document is left under anyone, because deleting your
- * own copy of a record another member also holds does not make it gone. Never throws: the delete it
- * follows has already happened.
+ * own copy of a record another member also holds does not make it gone. A copy is the published one,
+ * the draft or the bare key; `.version.N` history rows do not count, since the page shows none of
+ * them, and a published document deleted by its `.latest` key kept its place for them. Never throws:
+ * the delete it follows has already happened.
  */
 export async function unfileDeletedDocument(
     deps: ChangeDeps, caller: ChangeCaller,
@@ -225,15 +236,63 @@ export async function unfileDeletedDocument(
         if (isRefusal(doc)) return { unfiled: false };
         const current = await readSections(deps, orgId, ws, doc.name);
         const holders = current.sections.filter(s => s.documents.includes(docId));
-        if (!holders.length || (await existingDocIds(deps, orgId, ws, doc.namespace, [docId])).size) return { unfiled: false };
+        if (!holders.length || (await existingDocIds(deps, orgId, ws, doc.namespace, [docId], false)).size) return { unfiled: false };
         const steps: SectionOp[] = holders.map(s => ({ op: 'unfile', id: s.id, doc: docId }));
-        const written = await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => applySectionOps(cur, steps), registrar: registration.record.ownerGaii,
-            stamp: { changedBy: caller.principal, changedAt: nowOf(deps).toISOString() } });
+        const at = nowOf(deps).toISOString();
+        // Where the document stood is kept beside the index for the bin's grace window, so a restore
+        // from the bin files it back there (refileRestoredDocument).
+        const remember = (places: FormerPlaces, before: Section[]): FormerPlaces => {
+            const holder = before.find(s => s.documents.includes(docId));
+            return holder ? { ...places, [docId]: { section: holder.id, position: holder.documents.indexOf(docId), at } } : places;
+        };
+        const written = await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => applySectionOps(cur, steps), places: remember,
+            registrar: registration.record.ownerGaii, stamp: { changedBy: caller.principal, changedAt: at } });
         if (isRefusal(written)) return { unfiled: false };
         emitChange('organisms');
         return { unfiled: true };
     } catch (err) {
         logger.warn('unfileDeletedDocument: the index keeps the id, the delete stands', { error: String(err) });
         return { unfiled: false };
+    }
+}
+
+/**
+ * File a document restored from the bin back at the place its delete took it out of
+ * (unfileDeletedDocument keeps it beside the index). Housekeeping, as the unfiling is: the restore has
+ * already passed the bin's rules (services/memory/bin.ts restoreMemoryRecord), so no member change rule
+ * is asked. With no former place, or when its section is gone, the document stays where a newly
+ * written document of the space stands, in no section; one somebody filed again since is left there.
+ * The former place is used once. Never throws: the restore it follows has already happened.
+ */
+export async function refileRestoredDocument(
+    deps: ChangeDeps, caller: ChangeCaller,
+    args: { orgId: string; ws: string; namespace: string; docId: string },
+): Promise<{ refiled: boolean }> {
+    const { orgId, ws, namespace, docId } = args;
+    try {
+        const registration = await findWorkspaceRegistration(deps.storage, orgId, ws);
+        if (!registration) return { refiled: false };
+        const doc = await resolveDocumentSpace(deps, orgId, ws, namespace);
+        if (isRefusal(doc)) return { refiled: false };
+        // Nothing is written when the index keeps no place for this document.
+        const current = await readSections(deps, orgId, ws, doc.name);
+        if (!readFormerPlaces(current.record?.value)[docId]) return { refiled: false };
+        let refiled = false;
+        const written = await writeSections(deps, {
+            orgId, ws, spaceName: doc.name, registrar: registration.record.ownerGaii,
+            next: (cur, places) => {
+                const place = places[docId];
+                refiled = !!place && !cur.some(s => s.documents.includes(docId)) && cur.some(s => s.id === place.section);
+                return refiled ? placeDocument(cur, docId, place) : cur;
+            },
+            places: places => Object.fromEntries(Object.entries(places).filter(([d]) => d !== docId)),
+            stamp: { changedBy: caller.principal, changedAt: nowOf(deps).toISOString() },
+        });
+        if (isRefusal(written)) return { refiled: false };
+        emitChange('organisms');
+        return { refiled };
+    } catch (err) {
+        logger.warn('refileRestoredDocument: the document is back in no section, the restore stands', { error: String(err) });
+        return { refiled: false };
     }
 }

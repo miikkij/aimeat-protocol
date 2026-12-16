@@ -21,6 +21,9 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-16 — A restore of a workspace document's copy files the document back into its space's
+ *     section index at the place its delete took it out of (records-delete-op.ts afterDocumentKeyBack);
+ *     it came back in no section (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
  *   2026-12-16 — A delete of a workspace document's copy (published, draft or bare) runs what the batch
  *     delete runs (records-delete-op.ts afterDocumentKeyGone): its content risk entry, the document's
  *     shared fingerprint and its section filing go; the fingerprint stayed under the deleted key
@@ -141,7 +144,7 @@ import { moveManifestEntryValues } from '../knowledge/manifest-entry-values.js';
 import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../workspace/workflow-space.js';
 import { crewSitesWriteRefusal } from '../crews/def-envelope.js';
 import { memoryWriteAsks } from './write-asks.js';
-import { afterDocumentKeyGone } from '../workspace/records-delete-op.js';
+import { afterDocumentKeyGone, afterDocumentKeyBack } from '../workspace/records-delete-op.js';
 
 /**
  * A workspace workflow's record: organism.<org>.w.<ws>.shared.workflows.<id>.<latest|draft|version.N>,
@@ -631,6 +634,10 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
     await moveManifestEntryValues(deps.storage, found, req.key)
       .catch(err => logger.error('memory bin: the restored manifest kept its inline entry values', { key: req.key, error: String(err) }));
   }
+  // A workspace document's copy goes back into its space's section index at the place its delete took
+  // it out of (records-delete-op.ts afterDocumentKeyBack); the restore brought back the row only, in
+  // no section. Its shared fingerprint is not put back: the next inspection makes it. Never throws.
+  await afterDocumentKeyBack(deps, { principal: req.caller, owner: req.ownerName, roles: req.roles ?? [], scopes: req.scopes }, req.key);
   emitRecordChange('memory', found, level ?? visibility);
   notifyListChanged(found);
   return { ok: true, key: req.key, ownerGaii: found, restorableUntil: null, graceDays: deps.config.memoryDeleteGraceDays };

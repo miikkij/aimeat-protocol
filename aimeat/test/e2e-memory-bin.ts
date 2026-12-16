@@ -20,6 +20,10 @@
 // machinery. Each is asserted separately.
 //
 // Version history:
+//   2026-12-16 -- 22 to 25: a workspace document deleted by its key (REST, MCP, CLI handler) or by the
+//     workspace's batch delete leaves its section, and its restore puts it back at its place, as the
+//     owner and a member read over REST, MCP and the CLI handler; another member's restore is refused
+//     and adds nothing (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
 //   2026-10-12 -- 13 and 14 plant the owner's AI key through PUT /v1/ai/providers/:id/key, the route
 //     node 4.0.0 keeps, and try the bin on the record it lands in (ai.apikey.provider.<id>); on 3.x
 //     the legacy record openrouter.apikey is tried as well, through PUT/DELETE /v1/openrouter/settings
@@ -45,6 +49,9 @@ async function json(path: string, opts: RequestInit = {}): Promise<{ status: num
 import { registerOwner } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
+import { makeAgent, mcpRpc, openSession, toolJson, type McpSession } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
 const ed = await import('@noble/ed25519');
 const { createHash } = await import('node:crypto');
@@ -343,6 +350,108 @@ await test('21. The permission reaches the agent\'s own owner and nobody else', 
   assert(other.status === 404, `expected 404 for another owner's record, got ${other.status} ${JSON.stringify(other.body)}`);
   const still = await json(`/v1/memory/${OWNER_HELD}`, { headers: auth(tokB) });
   assert(still.status === 200 && still.body.data.value?.note === 'owner B wrote this', `owner B's record is untouched: ${still.status}`);
+});
+
+// ── A workspace document restored from the bin goes back to its place in its section ──
+// A delete of a document's last copy takes it out of its space's section index
+// (services/workspace/records-delete-op.ts afterRecordsGone); a restore brought back the row only, so
+// the document came back in no section. Every door that deletes a document copy is tried: the key
+// over REST, over MCP and through the CLI handler, and the workspace's batch delete.
+console.log('\nA workspace document comes back to its section');
+let wsOrg = '';
+let wsId = '';
+let aMcp!: McpSession;
+let bMcp!: McpSession;
+let aAgentTok = '';
+const docKey = (id: string) => `organism.${wsOrg}.w.${wsId}.shared.pages.${id}.latest`;
+const chapter = (sections: any): string[] => ((sections?.page ?? []) as any[]).find(s => s.id === 'luku')?.documents ?? [];
+const cliCall = async (token: string, name: string, input: Record<string, unknown>) => {
+  const tool = CONNECT_CLI_TOOLS.find(t => t.name === name);
+  assert(!!tool, `${name} is not in the CLI dispatch table`);
+  return await tool!.handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' }, input) as any;
+};
+/** The chapter as each reader reads it: the owner and the member, over REST, node MCP and the CLI handler. */
+const chapterEverywhere = async (): Promise<Record<string, string[]>> => {
+  const rest = async (tok: string) => chapter((await json(`/v1/organisms/${wsOrg}/workspace?ws=${wsId}`, { headers: auth(tok) })).body.data?.sections);
+  const mcp = async (s: McpSession) => chapter(toolJson(await mcpRpc(s, 'tools/call', { name: 'aimeat_workspace_read', arguments: { organism_id: wsOrg, ws: wsId } })).sections);
+  return {
+    ownerRest: await rest(tokA), memberRest: await rest(tokB), ownerMcp: await mcp(aMcp), memberMcp: await mcp(bMcp),
+    ownerCli: chapter((await cliCall(aAgentTok, 'aimeat_workspace_read', { organism_id: wsOrg, ws: wsId })).data?.sections),
+  };
+};
+const assertChapter = (seen: Record<string, string[]>, want: string[], what: string) => {
+  for (const [reader, docs] of Object.entries(seen)) assert(docs.join() === want.join(), `${what}: ${reader} reads ${JSON.stringify(docs)}, not ${JSON.stringify(want)}`);
+};
+
+await test('22. Setup: a document space with a section of five published documents; B is a contributor', async () => {
+  const o = await json('/v1/organisms', { method: 'POST', headers: auth(tokA), body: JSON.stringify({ name: `Bin sections ${stamp}`, description: 'x', type: 'project', join_policy: 'open', visibility: 'private' }) });
+  assert(o.status === 201, `organism ${o.status} ${JSON.stringify(o.body?.error)}`);
+  wsOrg = o.body.data.organism.id;
+  assert((await json(`/v1/organisms/${wsOrg}/join`, { method: 'POST', headers: auth(tokB), body: '{}' })).status === 201, 'B joins');
+  const w = await json(`/v1/organisms/${wsOrg}/workspaces`, { method: 'POST', headers: auth(tokA), body: JSON.stringify({ name: 'Sivut', manifest: { manifestVersion: '1', name: 'Sivut', kind: 'project',
+    objectTypes: [{ name: 'page', namespace: 'shared.pages', mode: 'document', backing: 'memory', writeRole: 'member', schemaRef: 'schema:page@1' }] } }) });
+  assert(w.status === 201, `workspace ${w.status} ${JSON.stringify(w.body?.error)}`);
+  wsId = w.body.data.ws;
+  const g = await json(`/v1/organisms/${wsOrg}/workspace-access/grant`, { method: 'POST', headers: auth(tokA), body: JSON.stringify({ ws: wsId, grantee: ownerB, role: 'contributor' }) });
+  assert(g.status === 200, `grant ${g.status} ${JSON.stringify(g.body?.error)}`);
+  for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'loose']) {
+    const d = await json(`/v1/organisms/${wsOrg}/workspace/drafts`, { method: 'POST', headers: auth(tokA), body: JSON.stringify({ ws: wsId, space: 'page', id, value: { title: id, markdown: `Sivu ${id}.` } }) });
+    assert(d.status === 200, `draft ${id} ${d.status} ${JSON.stringify(d.body?.error)}`);
+    const p = await json(`/v1/organisms/${wsOrg}/publish`, { method: 'POST', headers: auth(tokA), body: JSON.stringify({ ws: wsId, namespace: 'shared.pages', id }) });
+    assert(p.status === 200, `publish ${id} ${p.status} ${JSON.stringify(p.body?.error)}`);
+  }
+  const s = await json(`/v1/organisms/${wsOrg}/workspace/sections/page?ws=${wsId}`, { method: 'PUT', headers: auth(tokA),
+    body: JSON.stringify({ sections: [{ id: 'luku', name: 'Luku', parentId: null, documents: ['p1', 'p2', 'p3', 'p4', 'p5'] }, { id: 'muut', name: 'Muut', parentId: null, documents: [] }] }) });
+  assert(s.status === 200, `sections ${s.status} ${JSON.stringify(s.body?.error)}`);
+  const words = ['memory:read', 'memory:write', 'memory:delete', 'memory:write-as-owner', 'organism:read'];
+  const aAgent = await makeAgent(BASE, { name: ownerA, token: tokA }, words);
+  aAgentTok = aAgent.token;
+  aMcp = await openSession(BASE, aAgent.token, 'bin-sections-a');
+  bMcp = await openSession(BASE, (await makeAgent(BASE, { name: ownerB, token: tokB }, words)).token, 'bin-sections-b');
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4', 'p5'], 'before any delete');
+});
+
+await test('23. Deleted by its key over REST, the document leaves its section; B\'s restore is refused and adds nothing; A\'s restore puts it back at its place', async () => {
+  const del = await json(`/v1/memory/${encodeURIComponent(docKey('p2'))}`, { method: 'DELETE', headers: auth(tokA) });
+  assert(del.status === 200, `delete ${del.status} ${JSON.stringify(del.body?.error)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p3', 'p4', 'p5'], 'after the delete');
+  // B holds the contributor role, but the binned copy is A's: B's restore finds nothing of B's.
+  const byB = await json(`/v1/memory/${encodeURIComponent(docKey('p2'))}/restore`, { method: 'POST', headers: auth(tokB) });
+  assert(byB.status === 404 && byB.body.error?.code === 'NOT_RESTORABLE', `B restores A's document ${byB.status} ${JSON.stringify(byB.body?.error)}`);
+  const byBMcp = await mcpRpc(bMcp, 'tools/call', { name: 'aimeat_memory_restore', arguments: { key: docKey('p2'), owner_scope: true } });
+  assert(byBMcp.result?.isError === true, `B's agent restores A's document over MCP: ${JSON.stringify(byBMcp.result?.content?.[0]?.text).slice(0, 200)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p3', 'p4', 'p5'], 'after the refused restores');
+  const back = await json(`/v1/memory/${encodeURIComponent(docKey('p2'))}/restore`, { method: 'POST', headers: auth(tokA) });
+  assert(back.status === 200, `restore ${back.status} ${JSON.stringify(back.body?.error)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4', 'p5'], 'after the restore');
+});
+
+await test('24. Over MCP and through the CLI handler: deleted by its key, restored, back at its place', async () => {
+  const del = await mcpRpc(aMcp, 'tools/call', { name: 'aimeat_memory_delete', arguments: { key: docKey('p4'), owner_scope: true } });
+  assert(del.result?.isError !== true, `MCP delete ${JSON.stringify(del.result?.content?.[0]?.text).slice(0, 200)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p5'], 'after the MCP delete');
+  const back = await mcpRpc(aMcp, 'tools/call', { name: 'aimeat_memory_restore', arguments: { key: docKey('p4'), owner_scope: true } });
+  assert(back.result?.isError !== true, `MCP restore ${JSON.stringify(back.result?.content?.[0]?.text).slice(0, 200)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4', 'p5'], 'after the MCP restore');
+  const cliDel = await cliCall(aAgentTok, 'aimeat_memory_delete', { key: docKey('p1'), owner_scope: true });
+  assert(cliDel.ok === true, `CLI delete ${JSON.stringify(cliDel).slice(0, 200)}`);
+  assertChapter(await chapterEverywhere(), ['p2', 'p3', 'p4', 'p5'], 'after the CLI delete');
+  const cliBack = await cliCall(aAgentTok, 'aimeat_memory_restore', { key: docKey('p1'), owner_scope: true });
+  assert(cliBack.ok === true, `CLI restore ${JSON.stringify(cliBack).slice(0, 200)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4', 'p5'], 'after the CLI restore');
+});
+
+await test('25. The workspace\'s batch delete, then a restore of the published copy: back at its place; a document in no section stays in none', async () => {
+  const del = await json(`/v1/organisms/${wsOrg}/workspace/records/delete`, { method: 'POST', headers: auth(tokA), body: JSON.stringify({ ws: wsId, namespace: 'shared.pages', ids: ['p3', 'loose'] }) });
+  assert(del.status === 200 && del.body.data.deleted.length === 2, `batch delete ${del.status} ${JSON.stringify(del.body?.error ?? del.body?.data)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p4', 'p5'], 'after the batch delete');
+  for (const id of ['p3', 'loose']) {
+    const back = await json(`/v1/memory/${encodeURIComponent(docKey(id))}/restore`, { method: 'POST', headers: auth(tokA) });
+    assert(back.status === 200, `restore ${id} ${back.status} ${JSON.stringify(back.body?.error)}`);
+  }
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4', 'p5'], 'after the restore');
+  const all = (await json(`/v1/organisms/${wsOrg}/workspace?ws=${wsId}`, { headers: auth(tokA) })).body.data?.sections?.page ?? [];
+  assert(!JSON.stringify(all).includes('loose'), `a document that was in no section was filed: ${JSON.stringify(all)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);

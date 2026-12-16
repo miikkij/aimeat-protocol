@@ -30,6 +30,10 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-16 — writeSections keeps the former places of deleted documents (sections.ts FormerPlace)
+ *     in the index record, those within the bin's grace window, and changes them with `places` on the
+ *     same version (wish-a-restored-workspace-document-returns-to-its-place-in-its-se). existingDocIds
+ *     takes `history`: false leaves `.version.N` rows out, for the unfiling after a delete.
  *   2026-12-13 — applySpaces locks a schema only after the manifest write has landed, and only for the
  *     namespaces that write added; a schema for a space whose namespace lies inside a declared space,
  *     or holds one, is refused, because it would decide that space's records (security audit
@@ -66,7 +70,7 @@ import { listWorkspaceMemberRoles } from './roles.js';
 import { archivedRefusal } from './write-guards.js';
 import { isPlatformWorkspaceNamespace } from './write-items.js';
 import { validateMemoryWrite } from '../schema-validator.js';
-import { readStoredSections, type Section } from './sections.js';
+import { readStoredSections, readFormerPlaces, keepFormerPlaces, type Section, type FormerPlaces } from './sections.js';
 import { recordRowAt } from './record-key.js';
 import { attachedAsParticipant } from '../organism/agent-access.js';
 import { fenceChangeRefusal } from '../fenced-space.js';
@@ -383,17 +387,28 @@ export async function readSections(
  * that version; when another change lands between the read and the write, `next` runs again on the
  * index as it is then. Two documents filed at the same moment each wrote the index they had read, and
  * the later write dropped the other one (coherence review 2026-12-13, C5). Answers the index written.
+ *
+ * The former places of deleted documents (sections.ts FormerPlace) ride along in the same record: every
+ * write keeps those still within the bin's grace window, and `places`, when given, changes them from
+ * the places and the index as read, on the same version as the index.
  */
 export async function writeSections(
     deps: ChangeDeps,
-    args: { orgId: string; ws: string; spaceName: string; next: (current: Section[]) => Section[]; registrar: string; stamp: Record<string, unknown> },
+    args: {
+        orgId: string; ws: string; spaceName: string; registrar: string; stamp: Record<string, unknown>;
+        next: (current: Section[], places: FormerPlaces) => Section[];
+        places?: (current: FormerPlaces, sections: Section[]) => FormerPlaces;
+    },
 ): Promise<Section[] | ChangeRefusal> {
     const { orgId, ws, spaceName, registrar, stamp } = args;
     const key = `${wsRoot(orgId, ws)}.meta.sections.${spaceName}`;
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
         const { record, sections } = await readSections(deps, orgId, ws, spaceName);
-        const next = args.next(sections);
-        if (await writtenOnVersion(() => writeWorkspaceMetaRecord(deps.storage, key, record?.ownerGaii ?? registrar, { sections: next, ...stamp }, record, record?.version ?? 0))) {
+        const kept = keepFormerPlaces(readFormerPlaces(record?.value), deps.config.memoryDeleteGraceDays, nowOf(deps).getTime());
+        const next = args.next(sections, kept);
+        const places = args.places ? args.places(kept, sections) : kept;
+        const value = { sections: next, ...(Object.keys(places).length ? { formerPlaces: places } : {}), ...stamp };
+        if (await writtenOnVersion(() => writeWorkspaceMetaRecord(deps.storage, key, record?.ownerGaii ?? registrar, value, record, record?.version ?? 0))) {
             return next;
         }
     }
@@ -402,16 +417,19 @@ export async function writeSections(
 
 /**
  * Which of `ids` still name a record in the space: a bare key, a draft, a published copy or a
- * version, under anyone. One key-only scan of the space, so no value is loaded.
+ * version, under anyone. One key-only scan of the space, so no value is loaded. With `history`
+ * false a `.version.N` row does not count: the workspace shows a document by its published copy, its
+ * draft or its bare key, so one left with history rows alone is gone from the page.
  */
 export async function existingDocIds(
-    deps: ChangeDeps, orgId: string, ws: string, namespace: string, ids: string[],
+    deps: ChangeDeps, orgId: string, ws: string, namespace: string, ids: string[], history = true,
 ): Promise<Set<string>> {
     const prefix = `${wsRoot(orgId, ws)}.${namespace}.`;
     const keys = (await deps.storage.listMemoryKeysByPrefix(prefix)).map(r => r.key);
     // The id is read from the end of the key (recordRowAt), so a page whose id holds a dot is found
     // under its whole id; split on the first dot it read as gone (secaudit2026oct31w2 round 10b). A
     // bare rest with a dot in it is taken whole, as such a page's id.
-    const present = new Set(keys.map(k => { const rest = k.slice(prefix.length); return recordRowAt(rest)?.id ?? rest; }));
+    const rows = keys.map(k => { const rest = k.slice(prefix.length); return { id: recordRowAt(rest)?.id ?? rest, version: recordRowAt(rest)?.copy === 'version' }; });
+    const present = new Set(rows.filter(r => history || !r.version).map(r => r.id));
     return new Set(ids.filter(id => present.has(id)));
 }

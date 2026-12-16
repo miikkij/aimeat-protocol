@@ -30,11 +30,15 @@
  *   - storedSectionsBoundError(value) — a stored index value checked against the size bounds
  *   - validateSectionOps(raw) — stored steps checked again before they are applied
  *   - summarizeSectionOps(ops) — the change in counts, for a person deciding on it
+ *   - FormerPlace, readFormerPlaces(), keepFormerPlaces(), placeDocument() — where a deleted document stood
  * @usage
  *   const v = validateSections(body.sections); if ('error' in v) return refuse(400, v.error);
  *   const ops = diffSections(stored, v.sections);
  *   const merged = applySectionOps(storedNow, ops);
  * @version-history
+ *   2026-12-16 — FormerPlace: where a deleted document stood (section, position, time), kept beside the
+ *     index for the bin's grace window so a restore files it back there; placeDocument() files it
+ *     (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
  *   2026-12-13 — normalizeSectionTree repairs cycles in one pass, so reading a stored index takes time
  *     in proportion to its size; it walked every parent chain once per cycle, and one stored index of
  *     a long chain and many small cycles stopped the node. storedSectionsBoundError() holds a stored
@@ -323,6 +327,67 @@ export function validateSectionOps(raw: unknown): SectionOp[] | null {
         }
     }
     return out;
+}
+
+/**
+ * Where a deleted document stood in the index when its delete took it out: the section, its position
+ * among that section's documents, and when. Kept beside the index (`formerPlaces` in the index record,
+ * by document id) for the bin's grace window, so a restore from the bin puts the document back where
+ * it was (services/workspace/member-changes.ts refileRestoredDocument).
+ */
+export interface FormerPlace { section: string; position: number; at: string }
+export type FormerPlaces = Record<string, FormerPlace>;
+
+/** At most this many former places per index; the oldest go first. */
+export const MAX_FORMER_PLACES = MAX_DOCS_PER_SECTION;
+
+/**
+ * The former places an index record holds, read leniently: an entry that is not one is left out,
+ * since a workspace restore writes the archive's index value as it came (services/workspace/import.ts).
+ */
+export function readFormerPlaces(value: unknown): FormerPlaces {
+    const raw = (value && typeof value === 'object' && !Array.isArray(value)) ? (value as { formerPlaces?: unknown }).formerPlaces : undefined;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out: FormerPlaces = {};
+    for (const [doc, p] of Object.entries(raw as Record<string, unknown>)) {
+        if (!isDocId(doc) || !p || typeof p !== 'object') continue;
+        const o = p as Record<string, unknown>;
+        if (typeof o.section !== 'string' || !SECTION_ID.test(o.section)) continue;
+        if (typeof o.at !== 'string' || !Number.isFinite(Date.parse(o.at))) continue;
+        const position = Number.isInteger(o.position) && (o.position as number) >= 0 ? o.position as number : 0;
+        out[doc] = { section: o.section, position, at: o.at };
+    }
+    return out;
+}
+
+/**
+ * The former places still worth keeping: those within the bin's grace window of `graceDays` days
+ * (past it the restore is refused, so the place can never be used), at most MAX_FORMER_PLACES, newest first.
+ */
+export function keepFormerPlaces(places: FormerPlaces, graceDays: number, nowMs: number): FormerPlaces {
+    const windowMs = Math.max(0, Number.isFinite(graceDays) ? graceDays : 0) * 86_400_000;
+    const live = Object.entries(places)
+        .filter(([, p]) => Date.parse(p.at) + windowMs > nowMs)
+        .sort((a, b) => Date.parse(b[1].at) - Date.parse(a[1].at))
+        .slice(0, MAX_FORMER_PLACES);
+    return Object.fromEntries(live);
+}
+
+/**
+ * The index with `doc` filed back at its former place: into that section (a `file` step, which also
+ * takes it out of any other section) at its former position, or at the end when the section holds
+ * fewer documents now. Unchanged when the section is no longer there.
+ */
+export function placeDocument(current: Section[], doc: string, place: FormerPlace): Section[] {
+    if (!current.some(s => s.id === place.section)) return current;
+    const filed = applySectionOps(current, [{ op: 'file', id: place.section, doc }]);
+    const target = filed.find(s => s.id === place.section);
+    if (target) {
+        const rest = target.documents.filter(d => d !== doc);
+        rest.splice(Math.min(place.position, rest.length), 0, doc);
+        target.documents = rest;
+    }
+    return filed;
 }
 
 /** The change in counts, so a person deciding on it knows its size: "adds 1 section, files 2 documents". */
