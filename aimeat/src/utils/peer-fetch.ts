@@ -23,11 +23,17 @@
  *   if (!out.ok) return refuse(out.reason);
  *   const card = out.json;
  * @version-history
+ *   v1.2.0 — 2026-12-16 — A peer whose address passes validateOutboundUrl connects through the
+ *     connect-time guard (utils/outbound-connect-guard.ts), as safeFetch does: three callers take the
+ *     address from a request, check it, and then connected with a second, unchecked lookup, so a name
+ *     could answer a public address to the check and a private one to the connect (CodeQL 1884).
  *   v1.1.0 — 2026-12-03 — Adds the ML-DSA-65 request signature headers (auth/pq-request.ts).
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, C6).
  */
 import { readBodyCapped } from './read-capped.js';
 import { pqRequestHeaders } from '../auth/pq-request.js';
+import { validateOutboundUrl } from './url-validator.js';
+import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
 
 /** The most of one answer this node reads from a peer: 4 MB, the outbound read ceiling. */
 export const PEER_ANSWER_MAX_BYTES = 4 * 1024 * 1024;
@@ -49,14 +55,28 @@ export async function peerFetch(
   // The post-quantum half of every request to a peer (auth/pq-request.ts), over the whole request.
   const headers = new Headers(init.headers);
   for (const [k, v] of Object.entries(pqRequestHeaders(url, { method: init.method, body: init.body, headers: init.headers }))) headers.set(k, v);
+  // A peer whose address passes the outbound check connects through the connect-time guard, so the
+  // name cannot answer a private address when the socket opens (DNS rebinding). A peer the operator
+  // placed on a private network does not pass the check and connects as before.
+  const guarded = (await validateOutboundUrl(url)).valid;
   let res: Response;
   try {
-    res = await fetch(url, { ...init, headers, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(timeoutMs) });
+    // CodeQL js/request-forgery (code scanning 1884) reports this call because three callers pass an
+    // address from a request body: a network agreement's partner hub, a hub to join, a member to
+    // connect to. Each caller checks that address with validateOutboundUrl and reads the node's card
+    // through safeFetch before it calls here, and the guard above holds the connect to the checked
+    // addresses, so the alert is dismissed as a false positive with this reason.
+    res = await fetch(url, {
+      ...init, headers, redirect: 'error', signal: init.signal ?? AbortSignal.timeout(timeoutMs),
+      ...(guarded ? { dispatcher: guardedDispatcher() } as Record<string, unknown> : {}),
+    });
   } catch (err) {
     const e = err as { name?: string; cause?: { message?: string } };
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {
       return { ok: false, reason: 'timeout', message: `The peer did not answer within ${timeoutMs} ms.` };
     }
+    const refused = connectRefusal(err);
+    if (refused) return { ok: false, reason: 'unreachable', message: refused.message };
     // fetch reports a refused redirect as a TypeError whose cause names it.
     if (/redirect/i.test(String(e?.cause?.message ?? err))) {
       return { ok: false, reason: 'redirect', message: 'The peer answered with a redirect, which a peer request does not follow.' };

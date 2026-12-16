@@ -8,7 +8,9 @@
  *   - A name that answers a public address to the check and a loopback or private address to the
  *     connect (DNS rebinding) is refused at connect time and never reaches the listener; a name whose
  *     checked address is allowed connects to exactly that address (QA audit S4-02).
+ *   - peerFetch connects a peer whose address passed the check through the same guard (CodeQL 1884).
  * @version-history
+ *   v1.1.0 — 2026-12-16 — peerFetch's rebinding case (CodeQL 1884).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit S4-01, S4-02).
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
@@ -45,6 +47,7 @@ vi.mock('node:dns', async (orig) => {
 });
 
 const { validateOutboundUrl, safeFetch } = await import('../../src/utils/url-validator.js');
+const { peerFetch } = await import('../../src/utils/peer-fetch.js');
 
 let server: http.Server;
 let port = 0;
@@ -110,6 +113,33 @@ describe('safeFetch — the connection goes to the address that was checked (S4-
         const resp = await safeFetch(`http://pinned.example:${port}/`);
         expect(resp.status).toBe(200);
         expect(await resp.text()).toBe('inside');
+        expect(hits).toBe(1);
+    });
+});
+
+// CodeQL 1884 (2026-12-16): three routes pass an address from a request body to peerFetch after
+// checking it, and peerFetch connected with a second lookup nobody checked.
+describe('peerFetch — a peer address that passed the check connects to a checked address', () => {
+    it('refuses a name that answers public to the check and loopback to the connect, and never reaches the listener', async () => {
+        precheck.set('rebind-peer.example', '93.184.216.34');
+        atConnect.set('rebind-peer.example', '127.0.0.1');
+        const out = await peerFetch(`http://rebind-peer.example:${port}/v1/federation/network/connect`, { method: 'POST', body: '{}' });
+        expect(out).toMatchObject({ ok: false, reason: 'unreachable' });
+        expect(out.ok ? '' : out.message).toMatch(/Fetch blocked: rebind-peer\.example resolved to a/);
+        expect(hits).toBe(0);
+    });
+
+    it('still reaches a peer the operator placed on a loopback or private address', async () => {
+        const out = await peerFetch(`http://127.0.0.1:${port}/`);
+        expect(out).toMatchObject({ ok: true, status: 200, text: 'inside' });
+        expect(hits).toBe(1);
+    });
+
+    it('reaches a peer whose name resolves to the checked address', async () => {
+        process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
+        precheck.set('pinned-peer.example', '127.0.0.1');
+        atConnect.set('pinned-peer.example', '127.0.0.1');
+        expect(await peerFetch(`http://pinned-peer.example:${port}/`)).toMatchObject({ ok: true, status: 200, text: 'inside' });
         expect(hits).toBe(1);
     });
 });
