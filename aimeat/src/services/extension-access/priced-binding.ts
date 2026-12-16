@@ -43,12 +43,16 @@
  *     the paywall answered every offered tool with 402: Heidi could not acknowledge a test in the
  *     Kehitysputki app, whose free tools carry only a pacing amount (Jouni: a free app tool
  *     needs no contract).
+ *   v1.3.0 — 2026-12-16 — Each binding carries the tool's `lockedInput`, so the raw route that settles
+ *     a contract on it runs the action with the input that product fixes (paywall.ts 3.5). The cached
+ *     list is dropped by the memory write that changes a manifest, not only by its 60 s TTL.
  */
 import type { Storage } from '../../storage/interface.js';
 import { AppToolsDocSchema, isToolOffered, isToolPriced, toolTollMorsels } from '../../models/app-tool-schemas.js';
 import { cached, TTL } from '../cache.js';
 import { logger } from '../../utils/logger.js';
 import { shortNameOf } from '../component/address.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** The app-tool an extension action is sold as. */
 export interface PricedBinding {
@@ -60,6 +64,8 @@ export interface PricedBinding {
   money: boolean;
   /** The tool's pacing amount in morsels (0 when none): what a call to a free product is paced at. */
   tollMorsels: number;
+  /** The fields the tool fixes (its manifest's `lockedInput`): what makes it a different product from a tool on the same action. */
+  lockedInput?: Record<string, unknown>;
 }
 
 const APP_TOOLS_PREFIX = 'apps.';
@@ -96,14 +102,18 @@ export async function pricedAppToolsFor(
           // Offered = a money price or a pacing amount: a free tool with pacing is still a product, so
           // its action is not free through the raw route either.
           if (t.action_id && bindings.has(t.action_id) && isToolOffered(t)) {
-            out.push({ appId, tool: t.name, money: isToolPriced(t), tollMorsels: toolTollMorsels(t) });
+            out.push({ appId, tool: t.name, money: isToolPriced(t), tollMorsels: toolTollMorsels(t),
+              ...(t.lockedInput ? { lockedInput: t.lockedInput } : {}) });
           }
         }
       }
       // Stable order, so an ambiguous binding resolves the same way on every node and every call
       // rather than following whatever order the store happened to return.
       return out.sort((a, b) => (a.appId + '/' + a.tool).localeCompare(b.appId + '/' + b.tool));
-    }, [`apptools:${ownerGhii}`]);
+      // `domain:memory` and `owner:<name>:memory` are the tags a memory write fires (public, and the
+      // owner's own), so a manifest the owner reprices reaches this route at once and not after the
+      // 60 s TTL: until 2026-12-16 a newly priced tool's action stayed free here for up to a minute.
+    }, [`apptools:${ownerGhii}`, 'domain:memory', ...(localAccountName(ownerGhii) ? [`owner:${localAccountName(ownerGhii)}:memory`] : [])]);
   } catch (err) {
     logger.warn('priced-binding lookup failed; the raw action falls back to its own declared terms', {
       ownerGhii, binding, error: String(err),

@@ -27,6 +27,8 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-16 — A call the paywall settled on an app-tool contract runs with that product's
+ *     `lockedInput` laid over the caller's input (paywall.ts 3.5).
  *   2026-12-14 — ctx.datapackage of an extension owned by another account reads the caller's data
  *     packages with the caller's own credential and scopes, not as the caller's owner in person; the
  *     caller's own extension reads as before (services/datapackage/ext-capability.ts callerPackageReader).
@@ -97,6 +99,7 @@ import type { EmailService } from '../email.js';
 import type { CallerKind } from '../caller-context.js';
 import type { PaywallResponder } from '../extension-access/metered-response.js';
 import type { enforcePaywall as EnforcePaywall } from '../extension-access/paywall.js';
+import { applyLockedInput } from '../../models/app-tool-schemas.js';
 import { executeExtensionAction } from './runtime.js';
 import { emitChange } from '../event-bus.js';
 import { makeExtensionFiles } from './files.js';
@@ -390,8 +393,12 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     config, storage, ext, action, callerGaii: caller.metered, res: args.paywall.res,
     payToken: args.paywall.payToken, internalPass: args.paywall.internalPass, namedAppTool: args.paywall.namedAppTool,
     session: { roles: caller.roles, scopes: caller.scopes, appGrantId: caller.appGrantId ?? null },
+    input: args.input,
   });
   if (!pay.ok) return { kind: 'paywall' };
+  // A call settled on an app-tool contract runs with the fields that product fixes laid over the
+  // caller's input, as the app-tool route runs it (paywall.ts 3.5, models/app-tool-schemas.ts).
+  const runInput = 'lockedInput' in pay && pay.lockedInput ? applyLockedInput({ lockedInput: pay.lockedInput }, args.input) : args.input;
 
   try {
     // Extension memory: `ext:{name}` (or `ext:{name}.{instanceId}`), no owner suffix, because apps
@@ -527,7 +534,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     // actually measured (call-timing.ts).
     const startedAt = Date.now();
     try {
-      result = await executeExtensionAction(action.scriptContent, ctx, args.input, limits);
+      result = await executeExtensionAction(action.scriptContent, ctx, runInput, limits);
     } catch (execErr) {
       if (pay.refund) await pay.refund();   // never keep payment for a call that did not deliver
       throw execErr;

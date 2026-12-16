@@ -15,6 +15,10 @@
  *   one-time token, and retries with `x-aimeat-pay-token`; the paywall verifies + consumes it (D1/D3).
  * @structure enforcePaywall · PaywallOutcome
  * @version-history
+ *   2026-12-16 — A call settled on an app-tool contract at 3.5 answers the product's `lockedInput`,
+ *     which the invoke handler lays over the caller's input; of the held products, one whose fixed
+ *     fields the input already matches is settled first. The raw route ran the caller's input
+ *     whatever the settled product fixed (pitfall review 2026-12-16, group A item 2).
  *   2026-11-20 — The gated app's carry plan is read through resolveGatedAppRef (services/members-only.ts),
  *     and the x-aimeat-app-tool header takes the app named without `.html`.
  *   2026-11-04 — Moved unchanged from routes/extensions/ with the five modules it reads, so the MCP
@@ -79,6 +83,7 @@
  *   v1.1.0 — 2026-07-17 — Money channel: consume the one-time ext-pay token (D1/D3) instead of 402-stub
  *   v1.0.0 — 2026-07-17 — Initial (Phase 2: owner-free + toll + morsel payment; money → 402)
  */
+import { isDeepStrictEqual } from 'node:util';
 import type { PaywallResponder } from './metered-response.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -129,6 +134,18 @@ export interface PaywallOutcome {
    * the response still said `metered: true`.
    */
   upstream?: boolean;
+  /**
+   * The input the settled product fixes (an app-tool manifest's `lockedInput`), set when this call
+   * was settled on an app-tool contract at 3.5. The invoke handler lays it over the caller's input
+   * before the action runs, as the app-tool route does (models/app-tool-schemas.ts applyLockedInput):
+   * a contract on the cheap tool is not a way to run the dear tool's input through the raw route.
+   */
+  lockedInput?: Record<string, unknown>;
+}
+
+/** Whether the caller's input already holds every field a tool fixes, with the same value. */
+function fitsLockedInput(input: Record<string, unknown>, locked: Record<string, unknown> | undefined): boolean {
+  return !locked || Object.entries(locked).every(([k, v]) => isDeepStrictEqual(input[k], v));
 }
 
 const isPosInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && Number.isFinite(v);
@@ -309,6 +326,8 @@ export async function enforcePaywall(args: {
   namedAppTool?: string;
   /** The session behind the request — a hosted app needs an explicit permission to spend. */
   session?: { roles: string[]; scopes: string[]; appGrantId?: string | null } | null;
+  /** The caller's input, so a held product whose fixed fields it already matches is settled first (3.5). */
+  input?: Record<string, unknown>;
 }): Promise<PaywallOutcome> {
   const { config, storage, ext, action, callerGaii, res, payToken, internalPass, namedAppTool, session } = args;
   const ownerName = ext.installedBy;
@@ -497,13 +516,23 @@ export async function enforcePaywall(args: {
     }
 
     const candidates = named ? sold.filter(s => s.appId === named.appId && s.tool === named.tool) : sold;
-    const chosen = await cheapestHeld(storage, candidates, `${ownerName}`, callerGaii);
+    // A product may fix part of the input (lockedInput), and that is what makes two tools on one
+    // action two products. A held product whose fixed fields the caller's input already matches is
+    // settled first, so a caller who holds the right one gets what they asked for; otherwise the
+    // cheapest held, and its fixed fields are laid over the input before the action runs (invoke.ts).
+    // Until 2026-12-16 the raw route ran the caller's input whatever the settled product fixed, so a
+    // contract on the cheapest tool bought the dearest tool's input (reproduced on a sandbox,
+    // appdev pitfall paid-action-needs-its-own-price).
+    const fitting = args.input ? candidates.filter(s => fitsLockedInput(args.input!, s.lockedInput)) : candidates;
+    const chosen = (await cheapestHeld(storage, fitting, `${ownerName}`, callerGaii))
+      ?? (fitting.length < candidates.length ? await cheapestHeld(storage, candidates, `${ownerName}`, callerGaii) : null);
     if (chosen) {
       const viaTool = await settleMeteredCoordinate({
         config, storage, coordExt: `apptool:${ownerName}/${chosen.appId}`, coordAction: chosen.tool,
         label: `${chosen.appId}/${chosen.tool}`, callerGaii, res, session,
       });
-      if (viaTool) return viaTool;                          // contracted → settled and paced once, right here
+      // contracted → settled and paced once, right here, and run with the product's fixed fields
+      if (viaTool) return viaTool.ok && chosen.lockedInput ? { ...viaTool, lockedInput: chosen.lockedInput } : viaTool;
     }
 
     // No contract held, and a tool that sells it carries a money price: the caller is told which
