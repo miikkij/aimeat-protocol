@@ -202,6 +202,11 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // action='code' carries the network in the path and kind, label and ttl_hours in the body of
     // POST /v1/federation/networks/:id/own-nodes (federation phase C.1).
     aimeat_own_node: { always: { action: 'code', network: 'zqxnetworkzqx', kind: 'backup' } },
+    // action='issue' carries the id in the path and the credential's fields in the body of
+    // POST /v1/publications/:id/credentials; action='feedback' carries publisher and publication in the path
+    // of POST /v1/publications/following/:publisher/:id/ask (federation phase E).
+    aimeat_publication: { always: { action: 'issue', id: 'zqxidzqx' } },
+    aimeat_publication_follow: { always: { action: 'feedback', publisher: 'zqxpublisherzqx', publication: 'zqxpublicationzqx' } },
     // `account` names whose request an operator reads or answers, so it rides on one request (request_id);
     // the list is always the caller's own account.
     aimeat_publish_requests: { always: { request_id: 'zqxrequest_idzqx' } },
@@ -364,6 +369,37 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
     },
     aimeat_own_node: {
         node_id: "Conditional, not dropped: it rides only on action='remove', in the path of DELETE /v1/federation/networks/{id}/own-nodes/{nodeId}, and the probe holds `action` at 'code'. Every action is measured in test/unit/own-node-dispatch.test.ts.",
+    },
+    aimeat_publication: {
+        title: "Conditional, not dropped: it rides only on action='create', 'update' and 'post', in the body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        narrowing: "Conditional, not dropped: it rides only on action='create' and 'update', in the body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        feedback_route: "Conditional, not dropped: it rides only on action='create' and 'update', in the body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        serial: "Conditional, not dropped: it rides only on action='revoke', in the path of DELETE /v1/publications/{id}/credentials/{serial}, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        kind: "Conditional, not dropped: it rides only on action='post', in the body of POST /v1/publications/{id}/changes, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        text: "Conditional, not dropped: it rides only on action='post', in the same body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        version: "Conditional, not dropped: it rides only on action='post', in the same body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        section: "Conditional, not dropped: it rides only on action='post', under ref in the same body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        lang: "Conditional, not dropped: it rides only on action='post', under ref in the same body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        seq: "Conditional, not dropped: it rides only on action='acks', in the path of GET /v1/publications/{id}/changes/{seq}/acks, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        status: "Conditional, not dropped: it rides only on action='feedback' and 'feedback_update', in the query of GET /v1/publications/{id}/feedback and the body of PATCH /v1/publications/{id}/feedback/{itemId}, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        item_id: "Conditional, not dropped: it rides only on action='feedback_update', in the path of PATCH /v1/publications/{id}/feedback/{itemId}, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        reply: "Conditional, not dropped: it rides only on action='feedback_update', in its body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        fixed_version: "Conditional, not dropped: it rides only on action='feedback_update', in its body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        duplicate_of: "Conditional, not dropped: it rides only on action='feedback_update', in its body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        known_title: "Conditional, not dropped: it rides only on action='feedback_update', as known.title in its body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        clear_known: "Conditional, not dropped: it rides only on action='feedback_update', as known: null in its body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        acknowledge: "Conditional, not dropped: it rides only on action='feedback_update', in its body, and the probe holds `action` at 'issue'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+    },
+    aimeat_publication_follow: {
+        publisher_url: "Conditional, not dropped: it rides only on action='follow', in the body of POST /v1/publications/following, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        seq: "Conditional, not dropped: it rides only on action='ack', in the body of POST /v1/publications/following/{publisher}/{id}/ask, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        url: "Conditional, not dropped: it rides only on action='notify', in the same body, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        holder_key: "Conditional, not dropped: it rides only on action='narrow', in the body of POST /v1/publications/following/{publisher}/{id}/narrow, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        holder_pq_key: "Conditional, not dropped: it rides only on action='narrow', in the same body, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        holder_node: "Conditional, not dropped: it rides only on action='narrow', in the same body, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        label: "Conditional, not dropped: it rides only on action='narrow', in the same body, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        may_narrow: "Conditional, not dropped: it rides only on action='narrow', in the same body, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
+        may_send_feedback: "Conditional, not dropped: it rides only on action='narrow', in the same body, and the probe holds `action` at 'feedback'. Every action is measured in test/unit/publication-dispatch.test.ts.",
     },
     aimeat_network_agreement: {
         agreement: "Conditional, not dropped: it rides on action='approve', 'refuse', 'end', 'hand_over' and 'retire', in the path of POST /v1/federation/agreements/{id}/..., and the probe holds `action` at 'propose'. Every action is measured in test/unit/network-agreement-dispatch.test.ts.",

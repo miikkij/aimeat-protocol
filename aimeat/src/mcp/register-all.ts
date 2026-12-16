@@ -35,6 +35,7 @@
  *   2026-12-05 — registerOrganismGroupTools: an organism's groups (three tools, mcp/organism-groups.ts).
  *   2026-12-04 — registerCultivarTools: the Cultivar part registry (seven tools, mcp/cultivar.ts).
  *   2026-12-01 — registerAppDomainTools: an app on its own domain (seven tools, mcp/app-domains.ts).
+ *   2026-12-16 — registerPublicationTools: aimeat_publication and aimeat_publication_follow (mcp/publication.ts, federation phase E).
  *   2026-12-16 — registerOwnNodeTools: aimeat_own_node (mcp/own-node.ts, federation phase C.1).
  *   2026-12-14 — registerNetworkAgreementTools: aimeat_network_agreement (mcp/network-agreement.ts, federation phase 4, 4.4).
  *   2026-12-14 — registerAccountMoveTools: aimeat_account_move (mcp/account-move.ts, federation phase 4).
@@ -242,6 +243,7 @@ import { registerOwnerExportTools } from './owner-export.js';
 import { registerAccountMoveTools } from './account-move.js';
 import { registerNetworkAgreementTools } from './network-agreement.js';
 import { registerOwnNodeTools } from './own-node.js';
+import { registerPublicationTools } from './publication.js';
 import { registerMcpProxyTools } from './mcp-proxy.js';
 import { registerAccessTools } from './access.js';
 import { registerEcosystemAppTools } from './ecosystem-apps.js';
@@ -324,6 +326,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerAccountMoveTools(mcp, storage, config, peers, caller);
     registerNetworkAgreementTools(mcp, storage, config, peers, caller);
     registerOwnNodeTools(mcp, storage, config, peers, caller);
+    registerPublicationTools(mcp, storage, config, caller);
     registerMcpProxyTools(mcp, storage, config, agentGaii, scopes);
     registerKnowledgeTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerAppdevPitfallTools(mcp, storage, config, agentGaii, emitResourceUpdated, scopes, caller);

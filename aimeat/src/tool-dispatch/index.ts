@@ -17,6 +17,7 @@
  *   v1.37.0 -- 2026-12-05 -- organismGroupCliTools: aimeat_organism_groups, _group_save and _group_delete.
  *   v1.36.0 -- 2026-12-04 -- cultivarCliTools: the Cultivar part registry (seven tools).
  *   v1.35.0 -- 2026-12-01 -- appDomainCliTools: an app on its own domain (seven tools).
+ *   2026-12-16 -- publicationCliTools: aimeat_publication and aimeat_publication_follow (federation phase E).
  *   2026-12-16 -- ownNodeCliTools: aimeat_own_node (federation phase C.1).
  *   2026-12-14 -- networkAgreementCliTools: aimeat_network_agreement (federation phase 4, 4.4).
  *   2026-12-14 -- accountMoveCliTools: aimeat_account_move (federation phase 4).
@@ -117,6 +118,7 @@ import { ownerExportCliTools } from './tool-call-defs-owner-export.js';
 import { accountMoveCliTools } from './tool-call-defs-account-move.js';
 import { networkAgreementCliTools } from './tool-call-defs-network-agreement.js';
 import { ownNodeCliTools } from './tool-call-defs-own-node.js';
+import { publicationCliTools } from './tool-call-defs-publication.js';
 import { contactCliTools } from './tool-call-defs-contacts.js';
 import { companyCliTools } from './tool-call-defs-companies.js';
 import { beneficiaryCliTools } from './tool-call-defs-beneficiaries.js';
@@ -207,6 +209,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...accountMoveCliTools,
     ...networkAgreementCliTools,
     ...ownNodeCliTools,
+    ...publicationCliTools,
     ...contactCliTools,
     ...companyCliTools,
     ...beneficiaryCliTools,

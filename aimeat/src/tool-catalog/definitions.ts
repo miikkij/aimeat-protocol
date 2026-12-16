@@ -26,6 +26,7 @@
  *   v1.x -- 2026-12-05 -- definitions/finance.ts: aimeat_finance_invoice and aimeat_finance_report (bookkeeping from chat).
  *   v1.x -- 2026-12-04 -- cultivarTools: the Cultivar part registry (definitions/cultivar.ts).
  *   v1.x -- 2026-12-01 -- appDomainTools: an app on its own domain (definitions/app-domains.ts).
+ *   v1.x -- 2026-12-16 -- publicationTools: aimeat_publication and aimeat_publication_follow (definitions/publication.ts, federation phase E).
  *   v1.x -- 2026-12-16 -- ownNodeTools: aimeat_own_node (definitions/own-node.ts, federation phase C.1).
  *   v1.x -- 2026-12-14 -- networkAgreementTools: aimeat_network_agreement (definitions/network-agreement.ts).
  *   v1.x -- 2026-12-14 -- accountMoveTools: aimeat_account_move (definitions/account-move.ts).
@@ -193,6 +194,7 @@ import { ownerExportTools } from './definitions/owner-export.js';
 import { accountMoveTools } from './definitions/account-move.js';
 import { networkAgreementTools } from './definitions/network-agreement.js';
 import { ownNodeTools } from './definitions/own-node.js';
+import { publicationTools } from './definitions/publication.js';
 import { dataspaceTools } from './definitions/dataspace.js';
 import { datapackageSellTools } from './definitions/datapackage-sell.js';
 import { keyReencryptTools } from './definitions/key-reencrypt.js';
@@ -281,6 +283,7 @@ const CATALOG: CatalogTool[] = [
     ...accountMoveTools,
     ...networkAgreementTools,
     ...ownNodeTools,
+    ...publicationTools,
     ...datapackageSellTools,
     ...dataspaceTools,
     ...keyReencryptTools,
@@ -327,7 +330,7 @@ export type CatalogTool =
     | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number]
     | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
-    | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
+    | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
     | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof csmTools)[number]
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
