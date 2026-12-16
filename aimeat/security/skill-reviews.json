@@ -763,12 +763,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:663b4781d6baca843225b81c",
+      "digest": "sha256:21d98542a94154973bb13cb5",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -789,13 +789,13 @@
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:753f2e8144e65b0488793496",
+      "digest": "sha256:f4c3ad2e6e799f48370a8c9f",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1203,7 +1203,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "d71b3c90328cedbd"
+      "aimeat/test/run-e2e-ci.ts": "9aafa64d64d32380"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "248dea228bf82418"
@@ -1211,7 +1211,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "d71b3c90328cedbd"
+      "aimeat/test/run-e2e-ci.ts": "9aafa64d64d32380"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
