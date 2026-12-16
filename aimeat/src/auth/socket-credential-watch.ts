@@ -4,11 +4,19 @@
  * SPDX-License-Identifier: MIT
  * @description An open WebSocket asks again, on a timer, whether the node still honours the credential
  *   it was opened with, and is closed when it does not. The upgrade checks the credential once
- *   (./ws-upgrade.ts). The connect tunnel and the event stream asked again while open; the personal
- *   tunnel and the realtime socket did not, so after "sign out everywhere", a password change, a
- *   revoked token or a deactivated account, a personal tunnel opened with the old session went on
- *   receiving the owner's mailbox sync, and a realtime socket its room's messages, until it
- *   disconnected (coherence review C-4).
+ *   (./ws-upgrade.ts). The event stream asked again while open (routes/sse.ts); the connect tunnel
+ *   asks again only on a node with several processes (services/connect-tunnel/recheck.ts), and on one
+ *   process it closes on the revocations that tell it (a token revoked, an agent deleted, rekeyed or
+ *   moved, an account deactivated or erased). The personal tunnel and the realtime socket asked
+ *   nothing, so after "sign out everywhere", a password change, a revoked token or a deactivated
+ *   account, a personal tunnel opened with the old session went on receiving the owner's mailbox
+ *   sync, and a realtime socket its room's messages, until it disconnected (coherence review C-4).
+ *   The MCP notification streams of both eras use this timer through mcp/listen-credential-watch.ts.
+ *
+ *   EXPIRY. A socket is not closed when its token passes its own `exp`: a connector holds a long-lived
+ *   agent token (services/connect-tunnel.ts), and the question asked here is whether the node still
+ *   honours the credential. The event stream and the MCP notification streams do end at expiry
+ *   (./stream-credential.ts streamCredentialEnd), because their client reopens with a current token.
  *
  *   WHAT IS ASKED. credentialRevoked() (./credential-revoked.ts), the question every request asks: the
  *   token, its session, its app grant, its ecosystem app, its agent, its account, a visitor's home
@@ -20,6 +28,8 @@
  *   const stop = watchSocketCredential({ token, verified: payload, nodeId: config.nodeId, onEnded: () => ws.close(4401, 'credential_revoked') });
  *   ws.once('close', stop);
  * @version-history
+ *   2026-12-16 — The header says what the connect tunnel asks on one process and on several, and that a
+ *     socket does not end at its token's expiry while the streams do (security review portion 21, remark 1).
  *   v1.0.0 — 2026-12-14 — Initial (C-4).
  */
 import type { VerifiedToken } from './jwt.js';

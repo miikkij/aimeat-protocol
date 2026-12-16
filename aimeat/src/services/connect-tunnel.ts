@@ -25,6 +25,8 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-16 -- A dm.inbound push and the backlog's messages carry the content risk marks the inbox read
+ *     gives (connect-tunnel/dm-reach.ts, connect-tunnel/push.ts; security review portion 21, F-e0e3ec6959).
  *   2026-12-16 -- The attach frame asks tunnelHolderRefusal, the rule the upgrade asks too, so the node's
  *     shared anonymous token is refused (security review portion 21, F-be0c725465). A subscribe frame keeps
  *     an identity within SPACE_SUBSCRIPTIONS_MAX spaces of at most SPACE_REF_MAX_CHARS per field; the rest
@@ -262,7 +264,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
     if (conn.stopped && isWakeDelivery(evt.kind)) return;                // stopped: the work stays in the store until a start
     // A dm.inbound to an identity without messages:read goes out as an arrival notice only (./connect-tunnel-dm-reach.ts).
     const push = (payload: unknown) => { this.stats.deliveriesTotal++; this.sendTo(conn, { type: 'deliver', id: evt.id, kind: evt.kind, payload }); };
-    if (evt.kind === 'dm.inbound') { void dmPayloadForReach(this.storage, conn.identity, evt.payload).then(push); return; }
+    if (evt.kind === 'dm.inbound') { void dmPayloadForReach({ storage: this.storage, config: this.config }, conn.identity, evt.payload).then(push); return; }
     push(evt.payload);
   }
 
@@ -747,7 +749,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
    *  read are the live ones either way. */
   private pushCtx() {
     return {
-      storage: this.storage, stats: this.stats, connections: this.connections,
+      storage: this.storage, config: this.config, stats: this.stats, connections: this.connections,
       sendTo: (c: { principal: string; ws: WebSocket }, f: ConnectFrame) => this.sendTo(c as ConnectConnection, f),
     };
   }

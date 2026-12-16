@@ -49,6 +49,8 @@
  *   const modern = modernEndpoint({ config, storage, run, build });
  *   if (await isModernRequest(req)) return modern.serve(req, res, verified, token, role);
  * @version-history
+ *   2026-12-16 — watchListenCredential moved unchanged to mcp/listen-credential-watch.ts, so the 2025-era
+ *     GET stream asks the same question (security review portion 21, coherence C1).
  *   v1.5.0 — 2026-12-15 — SECURITY: an open listen stream ends when its token is revoked or expires,
  *     asked every 30 s with the shared recheck; it stayed open and heard the agent's change events after
  *     the token was revoked (F-8f9b67d260).
@@ -79,8 +81,7 @@ import { installSkillsExtension } from './skills-extension.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { PrincipalBus } from './principal-bus.js';
 import { listenStreamCaps } from './listen-stream-caps.js';
-import { watchSocketCredential } from '../auth/socket-credential-watch.js';
-import { streamCredentialEnd, type StreamCredentialEnd } from '../auth/stream-credential.js';
+import { watchListenCredential } from './listen-credential-watch.js';
 
 /** Whether a POST speaks MCP 2026-07-28: the SDK's own classifier, so the two can never disagree. */
 export async function isModernRequest(req: Request): Promise<boolean> {
@@ -88,26 +89,6 @@ export async function isModernRequest(req: Request): Promise<boolean> {
     // Express's req.auth is the node's own type, not the SDK's AuthInfo; nothing here reads it.
     const probe = await toWebRequest(req as unknown as NodeIncomingMessageLike, req.body);
     return !(await isLegacyRequest(probe, req.body));
-}
-
-/**
- * Ask the listen stream's token again on the shared timer, and end the stream when the token is revoked
- * or past its own expiry: an `event: revoked` or `event: expired` frame, as the live event stream ends
- * (auth/stream-credential.ts streamCredentialEnd), and then the end of the response. The SDK writes
- * each frame whole, so the frame lands between two of its frames. Answers the stop of the watch.
- */
-function watchListenCredential(
-    storage: Storage, nodeId: string, token: string, verified: VerifiedToken, res: Response, end: () => void,
-): () => void {
-    let why: StreamCredentialEnd | null = null;
-    return watchSocketCredential({
-        token, verified, nodeId,
-        revoked: async (t, v) => (why = await streamCredentialEnd(storage, { token: t, verified: v })) !== null,
-        onEnded: () => {
-            if (!res.writableEnded && why) res.write(`event: ${why}\ndata: {}\n\n`);
-            end();
-        },
-    });
 }
 
 /** The pass-through AuthInfo the handler hands the factory and the tools, from the verified token. */

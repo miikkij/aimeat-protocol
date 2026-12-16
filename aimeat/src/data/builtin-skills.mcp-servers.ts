@@ -23,6 +23,9 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2026-12-16 — Section 3: a grant is for the one server it is written on, its call cap counts the calls on
+ *     that server, and removing a server removes its grants (security review portion 21, coherence C3 and
+ *     C4). Added words only.
  *   2026-12-06 — Section 2: `mandate` on aimeat_mcp_call and `calls` on aimeat_mcp_list. Section 4: aimeat_mcp_attach `node`
  *     (PERSON_REQUIRED while registry only) and `calls` on aimeat_mcp_registry_list. Section 5: CLASSIFICATION_BUSY and the mandate refusals.
  *   2026-12-05 — Section 5: CLASSIFIED (the classification check of a call's arguments,
@@ -154,14 +157,16 @@ answers \`GRANT_NOT_APPLICABLE\`. \`aimeat_mcp_grant_set\` with:
 - \`tools\`: \`"*"\` or a list of tool names. Required: decide it with the person.
 - \`read_only: true\`: only tools the server itself marks as read-only (its \`readOnlyHint\`
   annotation) may be called. A tool without that mark is refused, whatever its name says.
-- \`call_cap: { count, windowHours }\`: at most that many successful calls in the window.
+- \`call_cap: { count, windowHours }\`: at most that many successful calls on this server in the window.
 - \`expires\`: an ISO date; after it, every call under the grant is refused. A value that is not a
   date is refused when the grant is written.
 - \`locked_input\`: values merged over what the caller sends, and they win. Use it to pin a project,
   a repository or a tenant so the agent cannot reach another one.
 
-A new grant for the same agent on the same server replaces the old one. \`aimeat_mcp_grant_list\`
-shows them. **\`aimeat_mcp_grant_revoke\` widens access back to what the permission allows; it does
+A new grant for the same agent on the same server replaces the old one. A grant is for the one
+server it is written on: when the person's own server and the operator's server have the same name,
+each keeps its own grants, so name the server by its id. Removing a server removes its grants.
+\`aimeat_mcp_grant_list\` shows them, each with its server's name and id. **\`aimeat_mcp_grant_revoke\` widens access back to what the permission allows; it does
 not take access away.** To take a server away from one agent, set its grant with \`tools: []\` (an
 empty list allows no tool) or remove \`mcp:use\` from the agent; to take it away from everyone, switch
 the server off.

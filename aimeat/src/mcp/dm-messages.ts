@@ -12,6 +12,9 @@
  * @structure registerDmMessageTools(mcp, storage, config, getAgentGaii, peers, scopes, caller)
  * @usage import { registerDmMessageTools } from './dm-messages.js';
  * @version-history
+ *   2026-12-16 — aimeat_dm_inbox and aimeat_dm_thread read the content risk marks through
+ *     services/agent/dm-risk.ts (readAgentDmInboxForReader, dmRiskFor), the read their REST twins make
+ *     (security review portion 21, remark 4). Same answers.
  *   2026-12-16 — aimeat_dm_inbox: a stopped agent's own inbox ends at its stop and says `agent_stopped`, as
  *     GET /v1/messages/agent-inbox does (services/agent/dm-reads.ts; decision of 2026-12-16, security
  *     review portion 20).
@@ -104,7 +107,8 @@ import { takeSendTurn } from '../services/message/send-limit.js';
 import { sendAsOwner } from '../services/message/send-as-owner.js';
 import { toolError } from './tool-error.js';
 import { resolveGroupTarget, soleParticipantNote } from '../services/message/alias.js';
-import { readAgentDmInbox, readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
+import { readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
+import { readAgentDmInboxForReader, dmRiskFor, DM_CONTENT_FIELDS } from '../services/agent/dm-risk.js';
 import { deleteOwnerMessage } from '../services/direct-message-delete.js';
 import { delegateReaderFor, readOwnerOverview, readOwnerThread, riskWarningField, MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reads.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -127,7 +131,7 @@ import type { CallerContext } from '../services/caller-context.js';
 import { MandateError } from '../services/mandate/types.js';
 import { mandateForMessage } from '../services/mandate/present.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
-import { riskForRead, messageRiskItems, withRisk } from '../services/content/risk-read.js';
+import { withRisk } from '../services/content/risk-read.js';
 import { conversationAddress } from '../services/message/address.js';
 
 /**
@@ -183,7 +187,7 @@ function threadRow(
         ...(withReadAt ? { read_at: m.readAt ?? null } : {}),
         created_at: m.createdAt,
         ...provenance,
-    } as Record<string, unknown>, risk, ['subject', 'body', 'attachments', 'interactive']);
+    } as Record<string, unknown>, risk, DM_CONTENT_FIELDS);
 }
 
 export function registerDmMessageTools(
@@ -699,10 +703,9 @@ export function registerDmMessageTools(
             const agentGaii = getAgentGaii();
             const mailboxOwnerGhii = ownerGhiiOf(agentGaii);
             // A stopped agent's own inbox ends at its stop, and says `agent_stopped` (services/agent/dm-reads.ts).
-            const { messages, total, agentStopped } = await readAgentDmInbox(storage, agentGaii, { page: page ?? 1, perPage: per_page ?? 20 });
             // The content risk marks travel with each message; a held one's words are left out
-            // (services/content/risk-read.ts).
-            const rr = await riskForRead({ storage, config }, caller(), messageRiskItems(messages));
+            // (services/content/risk-read.ts). The read GET /v1/messages/agent-inbox makes.
+            const { messages, total, agentStopped, risk: rr } = await readAgentDmInboxForReader({ storage, config }, caller(), agentGaii, { page: page ?? 1, perPage: per_page ?? 20 });
             return {
                 content: [{
                     type: 'text' as const,
@@ -720,7 +723,7 @@ export function registerDmMessageTools(
                             attachments: m.attachments?.map(a => attachmentView(a, mailboxOwnerGhii)) ?? [],
                             interactive: m.interactive ?? null,
                             created_at: m.createdAt,
-                        } as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive'])),
+                        } as Record<string, unknown>, rr.items[i] ?? null, DM_CONTENT_FIELDS)),
                         total,
                         ...(agentStopped ? { agent_stopped: true } : {}),
                     }),
@@ -749,7 +752,7 @@ export function registerDmMessageTools(
             // read half of the phase was written for — an agent summarising a conversation for the
             // person who owns the mailbox has to be able to say which turns a model wrote.
             const provFor = await readProvenanceMany(storage, config, ordered.map(m => m.aiProvenanceId));
-            const rr = await riskForRead({ storage, config }, caller(), messageRiskItems(ordered));
+            const rr = await dmRiskFor({ storage, config }, caller(), ordered);
             return {
                 content: [{
                     type: 'text' as const,

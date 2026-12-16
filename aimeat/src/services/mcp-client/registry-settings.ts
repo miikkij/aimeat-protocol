@@ -8,11 +8,15 @@
  * @structure McpServerSettings · updateMcpServerSettings · detachMcpServer
  * @usage import { detachMcpServer } from './registry.js';
  * @version-history
+ *   2026-12-16 — detachMcpServer removes the grants written for the server (grants.ts
+ *     removeMcpGrantsOfServer); they stayed, and a server attached again under the slug inherited them
+ *     (security review portion 21, coherence C4).
  *   v1.0.0 — 2026-11-02 — Extracted from registry.ts.
  */
 import type { Storage } from '../../storage/interface.js';
 import type { McpServerRecord, McpExposure } from '../../models/mcp-server-schemas.js';
 import { mcpClientPool } from './pool.js';
+import { removeMcpGrantsOfServer } from './grants.js';
 import { emitChange } from '../event-bus.js';
 
 /** What either door may change after a server is attached. Not the slug and not the credential. */
@@ -57,5 +61,8 @@ export async function detachMcpServer(
 ): Promise<void> {
   await mcpClientPool.invalidate(server.id);
   await storage.deleteMcpServer(server.id);
+  // The grants written for this server go with it; a server attached again under the slug starts
+  // with none, and the grant list names no server that is gone (./grants.ts; coherence C4).
+  await removeMcpGrantsOfServer(storage, server);
   if (server.ownerGhii) emitChange('mcp-servers', server.ownerGhii);
 }

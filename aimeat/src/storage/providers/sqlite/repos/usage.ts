@@ -18,6 +18,8 @@
  *   - getUsageCursor / setUsageCursor / advanceUsageRollup
  *   - queryUsageRollup / clearUsageRollupRange
  * @version-history
+ *   2026-12-16 — listUsageCalls and countUsageCalls take UsageCallFilter.mcpServerId (meta.serverId, or no
+ *     server named), so a grant's call cap counts its own server's calls (security review portion 21, C3).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's rows of the hot table or
  *     the archive by (ts, id) pages, for the account's data export.
  *   2026-11-24 — A call's answerChars, and the rollup's answerCharsSum, answerCharsMax and
@@ -195,6 +197,7 @@ export function listUsageCalls(db: Database.Database, filter: UsageCallFilter): 
   if (filter.outcome) { clauses.push('outcome = ?'); params.push(filter.outcome); }
   if (filter.from) { clauses.push('ts >= ?'); params.push(filter.from); }
   if (filter.to) { clauses.push('ts <= ?'); params.push(filter.to); }
+  mcpServerClause(filter, clauses, params);
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const limit = Math.min(Math.max(filter.limit ?? 200, 1), 2000);
   const rows = db.prepare(`SELECT * FROM usage_calls ${where} ORDER BY ts DESC LIMIT ?`)
@@ -215,9 +218,20 @@ export function countUsageCalls(db: Database.Database, filter: UsageCallFilter, 
   if (filter.to) { clauses.push('ts <= ?'); params.push(filter.to); }
   // substr rather than LIKE, so a '_' or '%' in the prefix is not a wildcard.
   if (coordinatePrefix) { clauses.push('substr(coordinate, 1, ?) = ?'); params.push(coordinatePrefix.length, coordinatePrefix); }
+  mcpServerClause(filter, clauses, params);
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const row = db.prepare(`SELECT COUNT(*) AS n FROM usage_calls ${where}`).get(...params) as { n: number };
   return Number(row.n);
+}
+
+/**
+ * UsageCallFilter.mcpServerId: the rows whose meta names this server, and the rows that name none
+ * (written under the slug alone before 2026-12-16).
+ */
+function mcpServerClause(filter: UsageCallFilter, clauses: string[], params: unknown[]): void {
+  if (!filter.mcpServerId) return;
+  clauses.push("(json_extract(meta, '$.serverId') = ? OR json_extract(meta, '$.serverId') IS NULL)");
+  params.push(filter.mcpServerId);
 }
 
 /** Strictly after (lastTs, lastId) in the stream's total order. */

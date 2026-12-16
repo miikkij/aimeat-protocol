@@ -39,6 +39,8 @@
  * @usage
  *   const out = await setAgentStopped({ storage, config }, req.auth!.owner, principal, name, true);
  * @version-history
+ *   2026-12-16 — The held direct messages are sent through services/message/dm-inbound.ts, the one
+ *     dm.inbound builder (security review portion 21, remark 3). Same payload.
  *   2026-12-16 — releaseWaitingTasks starts a task only while it is still queued and unchanged since the
  *     list (storage updateAgentTaskIf), so a task the owner started or ended meanwhile gets no second
  *     start (security review portion 19, C3).
@@ -61,10 +63,10 @@ import type { AgentRecord, AgentTaskRecord } from '../../storage/interface.js';
 import { resolveAgentTarget, requiredAgentFence, type AgentWriteDeps, type AgentWriteRefusal } from './profile-write.js';
 import { decideTaskStart, autoStartEvent, TASK_MOVES_FROM } from './task-rules.js';
 import { readAgentDmInbox } from './dm-reads.js';
-import { messagePreview } from '../../utils/messaging.js';
+import { emitDmInbound } from '../message/dm-inbound.js';
 import { recordTaskStarted } from '../activity-recorder.js';
 import { nodeContext } from '../node/context.js';
-import { emitChange, emitDelivery } from '../event-bus.js';
+import { emitChange } from '../event-bus.js';
 import { isStopped, ownStopped, stopStateNow } from './stop-rules.js';
 import { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { logger } from '../../utils/logger.js';
@@ -175,13 +177,9 @@ async function sendHeldDirectMessages(deps: AgentWriteDeps, agent: AgentRecord, 
   for (const m of held) {
     if (sent.has(m.id)) continue;
     sent.add(m.id);
-    emitDelivery({
-      target: agent.gaii, kind: 'dm.inbound', id: m.id,
-      payload: {
-        id: m.id, conversationId: m.conversationId, subject: m.subject ?? null, senderGhii: m.senderGhii,
-        preview: messagePreview(m.body), attachments: m.attachments?.length ?? 0, createdAt: m.createdAt,
-        interactive: m.interactive?.role ?? null,
-      },
+    emitDmInbound(agent.gaii, {
+      id: m.id, conversationId: m.conversationId, subject: m.subject, senderGhii: m.senderGhii, body: m.body,
+      attachments: m.attachments, createdAt: m.createdAt, interactiveRole: m.interactive?.role ?? null,
     });
   }
   return sent.size;

@@ -26,6 +26,8 @@
  *   import { recordUsageCall } from '../services/usage/usage-buffer.js';
  *   recordUsageCall({ ownerGhii, surface: 'mcp', coordinate: toolName, outcome: 'ok', durationMs });
  * @version-history
+ *   2026-12-16 — pendingUsageCalls asks UsageCallFilter.mcpServerId as the storage does (security review
+ *     portion 21, coherence C3).
  *   2026-11-24 — A call records `answerChars`, the size of the text it answered with (0 when the
  *     caller names none).
  *   v1.3.0 — 2026-11-14 — holdUsageForErasure: the erasure drops the account's waiting calls and waits
@@ -140,7 +142,9 @@ export function pendingUsageCalls(filter: UsageCallFilter): UsageCallRecord[] {
     && (!filter.appId || r.appId === filter.appId)
     && (!filter.outcome || r.outcome === filter.outcome)
     && (!filter.from || r.ts >= filter.from)
-    && (!filter.to || r.ts <= filter.to));
+    && (!filter.to || r.ts <= filter.to)
+    // The storage's own rule (types/usage.ts mcpServerId): this server's rows, and rows that name none.
+    && (!filter.mcpServerId || r.meta?.serverId === undefined || r.meta?.serverId === null || r.meta.serverId === filter.mcpServerId));
 }
 
 /**

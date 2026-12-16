@@ -19,6 +19,8 @@
  * @structure RemoteCallResult · callRemoteTool · listRemoteTools · toolCacheHash
  * @usage const r = await callRemoteTool({ storage, config, server, tool, args, caller, scopes });
  * @version-history
+ *   2026-12-16 — A call's usage row names its server's id (meta.serverId), which a grant's call cap counts
+ *     by (security review portion 21, coherence C3).
  *   2026-12-16 — A tool call the far side answers with a JSON-RPC error, or that times out, is that call's
  *     failure (TOOL_FAILED, 502): the shared server is not parked and nobody's pooled session is dropped,
  *     so one user of a node-wide or group server can no longer take its tools from everybody. A server
@@ -606,7 +608,9 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
 
   // What the row says beside the outcome: the digests and what the classification found. Names,
   // codes and digests only; never an argument, an answer, an address or a credential.
-  const meta: Record<string, unknown> = {};
+  // The server's id, so a grant's call cap counts this server's calls and not another server's of the
+  // same slug (grants.ts countRecentCalls; coherence C3).
+  const meta: Record<string, unknown> = { serverId: server.id };
   // A call held under its grant's call cap is released when its row is written (grants.ts), in the
   // same synchronous step, so the next call counts it in the row or in the hold and never in neither.
   let releaseHold: (() => void) | undefined;

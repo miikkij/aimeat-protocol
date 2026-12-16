@@ -17,6 +17,10 @@
  * @structure PushContext · sendBacklog() · pushTaskCancellations() · onMemoryWrite()
  * @usage import { sendBacklog, pushTaskCancellations } from './push.js';
  * @version-history
+ *   2026-12-16 — SECURITY: sendBacklog reads the pending messages through ownPendingMessages
+ *     (services/agent/own-work-reads.ts), the read aimeat_message_inbox makes for the agent itself, so
+ *     each carries its content risk marks and a held one's content is left out; the records went out
+ *     whole (security review portion 21, F-e0e3ec6959).
  *   2026-12-13 — sendBacklog announces every open v2 task assigned to the identity again, as the
  *     v2.task.assigned frame the live notice sends (openV2TasksOf), so an agent offline when the task
  *     was created learns of it on connect, attach and start, as a v1 task already was.
@@ -34,7 +38,9 @@
 import { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
 import type { ConnectFrame, ConnectTunnelStats } from './wire.js';
+import { ownPendingMessages } from '../agent/own-work-reads.js';
 import { logger } from '../../utils/logger.js';
 import type { MemoryWriteEvent } from '../event-bus.js';
 import { parseWorkspaceRecordKey, spaceKeyOf } from './wire.js';
@@ -55,6 +61,8 @@ export interface PushConn { principal: string; ws: WebSocket; stopped?: boolean 
 /** What the manager lends these two. Neither owns state of its own. */
 export interface PushContext {
   storage: Storage;
+  /** The node's configuration: the content risk read of the backlog's messages asks it. */
+  config: AimeatConfig;
   stats: ConnectTunnelStats;
   connections: Map<string, PushConn>;
   sendTo: (conn: PushConn, frame: ConnectFrame) => void;
@@ -112,10 +120,16 @@ export async function sendBacklog(ctx: PushContext, conn: PushConn): Promise<voi
       : null;
     conn.stopped = isStopped(agent);
     const nothing = { tasks: [] as Awaited<ReturnType<Storage['listAgentTasks']>>['tasks'] };
+    // The pending messages are read as aimeat_message_inbox reads them for the agent itself
+    // (services/agent/own-work-reads.ts ownPendingMessages): each with the content risk marks its AI
+    // reader gets, and a held one's content left out (F-e0e3ec6959; the backlog sent the records whole).
+    const reader = { principal, ownerGhii: ownerGhiiOf(principal), inPerson: false };
     const [queued, active, pendingMessages] = await Promise.all([
       conn.stopped ? nothing : ctx.storage.listAgentTasks(principal, { status: 'queued' }),
       ctx.storage.listAgentTasks(principal, { status: 'active' }),
-      conn.stopped ? [] : ctx.storage.listPendingMessages(principal).catch(err => { logger.warn('resolve: continuing after a suppressed failure', { error: String(err) }); return []; }),
+      conn.stopped ? [] : ownPendingMessages({ storage: ctx.storage, config: ctx.config }, reader, principal)
+        .then(r => r.messages)
+        .catch(err => { logger.warn('resolve: continuing after a suppressed failure', { error: String(err) }); return []; }),
     ]);
     // Dedup tasks by id (a task can't be both queued and active, but guard).
     const taskById = new Map<string, unknown>();

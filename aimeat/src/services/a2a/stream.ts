@@ -11,8 +11,8 @@
  *   representation to keep in step with the first, and the first is what GetTask already answers.
  *
  *   THE FENCE IS READ, NOT REMEMBERED. The move event carries an id and no data, so every yield
- *   goes back through `getTask` with the caller's own principal — the same op, the same check, the
- *   same refusal. A stream that captured the task once and then pushed updates from the event would
+ *   goes back through `readV2Task` with the caller's own principal, after asking whether the
+ *   request's credential still holds — the same op, the same check, the same refusal. A stream that captured the task once and then pushed updates from the event would
  *   keep serving a caller whose access was revoked halfway through, and nothing in the loop would
  *   know. This costs a read per move and buys a fence that cannot be forgotten.
  *
@@ -26,15 +26,19 @@
  *   deliberately finite, because a stream is a connection somebody else is not using. A client that
  *   hits it re-subscribes; the task is unaffected and `SubscribeToTask` is the method for exactly
  *   that.
- * @structure streamTask(storage, caller, taskId, history) — the generator both A2A methods use
- * @usage for await (const t of streamTask(storage, caller, id, h)) { … }
+ * @structure streamTask(storage, nodeId, caller, taskId, history, credentialHolds) — the generator both A2A methods use
+ * @usage for await (const t of streamTask(storage, nodeId, caller, id, h, holds)) { … }
  * @version-history
+ *   2026-12-16 — SECURITY: each round asks whether the request's credential still holds and reads the
+ *     task under the read rule (readV2Task); the loop read only that the task existed on the account,
+ *     so a revoked or removed caller kept receiving the task for up to 30 minutes (F-2f84610792,
+ *     security review portion 21).
  *   v1.0.0 — 2026-09-04 — Initial: message/stream and SubscribeToTask stop refusing.
  */
 import type { Storage, AgentV2TaskRecord, AgentV2MessageRecord } from '../../storage/interface.js';
 import type { Task } from '@a2a-js/sdk';
 import { onTaskMoved, offTaskMoved, type TaskMovedEvent } from '../event-bus.js';
-import { getTask } from '../agent/v2-tasks-ops.js';
+import { readV2Task } from '../agent/v2-tasks-ops.js';
 import type { Principal } from '../agent/v2-messaging-ops.js';
 import { toA2ATask } from './projection.js';
 import { isTerminal } from '../../models/agent-v2-task.js';
@@ -96,20 +100,29 @@ export type HistoryReader = (task: AgentV2TaskRecord) => Promise<AgentV2MessageR
  *
  * Ends silently when the caller may no longer read the task: a revoked credential mid-stream is a
  * finished stream, not an error frame, because the client already has every state up to that point
- * and an error would read as the task having failed.
+ * and an error would read as the task having failed. Each round asks `credentialHolds` (the request's
+ * credential: revoked, signed out, its agent or account gone, past its expiry) and then reads the task
+ * under the read rule (readV2Task), so a stream ends at the round after either stops holding
+ * (F-2f84610792; the loop read the task's existence only, for up to MAX_STREAM_MS).
  */
 export async function* streamTask(
   storage: Storage,
+  nodeId: string,
   caller: Principal,
   taskId: string,
   history: HistoryReader,
+  credentialHolds: () => Promise<boolean>,
 ): AsyncGenerator<Task, void, undefined> {
   const signal = new MoveSignal(taskId);
   const deadline = Date.now() + MAX_STREAM_MS;
   let lastSeen = '';
   try {
     while (Date.now() < deadline) {
-      const out = await getTask(storage, caller, taskId);
+      if (!(await credentialHolds())) {
+        logger.info('a2a stream: the caller\'s credential no longer holds; ending the stream', { taskId });
+        return;
+      }
+      const out = await readV2Task(storage, nodeId, caller, taskId);
       if (!out.ok) {
         logger.info('a2a stream: the task is no longer readable by this caller; ending the stream', {
           taskId, code: out.code,

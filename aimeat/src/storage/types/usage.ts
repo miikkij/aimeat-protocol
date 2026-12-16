@@ -22,6 +22,8 @@
  * @usage
  *   import type { UsageCallInput } from '../storage/interface.js';
  * @version-history
+ *   2026-12-16 — UsageCallFilter.mcpServerId: the calls on one remote MCP server by its id, which a grant's
+ *     call cap counts (security review portion 21, coherence C3).
  *   2026-12-13 — The surface `federation`: a tool call forwarded to or run for a member-account node.
  *   2026-11-24 — A call carries `answerChars`, the size of the text it answered with, and the rollup
  *     its sum, its maximum and the count of answers over the tool answer budget
@@ -153,6 +155,12 @@ export interface UsageCallFilter {
   surface?: UsageSurface;
   appId?: string;
   outcome?: UsageOutcome;
+  /**
+   * Calls on this remote MCP server (surface `mcp-remote`): the rows whose `meta.serverId` is this id,
+   * and the rows that name no server, which were written before 2026-12-16 under the slug alone and
+   * still count for every server of their slug. Pair it with the slug as the coordinate prefix.
+   */
+  mcpServerId?: string;
   /** Inclusive ISO bounds. */
   from?: string;
   to?: string;

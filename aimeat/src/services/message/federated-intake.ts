@@ -14,6 +14,8 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-16 — The two dm.inbound wakes are built by ./dm-inbound.ts, the one builder of that delivery
+ *     (security review portion 21, remark 3). Same payloads.
  *   v1.1.0 — 2026-12-15 — A message to a member account here sends the person's home a copy, and a home takes a
  *     copy from the node of the person's member account whose sender is on a third node
  *     (member-account/forward-home.ts; federation phase 5.3, V5).
@@ -26,7 +28,8 @@ import type { InteractivePayload } from '../../storage/types/direct-messages.js'
 import type { PeerInfo } from '../federation.js';
 import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
-import { emitChange, emitDelivery } from '../event-bus.js';
+import { emitChange } from '../event-bus.js';
+import { emitDmInbound } from './dm-inbound.js';
 import { emitResourceUpdated } from '../resource-events.js';
 import { notify } from '../notify.js';
 import { parseGaiiLoose, isSameOwner, localAccountName } from '../../utils/gaii.js';
@@ -136,15 +139,10 @@ export async function receiveFederatedMessage(
         // Wake any agent among the operators, the same signal a 1:1 DM sends.
         for (const participant of received.participants) {
             if (participant === deliveryTargetFor(participant)) continue;
-            emitDelivery({
-                target: participant, kind: 'dm.inbound', id: message.id,
-                payload: {
-                    id: message.id, conversationId: received.conversationId,
-                    subject: message.subject ?? null, senderGhii: message.senderGhii,
-                    preview: messagePreview(message.body ?? ''),
-                    attachments: message.attachments?.length ?? 0,
-                    createdAt: message.createdAt ?? new Date().toISOString(), interactive: null,
-                },
+            emitDmInbound(participant, {
+                id: message.id, conversationId: received.conversationId, subject: message.subject, senderGhii: message.senderGhii,
+                body: message.body, attachments: message.attachments, createdAt: message.createdAt ?? new Date().toISOString(),
+                interactiveRole: null,
             });
             try { emitResourceUpdated(participant, 'aimeat://dm/inbox'); } catch (err) { logger.warn('federated intake: no live MCP session', { error: String(err) }); }
         }
@@ -304,16 +302,10 @@ export async function receiveFederatedMessage(
         // connect tunnel (mirrors task_assigned / workspace.record) so it acts on the DM without
         // polling. The owner keeps the mailbox copy above.
         if (recipientGhii !== deliveryGhii) {
-            emitDelivery({
-                target: recipientGhii, kind: 'dm.inbound', id: message.id,
-                // camelCase + GHII, matching the record / GET /v1/messages/agent-inbox shape.
-                payload: {
-                    id: message.id, conversationId: message.conversationId,
-                    subject: message.subject ?? null, senderGhii: message.senderGhii,
-                    preview: messagePreview(message.body ?? ''),
-                    attachments: message.attachments?.length ?? 0, createdAt: message.createdAt ?? now,
-                    interactive: message.interactive?.role ?? null,
-                },
+            emitDmInbound(recipientGhii, {
+                id: message.id, conversationId: message.conversationId, subject: message.subject, senderGhii: message.senderGhii,
+                body: message.body, attachments: message.attachments, createdAt: message.createdAt ?? now,
+                interactiveRole: message.interactive?.role ?? null,
             });
             try { emitResourceUpdated(recipientGhii, 'aimeat://dm/inbox'); } catch (err) { logger.warn('federated intake: no live MCP session', { error: String(err) }); }
         }

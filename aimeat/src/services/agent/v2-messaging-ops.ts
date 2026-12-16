@@ -17,10 +17,13 @@
  *   message }`, because the four doors present a refusal four different ways — a status code, an
  *   MCP isError, a CLI exit — and a thrown error would make each of them guess which one this was.
  *
- * @structure OpResult · resolveRecipient() · sendTurn() · turnReadScope() · listTurns() · getTurn() ·
+ * @structure OpResult · resolveRecipient() · sendTurn() · turnReadScope() · listTurns() · readTurns() · getTurn() ·
  *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-16 — readTurns: the body of listTurns after its limit clamp, so the A2A Task history reads
+ *     turns by both rules (turnReadScope and the stop cut) and a stopped agent no longer reads there the
+ *     turns sent to it after its stop (security review portion 21, coherence C2). listTurns answers as before.
  *   2026-12-16 — turnReadScope reads the owner's agents through loadOwnerAgents (services/db/owner-identity.ts),
  *     once per read scope (check:owner-agent-reads).
  *   2026-12-16 — listTurns and getTurn answer a caller only the turns turnReadScope admits: its own, an
@@ -216,15 +219,27 @@ export async function listTurns(
 ): Promise<OpResult<AgentV2MessageRecord[]> & { agentStopped?: boolean }> {
   const raw = Number(filter.limit ?? 50);
   const limit = Number.isFinite(raw) ? Math.min(MAX_LIST_LIMIT, Math.max(1, Math.trunc(raw))) : 50;
-  const scope = await turnReadScope(storage, config, auth);
+  const own = await readTurns(storage, config, auth, { ...filter, limit });
+  return { ok: true, value: own.turns, ...(own.agentStopped ? { agentStopped: true } : {}) };
+}
+
+/**
+ * The turns a caller reads, by the two rules every read of turns asks: the turns turnReadScope admits,
+ * and, for a stopped agent's own read, only those from before its stop (services/agent/own-work-reads.ts,
+ * start point 9). `filter.limit` is taken as given; listTurns clamps it first. `scope` is turnReadScope's
+ * answer when the caller already has it (the A2A handler asks it once per request). listTurns and the A2A
+ * Task history read through this (coherence C2: the history asked the first rule only).
+ */
+export async function readTurns(
+  storage: Storage, config: AimeatConfig, auth: Principal, filter: TurnFilter, scope?: string[] | null,
+): Promise<{ turns: AgentV2MessageRecord[]; agentStopped: boolean }> {
+  const parties = scope === undefined ? await turnReadScope(storage, config, auth) : scope;
   const messages = await storage.listAgentV2Messages(auth.owner, {
     contextId: filter.context_id, taskId: filter.task_id,
-    to: filter.to, from: filter.from, since: filter.since, limit,
-    ...(scope ? { involving: scope } : {}),
+    to: filter.to, from: filter.from, since: filter.since, limit: filter.limit,
+    ...(parties ? { involving: parties } : {}),
   });
-  // A stopped agent's own list ends at its stop (services/agent/own-work-reads.ts, start point 9).
-  const own = await ownTurnsWhileStopped(storage, resolveIdentity(auth, config.nodeId), messages);
-  return { ok: true, value: own.turns, ...(own.agentStopped ? { agentStopped: true } : {}) };
+  return ownTurnsWhileStopped(storage, resolveIdentity(auth, config.nodeId), messages);
 }
 
 export async function getTurn(storage: Storage, config: AimeatConfig, auth: Principal, messageId: string): Promise<OpResult<AgentV2MessageRecord>> {

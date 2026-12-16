@@ -35,6 +35,9 @@
  *     (services/federation/publications/store.ts, federation phase E).
  *   2026-12-16 — The step external_mark removes the outsider mark (services/account/external.ts), so the
  *     next person who registers the freed name is not an outsider (change-prover run on federation phase D).
+ *   2026-12-16 — The step mcp_grants removes the permissions the person wrote for their agents and apps on
+ *     remote MCP servers (`mcp-grant` records keyed by the GHII); they stayed, and narrowed the agents of a
+ *     later account of the same name (security review portion 21, coherence C4).
  *   2026-12-15 — The step mandate_book removes the person's mandate book (`sys:mandate` book.<ghii>,
  *     services/mandate/book.ts), and the sweep after the commit removes it once more; the erasure had
  *     left it, with the names and texts of the mandates shown to the person (security review). The
@@ -298,6 +301,7 @@ import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
 import { forgetExternalMark } from '../account/external.js';
 import { erasePublicationsOf } from '../federation/publications/store.js';
+import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
 import { forgetPendingErasure, isErasureReservation, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
 import { step } from './erasure-step.js';
 
@@ -591,6 +595,9 @@ export async function eraseOwner(
       const n = await storage.deleteMcpUserCredentialsByOwner(ghii);
       return n ? `mcp_user_credentials:${n}` : null;
     }, deletionLog, storage, failed);
+
+    // The person's grants on remote MCP servers, and only theirs (mcp-client/grants.ts removeMcpGrantsOfOwner; C4).
+    await step('mcp_grants', async () => { const n = await removeMcpGrantsOfOwner(storage, ghii); return n ? `mcp_grants:${n}` : null; }, deletionLog, storage, failed);
 
     // The secret shares and requests this person made, with their content, events and named people,
     // and this person's place as a recipient or depositor on others' shares. A copy someone already

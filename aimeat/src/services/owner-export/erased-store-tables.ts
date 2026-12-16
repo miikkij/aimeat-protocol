@@ -23,6 +23,8 @@
  * @structure tableSections(deps, who) · usagePages · appRowPages · WhoExports
  * @usage for await (const [key, value] of tableSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-16 — Section mcp_grants: the permissions the person wrote on remote MCP servers, which the
+ *     erasure's step mcp_grants removes (security review portion 21, coherence C4).
  *   2026-12-16 — A delivery target's row carries `registered_by`, who registered it (security review portion 19).
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the export carries every store
  *     the erasure deletes as the person's own).
@@ -31,6 +33,7 @@
 import type { Storage, FlagRecord, OwnerUsagePage } from '../../storage/interface.js';
 import { isEncryptedValue, SECRET_MASK, SECRET_KEYS_FIELD } from '../extension/secrets.js';
 import { toPublicMcpServer } from '../../models/mcp-server-schemas.js';
+import { listMcpGrants } from '../mcp-client/grants.js';
 import { ExportList } from './export-list.js';
 
 /** The account an export reads, in every spelling its rows may name it by. */
@@ -186,6 +189,9 @@ export async function* tableSections(
   yield ['agent_v2_push_configs', await agentV2PushConfigs(storage, who.name)];
 
   yield ['mcp_servers', (await storage.listMcpServers({ ownerGhii: who.ghii })).map(toPublicMcpServer)];
+  // The permissions the person wrote for their agents and apps on remote MCP servers, as
+  // GET /v1/mcp-servers/grants lists them (the erasure's step mcp_grants removes them).
+  yield ['mcp_grants', await listMcpGrants(storage, who.ghii)];
 
   yield ['extensions_installed', await extensionsInstalled(storage, who)];
   const instances = [];

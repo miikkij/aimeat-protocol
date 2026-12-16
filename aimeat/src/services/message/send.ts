@@ -11,6 +11,8 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-16 -- The dm.inbound wake is built by ./dm-inbound.ts, the one builder of that delivery (security
+ *     review portion 21, remark 3). Same payload.
  *   2026-12-15 -- A message to a member account of this node sends the person's home a copy (federation/member-account/forward-home.ts; federation phase 5.3, V5).
  *   2026-12-14 -- A recipient of this node who moved their home away: within 90 days the message goes to their new address, after it the sender is told it (identity/move-store.ts movedAddress; federation phase 4).
  *   v1.17.0 — 2026-12-12 — senderInPerson and senderScopes carry who sends to the question-thread check:
@@ -89,9 +91,10 @@ import { acceptedSameAccount, blockedSenderAccount } from '../contact/same-accou
 import { shareClosedOrganism } from '../contact/shared-organism.js';
 import { areColleagues } from '../colleagues.js';
 import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
-import { conversationIdFor, messagePreview, messagePreviewWithAttachments, deliveryTargetFor } from '../../utils/messaging.js';
+import { conversationIdFor, messagePreviewWithAttachments, deliveryTargetFor } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
-import { emitChange, emitDelivery } from '../event-bus.js';
+import { emitChange } from '../event-bus.js';
+import { emitDmInbound } from './dm-inbound.js';
 import { deliverDirectMessage, logDelivery, type DeliveryCtx } from './delivery.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { duplicateMessageAttachments } from '../attachment-duplication.js';
@@ -504,17 +507,9 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     // polling. The owner keeps the mailbox copy above. (MCP-resource push is emitted by the route layer
     // to avoid a service→mcp import cycle; the tunnel deliver is what connect-serve agents drain.)
     if (recipientGhii !== deliveryGhii) {
-      emitDelivery({
-        target: recipientGhii, kind: 'dm.inbound', id,
-        // Field names match the DirectMessageRecord / GET /v1/messages/agent-inbox shape (camelCase + GHII),
-        // so the daemon's wake and its full-context fetch use ONE shape. `preview` + `attachments` (count)
-        // are the lightweight extras; read the full body/attachments via aimeat_dm_thread(conversationId).
-        payload: {
-          id, conversationId, subject: subject ?? null, senderGhii,
-          preview: messagePreview(body), attachments: attachments?.length ?? 0, createdAt: now,
-          // Let the woken agent distinguish a question it should answer from a normal/answer DM.
-          interactive: interactive?.role ?? null,
-        },
+      // The one dm.inbound builder (./dm-inbound.ts): the record's shape, a preview and the question role.
+      emitDmInbound(recipientGhii, {
+        id, conversationId, subject, senderGhii, body, attachments, createdAt: now, interactiveRole: interactive?.role ?? null,
       });
     }
   } else {

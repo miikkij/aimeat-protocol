@@ -16,6 +16,8 @@
  *     owner's apps forwards its address, on a self-spawned node with the app origin on.
  *   2026-12-16 -- e2e-operator-app-delete-mcp.ts joins the list (not the guard tier): the operator's agent
  *     deletes another account's app through aimeat_app_delete with owner.
+ *   2026-12-16 -- e2e-a2a-task-fence.ts joins the list (not the guard tier): the A2A methods that answer a
+ *     task ask the task rules (security review portion 21).
  *   2026-12-16 -- e2e-compliance-usecase-patch.ts joins the list (not the guard tier): one use case of the
  *     AI Act register changed, added from the draft or removed, and an app's delete taking its entry.
  *   2026-12-16 -- e2e-a2a-task-reads.ts and e2e-agent-reads-decided.ts join the list (not the guard tier): the
@@ -1276,6 +1278,9 @@ const ALL_SUITES = [
     // The A2A task reads ask task:read and the classic task rule, and a task's history holds the
     // turns the caller may read (decision of 2026-12-16).
     'test/e2e-a2a-task-reads.ts',
+    // The A2A methods that answer a task ask the task rules: message/send with a taskId, a task
+    // stream after its credential ends, a stopped agent's own history (security review portion 21).
+    'test/e2e-a2a-task-fence.ts',
     // An agent reads its owner's group DM copies with messages:read-as-owner, a sibling reads a task's
     // detail by the list's rule, and a stopped agent's DM inbox holds what arrived while it was stopped.
     'test/e2e-agent-reads-decided.ts',

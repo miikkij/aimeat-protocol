@@ -39,6 +39,9 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-16 — PUT /v1/mcp-servers/:id/grants writes the grant for that server's id, and DELETE removes
+ *     the grant for that server, so a grant no longer decides on another server of the same slug
+ *     (services/mcp-client/grants.ts; security review portion 21, coherence C3).
  *   2026-12-06 — GET /node/calls is removed: the operator's view of the calls is the raw drill's,
  *     GET /v1/admin/usage/calls?surface=mcp-remote (`gateway`), one read of the same rows. GET /calls
  *     reads the account's rows where the trail reads them (services/place-trail.ts).
@@ -529,6 +532,8 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
         type: 'aimeat:McpGrant',
         ownerGhii: ownerOf(req),
         server: server.slug,
+        // The grant is for this server alone (services/mcp-client/grants.ts; coherence C3).
+        serverId: server.id,
         grantee,
         tools,
         ...(b.locked_input && typeof b.locked_input === 'object'
@@ -554,7 +559,7 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
       if (!server) return notFound(res);
 
       const grantee = String(await refBinding(appRefCtxFor(storage, config.nodeId, req.auth?.owner), req.params.grantee as string));
-      const removed = await removeMcpGrant(storage, ownerOf(req), server.slug, grantee);
+      const removed = await removeMcpGrant(storage, ownerOf(req), server, grantee);
       if (!removed) return notFound(res);
       emitChange('mcp-servers', ownerOf(req));
       // Worth saying: removing a grant does not remove access, it removes the NARROWING. The scope

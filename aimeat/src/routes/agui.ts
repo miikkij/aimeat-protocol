@@ -22,6 +22,10 @@
  * @structure aguiRouter(config, storage)
  * @usage app.use(aguiRouter(config, storage));
  * @version-history
+ *   v1.2.0 — 2026-12-16 — SECURITY: a run ends when the request's credential ends; it went on for up to
+ *     ten minutes after a revoke (the AG-UI twin of F-2f84610792, security review portion 21). Who may
+ *     watch which task is unchanged: e2e-agent-v2-agui asserts that an agent holding task:read watches
+ *     another principal's task, which the A2A and REST reads refuse (a question for the developer).
  *   v1.1.2 — 2026-11-21 — A client that leaves aborts the run: the abort listens on the response's close.
  *   v1.1.1 — 2026-10-20 — The GET comment no longer says "No scope" above a route that asks task:read.
  *   v1.1.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): task:read on GET /v1/agui/:owner/:agent/:taskId. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
@@ -36,6 +40,7 @@ import { error } from '../middleware/envelope.js';
 import { buildGAII } from '../utils/gaii.js';
 import { createTask } from '../services/agent/v2-tasks-ops.js';
 import { streamTaskAsAgui } from '../services/agui-run.js';
+import { credentialHoldsFor, bearerOf } from '../auth/stream-credential.js';
 import type { Principal } from '../services/agent/v2-messaging-ops.js';
 import { logger } from '../utils/logger.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
@@ -86,8 +91,10 @@ export function aguiRouter(config: AimeatConfig, storage: Storage): Router {
     // The response's close, not the request's: on Express 5 the request emits `close` once its body
     // is read, before this point, so a listener on it never hears the client leave.
     res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+    // Asked every poll: a run ends when the credential it was opened with ends (F-2f84610792's AG-UI twin).
+    const credentialHolds = await credentialHoldsFor(storage, bearerOf(req.headers.authorization));
     try {
-      for await (const event of streamTaskAsAgui({ storage, auth, taskId, threadId, runId, signal: controller.signal })) {
+      for await (const event of streamTaskAsAgui({ storage, auth, credentialHolds, taskId, threadId, runId, signal: controller.signal })) {
         if (controller.signal.aborted) break;
         res.write(`data: ${JSON.stringify(event)}\n\n`);
       }

@@ -23,8 +23,14 @@
  *   is not a decision to make on the way past.
  *
  * @structure AimeatA2ARequestHandler
- * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, () => callerAuth);
+ * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds);
  * @version-history
+ *   2026-12-16 — message/send and message/stream with a taskId read the task through readableTask
+ *     (task:read and the classic task rule) before the turn is written, as GetTask does; they answered
+ *     any task of the account (F-ddd27dc3a2). A task stream ends when the request's credential no longer
+ *     holds and re-reads the task under the read rule each round (F-2f84610792). A Task's history reads
+ *     through readTurns, so a stopped agent's own history ends at its stop (coherence C2, remark 10).
+ *     Security review portion 21.
  *   2026-12-16 — A task read by its id goes through v2-tasks-ops.ts readV2Task, the read REST and MCP make
  *     (security review portion 20). Same rule and refusal.
  *   2026-12-16 — getTask, listTasks and resubscribe ask task:read and the classic task rule
@@ -65,7 +71,7 @@ import { a2aExtendedCardFrom } from './card.js';
 import { streamTask } from './stream.js';
 import { createTask, getTask, cancelTask, listTasks, mayReadV2Task, readV2Task } from '../agent/v2-tasks-ops.js';
 import {
-  sendTurn, setPushTarget, listPushTargets, pushTargetFor, deletePushTarget, turnReadScope, type Principal, type OpResult,
+  sendTurn, setPushTarget, listPushTargets, pushTargetFor, deletePushTarget, turnReadScope, readTurns, type Principal, type OpResult,
 } from '../agent/v2-messaging-ops.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson, resolveIdentity } from '../../utils/gaii.js';
@@ -115,6 +121,11 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     private readonly agent: AgentRecord,
     private readonly caller: A2ACaller,
     private readonly card: AgentCard,
+    /**
+     * Whether the credential this request came with still holds (auth/stream-credential.ts). A task
+     * stream asks it on every round and ends when it does not (F-2f84610792).
+     */
+    private readonly credentialHolds: () => Promise<boolean>,
   ) {}
 
   /**
@@ -157,19 +168,20 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
   private turnScope: Promise<string[] | null> | null = null;
 
   /**
-   * The turns of one task the caller may read, oldest first, for a Task's `history`. The rule the
-   * REST and MCP turn reads ask (turnReadScope): its own turns, another agent's with agent:write, the
-   * owner's with messages:read-as-owner; the account holder in person and an app grant every turn.
+   * The turns of one task the caller may read, oldest first, for a Task's `history`. The read the
+   * REST and MCP turn reads make (v2-messaging-ops.ts readTurns): the turns turnReadScope admits (its
+   * own, another agent's with agent:write, the owner's with messages:read-as-owner; the account holder
+   * in person and an app grant every turn), and for a stopped agent's own read only those from before
+   * its stop (coherence C2).
    */
   private async history(task: AgentV2TaskRecord, historyLength?: number): Promise<AgentV2TaskRecord extends never ? never : Awaited<ReturnType<Storage['listAgentV2Messages']>>> {
     if (historyLength === 0) return [];
     this.turnScope ??= turnReadScope(this.storage, this.config, this.caller);
-    const scope = await this.turnScope;
-    return this.storage.listAgentV2Messages(this.caller.owner, {
-      taskId: task.taskId,
+    const read = await readTurns(this.storage, this.config, this.caller, {
+      task_id: task.taskId,
       limit: historyLength && historyLength > 0 ? historyLength : 200,
-      ...(scope ? { involving: scope } : {}),
-    });
+    }, await this.turnScope);
+    return read.turns;
   }
 
   private async taskOr404(taskId: string): Promise<AgentV2TaskRecord> {
@@ -219,7 +231,10 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     }
 
     if (message.taskId) {
-      const task = await this.taskOr404(message.taskId);
+      // The answer is the task, so the caller must be one that reads it: task:read and the classic
+      // task rule, as GetTask asks, before the turn is written (F-ddd27dc3a2). A turn on a task the
+      // caller may not read stays possible over POST /v1/agents/v2/messages, which answers no task.
+      const task = await this.readableTask(message.taskId);
       const sent = await sendTurn(this.storage, this.config, this.caller, {
         to: this.agent.gaii,
         role: message.role === Role.ROLE_AGENT ? 'agent' : 'user',
@@ -229,7 +244,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
         metadata: message.metadata,
       });
       if (!sent.ok) throw asRpcError(sent);
-      const after = await this.taskOr404(message.taskId);
+      const after = await this.readableTask(message.taskId);
       return toA2ATask(after, await this.history(after));
     }
 
@@ -275,7 +290,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     // sendMessage always answers with a Task here; the union is A2A's, not this node's.
     const id = (task as Task).id;
     if (!id) return;
-    for await (const t of streamTask(this.storage, this.caller, id, task => this.history(task))) {
+    for await (const t of streamTask(this.storage, this.config.nodeId, this.caller, id, task => this.history(task), this.credentialHolds)) {
       yield { payload: { $case: 'task', value: t } };
     }
   }
@@ -291,7 +306,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     // Existence and access are settled here, so a subscription to somebody else's task is a refusal
     // rather than a stream that never speaks — which is what an unchecked loop would produce.
     await this.readableTask(params.id);
-    for await (const t of streamTask(this.storage, this.caller, params.id, task => this.history(task))) {
+    for await (const t of streamTask(this.storage, this.config.nodeId, this.caller, params.id, task => this.history(task), this.credentialHolds)) {
       yield { payload: { $case: 'task', value: t } };
     }
   }

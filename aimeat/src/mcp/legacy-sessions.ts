@@ -16,6 +16,11 @@
  *   const legacy = legacySessions({ config, storage, authority, authenticate, createMcpServer });
  *   await legacy.servePost(req, res, verified, token, serverRole);
  * @version-history
+ *   2026-12-16 — SECURITY: the GET notification stream asks its token again every 30 s
+ *     (mcp/listen-credential-watch.ts, the 2026-07-28 listen stream's watch) and ends with `event:
+ *     revoked` or `event: expired`; it asked nothing after it opened, and heard the agent's resource and
+ *     tool-list changes until the idle sweep after its token was revoked or its session ended (security
+ *     review portion 21, coherence C1). The session stays for a request with a token that holds.
  *   2026-11-08 — The session caps count per owner too (mcp.legacy_sessions_per_owner, 300), and past
  *     the node cap the session closed is the least recently used one of the owner holding the most
  *     sessions, so one account's agents do not close other accounts' sessions (secaudit2026nov08
@@ -45,6 +50,7 @@ import type { VerifiedToken } from '../auth/jwt.js';
 import { sameMcpPrincipal, type mcpRequestAuthority } from './request-authority.js';
 import { mcpSessionPlatform } from './session-platform.js';
 import { noteMcpSession, forgetMcpSession } from './session-registry.js';
+import { watchListenCredential } from './listen-credential-watch.js';
 
 /** What the session code reached from the router's closure before it moved here. */
 export interface LegacySessionDeps {
@@ -314,6 +320,13 @@ export function legacySessions(deps: LegacySessionDeps) {
         if (!sessionAllowed(req, res, sessionId, auth)) return;
         sessionLastSeen.set(sessionId, Date.now());
         const transport = transports.get(sessionId)!;
+        // The stream's token is asked again every 30 s, as the 2026-07-28 listen stream's is
+        // (mcp/listen-credential-watch.ts): revoked, its session ended or past its expiry, the stream
+        // ends with `event: revoked` or `event: expired`, and the session itself stays for a request
+        // with a token that holds (coherence C1). Only this GET response ends.
+        const token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+        const stopWatch = watchListenCredential(storage, config.nodeId, token, auth, res, () => { if (!res.writableEnded) res.end(); });
+        res.on('close', stopWatch);
         await transport.handleRequest(req as unknown as IncomingMessage, res as unknown as ServerResponse);
     };
 

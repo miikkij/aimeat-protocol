@@ -21,6 +21,9 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-16 — GET /v1/messages/agent-inbox and /agent-thread read the content risk marks through
+ *     services/agent/dm-risk.ts (readAgentDmInboxForReader, dmRiskFor), the read aimeat_dm_inbox and
+ *     aimeat_dm_thread make (security review portion 21, remark 4). Same answers.
  *   2026-12-16 — GET /v1/messages/agent-inbox: a stopped agent's own inbox ends at its stop and says
  *     `agent_stopped` (decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w, security
  *     review portion 20).
@@ -150,7 +153,8 @@ import { sendGroupMessage } from '../services/conversation/group.js';
 import { registerSendAsOwnerRoute } from './messages-as-owner.js';
 import { registerGroupRoutes } from './message-groups.js';
 import { registerMessageReactionRoutes } from './message-reactions.js';
-import { readAgentDmInbox, readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
+import { readAgentDmThread, withheldOwnerMessagesFields } from '../services/agent/dm-reads.js';
+import { readAgentDmInboxForReader, dmRiskFor, DM_CONTENT_FIELDS } from '../services/agent/dm-risk.js';
 import { provenanceDeclarationRefusal } from '../services/ai/provenance.js';
 import { loadServedProvenance, provenanceItemBlock } from '../services/ai/provenance-marks.js';
 import { mintMessageProvenance, withMessageProvenance } from '../services/message/provenance.js';
@@ -170,7 +174,7 @@ import { ClassificationError } from '../services/classification/labels.js';
 import { aiCallerOf } from './ai-policy.js';
 import { checkInteractiveAnswers } from '../services/interactive-answers.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
-import { riskForRead, messageRiskItems, withRisk } from '../services/content/risk-read.js';
+import { withRisk } from '../services/content/risk-read.js';
 import { conversationAddress, withConversationAddress, withMessageAddresses } from '../services/message/address.js';
 
 export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Router {
@@ -624,12 +628,12 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
     const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
     // A stopped agent's own inbox ends at its stop, and says `agent_stopped` (services/agent/dm-reads.ts).
-    const { messages, total, agentStopped } = await readAgentDmInbox(storage, agentGhii, { page, perPage });
+    // With its content risk marks, read as aimeat_dm_inbox reads them (services/agent/dm-risk.ts).
+    const { messages, total, agentStopped, risk: rr } = await readAgentDmInboxForReader({ storage, config }, callerOf(req, config.nodeId, storage), agentGhii, { page, perPage });
     // Each message carries its record: a private message's record resolves for nobody but its
     // owner at /v1/provenance/:id, so the reading agent learns how it was made here (aiprov D6).
     // And its content risk marks; a held one's words are left out (services/content/risk-read.ts).
-    const rr = await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), messageRiskItems(messages));
-    const shown = withMessageAddresses(config.baseUrl, null, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive']));
+    const shown = withMessageAddresses(config.baseUrl, null, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, DM_CONTENT_FIELDS));
     res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), messages: shown, total, page, per_page: perPage, ...(agentStopped ? { agent_stopped: true } : {}) }));
   });
 
@@ -641,8 +645,8 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const perPage = Math.min(200, Math.max(1, parseInt(req.query.per_page as string || '50', 10)));
     // The owner's rows that do not involve this agent need messages:read-as-owner (secaudit2026oct26).
     const { messages, total, ownerMessagesWithheld } = await readAgentDmThread(storage, agentGhii, conversationId, { page, perPage }, mailboxReaderOf(req.auth!, config.nodeId)?.kind === 'delegate');
-    const rr = await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), messageRiskItems(messages));
-    const shown = withMessageAddresses(config.baseUrl, conversationId, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive']));
+    const rr = await dmRiskFor({ storage, config }, callerOf(req, config.nodeId, storage), messages);
+    const shown = withMessageAddresses(config.baseUrl, conversationId, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, DM_CONTENT_FIELDS));
     res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), url: conversationAddress(config.baseUrl, conversationId), messages: shown, total, page, per_page: perPage,
       ...withheldOwnerMessagesFields(config.baseUrl, agentGhii, 'GET /v1/messages/agent-thread', ownerMessagesWithheld) }));
   });

@@ -45,6 +45,8 @@
  * @structure a2aRouter(config, storage)
  * @usage app.use(a2aRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The account road hands the handler the question whether this request's credential
+ *     still holds, which a task stream asks on every round (F-2f84610792, security review portion 21).
  *   2026-12-16 — The A2A caller carries the token's iat and iatMs, which a delivery target registered
  *     over A2A records (security review portion 19).
  *   2026-10-27 — The directory card and its new JSON-RPC interface live in services/a2a-directory.ts;
@@ -74,6 +76,7 @@ import { UnauthenticatedUser } from '@a2a-js/sdk/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentRecord } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
+import { credentialHoldsFor, bearerOf } from '../auth/stream-credential.js';
 import { error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import { buildGAII } from '../utils/gaii.js';
@@ -235,9 +238,12 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
         // The token's issue time goes with it: a delivery target registered here records it, so a key
         // rotation can tell the targets an ended credential registered (services/agent/v2-messaging-ops.ts).
         const caller: A2ACaller = { ...who.auth, iat: req.auth!.iat, iatMs: req.auth!.iatMs };
+        // The credential this request came with, asked again by a task stream on every round
+        // (auth/stream-credential.ts, the question the live event stream asks; F-2f84610792).
+        const credentialHolds = await credentialHoldsFor(storage, bearerOf(req.headers.authorization));
         const offerings = await offeringsForAgent(storage, agent);
         const card = a2aCardFor(config, agent, url, { offerings, iconUrl: await iconUrlFor(agent) });
-        return serveRpc(new AimeatA2ARequestHandler(storage, config, agent, caller, card), req.auth!.sub)(req, res, next);
+        return serveRpc(new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds), req.auth!.sub)(req, res, next);
       });
     }
 

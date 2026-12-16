@@ -35,6 +35,8 @@
  *   const convo = await createGroupConversation(ctx, { createdBy, participants, subject });
  *   await sendGroupMessage(ctx, { conversationId: convo.id, senderGhii, body });
  * @version-history
+ *   2026-12-16 — The dm.inbound wake of an agent member is built by services/message/dm-inbound.ts, the
+ *     one builder of that delivery (security review portion 21, remark 3). Same payload.
  *   2026-12-16 — A message to a group reaches a member account's person at home as a copy (federation phase B.3).
  *   2026-12-16 -- readsGroupThread: who reads a thread's members and copies. An agent that reaches a thread
  *     only through its owner reads it with messages:read-as-owner (decision of 2026-12-16, security review
@@ -76,8 +78,8 @@ import { duplicateMessageAttachments } from '../attachment-duplication.js';
 import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor, messagePreviewWithAttachments } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
-import { emitChange, emitDelivery } from '../event-bus.js';
-import { messagePreview } from '../../utils/messaging.js';
+import { emitChange } from '../event-bus.js';
+import { emitDmInbound } from '../message/dm-inbound.js';
 import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
@@ -475,13 +477,9 @@ export async function fanOutToParticipants(
     // thread with an AI in it does not wait for that AI to poll.
     for (const member of others) {
       if (member === mailbox) continue;
-      emitDelivery({
-        target: member, kind: 'dm.inbound', id: msg.id,
-        payload: {
-          id: msg.id, conversationId: convo.id, subject: convo.subject ?? null, senderGhii: msg.senderGhii,
-          preview: messagePreview(msg.body), attachments: msg.attachments?.length ?? 0, createdAt: msg.createdAt,
-          interactive: msg.interactive?.role ?? null,
-        },
+      emitDmInbound(member, {
+        id: msg.id, conversationId: convo.id, subject: convo.subject, senderGhii: msg.senderGhii, body: msg.body,
+        attachments: msg.attachments, createdAt: msg.createdAt, interactiveRole: msg.interactive?.role ?? null,
       });
     }
   }

@@ -92503,10 +92503,14 @@ paths:
           in: query
           schema:
             type: string
-          description: Only the grants for this server's slug.
+          description: Only the grants for this server, named by its slug or its id.
       responses:
         '200':
-          description: The caller's own grants
+          description: >
+            The caller's own grants. Each names its server's slug (`server`) and, when written since
+            2026-12-16, its id (`serverId`); a grant is for the one server its id names. One without
+            `serverId` was written before then and counts for every server of that slug its owner's
+            grants decide on, until it is written again.
         '401':
           $ref: '#/components/responses/Unauthorized'
   /v1/mcp-servers/{id}/grants:
@@ -92515,7 +92519,8 @@ paths:
       summary: Narrow one agent or app to named tools
       description: >
         Needs mcp:manage. Writing a grant REPLACES any earlier one for the same grantee on the same
-        server. `tools` is required and has no default, because a grant written without it would
+        server, which is the server this id names: a grant here never decides on another server of
+        the same slug. `tools` is required and has no default, because a grant written without it would
         read as "every tool", which is the opposite of what somebody writing a grant means.
         `locked_input` values WIN over whatever the caller sends, which is what turns "may call
         create_issue" into "may create issues in SUPPORT". `read_only: true` admits only tools the

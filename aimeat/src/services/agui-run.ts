@@ -24,11 +24,15 @@
  *   the interval when it has one.
  *
  * @structure AGUI_PROTOCOL · streamTaskAsAgui(deps) — an async generator of AG-UI events
- * @usage for await (const event of streamTaskAsAgui({ storage, auth, taskId, threadId, runId })) …
+ * @usage for await (const event of streamTaskAsAgui({ storage, auth, credentialHolds, taskId, threadId, runId })) …
  * @version-history
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V6d).
  *   v1.1.0 — 2026-09-20 — @ag-ui/core 1.0.0. AGUI_PROTOCOL declares the PROTOCOL version 1.0, not
  *     the package version it used to copy; the protocol register carries the entry.
+ *   v1.2.0 — 2026-12-16 — SECURITY: each poll asks whether the request's credential still holds, as the
+ *     A2A task stream does, and a run whose credential ended stops with RUN_ERROR UNAUTHORIZED; the loop
+ *     went on for up to ten minutes after a revoke (the AG-UI twin of F-2f84610792, security review
+ *     portion 21).
  */
 import { randomUUID } from 'node:crypto';
 import { EventType, type BaseEvent } from '@ag-ui/core';
@@ -55,6 +59,8 @@ const MAX_RUN_MS = 10 * 60 * 1000;
 export interface AguiRunDeps {
   storage: Storage;
   auth: Principal;
+  /** Whether the request's credential still holds (auth/stream-credential.ts credentialHoldsFor), asked every poll. */
+  credentialHolds: () => Promise<boolean>;
   taskId: string;
   threadId: string;
   runId: string;
@@ -102,6 +108,11 @@ export async function* streamTaskAsAgui(deps: AguiRunDeps): AsyncGenerator<BaseE
   for (;;) {
     if (deps.signal?.aborted) return;
 
+    // The credential, asked every poll, so a revoked caller stops hearing the task.
+    if (!(await deps.credentialHolds())) {
+      yield { type: EventType.RUN_ERROR, message: 'The sign-in this stream was opened with has ended. Open it again with a current one.', code: 'UNAUTHORIZED' } as unknown as BaseEvent;
+      return;
+    }
     const task = await storage.getAgentV2Task(auth.owner, taskId);
     if (!task) {
       yield { type: EventType.RUN_ERROR, message: 'That task is not on this account.', code: 'NOT_FOUND' } as unknown as BaseEvent;

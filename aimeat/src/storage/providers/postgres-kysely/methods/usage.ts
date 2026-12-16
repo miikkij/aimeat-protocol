@@ -18,6 +18,8 @@
  *   - usageMethods.queryUsageRollup / clearUsageRollupRange
  * @usage Object.assign(PostgresKyselyStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listUsageCalls and countUsageCalls take UsageCallFilter.mcpServerId (meta.serverId, or no
+ *     server named), so a grant's call cap counts its own server's calls (security review portion 21, C3).
  *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's rows of the hot table or
  *     the archive by (ts, id) pages, for the account's data export.
  *   2026-11-24 — A call's answerChars, and the rollup's answerCharsSum, answerCharsMax and
@@ -67,6 +69,14 @@ function numObj(v: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, val] of Object.entries(obj(v))) out[k] = num(val);
   return out;
+}
+
+/**
+ * UsageCallFilter.mcpServerId: the rows whose meta names this server, and the rows that name none
+ * (written under the slug alone before 2026-12-16).
+ */
+function mcpServerMatch(serverId: string) {
+  return sql<boolean>`("meta"->>'serverId' = ${serverId} OR "meta"->>'serverId' IS NULL)`;
 }
 
 function toCall(r: Record<string, unknown>): UsageCallRecord {
@@ -287,6 +297,7 @@ export const usageMethods = {
     if (filter.outcome) q = q.where('outcome', '=', filter.outcome);
     if (filter.from) q = q.where('ts', '>=', filter.from);
     if (filter.to) q = q.where('ts', '<=', filter.to);
+    if (filter.mcpServerId) q = q.where(mcpServerMatch(filter.mcpServerId));
     const limit = Math.min(Math.max(filter.limit ?? 200, 1), 2000);
     const rows = await q.orderBy('ts', 'desc').limit(limit).execute();
     return rows.map(r => toCall(r as unknown as Record<string, unknown>));
@@ -304,6 +315,7 @@ export const usageMethods = {
     if (filter.to) q = q.where('ts', '<=', filter.to);
     // left() rather than LIKE, so a '_' or '%' in the prefix is not a wildcard.
     if (coordinatePrefix) q = q.where(sql<boolean>`left("coordinate", ${coordinatePrefix.length}) = ${coordinatePrefix}`);
+    if (filter.mcpServerId) q = q.where(mcpServerMatch(filter.mcpServerId));
     const row = await q.executeTakeFirst();
     return Number(row?.n ?? 0);
   },

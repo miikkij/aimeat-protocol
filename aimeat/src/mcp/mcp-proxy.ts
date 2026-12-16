@@ -30,6 +30,9 @@
  * @structure registerMcpProxyTools(mcp, storage, config, agentGaii, scopes)
  * @usage registerMcpProxyTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-16 — aimeat_mcp_grant_set writes the grant for the server's id and aimeat_mcp_grant_revoke
+ *     removes the grant for that server, as their REST twins do (services/mcp-client/grants.ts; security
+ *     review portion 21, coherence C3).
  *   2026-12-06 — aimeat_mcp_registry_list `calls` answers the `gateway` of GET
  *     /v1/admin/usage/calls?surface=mcp-remote (the same function and read) and records the read as
  *     that route does; GET /v1/mcp-servers/node/calls is gone.
@@ -474,6 +477,8 @@ export function registerMcpProxyTools(
         type: 'aimeat:McpGrant',
         ownerGhii: ownerGhii(),
         server: row.slug,
+        // The grant is for this server alone, as PUT /v1/mcp-servers/:id/grants writes it (coherence C3).
+        serverId: row.id,
         grantee,
         tools,
         ...(locked_input ? { lockedInput: locked_input } : {}),
@@ -494,7 +499,7 @@ export function registerMcpProxyTools(
     async ({ server, grantee }): Promise<TextResult> => {
       const row = await requireUsableServer(storage, ownerGhii(), server, config);
       if (!row) return notFound(server);
-      const removed = await removeMcpGrant(storage, ownerGhii(), row.slug, grantee);
+      const removed = await removeMcpGrant(storage, ownerGhii(), row, grantee);
       if (!removed) return fail(`There is no narrowing for "${grantee}" on "${row.slug}".`);
       emitChange('mcp-servers', ownerGhii());
       return ok({

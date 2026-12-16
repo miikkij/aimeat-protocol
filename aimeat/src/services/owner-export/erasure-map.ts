@@ -25,6 +25,7 @@
  * @version-history
  *   2026-12-16 — publications, a person's publications and follows (federation phase E).
  *   2026-12-16 — external_mark, the outsider mark (services/account/external.ts, federation phase D.1).
+ *   2026-12-16 — mcp_grants, the permissions the person wrote on remote MCP servers (security review portion 21).
  *   2026-12-15 — mandate_book, the person's mandate book (services/mandate/book.ts).
  *   2026-12-14 — person_log, the person's persistent identifier and its log (federation phase 4).
  *   v1.1.0 — 2026-12-13 — CASCADE_TABLES_IN_EXPORT: the storage cascade's tables (second round of
@@ -64,6 +65,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   mcp_servers: { sections: ['mcp_servers'] },
   own_file_stores: { sections: ['own_file_stores'] },
   mcp_user_credentials: { out: CREDENTIAL },
+  mcp_grants: { sections: ['mcp_grants'] },
   secret_shares: { out: 'A secret share holds a secret: it never leaves the node through the export.' },
   help_questions: { sections: ['help_questions'] },
   vault_device_keys: { out: 'Key material of the person\'s browsers for end-to-end shares.' },

@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:9d25999552c5d609c6a7707f"
+      "digest": "sha256:1e62cc30c80366e010b8ac42"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-16",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:d5d09f0dfa7aff9987542fad"
+      "digest": "sha256:7624b558e2fcd7fd8ebe5f87"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-16",
@@ -407,7 +407,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:7a76410ec79ba114ce85dc80"
+      "digest": "sha256:a4d96f3e04c45e184992e4c5"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-12-13",
@@ -827,23 +827,23 @@
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "f57eb3836e14df1e",
       "aimeat/src/routes/bootstrap.ts": "329ddb96744c4f0d",
-      "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
+      "aimeat/src/mcp/legacy-sessions.ts": "c64171f26905685b",
       "aimeat/src/mcp/tasks-extension.ts": "ef9e3abaac54ea08",
-      "aimeat/src/routes/mcp-servers.ts": "78941963187d87d2",
+      "aimeat/src/routes/mcp-servers.ts": "29ab8b5f2860bcce",
       "aimeat/src/services/mcp-client/call-digest.ts": "a4c87cfa6e15a6a5",
       "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
       "aimeat/src/services/mcp-client/cleanup.ts": "52c2d6026df2de23",
       "aimeat/src/services/mcp-client/credential.ts": "f34e198b7fc82481",
       "aimeat/src/services/mcp-client/gateway-view.ts": "d35dd7e4fb981090",
-      "aimeat/src/services/mcp-client/grants.ts": "b1f48169eac687f6",
+      "aimeat/src/services/mcp-client/grants.ts": "5fb9174a6d81bf8b",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
-      "aimeat/src/services/mcp-client/invoke.ts": "b31795d0a59b5d76",
+      "aimeat/src/services/mcp-client/invoke.ts": "87512a577670e118",
       "aimeat/src/services/mcp-client/oauth.ts": "f86b643b3265fc8f",
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/pool.ts": "bc8e7ff176cc1b3d",
       "aimeat/src/services/mcp-client/registry-only.ts": "8be6e12949be3e43",
-      "aimeat/src/services/mcp-client/registry-settings.ts": "eba5331a2df657d2",
+      "aimeat/src/services/mcp-client/registry-settings.ts": "01eeda6901d9f80b",
       "aimeat/src/services/mcp-client/registry.ts": "3ee16d5d98457ae1",
       "aimeat/src/services/mcp-client/stdio-policy.ts": "66b71b01f90d95d2",
       "aimeat/src/services/mcp-client/transport-secrets.ts": "1480b86d882b3485",
@@ -1020,7 +1020,7 @@
     "7. The agent fleet": {
       "aimeat/src/services/agent/task-rules.ts": "8e3771abd3e09c60",
       "aimeat/src/services/agent/task-start-write.ts": "12935df1560a57a5",
-      "aimeat/src/services/agent/stop.ts": "a9e56af1cdfcd972",
+      "aimeat/src/services/agent/stop.ts": "e6ff42364f838313",
       "aimeat/src/services/agent/proposals.ts": "d1f00f1ba48b6569",
       "aimeat/src/services/task/start-op.ts": "59eb972531f2bbc6",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
@@ -1392,8 +1392,8 @@
     "21. Standards the node speaks": {
       "aimeat/security/protocol-versions.json": "674a0bab946fce8c",
       "aimeat/src/routes/wellknown.ts": "7afad90f324116d4",
-      "aimeat/src/routes/a2a.ts": "796ff50fbd8b95fb",
-      "aimeat/src/routes/agui.ts": "2331f91b0ce3eb0b",
+      "aimeat/src/routes/a2a.ts": "ce206968a754afa0",
+      "aimeat/src/routes/agui.ts": "59d31c56363b7308",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",
       "aimeat/src/services/oasf-projection.ts": "6fc5ca010c15aac5",
       "aimeat/src/mcp/oauth-metadata.ts": "3879e08b584ee474",

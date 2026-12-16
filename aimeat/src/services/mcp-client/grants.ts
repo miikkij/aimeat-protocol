@@ -25,9 +25,18 @@
  *   read-modify-write race on every call, and the per-call record already exists under the
  *   `mcp-remote` surface. What the grant holds is the ceiling, not the tally.
  * @structure grantCannotNarrow · grantOwnerFor · invalidGrantExpiry · McpGrant · putMcpGrant ·
- *   listMcpGrants · removeMcpGrant · resolveMcpAccess
+ *   listMcpGrants · removeMcpGrant · removeMcpGrantsOfServer · removeMcpGrantsOfOwner · resolveMcpAccess
  * @usage const verdict = await resolveMcpAccess({ storage, owner, server, grantee, tool, scopes });
  * @version-history
+ *   2026-12-16 — A grant names its server by id (McpGrant.serverId, key `<owner>/<server id>/<grantee>`):
+ *     an owner's own server and a node-wide or organism server of the same slug shared one grant row,
+ *     so a grant written for one decided for the other. A grant written under the slug before decides as
+ *     it did, for every server of that slug, until one of them changes it; it is then kept for the
+ *     others under their ids (splitSlugGrant). A detached server's grants go with it
+ *     (removeMcpGrantsOfServer) and an erased person's grants go with the account
+ *     (removeMcpGrantsOfOwner). A call cap holds and counts per server id: a usage row names its server
+ *     (meta.serverId, services/mcp-client/invoke.ts), and a row from before names only the slug and
+ *     counts for every server of it. Security review portion 21, coherence C3, C4.
  *   2026-12-16 — A call admitted under a call cap is held, and counted, until its usage row is written
  *     (AccessInput.hold, McpAccess.release), so calls sent at the same moment no longer pass the cap
  *     together (security review portion 21, F-9a36855def).
@@ -99,8 +108,14 @@ export interface McpGrant {
   type: 'aimeat:McpGrant';
   /** The owner whose server this is. */
   ownerGhii: string;
-  /** The server's slug. */
+  /** The server's slug, for display. */
   server: string;
+  /**
+   * The server's id (McpServerRecord.id), which decides which server the grant is for. Written on every
+   * grant since 2026-12-16. A grant without it was written before then, under the slug, and is read as
+   * it was then: for every server of that slug its owner's grants decide on, until it is written again.
+   */
+  serverId?: string;
   /**
    * Who it is for: a GAII, a GEAI, `app:{owner}/{file}`, or `*` for everything acting for this
    * owner. A more specific grant wins over `*`, so one agent can be narrowed without touching the
@@ -130,14 +145,31 @@ export interface McpGrant {
   grantedAt: string;
 }
 
+/**
+ * A grant's key: `<owner>/<server id>/<grantee>`. A grant written before 2026-12-16 is keyed by the
+ * server's slug instead (`<owner>/<slug>/<grantee>`), and is read by its slug (grantsForServer).
+ */
 const grantKey = (ownerGhii: string, server: string, grantee: string): string =>
   `${ownerGhii}/${server}/${grantee}`;
 
-/** Write or replace one grant. One (owner, server, grantee) triple has exactly one. */
+const grantKeyOf = (g: McpGrant): string => grantKey(g.ownerGhii, g.serverId ?? g.server, g.grantee);
+
+/**
+ * Write or replace one grant. One (owner, server, grantee) triple has exactly one. A grant naming its
+ * `serverId` is the grant for that server alone: when the owner held one written under the slug for
+ * the same grantee, that one is first kept for every other server it was read for, so writing for one
+ * server changes no other (splitSlugGrant; security review portion 21, coherence C3).
+ */
 export async function putMcpGrant(storage: Storage, grant: McpGrant): Promise<void> {
+  if (grant.serverId) await splitSlugGrant(storage, grant.ownerGhii, grant.server, grant.grantee, grant.serverId);
+  await writeGrant(storage, grant);
+}
+
+/** Store one grant under its key, as it is. */
+async function writeGrant(storage: Storage, grant: McpGrant): Promise<void> {
   const now = new Date().toISOString();
   await storage.setMemory({
-    key: grantKey(grant.ownerGhii, grant.server, grant.grantee),
+    key: grantKeyOf(grant),
     ownerGaii: NS_MCP_GRANT,
     value: grant,
     visibility: 'private',
@@ -149,25 +181,117 @@ export async function putMcpGrant(storage: Storage, grant: McpGrant): Promise<vo
   });
 }
 
-/** Every grant an owner holds, optionally for one server. */
+/** Every grant an owner holds, optionally for one server, named by its slug or its id. */
 export async function listMcpGrants(
   storage: Storage, ownerGhii: string, server?: string,
 ): Promise<McpGrant[]> {
-  const prefix = server ? `${ownerGhii}/${server}/` : `${ownerGhii}/`;
-  const rows = await storage.listMemory(NS_MCP_GRANT, { prefix });
+  const rows = await storage.listMemory(NS_MCP_GRANT, { prefix: `${ownerGhii}/` });
   return rows
     .map((r) => r.value as McpGrant)
-    .filter((g) => g && g.type === 'aimeat:McpGrant');
+    .filter((g) => g && g.type === 'aimeat:McpGrant')
+    .filter((g) => !server || g.server === server || g.serverId === server);
 }
 
+/**
+ * The grants an owner holds that decide on this server: the ones written for its id, then the ones
+ * written under its slug before grants named their server, which decide as they did then. A grantee
+ * with a grant for the id is not read under the slug.
+ */
+async function grantsForServer(storage: Storage, ownerGhii: string, server: McpServerRecord): Promise<McpGrant[]> {
+  const all = await listMcpGrants(storage, ownerGhii);
+  const byId = all.filter((g) => g.serverId === server.id);
+  const named = new Set(byId.map((g) => g.grantee));
+  const bySlug = all.filter((g) => !g.serverId && g.server === server.slug && !named.has(g.grantee));
+  return [...byId, ...bySlug];
+}
+
+/**
+ * Remove one grant. Given the server's record, the grant for that server: its own, or the one written
+ * under its slug, which is first kept for every other server it was read for (splitSlugGrant). Given a
+ * name, the grant stored under that name, as before.
+ */
 export async function removeMcpGrant(
-  storage: Storage, ownerGhii: string, server: string, grantee: string,
+  storage: Storage, ownerGhii: string, server: string | McpServerRecord, grantee: string,
 ): Promise<boolean> {
+  if (typeof server !== 'string') {
+    const own = grantKey(ownerGhii, server.id, grantee);
+    if (await storage.getMemory(NS_MCP_GRANT, own)) {
+      await storage.deleteMemory(NS_MCP_GRANT, own);
+      return true;
+    }
+    return splitSlugGrant(storage, ownerGhii, server.slug, grantee, server.id);
+  }
   const key = grantKey(ownerGhii, server, grantee);
   const existing = await storage.getMemory(NS_MCP_GRANT, key);
   if (!existing) return false;
   await storage.deleteMemory(NS_MCP_GRANT, key);
   return true;
+}
+
+/**
+ * The servers a grant written under `slug` by `ownerGhii` was read for: every server of that slug whose
+ * grants that owner decides on (grantOwnerFor): the owner's own, and every server with no owner.
+ */
+async function serversReadingSlugGrant(storage: Storage, ownerGhii: string, slug: string): Promise<McpServerRecord[]> {
+  return (await storage.listMcpServers()).filter((s) => s.slug === slug && (s.ownerGhii === ownerGhii || s.ownerGhii === null));
+}
+
+/**
+ * A grant written under a slug before grants named their server was read for every server of that
+ * slug (serversReadingSlugGrant). Before one of them changes it, it is written again for each of the
+ * others, under that server's id, with what it said, and the slug grant goes; `except` is the server
+ * being changed. Positive evidence only: the copies are what those servers read already, so none of
+ * them sees a difference. Answers whether there was such a grant.
+ */
+async function splitSlugGrant(storage: Storage, ownerGhii: string, slug: string, grantee: string, except: string): Promise<boolean> {
+  const key = grantKey(ownerGhii, slug, grantee);
+  const row = await storage.getMemory(NS_MCP_GRANT, key);
+  const old = row?.value as McpGrant | undefined;
+  if (!old || old.type !== 'aimeat:McpGrant' || old.serverId) return false;
+  for (const s of await serversReadingSlugGrant(storage, ownerGhii, slug)) {
+    if (s.id === except || await storage.getMemory(NS_MCP_GRANT, grantKey(ownerGhii, s.id, grantee))) continue;
+    await writeGrant(storage, { ...old, serverId: s.id });
+  }
+  await storage.deleteMemory(NS_MCP_GRANT, key);
+  return true;
+}
+
+/**
+ * Remove every grant written for a server that is detached: the grants under its id, of every owner,
+ * and the grants written under its slug that only it read. A slug grant that another server of the
+ * same slug still reads is kept for that server (splitSlugGrant). Called after the server's row is
+ * gone (registry-settings.ts detachMcpServer). Answers how many grants went (coherence C4).
+ */
+export async function removeMcpGrantsOfServer(storage: Storage, server: McpServerRecord): Promise<number> {
+  let removed = 0;
+  for (const r of await storage.listMemory(NS_MCP_GRANT)) {
+    const g = r.value as McpGrant | undefined;
+    if (!g || g.type !== 'aimeat:McpGrant') continue;
+    const forIt = g.serverId === server.id
+      || (!g.serverId && g.server === server.slug && (server.ownerGhii === null || g.ownerGhii === server.ownerGhii));
+    if (!forIt) continue;
+    if (!g.serverId) await splitSlugGrant(storage, g.ownerGhii, g.server, g.grantee, server.id);
+    else await storage.deleteMemory(NS_MCP_GRANT, r.key);
+    removed++;
+  }
+  return removed;
+}
+
+/**
+ * Remove every grant a person wrote: the records whose key begins with their GHII. An account erasure
+ * asks this (services/owner/erasure.ts step `mcp_grants`); the name is released, and a later account
+ * of the same name must not inherit what the erased person wrote (coherence C4). Deleted outright, the
+ * ones a revoke had put in the bin as well, as the erasure deletes the person's own memory. Answers
+ * how many went.
+ */
+export async function removeMcpGrantsOfOwner(storage: Storage, ownerGhii: string): Promise<number> {
+  const prefix = `${ownerGhii}/`;
+  const keys = new Set([
+    ...(await storage.listMemory(NS_MCP_GRANT, { prefix })).map((r) => r.key),
+    ...(await storage.listDeletedMemory(NS_MCP_GRANT)).map((r) => r.key).filter((k) => k.startsWith(prefix)),
+  ]);
+  for (const key of keys) await storage.deleteMemorySubtree(NS_MCP_GRANT, key);
+  return keys.size;
 }
 
 export type McpAccess =
@@ -281,7 +405,10 @@ export async function resolveMcpAccess(input: AccessInput): Promise<McpAccess> {
   // grants of the caller's own owner: the grant an owner wrote there for their agent is enforced,
   // and another owner's grant on the same server is never read for this caller. Until 2026-10-16
   // this read the empty owner and found nothing (QA audit F01b-02).
-  const grants = await listMcpGrants(storage, grantOwnerFor(server, grantee), server.slug);
+  // The grants written for THIS server, by its id: an own server and a node-wide or organism server of
+  // the same slug no longer share one grant (coherence C3). A grant written under the slug before then
+  // decides as it did (grantsForServer).
+  const grants = await grantsForServer(storage, grantOwnerFor(server, grantee), server);
   // No grant for this pair at all: the scope already said yes, and that is the phase-1 default the
   // first grant replaces.
   // A grant written in the documented app form `app:{owner}/{file}` names the GEAI the app calls
@@ -334,10 +461,10 @@ export async function resolveMcpAccess(input: AccessInput): Promise<McpAccess> {
   let release: (() => void) | undefined;
   if (grant.callCap && tool) {
     // Held BEFORE the count is awaited, so calls sent at the same moment are ordered by their tickets.
-    const key = `${grantee}\n${server.slug}`;
+    const key = `${grantee}\n${server.id}`;
     const ticket = input.hold ? holdCall(key) : 0;
     const since = new Date(Date.now() - grant.callCap.windowHours * 3_600_000).toISOString();
-    const used = await countRecentCalls(storage, grantee, server.slug, since)
+    const used = await countRecentCalls(storage, grantee, server, since)
       + (ticket ? heldBefore(key, ticket) : 0);
     if (used >= grant.callCap.count) {
       if (ticket) releaseCall(key, ticket);
@@ -365,12 +492,17 @@ export async function resolveMcpAccess(input: AccessInput): Promise<McpAccess> {
  * read-modify-write race on every call and the per-call rows already exist. A failure to count is
  * NOT a refusal: the cap is a courtesy ceiling, and answering "no" because telemetry was briefly
  * unavailable would break working agents to enforce a limit nobody had reached.
+ *
+ * THIS server's calls, by its id (UsageCallFilter.mcpServerId): a server of the same slug, an owner's
+ * own and the node's, counted against each other's caps while the rows named only the slug. A row
+ * written before rows named their server still counts for every server of its slug (coherence C3).
  */
 async function countRecentCalls(
-  storage: Storage, grantee: string, slug: string, since: string,
+  storage: Storage, grantee: string, server: McpServerRecord, since: string,
 ): Promise<number> {
+  const slug = server.slug;
   try {
-    const filter = { actorGaii: grantee, from: since, surface: 'mcp-remote' as const, outcome: 'ok' as const };
+    const filter = { actorGaii: grantee, from: since, surface: 'mcp-remote' as const, outcome: 'ok' as const, mcpServerId: server.id };
     // Counted by the database, plus the calls still in the usage buffer (flushed every 15 s). This
     // counted a list capped at 200 rows and missed the unflushed tail, so a cap over 200 was never
     // reached and the last seconds of calls were free (feature-list audit 13).
