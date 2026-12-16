@@ -26,6 +26,10 @@
  * @structure MessagePart · AgentV2MessageRecord · AgentV2PushConfigRecord
  * @usage import type { AgentV2MessageRecord } from '../interface.js';
  * @version-history
+ *   2026-12-16 — A delivery target records who registered it and when that credential was issued
+ *     (registeredBy, registeredCredentialIssuedAt), so a key rotation or a migration ends only the
+ *     targets the agent's old credential registered (Lifecycle Central decision of 2026-12-16;
+ *     security review portion 19).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  */
 
@@ -118,4 +122,17 @@ export interface AgentV2PushConfigRecord {
   failCount: number;
   /** Set when the node stopped trying. A person re-registers to clear it. */
   disabledAt: string | null;
+  /**
+   * Who registered it, as a resolved principal identity: the agent itself, the owner in person
+   * (GHII) or another agent of the owner. A replace by id writes the replacer. Null on a row stored
+   * before 2026-12-16, whose registrant nobody knows.
+   */
+  registeredBy?: string | null;
+  /**
+   * When the credential that registered it was issued (ISO 8601, to the millisecond where the token
+   * carries it). A key rotation or a migration ends every credential of the agent issued before its
+   * `credentialsValidAfter` stamp (auth/agent-alive.ts), and with them the targets such a credential
+   * registered (services/agent/credential-cut.ts). Null where `registeredBy` is null.
+   */
+  registeredCredentialIssuedAt?: string | null;
 }

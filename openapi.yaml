@@ -2334,6 +2334,15 @@ components:
           format: date-time
           nullable: true
           description: Set when the node stopped trying. Re-registering clears it.
+        registered_by:
+          type: string
+          nullable: true
+          description: |
+            Who registered the target, or replaced it last: the principal itself, the account holder
+            (GHII) or another agent of the owner. A key rotation (`POST /v1/agents/{gaii}/rekey`) or a
+            migration ends the targets the agent's old credential registered and keeps the others.
+            Null on a target stored before 2026-12-16, whose registrant is not known; such a target
+            stays at a rotation or a migration.
 
     AgentRefusal:
       type: object
@@ -15507,6 +15516,13 @@ paths:
         up in a conversation; the same rule applies to reading one by `principal` and to removing one.
         A replace by `id` is refused when the target belongs to a principal the caller may not manage.
 
+        The target records who registered it (`registered_by`) and when that caller's credential was
+        issued; a replace records the replacer. When the agent's key is rotated or the agent is
+        migrated, the targets its old credential registered (for itself or for another agent) end,
+        and the targets the account holder or another agent registered stay. A move to another
+        connector, a takeover that signs the agent out elsewhere and the end of an approval end all
+        of the agent's targets.
+
         WHAT IS POSTED. A turn for the principal arrives as `{ spec: "aimeat.message/v1", message, token? }`.
         A task given to it that it can start (an agent task created, approved or given by a schedule,
         a goal or a workflow, and an Agent v2 task) arrives as `{ spec: "aimeat.task/v1", event:
@@ -18963,7 +18979,8 @@ paths:
       summary: Import agent from another node
       description: |
         Import an exported agent bundle. A new GAII is minted on this node,
-        fresh Ed25519 keys are generated, trust is capped at 65, and the
+        fresh Ed25519 keys are generated, trust is capped at 50 (a new agent's start; a score that is
+        not a number starts at 50 and a negative one at 0), and the
         node's welcome bonus is applied.
         An import by a session on a personal access token is part of that token: revoking the token
         ends the agent's credentials, and the agent and what was imported stay. A token revoked
@@ -19002,8 +19019,8 @@ paths:
                     trust_score:
                       type: number
                       description: >-
-                        Kept between 0 and 65 on the receiving node. A value that is not a finite
-                        number starts the agent at 50, as a new agent starts.
+                        Kept between 0 and 50 on the receiving node, 50 being a new agent's start.
+                        A value that is not a finite number starts the agent at 50.
                 memory:
                   type: array
                   items:
@@ -19113,7 +19130,10 @@ paths:
         answers 401 and hands out no key.
         The agent's ML-DSA-65 pin goes with the old key. A key-and-card agent's published card and
         key set (GET /v1/agents/{gaii}/card, jwks.json) answer 404 until the holder of the new key
-        issues the card again (POST /v1/agents/{gaii}/card). Its delivery targets stay.
+        issues the card again (POST /v1/agents/{gaii}/card). The delivery targets the agent's old
+        credentials registered (for itself or for another agent) end; the targets the account holder
+        or another agent registered stay, and so does a target stored before 2026-12-16, whose
+        registrant is not known (`registered_by` null).
       tags: [Identity]
       security:
         - BearerAuth: []

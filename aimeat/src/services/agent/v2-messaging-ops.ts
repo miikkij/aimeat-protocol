@@ -21,6 +21,11 @@
  *   · listPushTargets() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-16 — setPushTarget records who registered the target and when that credential was issued
+ *     (registrantOf), on a new target and on a replace; Principal carries the token's iat and iatMs.
+ *     A key rotation or a migration then ends only the targets the agent's old credential registered
+ *     (services/agent/credential-cut.ts; Lifecycle Central decision of 2026-12-16, security review
+ *     portion 19).
  *   v1.1.0 — 2026-12-12 — An agent holding agent:write may set, list and remove another agent's delivery
  *     targets on the same account (mayManageTargetsOf), so the person's own AI wires up an agent in a
  *     conversation; a replace by id is refused when the row belongs to a principal the caller may not
@@ -37,6 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentV2MessageRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
 import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson, isValidGAII, isSameOwner } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
 import { sendAgentV2Message } from './v2-messaging.js';
 
@@ -47,6 +53,26 @@ export interface Principal {
   roles: string[];
   /** The caller's permission words; a sibling's delivery targets need agent:write (mayManageTargetsOf). */
   scopes?: string[];
+  /** The credential's issue time, as a verified token carries it (seconds, and milliseconds where the
+   *  token has `iat_ms`). A delivery target records it (registrantOf). */
+  iat?: number;
+  iatMs?: number;
+}
+
+/**
+ * Who registers a delivery target, as the target records it: the caller's resolved identity, and when
+ * the credential it acts on was issued. A key rotation or a migration ends every credential of the
+ * agent issued before its `credentialsValidAfter` stamp (auth/agent-alive.ts), and the targets whose
+ * credential it ended go with them (services/agent/credential-cut.ts). The issue time is the one fact
+ * every agent credential carries: an MCP OAuth access token has no session row and no key id, and an
+ * agent may hold several credentials at once, so a session id or the key on record would miss some.
+ * A caller whose credential time this door does not carry is recorded at the registration instant,
+ * which is never earlier than the credential's issue, so the cut still tells a credential it ended
+ * from one issued after it.
+ */
+function registrantOf(auth: Principal, self: string, now: string): Pick<AgentV2PushConfigRecord, 'registeredBy' | 'registeredCredentialIssuedAt'> {
+  const issued = tokenIssuedAt(auth);
+  return { registeredBy: self, registeredCredentialIssuedAt: issued ? new Date(issued.ms).toISOString() : now };
 }
 
 export type OpResult<T> =
@@ -251,6 +277,8 @@ export async function setPushTarget(
     lastFailureAt: null,
     failCount: 0,
     disabledAt: null,
+    // A replace is a registration too: the replacer chose the address from now on.
+    ...registrantOf(auth, self, now),
   };
   await storage.upsertAgentV2PushConfig(record);
   return { ok: true, value: { config: publicPushConfig(record), created: !existing } };

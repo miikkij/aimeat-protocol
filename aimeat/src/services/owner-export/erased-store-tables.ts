@@ -23,6 +23,7 @@
  * @structure tableSections(deps, who) · usagePages · appRowPages · WhoExports
  * @usage for await (const [key, value] of tableSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-16 — A delivery target's row carries `registered_by`, who registered it (security review portion 19).
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the export carries every store
  *     the erasure deletes as the person's own).
  *   v1.0.1 — 2026-12-13 — An extension instance's encrypted settings show as the mask (change-prover).
@@ -105,6 +106,7 @@ async function agentV2PushConfigs(storage: Storage, owner: string) {
     id: c.id, principal: c.principal, task_id: c.taskId, url: c.url, auth_schemes: c.authSchemes,
     token_set: !!c.token, credentials_set: !!c.authCredentials, created_at: c.createdAt, updated_at: c.updatedAt,
     last_success_at: c.lastSuccessAt, last_failure_at: c.lastFailureAt, fail_count: c.failCount, disabled_at: c.disabledAt,
+    registered_by: c.registeredBy ?? null,
   }));
 }
 

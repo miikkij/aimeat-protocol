@@ -160,6 +160,8 @@ export interface AgentV2PushConfig {
   lastFailureAt: string | null;
   failCount: Generated<number>;
   disabledAt: string | null;
+  registeredBy: string | null;
+  registeredCredentialIssuedAt: string | null;
 }
 
 export interface AgentV2Task {

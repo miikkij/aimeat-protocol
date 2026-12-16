@@ -11,6 +11,8 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-16 — The tool groups get the request token's issue time (credentialIssuedAt), which a
+ *     delivery target registered over MCP records (security review portion 19).
  *   2026-12-15 — Flattened remote tools register through the tool chain (mcp/tool-registrar.ts), so a
  *     failure prepared on this node answers INTERNAL_ERROR, is logged and reported, and every refusal
  *     carries the next step, as on aimeat_mcp_call (coherence C3). A resource read counts against its
@@ -413,6 +415,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // drifted to 52 against 26 without either side going quiet about it.
         registerAllServerTools(mcp, {
             storage, config, peers, scopes, getToken, role, stateless,
+            credentialIssuedAt: authority.issuedAt,
             agentGaii: () => agentGaii,
             owner: () => owner ?? '',
             emitResourceUpdated, emitResourceListChanged,

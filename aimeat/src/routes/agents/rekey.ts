@@ -9,6 +9,9 @@
  * @structure registerRekeyRoute(router, config, storage)
  * @usage registerRekeyRoute(router, config, storage) inside registerManagementRoutes (./management.ts).
  * @version-history
+ *   2026-12-16 — The rotation ends the delivery targets the agent's old credentials registered, and
+ *     keeps the ones the owner or another agent registered and the unrecorded ones (endTargetsItRegistered;
+ *     Lifecycle Central decision of 2026-12-16, security review portion 19).
  *   2026-12-16 — The rotation is the shared cut (services/agent/credential-cut.ts endAgentCredentials),
  *     the one the device takeover, the end of an approval, the operator's sweep and a move or
  *     migration use; what it ends and the answer are unchanged. The agent's published card and
@@ -91,12 +94,12 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
     // - a tunnel verifies its bearer once, at upgrade, so it is cut, without a reason the connector
     //   would read as "forget this agent" (QA audit F03b-01); the open MCP sessions verified theirs
     //   once at initialize and close too (mcp/session-registry.ts).
-    // The delivery targets stay: the owner may have registered them for the agent, and a target records
-    // no registrant, so a rotation cannot tell the old holder's from the owner's (an open question for
-    // the owner, security review portion 18, coherence C3). The card the node publishes follows the
-    // key by its read rule (services/agent/card.ts cardFollowsKey).
+    // - the delivery targets the agent's old credentials registered end: a leaked key's holder chose
+    //   their addresses. The ones the owner or another agent registered stay, and so does a target
+    //   stored before targets recorded their registrant (Lifecycle Central decision of 2026-12-16).
+    // The card the node publishes follows the key by its read rule (services/agent/card.ts cardFollowsKey).
     const { refreshTokensEnded } = await endAgentCredentials(storage, gaii, {
-      key: keyPair.publicKey, fields: { approvedByPat: viaPat }, holderChanged: false, tunnel: 'rekeyed',
+      key: keyPair.publicKey, fields: { approvedByPat: viaPat }, holderChanged: false, endTargetsItRegistered: true, tunnel: 'rekeyed',
       closeConnections: patApprovalHooks.closeConnections,
     });
 

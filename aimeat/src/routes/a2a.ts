@@ -45,6 +45,8 @@
  * @structure a2aRouter(config, storage)
  * @usage app.use(a2aRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The A2A caller carries the token's iat and iatMs, which a delivery target registered
+ *     over A2A records (security review portion 19).
  *   2026-10-27 — The directory card and its new JSON-RPC interface live in services/a2a-directory.ts;
  *     the card names the interface instead of an empty list and drops the 0.3 top-level `url`.
  *   2026-10-19 — Every A2A card this router builds carries `iconUrl`, the absolute address of the
@@ -230,7 +232,9 @@ export function a2aRouter(config: AimeatConfig, storage: Storage): Router {
         // The scopes travel with the caller because the gate is per JSON-RPC METHOD, not per HTTP
         // door: one requireScope() here would have to name one word and be wrong for every other
         // method behind it. The handler asks the same question requireScope asks, method by method.
-        const caller: A2ACaller = who.auth;
+        // The token's issue time goes with it: a delivery target registered here records it, so a key
+        // rotation can tell the targets an ended credential registered (services/agent/v2-messaging-ops.ts).
+        const caller: A2ACaller = { ...who.auth, iat: req.auth!.iat, iatMs: req.auth!.iatMs };
         const offerings = await offeringsForAgent(storage, agent);
         const card = a2aCardFor(config, agent, url, { offerings, iconUrl: await iconUrlFor(agent) });
         return serveRpc(new AimeatA2ARequestHandler(storage, config, agent, caller, card), req.auth!.sub)(req, res, next);

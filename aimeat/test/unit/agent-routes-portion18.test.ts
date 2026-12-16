@@ -18,6 +18,8 @@
  *     while the request ran.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-routes-portion18.test.ts
  * @version-history
+ *   2026-12-16 — The carried-score import uses 40, under the new cap of 50 (Lifecycle Central decision
+ *     of 2026-12-16; security review portion 19).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 18, fix agent FY1).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -258,10 +260,12 @@ describe('an agent import', () => {
         expect((await storage.getAgent(gaii('carried-text')))?.trustScore).toBe(50);
     });
 
+    // The carried score was 60, under the cap of 65 then; the cap is 50 since the Lifecycle Central
+    // decision of 2026-12-16, so a score under it is 40 here. The use is the same: a score under the cap is kept.
     it('imports a valid agent with the trust score it carried (use kept)', async () => {
-        const r = await call('/v1/agents/import', { method: 'POST', token: ownerToken, body: { agent: { name: 'carried', owner: OWNER, trust_score: 60 } } });
+        const r = await call('/v1/agents/import', { method: 'POST', token: ownerToken, body: { agent: { name: 'carried', owner: OWNER, trust_score: 40 } } });
         expect(r.status).toBe(201);
-        expect((await storage.getAgent(gaii('carried')))?.trustScore).toBe(60);
+        expect((await storage.getAgent(gaii('carried')))?.trustScore).toBe(40);
     });
 });
 

@@ -8,6 +8,8 @@
  *   upsert / get / list / delete / recordAttempt / deleteByOwner
  * @usage Object.assign(PostgresKyselyStorage.prototype, agentV2MessagingMethods)
  * @version-history
+ *   2026-12-16 — A delivery target stores registeredBy and registeredCredentialIssuedAt (migration
+ *     0169); a replace writes the replacer's (security review portion 19).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  */
 import { sql, type Selectable } from 'kysely';
@@ -43,6 +45,8 @@ function toConfig(r: Selectable<AgentV2PushConfig>): AgentV2PushConfigRecord {
     lastFailureAt: r.lastFailureAt ?? null,
     failCount: Number(r.failCount ?? 0),
     disabledAt: r.disabledAt ?? null,
+    registeredBy: r.registeredBy ?? null,
+    registeredCredentialIssuedAt: r.registeredCredentialIssuedAt ?? null,
   };
 }
 
@@ -90,12 +94,17 @@ export const agentV2MessagingMethods = {
         createdAt: c.createdAt, updatedAt: c.updatedAt,
         lastSuccessAt: c.lastSuccessAt ?? null, lastFailureAt: c.lastFailureAt ?? null,
         failCount: c.failCount, disabledAt: c.disabledAt ?? null,
+        registeredBy: c.registeredBy ?? null,
+        registeredCredentialIssuedAt: c.registeredCredentialIssuedAt ?? null,
       }).onConflict((oc) => oc.column('id').doUpdateSet({
         principal: c.principal, taskId: c.taskId ?? null, url: c.url, token: c.token ?? null,
         authSchemes: c.authSchemes, authCredentials: c.authCredentials ?? null,
         updatedAt: c.updatedAt,
         // Re-registering is how a person clears a target the node gave up on.
         lastFailureAt: null, failCount: 0, disabledAt: null,
+        // A replace is a registration by the replacer (services/agent/v2-messaging-ops.ts setPushTarget).
+        registeredBy: c.registeredBy ?? null,
+        registeredCredentialIssuedAt: c.registeredCredentialIssuedAt ?? null,
       })).execute();
     } catch (err) { throw dbError('upsertAgentV2PushConfig', err); }
   },

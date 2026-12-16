@@ -24,6 +24,8 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-16 — registerAgentV2MessagingTools gets credentialIssuedAt, so a delivery target set over
+ *     MCP records the request token's issue time (security review portion 19).
  *   2026-12-16 — registerExchangeRunTools takes the session's caller, whose roles go with a metered app-tool call.
  *   2026-12-15 — registerOrganismDeleteTools: deleting an organism or a workspace (two tools, mcp/organism-delete.ts).
  *   2026-12-12 — registerAppFeedbackTools: the app feedback tools (mcp/app-feedback.ts).
@@ -268,6 +270,8 @@ export interface ServerToolDeps {
     peers: Map<string, PeerInfo>;
     /** The session's live bearer, for the tools that re-present it to the node's own routes. */
     getToken: () => string | undefined;
+    /** This request's token issue time (mcp/request-authority.ts issuedAt), which a delivery target records. */
+    credentialIssuedAt?: () => { iat?: number; iatMs?: number };
     emitResourceUpdated: (agentGaii: string, uri: string) => void;
     emitResourceListChanged: (agentGaii: string) => void;
     /** The v2 surface this session is on, 'all' on /v1/mcp. The handbook tool answers by it. */
@@ -396,7 +400,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerAgentMessageTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     // The v2 turn, beside the dashboard thread above it and the federated DM below. A session
     // here authenticates against an agent record, so the ops see the session caller with the agent role.
-    registerAgentV2MessagingTools(mcp, storage, config, agentGaii, owner, caller);
+    registerAgentV2MessagingTools(mcp, storage, config, agentGaii, owner, caller, deps.credentialIssuedAt);
     // The v2 task handle, beside the dashboard work item registered above. Both stay.
     registerAgentV2TaskTools(mcp, storage, config, agentGaii, owner, caller);
     registerDmMessageTools(mcp, storage, config, agentGaii, peers, scopes, caller);

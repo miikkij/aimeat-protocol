@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — POST /v1/agents/import caps the trust score a bundle carries at 50, a new agent's
+ *     start, in place of 65 (Lifecycle Central decision of 2026-12-16; security review portion 19).
  *   2026-12-16 — PATCH /v1/agents/:name/scopes takes its list through the normaliser the configure
  *     surfaces use (services/agent/profile-write.ts normaliseScopeList): at most 200 words of at most 64
  *     characters; a word past the node ceiling is still INVALID_SCOPES. It asks agentScopeListRefusal,
@@ -157,7 +159,10 @@ import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../se
 import { patApprovalHooks } from './pat-approval-hooks.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
-const READ_IN_PERSON = 'Letting an agent read your mail is your own decision, so only you, signed in yourself, can make it here.';
+/** The highest trust score an imported agent starts with: 50, a new agent's start (decision of 2026-12-16). */
+const IMPORTED_TRUST_CAP = 50;
+
+const READ_IN_PERSON ='Letting an agent read your mail is your own decision, so only you, signed in yourself, can make it here.';
 
 export function registerManagementRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   // POST /v1/agents/:gaii/export — Export agent data for portability (owner auth)
@@ -292,11 +297,13 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     const keyPair = await generateKeyPair();
     const now = new Date().toISOString();
 
-    // Import with capped trust score (new node starts lower). A value that is not a finite number
-    // starts at 50, as a new agent does, and a negative one at 0: Math.min passed text and NaN
-    // through to the record.
+    // The trust score a bundle carries is capped at 50, the score a new agent starts with on this
+    // node: a bundle is written by its holder, so it can claim any score, and this node has seen
+    // none of the agent's work (Lifecycle Central decision of 2026-12-16, an imported agent starts
+    // with a trust score of at most 50). A value that is not a finite number starts at 50 and a
+    // negative one at 0: Math.min passed text and NaN through to the record.
     const carriedTrust = typeof agentData.trust_score === 'number' && Number.isFinite(agentData.trust_score) ? agentData.trust_score : 50;
-    const importedTrust = Math.min(Math.max(carriedTrust, 0), 65);
+    const importedTrust = Math.min(Math.max(carriedTrust, 0), IMPORTED_TRUST_CAP);
 
     const agent = await storage.createAgent({
       name: agentData.name,

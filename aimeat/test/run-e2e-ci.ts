@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-agent-push-registrant.ts and e2e-agent-import-trust.ts join the list (not the guard
+ *     tier): a rekey or a migration ends only the delivery targets the old credential registered, and an
+ *     imported agent's trust score is capped at 50 (security review portion 19).
  *   2026-12-16 -- e2e-agent-holder-change.ts and e2e-agent-key-change.ts join the list (not the guard tier): a
  *     move, a migration, a rekey, a device takeover and the end of an approval end the old holder's
  *     credentials, card and delivery targets, and the new holder works at once (security review portion 18).
@@ -1191,6 +1194,10 @@ const ALL_SUITES = [
     // credentials, published card and delivery targets; the new holder works at once. Opens real tunnels.
     'test/e2e-agent-holder-change.ts',
     'test/e2e-agent-key-change.ts',
+    // A rekey or a migration ends the delivery targets the old credential registered and keeps the
+    // owner's and the other agents'; the new holder's target works at once. Opens a real tunnel.
+    'test/e2e-agent-push-registrant.ts',
+    'test/e2e-agent-import-trust.ts',      // an imported agent starts with a trust score of at most 50
     'test/e2e-agent-propose-mcp.ts',       // an agent proposed over MCP: refused to the agent and another owner, created by the owner's approval
     // The programs a computer may start for its agents: reported by each agent, asked of the owner,
     // allowed and stopped on REST and MCP, and the decision delivered over the tunnel. Opens real tunnels.

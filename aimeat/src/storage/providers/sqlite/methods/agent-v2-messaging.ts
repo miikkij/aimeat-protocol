@@ -8,6 +8,8 @@
  *   upsert / get / list / delete / recordAttempt / deleteByOwner
  * @usage Object.assign(SqliteStorage.prototype, agentV2MessagingMethods)
  * @version-history
+ *   2026-12-16 — A delivery target stores registeredBy and registeredCredentialIssuedAt; a replace
+ *     writes the replacer's (security review portion 19).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  */
 import type { AgentV2MessageRecord, AgentV2PushConfigRecord } from '../../../interface.js';
@@ -45,6 +47,8 @@ function toConfig(row: Record<string, unknown>): AgentV2PushConfigRecord {
     lastFailureAt: (row.lastFailureAt as string) ?? null,
     failCount: Number(row.failCount ?? 0),
     disabledAt: (row.disabledAt as string) ?? null,
+    registeredBy: (row.registeredBy as string) ?? null,
+    registeredCredentialIssuedAt: (row.registeredCredentialIssuedAt as string) ?? null,
   };
 }
 
@@ -89,18 +93,20 @@ export const agentV2MessagingMethods = {
     this.db.prepare(
       `INSERT INTO agent_v2_push_configs
          (id, principal, taskId, owner, url, token, authSchemes, authCredentials, createdAt, updatedAt,
-          lastSuccessAt, lastFailureAt, failCount, disabledAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          lastSuccessAt, lastFailureAt, failCount, disabledAt, registeredBy, registeredCredentialIssuedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          principal = excluded.principal, taskId = excluded.taskId, url = excluded.url,
          token = excluded.token,
          authSchemes = excluded.authSchemes, authCredentials = excluded.authCredentials,
          updatedAt = excluded.updatedAt,
-         lastFailureAt = NULL, failCount = 0, disabledAt = NULL`
+         lastFailureAt = NULL, failCount = 0, disabledAt = NULL,
+         registeredBy = excluded.registeredBy, registeredCredentialIssuedAt = excluded.registeredCredentialIssuedAt`
     ).run(
       c.id, c.principal, c.taskId ?? null, c.owner, c.url, c.token ?? null, JSON.stringify(c.authSchemes),
       c.authCredentials ?? null, c.createdAt, c.updatedAt,
       c.lastSuccessAt ?? null, c.lastFailureAt ?? null, c.failCount, c.disabledAt ?? null,
+      c.registeredBy ?? null, c.registeredCredentialIssuedAt ?? null,
     );
   },
 

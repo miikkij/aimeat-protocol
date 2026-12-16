@@ -30,6 +30,8 @@
  *            grants another party made to a deleted agent's exact GAII
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-account-doors
  * @version-history
+ *   2026-12-16 — Test 17: an imported trust score is capped at 50, not 65 (Lifecycle Central decision of
+ *     2026-12-16; security review portion 19).
  *   2026-12-15 — Rule 2b: registered GHIIs read back from GET /v1/ghii/{ghii}, a login token used on
  *     GET /v1/ghii/me, refused registrations, imports and agent creates shown to have made nothing.
  *   v1.14.0 — 2026-10-20 — Phase 14. 67: an erased account's organism membership and its entries in
@@ -419,13 +421,13 @@ await test('16. Import naming ANOTHER owner → 403 ACCESS_DENIED', async () => 
     assert(underB.status === 404, `no agent was made under the other owner: ${underB.status}`);
 });
 
-await test('17. Import the export back under a fresh name → 201, fresh keys, trust capped at 65', async () => {
+await test('17. Import the export back under a fresh name → 201, fresh keys, trust capped at 50', async () => {
     const body = { ...exported, agent: { ...exported.agent, name: importedName, trust_score: 99 } };
     const r = await json('/v1/agents/import', { method: 'POST', headers: auth(A.token), body: JSON.stringify(body) });
     assert(r.status === 201, `import ${r.status}: ${JSON.stringify(r.body.error)}`);
     const d = r.body.data;
     assert(d.agent.gaii === `${importedName}#${A.name}@${NODE_ID}`, `imported gaii: ${d.agent.gaii}`);
-    assert(d.agent.trust_score === 65, `an imported trust score is capped at 65, got ${d.agent.trust_score}`);
+    assert(d.agent.trust_score === 50, `an imported trust score is capped at 50, got ${d.agent.trust_score}`);
     assert(d.agent.morsel_balance === 0, `an agent carries no balance of its own, got ${d.agent.morsel_balance}`);
     assert(d.imported.memories >= 1, `memories imported: ${d.imported.memories}`);
     assert(typeof d.imported.actions === 'number', 'actions counted');

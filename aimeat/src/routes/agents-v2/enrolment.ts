@@ -34,6 +34,9 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-16 — A migration ends the delivery targets the agent's old credentials registered and keeps
+ *     the ones the owner or another agent registered (Lifecycle Central decision of 2026-12-16; security
+ *     review portion 19).
  *   2026-12-16 — A move and a migration end the agent's old credentials through the shared cut
  *     (services/agent/credential-cut.ts endAgentCredentials): every credential issued before the new
  *     key is refused (`credentialsValidAfter`), the MCP OAuth refresh tokens are deleted, and a
@@ -309,10 +312,12 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         // end. A MIGRATION keeps the agent on the connector enrolling it, which attaches the agent with
         // the new credential and so replaces the identity wherever it was held
         // (services/connect-tunnel.ts replaceIdentity); a cut here could detach the very socket this
-        // request's answer travels back on. Its delivery targets stay, as a rekey keeps them.
+        // request's answer travels back on. The delivery targets its old credentials registered end, as
+        // at a rekey; the ones the owner or another agent registered stay (Lifecycle Central decision of
+        // 2026-12-16).
         const moved = grant.kind === 'move';
         await endAgentCredentials(storage, gaii, {
-          key: item.publicKeyBase64, fields, holderChanged: moved, tunnel: moved ? 'moved' : null,
+          key: item.publicKeyBase64, fields, holderChanged: moved, endTargetsItRegistered: true, tunnel: moved ? 'moved' : null,
           closeConnections: (p) => {
             if (moved) {
               try { tunnels.closeForGaii(p, 'moved'); } catch (err) {

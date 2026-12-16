@@ -18,6 +18,8 @@
  *   validatePushConfigInput · publicPushConfig
  * @usage const { ok, defects, parts } = validateMessageInput(req.body);
  * @version-history
+ *   2026-12-16 — publicPushConfig answers `registered_by`: who registered the target, null on one
+ *     stored before the node recorded it (security review portion 19).
  *   v1.1.0 — 2026-12-13 — Every string a caller sends has a length limit: a push target's url, id, token,
  *     scheme names and credentials (PUSH_LIMITS), and a turn's `to`, a file part's uri, name and media
  *     type, and the metadata of a part and of the turn (MESSAGE_LIMITS). Until now only the text and data
@@ -315,6 +317,8 @@ export function publicPushConfig(c: AgentV2PushConfigRecord): {
   created_at: string; updated_at: string;
   last_success_at: string | null; last_failure_at: string | null;
   fail_count: number; disabled_at: string | null;
+  /** Who registered it, null on a target stored before the node recorded it. */
+  registered_by: string | null;
 } {
   return {
     id: c.id,
@@ -328,5 +332,6 @@ export function publicPushConfig(c: AgentV2PushConfigRecord): {
     last_failure_at: c.lastFailureAt,
     fail_count: c.failCount,
     disabled_at: c.disabledAt,
+    registered_by: c.registeredBy ?? null,
   };
 }

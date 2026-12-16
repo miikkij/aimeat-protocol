@@ -13,9 +13,11 @@
  *   register a delivery target for itself and not for a sibling. Registering one for somebody else
  *   is the account holder's move, and it is made on a surface where the account holder is present.
  *
- * @structure registerAgentV2MessagingTools(mcp, storage, config, getAgentGaii, getOwner, caller?)
- * @usage registerAgentV2MessagingTools(mcp, storage, config, () => agentGaii, () => owner, caller);
+ * @structure registerAgentV2MessagingTools(mcp, storage, config, getAgentGaii, getOwner, caller?, credentialIssuedAt?)
+ * @usage registerAgentV2MessagingTools(mcp, storage, config, () => agentGaii, () => owner, caller, authority.issuedAt);
  * @version-history
+ *   2026-12-16 — The principal handed to the operations carries the request token's issue time, which
+ *     aimeat_v2_push_set records on the target (security review portion 19).
  *   2026-12-15 — reply() is exported, the one the v2 task tools answer with (portion 15 coherence remark 17).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -57,8 +59,11 @@ export function registerAgentV2MessagingTools(
   /** The session's caller (services/caller-context.ts). register-all.ts passes it; a caller that does
    *  not (test/unit/v2-list-concise.test.ts) gets the same agent built from the arguments above. */
   caller: () => CallerContext = () => agentSessionCaller(getAgentGaii(), getOwner(), [], config.nodeId, storage),
+  /** The current request token's issue time (mcp/request-authority.ts issuedAt). A delivery target
+   *  records it, so a key rotation ends the targets an ended credential registered. */
+  credentialIssuedAt: () => { iat?: number; iatMs?: number } = () => ({}),
 ): void {
-  const principal = (): Principal => caller().auth;
+  const principal = (): Principal => ({ ...caller().auth, ...credentialIssuedAt() });
 
   mcp.registerTool(
     'aimeat_v2_message_send',
