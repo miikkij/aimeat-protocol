@@ -23,6 +23,9 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { withLentHold } from '../../src/services/federation/member-act/pacing.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('member-act-lent-hold-isolation.test.ts');
 
 const SQLITE_PATH = `./test/.lent-hold-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
