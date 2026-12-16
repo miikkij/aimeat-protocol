@@ -12,6 +12,7 @@
  *   typed still in it and the reason in the dialog's words; a node that sends no mail shows no field.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-modal-optional-email.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-28 — Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -131,6 +132,7 @@ describe('Create account without the email gate, on a node that sends mail', () 
   beforeAll(async () => {
     installDom({ emailRequired: false, emailLogin: true });
     vi.resetModules();
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     ({ showLoginModal } = await import('../../src/static/sdk-libs/auth/modal.js'));
   });
   afterEach(focusTimer);
@@ -250,6 +252,7 @@ describe('Create account on a node that sends no mail', () => {
   beforeAll(async () => {
     installDom({ emailRequired: false, emailLogin: false });
     vi.resetModules();
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     ({ showLoginModal } = await import('../../src/static/sdk-libs/auth/modal.js'));
   });
 

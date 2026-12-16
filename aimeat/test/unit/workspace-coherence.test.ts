@@ -15,6 +15,7 @@
  *       the same moment lost one of them
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-coherence.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (coherence review C1 to C5).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -59,7 +60,7 @@ async function world(): Promise<SqliteStorage> {
     const storage = new SqliteStorage(':memory:');
     await storage.createOrganism({
         id: ORG, name: 'Coherence', description: 'x', type: 'project', interests: [],
-        creatorGhii: `dave@${NODE}`, admins: [`dave@${NODE}`, `carol@${NODE}`], members: [], agentGaiis: [],
+        creatorGhii: `dave@${NODE}`, createdBy: `dave@${NODE}`, owners: [`dave@${NODE}`], admins: [`dave@${NODE}`, `carol@${NODE}`], members: [], agentGaiis: [],
         boardId: 'board-coherence', joinPolicy: 'open', maxMembers: 100, visibility: 'public',
         moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
         memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),

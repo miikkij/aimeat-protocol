@@ -9,6 +9,7 @@
  *   visibility, the group or workspace, the store); a base64 string still goes inline; a refusal
  *   throws the node's sentence.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-26 — Initial (wish-aimeat-storage-upload-l-hett-tiedoston-yhdell-put-pyynn-ll-j).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -61,6 +62,7 @@ beforeEach(() => {
 });
 
 async function lib() {
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/storage/index.js');
   return (globalThis as any).window.AIMEAT.storage;
 }

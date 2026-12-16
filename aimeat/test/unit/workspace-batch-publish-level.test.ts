@@ -12,6 +12,7 @@
  *   - the workflow space, reached through an id with dots (F-ea534ebb98).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-batch-publish-level.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — Initial (security audit 2026-12-13, portion 6): each refusal test was red before the fix.
  */
 
@@ -31,7 +32,7 @@ const now = () => new Date().toISOString();
 function organism(): OrganismRecord {
   return {
     id: ORG, name: 'Level', description: 'x', type: 'project', interests: [],
-    creatorGhii: `alice@${NODE}`, admins: [`alice@${NODE}`], members: [`alice@${NODE}`], agentGaiis: [],
+    creatorGhii: `alice@${NODE}`, createdBy: `alice@${NODE}`, owners: [`alice@${NODE}`], admins: [`alice@${NODE}`], members: [`alice@${NODE}`], agentGaiis: [],
     boardId: 'board-level', joinPolicy: 'open', maxMembers: 100, visibility: 'public',
     moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),

@@ -9,6 +9,7 @@
  *   field first. Before, the consent page forced the emailed link on every node, and on aimeat.io a
  *   person reached the password field only through Create account and back.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-30 — Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -30,6 +31,7 @@ beforeAll(async () => {
     getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el,
     addEventListener() {}, head: el(), body: el(), documentElement: { ...el(), lang: 'en' }, cookie: '',
   };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ loginLinkViewHtml } = await import('../../src/static/sdk-libs/auth/modal-login-link.js') as any);
 });
 

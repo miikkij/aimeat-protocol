@@ -9,6 +9,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=organism-provision
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-15 — Rule 2b: refused organism and workspace creates read back as no new item on the
  *     owner's lists; the valid contact, the meta/skills keys and the backfilled workspace read back;
  *     refused undeclared-space writes and the invalid contact read back as not stored.
@@ -49,7 +50,7 @@ async function json(path: string, opts: RequestInit = {}) {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const ct = res.headers.get('content-type') ?? '';
     const body = ct.includes('json') ? await res.json() as Record<string, unknown> : { _raw: await res.text() };
-    return { status: res.status, body: body as { ok?: boolean; data?: Record<string, unknown>; error?: { code?: string } } };
+    return { status: res.status, body: body as { ok?: boolean; data?: Record<string, any>; error?: { code?: string } } };
 }
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const codeVerifier = randomBytes(32).toString('base64url');
@@ -101,7 +102,7 @@ async function main() {
         const r = await json('/v1/organisms', { method: 'POST', headers: { Authorization: `Bearer ${appNoScope}` }, body: JSON.stringify({ name: 'Nope CRM', type: 'project', visibility: 'private' }) });
         assert(r.status === 403, `expected 403, got ${r.status}`);
         const mine = await json(`/v1/organisms?member=${owner}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
-        assert(mine.status === 200 && !JSON.stringify(mine.body.data.organisms ?? []).includes('Nope CRM'), `the refused create left an organism: ${JSON.stringify(mine.body.data ?? mine.body.error)}`);
+        assert(mine.status === 200 && !JSON.stringify(mine.body.data?.organisms ?? []).includes('Nope CRM'), `the refused create left an organism: ${JSON.stringify(mine.body.data ?? mine.body.error)}`);
     });
 
     await test('app WITH organism:write CREATES an organism → 201 (scope path)', async () => {
@@ -204,7 +205,7 @@ async function main() {
         const problem = undeclaredProblem(r, 'crm.nowhere');
         assert(problem === '', `intake form definition: ${problem}`);
         const forms = await json(`/v1/intake/forms?organism_id=${orgId}&ws=${ws}`, { headers: auth(ownerToken) });
-        assert(forms.status === 200 && !(forms.body.data.forms as Array<{ form_id: string }>).some(f => f.form_id === 'nowhere'), `the refused form is not listed: ${forms.status} ${JSON.stringify(forms.body.data ?? forms.body.error)}`);
+        assert(forms.status === 200 && !(forms.body.data?.forms as Array<{ form_id: string }>).some(f => f.form_id === 'nowhere'), `the refused form is not listed: ${forms.status} ${JSON.stringify(forms.body.data ?? forms.body.error)}`);
     });
 
     await test('meta.*, skills.* and access.* keys are not spaces and keep writing (a skill file named notes.draft included)', async () => {
@@ -387,7 +388,7 @@ async function main() {
     const wsNames = async (): Promise<string[]> => {
         const l = await json(`/v1/organisms/${orgId}/workspaces`, { headers: auth(ownerToken) });
         assert(l.status === 200, `workspace list: ${l.status} ${JSON.stringify(l.body.error)}`);
-        return (l.body.data.workspaces as Array<{ name: string }>).map(w => w.name);
+        return (l.body.data?.workspaces as Array<{ name: string }>).map(w => w.name);
     };
 
     await test('app WITHOUT organism:write CANNOT create a workspace → 403', async () => {

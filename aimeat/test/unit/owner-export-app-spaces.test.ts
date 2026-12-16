@@ -10,6 +10,7 @@
  *   the size measured before a start counts the space in its parts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owner-export-app-spaces.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -39,7 +40,7 @@ let bobApp = '';
 async function publish(ownerGhii: string, ownerName: string, filename: string): Promise<string> {
   await storage.createApp({
     ownerGaii: ownerGhii, ownerName, filename, versionNumber: 1, manifest: { name: filename } as AppRecord['manifest'],
-    mimeType: 'text/html', size: 10, data: '<html></html>', createdAt: new Date().toISOString(),
+    mimeType: 'text/html', size: 10, data: Buffer.from('<html></html>'), createdAt: new Date().toISOString(),
   } as AppRecord);
   return (await storage.getAppIdentityByApp(ownerGhii, filename))!.appId;
 }

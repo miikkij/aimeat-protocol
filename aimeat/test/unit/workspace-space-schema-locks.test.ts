@@ -15,6 +15,7 @@
  *   added without a schema is still added.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-space-schema-locks.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (security audit 2026-12-13, F-507363d759, F-9282ec28e8, F-0603899583).
  */
 import { describe, it, expect } from 'vitest';
@@ -41,7 +42,7 @@ async function world(): Promise<SqliteStorage> {
     const storage = new SqliteStorage(':memory:');
     await storage.createOrganism({
         id: ORG, name: 'Locks', description: 'x', type: 'project', interests: [],
-        creatorGhii: `dave@${NODE}`, admins: [`dave@${NODE}`], members: [], agentGaiis: [],
+        creatorGhii: `dave@${NODE}`, createdBy: `dave@${NODE}`, owners: [`dave@${NODE}`], admins: [`dave@${NODE}`], members: [], agentGaiis: [],
         boardId: 'board-locks', joinPolicy: 'open', maxMembers: 100, visibility: 'public',
         moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
         memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),
@@ -100,7 +101,7 @@ describe('a schema sent with an added space locks only that space', () => {
         const storage = await world();
         const plain = storage.setMemoryIfVersion.bind(storage);
         (storage as unknown as { setMemoryIfVersion: typeof plain }).setMemoryIfVersion = async (rec, v) =>
-            rec.key === `${root}.meta.manifest` ? false : plain(rec, v);
+            rec.key === `${root}.meta.manifest` ? null : plain(rec, v);
         const r = await addWorkspaceSpaces({ storage: storage as never, config }, bob, {
             orgId: ORG, ws: WS, spaces: [{ name: 'tasks', namespace: 'shared.tasks', mode: 'records' }], schemas: { 'shared.tasks': STRICT },
         });

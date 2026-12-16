@@ -7,6 +7,7 @@
  *   (src/services/notifications/recipient-words.ts fillNotifTemplate).
  * @usage pnpm exec vitest run test/unit/notice-missing-vars.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-11-27 — Initial: an older stored service notice showed its raw placeholders.
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,7 @@ describe('a notice that lacks every optional variable', () => {
     for (const key of KEYS) {
       it(`${key} in ${l}: the page shows no brace, and names whom to ask`, async () => {
         lang = l;
+        // @ts-expect-error a browser module under public/ with no declaration file
         const { bodyOf, titleOf } = await import('../../public/js/services/notifications.js');
         // Only what the oldest stored notice carried: the service's name.
         const n = { title: 'x', body: 'x', i18n: { key, vars: { service: 'Desk Helper' } } };

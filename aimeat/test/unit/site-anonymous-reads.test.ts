@@ -8,6 +8,7 @@
  *   server says the mode in window.__SITE (routes/portal-spa.ts) and the browser asks site.js
  *   anonymousReads() before it asks for the token (views/appcat/dialogs/app-io.js).
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-28 — Initial.
  */
 import { describe, it, expect, afterEach } from 'vitest';
@@ -19,6 +20,7 @@ const read = (p: string) => readFileSync(join(root, p), 'utf-8');
 
 async function anonymousReadsWith(site: unknown): Promise<boolean> {
   (globalThis as any).window = { __SITE: site };
+  // @ts-expect-error a browser module under public/ with no declaration file
   const mod = await import('../../public/js/site.js');
   return mod.anonymousReads();
 }

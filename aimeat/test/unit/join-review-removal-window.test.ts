@@ -10,6 +10,7 @@
  *   organism read. On both backends.
  * @usage cd aimeat && pnpm exec vitest run test/unit/join-review-removal-window.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — The removal runs through removeOrganismMember, as an admin's removal does, instead of
  *     direct storage writes; both changes now take the organism's member-list lock.
  *   2026-12-14 — Initial (change-prover run on f5fb43c05).
@@ -45,7 +46,7 @@ describe.each(names)('%s: join review beside a member removal', provider => {
     const tag = randomUUID().slice(0, 8);
     const org = `org-${tag}`, alice = `alice-${tag}`, carol = `carol-${tag}`, bob = `bob-${tag}`;
     await s.createOrganism({
-      id: org, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: alice, admins: [alice],
+      id: org, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: alice, createdBy: alice, owners: [alice], admins: [alice],
       members: [alice, carol], agentGaiis: [], boardId: `b-${tag}`, joinPolicy: 'approval_required', maxMembers: 10, visibility: 'private',
       moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
       memoryNamespace: `organism.${org}`, createdAt: now(), updatedAt: now(),

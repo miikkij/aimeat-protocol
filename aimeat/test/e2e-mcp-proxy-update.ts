@@ -13,6 +13,7 @@
  *   THE UPSTREAM is a real MCP server on 127.0.0.1, a fixed distance above the node's port.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-proxy-update
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — Initial, moved out of e2e-mcp-proxy.ts (Phase 5), which is past the 800-line limit (Rule 2b,
  *     stub scan round 2 B4).
  */
@@ -44,9 +45,9 @@ const upstream = http.createServer(async (req, res) => {
         const srv = new McpServer({ name: 'e2e-mcp-proxy-update', version: '1.0.0' });
         srv.registerTool('echo', { description: 'Repeats its input.', inputSchema: z.object({ text: z.string() }), annotations: { readOnlyHint: true } },
             async ({ text }) => ({ content: [{ type: 'text', text: `echo:${text}` }] }));
-        const created = new NodeStreamableHTTPServerTransport({
+        const created: NodeStreamableHTTPServerTransport = new NodeStreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
-            onsessioninitialized: (id: string) => transports.set(id, created),
+            onsessioninitialized: (id: string) => { transports.set(id, created); },
         });
         transport = created;
         await srv.connect(created);

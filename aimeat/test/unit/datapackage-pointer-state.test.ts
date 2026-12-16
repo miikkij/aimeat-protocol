@@ -10,6 +10,7 @@
  *   a pointer rewritten with other terms or with its withdrawal cleared changes no answer.
  * @usage cd aimeat && pnpm exec vitest run test/unit/datapackage-pointer-state.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-11-01 — The public confirmation of plan D1.7: copied once, a forged one counts for nothing.
  *   v1.0.0 — 2026-11-01 — Initial (WP9e, cc-jouni-dataulos).
  */
@@ -83,7 +84,7 @@ describe('the sale terms and withdrawals of the existing pointers', () => {
         expect((await trustedPackageOf(storage, NODE, GHII, 'gone'))?.trusted.withdrawnAt).toBe('2026-10-20T00:00:00.000Z');
         // A package recorded before the record carried the confirmation (a node that ran the audience
         // step earlier): its pointer's confirmation counts until the pointer-state step has run.
-        await recordPackageAudience(storage, GHII, 'conf', `sha256:${H('4')}`, 'public');
+        await recordPackageAudience(storage, GHII, 'conf', `sha256:${H('4')}`, 'public', undefined, undefined, { restore: false });
         await put('datapkg/conf/latest.json', pointer('conf', H('4'), { visibility: 'public', personalPublicConfirmed: CONFIRMED }));
         expect((await trustedPackageOf(storage, NODE, GHII, 'conf'))?.trusted.personalPublicConfirmed).toEqual(CONFIRMED);
         const first = await recordPointerStateOnce(storage, config);

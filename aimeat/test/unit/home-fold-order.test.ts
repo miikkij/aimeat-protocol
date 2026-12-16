@@ -5,9 +5,11 @@
  *   place at the top, at the end, or after the block it follows in the layout.
  * @usage pnpm exec vitest run test/unit/home-fold-order.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-02 — Initial (wish-koti-osiot-voi-taittaa-kiinni-ja-kiinni-oleva-osio-kertoo-ly).
  */
 import { describe, expect, it } from 'vitest';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { orderBlocks } from '../../public/views/surface/home-order.js';
 
 const layout = ['nameplate', 'waiting', 'overview', 'fleet', 'agents', 'feed', 'trust'].map((key) => ({ key }));

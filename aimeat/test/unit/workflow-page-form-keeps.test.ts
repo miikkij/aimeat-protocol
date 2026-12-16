@@ -8,6 +8,7 @@
  *   and log_retention_days), and a run waiting at a question the node itself asks says it in the reader's words
  *   (frame.js verdictOf and nodeQuestionPrompt).
  * @version-history
+ *   v1.0.1 -- 2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L8).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -34,8 +35,11 @@ vi.mock('/js/i18n.js', async () => {
 });
 vi.mock('/js/swallowed.js', () => ({ swallowed: vi.fn() }));
 
+// @ts-expect-error a browser module under public/ with no declaration file
 const { formOf, defOf } = await import('../../public/views/profile/workflows/form.js');
+// @ts-expect-error a browser module under public/ with no declaration file
 const { verdictOf, nodeQuestionPrompt } = await import('../../public/views/profile/workflows/frame.js');
+// @ts-expect-error a browser module under public/ with no declaration file
 const { money } = await import('../../public/js/format.js');
 
 describe('a save through the form keeps what the form does not draw', () => {

@@ -17,6 +17,7 @@
  *   bundle still carries the risk marks.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-export-boundaries.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (security audit 2026-12-13 F-5491f50984; coherence review C3).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -59,7 +60,7 @@ describe('what a workspace export takes out, and for whom', () => {
         setThisNodeId(NODE);
         storage = new SqliteStorage(':memory:');
         await storage.createOrganism({
-            id: ORG, name: 'Org', description: 'x', type: 'project', interests: [], creatorGhii: 'alice', admins: ['alice'],
+            id: ORG, name: 'Org', description: 'x', type: 'project', interests: [], creatorGhii: 'alice', createdBy: 'alice', owners: ['alice'], admins: ['alice'],
             members: ['alice', 'bob'], agentGaiis: [], boardId: 'b1', joinPolicy: 'open', maxMembers: 10, visibility: 'private',
             moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
             memoryNamespace: `organism.${ORG}`, createdAt: at, updatedAt: at,

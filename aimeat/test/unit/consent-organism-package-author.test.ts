@@ -9,6 +9,7 @@
  *   asked the grantor's membership. An organism consent on any other key keeps today's rule.
  * @usage cd aimeat && pnpm exec vitest run test/unit/consent-organism-package-author.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (security review 2026-12-13, C5).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -50,7 +51,8 @@ describe('an organism consent on a knowledge package and its author\'s membershi
   afterEach(() => storage.close());
 
   const read = (owner: string, key: string) => checkConsentForRead(storage, key, owner, DAVE, 'owner');
-  const leave = () => storage.updateMembership('m-bob', { status: 'left' } as Partial<OrganismMembershipRecord>);
+  // Leaving deletes the membership row (services/organism/lifecycle.ts leaveOrganism); 'left' is no status a row can hold.
+  const leave = () => storage.deleteMembership('m-bob');
 
   it('use kept: a member reads the contributed package while its author is a member', async () => {
     expect((await read(BOB_AGENT, 'packages/p1/manifest')).allowed).toBe(true);

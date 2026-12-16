@@ -7,6 +7,7 @@
  *   in one batch, while a single direct write that skips ahead is still refused.
  * @usage cd aimeat && pnpm exec vitest run test/unit/memory-import-history-rows.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — Initial: written by the change-prover run on 54e907588, red before the import passed
  *     WriteGuardCtx.restoring.
  */
@@ -55,7 +56,7 @@ describe.each(names)('%s: a memory import puts a workspace record history back',
     const ghii = `${user}@${NODE}`;
     await storage.createGHII({ username: user, nodeId: NODE, ghii, displayName: user, ownerName: user, verificationLevel: 0, totpEnabled: false, createdAt: now(), updatedAt: now() } as GHIIRecord);
     await storage.createOrganism({
-      id: ORG, name: 'Import', description: 'x', type: 'project', interests: [], creatorGhii: ghii, admins: [ghii], members: [ghii], agentGaiis: [],
+      id: ORG, name: 'Import', description: 'x', type: 'project', interests: [], creatorGhii: ghii, createdBy: ghii, owners: [ghii], admins: [ghii], members: [ghii], agentGaiis: [],
       boardId: `board-${ORG}`, joinPolicy: 'open', maxMembers: 100, visibility: 'public',
       moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
       memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),

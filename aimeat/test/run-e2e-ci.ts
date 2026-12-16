@@ -18,6 +18,7 @@
  *   2026-12-16 -- e2e-agent-push-registrant.ts and e2e-agent-import-trust.ts join the list (not the guard
  *     tier): a rekey or a migration ends only the delivery targets the old credential registered, and an
  *     imported agent's trust score is capped at 50 (security review portion 19).
+ *   2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 -- e2e-agent-holder-change.ts and e2e-agent-key-change.ts join the list (not the guard tier): a
  *     move, a migration, a rekey, a device takeover and the end of an approval end the old holder's
  *     credentials, card and delivery targets, and the new holder works at once (security review portion 18).
@@ -3258,7 +3259,7 @@ function parseArgs(): string[] {
 
 function parseWorkers(): number {
     // The last one given: `pnpm test:e2e:sqlite --workers=12` adds its flag after the script's own.
-    const arg = process.argv.findLast(a => a.startsWith('--workers='));
+    const arg = process.argv.filter(a => a.startsWith('--workers=')).at(-1);
     const raw = arg ? arg.slice('--workers='.length) : (process.env.AIMEAT_E2E_WORKERS ?? '1');
     const n = Number(raw);
     if (!Number.isInteger(n) || n < 1 || n > 16) {

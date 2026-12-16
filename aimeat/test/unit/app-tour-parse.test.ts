@@ -8,6 +8,7 @@
  *   for the invitation travels in #aimeat-app-ref from the node (appRefSnippet) to the kit (appRef).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-tour-parse.test.ts
  * @version-history
+ *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 - 2026-11-22 - Initial (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -64,6 +65,7 @@ describe('the invitation switch in #aimeat-app-ref', () => {
   let appRef: () => any;
   beforeAll(async () => {
     restore = installGlobals({ motion: 'auto' });
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     ({ appRef } = await import('../../src/static/sdk-libs/_core/app-ref.js'));
   });
   afterAll(() => restore());

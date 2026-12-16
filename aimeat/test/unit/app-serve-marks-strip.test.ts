@@ -15,6 +15,7 @@
  *   silence: an app's own element that only looks like a mark is never touched.
  * @usage pnpm exec vitest run test/unit/app-serve-marks-strip.test.ts
  * @version-history
+ *   v1.6.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.6.0 - 2026-11-06 - The app body (TARGET-089) round-trips, alone and with every other mark.
  *   v1.5.0 - 2026-10-25 - The internet-open line round-trips, alone and with every other mark.
  *   v1.4.0 - 2026-10-19 - Modern nonblocking cookie loader and both legacy banner shapes round-trip.
@@ -333,7 +334,7 @@ describe('stripServedMarks: the owner\'s analytics tags and the behaviour script
     baseUrl: 'https://aimeat.io', analyticsTagsEnabled: true,
     cookieConsentEnabled: true, cookieConsentCategories: ['necessary'],
   } as unknown as AimeatConfig;
-  const settings = { enabled: true, clarityProjectId: 'k7x2m9qp1a', ga4MeasurementId: 'G-ABC123XYZ9', updatedAt: '' };
+  const settings = { enabled: true, clarityProjectId: 'k7x2m9qp1a', ga4MeasurementId: 'G-ABC123XYZ9', answerTest: false, answerTestCompany: null, updatedAt: '' };
 
   it('strips both, the cookie banner the tags bring included, back to the author\'s bytes', () => {
     const snippet = behaviourSnippet(config.baseUrl, 'alice@node-1', 'shop.html') + ownerTagsSnippet(config, settings);

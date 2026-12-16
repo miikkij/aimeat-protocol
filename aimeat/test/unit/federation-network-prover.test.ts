@@ -8,6 +8,7 @@
  *   3. An operator's suspended network-made link is not brought back by the other member's connect.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-prover.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (change-prover run).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -32,7 +33,7 @@ import type { PeerInfo } from '../../src/services/federation.js';
 
 const SQLITE_PATH = `./test/.federation-network-prover-${process.pid}.db`;
 const HUB = 'aimeat-unit-prover-hub';
-const config = { nodeId: HUB, baseUrl: 'https://hub.test', federationTimeoutMs: 1000 };
+const config = { nodeId: HUB, baseUrl: 'https://hub.test', federationTimeoutMs: 1000, federationUnvouchedNetworkTier: 'member' as const };
 let storage: Storage;
 
 beforeAll(async () => {

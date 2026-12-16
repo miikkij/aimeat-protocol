@@ -14,12 +14,17 @@
  *   the element is captured at pointerdown.
  * @usage cd aimeat && pnpm exec vitest run test/unit/pointer-capture-controls.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-25 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 const cortexDir = fileURLToPath(new URL('../../public/cortex-bundled/', import.meta.url));
 let restore: () => void;
@@ -35,8 +40,11 @@ beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
   // aimeat-input is a classic script that reads `this`/window as its global.
   new Function('window', 'self', readFileSync(cortexDir + 'aimeat-input.js', 'utf8')).call(window, window, window);
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   dom = await import('../../src/static/sdk-libs/atelier/dom.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   motion = await import('../../src/static/sdk-libs/atelier/motion.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   partsUi = await import('../../src/static/sdk-libs/atelier/parts-ui.js');
 });
 afterAll(() => restore());

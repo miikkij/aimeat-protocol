@@ -11,11 +11,13 @@
  *     so a renamed tool fails here and not in a person's chat;
  *   - the prompt names each app by its reference, and a long list is cut and counted.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-23 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { GAP_FIX, NAMED_APPS, gapPrompt } from '../../public/views/appcat/gap-prompt.js';
 
 const ROOT = join(import.meta.dirname, '../..');

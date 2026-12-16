@@ -10,12 +10,16 @@
  *   ask once.
  * @usage pnpm test -- sdk-auth-own-profile
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 let own: typeof import('../../src/static/sdk-libs/auth/own-profile.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 let aiState: typeof import('../../src/static/sdk-libs/auth/ai-state.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 let prefs: typeof import('../../src/static/sdk-libs/auth/display-prefs.js');
 
 const asked: string[] = [];
@@ -37,8 +41,11 @@ beforeAll(async () => {
         const body = String(url).includes('/v1/ghii/me') ? PROFILE : { ok: true, data: { main: { connected: true }, power: { state: 'ok' }, needs: [], capabilities: {} } };
         return { ok: true, status: 200, json: async () => body };
     };
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     own = await import('../../src/static/sdk-libs/auth/own-profile.js');
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     aiState = await import('../../src/static/sdk-libs/auth/ai-state.js');
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     prefs = await import('../../src/static/sdk-libs/auth/display-prefs.js');
 });
 

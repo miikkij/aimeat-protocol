@@ -9,13 +9,16 @@
  *   (src/static/sdk-libs/embed/record.js isRecord) gives no row, and embedRowsOf keeps only the
  *   person's own records.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
 import { describe, it, expect, vi } from 'vitest';
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 import { isRecord } from '../../src/static/sdk-libs/embed/record.js';
 
 vi.mock('/js/api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn(), api: vi.fn() }));
 
+// @ts-expect-error a browser module under public/ with no declaration file
 const { embedRowOf, embedRowsOf, isEmbedRecord } = await import('../../public/views/profile/data-wallet/embed-apps.js');
 
 const record = (over: Record<string, unknown> = {}) => ({

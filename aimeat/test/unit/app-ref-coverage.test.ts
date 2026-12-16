@@ -21,6 +21,8 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   2026-12-16 — GET /v1/pub ?filename is listed as a saved file name, not an app.
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-12 — The app feedback tools and GET /v1/apps/feedback ?app take the bare name.
  *   v1.0.5 — 2026-12-12 — An AI function's app binding (function.visibility.bindings[].app) resolves in ai-functions/references.ts.
  *   v1.0.4 — 2026-12-08 — The organism path and tool name an app by its stable id.
@@ -134,8 +136,9 @@ describe('PATHS: every route that names an app in its path takes the bare name',
 /** The request the middleware sees after optionalAuth(), and the URL it leaves. */
 async function through(url: string, auth?: Record<string, unknown>): Promise<string> {
   const store = {
-    async appFilenamesAmong(owner: { ownerName?: string }, candidates: string[]) {
-      const have = new Set(({ alice: ['shop.html'], me: ['shop.html', 'other.html'] } as Record<string, string[]>)[owner.ownerName ?? ''] ?? []);
+    async appFilenamesAmong(owner: { ownerGaii: string } | { ownerName: string }, candidates: string[]) {
+      const name = 'ownerName' in owner ? owner.ownerName : '';
+      const have = new Set(({ alice: ['shop.html'], me: ['shop.html', 'other.html'] } as Record<string, string[]>)[name ?? ''] ?? []);
       return candidates.filter(c => have.has(c));
     },
   };
@@ -470,6 +473,7 @@ const REST_NOT_A_HOSTED_APP: Record<string, string> = {
   'POST /v1/content/risk/release ref': 'A content-risk mark.',
   'POST /v1/connections/publish app_id': 'The label a channel owner\'s delegation gave an app, matched as the delegation stored it.',
   'POST /v1/connections/{id}/read/{resource} filename': 'A file in a connected account.',
+  'GET /v1/pub/{gaii}/{key} ?filename': 'The name a downloaded file is saved as.',
   'POST /v1/signals/{owner}/{streamId}/hit ref': 'A signal\'s reference.',
 };
 

@@ -8,6 +8,7 @@
  *   a scoped, revoked or expired one, and no notice when none is left.
  * @usage pnpm exec vitest run test/unit/owner-tokens-kept-notice.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-15 — The limited tokens, apps, outside apps and agents that keep working are counted, and an
  *     account with only those gets the notice (F-408185c39a; one assertion changed on the developer's
  *     decision, marked in place). The sending is tested on SQLite storage.
@@ -55,7 +56,7 @@ describe('the credentials besides the Full tokens (F-408185c39a)', () => {
     expect(n?.i18n?.vars).toMatchObject({ limited: 1, apps: 1, agents: 2, outside: 0 });
     expect(n?.body).toContain('limited access tokens (1), apps (1), outside apps (0) and agents (2)');
     expect(n?.body).not.toContain('"scoped"');
-    expect(n?.actions?.map(a => a.link)).toEqual(['/v1/profile#access', '/v1/profile#agents']);
+    expect(n?.actions?.map(a => ('link' in a ? a.link : undefined))).toEqual(['/v1/profile#access', '/v1/profile#agents']);
   });
 
   it('the Full-token line reads as before, and the rest follows it', () => {
@@ -63,9 +64,9 @@ describe('the credentials besides the Full tokens (F-408185c39a)', () => {
     const more = ownerTokensKeptNotice([pat('full', { grantOwner: true }), pat('scoped')], Date.now(), { agents: 0, apps: 0, outside: 1 });
     expect(only?.body).toBe('Signing out and a new password do not end your access tokens. These can still act as you: "full". If you do not know one of them, remove it on your Access page.');
     expect(only?.i18n?.key).toBe(OWNER_TOKENS_KEPT_TYPE);
-    expect(more?.body.startsWith('Signing out and a new password do not end your access tokens. These can still act as you: "full". ')).toBe(true);
+    expect(more?.body?.startsWith('Signing out and a new password do not end your access tokens. These can still act as you: "full". ')).toBe(true);
     expect(more?.i18n).toMatchObject({ key: `${OWNER_TOKENS_KEPT_TYPE}_more`, vars: { names: '"full"', count: 1, limited: 1, outside: 1 } });
-    expect(more?.actions?.map(a => a.link)).toEqual(['/v1/profile#access', '/v1/profile#ecosystem-apps']);
+    expect(more?.actions?.map(a => ('link' in a ? a.link : undefined))).toEqual(['/v1/profile#access', '/v1/profile#ecosystem-apps']);
   });
 
   it('an account with nothing left gets no notice, revoked and expired ones included', () => {

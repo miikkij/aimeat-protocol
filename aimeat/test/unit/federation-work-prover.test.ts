@@ -14,6 +14,7 @@
  *   that name the person.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-work-prover.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-12-15 — The requester agent's deletion and the provider account's erasure.
  *   v1.0.0 — 2026-12-15 — Initial (change-prover run).
  */
@@ -82,7 +83,7 @@ beforeAll(async () => {
   await initNodeKeys(kp.publicKey, kp.privateKey);
   home.key = await generateKeyPair();
   // The node's daily ceiling on morsels added from nothing: 5. The home is on the node's setting.
-  config = { ...loadConfig(), nodeId: PROV, baseUrl: 'https://prov.test', maxOperatorMintPerDay: 5 } as AimeatConfig;
+  config = { ...loadConfig().config, nodeId: PROV, baseUrl: 'https://prov.test', maxOperatorMintPerDay: 5 } as AimeatConfig;
   const peers = peerRegistry<PeerInfo>(PROV);
   const now = new Date().toISOString();
   peers.set(HOME, {

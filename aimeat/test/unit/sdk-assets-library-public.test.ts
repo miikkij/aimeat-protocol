@@ -11,6 +11,7 @@
  *   is that kind, and toPack() hands it to Phaser as json.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-assets-library-public.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-08 — Initial (wish-pelien-sis-lt-kaikille-assets-luettelo-pelidata-tulostaulu-y).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -51,6 +52,7 @@ beforeEach(() => {
 });
 
 async function lib(spec: Record<string, unknown> = {}) {
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   const mod = await import('../../src/static/sdk-libs/assets/library.js');
   return mod.library({ app: 'ridge', ...spec } as never) as any;
 }
@@ -107,6 +109,7 @@ describe('the game\'s own data', () => {
   });
 
   it('refuses the JSON itself as a data: address, and reads a record written before the kind existed', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const mod = await import('../../src/static/sdk-libs/assets/manifest.js');
     expect(() => mod.manifest({ app: 'ridge', data: { campaign: 'data:application/json;base64,e30=' } } as never)).toThrow(/data: URI/);
     const old = mod.manifest({ app: 'ridge', images: { hero: 'hero.png' } } as never) as any;

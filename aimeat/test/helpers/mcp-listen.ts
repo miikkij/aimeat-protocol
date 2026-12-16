@@ -10,6 +10,7 @@
  *   await s.ended(3000);   // true when the node ended the stream within 3 s
  *   await s.cancel();
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-15 — Initial (coherence C4).
  */
 
@@ -56,7 +57,7 @@ export async function openListenStream(base: string, token: string): Promise<Lis
     text += decoder.decode(chunk.value, { stream: true });
   }
   // One read in flight at a time, kept across waits, so no frame is dropped.
-  let pending: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
+  let pending: ReturnType<typeof reader.read> | null = null;
   return {
     get text() { return text; },
     async ended(ms: number): Promise<boolean> {

@@ -10,6 +10,7 @@
  *   a disable and enable.
  * @usage pnpm exec vitest run test/unit/operator-services-review.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-11-27 — An entry's id is its service's name while the entry exists (serviceNameRefusal).
  *   v1.0.0 — 2026-11-27 — Initial (operator services review, S1 to S10).
  */
@@ -176,12 +177,14 @@ describe('S5: the private read counts only while the present setting grants it',
 describe('S6: a credential agent does not write the setting', () => {
     it('refuses the stored credential and one being written; another operator agent and the operator pass', () => {
         const changes = (value: unknown) => ({ changes: [{ path: 'agents.operator_services', value }] });
-        expect(credentialSettingRefusal(config, { sub: CRED, roles: ['agent'] }, changes([entry({ scopes: [...W2, 'task:write'] })]))).toMatchObject({ status: 403 });
-        expect(credentialSettingRefusal(config, { sub: `new-cred#${OP}@${NODE}`, roles: ['agent'] }, changes([entry({ credential_agent: 'new-cred' })]))).toMatchObject({ status: 403 });
-        expect(credentialSettingRefusal(config, { sub: CRED, roles: ['agent'] }, { path: 'agents.operator_services' })).toMatchObject({ status: 403 });
-        expect(credentialSettingRefusal(config, { sub: `op-admin#${OP}@${NODE}`, roles: ['agent'] }, changes([entry()]))).toBeNull();
-        expect(credentialSettingRefusal(config, { sub: OP, roles: ['owner', 'operator'] }, changes([entry()]))).toBeNull();
-        expect(credentialSettingRefusal(config, { sub: CRED, roles: ['agent'] }, { changes: [{ path: 'scopes.max_agent_scopes', value: ['*'] }] })).toBeNull();
+        // The check reads the principal alone; the roles say who each caller is.
+        const caller = (sub: string, roles: string[]) => ({ sub, roles });
+        expect(credentialSettingRefusal(config, caller(CRED, ['agent']), changes([entry({ scopes: [...W2, 'task:write'] })]))).toMatchObject({ status: 403 });
+        expect(credentialSettingRefusal(config, caller(`new-cred#${OP}@${NODE}`, ['agent']), changes([entry({ credential_agent: 'new-cred' })]))).toMatchObject({ status: 403 });
+        expect(credentialSettingRefusal(config, caller(CRED, ['agent']), { path: 'agents.operator_services' })).toMatchObject({ status: 403 });
+        expect(credentialSettingRefusal(config, caller(`op-admin#${OP}@${NODE}`, ['agent']), changes([entry()]))).toBeNull();
+        expect(credentialSettingRefusal(config, caller(OP, ['owner', 'operator']), changes([entry()]))).toBeNull();
+        expect(credentialSettingRefusal(config, caller(CRED, ['agent']), { changes: [{ path: 'scopes.max_agent_scopes', value: ['*'] }] })).toBeNull();
     });
 });
 

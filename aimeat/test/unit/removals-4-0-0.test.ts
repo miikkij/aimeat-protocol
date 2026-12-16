@@ -19,6 +19,7 @@
  *   allowlist have no other REST route), and are tested to answer at 4.0.0.
  * @usage cd aimeat && pnpm exec vitest run test/unit/removals-4-0-0.test.ts
  * @version-history
+ *   v1.2.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.2.0 — 2026-10-13 — 3.26.1 refuses an owner signature from a key the node does not hold and issues
  *     no token; 4.0.0 refuses it as removed (4.0-testimuutokset.md §4 item 1).
  *   v1.1.0 — 2026-10-12 — The real AI routers: the three /v1/openrouter routes answer 410 at 4.0.0, and
@@ -133,7 +134,7 @@ beforeAll(async () => {
     app.get('/relayed', (_req, res) => { res.json({ ok: true }); });
     app.get('/turn', (_req, res) => {
         const entry = turnEntryFor({ turnServer: 'turn:turn.test:3478', turnUsername: 'u', turnCredential: 'c', turnSecret: null, turnTtlSeconds: 3600 },
-            { kind: 'owner', visitor: false, principal: `${OWNER}@${NODE_ID}` }, Date.now());
+            { kind: 'owner', anonymous: false, visitor: false, principal: `${OWNER}@${NODE_ID}` }, Date.now());
         res.json({ entry });
     });
     server = await new Promise<http.Server>((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });

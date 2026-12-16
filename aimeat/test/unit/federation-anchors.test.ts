@@ -10,6 +10,7 @@
  *   4. A publication not read for a week counts for nothing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-anchors.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.5).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -103,7 +104,7 @@ describe('what an anchor published', () => {
     storage = await createStorage({ provider: 'sqlite', sqlitePath: PATH });
     anchorKeys = await generateKeyPair();
     forgerKeys = await generateKeyPair();
-    config = { ...loadConfig(), nodeId: 'aimeat-unit-self', genesisUrl: null } as AimeatConfig;
+    config = { ...loadConfig().config, nodeId: 'aimeat-unit-self', genesisUrl: null } as AimeatConfig;
     await writeTrusted(storage, () => ({ seeded: true, anchors: [{ node_id: 'aimeat-unit-anchor', url: 'https://anchor.test', public_key: anchorKeys.publicKey, pq_public_key: null, added_at: live.issued_at, source: 'operator' }] }));
   }, 60_000);
   afterAll(async () => {

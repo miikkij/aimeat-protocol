@@ -6,6 +6,7 @@
  *   memory and installs nothing, packages:write covers packages:publish, and the list a token may be
  *   given follows the node's ceiling and offers the operator's families to an operator only.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -14,6 +15,7 @@ import { isVocabularyWord } from '../../src/utils/scope-vocabulary.js';
 import { scopeIsCovered } from '../../src/utils/scope-coverage.js';
 import { getAimeatToolDefinition as getTool } from '../../src/tool-catalog/definitions.js';
 // The Agents page's scope model has no imports, so a unit test may execute it (its own header says so).
+// @ts-expect-error a browser module under public/ with no declaration file
 import { SCOPE_TEMPLATES } from '../../public/views/profile/agents/scope-model.js';
 
 const sorted = (a: readonly string[]) => [...a].sort();

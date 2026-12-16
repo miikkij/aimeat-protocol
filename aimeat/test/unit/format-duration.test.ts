@@ -19,6 +19,7 @@
  *   default, that a caller can ask for the long one, and that `max` decides how many units appear.
  * @usage cd aimeat && pnpm exec vitest run test/unit/format-duration.test.ts
  * @version-history
+ *   v1.2.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.2.0 — 2026-12-06 — hoursMinutes in Finnish: "45 min", "6 t", "31 t 20 min", never in days.
  *   v1.1.0 — 2026-12-06 — Finnish keeps a space between a number and its unit ("23 min").
  *   v1.0.0 — 2026-09-13 — Written with duration() itself.
@@ -54,6 +55,7 @@ let num: (n: unknown) => string;
 let setDisplayPrefs: (p: { region?: string | null; timezone?: string | null } | null) => void;
 
 beforeAll(async () => {
+    // @ts-expect-error a browser module under public/ with no declaration file
     const mod = await import('../../public/js/format.js') as {
         duration: typeof duration; relative: typeof relative; ago: typeof ago;
         date: typeof date; num: typeof num;
@@ -63,6 +65,7 @@ beforeAll(async () => {
     ago = mod.ago;
     date = mod.date;
     num = mod.num;
+    // @ts-expect-error a browser module under public/ with no declaration file
     ({ setDisplayPrefs } = await import('../../public/js/display-prefs.js') as {
         setDisplayPrefs: typeof setDisplayPrefs;
     });
@@ -88,7 +91,8 @@ describe('duration: a span in the reader\'s own words', () => {
         // form IS `1d 23h 26m`. The regex could not tell the platform's English from the hand-built
         // English, so it only ever passed on a machine whose default locale was something else.
         // A test that encodes one machine's environment fails on every other one.
-        expect(out).toBe(new Intl.DurationFormat(undefined, { style: 'narrow' })
+        // Intl.DurationFormat is ES2025, past this program's lib (types/intl-duration.d.ts serves the frontend).
+        expect(out).toBe(new (Intl as any).DurationFormat(undefined, { style: 'narrow' })
             .format({ days: 1, hours: 23, minutes: 26 }));
     });
 
@@ -164,6 +168,7 @@ describe('a word is not a unit: which setting each formatter follows', () => {
 
     it('hoursMinutes in Finnish: working time in hours and minutes, each unit a space from its number', async () => {
         setUp();
+        // @ts-expect-error a browser module under public/ with no declaration file
         const { hoursMinutes } = await import('../../public/js/format.js') as { hoursMinutes: (m: unknown) => string };
         expect(hoursMinutes(45)).toBe('45 min');
         expect(hoursMinutes(360)).toBe('6 t');

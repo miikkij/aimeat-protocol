@@ -13,6 +13,7 @@
  *   makes a missing DATABASE_URL a failure).
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance-organism-members.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — Initial: one storage method adds or removes one member, and every writer uses it.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -48,7 +49,7 @@ async function makeOrganism(provider: string, members: string[], admins: string[
   const s = providers.get(provider)!;
   const id = `org-${randomUUID().slice(0, 8)}`;
   await s.createOrganism({
-    id, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: 'alice', owners: ['alice'], admins,
+    id, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: 'alice', createdBy: 'alice', owners: ['alice'], admins,
     members, agentGaiis: [], boardId: `b-${id}`, joinPolicy: 'open', maxMembers: 50, visibility: 'private',
     moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${id}`, createdAt: OLD, updatedAt: OLD,

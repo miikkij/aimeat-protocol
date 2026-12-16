@@ -27,6 +27,7 @@
  *   Boots its own node in-process (block 30700).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-webmcp-probe-browser
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-14 — Initial.
  */
 import { createRequire } from 'node:module';
@@ -48,6 +49,9 @@ type Page = {
     on(event: 'console', fn: (m: { type(): string; text(): string }) => void): void;
 };
 type Context = { newPage(): Promise<Page>; on(event: 'response', fn: (r: Res) => void): void; close(): Promise<void> };
+/** The browser globals the page.evaluate callbacks read; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 const require = createRequire(import.meta.url);
 

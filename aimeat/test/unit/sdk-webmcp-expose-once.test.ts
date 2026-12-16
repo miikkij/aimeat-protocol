@@ -12,6 +12,7 @@
  *   session, one with it at the sign-in, one at once when the session is there · no auth lib: none
  * @usage pnpm exec vitest run test/unit/sdk-webmcp-expose-once.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-14 — Initial.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -51,6 +52,7 @@ async function loadBridge(opts: { signedInOnly: boolean; auth: ReturnType<typeof
     __AIMEAT_SDK_CFG__: { nodeId: 'n', baseUrl: 'http://n', ...(opts.signedInOnly ? { signedInOnly: true } : {}) },
   });
   vi.resetModules();
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/webmcp/index.js');
   await settle();
   return calls;

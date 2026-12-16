@@ -8,12 +8,14 @@
  *   whose `whereExactly` is `<central>/s/<service>`). The section shows only when one of them is there,
  *   so a map with neither must give two empty lists.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('/js/api.js', () => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn(), apiDelete: vi.fn(), api: vi.fn() }));
 
+// @ts-expect-error a browser module under public/ with no declaration file
 const { mscOf } = await import('../../public/views/appcat/sections/msc.js');
 
 const row = (over: Record<string, unknown>) => ({

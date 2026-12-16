@@ -12,6 +12,7 @@
  *   same or wider.
  * @usage cd aimeat && pnpm exec vitest run test/unit/audience-exception-covers.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-12-14 — The case is a normal test (it was `it.fails`): the decision of 2026-12-14
  *     lapses the exception under a narrower cap. Two use-kept cases: the same cap, a wider cap.
  *   v1.0.0 — 2026-12-14 — Initial (coherence review 2026-12, C3; proven, the owner decides).
@@ -29,7 +30,7 @@ import { resetClassificationAudit } from '../../src/services/classification/audi
 
 const N = 'test-node';
 const ALICE = `alice@${N}`;
-const config = { classificationMode: 'all' as const, nodeId: N };
+const config = { classificationMode: 'all' as const, nodeId: N, contentAccess: 'open' as const };
 const alice: LabelActor = { principal: ALICE, ownerGhii: ALICE, ownerName: 'alice', kind: 'human', roles: ['owner'] };
 const T: ContentLabelTarget = memoryTarget(ALICE, 'notes.plan');
 const at = '2026-12-14T00:00:00.000Z';

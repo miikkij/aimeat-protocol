@@ -15,6 +15,7 @@
  *     runs once on its first start keeps exactly what it kept before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/once-only-keep-late-rerun.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -122,7 +123,7 @@ describe('a keep step that runs late keeps only what existed when its rule took 
     await storage.appendUsageCall([{
       id: randomUUID(), ts: iso(0), ownerGhii: `${OWNER}@${NODE_ID}`, actorGaii: AGENT, actorKind: 'agent', surface: 'apptool',
       coordinate: 'apptool:seller/tools.html/run', appId: 'seller/tools.html', counterpartyGhii: '', outcome: 'ok', reason: '',
-      durationMs: 0, chargedUnits: 0, unit: '', currency: '', entitlementId: '', runId: '', meta: {},
+      durationMs: 0, chargedUnits: 0, unit: '', currency: '', entitlementId: '', runId: '', meta: {}, answerChars: 0,
     }]);
     const r = await keepAppToolInvokeOnce(storage, config, { existedBefore: iso(60_000) });
     expect(r.ran).toBe(true);

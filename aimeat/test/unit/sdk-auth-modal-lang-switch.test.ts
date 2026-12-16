@@ -28,6 +28,7 @@
  *   without a step of its own. FIRST FAIL: against modal.js v1.32.0 the second dialog opened on the
  *   password form and the email form.
  * @version-history
+ *   2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 -- A checked link closed unposted comes back to the next dialog.
  *   2026-12-01 -- The press that spends a checked link, and the fragment it is read from.
  *   2026-12-01 -- The emailed-link step's send cases.
@@ -142,6 +143,7 @@ beforeAll(async () => {
     addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
     matchMedia: () => ({ matches: false }),
   };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ showLoginModal } = await import('../../src/static/sdk-libs/auth/modal.js'));
 });
 
@@ -285,6 +287,7 @@ describe('an emailed link the node checked waits for the person\'s press (2026-1
   });
 
   it('the fragment the GET hands on is read once and removed from the address', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { readLoginLinkFragment } = await import('../../src/static/sdk-libs/auth/auth-error.js');
     g.location.hash = `#login_link=${TOKEN}&back=${encodeURIComponent('/v1/profile?tab=agents')}`;
     expect(readLoginLinkFragment()).toEqual({ token: TOKEN, back: '/v1/profile?tab=agents' });

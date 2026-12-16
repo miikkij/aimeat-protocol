@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-12-14 — aimeat_workflow_fork read back on A's REST read of the copy (the forked version's steps);
  *     B's agent naming A's workflow is refused and no copy appears under A or B.
@@ -520,7 +521,7 @@ try {
         const holder = `${who.name}@${NODE_ID}`;
         await withStorage(async (s) => {
             const row = await s.getWorkflowRun(holder, kid.runId);
-            assert(row?.runId === kid.runId, 'the child row');
+            assert(row !== null && row.runId === kid.runId, 'the child row');
             const at = new Date().toISOString();
             const value = row.value as any;
             value.status = 'done'; value.endedAt = at; value.steps.ask.state = 'green'; value.steps.ask.endedAt = at;

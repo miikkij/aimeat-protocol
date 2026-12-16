@@ -6,11 +6,16 @@
  *   the Move/Use switch, the keyboard nudge, the sample state, and the static layout when the
  *   viewport library is absent.
  * @version-history
+ *   v1.1.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 - 2026-11-25 - A press the board leaves to a control or the content declines capture.
  *   v1.0.0 - 2026-10-02 - Initial (wish-origami-atelieriin-ja-laudan-osat-kitin-lohkoiksi-ja-design-).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 let restore: () => void;
 let kit: any;
@@ -63,6 +68,7 @@ const frames = () => [
 
 beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   kit = await import('../../src/static/sdk-libs/atelier/board.js');
 });
 afterAll(() => restore());

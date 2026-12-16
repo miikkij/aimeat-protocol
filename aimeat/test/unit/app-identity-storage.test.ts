@@ -14,6 +14,7 @@
  *   makes a missing DATABASE_URL a failure). Every name carries a run tag.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-identity-storage.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -56,7 +57,7 @@ afterAll(async () => {
 function app(filename: string, versionNumber = 1, createdAt = '2026-03-01T00:00:00.000Z'): AppRecord {
   return {
     ownerGaii: ALICE_GHII, ownerName: ALICE, filename, versionNumber, manifest: { name: filename } as AppRecord['manifest'],
-    mimeType: 'text/html', size: 10, data: '<html></html>', createdAt,
+    mimeType: 'text/html', size: 10, data: Buffer.from('<html></html>'), createdAt,
   } as AppRecord;
 }
 

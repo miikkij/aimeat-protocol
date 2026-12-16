@@ -8,6 +8,7 @@
  *   Applications page calls fmtBytes twice for each of its 440 rows on every draw (2026-12-11).
  * @usage cd aimeat && pnpm exec vitest run test/unit/format-bytes.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-11 — Initial.
  */
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
@@ -30,7 +31,9 @@ let fmtBytes: (b: unknown) => string;
 let setDisplayPrefs: (p: { region?: string | null; timezone?: string | null } | null) => void;
 
 beforeAll(async () => {
+  // @ts-expect-error a browser module under public/ with no declaration file
   ({ fmtBytes } = await import('../../public/js/format.js') as { fmtBytes: typeof fmtBytes });
+  // @ts-expect-error a browser module under public/ with no declaration file
   ({ setDisplayPrefs } = await import('../../public/js/display-prefs.js') as { setDisplayPrefs: typeof setDisplayPrefs });
 });
 

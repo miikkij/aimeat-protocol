@@ -5,6 +5,7 @@
  *   none, and refusalMessage (the one reading every page helper uses) says the words before the
  *   server's English sentence in err.response.
  * @version-history
+ *   v1.0.1 -- 2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 -- 2026-12-03 -- Initial: about 30 pages showed the server's sentence for an AI.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +23,9 @@ vi.mock('/js/i18n.js', () => ({
 vi.mock('/js/services/auth.js', () => ({ getSession: () => ({ jwt: 'token', refresh: vi.fn() }) }));
 vi.mock('/js/field-errors.js', () => ({ fieldErrorsOf: () => ({}) }));
 
+// @ts-expect-error a browser module under public/ with no declaration file
 import { api } from '../../public/js/api.js';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { refusalMessage } from '../../public/js/refusal-words.js';
 
 const refused = (code: string, message: string, details?: unknown) => new Response(
@@ -34,23 +37,23 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe('api.js says a refusal in the shared words for its code', () => {
     it('throws with the words when the locale has them, and keeps the server sentence in err.response', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refused('NO_IMAGE_MODEL', 'Choose one in Profile > OpenRouter.')));
-        const err: any = await api('/v1/example', { method: 'POST' }).catch((e) => e);
+        const err: any = await api('/v1/example', { method: 'POST' }).catch((e: unknown) => e);
         expect(err.message).toBe(WORDS['refusal.NO_IMAGE_MODEL']);
         expect(err.code).toBe('NO_IMAGE_MODEL');
         expect(err.response.error.message).toBe('Choose one in Profile > OpenRouter.');
     });
     it('fills the words from the refusal details, and keeps the server sentence when a detail is missing', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refused('TOO_MANY_ROWS', 'At most 50 rows.', { limit: 50 })));
-        const filled: any = await api('/v1/example', { method: 'POST' }).catch((e) => e);
+        const filled: any = await api('/v1/example', { method: 'POST' }).catch((e: unknown) => e);
         expect(filled.message).toBe('The list holds 50 rows at most. Remove one first.');
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refused('TOO_MANY_ROWS', 'At most 50 rows.')));
-        const unfilled: any = await api('/v1/example', { method: 'POST' }).catch((e) => e);
+        const unfilled: any = await api('/v1/example', { method: 'POST' }).catch((e: unknown) => e);
         expect(unfilled.message).toBe('At most 50 rows.');
         expect(refusalMessage(unfilled)).toBe('At most 50 rows.');
     });
     it('keeps the server sentence for a code with no words', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(refused('NOT_FOUND', 'Workspace ws-1 not found.')));
-        const err: any = await api('/v1/example', { method: 'POST' }).catch((e) => e);
+        const err: any = await api('/v1/example', { method: 'POST' }).catch((e: unknown) => e);
         expect(err.message).toBe('Workspace ws-1 not found.');
     });
 });

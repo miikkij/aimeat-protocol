@@ -11,6 +11,7 @@
  *     3. An app-grant stream does NOT mark the owner present. Only a real owner session may.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sse.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-15 — Phase 10: an agent holding '*' without secrets:share does not hear a secret-shares
  *     change, an agent holding the word and the owner do, and the '*' agent still hears memory
  *     (F-9e539bd7bc). The agents connect through test/helpers/agent-device.ts.
@@ -623,7 +624,7 @@ async function main() {
             assert(!domainsSeen(plain.text()).some(d => d.startsWith('workspace:')), `a stream naming no workspace heard: ${JSON.stringify(domainsSeen(plain.text()))}`);
             plain.close();
         });
-        visitor?.close();
+        (visitor as Stream | null)?.close();
 
         // F-9e539bd7bc (2026-12-15): `*` is no stand-in for a word outside every wildcard. REST refuses
         // secrets:share to an agent holding `*`, and the stream told the same agent that a secret share
@@ -666,9 +667,9 @@ async function main() {
         (worded as Stream | null)?.close();
         (ownerAgain as Stream | null)?.close();
 
-        other?.close();
-        mine?.close();
-        app?.close();
+        (other as Stream | null)?.close();
+        (mine as Stream | null)?.close();
+        (app as Stream | null)?.close();
         console.log(`\n${passed} passed, ${failed} failed (${passed + failed} total)`);
     } finally {
         server.kill('SIGTERM');

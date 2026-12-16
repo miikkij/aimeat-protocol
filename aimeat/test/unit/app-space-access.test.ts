@@ -10,6 +10,7 @@
  *   data map gives a part.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-space-access.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -50,7 +51,7 @@ beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH });
   await storage.createApp({
     ownerGaii: ALICE_GHII, ownerName: ALICE, filename: FILE, versionNumber: 1, manifest: { name: 'game' } as AppRecord['manifest'],
-    mimeType: 'text/html', size: 10, data: '<html></html>', createdAt: new Date().toISOString(),
+    mimeType: 'text/html', size: 10, data: Buffer.from('<html></html>'), createdAt: new Date().toISOString(),
   } as AppRecord);
   appId = (await storage.getAppIdentityByApp(ALICE_GHII, FILE))!.appId;
   const ref = `${ALICE}/${FILE}`;

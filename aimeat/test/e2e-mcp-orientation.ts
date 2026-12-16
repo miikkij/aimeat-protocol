@@ -17,6 +17,7 @@
  *       share their group, and prompts/get returns a body with the node values already filled.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-mcp-orientation.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-11-28 — 17r: the library reference, sections `lib` and `lib-<name>`, the same over MCP and REST.
  *   2026-11-28 — 17q: the kit reference, sections `kit` and `kit-<name>`, the same over MCP and REST.
  *   2026-11-28 — A part is held to HARD_PART_CHARS (50 000); 24 000 is the recommended size and no
@@ -763,7 +764,7 @@ async function main() {
             assert(parts.map(p => p.id).join(',') === 'start,home,agents,settings,chat,apps,app,admin', `the parts: ${parts.map(p => p.id)}`);
             for (const p of parts) assert(p.chars > 0 && p.chars < HARD_PART, `${p.id} fits one tool result: ${p.chars}`);
             const served = await fetch(`${BASE}/data/tours.json`);
-            assert(served.status === 200 && Array.isArray((await served.json()).tours), 'the page reads the same index');
+            assert(served.status === 200 && Array.isArray(((await served.json()) as { tours?: unknown }).tours), 'the page reads the same index');
             const handbook = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: {} }, 476)).body);
             assert(handbook.includes('"tours"'), 'the handbook says where the tours are');
         });

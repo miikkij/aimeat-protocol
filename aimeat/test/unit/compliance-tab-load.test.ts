@@ -10,9 +10,11 @@
  *   again, and whatever was asked meanwhile is one more read with the newest arguments.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-tab-load.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { oneAtATime, SLOW_READ } from '../../public/views/admin/compliance-tab.load.js';
 
 /** A run the test ends by hand, so "still running" is a state the test holds. */

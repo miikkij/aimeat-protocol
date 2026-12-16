@@ -9,6 +9,7 @@
  *   set, PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-sum-hand-edit.test.ts
  * @version-history
+ *   v1.0.3 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.2 — 2026-12-14 — Refuses a missing DATABASE_URL when the run asks for PostgreSQL (postgres-unit-files.test.ts).
  *   v1.0.1 — 2026-12-14 — Green with the fix: a row a network makes records what it applied, and a phase 1
  *     row takes its prior from the network that made it (relations.ts recordApplied, madeByApplied).
@@ -88,7 +89,7 @@ afterAll(async () => {
 describe('a second network linking a node an operator tightened by hand', () => {
   it('keeps the operator\'s change: the second network may only tighten it', async () => {
     const peers = new Map<string, PeerInfo>();
-    const deps = { storage, peers, config: { nodeId: THIS, baseUrl: 'https://alice.test', federationTimeoutMs: 1000 } };
+    const deps = { storage, peers, config: { nodeId: THIS, baseUrl: 'https://alice.test', federationTimeoutMs: 1000, federationUnvouchedNetworkTier: 'member' as const } };
     const p = await membershipOf(HUB_P, 'pnet');
     const q = await membershipOf(HUB_Q, 'qnet');
 

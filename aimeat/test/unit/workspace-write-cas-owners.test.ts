@@ -11,6 +11,7 @@
  *     document under `meta.` waits where that write waits (coherence review 2026-12-13, C8).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-write-cas-owners.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — Initial (security audit 2026-12-13, portion 6): each refusal test was red before the fix.
  */
 
@@ -31,7 +32,7 @@ const base = { nodeId: NODE, baseUrl: 'http://node.test' };
 function organism(): OrganismRecord {
   return {
     id: ORG, name: 'Cas', description: 'x', type: 'project', interests: [],
-    creatorGhii: `alice@${NODE}`, admins: [`alice@${NODE}`], members: [`alice@${NODE}`, `bob@${NODE}`], agentGaiis: [],
+    creatorGhii: `alice@${NODE}`, createdBy: `alice@${NODE}`, owners: [`alice@${NODE}`], admins: [`alice@${NODE}`], members: [`alice@${NODE}`, `bob@${NODE}`], agentGaiis: [],
     boardId: 'board-cas', joinPolicy: 'open', maxMembers: 100, visibility: 'public',
     moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),

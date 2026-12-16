@@ -10,6 +10,7 @@
  *   (services/handbooks/page-tours.ts) gives every tour's link and steps and refuses an id it does not have.
  * @usage cd aimeat && pnpm exec vitest run test/unit/page-tours.test.ts
  * @version-history
+ *   v1.1.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 - 2026-12-16 - An open app (?app=) has its own tour, not the list's.
  *   v1.0.0 - 2026-12-13 - Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
@@ -37,6 +38,7 @@ const LOCALES = { en: flat('en'), fi: flat('fi'), es: flat('es') };
 let registry: any;
 let tours: any;
 beforeAll(async () => {
+  // @ts-expect-error a browser module under public/ with no declaration file
   registry = await import('../../public/js/tours/registry.js');
   tours = await import('../../src/services/handbooks/page-tours.js');
 });

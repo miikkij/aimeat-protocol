@@ -9,10 +9,15 @@
  *   FIRST FAIL: against aimeat-agentface v1.2.1 every signed-in account posts the record, so the
  *   three "writes nothing" cases see one request each.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 let restore: () => void;
 let face: any;
@@ -44,6 +49,7 @@ function servedBy(owner: string | null) {
 
 beforeAll(async () => {
   restore = installGlobals({});
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/agentface/index.js');
   face = (window as any).AIMEAT.agentface;
 });

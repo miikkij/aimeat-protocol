@@ -6,6 +6,7 @@
  *   that forgets the index fail, and a section anchor that was renamed fail, instead of a search that
  *   quietly stops finding a place.
  * @version-history
+ *   v1.1.1 -- 2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 -- 2026-12-10 -- listAll(): the A to Z list of the empty find, in the language's alphabet.
  *   v1.0.1 -- 2026-11-30 -- The SIDEBAR_GROUPS reader takes an item with fields after its label (`mark`):
  *     its setup no longer matched the source, so it read every group as empty and went red.
@@ -14,6 +15,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { findInMenu, foldText, cutLabel, listAll } from '../../public/js/menu-find.js';
 import { placesPiece, placesPieceIds, placesParts } from '../../src/services/places.js';
 
@@ -113,7 +115,7 @@ const MENU = [
 describe('the menu find', () => {
     it('keeps the menu order, lists matching sections under their page, and chooses the name the words fit best', () => {
         const found = findInMenu(MENU, 'agent');
-        expect(found.rows.map(r => r.label)).toEqual(['Agent status', 'Agents', 'An agent of your own']);
+        expect(found.rows.map((r: any) => r.label)).toEqual(['Agent status', 'Agents', 'An agent of your own']);
         expect(found.rows[found.best]!.label).toBe('Agents');
         expect(found.rows[2]!.kind).toBe('section');
         expect(found.places).toBe(2);
@@ -123,12 +125,12 @@ describe('the menu find', () => {
 
     it('finds a place by another word and says which word, and counts the places the short menu hides', () => {
         const found = findInMenu(MENU, 'claude');
-        expect(found.rows.map(r => [r.label, r.via])).toEqual([['Connect your AI', 'Claude']]);
+        expect(found.rows.map((r: any) => [r.label, r.via])).toEqual([['Connect your AI', 'Claude']]);
         expect(found.hidden).toBe(1);
     });
 
     it('a group name brings every place in it', () => {
-        expect(findInMenu(MENU, 'account').rows.map(r => r.label)).toEqual(['Wallet']);
+        expect(findInMenu(MENU, 'account').rows.map((r: any) => r.label)).toEqual(['Wallet']);
     });
 
     it('a letter matches its plain form, and the underlined part is the text as written', () => {
@@ -143,14 +145,14 @@ describe('the menu find', () => {
         const found = findInMenu(MENU, 'agent', { other, otherTitle: 'On the operator side' });
         const last = found.groups[found.groups.length - 1]!;
         expect(last).toMatchObject({ other: true, title: 'On the operator side' });
-        expect(last.rows.map(r => r.label)).toEqual(['Agents']);
+        expect(last.rows.map((r: any) => r.label)).toEqual(['Agents']);
     });
 
     it('past the most sections one place shows, one row says how many more there are', () => {
         const many = [{ key: 'n', title: 'Node', items: [{ id: 'config', label: 'Config', sections:
             Array.from({ length: 12 }, (_, i) => ({ id: `email.k${i}`, label: `Email setting ${i}` })) }] }];
         const found = findInMenu(many, 'email', { maxSections: 5 });
-        expect(found.rows.filter(r => r.kind === 'section')).toHaveLength(5);
+        expect(found.rows.filter((r: any) => r.kind === 'section')).toHaveLength(5);
         expect(found.rows[found.rows.length - 1]).toMatchObject({ kind: 'more', more: 7 });
         expect(found.sections).toBe(12);
     });
@@ -180,20 +182,20 @@ describe('the menu find', () => {
 describe('the A to Z list of the empty find', () => {
     it('lists every place of every group by name under its first letter, with nothing chosen', () => {
         const all = listAll(MENU, 'en');
-        expect(all.rows.map(r => r.label)).toEqual(['Agent status', 'Agents', 'Connect your AI', 'Wallet']);
-        expect(all.groups.map(g => g.title)).toEqual(['A', 'C', 'W']);
-        expect(all.rows.map(r => r.index)).toEqual([0, 1, 2, 3]);
+        expect(all.rows.map((r: any) => r.label)).toEqual(['Agent status', 'Agents', 'Connect your AI', 'Wallet']);
+        expect(all.groups.map((g: any) => g.title)).toEqual(['A', 'C', 'W']);
+        expect(all.rows.map((r: any) => r.index)).toEqual([0, 1, 2, 3]);
         expect(all.best).toBe(-1);
         expect(all.places).toBe(4);
-        expect(all.rows.every(r => r.kind === 'place' && r.section === null)).toBe(true);
+        expect(all.rows.every((r: any) => r.kind === 'place' && r.section === null)).toBe(true);
     });
 
     it('orders by the language\'s alphabet: in Finnish Ä comes after Z', () => {
         const fi = [{ key: 'g', title: 'Ryhmä', items: [
             { id: 'a', label: 'Älykkäät' }, { id: 'b', label: 'Yleiskatsaus' }, { id: 'c', label: 'asetukset' },
         ] }];
-        expect(listAll(fi, 'fi').rows.map(r => r.label)).toEqual(['asetukset', 'Yleiskatsaus', 'Älykkäät']);
-        expect(listAll(fi, 'fi').groups.map(g => g.title)).toEqual(['A', 'Y', 'Ä']);
+        expect(listAll(fi, 'fi').rows.map((r: any) => r.label)).toEqual(['asetukset', 'Yleiskatsaus', 'Älykkäät']);
+        expect(listAll(fi, 'fi').groups.map((g: any) => g.title)).toEqual(['A', 'Y', 'Ä']);
     });
 });
 

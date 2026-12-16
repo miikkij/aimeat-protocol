@@ -29,6 +29,7 @@
  *   setting back at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-gateway-egress
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 5f: aimeat_mcp_registry_set narrows a registry server to one owner; the registry list reads
  *     the allowlist back, the named owner's call is answered and another owner's is not, and an owner's
@@ -365,7 +366,7 @@ try {
   console.log('\n5. What a page reads: the account\'s own calls and the node\'s');
   /** The operator's raw drill of the surface, which answers the gateway's view as `gateway`. */
   const NODE_CALLS = '/v1/admin/usage/calls?surface=mcp-remote';
-  type Proxied = { account: string; actor: string; server: string; tool: string; outcome: string; reason?: string; label?: string; rules?: string[]; argsDigest?: string };
+  type Proxied = { at: string; account: string; actor: string; server: string; tool: string; outcome: string; reason?: string; label?: string; rules?: string[]; argsDigest?: string };
   await test('5a. alice reads her own calls: how each ended, why the node stopped one, the digests, and never the content', async () => {
     const r = await json('/v1/mcp-servers/calls?limit=200', { headers: auth(alice.token) });
     assert(r.status === 200, `own calls: ${r.status} ${JSON.stringify(r.body?.error)}`);

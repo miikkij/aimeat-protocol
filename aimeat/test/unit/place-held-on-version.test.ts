@@ -10,6 +10,7 @@
  *   is made right after the row is read. The uses kept: the writer tag and the pseudonym are written.
  * @usage cd aimeat && pnpm exec vitest run test/unit/place-held-on-version.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — Initial (each race test was red before the fix).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -42,7 +43,7 @@ async function world(): Promise<SqliteStorage> {
   const storage = new SqliteStorage(':memory:');
   for (const name of ['alice', 'bob']) await storage.createGHII(ghii(name));
   await storage.createOrganism({
-    id: ORG, name: 'Harbour', description: 'x', type: 'project', interests: [], creatorGhii: ALICE, admins: [], members: [ALICE, BOB], agentGaiis: [],
+    id: ORG, name: 'Harbour', description: 'x', type: 'project', interests: [], creatorGhii: ALICE, createdBy: ALICE, owners: [ALICE], admins: [], members: [ALICE, BOB], agentGaiis: [],
     boardId: 'b-place', joinPolicy: 'invite_only', maxMembers: 10, visibility: 'private',
     moderationConfig: { flagsEnabled: false, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),

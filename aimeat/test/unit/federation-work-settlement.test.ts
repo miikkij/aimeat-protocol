@@ -13,6 +13,7 @@
  *   4. A network agreement's cap per period holds a delivery of work another server asked for.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-work-settlement.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.4).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -92,7 +93,7 @@ beforeAll(async () => {
   await storage.setNodeKey(kp.publicKey, kp.privateKey);
   await initNodeKeys(kp.publicKey, kp.privateKey);
   other.key = await generateKeyPair();
-  config = { ...loadConfig(), nodeId: THIS, baseUrl: 'https://this.test', maxOperatorMintPerDay: 1000 } as AimeatConfig;
+  config = { ...loadConfig().config, nodeId: THIS, baseUrl: 'https://this.test', maxOperatorMintPerDay: 1000 } as AimeatConfig;
   const now = new Date().toISOString();
   peerRegistry<PeerInfo>(THIS).set(OTHER, {
     nodeId: OTHER, url: 'https://other.test', publicKey: other.key.publicKey, status: 'active', addedAt: now, lastSeen: now,

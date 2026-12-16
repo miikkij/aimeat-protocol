@@ -23,6 +23,7 @@
  *   Boots its own node in-process (block 31400).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-settings-menu-browser
  * @version-history
+ *   v1.0.2 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.1 — 2026-12-07 — Case 8 registers the operator first when there is no browser: on CI the
  *     setup registered nobody, the case's own owner became the node's first account and so its
  *     operator, and the refusal it asserts answered 200 (setup no longer matched production).
@@ -46,6 +47,11 @@ type Page = {
     click(selector: string): Promise<void>;
     locator(selector: string, opts?: Record<string, unknown>): { first(): { click(opts?: Record<string, unknown>): Promise<void>; count(): Promise<number> }; count(): Promise<number> };
 };
+/** The browser globals the page.evaluate callbacks read; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
+type HTMLElement = any;
+type HTMLInputElement = any;
 
 const require = createRequire(import.meta.url);
 const en = require('../locales/en.json') as Record<string, any>;

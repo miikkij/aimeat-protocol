@@ -10,6 +10,7 @@
  *   publisher's public key, then the caller's own key, then the inline manifest.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-assets-app-space.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5, item 5).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -91,11 +92,13 @@ beforeEach(() => {
 });
 
 async function lib(spec: Record<string, unknown> = {}) {
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   const mod = await import('../../src/static/sdk-libs/assets/library.js');
   return mod.library({ app: 'ridge', ...spec } as never) as any;
 }
 
 async function upload(file: unknown, opts: Record<string, unknown>) {
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   const mod = await import('../../src/static/sdk-libs/assets/upload.js');
   return mod.upload(file as never, opts as never) as any;
 }

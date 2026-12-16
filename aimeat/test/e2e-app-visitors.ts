@@ -14,6 +14,7 @@
  *   database from this process, and the node's real job, fired through the operator's door, folds
  *   the fourteen-month one and leaves the twelve-month one and a call of another kind alone.
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the narrow agent's refused measurement write reads the owner's report unchanged.
  *   2026-10-20 — Phase 5's fourteen-month visitor is an account seen only then, not B, whose recent
@@ -497,7 +498,7 @@ async function fireJob(jobId: string): Promise<void> {
 
     const base = { actorKind: 'owner' as const, surface: 'app' as const, coordinate: APP_ID, appId: APP_ID,
       counterpartyGhii: A.ghii, outcome: 'ok' as const, reason: '', durationMs: 0, chargedUnits: 0, unit: '' as const,
-      currency: '', entitlementId: '', runId: '', meta: {} };
+      currency: '', entitlementId: '', runId: '', meta: {}, answerChars: 0 };
     await storage.appendUsageCall([
       { ...base, id: oldOpenId, ts: monthsAgo(14), ownerGhii: visitorOld, actorGaii: visitorOld },
       { ...base, id: newOpenId, ts: monthsAgo(12), ownerGhii: visitorNew, actorGaii: visitorNew },

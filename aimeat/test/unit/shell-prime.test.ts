@@ -7,11 +7,13 @@
  *   answer dropped while it was on its way.
  * @usage pnpm test -- shell-prime
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { SHELL_PATHS, FRESH_MS, primedAnswer, dropPrimed } from '../../public/js/shell-prime.js';
 import { SHELL_WAITING_LIMIT } from '../../src/routes/home/waiting.js';
 

@@ -7,6 +7,7 @@
  *   start (support-upstream.ts noteSupportUpstreamChoice, peer-remove.ts v1.4.0).
  *   A plain local run without DATABASE_URL checks SQLite only.
  * @version-history
+ *   v1.0.2 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.1 — 2026-12-11 — requirePostgresWhenAsked: CI's PostgreSQL job fails it without a URL, as every two-provider file.
  *   v1.0.0 — 2026-12-11 — Initial.
  */
@@ -42,6 +43,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { linkSupportUpstream, readSupportUpstreamState, SUPPORT_UPSTREAM_GAII } from '../../src/services/federation/support-upstream.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';
+import { peerInfoFromRow } from '../../src/services/federation/peer-reload.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('support-upstream-switch-off-race');
@@ -86,7 +88,8 @@ describe('support upstream: a removal during the start\'s introduction', () => {
       expect.soft(afterFirst, `${name}: state after the first start`).toBe('declined');
       // The next start.
       const next = new Map<string, PeerInfo>();
-      for (const p of await storage.listFederationPeers()) next.set(p.nodeId, p);
+      // As the start loads them (server-bootstrap/service-init.ts): each row through peerInfoFromRow.
+      for (const p of await storage.listFederationPeers()) next.set(p.nodeId, peerInfoFromRow(p));
       const outcome = await linkSupportUpstream({ config, storage, peers: next });
       expect.soft(outcome.status, `${name}: the next start`).toBe('declined');
       expect.soft(next.get(UP)?.supportUpstream === true, `${name}: upstream linked again`).toBe(false);

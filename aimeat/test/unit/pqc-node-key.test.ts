@@ -14,6 +14,7 @@
  *     `public_key` as it was; both DID documents list the key as `#key-pq-1`.
  * @usage cd aimeat && pnpm exec vitest run test/unit/pqc-node-key.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -91,7 +92,7 @@ describe('where the key is published', () => {
   let base = '';
 
   beforeAll(async () => {
-    const config = loadConfig();
+    const config = loadConfig().config;
     const storage = { getNodeKey: async () => nodeKeys } as never;
     const app = express();
     app.use(wellknownRouter(config, storage));

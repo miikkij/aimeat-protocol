@@ -19,6 +19,7 @@
  *   delivery), 6 (the short name answered 404), 8 (no app_tool_paid event) and 9 (no initiator_gaii).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-exchange-twins
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 17, coherence C1 to C6).
  */
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
@@ -134,9 +135,9 @@ await test('1. Setup: bob sells an extension action, an app tool, agent work and
 });
 
 await test('2. C1: aimeat_exchange_offerings with `ext` alone or `action` alone lists what the route lists', async () => {
-    for (const q of [{ ext: STORED }, { action: 'summarize' }]) {
+    for (const q of [{ ext: STORED }, { action: 'summarize' }] as Array<Record<string, string>>) {
         const tool = await callTool(aliceS, 'aimeat_exchange_offerings', q);
-        const rest = await get(`/v1/exchange/offerings?${new URLSearchParams(q as Record<string, string>)}`, aliceAgent.token);
+        const rest = await get(`/v1/exchange/offerings?${new URLSearchParams(q)}`, aliceAgent.token);
         assert(!tool.isError && rest.status === 200, `${short(q)}: ${tool.text.slice(0, 200)} / ${rest.status}`);
         const ids = (list: Body[]) => list.map(o => o.offeringId).sort().join(',');
         assert(ids(tool.data.offerings) === ids(rest.body.data.offerings), `${short(q)}: the tool listed ${tool.data.count}, the route ${rest.body.data.count}`);

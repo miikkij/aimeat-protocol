@@ -20,6 +20,7 @@
  *     agent without memory:write or by another owner.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=evals
  * @version-history
+ *   v2.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v2.1.0 — 2026-11-27 — A run reads the skill as the agent, not as its owner in person (secaudit2026nov26,
  *     eval-run.ts:resolveTarget:skill-read-as-owner-in-person-for-agent-caller); red before the fix (201).
  *   v2.0.0 — 2026-11-27 — The caller's own AI answers and judges; the node calls no model
@@ -315,7 +316,8 @@ function resultsFor(start: StartData) {
       assert(crew.status === 200, `the crew's set is removed: ${crew.status}`);
     });
   } finally {
-    await tunnel?.close();
+    // A callback assigns it, which the compiler's narrowing does not follow.
+    await (tunnel as TunnelClient | null)?.close();
     await stub.close();
   }
   finish();

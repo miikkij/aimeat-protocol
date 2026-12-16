@@ -42,6 +42,7 @@
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-read-bounded
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-11-25 — The size of one answer is the operator's setting: the suite sets it to 40 000, reads
  *     what each tool declares, and ends at the default.
  *   2026-11-24 — Initial.
@@ -301,7 +302,7 @@ await test('At the default size 30 records open in one call, and a new session d
 
 await test('Cleanup: the seeded records are removed', async () => {
     for (const key of keys) await storage.deleteMemory(owner.ghii, key);
-    await storage.close?.();
+    await (storage as typeof storage & { close?: () => unknown }).close?.();
 });
 
 finish();

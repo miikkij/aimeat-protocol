@@ -20,6 +20,7 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — The anchor routes (POST /v1/federation/anchors, /anchors/sync, /anchor/vouches; phase 5.5)
  *     join the open list: the operator's own, refused to anyone else by their own requireAuth and
  *     requireOperator (nightly 2026-12-16).
@@ -522,7 +523,7 @@ async function main() {
             // FAILURE: no grant, or a cookie this node did not sign, gets the uniform 404 and not the text.
             const host = `gate-demo.${APP_HOST}:${PORT}`;
             const originHeaders = { 'x-app-origin': '1', 'x-subdomain': 'gate-demo', Accept: 'text/html' };
-            for (const extra of [{}, { Cookie: 'aimeat_app_access=forged' }]) {
+            for (const extra of [{}, { Cookie: 'aimeat_app_access=forged' }] as Array<Record<string, string>>) {
                 const res = await hostRequest(BASE, '/privacy', host, { headers: { ...originHeaders, ...extra } });
                 assert(res.status === 404 && !res.body.includes(NOTICE), `the notice without a grant: ${res.status}`);
             }
@@ -543,7 +544,7 @@ async function main() {
             const icon = await hostRequest(BASE, '/icon.svg', host, { headers: { ...originHeaders, Accept: '*/*', Cookie: cookie } });
             assert(icon.status === 200 && icon.body.startsWith('<svg'), `the icon with a grant: ${icon.status}`);
             // FAILURE: no grant, or a cookie this node did not sign, gets the uniform 404.
-            for (const extra of [{}, { Cookie: 'aimeat_app_access=forged' }]) {
+            for (const extra of [{}, { Cookie: 'aimeat_app_access=forged' }] as Array<Record<string, string>>) {
                 for (const path of ['/manifest.webmanifest', '/icon.svg']) {
                     const res = await hostRequest(BASE, path, host, { headers: { ...originHeaders, Accept: '*/*', ...extra } });
                     assert(res.status === 404 && !res.body.includes('start_url'), `${path} without a grant: ${res.status}`);

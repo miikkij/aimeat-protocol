@@ -23,6 +23,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-15 — Initial (security review M16, portion 15).
  *   v1.1.0 — 2026-12-16 — Tests 10 and 11 hold the decision: the person holds the restore on REST too.
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  */
 import { BASE, assert, finish, test } from './helpers/harness.js';
 import { bootNode } from './helpers/boot-node.js';
@@ -43,7 +44,7 @@ const node = await bootNode({
         // The setting and its tier: the boot copies each rate-limit setting into its tier
         // (services/config/rate-limit-sync.ts), so the tier alone was put back to the default on PostgreSQL.
         (c as unknown as Record<string, unknown>).rlWorkspaceWrites = 8;
-        const limits = (c.rateLimits ?? {}) as Record<string, unknown>;
+        const limits = (c.rateLimits ?? {}) as unknown as Record<string, unknown>;
         c.rateLimits = { ...limits, workspaceWrites: { windowMs: 60_000, max: 8 } } as typeof c.rateLimits;
     },
 });

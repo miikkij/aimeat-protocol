@@ -20,6 +20,7 @@
  *       (REPOSITORY_KEY_MISMATCH), and a pull under it is refused by the attestation check.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-catalogue
  * @version-history
+ *   v1.2.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.2.0 — 2026-12-11 — The catalogue's `guide` (taking it into use) is listed with the entry, and a
  *     guide that names a file is refused.
  *   v1.1.0 — 2026-12-05 — Get apps lists this node's packages too (HERE); a repository refusal is
@@ -203,7 +204,7 @@ await test('UPDATE: a newer version at the repository shows as an update for the
     assert(v3.status === 201, `v3: ${v3.status}`);
     const r = await call('GET', '/v1/package-catalogue?fresh=true', bob.token);
     const entry = (r.body.data.packages as Body[]).find(p => p.group_id === groupId);
-    assert(entry?.version === v3.body.data.version && entry.state.update_available === true, `update: ${JSON.stringify({ version: entry?.version, state: entry?.state })}`);
+    assert(entry !== undefined && entry.version === v3.body.data.version && entry.state.update_available === true, `update: ${JSON.stringify({ version: entry?.version, state: entry?.state })}`);
 });
 
 // The version above changes no part. The update moves the install to it, so it is not offered again;

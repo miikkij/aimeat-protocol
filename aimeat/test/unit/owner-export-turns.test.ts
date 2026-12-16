@@ -13,6 +13,7 @@
  *   cancelled and erased like a running one: its build stops and its folder is removed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owner-export-turns.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-14 — Initial (decision of 2026-12-14: a time limit per export job).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -75,7 +76,8 @@ const { loadConfig } = await import('../../src/config.js');
 const { kickExports, cancelRunning, sweepExports, scheduleOwnerExports } = await import('../../src/services/owner-export/runner.js');
 const { claimExportJob, changeExportJob, dequeue, enqueue, readExportJob, readQueue } = await import('../../src/services/owner-export/job-store.js');
 const { emitAccountErased } = await import('../../src/services/event-bus.js');
-const { UNCHANGED } = await import('../../src/services/record-cas.js');
+// Read off the module rather than destructured, which widens the unique symbol to `symbol`.
+const UNCHANGED: typeof import('../../src/services/record-cas.js').UNCHANGED = (await import('../../src/services/record-cas.js')).UNCHANGED;
 type ExportJob = import('../../src/services/owner-export/job-store.js').ExportJob;
 type Storage = import('../../src/storage/interface.js').Storage;
 
@@ -103,7 +105,7 @@ const stepsOf = (j: ExportJob) => log.filter(l => l.startsWith(`${j.id}:`)).map(
 /** What the person's cancel does (services/owner-export/ops.ts cancelOwnerExport). */
 async function cancel(j: ExportJob): Promise<void> {
   await changeExportJob(storage, j.ghii, j.id, x => (['queued', 'running', 'ready'].includes(x.state)
-    ? { ...x, state: 'cancelled', finished_at: new Date().toISOString(), progress: undefined, volumes: [] } : UNCHANGED));
+    ? { ...x, state: 'cancelled' as const, finished_at: new Date().toISOString(), progress: undefined, volumes: [] } : UNCHANGED));
   await dequeue(storage, NODE, j.id);
   cancelRunning(config, j.id);
 }
@@ -153,8 +155,10 @@ describe('an export job\'s time limit while another job waits', () => {
 
     // Bob ran while Alice waited: his steps come before her last one.
     expect(log.indexOf(`${bob.id}:2`)).toBeLessThan(log.indexOf(`${alice.id}:23`));
-    expect(aliceWhileBob?.state).toBe('queued');
-    expect(aliceWhileBob?.turns).toBeGreaterThanOrEqual(1);
+    // The hook assigns it, which the compiler's narrowing does not follow.
+    const seenWhileBob = aliceWhileBob as ExportJob | null;
+    expect(seenWhileBob?.state).toBe('queued');
+    expect(seenWhileBob?.turns).toBeGreaterThanOrEqual(1);
     expect(queueWhileBob).toEqual([bob.id, alice.id]);
     expect(sweptWhileBob).toBe(0);
     expect(removed).not.toContain(alice.folder);

@@ -11,11 +11,15 @@
  *   answer names and the control of the action it proposes, with one press deciding.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-tour-guided.test.ts
  * @version-history
+ *   v1.0.2 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.1 - 2026-12-14 - The Finnish word for the tour is opastus (wish-opastetun-kierroksen-sana-suomeksi-kierros-opastus).
  *   v1.0.0 - 2026-11-22 - Initial (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const window: any;
 
 let restore: any;
 let doc: any;
@@ -26,8 +30,11 @@ let i18n: any;
 beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
   doc = restore.document;
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   kit = await import('../../src/static/sdk-libs/atelier/tour.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   aideMod = await import('../../src/static/sdk-libs/atelier/aide.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   i18n = (await import('../../src/static/sdk-libs/atelier/i18n.js')).i18n;
 });
 afterEach(() => {

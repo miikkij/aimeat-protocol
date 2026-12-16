@@ -4,10 +4,15 @@
  *   each kind finds on the page, a proposal (propose) and its three presses, a hand-off (handoff),
  *   and requires, which draws the first need that is not met and the app's content when all are.
  * @version-history
+ *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 - 2026-11-27 - Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 let restore: () => void;
 let kit: any;
@@ -36,8 +41,11 @@ function emit(name: string) { for (const f of (handlers[name] || []).slice()) f(
 
 beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   kit = await import('../../src/static/sdk-libs/atelier/moments.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   req = await import('../../src/static/sdk-libs/atelier/requires.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   i18n = (await import('../../src/static/sdk-libs/atelier/i18n.js')).i18n;
 });
 afterAll(() => restore());

@@ -7,9 +7,11 @@
  *   (routes/organisms/gates.ts); the page must offer the buttons to exactly the readers it admits,
  *   so nobody presses one that only answers 403 and nobody who decides is left without one.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { decides } from '../../public/views/profile/organisms/approvals-section.js';
 
 const owner = { ghii: 'alice', isCreator: true, isAdmin: false };

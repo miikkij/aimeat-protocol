@@ -7,10 +7,12 @@
  *   and what the page reads back from the server's address is the ids the server put in (TARGET-098).
  * @usage pnpm exec vitest run test/unit/message-address.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-12 — Initial (TARGET-098).
  */
 import { describe, it, expect } from 'vitest';
 import { conversationPath as serverPath, conversationAddress, withConversationAddress, withMessageAddresses } from '../../src/services/message/address.js';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { conversationPath as pagePath, readAddress, findConversation } from '../../public/views/profile/inbox-tab/address.js';
 
 const CONV = '7782028b-2416-45a9-801c-9c30fb955d0b';

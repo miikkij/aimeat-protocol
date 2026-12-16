@@ -14,6 +14,7 @@
  *      listing's cache hint (60 s), and a listing after that leaves the file out.
  * @usage cd aimeat && pnpm exec vitest run test/unit/skills-extension-entry-cache.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 16).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -71,7 +72,10 @@ describe('the Skills extension entry cache and what the caller may read', () => 
     const summary = await resolveSkillRef(storage, config, `user:${owner}/notes`, acc, { manifestOnly: true });
     return skillEntryFor(storage, config, acc, agent, summary);
   };
-  const paths = (entry: Awaited<ReturnType<typeof entryFor>>) => (entry?.resources ?? []).map(r => r.uri.split('/').pop()).sort();
+  const paths = (entry: Awaited<ReturnType<typeof entryFor>>) => {
+    const listed = entry?.resources;
+    return (Array.isArray(listed) ? listed : []).map(r => r.uri.split('/').pop()).sort();
+  };
 
   it('a narrower session of the same agent sees the same files as a wider one, cached or not', async () => {
     const wide = await entryFor(['memory:read', 'memory:read-as-owner', 'memory:write']);

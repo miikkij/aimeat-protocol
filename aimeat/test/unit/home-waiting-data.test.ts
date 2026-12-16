@@ -4,9 +4,11 @@
  *   waiting thing is counted on (the count on a side menu row), and the cache key and address the
  *   home band, the top bar and the side menu share so a page asks the node once.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { waitingByTab, waitingKey, waitingPath, WAITING_MAX } from '../../public/views/home/waiting-data.js';
 
 describe('waitingByTab', () => {

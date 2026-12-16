@@ -5,9 +5,11 @@
  *   never sends text where the node expects a list. Written when agents.operator_services showed
  *   "[object Object]" in the one-item-per-line editor.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { jsonListText, jsonListFromText, errorPlace } from '../../public/views/admin/config-json-list.js';
 
 const entries = [

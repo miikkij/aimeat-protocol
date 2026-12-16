@@ -10,6 +10,7 @@
  *   signed-out, and the dialog strings in en, fi and es.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-embed.test.ts
  * @version-history
+ *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 - 2026-12-15 - Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -127,9 +128,13 @@ beforeAll(async () => {
     removeEventListener(t: string, f: any) { const i = winListeners.indexOf(f); if (i >= 0) winListeners.splice(i, 1); },
   };
   g.MessageChannel = FakeChannel;
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ embed } = await import('../../src/static/sdk-libs/embed/index.js'));
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ops = await import('../../src/static/sdk-libs/embed/ops.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   rules = await import('../../src/static/sdk-libs/embed/rules.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   strings = await import('../../src/static/sdk-libs/embed/strings.js');
 });
 

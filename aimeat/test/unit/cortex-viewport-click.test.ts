@@ -12,12 +12,17 @@
  *   setPointerCapture is recorded on the host.
  *   FIRST FAIL: against aimeat-viewport 1.1.0 a press on a button is captured at pointerdown.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-25 — Initial.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 const dir = fileURLToPath(new URL('../../public/cortex-bundled/', import.meta.url));
 let restore: () => void;

@@ -13,6 +13,7 @@
  *   register tab, and the "or" line before it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-modal-providers-first.test.ts
  * @version-history
+ *   2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 -- Initial.
  */
 import { describe, it, expect, beforeAll, vi } from 'vitest';
@@ -80,6 +81,7 @@ beforeAll(async () => {
     addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
     matchMedia: () => ({ matches: false }),
   };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ showLoginModal } = await import('../../src/static/sdk-libs/auth/modal.js'));
 });
 

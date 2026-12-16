@@ -6,10 +6,12 @@
  *   (live domain `ghii`). On an app's page the email is never asked for and never drawn, because the
  *   app's own script could read it from the popup. A node the store sold shows no GHII.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 let aiState: typeof import('../../src/static/sdk-libs/auth/ai-state.js');
 
 const listeners: Record<string, Array<(ev?: any) => void>> = {};
@@ -35,6 +37,7 @@ beforeAll(async () => {
         }
         return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) };
     };
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     aiState = await import('../../src/static/sdk-libs/auth/ai-state.js');
 });
 

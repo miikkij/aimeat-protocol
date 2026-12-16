@@ -13,6 +13,7 @@
  *   3. An account's erasure clears the words it wrote in the moves waiting in the outbox, and keeps the moves.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-work-outbox-order.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-12-15 — The dispute after the settlement and the erasure (questions of the same run).
  *   v1.0.0 — 2026-12-15 — Initial (change-prover run).
  */
@@ -76,8 +77,8 @@ beforeAll(async () => {
   await home.setNodeKey(hk.publicKey, hk.privateKey);
   await prov.setNodeKey(pk.publicKey, pk.privateKey);
   net.homeKey = hk.publicKey;
-  homeConfig = { ...loadConfig(), nodeId: HOME, baseUrl: 'https://home.test' } as AimeatConfig;
-  provConfig = { ...loadConfig(), nodeId: PROV, baseUrl: 'https://prov.test' } as AimeatConfig;
+  homeConfig = { ...loadConfig().config, nodeId: HOME, baseUrl: 'https://home.test' } as AimeatConfig;
+  provConfig = { ...loadConfig().config, nodeId: PROV, baseUrl: 'https://prov.test' } as AimeatConfig;
   net.prov = { storage: prov, config: provConfig };
   const now = new Date().toISOString();
   peerRegistry<PeerInfo>(HOME).set(PROV, {

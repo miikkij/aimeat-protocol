@@ -9,6 +9,7 @@
  *   account's export runs to `ready` as before, and a waiting job's place counts the same order.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owner-export-fair-queue.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (decision 6 of the M4 security review).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -112,7 +113,7 @@ describe('the export queue is round-robin by account', () => {
   });
 
   it('nextInTurn takes the account served longest ago, and within an account the first asked', () => {
-    const q = [{ ghii: 'a', id: 'a1' }, { ghii: 'a', id: 'a2' }, { ghii: 'b', id: 'b1' }, { ghii: 'c', id: 'c1' }];
+    const q = [{ ghii: 'a', id: 'a1', at: '' }, { ghii: 'a', id: 'a2', at: '' }, { ghii: 'b', id: 'b1', at: '' }, { ghii: 'c', id: 'c1', at: '' }];
     expect(nextInTurn(q, new Map())?.id).toBe('a1');
     expect(nextInTurn(q, new Map([['a', 0]]))?.id).toBe('b1');
     expect(nextInTurn(q, new Map([['a', 0], ['b', 1]]))?.id).toBe('c1');

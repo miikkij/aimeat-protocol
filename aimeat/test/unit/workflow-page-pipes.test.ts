@@ -7,10 +7,12 @@
  *   findings by step, the blocks of loops, which of the node's own questions a waiting question is, the tree
  *   cost, the run log's paging and the export's file name.
  * @version-history
+ *   v1.0.1 -- 2026-12-16 -- Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L8).
  */
 import { describe, it, expect } from 'vitest';
 
+// @ts-expect-error a browser module under public/ with no declaration file
 const m = await import('../../public/views/profile/workflows/pipe-model.js');
 
 const words = {

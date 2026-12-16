@@ -6,6 +6,7 @@
  *   type the browser cannot record or a browser without MediaRecorder, and stop() resolves with the
  *   Blob and disconnects the tap. Before this an app patched AudioNode.prototype.connect to find the mix.
  * @version-history
+ *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 - 2026-12-11 - Initial (aimeat-audio 1.3.0).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -85,6 +86,7 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 async function audioLib() {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     await import('../../src/static/sdk-libs/audio/index.js');
     return (globalThis as any).window.AIMEAT.audio;
 }

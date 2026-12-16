@@ -7,6 +7,7 @@
  *   peerFetch is stubbed: the action's toll on GET, and a signed ack of the request on POST.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-work-budget-race.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-15 — Initial (change-prover run).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -61,7 +62,7 @@ beforeAll(async () => {
   const hk = await generateKeyPair();
   await storage.setNodeKey(hk.publicKey, hk.privateKey);
   prov.key = await generateKeyPair();
-  config = { ...loadConfig(), nodeId: HOME, baseUrl: 'https://home.test' } as AimeatConfig;
+  config = { ...loadConfig().config, nodeId: HOME, baseUrl: 'https://home.test' } as AimeatConfig;
   const now = new Date().toISOString();
   peerRegistry<PeerInfo>(HOME).set(PROV, {
     nodeId: PROV, url: 'https://prov.test', publicKey: prov.key.publicKey, status: 'active', addedAt: now, lastSeen: now,

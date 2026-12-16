@@ -12,6 +12,7 @@
  *   a stub registered under the x402 handler id.
  * @usage cd aimeat && pnpm exec vitest run test/unit/a2a-foreign-daily-limit.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-12 — Initial (change-prover run on the agents-page change).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -82,7 +83,7 @@ describe('the per-buyer daily limit of an A2A offer', () => {
     config = { ...loadConfig().config, nodeId: NODE_ID, baseUrl: 'https://node.test', x402Enabled: true } as AimeatConfig;
     registerPaymentHandler({
       id: X402_HANDLER_ID, title: 'x402 (test)', currencies: ['USD'],
-      async collect(_c, args) {
+      async collect(_c: unknown, args: { instrument: unknown }) {
         const nonce = (args.instrument as { payload: { authorization: { nonce: string } } }).payload.authorization.nonce;
         collects.push(nonce);
         return { trackingCode: `x402_USDC_test_${nonce}` };

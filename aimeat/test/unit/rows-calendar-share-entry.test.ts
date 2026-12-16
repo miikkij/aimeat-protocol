@@ -7,6 +7,7 @@
  *   every object inherits (`constructor`, `toString`) was opened with no entry (F-2a3ddeb8d8).
  * @usage cd aimeat && pnpm exec vitest run test/unit/rows-calendar-share-entry.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — Initial (security audit 2026-12-13, portion 6): the refusal test was red before the fix.
  */
 
@@ -32,7 +33,7 @@ async function world(): Promise<SqliteStorage> {
   const storage = new SqliteStorage(':memory:');
   await storage.createOrganism({
     id: ORG, name: 'Cal', description: 'x', type: 'project', interests: [],
-    creatorGhii: `alice@${NODE}`, admins: [`alice@${NODE}`], members: [`alice@${NODE}`], agentGaiis: [],
+    creatorGhii: `alice@${NODE}`, createdBy: `alice@${NODE}`, owners: [`alice@${NODE}`], admins: [`alice@${NODE}`], members: [`alice@${NODE}`], agentGaiis: [],
     boardId: 'board-cal', joinPolicy: 'open', maxMembers: 100, visibility: 'public',
     moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),

@@ -13,6 +13,7 @@
  *   the code before the fix (twenty writes ran twenty scans); the use test was green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/visibility-tags-in-use-scan.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (finding F-b36ee8255d).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,8 +26,7 @@ describe('the node-wide scan of the analytics services in use', () => {
   let storage: SqliteStorage;
   beforeEach(async () => {
     resetVisibilitySettingsCache();
-    storage = new SqliteStorage(':memory:');
-    await storage.init?.();
+    storage = new SqliteStorage(':memory:');   // the constructor builds the schema; there is no init()
   });
   afterEach(() => {
     vi.useRealTimers();

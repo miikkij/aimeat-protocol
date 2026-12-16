@@ -2,6 +2,7 @@
  * @file scripts/eval-skill-codex.d.mts
  * @description Types for eval-skill-codex.mjs, so its unit test (aimeat/test/unit/eval-skill-codex.test.ts) can import it.
  * @version-history
+ *   v1.0.1 -- 2026-12-16 -- quoteArg, which the script exports since 2026-11-27 (check:test-types back to its baseline).
  *   v1.0.0 -- 2026-11-26 -- Initial.
  */
 export class CodexEvalError extends Error {}
@@ -18,5 +19,6 @@ export function scoreRun(graders: Grader[], answer: string, judged: Record<strin
 export function planCalls(cases: EvalCase[], runs: number): number;
 export function writeCodexHome(home: string, paths?: { realHome?: string; userSkills?: string }): string;
 export function syncAuthBack(home: string, original: string, realHome?: string): 'unchanged' | 'copied back' | 'both changed';
+export function quoteArg(a: string): string;
 export function parseCodexArgs(argv: string[]): CodexOptions;
 export function runCodexEval(args: { skill: { name: string; dir?: string; skillMd?: string }; suiteDir: string; options: CodexOptions; log?: (line: string) => void }): Promise<unknown>;

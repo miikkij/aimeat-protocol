@@ -12,6 +12,7 @@
  *   number written directly, a skills.* key and a restore from the bin keep working.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-meta-version-writes.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — F-ec24187954 fixed: the it.fails case is a plain test, and the refusal and the kept uses
  *     have their own tests (each refusal test was red before the fix).
  *   2026-12-13 — Initial (security audit 2026-12-13, portion 6): each race test was red before the fix.
@@ -40,7 +41,7 @@ const now = () => new Date().toISOString();
 function organism(): OrganismRecord {
   return {
     id: ORG, name: 'Meta', description: 'x', type: 'project', interests: [],
-    creatorGhii: `alice@${NODE}`, admins: [`alice@${NODE}`, `bob@${NODE}`], members: [`alice@${NODE}`, `bob@${NODE}`], agentGaiis: [],
+    creatorGhii: `alice@${NODE}`, createdBy: `alice@${NODE}`, owners: [`alice@${NODE}`], admins: [`alice@${NODE}`, `bob@${NODE}`], members: [`alice@${NODE}`, `bob@${NODE}`], agentGaiis: [],
     boardId: 'board-meta', joinPolicy: 'open', maxMembers: 100, visibility: 'public',
     moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${ORG}`, createdAt: now(), updatedAt: now(),

@@ -21,6 +21,7 @@
  *   - A key change of the pinned peer needs signature_pq from its pinned key beside the Ed25519
  *     signature; with both it goes through and the old pin goes with the old key.
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-12-03 — The security overview's post_quantum block (wish-ask-your-ai-whether-the-node-is-post-quantum-safe-crypto-sta).
  *   v1.0.0 — 2026-12-03 — Initial (wish-core-a-key-names-its-algorithm-and-the-node-signs-with-hybri).
  */
@@ -117,7 +118,7 @@ try {
     const body = JSON.stringify({ ...payload, signature: await sign(c.privateKey, signed), ...await audienceProof(c.privateKey, signed, B_ID) });
     const url = `${B.baseUrl}/v1/federation/message`;
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...pqRequestHeaders(url, { method: 'POST', body, headers: { 'x-source-node': C_ID } }), 'x-source-node': C_ID }, body });
-    const r = { status: res.status, body: await res.json() };
+    const r = { status: res.status, body: await res.json() as { error?: { code?: string; message?: string } } };
     assert(r.status === 403, `a node that is not a peer: ${r.status} ${JSON.stringify(r.body?.error)}`);
     expectRefusal(r, 403, 'FORBIDDEN');
     assert((await B.storage.listFederationPeers()).every(p => p.nodeId !== C_ID), 'B stored nothing for the stranger');
@@ -142,7 +143,7 @@ try {
   };
   const keyExchange = async (body: string) => {
     const res = await fetch(`${B.baseUrl}/v1/federation/key-exchange`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-    return { status: res.status, body: await res.json() };
+    return { status: res.status, body: await res.json() as { error?: { code?: string; message?: string } } };
   };
 
   await test('REFUSED: a key change of a pinned peer signed with its Ed25519 key alone', async () => {

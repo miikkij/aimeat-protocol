@@ -10,6 +10,7 @@
  *   in-process on the same route.
  * @usage cd aimeat && pnpm exec vitest run test/unit/request-injector.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-11-27 — A path with a dot segment is refused, not sent (secaudit2026nov26).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item D-j).
  */
@@ -22,6 +23,9 @@ import { registerInProcessApp, noteListeningServer, withInProcessFetch } from '.
 import { isInjectedRequest, injectedRequestCovers } from '../../src/auth/injected-request.js';
 import { fromNodeMachine } from '../../src/auth/loopback-pass.js';
 import { RULES, lineTexts } from '../../scripts/check-single-entry.js';
+
+/** What /echo answers, as the cases read it. */
+type Echo = Record<string, any>;
 
 /** A request-scoped store of the caller's, which a request read from a socket never sees. */
 const callerStore = new AsyncLocalStorage<string>();
@@ -78,7 +82,7 @@ describe('a request the node sends itself in process', () => {
     for (const path of ['/sub/../echo', '/sub/%2e%2e/echo', '/sub/./echo', `${base}/sub/../echo`]) {
       const answer = await withInProcessFetch({ port }, { forBearer: 'bearer-a' }, async (fetchIn) => {
         const res = await fetchIn(path, post({}));
-        return { status: res.status, body: await res.json() };
+        return { status: res.status, body: await res.json() as Echo };
       });
       expect(answer.status, path).toBe(400);
       expect(answer.body.error.code, path).toBe('INVALID_INPUT');
@@ -86,9 +90,9 @@ describe('a request the node sends itself in process', () => {
   });
 
   it('carries what the loopback fetch carried and reads the same answer', async () => {
-    const overSocket = await (await fetch(`${base}/echo?x=1`, post({ a: 1 }))).json();
+    const overSocket = await (await fetch(`${base}/echo?x=1`, post({ a: 1 }))).json() as Echo;
     const inProcess = await withInProcessFetch({ port }, { forBearer: 'bearer-a' },
-      async (fetchIn) => (await fetchIn('/echo?x=1', post({ a: 1 }))).json());
+      async (fetchIn) => (await fetchIn('/echo?x=1', post({ a: 1 }))).json() as Promise<Echo>);
     for (const field of ['method', 'url', 'headers', 'body', 'ip', 'remote', 'protocol', 'store']) {
       expect(inProcess[field], field).toEqual(overSocket[field]);
     }
@@ -98,28 +102,28 @@ describe('a request the node sends itself in process', () => {
 
   it('is marked for the bearer it was sent for, and for no other', async () => {
     const forA = await withInProcessFetch({ port }, { forBearer: 'bearer-a' },
-      async (fetchIn) => (await fetchIn('/echo', post({}))).json());
+      async (fetchIn) => (await fetchIn('/echo', post({}))).json() as Promise<Echo>);
     expect(forA.coversA).toBe(true);
     expect(forA.coversB).toBe(false);
     const forNobody = await withInProcessFetch({ port }, {},
-      async (fetchIn) => (await fetchIn('/echo', post({}))).json());
+      async (fetchIn) => (await fetchIn('/echo', post({}))).json() as Promise<Echo>);
     expect(forNobody.injected).toBe(true);
     expect(forNobody.coversA).toBe(false);
-    const overSocket = await (await fetch(`${base}/echo`, post({}))).json();
+    const overSocket = await (await fetch(`${base}/echo`, post({}))).json() as Echo;
     expect(overSocket.coversA).toBe(false);
   });
 
   it('is never a person at the node\'s own machine', async () => {
-    const overSocket = await (await fetch(`${base}/echo`, { method: 'GET' })).json();
+    const overSocket = await (await fetch(`${base}/echo`, { method: 'GET' })).json() as Echo;
     expect(overSocket.thisMachine).toBe(true);
     const inProcess = await withInProcessFetch({ port }, {},
-      async (fetchIn) => (await fetchIn('/echo', { method: 'GET' })).json());
+      async (fetchIn) => ((await fetchIn('/echo', { method: 'GET' })).json() as Promise<Echo>));
     expect(inProcess.thisMachine).toBe(false);
   });
 
   it('runs the route in a fresh async context, without the caller\'s request-scoped stores', async () => {
     const seen = await callerStore.run('the caller', () => withInProcessFetch({ port }, {},
-      async (fetchIn) => (await fetchIn('/echo', { method: 'GET' })).json()));
+      async (fetchIn) => ((await fetchIn('/echo', { method: 'GET' })).json() as Promise<Echo>)));
     expect(seen.store).toBeNull();
     // The caller's own context is intact after the dispatch.
     const after = await callerStore.run('the caller', async () => {
@@ -150,7 +154,7 @@ describe('a request the node sends itself in process', () => {
     await new Promise((r) => closed.close(() => r(null)));
     registerInProcessApp(freePort, echoApp());
     const out = await withInProcessFetch({ port: freePort }, { forBearer: 'bearer-a' },
-      async (fetchIn) => (await fetchIn('/echo', post({ b: 2 }))).json());
+      async (fetchIn) => (await fetchIn('/echo', post({ b: 2 }))).json() as Promise<Echo>);
     expect(out.body).toEqual({ b: 2 });
     expect(out.coversA).toBe(true);
     expect(out.remote).toBe('127.0.0.1');

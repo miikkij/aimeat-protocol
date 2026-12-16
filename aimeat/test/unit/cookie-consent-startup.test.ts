@@ -4,6 +4,7 @@
  *   Executes the generated loader and consent-gated owner tags with controlled DOM/asset events.
  *   A separate real-Chrome check verifies rendering, which this DOM harness cannot prove.
  * @version-history
+ *   v1.0.2 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.1 - 2026-10-20 - The library address may carry its revision (`?v=`).
  *   v1.0.0 - 2026-10-19 - Assert nonblocking assets, failure isolation and consent initialization.
  */
@@ -142,7 +143,7 @@ describe('cookie consent startup regression: no parser or first-paint dependency
 
   it.each(['css', 'script'] as const)('keeps analytics closed when the %s asset fails, including a late load event', async kind => {
     const page = browser();
-    const snippet = ownerTagsSnippet(config, { enabled: true, clarityProjectId: 'k7x2m9qp1a', ga4MeasurementId: 'G-ABC123XYZ9', updatedAt: '' });
+    const snippet = ownerTagsSnippet(config, { enabled: true, clarityProjectId: 'k7x2m9qp1a', ga4MeasurementId: 'G-ABC123XYZ9', answerTest: false, answerTestCompany: null, updatedAt: '' });
     page.inline(snippet, 'data-aimeat-tags'); page.inline(snippet);
     const consent = vi.fn(); page.window.addEventListener('cc:onConsent', consent);
     const run = vi.fn(() => Promise.resolve(true));
@@ -181,7 +182,7 @@ describe('cookie consent startup regression: no parser or first-paint dependency
 
   it('uses the library consent event to restore prior consent once, without a synthetic acceptance', async () => {
     const page = browser(); let accepted = false;
-    const snippet = ownerTagsSnippet(config, { enabled: true, clarityProjectId: 'k7x2m9qp1a', ga4MeasurementId: null, updatedAt: '' });
+    const snippet = ownerTagsSnippet(config, { enabled: true, clarityProjectId: 'k7x2m9qp1a', ga4MeasurementId: null, answerTest: false, answerTestCompany: null, updatedAt: '' });
     page.inline(snippet, 'data-aimeat-tags'); page.inline(snippet);
     const consent = vi.fn(); page.window.addEventListener('cc:onConsent', consent);
     page.finishDocument();

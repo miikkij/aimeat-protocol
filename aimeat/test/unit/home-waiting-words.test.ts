@@ -7,10 +7,12 @@
  *   said to come with it rather than proposed by the person to themself, and a publish request says
  *   what it would publish in words, never the kind's code word. Read with the English fallbacks.
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-13 — Initial (sold places' walk 2026-12-13: "concierge pyytää lupaa julkaista:
  *     chat.commands / memory", "<owner> ehdottaa agenttia").
  */
 import { describe, it, expect } from 'vitest';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { wordsOf } from '../../public/views/home/waiting-band.js';
 
 describe('wordsOf: agent proposals', () => {

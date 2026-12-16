@@ -12,6 +12,7 @@
  *   session joins that room with no token; a visitor never makes a room.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-phaser-board-and-visitors.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-12-08 — saves({ board }): the board in a row space of the app's own space, read by a
  *     guest best first, and the public subset appended there instead of the public memory key.
  *   v1.0.0 — 2026-12-08 — Initial (wish-pelien-sis-lt-kaikille-assets-luettelo-pelidata-tulostaulu-y).
@@ -39,6 +40,7 @@ beforeEach(() => {
 
 describe('the leaderboard reads every player', () => {
   async function board() {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { saves } = await import('../../src/static/sdk-libs/phaser/save.js');
     return saves({ app: 'ridge', version: 1 } as never) as any;
   }
@@ -100,6 +102,7 @@ describe('saves({ board }) keeps the board in a row space of the app\'s own spac
   });
 
   async function store() {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { saves } = await import('../../src/static/sdk-libs/phaser/save.js');
     return saves({ app: 'ridge', version: 1, board: 'scores' } as never) as any;
   }
@@ -154,6 +157,7 @@ describe('net({ visitors: true })', () => {
   });
 
   async function link(spec: Record<string, unknown>) {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { net } = await import('../../src/static/sdk-libs/phaser/net.js');
     return net({ room: 'ridge-1', app: 'ridge', ...spec } as never) as any;
   }

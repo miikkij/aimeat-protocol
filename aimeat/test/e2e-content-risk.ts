@@ -31,6 +31,7 @@
  *       take their entries with them; A's own record follows A's own on_read off.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Copies: the bare and the draft key of a workspace document take the workspace's settings
  *     (wish-content-risk-settings-of-bare-and-draft-document-keys-the-ar).
  *   2026-12-15 — Secret: a password in clear text is marked, words about passwords are not
@@ -244,7 +245,7 @@ await test('Shared write: B\'s comment in A\'s workspace is marked at the shared
     const ac = (seen.comments as Body[]).find(c => c.id === aComment);
     assert(ac && ac.content_risk === undefined, `A's own comment was checked for A's agent: ${JSON.stringify(ac?.content_risk)}`);
     const bc = (seen.comments as Body[]).find(c => c.id === bComment);
-    assert(typeof bc.content_risk.ref === 'string' && bc.content_risk.ref.startsWith(`w:${orgId}:${WS}:`), `B's comment ref: ${bc.content_risk.ref}`);
+    assert(!!bc && typeof bc.content_risk.ref === 'string' && bc.content_risk.ref.startsWith(`w:${orgId}:${WS}:`), `B's comment ref: ${bc?.content_risk?.ref}`);
     assert(typeof seen.content_risk_warning === 'string', 'the list carries one warning line');
 });
 

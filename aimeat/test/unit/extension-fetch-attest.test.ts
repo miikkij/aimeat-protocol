@@ -16,6 +16,7 @@
  *   as extension-fetch-echo-scrub.test.ts does; everything between the sandbox and safeFetch is real.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-fetch-attest.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-08 — Initial (wish-node-allekirjoittaa-kutsujan-kun-extension-kutsuu-mikropalve).
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
@@ -93,7 +94,7 @@ afterAll(async () => { await new Promise<void>((resolve) => server.close(() => r
 type Caller = Parameters<typeof buildExtensionCtx>[0]['caller'];
 const ADA: Caller = { gaii: 'ada@node-1', owner: 'ada', roles: ['owner'], scopes: [] };
 const ctxFor = (caller: Caller, more: Partial<Parameters<typeof buildExtensionCtx>[0]> = {}) => buildExtensionCtx({
-    capabilities: { network: true, declared: true },
+    capabilities: { network: true, ai: false, email: false, payments: false, declared: true },
     config, storage, extMemoryOwner: 'ext:ledger', caller, extConfig: { app: 'ledger.html' },
     logPrefix: '[ext:ledger]', extension: { name: 'ledger', owner: 'ada' }, ...more,
 });

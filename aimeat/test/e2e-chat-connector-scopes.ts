@@ -19,6 +19,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-chat-connector-scopes
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-15 — Rule 2b: 5 reads both refused writes back as absent.
  *   v1.0.0 — 2026-12-13 — Initial (wish-claude-chatin-liittimen-agentti-saa-oikeudet-joita-ty-kalut-).
  */
@@ -26,6 +27,7 @@ import { BASE, test, assert, json, finish } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { workAccessFor } from '../public/views/profile/agents/scope-model.js';
 import { SHIPPED_DEFAULT_AGENT_SCOPES } from '../src/config.js';
 

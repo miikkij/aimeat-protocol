@@ -15,6 +15,7 @@
  *   SQLite; the approval that makes a member passed before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/join-request-review-race.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — Initial (security review m10, F-8af25e9954).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -68,7 +69,7 @@ describe.each(names)('%s: join request review', provider => {
     const org = `org-${tag}`;
     const alice = `alice-${tag}`;
     await s.createOrganism({
-      id: org, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: alice, admins: [alice],
+      id: org, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: alice, createdBy: alice, owners: [alice], admins: [alice],
       members: [alice, ...members], agentGaiis: [], boardId: `b-${tag}`, joinPolicy: 'approval_required', maxMembers, visibility: 'private',
       moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
       memoryNamespace: `organism.${org}`, createdAt: now(), updatedAt: now(),

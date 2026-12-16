@@ -24,6 +24,7 @@
  *   - Phase 7: when the updates ended, a newer version is not offered and the install keeps working
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-place-purchase
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-12 — Phase 8: a full refund told by the seller's signed Stripe webhook revokes the place's grant and
  *     ends its renewal; a partial one ends nothing (Jouni's decision after the real-node test).
  *   2026-12-12 — Phase 6b, stopping the automatic renewal and turning it on again; a renewal the seller finishes
@@ -515,5 +516,5 @@ await test('A full refund of P\'s payment, told by S\'s signed Stripe webhook, r
 console.log('\nCleanup');
 // Close and exit without awaiting: the nodes fetched each other over keep-alive (see e2e-federation-packages.ts).
 try { R!.server.close(); S!.server.close(); P!.server.close(); } catch { /* the process is going away regardless */ }
-await new Promise<void>(r => process.stdout.write('', r));
+await new Promise<void>(r => process.stdout.write('', () => r()));
 finish();

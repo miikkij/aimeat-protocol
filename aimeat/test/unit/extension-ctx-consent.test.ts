@@ -11,6 +11,7 @@
  *   time (coherence review C8). The live and the open-ended consent were green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-ctx-consent.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-13 — Initial (coherence review C8).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -47,14 +48,14 @@ const ctx = () => buildExtensionCtx({
 
 describe('ctx.consent reads the end time', () => {
   it('a consent whose end time has passed does not count, though its row is still active', async () => {
-    expect(await ctx().consent.check(OWNER, 'profile-matching-ended')).toBe(false);
-    await expect(ctx().consent.require(OWNER, 'profile-matching-ended')).rejects.toThrow('CONSENT_REQUIRED: profile-matching-ended');
+    expect(await ctx().consent.check!(OWNER, 'profile-matching-ended')).toBe(false);
+    await expect(ctx().consent.require!(OWNER, 'profile-matching-ended')).rejects.toThrow('CONSENT_REQUIRED: profile-matching-ended');
   });
 
   it('USE KEPT: a consent still within its end time, and one without an end, count', async () => {
-    expect(await ctx().consent.check(OWNER, 'profile-matching')).toBe(true);
-    expect(await ctx().consent.check(OWNER, 'profile-matching-open')).toBe(true);
-    await expect(ctx().consent.require(OWNER, 'profile-matching')).resolves.toBeUndefined();
-    expect(await ctx().consent.check(OWNER, 'never-given')).toBe(false);
+    expect(await ctx().consent.check!(OWNER, 'profile-matching')).toBe(true);
+    expect(await ctx().consent.check!(OWNER, 'profile-matching-open')).toBe(true);
+    await expect(ctx().consent.require!(OWNER, 'profile-matching')).resolves.toBeUndefined();
+    expect(await ctx().consent.check!(OWNER, 'never-given')).toBe(false);
   });
 });

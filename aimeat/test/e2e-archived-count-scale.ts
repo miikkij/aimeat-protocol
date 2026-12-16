@@ -19,6 +19,7 @@
  *     On the in-memory backend the suite skips, since a second handle opens a different database.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=archived-count-scale
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-16 — Initial.
  */
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
@@ -116,8 +117,7 @@ await test(`Setup: ${ACTIVE} active records in the database, more than one read 
     };
     for (let i = 0; i < ACTIVE; i += 500) {
         const chunk = Array.from({ length: Math.min(500, ACTIVE - i) }, (_, j) => rec(i + j));
-        if (storage!.bulkSetMemory) await storage!.bulkSetMemory(chunk);
-        else for (const r of chunk) await storage!.setMemory(r);
+        await storage!.bulkSetMemory(chunk);
     }
 });
 

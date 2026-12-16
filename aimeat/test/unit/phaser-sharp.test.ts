@@ -12,10 +12,14 @@
  *   Whether the picture is sharp is a browser's to say (the browser-verifier ran it).
  * @usage cd aimeat && pnpm vitest run test/unit/phaser-sharp.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-28 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const window: any;
 
 const LIB = '../../src/static/sdk-libs/phaser/';
 

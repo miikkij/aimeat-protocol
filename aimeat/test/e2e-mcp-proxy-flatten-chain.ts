@@ -16,6 +16,7 @@
  *   THE UPSTREAM is a real MCP server on 127.0.0.1, a fixed distance above the node's port.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-proxy-flatten-chain
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-15 — Initial, moved out of e2e-mcp-proxy.ts (written the same day), which stays under its
  *     line baseline; the agent connects by device authorization.
  */
@@ -48,9 +49,9 @@ const upstream = http.createServer(async (req, res) => {
         const srv = new McpServer({ name: 'e2e-mcp-proxy-flatten-chain', version: '1.0.0' });
         srv.registerTool('echo', { description: 'Repeats its input.', inputSchema: z.object({ text: z.string() }), annotations: { readOnlyHint: true } },
             async ({ text }) => ({ content: [{ type: 'text', text: `echo:${text}` }] }));
-        const created = new NodeStreamableHTTPServerTransport({
+        const created: NodeStreamableHTTPServerTransport = new NodeStreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
-            onsessioninitialized: (id: string) => transports.set(id, created),
+            onsessioninitialized: (id: string) => { transports.set(id, created); },
         });
         transport = created;
         await srv.connect(created);

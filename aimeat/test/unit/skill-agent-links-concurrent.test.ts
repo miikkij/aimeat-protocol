@@ -9,6 +9,8 @@
  *   DATABASE_URL is set; the service functions REST and MCP call.
  * @usage cd aimeat && pnpm exec vitest run test/unit/skill-agent-links-concurrent.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline): a
+ *     private skill is visibility 'owner'; 'private' is no skill visibility and was stored as an audience.
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 16).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -55,7 +57,7 @@ async function owner(storage: Storage): Promise<{ name: string; gaii: string; re
   await storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner'], createdAt: stamp } as never);
   const refs: string[] = [];
   for (const skill of ['notes-one', 'notes-two', 'notes-three']) {
-    await publishSkill(storage, config, { scope: 'user', owner: name, publisher: `${name}@${N}`, visibility: 'private',
+    await publishSkill(storage, config, { scope: 'user', owner: name, publisher: `${name}@${N}`, visibility: 'owner',
       files: new Map([['SKILL.md', skillMd(skill)]]) });
     refs.push(`user:${name}/${skill}`);
   }

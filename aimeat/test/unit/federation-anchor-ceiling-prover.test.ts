@@ -12,6 +12,7 @@
  *   SQLite by default; with DATABASE_URL set, PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-anchor-ceiling-prover.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-12-15 — The three cases held after the fix; test 3's rows are cleaned up too.
  *   v1.0.0 — 2026-12-15 — Initial (change-prover run on federation phase 5.5).
  */
@@ -61,7 +62,7 @@ const HUB_Z = 'aimeat-cp-hub-z';
 const AGR = 'agr-cp-1';
 const day = 86_400_000;
 const expires = () => new Date(Date.now() + day).toISOString();
-const role = { id: 'sisainen', name: 'Sisainen', tier: 'member' as const, ttl_days: 30, connects_to: '*',
+const role = { id: 'sisainen', name: 'Sisainen', tier: 'member' as const, ttl_days: 30, connects_to: '*' as const,
   flags: { shareCatalogue: true, replicateMemory: true, allowRouting: true, allowMessaging: true } };
 
 async function signed(privateKey: string, doc: object) {

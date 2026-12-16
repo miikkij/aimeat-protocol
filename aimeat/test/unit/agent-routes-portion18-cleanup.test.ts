@@ -19,6 +19,7 @@
  *     nothing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-routes-portion18-cleanup.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 18, fix agent FY3).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -36,6 +37,7 @@ import { initStats } from '../../src/services/stats.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { requestIdMiddleware } from '../../src/middleware/request-id.js';
 import { agentsRouter } from '../../src/routes/agents.js';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { expandScopes } from '../../public/views/profile/agents/scope-model.js';
 
 const NODE_ID = 'aimeat-portion18-cleanup';

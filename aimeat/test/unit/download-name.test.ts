@@ -8,6 +8,7 @@
  *   the page's own fallback.
  * @usage cd aimeat && pnpm exec vitest run test/unit/download-name.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-06 — Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -24,6 +25,7 @@ Object.assign(globalThis, {
 
 let downloadNameOf: (response: unknown, fallback: string) => string;
 beforeAll(async () => {
+    // @ts-expect-error a browser module under public/ with no declaration file
     ({ downloadNameOf } = await import('../../public/js/utils.js') as { downloadNameOf: typeof downloadNameOf });
 });
 

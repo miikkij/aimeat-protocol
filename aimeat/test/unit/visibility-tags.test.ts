@@ -4,6 +4,7 @@
  *   what the snippet loads with the cookie banner off and on, the ids it accepts, where it lands in a
  *   document, and the warning an owner gets without a banner.
  * @version-history
+ *   v1.2.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.2.0 - 2026-10-19 - Nonblocking consent loader retains owner tags and deduplicates current markup.
  *   v1.1.0 — 2026-10-11 — The banner a page with tags gets names the service and clears its cookies
  *     on a taken-back consent; Google's cookie stays on the page's own host.
@@ -22,7 +23,7 @@ const config = (over: Partial<AimeatConfig> = {}): AimeatConfig => ({
 } as unknown as AimeatConfig);
 
 const settings = (over: Partial<VisibilitySettings> = {}): VisibilitySettings => ({
-  enabled: true, clarityProjectId: null, ga4MeasurementId: null, updatedAt: '', ...over,
+  enabled: true, clarityProjectId: null, ga4MeasurementId: null, answerTest: false, answerTestCompany: null, updatedAt: '', ...over,
 });
 
 describe('ownerTagsSnippet', () => {

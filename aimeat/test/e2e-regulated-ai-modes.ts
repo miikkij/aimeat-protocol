@@ -24,6 +24,7 @@
  *       whether a register puts it in force; a map with no domain carries none.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-regulated-ai-modes
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-21 — The data map read's regulated_ai, REST and MCP.
  *   v1.1.0 — 2026-11-21 — The drop mode (Jouni, 2026-11-21).
@@ -284,7 +285,7 @@ await test('DATA MAP: a row that names health shows what an outside model gets; 
         const pub = await call('POST', '/v1/apps', alice.token, { filename: file, content: Buffer.from('<!doctype html><title>r</title><p>r</p>').toString('base64'),
             mime_type: 'text/html', name: file, description: 'E2E' });
         assert(pub.status === 201, `publish ${file}: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
-        const put = await call('PUT', `/v1/datamap/apps/${alice.name}/${file}`, alice.token, map(held as Body[]));
+        const put = await call('PUT', `/v1/datamap/apps/${alice.name}/${file}`, alice.token, map(held as readonly Body[] as Body[]));
         assert(put.status === 200, `map ${file}: ${put.status} ${JSON.stringify(put.body?.error)}`);
     }
     const read = async (file: string) => {

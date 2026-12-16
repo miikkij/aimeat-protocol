@@ -7,6 +7,7 @@
  *   and an app page never reached network idle. The check is now one HEAD request per restore.
  * @usage cd aimeat && pnpm exec vitest run test/unit/auth-reachability-probe.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-14 — Initial. Four cases failed on the library before the change (GET, two
  *     requests from a page load, two from calls made during one probe, a probe answer read as down);
  *     the offline case passed there too and holds that behaviour.
@@ -32,6 +33,7 @@ const heard: string[] = [];
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
 const probes = () => world.asked.filter((a) => a.url.endsWith('/v1/build'));
 
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 let identity: typeof import('../../src/static/sdk-libs/auth/last-identity.js');
 let events: any;
 let mountPill: any;
@@ -83,8 +85,11 @@ beforeAll(async () => {
     if (!world.reachable) throw new TypeError('Failed to fetch');
     return { ok: true, status: 200, type: 'opaque', json: async () => ({ ok: true, data: {} }) };
   };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   identity = await import('../../src/static/sdk-libs/auth/last-identity.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   events = await import('../../src/static/sdk-libs/auth/events.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ mountPill } = await import('../../src/static/sdk-libs/auth/pill.js'));
   for (const name of ['logout', 'offline']) events.on(name, () => { heard.push(name); });
 });

@@ -22,6 +22,7 @@
  *   Runs SQLite always and PostgreSQL when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/organism-member-list-writers.test.ts
  * @version-history
+ *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — Initial: one storage method adds or removes one member, and every writer uses it.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -76,7 +77,7 @@ async function setup(provider: string) {
     made.get(provider)!.owners.push(o);
   }
   await s.createOrganism({
-    id: org, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: alice, owners: [alice], admins: [],
+    id: org, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: alice, createdBy: alice, owners: [alice], admins: [],
     members: [alice, carol], agentGaiis: [], boardId: `b-${tag}`, joinPolicy: 'open', maxMembers: 10, visibility: 'private',
     moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false },
     memoryNamespace: `organism.${org}`, createdAt: now(), updatedAt: now(),

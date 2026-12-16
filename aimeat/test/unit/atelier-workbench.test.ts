@@ -5,6 +5,7 @@
  *   counts its entries and folds the top-level ones into the phone's bottom bar, and each piece
  *   renders the parts and the accessible names it promises.
  * @version-history
+ *   v1.2.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.2.0 - 2026-12-07 - parseAnswer takes an array of objects (it was refused from two objects up).
  *   v1.1.0 - 2026-09-29 - A small data:image logo is drawn (it travels with the app to a customer
  *     node); a large one or a data: URI that is not an image is still refused.
@@ -12,6 +13,10 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 let restore: any;
 let shell: any;
@@ -22,8 +27,11 @@ let pillSeen: any;
 
 beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   shell = await import('../../src/static/sdk-libs/atelier/shell.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   wb = await import('../../src/static/sdk-libs/atelier/workbench.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   formMod = await import('../../src/static/sdk-libs/atelier/form.js');
 });
 
@@ -220,6 +228,7 @@ describe('the workbench pieces', () => {
   });
 
   it('parseAnswer finds the JSON object in a pasted chat answer, fenced or not, and says null otherwise', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { parseAnswer } = await import('../../src/static/sdk-libs/atelier/workbench-parts.js');
     expect(parseAnswer('Here you go:\n```json\n{ "batchSize": 10 }\n```\nAnything else?')).toEqual({ batchSize: 10 });
     expect(parseAnswer('{"a":{"b":1}}')).toEqual({ a: { b: 1 } });
@@ -228,6 +237,7 @@ describe('the workbench pieces', () => {
   });
 
   it('parseAnswer takes an array of objects too, alone, fenced or inside prose', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { parseAnswer } = await import('../../src/static/sdk-libs/atelier/workbench-parts.js');
     const two = [{ title: 'Call Anna', due: '2026-12-08' }, { title: 'Send the report' }];
     expect(parseAnswer(JSON.stringify(two))).toEqual(two);
@@ -239,6 +249,7 @@ describe('the workbench pieces', () => {
   });
 
   it('promptPanel: two steps when an answer is expected, one when it is not, and a short preview', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { promptPanel } = await import('../../src/static/sdk-libs/atelier/workbench-parts.js');
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -253,6 +264,7 @@ describe('the workbench pieces', () => {
   });
 
   it('queueRow: who and when, the subject, the chip and the note in its tone', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { queueRow } = await import('../../src/static/sdk-libs/atelier/workbench-parts.js');
     const row = queueRow({ who: 'Context7', when: '2026-09-27T17:32:00', title: 'Refreshed', chips: [{ text: 'System notice' }], note: { text: 'Extraction failed', tone: 'warn' } });
     expect(row.querySelector('[data-ak-part="who"]').textContent).toBe('Context7');

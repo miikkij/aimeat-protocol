@@ -10,12 +10,14 @@
  *   wish-config-sivun-salaiset-kent-t-selain-ei-t-yt-niit).
  * @usage cd aimeat && pnpm exec vitest run test/unit/text-field-autofill.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-14 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { autoCompleteFor } from '../../public/js/autocomplete-for.js';
 
 const here = dirname(fileURLToPath(import.meta.url));

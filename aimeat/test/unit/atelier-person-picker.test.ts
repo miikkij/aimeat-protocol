@@ -8,10 +8,15 @@
  *   tab is the picker and leaves out the workspace's own people. Also AIMEAT.iam's nodePeople keeps an
  *   address-book entry without an account (kind 'mail').
  * @version-history
+ *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 - 2026-12-11 - Initial.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { installGlobals } from './phaser-stub.mjs';
+
+/** The browser globals the stub DOM (installGlobals) puts in place; the test program has no DOM lib. */
+declare const document: any;
+declare const window: any;
 
 let restore: () => void;
 let pp: any;
@@ -42,8 +47,11 @@ beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
   (globalThis as any).Event = class { type: string; bubbles: boolean; constructor(t: string, init?: any) { this.type = t; this.bubbles = !!(init && init.bubbles); } };
   (window as any).AIMEAT = {};
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   pp = await import('../../src/static/sdk-libs/atelier/person-picker.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   team = await import('../../src/static/sdk-libs/atelier/workspace-team.js');
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   roster = await import('../../src/static/sdk-libs/iam/node-roster.js');
 });
 afterAll(() => { (globalThis as any).Event = NativeEvent; restore(); });

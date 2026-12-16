@@ -22,6 +22,7 @@
  *   - 1-9: the cases, in order
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-chat-ai-settings.ts
  * @version-history
+ *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 — 2026-11-28 — 10-12: the front page's wish after sign-up goes to the chat while it answers
  *     and to the home while it does not, and an empty wish carries nothing (public/js/wish-rail.js).
  *   v1.0.0 — 2026-11-07 — Initial (Jouni, 2026-11-07).
@@ -36,6 +37,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { WISH_KEY, readWish, clearWish, wishLanding } from '../public/js/wish-rail.js';
 
 // Its own port, outside the 40251-up range sessions claim.
