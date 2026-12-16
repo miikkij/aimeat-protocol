@@ -9,6 +9,7 @@
  *   compliance-gaps.test.ts; this is the page's fold over what that computation serves.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-tab-gaps.test.ts
  * @version-history
+ *   v1.5.0 — 2026-12-16 — openItems: the verdict's number counts one app once.
  *   v1.4.0 — 2026-12-10 — The group carries `frias` (by design: the fundamental rights gaps of
  *     high-risk uses), and a test of their grouping.
  *   v1.3.0 — 2026-10-28 — The counts carry `maker` (setup, by design), and an answer the app's maker
@@ -20,7 +21,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  groupGaps, answersOf, answerStats, classCounts, orderUsecases, filterUsecases, impliesSummary, modelsShort,
+  groupGaps, openItems, answersOf, answerStats, classCounts, orderUsecases, filterUsecases, impliesSummary, modelsShort,
 } from '../../public/views/admin/compliance-tab.gaps.js';
 
 const GAPS = [
@@ -150,5 +151,34 @@ describe('impliesSummary and modelsShort', () => {
     expect(modelsShort(['a', 'b', 'c', 'd'])).toBe('a, b +2');
     expect(modelsShort(['a'])).toBe('a');
     expect(modelsShort([])).toBe('');
+  });
+});
+
+describe('openItems: the verdict counts one app once', () => {
+  // One app (alice/shop) is named by an AI-use gap, two records gaps and a draft: one item, where the
+  // page counted four until 2026-12-16 (by design: an app is the thing a person fixes).
+  const AI = [
+    { kind: 'app-uses-ai-not-in-register', evidence: { app: 'alice/shop.html' } },
+    { kind: 'undocumented-ai-activity', evidence: { model: 'm/one' } },
+    { kind: 'unlabelled-public-content', evidence: { count: 360 } },
+  ];
+  const RECORDS = [
+    { kind: 'app-personal-data-without-register', evidence: { scope: 'app', owner: 'alice', app: 'shop.html' } },
+    { kind: 'app-register-without-privacy-notice', evidence: { scope: 'app', owner: 'alice', app: 'shop.html' } },
+    { kind: 'app-personal-data-unstated', evidence: { scope: 'app', owner: 'bob', app: 'notes.html' } },
+    { kind: 'processor-without-dpa', evidence: { scope: 'node', processor: 'p1' } },
+  ];
+  it('counts an app named by several gaps and a draft once, and everything else once each', () => {
+    const drafts = { total: 3, node: 1, organism: 0, app: 2, app_refs: ['alice/shop.html', 'carol/cal.html'] };
+    // apps: alice/shop, bob/notes, carol/cal = 3; others: model, unlabelled, processor, node draft = 4; aml 2.
+    expect(openItems(AI, RECORDS, drafts, 2)).toEqual({ total: 9, apps: 3 });
+  });
+  it('names an app the same with or without .html', () => {
+    const drafts = { total: 1, app: 1, app_refs: ['alice/shop'] };
+    expect(openItems(AI, RECORDS, drafts, 0).apps).toBe(2);
+  });
+  it('counts every draft when the server sends no app_refs, as before', () => {
+    expect(openItems([], [], { total: 5, app: 4 }, 0)).toEqual({ total: 5, apps: 0 });
+    expect(openItems(undefined, undefined, undefined, 0)).toEqual({ total: 0, apps: 0 });
   });
 });

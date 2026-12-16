@@ -9,6 +9,8 @@
  * @structure compliancePart() · complianceDocKind() · complianceScopeQuery() · complianceCliTools
  * @usage import { complianceCliTools } from './tool-call-defs-compliance.js';
  * @version-history
+ *   v1.5.0 — 2026-12-16 — aimeat_compliance_register_write part "usecases" with item_id and set calls
+ *     PATCH /v1/admin/compliance/usecases/:id (one use case changed, added from the draft or removed).
  *   v1.4.0 — 2026-12-05 — aimeat_compliance_report forwards `section` (the AI Act status alone).
  *   v1.4.0 — 2026-12-05 — The approvals export's start forwards organism_id: the whole node's export
  *     narrowed to one organism.
@@ -132,6 +134,17 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
                     return client.patch(`/v1/compliance/docs/${kind}/${encodeURIComponent(itemId)}${q}`, { set: set ?? {} });
                 }
                 return client.put(`/v1/compliance/docs/${kind}${q}`, requiredRecord(input, 'value'));
+            }
+            // One use case of the AI Act register: item_id + set (PATCH), as on the node MCP.
+            const ucItem = optionalString(input, 'item_id');
+            const ucSet = optionalRecord(input, 'set');
+            if (ucItem !== undefined || ucSet !== undefined) {
+                if (!ucItem) throw new Error('item_id names the use case that set changes');
+                if (compliancePart(input) !== 'usecases') throw new Error('item_id with set changes one use case (part "usecases"); the question set is written whole with value');
+                return client.patch(
+                    `/v1/admin/compliance/usecases/${encodeURIComponent(ucItem)}${optionalBoolean(input, 'dry_run') ? '?dry_run=true' : ''}`,
+                    { set: ucSet ?? {} },
+                );
             }
             return client.put(
                 `/v1/admin/compliance/${compliancePart(input)}${optionalBoolean(input, 'dry_run') ? '?dry_run=true' : ''}`,

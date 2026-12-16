@@ -25,6 +25,8 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-16 — aimeat_compliance_register_write part "usecases" takes item_id with set: one use case
+ *     changed, added from the node's draft, or removed with { remove: true } (services/compliance/usecase-patch.ts).
  *   2026-12-07 — The register's dry run shows each use case's `apps` as the write stores them
  *     (withStoredAppNames; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-12-05 — aimeat_compliance_report with scope "node" and section "ai_act" answers the node's
@@ -66,6 +68,7 @@ import {
   writeQuestionnaire, writeUseCases, withStoredAppNames, listStoredReports, readStoredReport, storedReportKind,
 } from '../services/compliance/register.js';
 import { saveComplianceSnapshot } from '../services/compliance/monthly-job.js';
+import { UseCasePatchError, patchUseCase } from '../services/compliance/usecase-patch.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import {
@@ -224,6 +227,20 @@ export function registerComplianceTools(
       }
       const denied = await gate(COMPLIANCE_WRITE_SCOPE);
       if (denied) return refuse(denied);
+
+      // One use case changed, added from the draft or removed (services/compliance/usecase-patch.ts),
+      // the same function PATCH /v1/admin/compliance/usecases/:id calls.
+      if (part === 'usecases' && (item_id !== undefined || set !== undefined)) {
+        try {
+          return text(await patchUseCase(storage, config, { id: item_id, set, by: agentGaii, dryRun: !!dry_run }));
+        } catch (err) {
+          if (err instanceof UseCasePatchError) return toolError(err.code, err.message);
+          throw err;
+        }
+      }
+      if (part === 'questionnaire' && (item_id !== undefined || set !== undefined)) {
+        return toolError('INVALID_INPUT', 'The question set is written whole: send value. item_id with set changes one use case (part "usecases").');
+      }
 
       if (part === 'questionnaire') {
         const parsed = QuestionnaireSchema.safeParse(value);

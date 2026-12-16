@@ -31,6 +31,8 @@
  *     door and the empty state's slab reach it), save, draft, keep, the CSV
  * @usage Registered in views/admin.js NAV_GROUPS; rendered with the shared admin tab props.
  * @version-history
+ *   v3.12.0 — 2026-12-16 — The verdict's number counts each app once (compliance-tab.gaps.js openItems),
+ *     and its line opens with how many apps that is.
  *   v3.11.0 — 2026-12-10 — Section 01's row for the fundamental rights impact assessment of a high-risk
  *     AI use (EU AI Act art. 27), with its clause in the verdict's line.
  *   v3.10.0 — 2026-12-05 — Section 14, the AI Act status as obligation, evidence and gap
@@ -100,7 +102,7 @@ import { num, Spinner, useToast, Toast } from './shared.js';
 import { api, apiGet, apiPut, apiPost } from '/js/api.js';
 import { oneAtATime, SLOW_READ } from './compliance-tab.load.js';
 import { swallowed } from '/js/swallowed.js';
-import { groupGaps, answerStats, classCounts } from './compliance-tab.gaps.js';
+import { groupGaps, openItems, answerStats, classCounts } from './compliance-tab.gaps.js';
 import { RegisterSection, QuestionnaireSection, classWord } from './compliance-tab.register.js';
 import { CompliancePromptSection } from './compliance-tab.prompt.js';
 import AgreementsSection from './compliance-agreements-section.js';
@@ -156,6 +158,7 @@ export function limitText(item) {
 /** The sentence beside the word: one clause per kind of gap, in the order the rows have. */
 export function gapsLine(g, registerEmpty) {
   const parts = [];
+  if ((g.appsOnce || 0) > 0) parts.push(g.appsOnce === 1 ? C('line.appsOnceOne') : C('line.appsOnce', { n: num(g.appsOnce) }));
   if (g.models.length > 0) {
     parts.push(registerEmpty ? C('line.modelsEmpty', { n: num(g.models.length) })
       : g.models.length === 1 ? C('line.modelsOne') : C('line.models', { n: num(g.models.length) }));
@@ -529,7 +532,10 @@ export default function ComplianceTab(props) {
   const drafts = report.processing?.registers?.drafts?.total ?? 0;
   // Section 13's findings that wait for a person (services/aml/report.ts totals.proposed).
   const aml = report.aml?.totals?.proposed ?? 0;
-  const g = { ...ai, records, drafts, aml, total: ai.total + records + drafts + aml };
+  // The total counts each app once: one app is often named by an AI-use gap, a records gap and a
+  // draft at the same time (compliance-tab.gaps.js openItems).
+  const open = openItems(report.gaps, report.processing?.gaps, report.processing?.registers?.drafts, aml);
+  const g = { ...ai, records, drafts, aml, total: open.total, appsOnce: open.apps };
   const stats = answerStats(usecases, questions);
   const classes = classCounts(usecases);
 

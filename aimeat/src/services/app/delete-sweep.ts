@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.8.0 — 2026-12-16 — Step 'ai act register': the app's entry in the node's EU AI Act use-case
+ *     register goes with the app (services/compliance/usecase-app-removal.ts).
  *   v1.7.1 — 2026-12-14 — Step 'plan' also removes the plan started under the app's name without
  *     `.html`, which the started-apps list showed as an app being built after the app was deleted.
  *   v1.7.0 — 2026-12-12 — Step 'feedback': the feedback people gave on the app goes with the app
@@ -91,6 +93,7 @@ import { logger } from '../../utils/logger.js';
 import { inSavepoint } from '../tolerant-step.js';
 import { appSlug } from '../../utils/gaii.js';
 import { removeComplianceDocs } from '../compliance/docs.js';
+import { removeAppFromUseCases } from '../compliance/usecase-app-removal.js';
 import { holdAppLabels } from '../held-app-labels.js';
 import { removeAppPartiesOfApp } from '../app-parties/app-removal.js';
 import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../design-book/reasons.js';
@@ -210,6 +213,10 @@ async function legacyRefs(storage: Storage, key: string, appId: string): Promise
 export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) => Promise<unknown> }> = [
   // The first five moved here from deleteOwnedApp unchanged.
   { name: 'compliance documents', run: c => removeComplianceDocs(c.storage, c.nodeId, { kind: 'app', ownerName: c.t.ownerName, app: c.t.filename }) },
+  // Its entry in the node's EU AI Act register (services/compliance/usecase-app-removal.ts): the app's own
+  // entry goes, and an entry naming other apps too drops this one. Until 2026-12-16 the entry stayed
+  // and the report listed a use that no longer runs as unanswered.
+  { name: 'ai act register', run: c => removeAppFromUseCases(c.storage, c.nodeId, c.appId) },
   // Its own address stays as a held name for this owner, and the hold's clock starts now
   // (services/held-app-labels.ts; secaudit2026oct22). The daily sweep starts it if this fails.
   { name: 'held address', run: c => holdAppLabels(c.storage, c.t.ownerName, c.t.filename) },

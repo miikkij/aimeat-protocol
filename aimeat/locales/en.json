@@ -6140,10 +6140,12 @@
       "gapsNone": "Nothing is waiting for a decision right now. Read what this does not cover anyway, before treating that as a clean result.",
       "word": {
         "clear": "Clear",
-        "one": "1 gap",
-        "many": "{n} gaps"
+        "one": "1 open item",
+        "many": "{n} open items"
       },
       "line": {
+        "appsOnce": "{n} of the open items are apps, each counted once",
+        "appsOnceOne": "one of the open items is an app",
         "models": "{n} models were used and no entry names them",
         "modelsOne": "one model was used and no entry names it",
         "modelsEmpty": "the register is empty, so all {n} models used here count as undocumented",

@@ -1,0 +1,127 @@
+/**
+ * @file compliance-usecase-patch.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description One use case of the EU AI Act register changed in place (services/compliance/usecase-patch.ts)
+ *   and a deleted app taken out of the register (services/compliance/usecase-app-removal.ts), against a
+ *   real SQLite store. The E2E suite e2e-compliance-usecase-patch.ts runs the same over REST, the node
+ *   MCP and the CLI handler; this holds the merge rules and the removal rule one by one.
+ * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-usecase-patch.test.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-16 — Initial (wish-compliance-register-edit-one-ai-use-case-at-a-time-drop-dele).
+ */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import type { Storage } from '../../src/storage/interface.js';
+import type { AimeatConfig } from '../../src/config.js';
+import { readUseCases, writeUseCases } from '../../src/services/compliance/register.js';
+import { patchUseCase, UseCasePatchError } from '../../src/services/compliance/usecase-patch.js';
+import { removeAppFromUseCases } from '../../src/services/compliance/usecase-app-removal.js';
+
+const NODE = 'test-node';
+const CONFIG = { nodeId: NODE, consentAuditRetentionDays: 90, aiProvenance: true } as unknown as AimeatConfig;
+let storage: Storage;
+
+beforeEach(async () => {
+  storage = new SqliteStorage(':memory:') as unknown as Storage;
+  await writeUseCases(storage, NODE, [
+    { id: 'uc-a', title: 'A', answers: { 'q-annex3-area': 'none', 'q-interacts-with-people': true },
+      answerSources: { 'q-annex3-area': 'human', 'q-interacts-with-people': 'ai' }, answerNotes: { 'q-annex3-area': 'why' } },
+    { id: 'uc-shop', title: 'Shop', apps: ['alice/shop.html'] },
+    { id: 'uc-two', title: 'Two', apps: ['alice/shop.html', 'alice/cal.html'] },
+    { id: 'uc-other', title: 'Other', apps: ['bob/notes.html'] },
+  ], 'operator@test-node');
+});
+
+const byId = async (id: string) => (await readUseCases(storage, NODE)).find(u => u.id === id);
+
+describe('patchUseCase', () => {
+  it('merges one answer and keeps the others, their sources and notes', async () => {
+    const out = await patchUseCase(storage, CONFIG, {
+      id: 'uc-a', by: 'claude#op@test-node',
+      set: { answers: { 'q-publishes-publicly': false }, answerSources: { 'q-publishes-publicly': 'human' } },
+    });
+    expect(out.stored).toBe(true);
+    const e = await byId('uc-a');
+    expect(e?.answers).toEqual({ 'q-annex3-area': 'none', 'q-interacts-with-people': true, 'q-publishes-publicly': false });
+    expect(e?.answerSources?.['q-interacts-with-people']).toBe('ai');
+    expect(e?.answerNotes?.['q-annex3-area']).toBe('why');
+    expect(e?.updatedBy).toBe('claude#op@test-node');
+    expect((await readUseCases(storage, NODE)).length).toBe(4);
+  });
+
+  it('removes one answer with null, and its source and note with it', async () => {
+    await patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { answers: { 'q-annex3-area': null } } });
+    const e = await byId('uc-a');
+    expect(e?.answers).toEqual({ 'q-interacts-with-people': true });
+    expect(e?.answerSources).toEqual({ 'q-interacts-with-people': 'ai' });
+    expect(e?.answerNotes).toEqual({});
+  });
+
+  it('refuses an answer with no source, and an id field, and stores nothing', async () => {
+    const before = await byId('uc-a');
+    await expect(patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { answers: { 'q-x': true } } }))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
+    await expect(patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { id: 'uc-z' } }))
+      .rejects.toBeInstanceOf(UseCasePatchError);
+    await expect(patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { remove: true, title: 'x' } }))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(await byId('uc-a')).toEqual(before);
+  });
+
+  it('refuses a field the register does not take in its shape, and stores nothing', async () => {
+    await expect(patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { title: '' } }))
+      .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect((await byId('uc-a'))?.title).toBe('A');
+  });
+
+  it('a dry run answers the change and stores nothing', async () => {
+    const out = await patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { title: 'B' }, dryRun: true });
+    expect(out.stored).toBe(false);
+    expect(out.usecase?.title).toBe('B');
+    expect((await byId('uc-a'))?.title).toBe('A');
+  });
+
+  it('removes an entry with { remove: true }, and a second remove is 404', async () => {
+    const out = await patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { remove: true } });
+    expect(out).toMatchObject({ removed: true, stored: true, total: 3 });
+    expect(await byId('uc-a')).toBeUndefined();
+    await expect(patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { remove: true } }))
+      .rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+  });
+
+  it('answers 404 for an id neither the register nor the draft holds', async () => {
+    await expect(patchUseCase(storage, CONFIG, { id: 'uc-nowhere', by: 'op', set: { title: 'x' } }))
+      .rejects.toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    expect((await readUseCases(storage, NODE)).length).toBe(4);
+  });
+
+  it('two changes at once to different entries both land', async () => {
+    await Promise.all([
+      patchUseCase(storage, CONFIG, { id: 'uc-a', by: 'op', set: { title: 'A2' } }),
+      patchUseCase(storage, CONFIG, { id: 'uc-other', by: 'op', set: { title: 'Other2' } }),
+    ]);
+    expect((await byId('uc-a'))?.title).toBe('A2');
+    expect((await byId('uc-other'))?.title).toBe('Other2');
+  });
+});
+
+describe('removeAppFromUseCases', () => {
+  it("removes the app's own entry, narrows an entry naming another app too, and leaves the rest", async () => {
+    const out = await removeAppFromUseCases(storage, NODE, 'alice/shop.html');
+    expect(out).toEqual({ removed: 1, narrowed: 1 });
+    const ids = (await readUseCases(storage, NODE)).map(u => u.id);
+    expect(ids).toEqual(['uc-a', 'uc-two', 'uc-other']);
+    expect((await byId('uc-two'))?.apps).toEqual(['alice/cal.html']);
+  });
+
+  it('matches the app named without .html', async () => {
+    expect(await removeAppFromUseCases(storage, NODE, 'alice/shop')).toEqual({ removed: 1, narrowed: 1 });
+  });
+
+  it('changes nothing for an app no entry names', async () => {
+    const before = await readUseCases(storage, NODE);
+    expect(await removeAppFromUseCases(storage, NODE, 'carol/none.html')).toEqual({ removed: 0, narrowed: 0 });
+    expect(await readUseCases(storage, NODE)).toEqual(before);
+  });
+});

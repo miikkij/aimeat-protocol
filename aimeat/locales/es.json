@@ -6183,10 +6183,12 @@
       "gapsNone": "Ahora mismo nada espera una decisión. Aun así, lee qué no cubre este informe antes de tomarlo como un resultado limpio.",
       "word": {
         "clear": "Limpio",
-        "one": "1 carencia",
-        "many": "{n} carencias"
+        "one": "1 punto abierto",
+        "many": "{n} puntos abiertos"
       },
       "line": {
+        "appsOnce": "{n} de los puntos abiertos son aplicaciones, cada una contada una vez",
+        "appsOnceOne": "uno de los puntos abiertos es una aplicación",
         "models": "{n} modelos se usaron y ninguna entrada los nombra",
         "modelsOne": "un modelo se usó y ninguna entrada lo nombra",
         "modelsEmpty": "el registro está vacío, así que los {n} modelos usados aquí cuentan como no documentados",

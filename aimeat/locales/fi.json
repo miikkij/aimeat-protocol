@@ -6185,10 +6185,12 @@
       "gapsNone": "Mikään ei odota päätöstä juuri nyt. Lue silti, mitä tämä ei kata, ennen kuin pidät tulosta puhtaana.",
       "word": {
         "clear": "Puhdas",
-        "one": "1 puute",
-        "many": "{n} puutetta"
+        "one": "1 avoin kohta",
+        "many": "{n} avointa kohtaa"
       },
       "line": {
+        "appsOnce": "avoimista kohdista {n} on sovelluksia, ja kukin sovellus lasketaan kerran",
+        "appsOnceOne": "avoimista kohdista yksi on sovellus",
         "models": "{n} mallia on käytetty, eikä yksikään merkintä nimeä niitä",
         "modelsOne": "yhtä mallia on käytetty, eikä yksikään merkintä nimeä sitä",
         "modelsEmpty": "tekoälyrekisteri on tyhjä, joten kaikki {n} täällä käytettyä mallia lasketaan dokumentoimattomiksi",

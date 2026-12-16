@@ -29397,6 +29397,63 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /v1/admin/compliance/usecases/{id}:
+    patch:
+      operationId: patchComplianceUseCase
+      summary: Change, add from the draft, or remove one use case
+      tags: [Compliance, Admin]
+      description: >
+        Node operator only, and `compliance:write` specifically. Changes one use case of the register
+        without sending the rest. A field in `set` replaces the stored field and null removes it;
+        `answers`, `answerSources` and `answerNotes` merge one question at a time, and null removes
+        that question's answer. Every answer `set` gives names its source in `set.answerSources`
+        (human, ai, evidence, proposed or maker). `id`, `updatedAt` and `updatedBy` are the node's.
+
+        An id the register does not hold but the node's draft (GET /v1/admin/compliance/draft) does
+        adds that drafted entry with `set` applied. `{ "set": { "remove": true } }` removes the entry.
+        The change is written on the register's version, so two writers at once keep both changes.
+
+        Response `data`: `{ usecase, risk, added_from_draft?, removed?, stored, total }`. `?dry_run=true`
+        answers what would be stored and stores nothing.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 120 }
+          description: The use case id, e.g. `uc-app-alice-shop-html`.
+        - name: dry_run
+          in: query
+          required: false
+          schema: { type: boolean }
+          description: Return what would be stored, storing nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [set]
+              properties:
+                set:
+                  type: object
+                  additionalProperties: true
+                  description: >
+                    The fields to change, e.g. `{ "answers": { "q-publishes-publicly": false },
+                    "answerSources": { "q-publishes-publicly": "human" } }`, or `{ "remove": true }`.
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /v1/admin/compliance/questionnaire:
     get:
       operationId: getComplianceQuestionnaire

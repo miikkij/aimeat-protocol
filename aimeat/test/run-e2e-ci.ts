@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-compliance-usecase-patch.ts joins the list (not the guard tier): one use case of the
+ *     AI Act register changed, added from the draft or removed, and an app's delete taking its entry.
  *   2026-12-16 -- e2e-agent-work-reads.ts joins the list (not the guard tier): who reads an agent's v2
  *     turns and a delivery target by its id over A2A, and what a stopped agent's own reads hold back
  *     (security review portion 19).
@@ -2730,6 +2732,9 @@ const ALL_SUITES = [
     'test/e2e-mcp-memory-misc-tools.ts',
     'test/e2e-mcp-operator-site-tools.ts',
     'test/e2e-mcp-compliance-tools.ts',
+    // One use case changed, added from the draft or removed on REST, the node MCP and the CLI handler,
+    // and an app's delete taking its entry with it.
+    'test/e2e-compliance-usecase-patch.ts',
     'test/e2e-mcp-admin-tools.ts',
     // aimeat_admin_usage takes the report parameters GET /v1/admin/usage/summary takes, on the node
     // MCP endpoint and the CLI dispatch; with none it still answers the AI-cost page.

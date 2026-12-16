@@ -13,6 +13,8 @@
  * @structure ProcessingSummary · PROCESSING_LIMITS · buildProcessingSummary()
  * @usage const p = await buildProcessingSummary({ storage, config });   // { summary, gaps, limits }
  * @version-history
+ *   v1.6.0 — 2026-12-16 — registers.drafts.app_refs names each app with a draft (`owner/filename`), so
+ *     the compliance page counts one app once (wish-compliance-register-edit-one-ai-use-case-at-a-time-drop-dele).
  *   v1.5.0 — 2026-12-12 — `functions`: the AI functions, their transfers outside the EEA and their
  *     findings (ai-functions/register-feed.ts; AI functions phase 4).
  *   v1.4.0 — 2026-12-10 — `tias`, `anonymisations` and `frias` (the DPIAs with a fundamental rights
@@ -48,7 +50,7 @@ export interface ProcessingSummary {
   registers: {
     total: number; personal: number; by_scope: { node: number; organism: number; app: number };
     /** Registers the node can draft where none is stored (compliance-register-drafts.ts): not stored, unreviewed. */
-    drafts: { total: number; node: number; app: number; apps: number };
+    drafts: { total: number; node: number; app: number; apps: number; app_refs: string[] };
   };
   domains: Record<string, number>;
   requests: { open: number; total: number };
@@ -138,11 +140,13 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
     }
   }
   const draftPlaces = await registerDrafts(deps, regDocs);
-  const drafts = { total: 0, node: 0, organism: 0, app: 0, apps: 0 };
+  // app_refs names each app with a draft (`owner/filename`), so a page that counts open items counts
+  // an app once, whether its draft, its record gaps and its AI gaps name it or only one of them does.
+  const drafts = { total: 0, node: 0, organism: 0, app: 0, apps: 0, app_refs: [] as string[] };
   for (const d of draftPlaces) {
     drafts.total += d.items.length;
     drafts[d.scope.kind] += d.items.length;
-    if (d.scope.kind === 'app') drafts.apps++;
+    if (d.scope.kind === 'app') { drafts.apps++; drafts.app_refs.push(`${d.scope.ownerName}/${d.scope.app}`); }
   }
   const requests = reqDocs.flatMap(d => d.doc.items);
   const breaches = breachDocs.flatMap(d => d.doc.items);

@@ -15,11 +15,14 @@
  *   answers without a source before sources existed, and a person at the form is the only thing
  *   that could have written them. The node's draft marks "evidence" and an agent marks "ai", so
  *   a missing mark is the one case left.
- * @structure groupGaps · askedQuestions · questionsFor · answersOf · answerStats · classCounts ·
+ * @structure groupGaps · openItems · askedQuestions · questionsFor · answersOf · answerStats · classCounts ·
  *   orderUsecases · filterUsecases · impliesSummary · modelsShort
  * @usage imported by compliance-tab.js and compliance-tab.register.js; tested by
  *   test/unit/compliance-gaps.test.ts
  * @version-history
+ *   v1.6.0 — 2026-12-16 — openItems: the page's total counts one app once. An app with personal data and
+ *     no register was counted three or four times (no register, no notice, a draft waiting, AI not in
+ *     the register), so 756 open items were 287 apps and some fifteen of the node's own.
  *   v1.5.0 — 2026-12-10 — The fundamental rights impact assessment of a high-risk AI use (EU AI Act
  *     art. 27): fria-unanswered, fria-incomplete and fria-authority-not-notified, grouped as `frias`.
  *   v1.4.0 — 2026-10-29 — askedQuestions and questionsFor: an entry is asked only the questions whose
@@ -104,6 +107,50 @@ export function groupGaps(gaps) {
   // The candidates for the high-risk class first, as the node orders them.
   g.aiApps.sort((a, b) => Number(!!b.annex3) - Number(!!a.annex3) || a.app.localeCompare(b.app));
   return g;
+}
+
+/** One app's key, whichever way a gap names it: `owner/filename`, with or without `.html`. */
+const appKey = (owner, filename) => `${owner}/${String(filename).replace(/\.html$/i, '')}`;
+
+/** An `owner/filename` reference split, or null when it names no owner. */
+const splitRef = (ref) => {
+  const s = typeof ref === 'string' ? ref : '';
+  const at = s.indexOf('/');
+  return at > 0 ? appKey(s.slice(0, at), s.slice(at + 1)) : null;
+};
+
+/**
+ * How many things on the page wait for a look, each app counted once: an app named by an AI-use gap,
+ * a records gap and a register draft is one item. Everything that names no app (a model, an
+ * unanswered entry, the node's own documents, a node or organism draft, an anti-money-laundering
+ * finding) counts once each. A server older than drafts.app_refs counts every draft, as before.
+ *
+ * @param {Array<{kind: string, evidence?: object}>|undefined} aiGaps   report.gaps
+ * @param {Array<{kind: string, evidence?: object}>|undefined} recordGaps   report.processing.gaps
+ * @param {{ total?: number, app?: number, app_refs?: string[] }|undefined} drafts   report.processing.registers.drafts
+ * @param {number} aml   the anti-money-laundering findings waiting for a person
+ * @returns {{ total: number, apps: number }}
+ */
+export function openItems(aiGaps, recordGaps, drafts, aml) {
+  const apps = new Set();
+  let other = 0;
+  for (const gap of aiGaps || []) {
+    const key = splitRef(gap.evidence && gap.evidence.app);
+    if (key) apps.add(key); else other++;
+  }
+  for (const gap of recordGaps || []) {
+    const ev = gap.evidence || {};
+    if (ev.scope === 'app' && ev.owner && ev.app) apps.add(appKey(ev.owner, ev.app));
+    else other++;
+  }
+  const d = drafts || {};
+  if (Array.isArray(d.app_refs)) {
+    for (const ref of d.app_refs) { const key = splitRef(ref); if (key) apps.add(key); }
+    other += Math.max(0, (d.total || 0) - (d.app || 0));
+  } else {
+    other += d.total || 0;
+  }
+  return { total: apps.size + other + (aml || 0), apps: apps.size };
 }
 
 /** How an answer is keyed into `implies` and `askedWhen`: booleans as the strings the set uses. */
