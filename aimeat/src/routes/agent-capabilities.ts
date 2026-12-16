@@ -11,7 +11,7 @@
  *   - GET  /v1/agents/:name/capabilities -- Get agent capabilities + activity stats
  * @version-history
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
- *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
  *     portion 20, coherence remark 1).
  *   2026-10-24 — PUT refuses the shared anonymous principal with 401 AUTH_REQUIRED
  *     (refuseAnonymousPrincipal): the capabilities are the shared agent's public card (secaudit2026oct22).
@@ -34,7 +34,7 @@ import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { mayActOnAgent } from '../utils/gaii.js';
-import { agentFromPath, pathAgentGaii } from './agent-path.js';
+import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { setAgentCapabilities } from '../services/agent/profile-write.js';
 
 export function agentCapabilitiesRouter(config: AimeatConfig, storage: Storage): Router {
@@ -87,7 +87,7 @@ export function agentCapabilitiesRouter(config: AimeatConfig, storage: Storage):
 
   /* ── GET /v1/agents/:name/capabilities -- Get capabilities + activity stats ── */
   router.get('/v1/agents/:name/capabilities', requireAuth(), async (req, res) => {
-    // The agent itself, or its own owner in person, then the agent exists (routes/agent-path.ts).
+    // The agent itself, or its own owner in person, then the agent exists (routes/agents/agent-path.ts).
     const target = await agentFromPath(req, res, { config, storage });
     if (!target) return;
     const { agent } = target;

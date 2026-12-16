@@ -11,7 +11,7 @@
  *   - PATCH  /v1/agents/:name/messages/:id     -- Update message status
  * @version-history
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
- *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
  *     portion 20, coherence remark 1).
  *   2026-12-16 — GET .../messages/overview carries each message's content risk marks and the warning
  *     line, as GET .../messages does (agentMessagesForReader; security review portion 20, coherence C3).
@@ -70,7 +70,7 @@ import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { messageHistoryFor, agentMessagesForReader } from '../services/agent/message-history.js';
 import { resolveIdentity, isSameOwner, isOwnerInPerson, mayActOnAgent } from '../utils/gaii.js';
-import { agentFromPath, pathAgentGaii } from './agent-path.js';
+import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { emitChange } from '../services/event-bus.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
 import { AgentMessageStatusSchema } from '../models/agent-message-schemas.js';
@@ -118,7 +118,7 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
   /* ── POST /v1/agents/:name/messages -- Send a message ── */
   router.post('/v1/agents/:name/messages', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    // The agent itself or its own owner in person, then the agent exists (routes/agent-path.ts).
+    // The agent itself or its own owner in person, then the agent exists (routes/agents/agent-path.ts).
     const target = await agentFromPath(req, res, { config, storage });
     if (!target) return;
     const { agentGaii } = target;

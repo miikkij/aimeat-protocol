@@ -16,7 +16,7 @@
  *   - GET /v1/agents/:name/inbox            -- Consolidated inbox
  *   - GET /v1/agents/:name/integration-kit  -- Full integration kit JSON
  * @version-history
- *   2026-12-16 — Both routes read the agent named in the path with agentFromPath (routes/agent-path.ts)
+ *   2026-12-16 — Both routes read the agent named in the path with agentFromPath (routes/agents/agent-path.ts)
  *     instead of a local resolver; the answers are unchanged (security review portion 20, coherence
  *     remark 1).
  *   2026-12-16 — GET /v1/agents/:name/inbox: each pending message carries its content risk marks, a held
@@ -41,7 +41,7 @@ import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth } from '../auth/middleware.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { agentFromPath } from './agent-path.js';
+import { agentFromPath } from './agents/agent-path.js';
 import { isStopped } from '../services/agent/stop-rules.js';
 import { agentMessagesForReader } from '../services/agent/message-history.js';
 import { callerOf } from '../middleware/caller.js';
@@ -95,7 +95,7 @@ export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): 
 
   // Both routes work on the named agent itself, or for its own owner in person: "all their agents"
   // was all agents for an owner who named another account's agent by its whole GAII (QA audit
-  // 2026-10-14, K1). The question and the agent read are agentFromPath (routes/agent-path.ts).
+  // 2026-10-14, K1). The question and the agent read are agentFromPath (routes/agents/agent-path.ts).
   const deps = { config, storage };
 
   /* ── GET /v1/agents/:name/inbox -- Consolidated inbox ── */

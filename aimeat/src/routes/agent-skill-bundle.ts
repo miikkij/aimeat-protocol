@@ -11,7 +11,7 @@
  *   - POST /v1/agents/:name/skill-bundle/update   -- Tell the agent to install the current bundle
  * @version-history
  *   2026-12-16 -- The two GETs read the agent with agentFromPath and the update resolves `:name` with
- *     pathAgentGaii (routes/agent-path.ts), the preamble every agent route shares; the answers are
+ *     pathAgentGaii (routes/agents/agent-path.ts), the preamble every agent route shares; the answers are
  *     unchanged (security review portion 20, coherence remark 1).
  *   2026-12-16 -- `:name` is read with agentGaiiFromIdentifier and the caller asked with mayActOnAgent,
  *     as the other agent routes do since 4aedcf22b: the agent's own GET /v1/agents/me/skill-bundle and
@@ -39,7 +39,7 @@ import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
 import { isOwnerInPerson, mayActOnAgent, parseGAII, resolveIdentity } from '../utils/gaii.js';
-import { agentFromPath, pathAgentGaii } from './agent-path.js';
+import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { currentBundle } from '../services/skill-bundle/current.js';
 import { notifySkillBundleUpdate } from '../services/skill-bundle/notify.js';
 import { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
@@ -74,7 +74,7 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
 
   /* -- GET /v1/agents/:name/skill-bundle -- Download ZIP bundle (owner + own agent) -- */
   router.get('/v1/agents/:name/skill-bundle', requireAuth(), async (req, res) => {
-    // The agent itself or its own owner in person, then the agent exists (routes/agent-path.ts).
+    // The agent itself or its own owner in person, then the agent exists (routes/agents/agent-path.ts).
     const target = await agentFromPath(req, res, { config, storage });
     if (!target) return;
     const { agentGaii } = target;

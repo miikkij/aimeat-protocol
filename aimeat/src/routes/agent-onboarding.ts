@@ -13,7 +13,7 @@
  *   - DELETE /v1/agents/:name/onboarding           -- Cancel onboarding
  * @version-history
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
- *     (routes/agent-path.ts) instead of a local resolver; the answers, this file's own translated
+ *     (routes/agents/agent-path.ts) instead of a local resolver; the answers, this file's own translated
  *     ones, are unchanged (security review portion 20, coherence remark 1).
  *   2026-11-13 — GET /v1/agents/:name/onboarding reads through services/agent/onboarding-read.ts, the
  *     gate and reads aimeat_onboarding_status calls (structure programme 2026-11, unit 2b).
@@ -74,7 +74,7 @@ import { LIVE_TASK_STATUSES } from '../storage/types/agents-messaging.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, agentNotFoundResponse } from '../auth/middleware.js';
 import { mayActOnAgent } from '../utils/gaii.js';
-import { agentFromPath, pathAgentGaii } from './agent-path.js';
+import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { emitChange } from '../services/event-bus.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
 import { createDefaultSteps } from '../models/agent-onboarding-schemas.js';

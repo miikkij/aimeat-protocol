@@ -11,6 +11,8 @@
  *   Every refusal is followed by a read as the account holder that shows the task is there and unchanged.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=a2a-task-reads
  * @version-history
+ *   2026-12-16 -- The REST twin refuses task:read alone (403) and another owner (404), and a sibling with
+ *     task:read and agent:write is refused a task the account holder filed for herself (change-prover).
  *   2026-12-16 -- Initial (security review portion 20, the six decisions of 2026-12-16).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -152,6 +154,39 @@ async function run(): Promise<void> {
         const r = await rpc(alice.name, worker.name, creator.token, 'SubscribeToTask', { id: creatorTask });
         const task = r.result?.task ?? r.result;
         assert(!r.error && task?.id === creatorTask, `expected the first frame, got ${r.raw.slice(0, 200)}`);
+    });
+
+    await test('REST twin: task:read alone is refused another principal\'s task with 403 ACCESS_DENIED', async () => {
+        const r = await json(`/v1/agents/v2/tasks/${ownerTask}`, bystander.token);
+        assert(r.status === 403 && r.body?.error?.code === 'ACCESS_DENIED', `expected 403 ACCESS_DENIED, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+        await ownerSees(ownerTask);
+    });
+
+    await test('another owner does not find the task: 404 NOT_FOUND, and the account holder still reads it', async () => {
+        const bob = await registerOwner(BASE, `a2rb${stamp}`);
+        const r = await json(`/v1/agents/v2/tasks/${ownerTask}`, bob.token);
+        assert(r.status === 404 && r.body?.error?.code === 'NOT_FOUND', `expected 404 NOT_FOUND, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+        await ownerSees(ownerTask);
+    });
+
+    // A v2 task can be assigned to the account holder in person, who is no sibling AGENT: the sibling
+    // rule (task-rules.ts mayManageSiblingTasks) does not reach it (security review portion 20,
+    // change-prover). Red on the old code: the sibling read the task with 200.
+    await test('a task the account holder filed for herself is refused to a sibling with task:read and agent:write', async () => {
+        const made = await json('/v1/agents/v2/tasks', alice.token, {
+            method: 'POST', body: JSON.stringify({ assignedTo: alice.ghii, input: [{ kind: 'text', text: 'A note to self.' }] }),
+        });
+        assert(made.status === 201, `self task ${made.status}: ${JSON.stringify(made.body?.error)}`);
+        const selfTask = made.body.data.task.taskId as string;
+        const get = await json(`/v1/agents/v2/tasks/${selfTask}`, sibling.token);
+        assert(get.status === 403 && get.body?.error?.code === 'ACCESS_DENIED', `expected 403 ACCESS_DENIED, got ${get.status} ${JSON.stringify(get.body?.error)}`);
+        const list = await json('/v1/agents/v2/tasks', sibling.token);
+        const ids = (list.body?.data?.tasks ?? []).map((t: any) => t.taskId);
+        assert(list.status === 200 && !ids.includes(selfTask) && ids.includes(ownerTask),
+            `the sibling lists the worker's task and not the self task, got ${list.status} ${JSON.stringify(ids)}`);
+        const own = await json(`/v1/agents/v2/tasks/${selfTask}`, alice.token);
+        assert(own.status === 200 && own.body.data.task.taskId === selfTask && own.body.data.task.assignedTo === alice.ghii,
+            `the account holder reads her own task unchanged, got ${own.status}`);
     });
 
 }

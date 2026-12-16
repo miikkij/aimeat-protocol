@@ -15,7 +15,7 @@
  *   2026-12-16 -- The test event is the v1 envelope (version, event, timestamp, node_id, agent_gaii,
  *     data) with the `agent` and `node` fields it carried before, sent with the dispatcher's headers
  *     including X-AIMEAT-Delivery (coherence C4). The agent named in the path is read with
- *     agentFromPath (routes/agent-path.ts) instead of a local resolver; the answers are unchanged
+ *     agentFromPath (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged
  *     (coherence remark 1). Security review portion 20.
  *   v1.1.2 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-26 — PUT and DELETE by the owner refuse a required operator service's agent with 403
@@ -45,7 +45,7 @@ import { emitChange } from '../services/event-bus.js';
 import { createAgentIntegrationOverviewService } from '../services/db/agent-integration-overview-db-service.js';
 import { buildWebhookTestEnvelope, WEBHOOK_TEST_EVENT } from '../models/webhook-schemas.js';
 import { signedWebhookHeaders } from '../services/webhook-dispatcher.js';
-import { agentFromPath } from './agent-path.js';
+import { agentFromPath } from './agents/agent-path.js';
 
 /* ── Zod validation schema ── */
 const WebhookPutSchema = z.object({
@@ -57,7 +57,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
   const router = Router();
   const integrationDb = createAgentIntegrationOverviewService(storage);
   // Every route here works on the agent its `:name` names: the agent itself, or its own owner in
-  // person (mayActOnAgent; QA audit 2026-10-14, K1), then the agent exists (routes/agent-path.ts).
+  // person (mayActOnAgent; QA audit 2026-10-14, K1), then the agent exists (routes/agents/agent-path.ts).
   const deps = { config, storage };
 
   /**

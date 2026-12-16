@@ -11,7 +11,7 @@
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
- *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
  *     portion 20, coherence remark 1).
  *   2026-12-16 — PUT writes only the sections the body names, in one storage statement
  *     (patchAgentDirectives): it read the record, merged and wrote it all back, so two saves of
@@ -56,7 +56,7 @@ import { refuseNotYours, refuseNeedsPermission } from '../middleware/refusals.js
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf } from '../utils/gaii.js';
-import { agentFromPath, pathAgentGaii } from './agent-path.js';
+import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { readWorkplace } from '../services/agent/ties.js';
 import { readAgentPolicy } from '../services/organism/agent-policy.js';
 import { emitChange } from '../services/event-bus.js';
@@ -111,7 +111,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
    */
   router.get('/v1/agents/:name/data-access/overview', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    // Owner-session or the agent itself (QA audit 2026-10-14, K1), then the agent exists (routes/agent-path.ts).
+    // Owner-session or the agent itself (QA audit 2026-10-14, K1), then the agent exists (routes/agents/agent-path.ts).
     const target = await agentFromPath(req, res, { config, storage });
     if (!target) return;
     const { agentGaii } = target;

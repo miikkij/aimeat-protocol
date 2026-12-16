@@ -52,6 +52,9 @@
  *   const d = decideTaskStart(agent, { policy: task.startPolicy, todos });
  *   if (!canProposeTodos(task)) return refuse(TODO_PROPOSE_REFUSAL(task.status));
  * @version-history
+ *   2026-12-16 — mayManageSiblingTasks(): the target is an AGENT (isValidGAII). The account holder's
+ *     own identity passed isSameOwner, so a sibling with task:read and agent:write read a v2 task the
+ *     owner had filed for themselves (security review portion 20, change-prover; v2-task-sibling-read.test.ts).
  *   2026-12-16 — TASK_MOVES_FROM and mayMoveFrom(): the from-statuses of every classic task move in one
  *     table, which canProposeTodos and every writer read (security review portion 19, C3, remark 5).
  *   v2.7.0 — 2026-11-19 — appStartWaits() and StartCaller.appGrant: the owner may make an app's start
@@ -280,11 +283,13 @@ export function mayStartWaitingTask(caller: StartCaller, targetGaii: string, dec
  * list, and a sibling's task titles are the owner's, not the fleet's. An agent's OWN tasks are not
  * this question (its own routes answer it), and neither are the owner in person or an app grant.
  * The caller is an AGENT of the same account: an ecosystem app, which is a consented third party,
- * and a visitor from another node are neither, whatever words they hold.
+ * and a visitor from another node are neither, whatever words they hold. The TARGET is an agent too:
+ * the account holder's own identity passes isSameOwner, and a v2 task can be assigned to the person,
+ * whose own work is not "another agent's tasks".
  */
 export function mayManageSiblingTasks(caller: StartCaller, targetGaii: string, word: 'task:read' | 'task:write'): boolean {
     if (caller.ownerInPerson || caller.app || caller.principal === targetGaii) return false;
-    if (!isValidGAII(caller.principal) || !isSameOwner(caller.principal, targetGaii)) return false;
+    if (!isValidGAII(caller.principal) || !isValidGAII(targetGaii) || !isSameOwner(caller.principal, targetGaii)) return false;
     return scopeIsCovered(caller.scopes, word) && scopeIsCovered(caller.scopes, 'agent:write');
 }
 

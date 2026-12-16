@@ -1,5 +1,5 @@
 /**
- * @file src/routes/agent-path.ts
+ * @file src/routes/agents/agent-path.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The agent a `/v1/agents/:name/...` route works on: the identity its `:name` names
@@ -12,15 +12,16 @@
  *   const target = await agentFromPath(req, res, { config, storage });
  *   if (!target) return;   // the 403 or the 404 is answered
  * @version-history
+ *   2026-12-16 — Moved from src/routes/ into src/routes/agents/ (check:services-flat); no code change.
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 20, coherence remark 1).
  */
 import type { Request, Response } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage, AgentRecord } from '../storage/interface.js';
-import { error } from '../middleware/envelope.js';
-import { refuseNotYours } from '../middleware/refusals.js';
-import { agentGaiiFromIdentifier } from '../utils/gaii.js';
-import { agentToActOn } from '../services/agent/agent-to-act-on.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage, AgentRecord } from '../../storage/interface.js';
+import { error } from '../../middleware/envelope.js';
+import { refuseNotYours } from '../../middleware/refusals.js';
+import { agentGaiiFromIdentifier } from '../../utils/gaii.js';
+import { agentToActOn } from '../../services/agent/agent-to-act-on.js';
 
 /** The agent identity the route's `:name` names, under the caller's account when it is a bare name. */
 export function pathAgentGaii(req: Pick<Request, 'params' | 'auth'>, nodeId: string): string {

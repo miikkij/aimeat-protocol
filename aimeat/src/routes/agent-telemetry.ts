@@ -8,7 +8,7 @@
  *   - POST /v1/agents/:name/telemetry  -- Append a telemetry event
  *   - GET  /v1/agents/:name/telemetry  -- List telemetry events (with filtering)
  * @version-history
- *   2026-12-16 — The agent named in the path is read with agentFromPath (routes/agent-path.ts),
+ *   2026-12-16 — The agent named in the path is read with agentFromPath (routes/agents/agent-path.ts),
  *     whose decision is services/agent/agent-to-act-on.ts; the answers are unchanged (security
  *     review portion 20, coherence remark 1).
  *   2026-11-13 — The access check, the agent read and the append are services/agent/telemetry-append.ts,
@@ -37,7 +37,7 @@ import { success, error } from '../middleware/envelope.js';
 import { requireAuth } from '../auth/middleware.js';
 import { listTelemetryBuffered } from '../services/telemetry-buffer.js';
 import { appendAgentTelemetry } from '../services/agent/telemetry-append.js';
-import { agentFromPath } from './agent-path.js';
+import { agentFromPath } from './agents/agent-path.js';
 
 /* ── Zod validation schema ── */
 const TelemetryAppendSchema = z.object({
@@ -52,7 +52,7 @@ export function agentTelemetryRouter(config: AimeatConfig, storage: Storage): Ro
 
   /** The agent named in the path, or the refusal sent: the agent itself or its own owner in person
    *  (QA audit 2026-10-14, K1), then the agent exists. services/agent/agent-to-act-on.ts holds the
-   *  rule, which aimeat_agent_telemetry_report asks too (routes/agent-path.ts). */
+   *  rule, which aimeat_agent_telemetry_report asks too (routes/agents/agent-path.ts). */
   async function targetOrRefuse(req: Request, res: Response): Promise<AgentRecord | null> {
     return (await agentFromPath(req, res, { config, storage }))?.agent ?? null;
   }

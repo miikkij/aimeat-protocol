@@ -15,7 +15,7 @@
  *   - POST /v1/agents/:name/refusals/decline -- the owner will not give those permissions
  * @version-history
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
- *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
  *     portion 20, coherence remark 1).
  *   2026-12-16 — Security review portion 20. POST /refusals/decline refuses another account's agent named
  *     by its whole GAII (agentOfCallerAccount, F-80e636f18f). The event log of /activity/log and of
@@ -51,7 +51,7 @@ import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
 import { ownerGhiiOf, agentOfCallerAccount, resolveIdentity } from '../utils/gaii.js';
-import { agentFromPath, pathAgentGaii } from './agent-path.js';
+import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { agentEventLog } from '../services/agent/event-log.js';
 import { ownReadHeld } from '../services/agent/own-work-reads.js';
 import { readAgentAccess, refusalView, scopeRequestView, declineRefusals } from '../services/agent/refusals.js';
@@ -72,7 +72,7 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
 
   // The reads here: the agent itself, or its own owner in person; an owner naming another account's
   // agent by its whole GAII is refused (QA audit 2026-10-14, K1). The question and the agent read are
-  // agentFromPath (routes/agent-path.ts).
+  // agentFromPath (routes/agents/agent-path.ts).
   const deps = { config, storage };
 
   /* ── GET /v1/agents/:name/activity/log -- Event log drill-down (paginated) ── */
