@@ -34,6 +34,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.2.1 — 2026-12-16 — An add or a remove by a home address is compared as the member account the group holds; the
+ *     invitation copy says to answer with as_owner (change-prover run of phase B.3).
  *   v1.2.0 — 2026-12-16 — A person of another server joins through their member account here, and their home hears of the
  *     invitation or the add (federation phase B.3).
  *   v1.1.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
@@ -114,6 +116,12 @@ async function liveMemberAccountOf(storage: DeliveryCtx['storage'], homeGhii: st
   return owner && !owner.disabledAt && owner.managedBy === `federation:${parseGaiiLoose(homeGhii).node}` ? rec.ghii : null;
 }
 
+/** An identity as a group holds it: a person of another server as their live member account here, if any. */
+async function asGroupIdentity(ctx: DeliveryCtx, identity: string): Promise<string> {
+  if (!identity || parseGaiiLoose(identity).node === ctx.config.nodeId) return identity;
+  return (await liveMemberAccountOf(ctx.storage, identity)) ?? identity;
+}
+
 /**
  * Added, invited or refused: one identity, as `actor` adding them sees it.
  *
@@ -162,7 +170,8 @@ async function classifyAll(ctx: DeliveryCtx, actor: string, raws: string[], skip
   const out: MemberOutcome[] = [];
   const seen = new Set<string>();
   for (const raw of raws) {
-    const identity = normalizeContactId(String(raw ?? ''), ctx.config.nodeId);
+    // A person of another server is compared as the member account the group holds (change-prover run of phase B.3).
+    const identity = await asGroupIdentity(ctx, normalizeContactId(String(raw ?? ''), ctx.config.nodeId));
     if (!identity || seen.has(identity) || identity === actor) continue;
     seen.add(identity);
     if (skip.has(identity)) { out.push({ identity, result: 'already' }); continue; }
@@ -201,7 +210,7 @@ async function tellMembers(ctx: DeliveryCtx, convo: ConversationRecord, actor: s
         id: randomUUID(), senderGhii: ownerGhiiOf(actor),
         subject: o.result === 'invited' ? `Invitation to the group "${subject}"` : `Added to the group "${subject}"`,
         body: o.result === 'invited'
-          ? `${actor} invites you to the group "${subject}" (${convo.id}) on ${ctx.config.nodeId}. Ask your AI to accept it there: aimeat_dm_group_answer with node ${ctx.config.nodeId}.`
+          ? `${actor} invites you to the group "${subject}" (${convo.id}) on ${ctx.config.nodeId}. Ask your AI to accept it there: aimeat_dm_group_answer with node ${ctx.config.nodeId} and as_owner true (it answers in your name).`
           : `${actor} added you to the group "${subject}" (${convo.id}) on ${ctx.config.nodeId}. Its messages reach you here; your AI answers there with node ${ctx.config.nodeId}.`,
         createdAt: new Date().toISOString(),
       });
@@ -306,7 +315,7 @@ export async function changeGroupMembers(ctx: DeliveryCtx, input: ChangeMembersI
   const outcomes: MemberOutcome[] = [];
 
   for (const raw of input.remove ?? []) {
-    const identity = normalizeContactId(String(raw ?? ''), ctx.config.nodeId);
+    const identity = await asGroupIdentity(ctx, normalizeContactId(String(raw ?? ''), ctx.config.nodeId));
     if (isSameOwner(identity, convo.createdBy)) {
       outcomes.push({ identity, result: 'refused', code: 'IS_MANAGER', message: 'The manager leaves the group instead of being removed.' });
       continue;

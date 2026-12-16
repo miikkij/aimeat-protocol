@@ -399,7 +399,7 @@ try {
         assert(['added', 'invited'].includes(g.body.data.members?.[0]?.result), `the member account's outcome: ${JSON.stringify(g.body.data.members)}`);
         assert((await homeHolds('Welcome to the team.')).includes('Welcome to the team.'), 'the group\'s first message reached the person at home');
         if (g.body.data.members[0].result === 'invited') {
-            const ans = await callTool(session, 'aimeat_dm_group_answer', { node: V_ID, conversation_id: groupId, accept: true });
+            const ans = await callTool(session, 'aimeat_dm_group_answer', { node: V_ID, conversation_id: groupId, accept: true, as_owner: true });
             assert(!ans.isError && ans.data.node === V_ID, `accept: ${ans.text.slice(0, 300)}`);
         }
     });
