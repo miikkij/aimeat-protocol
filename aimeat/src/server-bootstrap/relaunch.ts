@@ -94,6 +94,7 @@ export function watchRelaunchParent(onGone: () => void): void {
   if (!raw || !Number.isInteger(parent) || parent <= 1) return;
   // A check of the operating system's process table, not of data: there is no event for "another
   // process ended" that works on Linux, macOS and Windows alike.
+  // process-local: it watches the process that started THIS one; another process has its own parent.
   const timer = setInterval(() => {
     try {
       process.kill(parent, 0);

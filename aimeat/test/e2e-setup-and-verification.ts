@@ -422,8 +422,8 @@ try {
                 const refused = await call(other.base, '/v1/setup/init', { method: 'POST', body: JSON.stringify(differing) });
                 assert(refused.status === 409, `differing settings: expected 409, got ${refused.status}`);
                 assert(refused.body.error?.code === 'SETTINGS_NOT_APPLIED', `code: ${refused.body.error?.code}`);
-                assert(/node id/.test(refused.body.error?.message) && /\/v1\/setup\/settings/.test(refused.body.error?.message),
-                    `the refusal names the setting and the route that saves it: ${refused.body.error?.message}`);
+                assert(JSON.stringify(refused.body.error?.details ?? {}).includes('node_id') && JSON.stringify(refused.body).includes('/v1/setup/settings'),
+                    `the refusal names the setting and the route that saves it: ${JSON.stringify(refused.body.error)}`);
                 const stillEmpty = await call(other.base, '/v1/setup/status');
                 assert(stillEmpty.body.data.needsSetup === true, 'the refusal created no account');
                 // This node read its id and port from its environment (the variables spawnNode sets),

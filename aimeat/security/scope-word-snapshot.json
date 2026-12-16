@@ -2807,6 +2807,7 @@
     "src/routes/setup.ts:GET:/v1/setup/status": [],
     "src/routes/setup.ts:GET:/v1/setup/wizard": [],
     "src/routes/setup.ts:POST:/v1/setup/init": [],
+    "src/routes/setup.ts:POST:/v1/setup/settings": [],
     "src/routes/sharing-groups.ts:DELETE:/v1/groups/:id": [],
     "src/routes/sharing-groups.ts:DELETE:/v1/groups/:id/members/:identifier": ["consent:groups"],
     "src/routes/sharing-groups.ts:DELETE:/v1/shares/:shareId": ["share:manage"],

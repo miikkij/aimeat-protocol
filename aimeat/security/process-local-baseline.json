@@ -1389,6 +1389,18 @@
       "count": 1,
       "reason": "The open live streams of this process, ended when this process drains; another process holds its own."
     },
+    "src/services/node/lifecycle.ts :: let :: restarter": {
+      "count": 1,
+      "reason": "The stop that restarts THIS process (index-start.ts); the setup route asks the process it runs in. Another process restarts itself."
+    },
+    "src/server-bootstrap/relaunch.ts :: interval :: watchRelaunchParent": {
+      "count": 1,
+      "reason": "Watches the process that started this one after a setup restart; another process has its own parent, or none."
+    },
+    "src/config/env-file-at-start.ts :: let :: recorded": {
+      "count": 1,
+      "reason": "Which .env this process read at start; each process reads its own at its start."
+    },
     "src/services/node/update-check.ts :: let :: cached": {
       "count": 1,
       "reason": "DEBT"

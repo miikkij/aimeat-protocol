@@ -18,9 +18,11 @@
  *   `.nullable()` where the handler treats null as "not given" or "clear it", so a form that sends
  *   null for an empty field is not refused.
  * @structure OrganismCreateBody · OrganismUpdateBody · AccessRequestBody · WorkspaceCreateBody ·
- *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactUpdateBody · ProfileUpdateBody
+ *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactUpdateBody · ProfileUpdateBody ·
+ *   SetupSettingsBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   v1.7.0 — 2026-12-16 — SetupSettingsBody: POST /v1/setup/settings.
  *   v1.6.0 — 2026-12-05 — TeamOnboardingBody: `ai_tools`, the AI tools the person uses at work.
  *     TeamSetupTeams: `ai_tool_names`. AiToolsImportBody and AiToolsInviteBody (the inventory of AI tools).
  *   v1.5.0 — 2026-11-29 — OrganismUpdateBody: `join_apps`, at most 20 "owner/filename".
@@ -209,4 +211,17 @@ export const ProfileUpdateBody = z.looseObject({
     region: word(),
     timezone: word(),
     notification_email: z.string().max(INPUT_LIMITS.email).nullable().optional(),
+});
+
+/**
+ * POST /v1/setup/settings: the server settings the setup wizard saves before the first account.
+ * Bounded and typed here; services/setup-env.ts parseSetupNodeSettings then holds each value to what
+ * the node takes and refuses a quote or a line break, which would add a line to .env.
+ */
+export const SetupSettingsBody = z.looseObject({
+    nodeId: word(),
+    nodeType: word(),
+    port: z.number().int().min(1).max(65535).nullable().optional(),
+    genesisUrl: z.string().max(INPUT_LIMITS.url).nullable().optional(),
+    setupCode: z.string().max(INPUT_LIMITS.id).optional(),
 });

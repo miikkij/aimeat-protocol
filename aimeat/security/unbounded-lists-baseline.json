@@ -176,9 +176,6 @@
     "src/routes/public-stats.ts": {
       "listAgents": 2
     },
-    "src/routes/setup.ts": {
-      "listOwners": 2
-    },
     "src/routes/sitemaps.ts": {
       "listSubdomainSites": 1,
       "listOwners": 1

@@ -82,6 +82,8 @@ import {
     lockedSetupSettings, SETUP_SETTING_LABEL,
 } from '../services/setup-env.js';
 import { envFileAtStart } from '../config/env-file-at-start.js';
+import { validateBody } from '../models/schemas.js';
+import { SetupSettingsBody } from '../models/write-body-schemas.js';
 import { canRestart, requestRestart } from '../services/node/lifecycle.js';
 import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE } from '../services/setup-code.js';
 import { agentListingTags } from '../services/content-defaults.js';
@@ -128,9 +130,9 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
         try {
             // The `anonymous` system owner is created at boot in anonymous mode and is nobody's:
             // counting it told a brand-new node it was already configured (2026-09-08,
-            // e2e-setup-and-verification). owners.ts skips it the same way for the operator grant.
-            const owners = (await storage.listOwners()).filter(o => o.name !== 'anonymous');
-            const needsSetup = owners.length === 0;
+            // e2e-setup-and-verification). owners.ts skips it the same way for the operator grant, and
+            // operatorAccountState's anyOwner leaves it out (one EXISTS query, not the owner table).
+            const needsSetup = !(await storage.operatorAccountState()).anyOwner;
             // nodeType and port are the wizard's defaults, so an untouched form matches the running node.
             // setupCodeRequired tells the wizard to ask for the code the start log printed. It is
             // this request's answer: from outside the machine a loopback node asks for it too.
@@ -173,11 +175,9 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
     // the first account exists, so the account is created on them. The same checks as the init: no
     // owner yet, and the one-time code on a node others can reach, which this route checks and does
     // not use (the restart hands it to the new process, server-bootstrap/relaunch.ts).
-    router.post('/v1/setup/settings', async (req, res) => {
-        if (!checkSetupIp(req, res)) return;
+    router.post('/v1/setup/settings', (req, res, next) => { if (checkSetupIp(req, res)) next(); }, validateBody(SetupSettingsBody, config.nodeId), async (req, res) => {
         try {
-            const existingOwners = (await storage.listOwners()).filter(o => o.name !== 'anonymous');
-            if (existingOwners.length > 0) {
+            if ((await storage.operatorAccountState()).anyOwner) {
                 res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', 'This node is already configured. Setup can only run once.'));
                 return;
             }
@@ -236,9 +236,8 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
     router.post('/v1/setup/init', async (req, res) => {
         if (!checkSetupIp(req, res)) return;
         try {
-            // Guard: only works when no owners exist
-            const existingOwners = (await storage.listOwners()).filter(o => o.name !== 'anonymous');
-            if (existingOwners.length > 0) {
+            // Guard: only works when no owners exist (the `anonymous` system owner is not one)
+            if ((await storage.operatorAccountState()).anyOwner) {
                 // The code stays: while the node has no operator, the self-heal that makes the next
                 // account or sign-in the operator still needs it (services/owner/provisioning.ts).
                 res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', 'This node is already configured. Setup can only run once.'));
@@ -271,7 +270,9 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             const changed = changedSetupSettings(nodeSettings.settings, config);
             if (changed.length > 0) {
                 res.status(409).json(error(config.nodeId, 'SETTINGS_NOT_APPLIED',
-                    `These server settings differ from the ones the server runs with: ${changed.map(s => SETUP_SETTING_LABEL[s]).join(', ')}. Save them first with POST /v1/setup/settings; the server restarts with them, and then this call creates the account on them.`));
+                    'Save the server settings first and let the server restart. Then create the account.',
+                    409, { settings: changed, save_with: 'POST /v1/setup/settings' },
+                    [{ description: 'Save the settings and restart the server', method: 'POST', url: '/v1/setup/settings' }]));
                 return;
             }
 
