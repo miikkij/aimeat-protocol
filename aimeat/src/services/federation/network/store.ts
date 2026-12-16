@@ -16,13 +16,14 @@
  *   The rules a member works by are the signed text it last fetched, never a copy rebuilt locally,
  *   so a member cannot be made to act on rules the hub did not sign.
  * @structure NETWORK_GAII · HubNetwork · HubMember · Membership · createNetwork() · getHubNetwork() ·
- *   listHubNetworks() · setNetworkDistributionGroup() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
+ *   listHubNetworks() · setNetworkDistributionGroup() · setHubOwnNodes() · isLiveMember() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
  *   saveMembership() · getMembership() · listMemberships() · updateMembershipDocuments() ·
  *   recordConnection() · markConnectionsDropped() · dropMembership()
  * @usage
  *   const net = await createNetwork(storage, config, { id: 'acme', name: 'Acme', createdBy: 'alice' });
  *   const credential = await issueCredential(storage, config, 'acme', { nodeId, nodeUrl, publicKey, role: 'sisainen' });
  * @version-history
+ *   2026-12-16 — A person's own node: the member carries owner and ownKind, issueCredential holds the person's room in the same write, a renewal keeps them, and setHubOwnNodes sets the rule for the hub's own people (federation phase C.1).
  *   v1.4.0 — 2026-12-14 — Network agreements and merging (federation phase 4, 4.4 and 4.5): a membership
  *     keeps the agreements the hub gave, the partner's withdrawals and the last handover refusal; a
  *     link records its agreement; a hub member records where it moved (markMemberMoved).
@@ -45,6 +46,7 @@ import type { AppliedLink } from './links.js';
 import {
   MEMBERSHIP_KIND, RULES_KIND, REVOCATIONS_KIND, defaultRoles, signDocument,
   type MembershipCredential, type NetworkRevocations, type NetworkRole, type NetworkRules, type SignedDocument,
+  type OwnNodeKind, type OwnNodesRule,
 } from './documents.js';
 
 /** The system identity a node's network records live under. Not an owner: no person holds them. */
@@ -72,6 +74,9 @@ export interface HubMember {
   /** The member moved to the partner network of a handover (agreement-handover.ts), and when. */
   movedTo?: string;
   movedAt?: string;
+  /** A person's own node (federation phase C.1, own-nodes.ts): the person's home GHII and the node's kind. */
+  owner?: string;
+  ownKind?: OwnNodeKind;
 }
 
 /** A network this node runs as hub. */
@@ -92,6 +97,8 @@ export interface HubNetwork {
   members: HubMember[];
   /** The package distribution group the network's live members are kept in (distribution.ts, decision V9). */
   distributionGroupId?: string;
+  /** The own nodes this hub's own people may attach (federation phase C.1); people of a member node follow its role. */
+  hubOwnNodes?: OwnNodesRule;
 }
 
 /** A network this node belongs to as member. */
@@ -241,6 +248,19 @@ export async function setNetworkDistributionGroup(storage: Storage, id: string, 
   });
 }
 
+/** Set, or with null clear, the own nodes this hub's own people may attach (own-nodes.ts). */
+export async function setHubOwnNodes(storage: Storage, id: string, rule: OwnNodesRule | null): Promise<HubNetwork> {
+  return updateHub(storage, id, cur => {
+    const next: HubNetwork = { ...cur };
+    if (rule) next.hubOwnNodes = { kinds: [...rule.kinds], max: rule.max, as_role: rule.as_role };
+    else delete next.hubOwnNodes;
+    return next;
+  });
+}
+
+/** A live member: not withdrawn, not superseded by a renewal, not expired. */
+export const isLiveMember = (m: HubMember, at = Date.now()): boolean => !m.revokedAt && !m.supersededAt && Date.parse(m.expiresAt) > at;
+
 /** Replace the roles and publish the rules as the next version. */
 export async function publishRoles(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string, roles: NetworkRole[],
@@ -262,8 +282,8 @@ const serial = (): string => randomBytes(16).toString('base64url');
  */
 export async function issueCredential(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string,
-  member: { nodeId: string; nodeUrl: string; publicKey: string; role: string; tags?: string[] },
-  opts: { renewal?: boolean } = {},
+  member: { nodeId: string; nodeUrl: string; publicKey: string; role: string; tags?: string[]; owner?: string; ownKind?: OwnNodeKind },
+  opts: { renewal?: boolean; ownMax?: number } = {},
 ): Promise<{ network: HubNetwork; credential: SignedDocument; member: HubMember }> {
   let issued: { credential: SignedDocument; member: HubMember } | null = null;
   const network = await updateHub(storage, id, async cur => {
@@ -274,11 +294,19 @@ export async function issueCredential(
       nodeId: member.nodeId, nodeUrl: member.nodeUrl, publicKey: member.publicKey, role: role.id,
       tags: member.tags ?? [], serial: serial(), issuedAt: new Date(at).toISOString(),
       expiresAt: new Date(at + Math.max(1, role.ttl_days) * 86_400_000).toISOString(),
+      ...(member.owner && member.ownKind ? { owner: member.owner, ownKind: member.ownKind } : {}),
     };
+    // A person's own nodes are counted in this same conditional write, so two admitted at once cannot
+    // both pass the room (federation phase C.1). A renewal keeps the node it renews.
+    if (entry.owner && opts.ownMax !== undefined && !opts.renewal
+        && cur.members.filter(m => m.owner === entry.owner && m.nodeId !== entry.nodeId && isLiveMember(m, at)).length >= opts.ownMax) {
+      throw new NetworkStoreError(409, 'OWN_NODE_LIMIT', `${entry.owner} already has ${opts.ownMax} own nodes in this network, the most its rules allow. Remove one first.`);
+    }
     const credentialDoc: MembershipCredential = {
       kind: MEMBERSHIP_KIND, network: cur.id, hub: config.nodeId, node_id: entry.nodeId, node_url: entry.nodeUrl,
       public_key: entry.publicKey, role: entry.role, tags: entry.tags, serial: entry.serial,
       rules_version: cur.rulesVersion, issued_at: entry.issuedAt, expires_at: entry.expiresAt,
+      ...(entry.owner && entry.ownKind ? { owner: entry.owner, own_kind: entry.ownKind } : {}),
     };
     // A renewal holds only while the member still holds a live credential under the same key, read
     // in this same conditional write: a withdraw that landed after the caller's own check wins.
@@ -332,7 +360,10 @@ export async function renewCredential(
   if (!live || live.publicKey !== publicKey) {
     throw new NetworkStoreError(403, 'NOT_A_MEMBER', 'This node holds no live membership of the network under this key. Join again with a new code.');
   }
-  return issueCredential(storage, config, id, { nodeId, nodeUrl: live.nodeUrl, publicKey, role: live.role, tags: live.tags }, { renewal: true });
+  return issueCredential(storage, config, id, {
+    nodeId, nodeUrl: live.nodeUrl, publicKey, role: live.role, tags: live.tags,
+    ...(live.owner && live.ownKind ? { owner: live.owner, ownKind: live.ownKind } : {}),
+  }, { renewal: true });
 }
 
 /* ------------------------------------------------------------------ member side */

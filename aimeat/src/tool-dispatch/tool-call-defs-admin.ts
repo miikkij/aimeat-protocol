@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-16 — aimeat_federation_network "own_nodes": PUT /v1/federation/networks/{id}/own-nodes-rule (federation phase C.1).
  *   2026-12-15 — aimeat_federation_network: the anchor actions (federation phase 5.5).
  *   2026-12-14 -- aimeat_package_sale sends repository_link with needs, offer and revoke too, as the node
  *     MCP tool does; only claim and grant carried it.
@@ -119,6 +120,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                 });
                 case 'revoke': return client.delete(`/v1/federation/networks/${net()}/members/${encodeURIComponent(requiredString(input, 'node_id'))}`);
                 case 'distribution': return client.put(`/v1/federation/networks/${net()}/distribution`, { group: requiredString(input, 'group') });
+                case 'own_nodes': return client.put(`/v1/federation/networks/${net()}/own-nodes-rule`, { own_nodes: input.own_nodes ?? null });
                 case 'join': return client.post('/v1/federation/network/join', { hub_url: requiredString(input, 'hub_url'), code: requiredString(input, 'code') });
                 case 'connect': return client.post('/v1/federation/network/connect-to', {
                     network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url'),

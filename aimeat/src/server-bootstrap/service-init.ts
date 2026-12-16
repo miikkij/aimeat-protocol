@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-16 — The network round withdraws a person's own node whose person or rule is gone (federation phase C.1).
  *   2026-12-16 — The network sync runs what the hub kept for this node (federation phase B.4, relay-receive.ts heldReceiver).
  *   2026-12-15 — The node context's mcpSessions closer (mcp/session-registry.ts), so a credential cut made
  *     in a service closes the agent's open MCP sessions (coherence C4).
@@ -226,6 +227,7 @@ import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { heldReceiver } from '../services/federation/network/relay-receive.js';
+import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
 import { syncAgreementLinks } from '../services/federation/network/agreement-member.js';
 import { followHandovers } from '../services/federation/network/agreement-handover.js';
 import { syncAnchors } from '../services/federation/anchor/operations.js';
@@ -659,6 +661,9 @@ export async function initializeServices(
       // On the hub: each network's AIMEAT group follows its live members, so an expired one leaves it
       // (services/federation/network/distribution.ts, federation phase 3).
       syncAllNetworkGroups({ storage, config, peers }).catch(err => logger.warn('Network group sync failed', { error: String(err) }));
+      // On the hub: a person's own node goes when their account closes, their home node leaves or the
+      // rule stops allowing it (services/federation/network/own-nodes.ts, federation phase C.1).
+      sweepOwnNodes({ storage, config, peers }).catch(err => logger.warn('Own node round failed', { error: String(err) }));
     });
     setTimeout(networkTick, 20_000);
     // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.

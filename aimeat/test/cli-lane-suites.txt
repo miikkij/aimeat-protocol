@@ -83,6 +83,7 @@ e2e-extension-shared-secret
 e2e-federation-journey
 e2e-federation-member-act
 e2e-federation-use-across
+e2e-federation-own-nodes
 e2e-federation-network
 e2e-federation-network-agreement
 e2e-federation-network-handover

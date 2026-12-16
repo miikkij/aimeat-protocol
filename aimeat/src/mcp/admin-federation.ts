@@ -26,6 +26,7 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-16 — aimeat_federation_network "own_nodes" sets what this hub's own people may attach (federation phase C.1).
  *   2026-12-16 — The sync action runs what the hub kept for this node (federation phase B.4).
  *   2026-12-15 — aimeat_federation_network: anchors, anchor_trust, anchor_untrust, anchor_sync, vouch and vouch_revoke (federation phase 5.5).
  *   v1.7.0 — 2026-12-14 — aimeat_federation_network: "connect" and "leave" take `hub`, the hub whose
@@ -69,6 +70,8 @@ import {
 import type { NetworkRole } from '../services/federation/network/documents.js';
 import { anchorStatus, revokeVouch, syncAnchors, trustAnchor, untrustAnchor, vouchForAnchor, vouchForNetwork } from '../services/federation/anchor/operations.js';
 import { heldReceiver } from '../services/federation/network/relay-receive.js';
+import { setHubOwnNodesOp } from '../services/federation/network/own-nodes.js';
+import type { OwnNodesRule } from '../services/federation/network/documents.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -130,7 +133,7 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
     inputSchema: zodShapeFor('aimeat_federation_network'),
     annotations: annotationsFor('aimeat_federation_network') },
-    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial }) => {
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial, own_nodes }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
       const deps: NetworkDeps = { storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) };
@@ -156,6 +159,9 @@ export function registerAdminFederationTools(
         }));
         case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id! }));
         case 'distribution': return need({ network, group }) ?? answer(await distributionOp(deps, { network: network!, group: group!, by: operator }));
+        // The own nodes this hub's own people may attach (federation phase C.1, own-nodes.ts); null clears it.
+        case 'own_nodes': return need({ network }) ?? (own_nodes === undefined ? toolError('VALIDATION_ERROR', 'Action "own_nodes" needs own_nodes: { kinds, max, as_role }, or null to clear it.')
+          : answer(await setHubOwnNodesOp(deps, { network: network!, rule: (own_nodes ?? null) as OwnNodesRule | null })));
         case 'join': return need({ hub_url, code }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code! }));
         case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, hub: hub || undefined, memberUrl: member_url!, agreement: agreement || undefined }));
         case 'sync': return answer(await syncOp(deps));

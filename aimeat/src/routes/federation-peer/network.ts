@@ -21,6 +21,7 @@
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   2026-12-16 — A role takes own_nodes (federation phase C.1).
  *   2026-12-16 — The documents a member fetches carry what the hub kept for it, and POST .../held/ack takes what it ran (federation phase B.4).
  *   v1.5.0 — 2026-12-15 — A lookup of a node that is not a member here asks the partner hubs of the network's
  *     agreements, and an envelope that names a partner network goes to that partner hub (federation phase 5.2).
@@ -45,6 +46,7 @@ import type { PeerInfo } from '../../services/federation.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { validateBody } from '../../models/schemas.js';
+import { OwnNodesRuleInput } from '../../models/own-nodes-schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import {
@@ -71,6 +73,8 @@ const RoleSchema = z.object({
   flags: z.record(z.string(), z.boolean()),
   ttl_days: z.number().int().min(1).max(365),
   connects_to: z.union([z.literal('*'), z.array(z.string().max(48)).max(50)]),
+  // What the people of nodes in this role may attach as their own nodes (federation phase C.1).
+  own_nodes: OwnNodesRuleInput.optional(),
 }).strict();
 const CreateBody = z.object({ id: z.string().min(2).max(48), name: z.string().min(1).max(120), roles: z.array(RoleSchema).max(50).optional() }).strict();
 const RolesBody = z.object({ roles: z.array(RoleSchema).min(1).max(50) }).strict();

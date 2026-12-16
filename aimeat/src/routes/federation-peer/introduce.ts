@@ -5,6 +5,7 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — A node the network withdrew, whose link here is parked under the same key, comes back with a new code of a network this node runs (federation phase C.1).
  *   2026-12-15 — GET /v1/federation/peer/request/:id/status asks requireOperator, as the POST that makes
  *     the request does: a signed-in owner who is not the operator read the request's addresses and state.
  *   2026-12-14 — A node admitted to a network gets the sum of what every network that links the two
@@ -353,7 +354,12 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
                 presented: { key: public_key, url: node_url }, other: { key: existingPeer!.publicKey, url: existingPeer!.url },
             });
         };
-        if (existingPeer && existingPeer.status !== 'depeering' && existingPeer.status !== 'offline') {
+        // A member the network withdrew keeps its link here parked (suspended), under the same key: a new
+        // code of a network this node runs brings it back, as a withdrawn member comes back with a new code
+        // (federation phase C.1; network/links.ts parks the row). An active link still refuses.
+        const rejoinsNetwork = !!existingPeer && existingPeer.status === 'suspended' && existingPeer.publicKey === public_key
+            && !!(await peekInviteNetwork(storage, invite_token));
+        if (existingPeer && existingPeer.status !== 'depeering' && existingPeer.status !== 'offline' && !rejoinsNetwork) {
             reportHeld('introduce');
             res.status(409).json(error(config.nodeId, 'CONFLICT', `Node "${node_id}" is already a peer`));
             return;

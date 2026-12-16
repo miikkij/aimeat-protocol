@@ -31,6 +31,7 @@
  *   const checked = checkMembership(read.document, { network, hub, rules, revocations, now });
  *   const relation = relationBetween(rules, myRole, checked.credential.role);
  * @version-history
+ *   2026-12-16 — A role may carry own_nodes, and a credential of a person's own node names its owner and own_kind (federation phase C.1).
  *   2026-12-15 — signDocument signs any document with a kind: an anchor's vouches (federation phase 5.5).
  *   v1.1.0 — 2026-12-14 — NetworkStatus, the hub's signed answer to a sync (finding L3 of federation
  *     phase 4), and hubKeyFingerprint, which a one-time code carries (finding L2).
@@ -68,6 +69,24 @@ export interface NetworkRole {
   ttl_days: number;
   /** The roles a member of this role connects to; '*' is every role. */
   connects_to: string[] | '*';
+  /**
+   * The own nodes a person whose home node holds this role may attach without anyone approving them
+   * (federation phase C.1, decisions P10 and P14; own-nodes.ts). Left out: none.
+   */
+  own_nodes?: OwnNodesRule;
+}
+
+/** The kinds of a person's own node (decision P10). */
+export const OWN_NODE_KINDS = ['backup', 'trial', 'device', 'work', 'capability'] as const;
+export type OwnNodeKind = typeof OWN_NODE_KINDS[number];
+
+/** Which own nodes a person may attach, how many, and the role they are admitted in. */
+export interface OwnNodesRule {
+  kinds: OwnNodeKind[];
+  /** At most this many live own nodes per person in this network, 1 to 20. */
+  max: number;
+  /** The role of the network an own node is admitted in. */
+  as_role: string;
 }
 
 export interface NetworkRules {
@@ -95,6 +114,9 @@ export interface MembershipCredential {
   rules_version: number;
   issued_at: string;
   expires_at: string;
+  /** For a person's own node (federation phase C.1): the person, as their home GHII, and the node's kind. */
+  owner?: string;
+  own_kind?: OwnNodeKind;
 }
 
 export interface NetworkRevocations {

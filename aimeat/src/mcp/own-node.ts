@@ -1,0 +1,53 @@
+/**
+ * @file src/mcp/own-node.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description aimeat_own_node on the node MCP (federation phase C.1): the functions of
+ *   services/federation/network/own-nodes.ts that the routes of routes/federation-peer/own-nodes.ts call,
+ *   for the signed-in account, with the word those routes ask (tunnel:connect).
+ * @structure registerOwnNodeTools(mcp, storage, config, peers, caller)
+ * @usage registerOwnNodeTools(mcp, storage, config, peers, caller);
+ * @version-history
+ *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
+ */
+import type { McpServer } from '@modelcontextprotocol/server';
+import type { AimeatConfig } from '../config.js';
+import type { Storage } from '../storage/interface.js';
+import type { CallerContext } from '../services/caller-context.js';
+import type { PeerInfo } from '../services/federation.js';
+import { annotationsFor } from './annotations.js';
+import { descriptionFor } from '../tool-catalog/shape.js';
+import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { toolError } from './tool-error.js';
+import { scopeDeniedText } from './scope-denied-answer.js';
+import { listOwnNodes, ownNodeCode, removeOwnNode } from '../services/federation/network/own-nodes.js';
+
+export function registerOwnNodeTools(
+  mcp: McpServer, storage: Storage, config: AimeatConfig, peers: Map<string, PeerInfo> | undefined, caller: () => CallerContext,
+): void {
+  const deps = { storage, config, peers: peers ?? new Map<string, PeerInfo>() };
+  mcp.registerTool('aimeat_own_node', {
+    description: descriptionFor('aimeat_own_node'), inputSchema: zodShapeFor('aimeat_own_node'), annotations: annotationsFor('aimeat_own_node'),
+  }, async (args) => {
+    const c = caller();
+    if (!c.has('tunnel:connect')) {
+      return { content: [{ type: 'text' as const, text: scopeDeniedText('aimeat_own_node', ['tunnel:connect'], { baseUrl: config.baseUrl, agentGaii: c.principal }) }], isError: true as const };
+    }
+    const a = args as Record<string, unknown>;
+    const action = String(a.action ?? 'list');
+    const network = typeof a.network === 'string' ? a.network : '';
+    let out;
+    if (action === 'list') out = await listOwnNodes(deps, c.owner);
+    else if (action === 'code') {
+      if (!network || typeof a.kind !== 'string') return toolError('VALIDATION_ERROR', 'code needs network and kind.');
+      out = await ownNodeCode(deps, c.owner, { network, kind: a.kind, label: typeof a.label === 'string' ? a.label : undefined, ttlHours: typeof a.ttl_hours === 'number' ? a.ttl_hours : undefined });
+    } else if (action === 'remove') {
+      if (!network || typeof a.node_id !== 'string') return toolError('VALIDATION_ERROR', 'remove needs network and node_id.');
+      out = await removeOwnNode(deps, c.owner, { network, nodeId: a.node_id });
+    } else return toolError('VALIDATION_ERROR', 'action is list, code or remove.');
+    if (!out.ok) return toolError(out.code, out.message);
+    const data: Record<string, unknown> = { ...out };
+    delete data.ok;
+    return { content: [{ type: 'text' as const, text: JSON.stringify(data) }] };
+  });
+}

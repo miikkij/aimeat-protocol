@@ -17,6 +17,7 @@
  *   const made = await provisionNetworkOrganism({ storage, config }, { networkId, name, owner, roles });
  *   const roles = await readRoleRows(storage, made.organismId, made.wsId);
  * @version-history
+ *   2026-12-16 — A role row may carry own_nodes; the role schema of a network made before is brought to the current one when such a row is written (federation phase C.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -24,7 +25,7 @@ import type { Storage } from '../../../storage/interface.js';
 import { createOrganismRecord } from '../../organism/lifecycle.js';
 import { provisionWorkspace } from '../../workspace/provision.js';
 import { appendRows, deleteRow, type RowCaller } from '../../workspace-rows/row-service.js';
-import type { NetworkRole } from './documents.js';
+import { OWN_NODE_KINDS, type NetworkRole } from './documents.js';
 
 export const ROLE_SPACE = 'network-role';
 export const ROLE_NAMESPACE = 'shared.network-roles';
@@ -44,6 +45,14 @@ const ROLE_SCHEMA = {
       properties: {
         shareCatalogue: flagSchema, replicateMemory: flagSchema, allowRouting: flagSchema, allowMessaging: flagSchema,
         allowBroadcast: flagSchema, allowSettlement: flagSchema, allowFederatedAuth: flagSchema,
+      },
+    },
+    own_nodes: {
+      type: 'object', additionalProperties: false, required: ['kinds', 'max', 'as_role'],
+      properties: {
+        kinds: { type: 'array', minItems: 1, maxItems: OWN_NODE_KINDS.length, items: { type: 'string', enum: [...OWN_NODE_KINDS] } },
+        max: { type: 'integer', minimum: 1, maximum: 20 },
+        as_role: { type: 'string', minLength: 2, maxLength: 48 },
       },
     },
   },
@@ -66,7 +75,24 @@ const callerOf = (owner: string, nodeId: string): RowCaller => {
   return { principal: ghii, identity: ghii, owner, roles: ['owner'], scopes: [] };
 };
 
-const bodyOf = (r: NetworkRole) => ({ name: r.name, tier: r.tier, ttl_days: r.ttl_days, connects_to: r.connects_to, flags: r.flags });
+const bodyOf = (r: NetworkRole) => ({
+  name: r.name, tier: r.tier, ttl_days: r.ttl_days, connects_to: r.connects_to, flags: r.flags,
+  ...(r.own_nodes ? { own_nodes: r.own_nodes } : {}),
+});
+
+/**
+ * A network made before own nodes (federation phase C.1) locked a role schema without `own_nodes`, and
+ * its rows refuse the field. The schema of the role space is the node's own, so it is brought to the
+ * current one, under the same holder, before rows are written.
+ */
+async function currentRoleSchema(storage: Storage, organismId: string, wsId: string): Promise<void> {
+  const keyPattern = `organism.${organismId}.w.${wsId}.${ROLE_NAMESPACE}`;
+  const held = await storage.getSchema(keyPattern, 'prefix');
+  if (!held) return;
+  const props = (held.schemaJson as { properties?: Record<string, unknown> } | undefined)?.properties ?? {};
+  if ('own_nodes' in props) return;
+  await storage.setSchema({ ...held, schemaJson: ROLE_SCHEMA, updatedAt: new Date().toISOString() });
+}
 
 /** Make the network's organism and its workspace, and write the roles into it. */
 export async function provisionNetworkOrganism(
@@ -100,6 +126,7 @@ export async function writeRoleRows(
   input: { organismId: string; wsId: string; owner: string; roles: NetworkRole[] },
 ): Promise<void> {
   const caller = callerOf(input.owner, deps.config.nodeId);
+  if (input.roles.some(r => r.own_nodes)) await currentRoleSchema(deps.storage, input.organismId, input.wsId);
   await appendRows(deps, caller, { organismId: input.organismId, wsId: input.wsId, space: ROLE_SPACE, rows: input.roles.map(r => ({ rowId: r.id, body: bodyOf(r) })) });
   const keep = new Set(input.roles.map(r => r.id));
   for (const id of (await readRoleRows(deps.storage, input.organismId, input.wsId)).map(r => r.id)) {

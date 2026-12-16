@@ -75622,6 +75622,220 @@ paths:
         '429':
           $ref: '#/components/responses/RateLimited'
 
+  /v1/federation/own-nodes:
+    get:
+      operationId: listFederationOwnNodes
+      summary: The signed-in person's own nodes in the networks this node runs, and what each allows
+      description: |
+        A person's own nodes (federation phase C.1): for each network this node runs as hub where the
+        person may attach own nodes or has one, the rule (kinds, the most per person, the role an own
+        node gets) and their own nodes with whether each is live. The person is the signed-in account,
+        one of this node's or a member account of a person from another node, or their agent holding
+        tunnel:connect. The same as aimeat_own_node action list.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The person's own nodes.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          owner: { type: string, description: The person's home GHII. }
+                          networks:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                network: { type: string }
+                                name: { type: string }
+                                allowed:
+                                  type: object
+                                  nullable: true
+                                  properties:
+                                    kinds: { type: array, items: { type: string } }
+                                    max: { type: integer }
+                                    role: { type: string }
+                                nodes:
+                                  type: array
+                                  items:
+                                    type: object
+                                    properties:
+                                      network: { type: string }
+                                      node_id: { type: string }
+                                      node_url: { type: string }
+                                      kind: { type: string, nullable: true }
+                                      role: { type: string }
+                                      issued_at: { type: string, format: date-time }
+                                      expires_at: { type: string, format: date-time }
+                                      live: { type: boolean }
+                                      withdrawn_at: { type: string, format: date-time }
+        '401':
+          description: UNAUTHORIZED
+        '403':
+          description: OWNER_GONE — the account is closed; a visitor's session or an agent without tunnel:connect is refused
+
+  /v1/federation/networks/{id}/own-nodes:
+    post:
+      operationId: createFederationOwnNodeCode
+      summary: A one-time code for the person's own node, with nobody approving it
+      description: |
+        Federation phase C.1. The signed-in person (or their agent holding tunnel:connect) gets a
+        one-time code that admits one node of `kind` to network `id` as their own node, when the
+        network's rules let the people of their home node attach that kind: the role of their home
+        node's membership, or the rule this hub's operator set for its own people. The node's operator
+        joins with the code as with any code (POST /v1/federation/network/join). An unused code counts
+        against the most the rule allows until it expires. The same as aimeat_own_node action code.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [backup, trial, device, work, capability] }
+                label: { type: string, maxLength: 200 }
+                ttl_hours: { type: number, exclusiveMinimum: 0, maximum: 72 }
+      responses:
+        '201':
+          description: The code, answered only here.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          code: { type: string }
+                          network: { type: string }
+                          hub: { type: string }
+                          hub_url: { type: string }
+                          role: { type: string }
+                          kind: { type: string }
+                          owner: { type: string }
+                          expires_at: { type: string, format: date-time }
+                          owned: { type: integer }
+                          max: { type: integer }
+        '400':
+          description: VALIDATION_ERROR; KIND_NOT_ALLOWED — the rule allows other kinds
+        '401':
+          description: UNAUTHORIZED
+        '403':
+          description: OWN_NODES_NOT_ALLOWED — the rules let the people of the person's home node attach no own nodes; OWNER_GONE
+        '404':
+          description: NETWORK_NOT_FOUND
+        '409':
+          description: OWN_NODE_LIMIT — the person has the most own nodes and unused codes the rule allows; ROLE_UNKNOWN
+
+  /v1/federation/networks/{id}/own-nodes/{nodeId}:
+    delete:
+      operationId: removeFederationOwnNode
+      summary: Withdraw one of the person's own nodes
+      description: |
+        Federation phase C.1. Withdraws the person's own node `nodeId` from network `id` as the hub's
+        operator withdraws a member: the other members drop it at their next round. Only a node whose live
+        credential names this person. The same as aimeat_own_node action remove.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: nodeId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Withdrawn.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          removed: { type: string }
+                          network: { type: string }
+        '401':
+          description: UNAUTHORIZED
+        '403':
+          description: OWNER_GONE
+        '404':
+          description: NETWORK_NOT_FOUND; NOT_YOUR_NODE — no live own node of this person by that id
+
+  /v1/federation/networks/{id}/own-nodes-rule:
+    put:
+      operationId: setFederationHubOwnNodesRule
+      summary: The own nodes this hub's own people may attach (operator)
+      description: |
+        Federation phase C.1. Sets, or with null clears, what the people of this hub may attach as their
+        own nodes in network `id`: the kinds, the most per person and the role an own node gets. People
+        of a member node follow its role's `own_nodes` instead. The same as aimeat_federation_network
+        action own_nodes.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [own_nodes]
+              properties:
+                own_nodes:
+                  type: object
+                  nullable: true
+                  additionalProperties: false
+                  required: [kinds, max, as_role]
+                  properties:
+                    kinds: { type: array, minItems: 1, items: { type: string, enum: [backup, trial, device, work, capability] } }
+                    max: { type: integer, minimum: 1, maximum: 20 }
+                    as_role: { type: string }
+      responses:
+        '200':
+          description: The rule as it stands now.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network: { type: string }
+                          hub_own_nodes: { type: object, nullable: true }
+        '400':
+          description: VALIDATION_ERROR — the role is unknown, itself lets people attach own nodes, or the kinds or max are out of bounds
+        '401':
+          description: UNAUTHORIZED
+        '403':
+          description: Not this node's operator
+        '404':
+          description: NETWORK_NOT_FOUND
+
   /v1/federation/networks/{id}/held/ack:
     post:
       operationId: ackFederationNetworkHeld

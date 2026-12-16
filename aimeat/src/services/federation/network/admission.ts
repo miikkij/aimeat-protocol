@@ -19,14 +19,16 @@
  *   const admitted = await admitToNetwork(storage, config, invite, { nodeId, nodeUrl, publicKey });
  *   if (!admitted.ok) return res.status(admitted.status).json(error(config.nodeId, admitted.code, admitted.message));
  * @version-history
+ *   2026-12-16 — A code a person made for their own node is checked again when it is used: the person's account, their rule, the kind and the node (federation phase C.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerTier, TierFlags } from '../tiers.js';
 import { clampFlagsToTier, coerceTier, deriveTierFlags } from '../tiers.js';
-import { ROLE_FLAG_NAMES, type NetworkRole, type SignedDocument } from './documents.js';
-import { getHubNetwork, issueCredential, NetworkStoreError } from './store.js';
+import { ROLE_FLAG_NAMES, type NetworkRole, type OwnNodeKind, type SignedDocument } from './documents.js';
+import { getHubNetwork, isLiveMember, issueCredential, NetworkStoreError, type HubNetwork } from './store.js';
+import { ownNodeRuleFor, ownerIsLive } from './own-nodes-rule.js';
 
 export interface NetworkAdmission {
   ok: true;
@@ -55,17 +57,42 @@ export function hubSideFlags(role: NetworkRole): { tier: PeerTier; flags: TierFl
  * Issue the credential for a node that presented a code naming `invite.network` and `invite.role`.
  * Refuses when the network or the role is gone since the code was made.
  */
+/** The checks a person's own node passes when its code is used; the person's room is held in issueCredential. */
+async function ownNodeAdmission(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, network: HubNetwork, owner: string, kind: string | undefined, role: string, nodeId: string,
+): Promise<{ ok: true; owner: string; kind: OwnNodeKind; max: number } | { ok: false; status: number; code: string; message: string }> {
+  const refuse = (code: string, message: string) => ({ ok: false as const, status: 403, code, message });
+  if (!(await ownerIsLive(storage, config, owner))) return refuse('OWNER_GONE', `The code was made for ${owner}, whose account here is closed.`);
+  const homeNode = owner.slice(owner.lastIndexOf('@') + 1);
+  const rule = ownNodeRuleFor(network, homeNode, config.nodeId);
+  if (!rule || rule.as_role !== role || !(rule.kinds as string[]).includes(String(kind))) {
+    return refuse('OWN_NODES_NOT_ALLOWED', `The network's rules no longer let ${owner} attach a node of kind ${String(kind)}.`);
+  }
+  // A person's own node is a node of its own: the person's home node, the hub or another member cannot
+  // be taken over as somebody's own node.
+  if (nodeId === homeNode || nodeId === config.nodeId || network.members.some(m => m.nodeId === nodeId && !m.owner && isLiveMember(m))) {
+    return refuse('NOT_AN_OWN_NODE', `${nodeId} is a member of the network in its own right, not an own node.`);
+  }
+  return { ok: true, owner, kind: kind as OwnNodeKind, max: rule.max };
+}
+
 export async function admitToNetwork(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>,
-  invite: { network?: string; role?: string },
+  invite: { network?: string; role?: string; owner?: string; ownKind?: string },
   node: { nodeId: string; nodeUrl: string; publicKey: string },
 ): Promise<NetworkAdmission | { ok: false; status: number; code: string; message: string }> {
   const network = await getHubNetwork(storage, invite.network ?? '');
   if (!network) return { ok: false, status: 409, code: 'NETWORK_NOT_FOUND', message: `This node no longer runs the network the code named (${invite.network}).` };
   const role = network.roles.find(r => r.id === invite.role);
   if (!role) return { ok: false, status: 409, code: 'ROLE_UNKNOWN', message: `The network no longer has the role the code named (${invite.role}).` };
+  // A person's own node (federation phase C.1): nobody approved the code, so the person's rule is read
+  // again now, as the rules and the person's account stand when the code is used.
+  const own = invite.owner ? await ownNodeAdmission(storage, config, network, invite.owner, invite.ownKind, role.id, node.nodeId) : null;
+  if (own && !own.ok) return own;
   try {
-    const issued = await issueCredential(storage, config, network.id, { ...node, role: role.id });
+    const issued = await issueCredential(storage, config, network.id, {
+      ...node, role: role.id, ...(own?.ok ? { owner: own.owner, ownKind: own.kind } : {}),
+    }, own?.ok ? { ownMax: own.max } : {});
     const side = hubSideFlags(role);
     return {
       ok: true, tier: side.tier, flags: side.flags,

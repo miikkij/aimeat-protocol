@@ -14,6 +14,7 @@
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   2026-12-16 — rolesProblem checks a role's own_nodes (ownNodesProblem), and the clean roles keep it (federation phase C.1).
  *   2026-12-16 — A withdrawn member, or one that left, loses what the hub kept for it (federation phase B.4).
  *   v1.4.0 — 2026-12-15 — A network the node runs shows `relayed_today`: what its hub passed on between
  *     members and what came back refused (federation phase 5.1).
@@ -32,8 +33,8 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { emitChange } from '../../event-bus.js';
 import { mintLinkInvite } from '../../link-invites.js';
-import { coerceTier } from '../tiers.js';
-import { ROLE_FLAG_NAMES, defaultRoles, networkIdProblem, roleIdProblem, type NetworkRole, type RoleFlags } from './documents.js';
+import { coerceTier, tierRank } from '../tiers.js';
+import { OWN_NODE_KINDS, ROLE_FLAG_NAMES, defaultRoles, networkIdProblem, roleIdProblem, type NetworkRole, type OwnNodesRule, type RoleFlags } from './documents.js';
 import { provisionNetworkOrganism, readRoleRows, writeRoleRows } from './roles-organism.js';
 import {
   createNetwork, getHubNetwork, listHubNetworks, listMemberships, publishRoles, revokeMember, NetworkStoreError,
@@ -85,7 +86,13 @@ const hubSummary = (n: HubNetwork) => ({
   id: n.id, name: n.name, created_at: n.createdAt, rules_version: n.rulesVersion, revocations_version: n.revocationsVersion,
   organism_id: n.organismId ?? null, roles_workspace: n.rolesWorkspace ?? null,
   roles: n.roles,
-  members: n.members.filter(m => !m.revokedAt && !m.supersededAt).map(m => ({ node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt, ...(m.movedTo ? { moved_to: m.movedTo, moved_at: m.movedAt ?? null } : {}) })),
+  members: n.members.filter(m => !m.revokedAt && !m.supersededAt).map(m => ({
+    node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt,
+    ...(m.movedTo ? { moved_to: m.movedTo, moved_at: m.movedAt ?? null } : {}),
+    // A person's own node names its person and kind (federation phase C.1).
+    ...(m.owner ? { owner: m.owner, own_kind: m.ownKind ?? null } : {}),
+  })),
+  hub_own_nodes: n.hubOwnNodes ?? null,
   // Members that moved to the network this one was handed over to (agreement-handover.ts, federation phase 4).
   moved: n.members.filter(m => m.movedTo && !m.revokedAt && !m.supersededAt).length,
   withdrawn: new Set(n.members.filter(m => m.revokedAt).map(m => m.nodeId)).size,
@@ -161,6 +168,29 @@ export async function distributionOp(
 }
 
 /** What is wrong with a role list an operator sends, or null. */
+/**
+ * Null when `rule` is a usable own_nodes rule for people of nodes in `holder` (left out is usable), else
+ * what is wrong. The role an own node is admitted in must exist and give no more than the holder's tier,
+ * so a person's own node never outranks their home node (federation phase C.1). Exported for the
+ * hub's own people's rule, which has no holder.
+ */
+export function ownNodesProblem(rule: unknown, holder: Pick<NetworkRole, 'tier'> | null, roles: NetworkRole[]): string | null {
+  if (rule === undefined) return null;
+  const r = rule as Partial<OwnNodesRule> | null;
+  if (!r || typeof r !== 'object') return 'own_nodes is { kinds, max, as_role }.';
+  if (!Array.isArray(r.kinds) || r.kinds.length === 0 || r.kinds.some(k => !(OWN_NODE_KINDS as readonly string[]).includes(k))) {
+    return `own_nodes.kinds is a list of ${OWN_NODE_KINDS.join(', ')}.`;
+  }
+  if (typeof r.max !== 'number' || !Number.isInteger(r.max) || r.max < 1 || r.max > 20) return 'own_nodes.max is 1 to 20.';
+  const as = roles.find(x => x.id === r.as_role);
+  if (!as) return `own_nodes.as_role names a role the list does not have: "${String(r.as_role)}".`;
+  if (as.own_nodes) return `own_nodes.as_role "${as.id}" may not itself let people attach own nodes.`;
+  if (holder && tierRank(coerceTier(as.tier)) > tierRank(coerceTier(holder.tier))) {
+    return `own_nodes.as_role "${as.id}" gives a higher tier than the role itself; an own node never outranks its person's home node.`;
+  }
+  return null;
+}
+
 export function rolesProblem(roles: unknown): string | null {
   if (!Array.isArray(roles) || roles.length === 0 || roles.length > 50) return 'roles is a list of 1 to 50 roles.';
   const seen = new Set<string>();
@@ -180,6 +210,8 @@ export function rolesProblem(roles: unknown): string | null {
     }
   }
   for (const r of roles as NetworkRole[]) {
+    const own = ownNodesProblem(r.own_nodes, r, roles as NetworkRole[]);
+    if (own) return `The role "${r.id}" ${own}`;
     if (Array.isArray(r.connects_to)) {
       const unknown = r.connects_to.find(c => !seen.has(c));
       if (unknown) return `The role "${r.id}" connects to a role the list does not have: "${unknown}".`;
@@ -192,6 +224,7 @@ const cleanRoles = (roles: NetworkRole[]): NetworkRole[] => roles.map(r => ({
   id: r.id, name: r.name.trim(), tier: coerceTier(r.tier), ttl_days: r.ttl_days,
   connects_to: r.connects_to === '*' ? '*' : [...r.connects_to],
   flags: Object.fromEntries(ROLE_FLAG_NAMES.filter(n => r.flags[n] !== undefined).map(n => [n, r.flags[n] === true])) as Partial<RoleFlags>,
+  ...(r.own_nodes ? { own_nodes: { kinds: [...new Set(r.own_nodes.kinds)], max: r.own_nodes.max, as_role: r.own_nodes.as_role } } : {}),
 }));
 
 export async function createNetworkOp(

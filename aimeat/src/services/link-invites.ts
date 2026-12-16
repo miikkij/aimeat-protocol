@@ -35,6 +35,7 @@
  *   // ... later, on introduce:
  *   const claimed = await consumeLinkInvite(storage, token, nodeId);
  * @version-history
+ *   2026-12-16 — An invite may name the person and kind of an own node (federation phase C.1).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-10-27 — An invite may name the node it is for (`nodeId`). consumeLinkInvite leaves such an
@@ -79,6 +80,13 @@ export interface LinkInviteRecord {
    */
   network?: string;
   role?: string;
+  /**
+   * A code a person made for their own node (federation phase C.1, federation/network/own-nodes.ts):
+   * the person, as their home GHII, and the node's kind. Nobody approved it; the hub checks the
+   * person's rule again when the code is used.
+   */
+  owner?: string;
+  ownKind?: string;
 }
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
@@ -92,6 +100,8 @@ export interface MintInviteInput {
   nodeId?: string;
   network?: string;
   role?: string;
+  owner?: string;
+  ownKind?: string;
 }
 
 /**
@@ -114,6 +124,7 @@ export async function mintLinkInvite(
     label: input.label,
     ...(input.nodeId ? { nodeId: input.nodeId } : {}),
     ...(input.network ? { network: input.network, role: input.role } : {}),
+    ...(input.network && input.owner && input.ownKind ? { owner: input.owner, ownKind: input.ownKind } : {}),
   };
 
   await storage.setMemory({
