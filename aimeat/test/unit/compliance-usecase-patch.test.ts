@@ -115,8 +115,15 @@ describe('removeAppFromUseCases', () => {
     expect((await byId('uc-two'))?.apps).toEqual(['alice/cal.html']);
   });
 
-  it('matches the app named without .html', async () => {
-    expect(await removeAppFromUseCases(storage, NODE, 'alice/shop')).toEqual({ removed: 1, narrowed: 1 });
+  it('matches an entry that names the deleted app without .html, when no app of that name exists', async () => {
+    await writeUseCases(storage, NODE, [{ id: 'uc-bare', title: 'Bare', apps: ['alice/shop'] }], 'op');
+    expect(await removeAppFromUseCases(storage, NODE, 'alice/shop.html')).toEqual({ removed: 1, narrowed: 0 });
+    expect(await readUseCases(storage, NODE)).toEqual([]);
+  });
+
+  it('does not match an entry of another owner with the same filename', async () => {
+    expect(await removeAppFromUseCases(storage, NODE, 'carol/shop.html')).toEqual({ removed: 0, narrowed: 0 });
+    expect((await readUseCases(storage, NODE)).length).toBe(4);
   });
 
   it('changes nothing for an app no entry names', async () => {
