@@ -14,6 +14,7 @@
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   2026-12-16 — rolesProblem checks a role's calls, and the clean roles keep them (federation phase D.2).
  *   2026-12-16 — joinOp joins with a code or, for a network with an open role, with the network's id alone (federation phase C.4).
  *   2026-12-16 — inviteOp takes tags, which the member's credential carries (federation phase C.2).
  *   2026-12-16 — rolesProblem checks a role's own_nodes (ownNodesProblem), and the clean roles keep it (federation phase C.1).
@@ -54,6 +55,7 @@ import { linkDistribution, syncNetworkGroup } from './distribution.js';
 import { getSoftwareVersion } from '../../../utils/version.js';
 import { relayCounts } from './relay-hub.js';
 import { dropAllHeld } from './relay-hold.js';
+import { ROLE_CALL_RE } from './role-calls.js';
 
 /**
  * A published rules version reaches the hub's own links to its members: each gets the relation its
@@ -214,6 +216,9 @@ export function rolesProblem(roles: unknown): string | null {
   for (const r of roles as NetworkRole[]) {
     if (r.join !== undefined && r.join !== 'open') return `The role "${r.id}" has join "open" or none.`;
     if (r.join === 'open' && coerceTier(r.tier) !== 'contact') return `The role "${r.id}" is open to any node, so its tier is contact.`;
+    if (r.calls !== undefined && (!Array.isArray(r.calls) || r.calls.length > 100 || r.calls.some(t => typeof t !== 'string' || !ROLE_CALL_RE.test(t)))) {
+      return `The role "${r.id}" names calls as a list of at most 100 tool names (aimeat_…).`;
+    }
     const own = ownNodesProblem(r.own_nodes, r, roles as NetworkRole[]);
     if (own) return `The role "${r.id}" ${own}`;
     if (Array.isArray(r.connects_to)) {
@@ -230,6 +235,7 @@ const cleanRoles = (roles: NetworkRole[]): NetworkRole[] => roles.map(r => ({
   flags: Object.fromEntries(ROLE_FLAG_NAMES.filter(n => r.flags[n] !== undefined).map(n => [n, r.flags[n] === true])) as Partial<RoleFlags>,
   ...(r.own_nodes ? { own_nodes: { kinds: [...new Set(r.own_nodes.kinds)], max: r.own_nodes.max, as_role: r.own_nodes.as_role } } : {}),
   ...(r.join === 'open' ? { join: 'open' as const } : {}),
+  ...(r.calls ? { calls: [...new Set(r.calls)] } : {}),
 }));
 
 export async function createNetworkOp(

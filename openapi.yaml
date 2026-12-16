@@ -5104,6 +5104,11 @@ components:
           type: string
           enum: [open]
           description: open lets any node join in this role with no code, the public tier (federation phase C.4); only a contact-tier role.
+        calls:
+          type: array
+          maxItems: 100
+          items: { type: string, pattern: '^aimeat_[a-z0-9_]{1,80}$' }
+          description: The only tools the people of a node in this role may call on the other nodes of the network, as for a project node (federation phase D.2). A forwarded call of another tool is refused CALL_NOT_IN_ROLE, and a direct sign-in from such a node is refused CALLS_ONLY.
     FederationHubNetwork:
       type: object
       description: A network this node runs as hub.
@@ -73221,6 +73226,26 @@ paths:
                     address already has an account on this node, else the inviter's own language,
                     else English. The response's email_locale says which language went out. The
                     email names the inviter by display name when one is set.
+                sign_in:
+                  type: string
+                  enum: [home, google, password]
+                  description: >-
+                    How the person signs in to accept, when it must be one way (federation phase D.1):
+                    home (their own AIMEAT account on another server, through which they sign in here;
+                    give home), google, or password. Staff may sign in otherwise. Accepting another way is
+                    403 SIGN_IN_MISMATCH and leaves the invitation unused.
+                home:
+                  type: string
+                  maxLength: 320
+                  description: For sign_in home, the person's address on their own server (alice@their-server); the invitation is bound to it instead of to the email.
+                external_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+                  description: >-
+                    The person is an outsider for this many days (federation phase D.1): they list only
+                    the organisms they are a member of, make none of their own (403 EXTERNAL_ACCOUNT), and
+                    their account closes after the last day; what they wrote stays.
                 dry_run:
                   type: boolean
                   description: >-

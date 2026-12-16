@@ -77,6 +77,8 @@ const RoleSchema = z.object({
   own_nodes: OwnNodesRuleInput.optional(),
   // Any node may join in this role with no code (federation phase C.4).
   join: z.literal('open').optional(),
+  // The only tools the people of a node in this role may call on other nodes (federation phase D.2).
+  calls: z.array(z.string().regex(/^aimeat_[a-z0-9_]{1,80}$/)).max(100).optional(),
 }).strict();
 const CreateBody = z.object({ id: z.string().min(2).max(48), name: z.string().min(1).max(120), roles: z.array(RoleSchema).max(50).optional() }).strict();
 const RolesBody = z.object({ roles: z.array(RoleSchema).min(1).max(50) }).strict();

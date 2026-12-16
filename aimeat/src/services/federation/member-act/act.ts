@@ -31,6 +31,7 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-16 — A forwarded call of a tool its home node's role does not name is refused, CALL_NOT_IN_ROLE (federation phase D.2).
  *   2026-12-16 — The offerings a call used are recorded under their providers with the home server and its networks
  *     (use-from.ts, federation phase A.4).
  *   2026-12-16 — Money a call is charged is held to the room the person's limit leaves at home (`money_room`), signed in
@@ -50,6 +51,7 @@ import type { PeerInfo } from '../../federation.js';
 import { checkNodeRequest } from '../../signed-node-request.js';
 import { isValidGHII, ownerGhiiOf } from '../../../utils/gaii.js';
 import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
+import { roleCallsFor } from '../network/role-calls.js';
 import { coerceTier, tierCeiling } from '../tiers.js';
 import { followMemberAccount, memberAccountsAllowed, sameTime } from '../member-account/account.js';
 import { findMemberAccount, findMemberAccountByPerson, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../member-account/lookup.js';
@@ -123,6 +125,11 @@ export async function memberActRefusal(
   }
   if (!isMemberNodeTool(body.tool)) {
     return { ok: false, status: 400, code: 'NOT_FORWARDED', message: `${body.tool} is not one of the tools a home node forwards; the person uses it on their home node.` };
+  }
+  // A role that names its calls lets its node's people call only those tools here (federation phase D.2).
+  const allowed = await roleCallsFor(deps.storage, deps.config.nodeId, peer.nodeId);
+  if (allowed && !allowed.includes(body.tool)) {
+    return { ok: false, status: 403, code: 'CALL_NOT_IN_ROLE', message: `The people of ${peer.nodeId} may call here only what its role in the network names: ${allowed.join(', ') || 'nothing'}.` };
   }
   // The persistent identifier, when the home sends it, is checked against the person's log: this
   // home is their home now (federation phase 4, services/identity/person-vouch.ts). The member

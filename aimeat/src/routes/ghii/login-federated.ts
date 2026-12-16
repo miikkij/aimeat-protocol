@@ -18,6 +18,7 @@
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
  * @usage registerFederatedLoginRoutes(router, config, storage, peers) from routes/ghii.ts
  * @version-history
+ *   2026-12-16 — A person of a node whose role names its calls gets their member account but no session here, CALLS_ONLY (federation phase D.2).
  *   v1.3.0 — 2026-12-14 — The attestation's persistent identifier is checked against the person's log
  *     (sent as `person_log` or asked from the home) before the member account is found by it (federation
  *     phase 4, 4.1).
@@ -48,6 +49,7 @@ import { acceptCredential, credentialOf } from '../../auth/credential-strategies
 import { validateBody } from '../../models/schemas.js';
 import { logger } from '../../utils/logger.js';
 import { z } from 'zod';
+import { roleCallsFor } from '../../services/federation/network/role-calls.js';
 
 /** The attestation as the home node gave it, and its signature. Bounded: an attestation is a few hundred bytes. */
 const FederatedLoginBody = z.object({
@@ -103,6 +105,11 @@ export function registerFederatedLoginRoutes(
     acceptCredential('home-attestation', { config, peers }),
     async (req, res) => {
       const { peer, attestation: a } = credentialOf(req, 'home-attestation');
+      // A node whose role in a network names its calls reaches this node only through those calls: a
+      // session of its own would reach everything (federation phase D.2, network/role-calls.ts). The
+      // member account is still made, because a forwarded call runs as it; only the session is refused.
+      const callsOnly = !!(await roleCallsFor(storage, config.nodeId, peer.nodeId));
+      const refuseCallsOnly = () => res.status(403).json(error(config.nodeId, 'CALLS_ONLY', `The people of ${peer.nodeId} reach this node only through the calls its role in the network names, made from their own node.`));
       // A member account when this node's operator allows them for that peer (federation phase 2):
       // the person's own account here, found by their home GHII, with an ordinary owner session.
       if (memberAccountsAllowed(config, peer)) {
@@ -120,12 +127,14 @@ export function registerFederatedLoginRoutes(
         // so their AI at home can reach them (federation phase 3, membership map). Not awaited.
         const noticeDeps = noticeDepsOf(storage);
         if (noticeDeps) void sendMembershipNotice(noticeDeps, account.ghii.ghii);
+        if (callsOnly) { refuseCallsOnly(); return; }
         await completeOwnerLogin(config, storage, req, res, {
           ghiiRecord: account.ghii, loginName: account.owner.name, wantsOwnerKey: false,
           extra: { member_account: true, home_ghii: a.ghii, home_node: peer.nodeId, home_url: a.home_url, account_created: account.created },
         });
         return;
       }
+      if (callsOnly) { refuseCallsOnly(); return; }
       const session = await visitorSession(config, peer, {
         owner: a.owner, ghii: a.ghii, display_name: a.display_name, home_url: a.home_url,
       });

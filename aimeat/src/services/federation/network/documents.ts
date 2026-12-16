@@ -31,6 +31,7 @@
  *   const checked = checkMembership(read.document, { network, hub, rules, revocations, now });
  *   const relation = relationBetween(rules, myRole, checked.credential.role);
  * @version-history
+ *   2026-12-16 — A role may name calls, the only tools its nodes' people may call on other nodes (federation phase D.2).
  *   2026-12-16 — A role may carry own_nodes, and a credential of a person's own node names its owner and own_kind (federation phase C.1).
  *   2026-12-15 — signDocument signs any document with a kind: an anchor's vouches (federation phase 5.5).
  *   v1.1.0 — 2026-12-14 — NetworkStatus, the hub's signed answer to a sync (finding L3 of federation
@@ -79,6 +80,12 @@ export interface NetworkRole {
    * phase C.4, decision P15). Only a contact-tier role may be open.
    */
   join?: 'open';
+  /**
+   * The tools the people of a node in this role may call on the other nodes of the network, and nothing
+   * else, such as a project node's people (federation phase D.2, decision P27; role-calls.ts). Left out:
+   * no such limit.
+   */
+  calls?: string[];
 }
 
 /** The kinds of a person's own node (decision P10). */
