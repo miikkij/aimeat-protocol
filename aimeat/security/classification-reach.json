@@ -2387,7 +2387,7 @@
     },
     "src/services/federation/network/relay-hold.ts": {
       "reads": {
-        "listMemory": 2,
+        "listMemory": 1,
         "getMemory": 1
       },
       "why": "Written 2026-12-16 (federation phase B.4), the node's own read: the envelopes a hub keeps for a member that did not answer, records under the network system identity holding the sealed box the hub cannot open. No owner content in the clear."
