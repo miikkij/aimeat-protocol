@@ -24,9 +24,13 @@
  *   `federated_signin` back on the visited node, with the attestation in the fragment, which the
  *   session posts to POST /v1/ghii/login/federated.
  * @structure takeParam(name) · readAuthError() · readAuthStep() · readTwoStepToken() · readLoginLinkFragment() ·
- *   readFederatedStart() · readFederatedFragment() · authErrorText(i, code) · showAuthErrorIn(i, code)
+ *   readFederatedStart() · localPath(back, fallback) · readFederatedFragment() · authErrorText(i, code) ·
+ *   showAuthErrorIn(i, code)
  * @usage import { readAuthError, readAuthStep, showAuthErrorIn } from './auth-error.js';
  * @version-history
+ *   v1.7.1 — 2026-12-16 — A federated sign-in's `back` is kept only when the browser reads it as a
+ *     path on this origin (localPath): `/\other.example` passed the old two-character check and sent
+ *     the person to another site after the sign-in (CodeQL 1881, 1882).
  *   v1.7.0 — 2026-12-13 — readAuthStep() knows `federated_start` and `federated_signin`;
  *     readFederatedStart() and readFederatedFragment(); sentences for the federated sign-in's refusals.
  *   v1.6.0 — 2026-12-01 — readAuthStep() knows `login_link`, and readLoginLinkFragment() reads the
@@ -83,7 +87,23 @@ export function readFederatedStart() {
   var audience = takeParam('audience') || '';
   var back = takeParam('back') || '';
   if (!/^(?=[a-z0-9-]{3,64}$)[a-z0-9]+(?:-[a-z0-9]+)+$/.test(audience)) return null;
-  return { audience: audience, back: back.charAt(0) === '/' && back.charAt(1) !== '/' ? back : '' };
+  return { audience: audience, back: localPath(back, '') };
+}
+
+/**
+ * `back` as a path on this origin (path, query and fragment), or `fallback` when it is not one. The
+ * address is read the way the browser reads it: a check of the first two characters admitted
+ * `/\other.example`, which a browser reads as `//other.example`, another site (CodeQL
+ * js/client-side-unvalidated-url-redirection 1881 and js/xss 1882).
+ * @param {string} back
+ * @param {string} fallback
+ * @returns {string}
+ */
+export function localPath(back, fallback) {
+  if (typeof back !== 'string' || back.charAt(0) !== '/' || !URL.canParse(back, location.origin)) return fallback;
+  var url = new URL(back, location.origin);
+  if (url.origin !== location.origin) return fallback;
+  return url.pathname + url.search + url.hash;
 }
 
 /**
@@ -104,11 +124,10 @@ export function readFederatedFragment() {
     var bin = atob(b64);
     var bytes = new Uint8Array(bin.length);
     for (var n = 0; n < bin.length; n++) bytes[n] = bin.charCodeAt(n);
-    var back = params.get('back') || '';
     return {
       attestation: new TextDecoder().decode(bytes),
       signature: sig,
-      back: back.charAt(0) === '/' && back.charAt(1) !== '/' ? back : '/',
+      back: localPath(params.get('back') || '', '/'),
     };
   } catch (e) {
     // A mangled address: no sign-in happens, and the console says why.

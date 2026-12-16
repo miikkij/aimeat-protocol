@@ -5,6 +5,7 @@
  *   code off the address, so a reload does not repeat it, and gives the sentence the sign-in dialog
  *   shows; a value that is not a code in our shape is shown as the general message, never echoed.
  * @version-history
+ *   2026-12-16 — A federated sign-in's return address stays on this node (CodeQL 1881, 1882).
  *   2026-11-02 — readAuthStep() knows two_step_setup, and readTwoStepToken() reads its fragment.
  *   2026-10-24 — SECOND_FACTOR_EXPIRED says to sign in again, for every way the code step starts (secaudit2026oct22).
  *   v1.1.0 — 2026-10-09 — readAuthStep() and SECOND_FACTOR_EXPIRED (secaudit 2026-10-09, S1).
@@ -97,5 +98,31 @@ describe('the refused sign-in on the front page', () => {
         const text = authErrorText({}, 'SECOND_FACTOR_EXPIRED');
         expect(text).toMatch(/Sign in again/);
         expect(text).not.toMatch(/sign-in link/);
+    });
+});
+
+// CodeQL 1881 and 1882 (2026-12-16): after a federated sign-in the page goes to `back`. The old check
+// read two characters, so `/\other.example` passed, and a browser reads it as `//other.example`.
+describe('the return address of a federated sign-in', () => {
+    const fed = Buffer.from('{"attestation":"from the home node"}').toString('base64url');
+
+    it('keeps a path on this node, with its query and fragment', async () => {
+        const { readFederatedFragment, readFederatedStart } = await lib();
+        at(`https://node.test/?auth_step=federated_signin#fed=${fed}&sig=s1&back=${encodeURIComponent('/apps/shop?tab=2#top')}`);
+        expect(readFederatedFragment()?.back).toBe('/apps/shop?tab=2#top');
+        at(`https://node.test/?auth_step=federated_start&audience=other-node&back=${encodeURIComponent('/profile?x=1')}`);
+        expect(readFederatedStart()).toEqual({ audience: 'other-node', back: '/profile?x=1' });
+    });
+
+    it('never keeps an address a browser reads as another site', async () => {
+        const { readFederatedFragment, readFederatedStart, localPath } = await lib();
+        for (const back of ['/\\other.example', '/\t/other.example', '//other.example', 'https://other.example/', 'javascript:alert(1)']) {
+            at(`https://node.test/?auth_step=federated_signin#fed=${fed}&sig=s1&back=${encodeURIComponent(back)}`);
+            expect(readFederatedFragment()?.back, back).toBe('/');
+            at(`https://node.test/?audience=other-node&back=${encodeURIComponent(back)}`);
+            expect(readFederatedStart()?.back, back).toBe('');
+            at('https://node.test/');
+            expect(localPath(back, '/'), back).toBe('/');
+        }
     });
 });

@@ -2207,7 +2207,13 @@
     var audience = takeParam("audience") || "";
     var back = takeParam("back") || "";
     if (!/^(?=[a-z0-9-]{3,64}$)[a-z0-9]+(?:-[a-z0-9]+)+$/.test(audience)) return null;
-    return { audience, back: back.charAt(0) === "/" && back.charAt(1) !== "/" ? back : "" };
+    return { audience, back: localPath(back, "") };
+  }
+  function localPath(back, fallback) {
+    if (typeof back !== "string" || back.charAt(0) !== "/" || !URL.canParse(back, location.origin)) return fallback;
+    var url = new URL(back, location.origin);
+    if (url.origin !== location.origin) return fallback;
+    return url.pathname + url.search + url.hash;
   }
   function readFederatedFragment() {
     if (!/^#fed=/.test(location.hash || "")) return null;
@@ -2222,11 +2228,10 @@
       var bin = atob(b64);
       var bytes = new Uint8Array(bin.length);
       for (var n = 0; n < bin.length; n++) bytes[n] = bin.charCodeAt(n);
-      var back = params.get("back") || "";
       return {
         attestation: new TextDecoder().decode(bytes),
         signature: sig,
-        back: back.charAt(0) === "/" && back.charAt(1) !== "/" ? back : "/"
+        back: localPath(params.get("back") || "", "/")
       };
     } catch (e) {
       console.warn("[aimeat-auth] The confirmation from the home AIMEAT in the address could not be read:", e && /** @type {any} */
