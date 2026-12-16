@@ -9,6 +9,8 @@
  * @structure registerRekeyRoute(router, config, storage)
  * @usage registerRekeyRoute(router, config, storage) inside registerManagementRoutes (./management.ts).
  * @version-history
+ *   2026-12-16 — `:gaii` is read as Express 5 decoded it: `%25zz` answers 404, not 500 (security
+ *     review portion 18, F-a55501d9b4).
  *   2026-12-13 — A rekey by a session on a personal access token records that token on the agent, and
  *     revoking the token ends the new key's credentials; the person's own sign-in records null. A token
  *     revoked while the key is written answers 401 and hands out no key (services/owner/pat-approvals.ts;
@@ -45,7 +47,8 @@ const REKEY_NOTE = 'New keys generated. Store the private key securely. Every to
 export function registerRekeyRoute(router: Router, config: AimeatConfig, storage: Storage): void {
   // POST /v1/agents/:gaii/rekey — Rotate agent keys (owner auth)
   router.post('/v1/agents/:gaii/rekey', requireAuth(), requireRole('owner'), async (req, res) => {
-    const gaii = decodeURIComponent(req.params.gaii as string);
+    // Express 5 has already decoded the parameter; a second decode threw a URIError (500) on `%25zz`.
+    const gaii = req.params.gaii as string;
     const agent = await storage.getAgent(gaii);
     if (!agent) {
       res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${gaii}`));

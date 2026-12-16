@@ -22,6 +22,7 @@
  *
  * @structure
  *   - cardUri / jwksUri / nodeKeyUri — where this node serves a card, its key set and the node key
+ *   - cardIdentityDefects — the card's identity and addresses held to the owner and this node
  *   - jwkThumbprint / ed25519Jwk / base64KeyToJwkX — key shapes
  *   - readCardJws — parse a compact JWS without trusting it
  *   - verifyCardJws — verify against a NAMED key
@@ -31,6 +32,10 @@
  *   const read = readCardJws(jws);
  *   const ok = await verifyCardJws(jws, read.card.publicKey);
  * @version-history
+ *   2026-12-16 — cardIdentityDefects: the owner, node and identity checks the enrolment route makes,
+ *     plus cardUri and jwksUri held to this node's own addresses; the card re-issue asks it, so the
+ *     node no longer signs a public card naming another owner, name, node or address (security
+ *     review portion 18, F-e091deaa96).
  *   2026-11-13 — cardUri, jwksUri and nodeKeyUri moved here unchanged from routes/agents-v2/card.ts, so
  *     the enrolment offer service no longer imports a route file (structure programme 2026-11, unit 4).
  *   v1.2.0 — 2026-10-19 — The public projection carries `iconUrl`, the absolute address of the agent's
@@ -42,6 +47,7 @@
  */
 import { CompactSign, compactVerify, importJWK, calculateJwkThumbprint, decodeProtectedHeader, type JWK } from 'jose';
 import { validateAgentCard, type AgentCard, type AgentCardKey, type CardDefect, type RunMode } from '../../models/agent-card.js';
+import { buildGAII } from '../../utils/gaii.js';
 
 /** Where this node serves an agent's card and key set. Used by the routes and by the enrolment offer. */
 export function cardUri(baseUrl: string, gaii: string): string {
@@ -53,6 +59,38 @@ export function jwksUri(baseUrl: string, gaii: string): string {
 /** Where the key that signs the PUBLIC projection is published. Already served, not a new endpoint. */
 export function nodeKeyUri(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/.well-known/aimeat`;
+}
+
+/**
+ * What a card says about WHO the agent is and WHERE it lives, held to what this node knows. A card's
+ * `gaii`, `name`, `owner`, `node`, `cardUri` and `jwksUri` are claims like every other field in it,
+ * and the node signs the public projection of them (publicCardProjection), so a card that names
+ * another owner, another node or an address the agent controls would go out under this node's key.
+ *
+ * `owner` is the account the card must belong to (the grant's owner at enrolment, the record's owner
+ * at a re-issue). The identity is resolved by the node itself from the card's name, that owner and
+ * this node; `cardUri` and `jwksUri` must be the addresses this node serves for that identity.
+ * Empty when everything matches.
+ */
+export function cardIdentityDefects(card: AgentCard, owner: string, nodeId: string, baseUrl: string): CardDefect[] {
+  const defects: CardDefect[] = [];
+  if (card.owner !== owner) {
+    defects.push({ field: 'owner', reason: 'The card names a different owner than the account this agent belongs to.' });
+  }
+  if (card.node !== nodeId) {
+    defects.push({ field: 'node', reason: `The card is for node "${card.node}", not this one.` });
+  }
+  const expectedGaii = buildGAII(card.name, owner, nodeId);
+  if (card.gaii !== expectedGaii) {
+    defects.push({ field: 'gaii', reason: 'The card\'s identity does not match its own name, owner and node.' });
+  }
+  if (card.cardUri !== cardUri(baseUrl, expectedGaii)) {
+    defects.push({ field: 'cardUri', reason: 'Must be the address this node serves the agent\'s card at.' });
+  }
+  if (card.jwksUri !== jwksUri(baseUrl, expectedGaii)) {
+    defects.push({ field: 'jwksUri', reason: 'Must be the address this node serves the agent\'s key set at.' });
+  }
+  return defects;
 }
 
 /** The RFC 7638 thumbprint of an Ed25519 public key given as raw base64url. */

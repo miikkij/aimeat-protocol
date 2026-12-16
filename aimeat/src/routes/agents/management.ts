@@ -4,6 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — PATCH /v1/agents/:name/scopes writes on the list its addition check read
+ *     (services/scope/list-swap.ts changeScopeList): a word the owner removes while an agent's request
+ *     runs is not put back, and the check runs again on the stored list (F-db31927f06). POST
+ *     /v1/agents/import refuses a name validateAgentName refuses (400 INVALID_INPUT) and starts a trust
+ *     score that is not a finite number at 50, a negative one at 0 (F-d6962fbf87). Export and port read
+ *     `:gaii` as Express 5 decoded it: `%25zz` answers 404, not 500 (coherence C5). Security review
+ *     portion 18.
  *   2026-12-13 — POST /v1/agents/import by a session on a personal access token records that token on
  *     the agent, and revoking the token ends the agent's credentials; a token revoked while the agent
  *     is written answers 401 and ends what it gave (services/owner/pat-approvals.ts; security review M3).
@@ -108,12 +115,13 @@ import { requireAuth, requireRole, requireRoleOrScope, requireLocalSession, requ
 import { narrowOwnAgent } from '../../services/agent/narrow-own-agent.js';
 import { putPortRedirect } from '../../services/agent/port-redirect.js';
 import { success, error } from '../../middleware/envelope.js';
-import { buildGAII, ownerGhiiOf } from '../../utils/gaii.js';
+import { buildGAII, ownerGhiiOf, validateAgentName } from '../../utils/gaii.js';
 import { removeAgent } from '../../services/agents/remove-agent.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { callerOf } from '../../middleware/caller.js';
 import { scopeIsCovered, exceedsCeiling } from '../../utils/scope-coverage.js';
-import { checkScopeAddition, recordScopeAddition } from '../../services/agent/scope-add.js';
+import { checkScopeAddition, recordScopeAddition, type ScopeAdditionCheck } from '../../services/agent/scope-add.js';
+import { changeScopeList } from '../../services/scope/list-swap.js';
 import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
 import { requiredAgentRefusal, requiredScopeRefusal } from '../../services/operator-services/required.js';
 import { organisationManagedRefusal } from '../../services/sso/ema/scopes.js';
@@ -144,7 +152,8 @@ const READ_IN_PERSON = 'Letting an agent read your mail is your own decision, so
 export function registerManagementRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   // POST /v1/agents/:gaii/export — Export agent data for portability (owner auth)
   router.post('/v1/agents/:gaii/export', requireAuth(), requireLocalSession(), requireRole('owner'), async (req, res) => {
-    const gaii = decodeURIComponent(req.params.gaii as string);
+    // Express 5 has already decoded the parameter; a second decode threw a URIError (500) on `%25zz`.
+    const gaii = req.params.gaii as string;
     const agent = await storage.getAgent(gaii);
     if (!agent) {
       res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${gaii}`));
@@ -231,6 +240,14 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You can only import agents under your own owner identity'));
       return;
     }
+    // The bundle is unsigned, so its name is held to the rule every other way of making an agent asks
+    // (validateAgentName, as POST /v1/agents and device-authorize do): a name with '#', '@' or capitals
+    // made a record whose identity parseGAII refuses.
+    const nameError = typeof agentData.name === 'string' ? validateAgentName(agentData.name) : 'agent.name must be text';
+    if (nameError) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameError));
+      return;
+    }
 
     const newGaii = buildGAII(agentData.name, agentData.owner, config.nodeId);
     const existing = await storage.getAgent(newGaii);
@@ -265,8 +282,11 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     const keyPair = await generateKeyPair();
     const now = new Date().toISOString();
 
-    // Import with capped trust score (new node starts lower)
-    const importedTrust = Math.min(agentData.trust_score ?? 50, 65);
+    // Import with capped trust score (new node starts lower). A value that is not a finite number
+    // starts at 50, as a new agent does, and a negative one at 0: Math.min passed text and NaN
+    // through to the record.
+    const carriedTrust = typeof agentData.trust_score === 'number' && Number.isFinite(agentData.trust_score) ? agentData.trust_score : 50;
+    const importedTrust = Math.min(Math.max(carriedTrust, 0), 65);
 
     const agent = await storage.createAgent({
       name: agentData.name,
@@ -386,7 +406,8 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
   // POST /v1/agents/:gaii/port — Port agent to another node (owner auth)
   // Sets a redirect pointer on this node + deducts porting fee
   router.post('/v1/agents/:gaii/port', requireAuth(), requireRole('owner'), async (req, res) => {
-    const gaii = decodeURIComponent(req.params.gaii as string);
+    // As Express 5 decoded it, once (see the export route above).
+    const gaii = req.params.gaii as string;
     const agent = await storage.getAgent(gaii);
     if (!agent) {
       res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${gaii}`));
@@ -513,9 +534,9 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     // An agent narrows, and adds only with agent:permissions-add and only words it holds itself
     // (services/agent/scope-add.ts, the rule the MCP tool asks as well).
     const caller = callerOf(req, config.nodeId, storage);
-    const check = checkScopeAddition(
-      { gaii: caller.principal, scopes: caller.scopes, inPerson: caller.inPerson,
-        operatorService: !caller.inPerson && await isOperatorServiceAgent(storage, config, caller.principal) }, agent, scopes as string[]);
+    const adder = { gaii: caller.principal, scopes: caller.scopes, inPerson: caller.inPerson,
+      operatorService: !caller.inPerson && await isOperatorServiceAgent(storage, config, caller.principal) };
+    let check = checkScopeAddition(adder, agent, scopes as string[]);
     if (!check.ok) {
       res.status(403).json(error(config.nodeId, check.code, check.message, 403, check.details));
       return;
@@ -533,9 +554,25 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       return;
     }
 
-    const updated = await storage.updateAgent(agent.gaii, { defaultScopes: scopes });
-    if (!updated) {
-      res.status(500).json(error(config.nodeId, 'INTERNAL', 'This one is on us — the permissions could not be saved. It is already reported; try again in a moment.'));
+    // Written only over the list the addition check read (services/scope/list-swap.ts): when the owner
+    // or another writer changed the list meanwhile, the check runs again on what is stored now, so a
+    // word the owner removed in between counts as an addition and is never put back by a list sent
+    // before the removal (security review portion 18, F-db31927f06).
+    const refused: { check: ScopeAdditionCheck | null } = { check: null };
+    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes ?? [], (held) => {
+      const again = checkScopeAddition(adder, { ...agent, defaultScopes: [...held] }, scopes as string[]);
+      if (!again.ok) { refused.check = again; return null; }
+      check = again;
+      return [...scopes as string[]];
+    });
+    const blocked = refused.check;
+    if (!written && blocked && !blocked.ok) {
+      res.status(403).json(error(config.nodeId, blocked.code, blocked.message, 403, blocked.details));
+      return;
+    }
+    const updated = written ? await storage.getAgent(agent.gaii) : null;
+    if (!updated || !check.ok) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent "${agentName}" not found under owner "${ownerName}"`));
       return;
     }
 

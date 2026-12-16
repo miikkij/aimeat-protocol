@@ -34,6 +34,11 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-16 — setAgentProfile writes a scope list only over the list stored when the write lands
+ *     (services/scope/list-swap.ts changeScopeList) and asks the caller's rule (`scopeRule`) on that
+ *     list, before any other field, so the configure route and aimeat_operator_agent_configure never
+ *     put back a word the owner removed after the caller's check (security review portion 18,
+ *     coherence C4). A refusal from the rule passes through with its code.
  *   2026-12-15 — setAgentProfile takes the caller's identity, as setAgentMode does: the required-service
  *     fence asks it, and an agent's mode change is shown to the owner (it was not, on the configure tool).
  *   2026-11-26 — setAgentRuntimeSource takes the caller's principal and is fenced for a required operator
@@ -93,6 +98,7 @@ import { logger } from '../../utils/logger.js';
 import { exceedsCeiling } from '../../utils/scope-coverage.js';
 import { notify } from '../notify.js';
 import { requiredAgentRefusal, requiredScopeRefusal, OPERATOR_SERVICE_REQUIRED_CODE } from '../operator-services/required.js';
+import { changeScopeList } from '../scope/list-swap.js';
 
 export interface AgentWriteDeps {
     storage: Storage;
@@ -102,7 +108,9 @@ export interface AgentWriteDeps {
 /** A refusal carries a code so HTTP can pick a status and a translated message of its own. */
 export interface AgentWriteRefusal {
     ok: false;
-    code: 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'INVALID_INPUT' | 'UPDATE_FAILED' | 'PERSON_REQUIRED' | typeof OPERATOR_SERVICE_REQUIRED_CODE;
+    code: 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'INVALID_INPUT' | 'UPDATE_FAILED' | 'PERSON_REQUIRED' | typeof OPERATOR_SERVICE_REQUIRED_CODE
+        // A caller's scope rule (setAgentProfile scopeRule), from services/agent/scope-add.ts.
+        | 'SCOPE_ADDITION_REFUSED' | 'SCOPE_NOT_HELD';
     message: string;
 }
 
@@ -386,6 +394,12 @@ export async function setAgentProfile(
     fields: AgentProfileFields,
     /** The caller's identity, as setAgentMode takes it: an agent that changes a mode is shown to the owner. */
     callerSub?: string,
+    /**
+     * The caller's rule for a new scope list, asked on the list stored when the write lands (for an
+     * agent caller, services/agent/scope-add.ts checkScopeAddition): null lets the list through, a
+     * refusal stops the whole write. Without it any list passes, as before.
+     */
+    scopeRule?: (held: readonly string[]) => AgentWriteRefusal | null,
 ): Promise<AgentWriteOutcome> {
     const target = await loadSameOwnerAgent(deps, callerOwner, identifier,
         'You can only configure agents owned by the same owner');
@@ -407,7 +421,23 @@ export async function setAgentProfile(
         if (refused) return { ok: false, code: refused.code, message: refused.message };
     }
 
-    const updated = await deps.storage.updateAgent(target.gaii, normalised.updates);
+    // The scope list is written only over the list stored when the write lands (services/scope/list-swap.ts
+    // changeScopeList), with the caller's rule asked on that list: a word the owner removed after the
+    // caller's check read the agent counts as an addition again, and is never put back by a list built
+    // before the removal (security review portion 18, coherence C4). The list goes first, so a refused
+    // list leaves every other field as it was.
+    const { defaultScopes: nextScopes, ...rest } = normalised.updates;
+    if (nextScopes) {
+        const refused: { by: AgentWriteRefusal | null } = { by: null };
+        const written = await changeScopeList(deps.storage, { kind: 'agent', id: target.gaii }, target.agent.defaultScopes ?? [], (held) => {
+            refused.by = scopeRule ? scopeRule(held) : null;
+            return refused.by ? null : [...nextScopes];
+        });
+        if (!written) return refused.by ?? { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
+    }
+    const updated = Object.keys(rest).length > 0
+        ? await deps.storage.updateAgent(target.gaii, rest)
+        : await deps.storage.getAgent(target.gaii);
     if (!updated) return { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
 
     // A mode change owes the step-list re-derive whether it arrived alone or alongside a rename.

@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-16 — device-authorize refuses an `owner` text longer than 254 characters (400 INVALID_INPUT)
+ *     and an account name with no account (404 NO_ACCOUNT, as the email form) before anything is stored: a row was written
+ *     for any text, and a new text each time was never held by the ten-pending cap (security review
+ *     portion 18, F-b7f5471583). An agent asking an existing person by name works as before.
  *   2026-12-15 — POST /v1/agents/verify admits an agent or ecosystem app holding account:security as
  *     approver, read from its current scopes, as the MCP OAuth consent does (isOwnerPrincipal); the
  *     agent record names that principal as the one that approved. Every other machine principal is
@@ -202,6 +206,8 @@ import { patApprovalHooks } from './pat-approval-hooks.js';
  * check already uses, because both are "this agent may not settle this on its own".
  */
 const APPROVER_SCOPE = 'agent:write';
+/** The longest `owner` text device-authorize reads: an email address is at most 254 characters (RFC 5321). */
+const OWNER_TEXT_MAX = 254;
 
 /** The email form of device-authorize, counted per network address in 10 minutes (per process, like every limiter). */
 const takeEmailForm = rateBuckets(10 * 60 * 1000);
@@ -229,7 +235,9 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
   router.post('/v1/agents/device-authorize', optionalAuth(), async (req, res) => {
     const { agent_name, display_name, description, owner, mode, scopes } = req.body ?? {};
 
-    if (!owner || typeof owner !== 'string') {
+    // An email address is at most 254 characters and an account name 64, so a longer text names no
+    // account; refused before any lookup or row (security review portion 18, F-b7f5471583).
+    if (!owner || typeof owner !== 'string' || owner.length > OWNER_TEXT_MAX) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'owner is required: the account name, or the account\'s verified email address, as text'));
       return;
     }
@@ -330,6 +338,17 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     // names. The note is the account sentence for every reason about the account, so nothing leaks.
     if (service.kind === 'refused' && service.own) {
       res.status(403).json(error(config.nodeId, 'OPERATOR_SERVICE_REFUSED', service.note));
+      return;
+    }
+    // A row is written only for an account that exists; 404 NO_ACCOUNT, as the email form answers. The
+    // pending cap counts rows per owner text, so a new invented name on every request was never capped
+    // and each row stayed two hours (security review portion 18, F-b7f5471583). This adds no account
+    // oracle: GET /v1/owners/:name already answers 404 for a name with no account, to anyone. Asked
+    // after the operator service's own refusal above, which gives a service one sentence for every
+    // account it may not have.
+    if (!await storage.getOwner(ownerName)) {
+      res.status(404).json(error(config.nodeId, 'NO_ACCOUNT',
+        `There is no account called "${ownerName}" on this node. Name the person by their account name or their verified email address.`));
       return;
     }
     const fromOwner = service.kind === 'approve' || autoApprovePrincipal(req, ownerName) !== null;

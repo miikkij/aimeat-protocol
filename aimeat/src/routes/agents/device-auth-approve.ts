@@ -11,6 +11,11 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-16 — A re-approval writes the agent's scope list only over the list it read
+ *     (services/scope/list-swap.ts changeScopeList); when another writer changed it meanwhile, the grant
+ *     is worked out again from the stored list by the same rules, so a word the owner removed in between
+ *     is not put back (security review portion 18, coherence C4). The key and the other fields are
+ *     written as before.
  *   2026-12-13 — `approvedByPat`: the access token whose session approves is written on the agent, so
  *     revoking that token ends the agent's credentials (services/owner/pat-approvals.ts; security review M3).
  *   2026-12-05 — An approval is sent as a security event of the kind `agent` (services/agent/lifecycle-events.ts).
@@ -65,6 +70,7 @@ import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { logger } from '../../utils/logger.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
+import { changeScopeList } from '../../services/scope/list-swap.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../services/agent/sign-in-text.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
@@ -208,8 +214,12 @@ export async function approveDeviceAuth(
     // node default. And a scope no wildcard carries survives either way: it cannot be expressed by
     // the consent card's templates or by an agent's request, so re-approval is never the place it
     // was meant to be dropped — the owner removes it in the editor, deliberately, as they added it.
-    const preserved = SCOPES_OUTSIDE_WILDCARD.filter(s => held.includes(s) && !finalScopes.includes(s));
-    grantedScopes = await placeDefault(scopesRequested ? [...finalScopes, ...preserved] : held);
+    const preservedOf = (list: readonly string[]) => SCOPES_OUTSIDE_WILDCARD.filter(s => list.includes(s) && !finalScopes.includes(s));
+    const baseOf = (list: readonly string[]): string[] => scopesRequested ? [...finalScopes, ...preservedOf(list)] : [...list];
+    const baseHeld = baseOf(held);
+    grantedScopes = await placeDefault(baseHeld);
+    // What the place's default added on top of the base, kept when the list is worked out again below.
+    const fromPlace = grantedScopes.filter(s => !baseHeld.includes(s));
     // An AGENT approver grants no word its own token does not carry, whichever of the two branches
     // above produced the list. Both of them read the TARGET's held scopes, so without this an agent
     // holding `agent:write` and `memory:read` re-approved a sibling and was handed that sibling's
@@ -220,11 +230,20 @@ export async function approveDeviceAuth(
     if (approverAgentScopes) {
       grantedScopes = grantedScopes.filter(s => scopeIsCovered(approverAgentScopes, s));
     }
+    // Written only over the list read above (services/scope/list-swap.ts changeScopeList): when another
+    // writer changed it meanwhile (the person on the agent's page, the operator's sweep), the grant is
+    // worked out again from what is stored now by the same rules, so a word removed in between is not put
+    // back by a re-approval that asked for nothing (security review portion 18, coherence C4).
+    const approverCovers = (s: string) => !approverAgentScopes || scopeIsCovered(approverAgentScopes, s);
+    const firstGrant = grantedScopes;
+    const swapped = await changeScopeList(storage, { kind: 'agent', id: gaii }, held, (cur) => cur === held
+      ? firstGrant
+      : [...new Set([...baseOf(cur), ...fromPlace])].filter(approverCovers));
+    if (swapped) grantedScopes = swapped.after;
     const heldClearance = existing.clearance ?? null;
     const clearance = await bound(heldClearance);
     await storage.updateAgent(gaii, {
       publicKey: keyPair.publicKey,
-      defaultScopes: grantedScopes,
       lastSeen: now,
       ...(clearance !== heldClearance ? { clearance } : {}),
       // Every credential issued before now stops, the new one below is issued after (auth/agent-alive.ts).

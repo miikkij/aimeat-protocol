@@ -4,6 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Agent offers routes (publish/read per-agent offers, owner aggregate feed, callable-offer invoke with settlement). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — PUT /v1/agents/:name/offers writes through publishAgentOffers
+ *     (services/agent/offers-write.ts), the writer aimeat_offer_price_set calls, so the memory value
+ *     ceiling, byte quota, schema locks, archive guard and the write's fan-out hold here too; a
+ *     document past the ceiling answers 413 QUOTA_EXCEEDED (security review portion 18,
+ *     F-7094b52d45). `:name` and `:offerId` are read as Express 5 decoded them: `%25zz` answers 404,
+ *     not 500 (coherence C5).
  *   v1.9.1 — 2026-10-27 — The offer invoke answers 404 CAPABILITY_NOT_FOUND for a backing capability
  *     the offer's owner cannot reach by id, before any pacing (secaudit2026oct26,
  *     offer-invoke:action-id-not-owned-by-offer-owner).
@@ -46,7 +52,6 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { callAuthority } from '../../auth/effective-scopes.js';
 import { success, error } from '../../middleware/envelope.js';
 import { buildGAII, resolveIdentity, localAccountName } from '../../utils/gaii.js';
-import { emitChange } from '../../services/event-bus.js';
 import { OffersDocSchema, normalizeOfferPacing, presentOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { evaluateOfferPrereqs, offerHasPrereqs } from '../../services/offer-prereqs.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -55,8 +60,10 @@ import { insufficientMorselsMessage } from '../../commerce/pacing-pack.js';
 import { paymentChallenge } from '../../commerce/x402.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { listWorkflows } from '../../services/workflow/store.js';
-import { reconcileAfterSourceWrite, exchangeOutcome } from '../../services/exchange/projection.js';
-import { odpsWriteRefusal } from '../../services/exchange/odps-write.js';
+import { exchangeOutcome, type ReconcileReport } from '../../services/exchange/projection.js';
+import { publishAgentOffers } from '../../services/agent/offers-write.js';
+import { callerOf } from '../../middleware/caller.js';
+import { isSelfAgentTarget } from '../../auth/self-or-scope.js';
 import { logger } from '../../utils/logger.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { capabilityHiddenFrom } from '../../services/capabilities/reach.js';
@@ -69,7 +76,8 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
 
   // PUT /v1/agents/:name/offers — an agent publishes its own offers, or the owner publishes for one of theirs.
   router.put('/v1/agents/:name/offers', requireAuth(), requireRestScope('commerce:sell', { unlessSelf: config.nodeId }), requireRole('agent'), async (req, res) => {
-    const identifier = decodeURIComponent(req.params.name as string);
+    // Express 5 has already decoded the parameter; a second decode threw a URIError (500) on `%25zz`.
+    const identifier = req.params.name as string;
     const owner = req.auth!.owner as string;
     const agentGaii = identifier.includes('#') ? identifier : buildGAII(identifier, owner, config.nodeId);
     const agent = await storage.getAgent(agentGaii);
@@ -85,26 +93,34 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
       return;
     }
 
-    const key = `agents.${agent.name}.offers`;
-    const existing = await storage.getMemory(agentGaii, key);
-    const now = new Date().toISOString();
-    const prevDocVersion = (existing?.value as { version?: number } | undefined)?.version ?? 0;
-    const value = { version: prevDocVersion + 1, updatedAt: now, offers: parsed.data.offers.map(o => normalizeOfferPacing(o)) };
-    // An offer flagged for EXCHANGE whose changed text would publish an ODPS document past a schema cap
-    // is refused here, before the write (the developer's decision of 2026-09-13; one rule for every door).
-    const odps = odpsWriteRefusal(key, value, existing?.value);
-    if (odps) { res.status(odps.status).json(error(config.nodeId, odps.code, odps.message, odps.status, odps.details)); return; }
-    await storage.setMemory({
-      key, ownerGaii: agentGaii, value, visibility: 'owner', tags: ['offers'], ttlHours: null,
-      version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
-    });
-    emitChange('agents');
+    // ONE WRITER for the offers document (services/agent/offers-write.ts publishAgentOffers), the one
+    // aimeat_offer_price_set calls: it writes through services/memory/write.ts, so the value ceiling,
+    // the byte quota, the schema locks, the archive guard, the ODPS refusal and the fan-out (Tracked
+    // Responses, workflow triggers, federation sync, the EXCHANGE projection) hold on this route too.
+    // This route wrote with storage.setMemory past all of them (security review portion 18, F-7094b52d45).
+    // The whole list replaces the stored one, so no expected version: the last PUT wins, as before.
+    const caller = callerOf(req, config.nodeId, storage);
+    // The gate above admitted the caller under commerce:sell, or as the agent itself on its own record
+    // (requireRestScope unlessSelf). The writer asks the same word, so an agent publishing its own
+    // offers without it is passed the word its gate already admitted it under.
+    const admittedAsSelf = isSelfAgentTarget(req.auth, identifier, config.nodeId);
+    const view = caller.principalView;
+    const out = await publishAgentOffers({ storage, config }, {
+      ...view,
+      scopes: admittedAsSelf && !caller.has('commerce:sell') ? [...view.scopes, 'commerce:sell'] : view.scopes,
+      pipeline: 'rest.offers',
+      authorisingScope: 'commerce:sell',
+    }, identifier, parsed.data.offers.map(o => normalizeOfferPacing(o)));
+    if (!out.ok) {
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
+      return;
+    }
     // TARGET-050: an offer flagged `exchange` is the source of truth for its agent-work listing. What
     // the projection did is part of the answer: an offer skipped for NOT_PUBLIC must not read as sold.
-    const report = await reconcileAfterSourceWrite(storage, agentGaii, key);
     res.json(success(config.nodeId, {
-      agent: agent.name, count: parsed.data.offers.length, version: value.version,
-      exchange: exchangeOutcome(report, `POST /v1/exchange/reconcile with {"dry_run": true, "agent": "${agent.name}"}`),
+      agent: out.agentName, count: out.offers.length, version: out.docVersion,
+      exchange: exchangeOutcome((out.exchange as ReconcileReport | null | undefined) ?? null,
+        `POST /v1/exchange/reconcile with {"dry_run": true, "agent": "${out.agentName}"}`),
     }));
   });
 
@@ -113,7 +129,8 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
   // marked unlisted/public — visibility defaults to 'private' (owner-only) when unset, and the
   // invoke endpoint already refuses private offers cross-owner.
   router.get('/v1/agents/:name/offers', requireAuth(), requireScope('memory:read'), async (req, res) => {
-    const identifier = decodeURIComponent(req.params.name as string);
+    // As Express 5 decoded it, once (see PUT above).
+    const identifier = req.params.name as string;
     const owner = req.auth!.owner as string;
     const agentGaii = identifier.includes('#') ? identifier : buildGAII(identifier, owner, config.nodeId);
     const name = identifier.split('#')[0];
@@ -190,8 +207,9 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
   // capability; human-prompt / task offers use the Ask flow instead. `visibility:'private'` blocks
   // cross-owner invocation. See docs/plans/2026-06-12-services-to-offers-migration.md.
   router.post('/v1/agents/:name/offers/:offerId/invoke', requireAuth(), requireScope('work:request'), async (req, res) => {
-    const identifier = decodeURIComponent(req.params.name as string);
-    const offerId = decodeURIComponent(req.params.offerId as string);
+    // Both as Express 5 decoded them, once (see PUT above).
+    const identifier = req.params.name as string;
+    const offerId = req.params.offerId as string;
     const callerOwner = req.auth!.owner as string;
     // Cross-owner: identifier may be a full provider GAII; a bare name resolves to the caller's own agent.
     const providerGaii = identifier.includes('#') ? identifier : buildGAII(identifier, callerOwner, config.nodeId);

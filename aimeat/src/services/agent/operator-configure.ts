@@ -15,6 +15,10 @@
  *   profile vocabulary of services/agent/profile-write.ts) are explained where they are applied.
  * @structure operatorAgentConfigure(deps, who, input) · OperatorConfigureResult
  * @version-history
+ *   2026-12-16 — The scope addition rule is asked again on the list stored when the write lands
+ *     (setAgentProfile scopeRule), so a confirm never puts back a word the owner removed after the check
+ *     read the agent; the refusal is SCOPE_ADDITION_REFUSED as at the check (security review portion 18,
+ *     coherence C4).
  *   v1.0.0 — 2026-12-15 — Initial: the MCP tool's handler body, moved unchanged, for both surfaces.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -22,7 +26,7 @@ import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
 import { logger } from '../../utils/logger.js';
 import { checkScopeAddition, recordScopeAddition } from './scope-add.js';
-import { normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile, type AgentProfileFields } from './profile-write.js';
+import { normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile, type AgentProfileFields, type AgentWriteRefusal } from './profile-write.js';
 import type { CallerContext } from '../caller-context.js';
 import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
 import { setAgentClearance } from './clearance.js';
@@ -127,10 +131,12 @@ export async function operatorAgentConfigure(
     // (services/agent/scope-add.ts): the caller holds agent:permissions-add, which only the owner in
     // person gives, and adds words it holds itself, never that word, never to itself.
     let scopesAdded: string[] = [];
+    let adder: Parameters<typeof checkScopeAddition>[0] | null = null;
     if (proposed.scopes) {
         const c = caller();
-        const check = checkScopeAddition({ gaii: c.principal, scopes: c.scopes, inPerson: c.inPerson,
-            operatorService: !c.inPerson && await isOperatorServiceAgent(storage, config, c.principal) }, agent, proposed.scopes);
+        adder = { gaii: c.principal, scopes: c.scopes, inPerson: c.inPerson,
+            operatorService: !c.inPerson && await isOperatorServiceAgent(storage, config, c.principal) };
+        const check = checkScopeAddition(adder, agent, proposed.scopes);
         if (!check.ok) {
             const asked = (check.details.added as string[] | undefined) ?? [];
             return coded(check.code, `${check.message}${asked.length ? ` Asked to add: ${asked.join(', ')}.` : ''}`);
@@ -189,7 +195,19 @@ export async function operatorAgentConfigure(
     let after = agent;
     if (Object.keys(profile).length > 0) {
         // The caller's identity goes along, so a mode change an agent makes is shown to the owner.
-        const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile, agentGaii);
+        // The addition rule is asked again on the list stored when the write lands, so a word the owner
+        // removed after the check above read the agent is not put back (security review portion 18, C4).
+        const wanted = proposed.scopes;
+        const scopeRule = adder && wanted
+            ? (held: readonly string[]): AgentWriteRefusal | null => {
+                const again = checkScopeAddition(adder!, { ...agent, defaultScopes: [...held] }, wanted);
+                if (again.ok) { scopesAdded = again.added; return null; }
+                const asked = (again.details.added as string[] | undefined) ?? [];
+                return { ok: false, code: again.code as AgentWriteRefusal['code'],
+                    message: `${again.message}${asked.length ? ` Asked to add: ${asked.join(', ')}.` : ''}` };
+            }
+            : undefined;
+        const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile, agentGaii, scopeRule);
         if (!outcome.ok) return coded(outcome.code, outcome.message);
         after = outcome.agent;
     }

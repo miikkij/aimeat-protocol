@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:e7f5b4cfc2e3d12ec47fbfb1"
+      "digest": "sha256:22f2780ad4695bb5029ff57c"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-15",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:094944271808a5ff52b9d4c0"
+      "digest": "sha256:eed84af7fe70d6d8dd27242e"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-16",
@@ -890,10 +890,10 @@
       "aimeat/src/services/vc-issuer.ts": "6b33be8b5159fca5"
     },
     "3. Agents and machine identity": {
-      "aimeat/src/routes/agents/device-auth.ts": "a55bdaf37207b85e",
-      "aimeat/src/routes/agents/rekey.ts": "b5cfbec10a90a636",
+      "aimeat/src/routes/agents/device-auth.ts": "68b34863f2cb1a73",
+      "aimeat/src/routes/agents/rekey.ts": "a9aa9455d1eecb7f",
       "aimeat/src/routes/agents/avatar.ts": "3763b0fbaf724693",
-      "aimeat/src/routes/agents/permission-allow.ts": "4ee99fbff4d77629",
+      "aimeat/src/routes/agents/permission-allow.ts": "112c4ea008ceb134",
       "aimeat/src/services/agent/refusals.ts": "cd046987204ede6f",
       "aimeat/src/services/place-agent-scopes.ts": "6f5199b53f5ed860",
       "aimeat/src/routes/ecosystem-apps.ts": "2275a24781b2749a",
@@ -1220,7 +1220,7 @@
       "aimeat/src/routes/disputes.ts": "719eaf81aa8d592f",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/services/trust.ts": "e55c6af6aab06fe2",
-      "aimeat/src/routes/agents/purchase-limit.ts": "58f920ef92036e23",
+      "aimeat/src/routes/agents/purchase-limit.ts": "82611e1a35a3d719",
       "aimeat/src/commerce/session-record.ts": "b210bdf087127315"
     },
     "15. Bookkeeping and business": {

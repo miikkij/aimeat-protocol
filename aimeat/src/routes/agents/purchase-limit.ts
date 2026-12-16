@@ -13,6 +13,8 @@
  * @structure registerPurchaseLimitRoutes(router, config, storage)
  * @usage registerPurchaseLimitRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — `:name` is read as Express 5 decoded it: `%25zz` answers 404, not 500 (security
+ *     review portion 18, F-a55501d9b4).
  *   v1.0.0 — 2026-10-02 — Initial.
  */
 import type { Router } from 'express';
@@ -34,7 +36,8 @@ const major = (micros: number) => micros / 1e6;
 export function registerPurchaseLimitRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   /** The agent, when it is the caller's owner's; null answers 404 without saying whose it is. */
   async function ownAgent(req: Parameters<Parameters<Router['get']>[1]>[0]) {
-    const gaii = agentGaiiFromIdentifier(decodeURIComponent(req.params.name as string), req.auth!.owner, config.nodeId);
+    // As Express 5 decoded it, once: a second decode threw a URIError (500) on `%25zz`.
+    const gaii = agentGaiiFromIdentifier(req.params.name as string, req.auth!.owner, config.nodeId);
     const agent = await storage.getAgent(gaii);
     return agent && agent.owner === req.auth!.owner ? agent : null;
   }

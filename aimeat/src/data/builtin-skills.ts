@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-16 -- aimeat-node-guide: device-authorize answers 404 NO_ACCOUNT for an account name with no
+ *     account, as for an email, and stores nothing (security review portion 18).
  *   2026-12-15 -- aimeat-msc-applications (public): an application on a Microservices Central's own address,
  *     shown in an app here with aimeat-embed (builtin-skills.msc-applications.ts). A new name, so seeding creates it.
  *   2026-12-15 -- aimeat-node-guide, register: an email another account confirmed is answered as a new
@@ -461,6 +463,7 @@ request for its name from anyone else, the person and their other agents include
 1. The agent calls \`POST /v1/agents/device-authorize\` and shows the returned code. It names the
    owner by account name, or by the account's verified email; the email form is counted per
    network address (20 in 10 minutes by default) and answers 429 past it, the account name never.
+   A name or an address with no account answers 404 \`NO_ACCOUNT\` and nothing is stored.
    \`display_name\` is text of at most 256 characters and \`description\` text of at most 25 000; a
    longer value, or one that is not text, answers 400 \`INVALID_INPUT\` and nothing is stored. The
    owner's AI reads both texts as words from outside the account, with the content risk marks.

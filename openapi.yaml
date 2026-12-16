@@ -16419,7 +16419,11 @@ paths:
         '409':
           description: Not enrolled yet, or the card has a different key.
         '422':
-          description: Unreadable, names another agent, or is not signed by the key it contains.
+          description: >-
+            Unreadable, names another agent, is not signed by the key it contains, or (CARD_REJECTED
+            with `details.defects`) names another owner, name or node than the agent's record, or a
+            `cardUri` or `jwksUri` other than the addresses this node serves for the agent. The node
+            signs the public card's copy of those fields, so they are held to the record.
 
   /v1/agents/{gaii}/card/extended:
     get:
@@ -17481,7 +17485,8 @@ paths:
                     The email form is counted per network address: past `auth.device_authorize_email_max`
                     requests in 10 minutes (default 20) it answers 429 `RATE_LIMITED` with Retry-After;
                     the operator turns the count off with `auth.device_authorize_email_limit`. The handle
-                    form is not counted.
+                    form is not counted. A handle with no account answers 404 `NO_ACCOUNT` too, and a
+                    value longer than 254 characters 400 `INVALID_INPUT`; neither stores anything.
                 agent_name:
                   type: string
                   description: Agent name (3-32 chars, lowercase alphanumeric + hyphens)
@@ -18955,6 +18960,10 @@ paths:
                   properties:
                     name:
                       type: string
+                      description: >-
+                        An agent name as every way of making an agent requires it (3-64 lowercase
+                        letters, digits and hyphens, not a reserved word); anything else is 400
+                        INVALID_INPUT and nothing is created.
                     owner:
                       type: string
                     display_name:
@@ -18967,7 +18976,9 @@ paths:
                         type: string
                     trust_score:
                       type: number
-                      description: Capped to 65 on the receiving node
+                      description: >-
+                        Kept between 0 and 65 on the receiving node. A value that is not a finite
+                        number starts the agent at 50, as a new agent starts.
                 memory:
                   type: array
                   items:
@@ -19266,6 +19277,10 @@ paths:
         publish projected, or `{ known: false, note }` naming the reconcile request to run when the
         projection did not report.
 
+        The document is written through the node's memory writer, as `aimeat_offer_price_set` writes
+        it: the per-value size ceiling and the account's byte quota apply (413 `QUOTA_EXCEEDED`), and
+        so do schema locks and an archived record (the memory writer's codes).
+
         An offer has two values. `priceMoney` (or `pricesMoney`, one per currency) is the money price;
         an offer without one is free. `tollMorsels` is the pacing amount in morsels per use, 0 to 100
         and within the node ceiling. A morsel is pacing, never a price. Until release 4.0.0 the old
@@ -19339,6 +19354,7 @@ paths:
         '400': { description: 'INVALID_OFFERS: the descriptor failed validation. MORSEL_PRICE_REMOVED: from release 4.0.0, an offer sent the old `price` field; send `tollMorsels` (pacing) and `priceMoney` (money) instead.' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: 'QUOTA_EXCEEDED: the document is larger than one memory value may be, or the account has no room left.' }
         '422': { $ref: '#/components/responses/OdpsFieldTooLong' }
     get:
       operationId: getAgentOffers
@@ -19506,7 +19522,10 @@ paths:
         without that scope 403 SCOPE_ADDITION_REFUSED, to itself 403 SCOPE_ADDITION_REFUSED, a scope it does
         not hold 403 SCOPE_NOT_HELD (details.not_held), and `agent:permissions-add` itself 403
         PERSON_REQUIRED. Each addition an agent makes is written to the owner's account feed
-        (`agent_permissions_added`) and bell. An app grant and an ecosystem app are refused.
+        (`agent_permissions_added`) and bell. An app grant and an ecosystem app are refused. The list
+        is written only over the list stored when the write lands: when it changed while the request
+        ran, the addition rule is asked again on the stored list, so a scope the owner removed in
+        between is an addition and is refused as one.
       tags: [Identity]
       security:
         - BearerAuth: []

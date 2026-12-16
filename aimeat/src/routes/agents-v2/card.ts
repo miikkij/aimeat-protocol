@@ -35,6 +35,11 @@
  * @structure registerAgentCardRoutes(router, config, storage)
  * @usage registerAgentCardRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — POST /v1/agents/:gaii/card refuses with 422 CARD_REJECTED a card whose owner, name,
+ *     node, cardUri or jwksUri differ from the agent's record and this node's addresses
+ *     (services/agent/card.ts cardIdentityDefects), so the node no longer signs a public card naming
+ *     another owner or address (security review portion 18, F-e091deaa96). `:gaii` is read as
+ *     Express 5 decoded it: `%25zz` answers 404, not 500 (F-5c3ebffd63).
  *   2026-12-03 — jwks.json lists the agent's pinned ML-DSA-65 key beside the Ed25519 key.
  *   2026-11-15 — The NOT_ENROLLED refusal says "this call", not "this door".
  *   2026-11-13 — cardUri, jwksUri and nodeKeyUri moved to services/agent-card.ts, so the enrolment
@@ -58,7 +63,7 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isValidGAII, isForeignPrincipal } from '../../utils/gaii.js';
 import {
   readCardJws, verifyCardJws, publicCardProjection, signWithNodeKey, jwkThumbprint, base64KeyToJwkX,
-  cardUri, jwksUri, nodeKeyUri, type PublicAgentCard,
+  cardUri, jwksUri, nodeKeyUri, cardIdentityDefects, type PublicAgentCard,
 } from '../../services/agent/card.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -83,7 +88,8 @@ function isSameOwnerReader(req: Request, agent: AgentRecord): boolean {
 export function registerAgentCardRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   /** Resolve `:gaii` to a carded agent, answering the caller when it cannot. */
   async function loadCarded(req: Request, res: Parameters<Parameters<Router['get']>[1]>[1]): Promise<{ gaii: string; agent: AgentRecord; card: AgentCard } | null> {
-    const gaii = decodeURIComponent(req.params.gaii as string);
+    // Express 5 has already decoded the parameter; a second decode threw a URIError (500) on `%25zz`.
+    const gaii = req.params.gaii as string;
     if (!isValidGAII(gaii)) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'The path must be a full agent identity (agent#owner@node), url-encoded.'));
       return null;
@@ -158,7 +164,8 @@ export function registerAgentCardRoutes(router: Router, config: AimeatConfig, st
    * against that code rather than assumed.
    */
   router.post('/v1/agents/:gaii/card', requireAuth(), requireScope('agent:write'), async (req, res) => {
-    const gaii = decodeURIComponent(req.params.gaii as string);
+    // As Express 5 decoded it, once (see loadCarded).
+    const gaii = req.params.gaii as string;
     const agent = await storage.getAgent(gaii);
     if (!agent) {
       res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${gaii}`));
@@ -193,6 +200,17 @@ export function registerAgentCardRoutes(router: Router, config: AimeatConfig, st
         'That card names a different agent than the one it was sent for. Send it to that agent instead.', undefined,
         { card_names: card.gaii, sent_for: agent.gaii },
         [{ description: 'Read the card this agent is serving now', method: 'GET', url: `/v1/agents/${encodeURIComponent(agent.gaii)}/card` }]));
+      return;
+    }
+    // WHO AND WHERE MAY NOT CHANGE HERE EITHER. The node signs the public projection of the card's
+    // name, owner, node, cardUri and jwksUri, so they are held to the record and this node by the
+    // rule services/agent/card.ts states once (cardIdentityDefects).
+    const identityDefects = cardIdentityDefects(card, agent.owner, config.nodeId, config.baseUrl);
+    if (identityDefects.length > 0) {
+      res.status(422).json(error(config.nodeId, 'CARD_REJECTED',
+        'That card says the agent is someone else or lives somewhere else. The details say which part; keep those as the card this agent is serving now has them.',
+        undefined, { defects: identityDefects },
+        [{ description: 'The card this agent is serving now, for comparison', method: 'GET', url: `/v1/agents/${encodeURIComponent(agent.gaii)}/card/info` }]));
       return;
     }
     // THE KEY MAY NOT CHANGE HERE. Enrolment is where a key is admitted, and it is grant-gated for

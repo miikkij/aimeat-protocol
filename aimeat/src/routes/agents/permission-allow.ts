@@ -28,6 +28,9 @@
  * @structure registerPermissionAllowRoutes(router, config, storage)
  * @usage registerPermissionAllowRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — POST /v1/agents/:name/allow adds the words to the list stored when the write lands
+ *     (services/scope/list-swap.ts changeScopeList), so a word another writer removed meanwhile stays
+ *     removed (security review portion 18, coherence C4).
  *   v1.2.0 — 2026-10-25 — The agent is told what was allowed, and the notice shows the answer without
  *     its buttons; the read answers `declined_at` per word, so the page shows a "no" given anywhere
  *     (secaudit2026oct22, the approval standard).
@@ -38,6 +41,7 @@ import type { Router, Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
+import { changeScopeList } from '../../services/scope/list-swap.js';
 import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -137,15 +141,24 @@ export function registerPermissionAllowRoutes(router: Router, config: AimeatConf
       res.status(403).json(error(config.nodeId, managed.code, managed.message, 403, { withheld: managed.withheld }));
       return;
     }
-    const held = agent.defaultScopes ?? [];
-    const added = words.filter((w) => !scopeIsCovered(held, w));
     const by = callerOf(req, config.nodeId, storage).ownerGhii;
-    if (added.length === 0) {
-      await closePermissionAsk({ storage, config }, agent, words, 'allowed', by);
-      res.json(success(config.nodeId, { ...(await view(agent, words)), added: [] }));
+    // The words are added to the list as it is stored when the write lands (services/scope/list-swap.ts
+    // changeScopeList): a word another writer removed meanwhile (the operator's sweep, the person on the
+    // agent's page, an agent narrowing a sibling) stays removed, instead of coming back with the list
+    // read before (security review portion 18, coherence C4).
+    let added: string[] = [];
+    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes ?? [], (held) => {
+      added = words.filter((w) => !scopeIsCovered(held, w));
+      return added.length > 0 ? [...held, ...added] : null;
+    });
+    if (!written) {
+      added = [];
+      const now = (await storage.getAgent(agent.gaii)) ?? agent;
+      await closePermissionAsk({ storage, config }, now, words, 'allowed', by);
+      res.json(success(config.nodeId, { ...(await view(now, words)), added: [] }));
       return;
     }
-    const updated = await storage.updateAgent(agent.gaii, { defaultScopes: [...held, ...added] });
+    const updated = await storage.getAgent(agent.gaii);
     if (!updated) {
       res.status(500).json(error(config.nodeId, 'INTERNAL', 'This one is on us: the permission could not be saved. It is already reported; try again in a moment.'));
       return;
