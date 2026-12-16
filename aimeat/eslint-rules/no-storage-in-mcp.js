@@ -41,6 +41,8 @@
  * @usage
  *   'aimeat/no-storage-in-mcp': 'error'
  * @version-history
+ *   v1.3.10 — 2026-12-16 — src/mcp/wallet-extended.ts leaves EXEMPT: its transaction read moved to
+ *     services/wallet/transactions.ts, which GET /v1/wallet/transactions calls too (portion 17 coherence C6).
  *   v1.3.9 — 2026-12-15 — src/mcp/agent-messages.ts leaves EXEMPT: it calls storage directly no more
  *     (services/agent/own-work-reads.ts, portion 15 coherence C3).
  *   v1.3.8 — 2026-12-15 — oauth-register.ts inherits oauth.ts's line: POST /v1/mcp/register moved there
@@ -107,7 +109,6 @@ const EXEMPT = new Set([
   'src/mcp/oauth-token-revoke.ts',     // extraction out of oauth.ts (max-file-lines): the token revocation endpoint
   'src/mcp/oauth-register.ts',         // extraction out of oauth.ts (max-file-lines): the client registration endpoint
   'src/mcp/skills.ts',
-  'src/mcp/wallet-extended.ts',
 ]);
 
 export const noStorageInMcp = {

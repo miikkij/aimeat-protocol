@@ -30,6 +30,8 @@
  *   cd aimeat && pnpm check:shared-impl            # report
  *   cd aimeat && pnpm check:shared-impl --strict   # the hook/CI gate
  * @version-history
+ *   v1.6.16 — 2026-12-16 — src/mcp/wallet-extended.ts leaves CEILINGS: aimeat_wallet_transactions reads through
+ *     services/wallet/transactions.ts, which GET /v1/wallet/transactions calls too (portion 17 coherence C6).
  *   v1.6.15 — 2026-12-15 — src/mcp/agent-messages.ts leaves CEILINGS: aimeat_message_inbox reads through
  *     services/agent/own-work-reads.ts, its last direct storage call (portion 15 coherence C3).
  *   v1.6.14 — 2026-12-15 — src/mcp/oauth-register.ts joins NOT_A_TOOL_SURFACE: the OAuth server's
@@ -165,7 +167,6 @@ const CEILINGS: Record<string, number> = {
     'src/mcp/extensions.ts': 2,
     'src/mcp/memory-extended.ts': 1,
     'src/mcp/skills.ts': 1,
-    'src/mcp/wallet-extended.ts': 2,
 };
 
 /** A direct storage call: the bare `storage` or a member receiver (`deps.storage`, `this.storage`). */

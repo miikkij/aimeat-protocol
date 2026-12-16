@@ -10,6 +10,9 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-16 — RouteLimit names the limit POST /v1/provenance and /v1/provenance/embed share, the limits of
+ *     POST /v1/companies, /signatories/proposal and /statement, and of POST /v1/docsign/validate and
+ *     GET /v1/docsign/lookup/:sha256, so their MCP twins count in them (security review portion 17).
  *   2026-12-16 — RouteLimit names the limits of POST /v1/appdev/templates and POST /v1/appdev/proofs,
  *     so their MCP twins count in them (security review portion 16, coherence C1).
  *   2026-12-15 — A limit mounted on one route can be named (RouteLimit), and countAreaCall answers it,
@@ -103,7 +106,10 @@ export type RouteLimit =
     | 'workspace.drafts' | 'workspace.doc-append' | 'workspace.doc-section'
     | 'workspace.spaces-add' | 'workspace.sections-set' | 'workspace.suggestion-decide'
     | 'workspace.rows-append' | 'workspace.row-restore' | 'workspace.access-request'
-    | 'appdev.templates' | 'appdev.proofs';
+    | 'appdev.templates' | 'appdev.proofs'
+    | 'provenance.declare'
+    | 'companies.create' | 'companies.signatories-proposal' | 'companies.statement'
+    | 'docsign.validate' | 'docsign.lookup';
 
 /** One count against an area's limit, with the window the limit counts in. */
 export type AreaTake = RateTake & { windowMs: number };

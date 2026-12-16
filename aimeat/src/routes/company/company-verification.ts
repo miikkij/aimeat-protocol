@@ -16,6 +16,9 @@
  * @structure companyVerificationRouter
  * @usage app.use(companyVerificationRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-16 — The proposal and statement limits are named ('companies.signatories-proposal',
+ *     'companies.statement'), so aimeat_company_update counts those actions in them over MCP (security review
+ *     portion 17, F-9a84c76d70). The register check keeps its service count, which both surfaces take.
  *   2026-12-10 — The rate limit reads its setting (rate_limits.company_register, rate_limits.companies; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-12-06 — Moved from src/routes/company-verification.ts into the company domain folder;
  *     nothing else changed.
@@ -63,8 +66,9 @@ export function companyVerificationRouter(config: AimeatConfig, storage: Storage
   // MCP together and says so in words (checks.ts); this is the outer bound per caller. A proposal
   // costs a model call, and a statement signs a record that stays.
   const lookupLimit = rateLimit(usageLimitOptions(config, 'companyRegister', { factor: 3 }));
-  const proposalLimit = rateLimit(usageLimitOptions(config, 'companies', { factor: 2 }));
-  const statementLimit = rateLimit(usageLimitOptions(config, 'companies'));
+  // Named, so aimeat_company_update's proposal and statement count in the same stores (mcp/area-rate-limit.ts).
+  const proposalLimit = rateLimit(usageLimitOptions(config, 'companies', { factor: 2 }), undefined, 'companies.signatories-proposal');
+  const statementLimit = rateLimit(usageLimitOptions(config, 'companies'), undefined, 'companies.statement');
 
   const sendErr = (res: Response, e: unknown): void => {
     if (e instanceof CompanyError) { res.status(e.statusCode).json(error(config.nodeId, e.code, e.message)); return; }

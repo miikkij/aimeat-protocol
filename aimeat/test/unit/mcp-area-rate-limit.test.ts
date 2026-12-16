@@ -6,6 +6,10 @@
  *   and the REST side is the limiter server.ts mounts on /v1/memory. A call within the limit runs the
  *   tool (the designed use); a tool outside every area is not counted.
  * @version-history
+ *   2026-12-16 — aimeat_provenance_embed counts in the limit of POST /v1/provenance and /embed, the company
+ *     create, signatory proposal and statement in their routes' limits (an update or a register check is not
+ *     counted), and aimeat_docsign_validate and _lookup in theirs (security review portion 17,
+ *     F-d0224e6276, F-9a84c76d70, F-31ce1d03d7); failed before the fix.
  *   2026-12-16 — aimeat_app_template_propose and aimeat_appdev_proof_attach count in the limits of
  *     their REST routes, each in its own (security review portion 16, coherence C1); failed before the fix.
  *   2026-12-15 — The MCP twins of the named workspace-writes route limits count in them: an access
@@ -192,6 +196,71 @@ describe('MCP area rate limit (coherence C-7)', () => {
         expect(((await handlers.get('aimeat_appdev_proof_attach')!({ subject_id: 't' }, {})) as { isError?: boolean }).isError).toBeFalsy();
         expect(runs.attach).toHaveBeenCalledTimes(2);
         expect(restCall(proofs, agent)).toBe(429);
+    });
+
+    // Security review portion 17: the MCP twins of route limits that met only the global limit.
+    /** Register `tools` for `agent` through the node's wrapper chain; each runs a counted stub. */
+    const twins = (agent: string, tools: string[]) => {
+        const { register, handlers } = capture();
+        const runs = new Map(tools.map(t => [t, vi.fn(async () => ({ content: [{ type: 'text', text: 'ran' }] }))]));
+        const reg = toolRegistrar(register, { scopes: () => ['*'], principal: () => agent, roles: () => ['agent'], storage, config, declareAnswerSize: false });
+        for (const t of tools) reg(t, { description: t }, runs.get(t)!);
+        const call = async (t: string, args: Record<string, unknown>) => handlers.get(t)!(args, {}) as Promise<{ isError?: boolean; content: Array<{ text: string }> }>;
+        return { runs, call };
+    };
+
+    it('aimeat_provenance_embed counts in the limit POST /v1/provenance/embed and POST /v1/provenance share (F-d0224e6276)', async () => {
+        const declare = rateLimit({ max: 2, windowMs: 60_000 }, undefined, 'provenance.declare');
+        const agent = 'marker#alice@area-test-node';
+        const { runs, call } = twins(agent, ['aimeat_provenance_embed']);
+        expect((await call('aimeat_provenance_embed', { storage_key: 'a.png', provenance_ids: ['p1'] })).isError).toBeFalsy();
+        expect(restCall(declare, agent)).toBe(200);
+        const over = await call('aimeat_provenance_embed', { storage_key: 'a.png', provenance_ids: ['p1'] });
+        expect(over.isError).toBe(true);
+        expect(over.content[0].text).toMatch(/^RATE_LIMITED: Too many requests\. Limit: 2 per 60s\./);
+        expect(runs.get('aimeat_provenance_embed')).toHaveBeenCalledTimes(1);
+        expect(restCall(declare, agent)).toBe(429);
+    });
+
+    it('a company create, a signatory proposal and a statement count in their routes\' limits; an update and a register check do not (F-9a84c76d70)', async () => {
+        const create = rateLimit({ max: 1, windowMs: 60_000 }, undefined, 'companies.create');
+        const proposal = rateLimit({ max: 1, windowMs: 60_000 }, undefined, 'companies.signatories-proposal');
+        const statement = rateLimit({ max: 1, windowMs: 60_000 }, undefined, 'companies.statement');
+        const agent = 'books#bob@area-test-node';
+        const { runs, call } = twins(agent, ['aimeat_company_create', 'aimeat_company_update']);
+        expect((await call('aimeat_company_create', { name: 'Acme' })).isError).toBeFalsy();
+        expect((await call('aimeat_company_create', { name: 'Acme 2' })).content[0].text).toMatch(/^RATE_LIMITED: Too many requests\. Limit: 1 per 60s\./);
+        expect(restCall(create, agent)).toBe(429);
+        expect(runs.get('aimeat_company_create')).toHaveBeenCalledTimes(1);
+
+        expect((await call('aimeat_company_update', { company_id: 'c1', action: 'signatories_propose', storage_key: 'x.pdf' })).isError).toBeFalsy();
+        expect((await call('aimeat_company_update', { company_id: 'c1', action: 'signatories_propose', storage_key: 'x.pdf' })).isError).toBe(true);
+        expect(restCall(proposal, agent)).toBe(429);
+        expect((await call('aimeat_company_update', { company_id: 'c1', action: 'statement' })).isError).toBeFalsy();
+        expect((await call('aimeat_company_update', { company_id: 'c1', action: 'statement' })).isError).toBe(true);
+        expect(restCall(statement, agent)).toBe(429);
+        // A change of the details, a register check and a discard are no route limit's act: they still run.
+        for (const args of [{ company_id: 'c1', name: 'Acme Oy' }, { company_id: 'c1', action: 'verify' }, { company_id: 'c1', action: 'signatories_discard' }]) {
+            expect((await call('aimeat_company_update', args)).isError).toBeFalsy();
+        }
+        expect(runs.get('aimeat_company_update')).toHaveBeenCalledTimes(5);
+    });
+
+    it('aimeat_docsign_validate and aimeat_docsign_lookup count in their routes\' limits, each in its own (F-31ce1d03d7)', async () => {
+        rateLimit({ max: 1, windowMs: 60_000, keyBy: 'ip' }, undefined, 'docsign.validate');
+        rateLimit({ max: 2, windowMs: 60_000, keyBy: 'ip' }, undefined, 'docsign.lookup');
+        const agent = 'signer#carol@area-test-node';
+        const { runs, call } = twins(agent, ['aimeat_docsign_validate', 'aimeat_docsign_lookup']);
+        expect((await call('aimeat_docsign_validate', { content_base64: 'aGk=' })).isError).toBeFalsy();
+        expect((await call('aimeat_docsign_validate', { content_base64: 'aGk=' })).content[0].text).toMatch(/^RATE_LIMITED: Too many requests\. Limit: 1 per 60s\./);
+        expect((await call('aimeat_docsign_lookup', { sha256: 'a'.repeat(64) })).isError).toBeFalsy();
+        expect((await call('aimeat_docsign_lookup', { sha256: 'a'.repeat(64) })).isError).toBeFalsy();
+        expect((await call('aimeat_docsign_lookup', { sha256: 'a'.repeat(64) })).isError).toBe(true);
+        expect(runs.get('aimeat_docsign_validate')).toHaveBeenCalledTimes(1);
+        expect(runs.get('aimeat_docsign_lookup')).toHaveBeenCalledTimes(2);
+        // Another agent has a count of its own.
+        const other = twins('signer#dave@area-test-node', ['aimeat_docsign_validate']);
+        expect((await other.call('aimeat_docsign_validate', { content_base64: 'aGk=' })).isError).toBeFalsy();
     });
 
     it('a resource read of aimeat://memory or aimeat://storage counts as its read tool, once per read', async () => {

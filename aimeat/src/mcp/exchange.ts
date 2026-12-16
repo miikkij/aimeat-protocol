@@ -18,6 +18,11 @@
  *   import { registerExchangeTools } from './exchange.js';
  *   registerExchangeTools(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-16 — aimeat_exchange_offerings, aimeat_exchange_offering_get, aimeat_exchange_accept and the
+ *     contract view call the services their REST twins call (services/exchange/offering-read.ts,
+ *     accept.ts) instead of copies: `ext` alone or `action` alone narrows the browse, the detail answers
+ *     the agent-work and data-package recipes, `money_mode` and `pacing`, and a contract names its
+ *     `callers` (security review portion 17, coherence C1, C2, C4, C6).
  *   2026-11-15 — aimeat_exchange_accept and aimeat_exchange_bid_accept ask the team approval gate (services/team/action-gate.ts, T7).
  *   2026-10-25 — aimeat_exchange_bid names the bidder's own extension through services/component-address.ts (own first) and keeps its stored name (owner namespaces wish, secaudit2026oct22).
  *     The legacy aimeat_exchange_accept finds the extension the same way and keys the contract by the stored name; the offering's call recipe encodes that name as one path segment and names the invoke tool's `extension_name` field.
@@ -58,57 +63,23 @@ import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { readProvenance } from '../services/ai/provenance-result.js';
-import { commerceFeePercent } from '../services/marketplace-fee.js';
-import { percentFee } from '../commerce/money.js';
 import {
-    createEntitlement, readContractForCall, listEntitlementsByConsumer,
-    pauseEntitlement, revokeEntitlement, type MeteredEntitlement,
+    readContractForCall, listEntitlementsByConsumer, pauseEntitlement, revokeEntitlement,
 } from '../services/metered/entitlements.js';
 import {
     type Offering, type Need, type Bid,
-    resolveExtActionPricing, extActionDeclaredToll, resolveOfferingPricing, newNeedId, newBidId,
-    getOffering, getOfferingWithMeta, listOfferings, matchOfferings, filterOfferings,
+    newNeedId, newBidId, getOffering, getOfferingWithMeta, matchOfferings,
     putNeed, getNeed, parseNeedSpec, listNeeds, putBid, getBid, acceptBid,
-    offeringStats, offeringConsumers, enrichNeeds, presentOffering, presentContractTerms, budgetFloorText,
+    offeringConsumers, enrichNeeds, presentOffering,
 } from '../services/exchange/market.js';
-import { getInterfaceVersion } from '../services/app/tool-interfaces.js';
+import { offeringDetail, browseOfferings } from '../services/exchange/offering-read.js';
+import { acceptContract, contractView } from '../services/exchange/accept.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { offeringExtAction } from '../services/exchange/offering-action.js';
-import { findExtension, addressSegment } from '../services/component/address.js';
-import { teamAgentGate } from '../services/team/action-gate.js';
+import { findExtension } from '../services/component/address.js';
 
 function ownerOf(gaii: string): string {
     return localAccountName(gaii);
-}
-
-/** Shape a metered entitlement for the consumer-facing view (mirrors src/routes/exchange.ts `view`). */
-function entitlementView(config: AimeatConfig, e: MeteredEntitlement) {
-    const rakePct = e.rakePercent ?? commerceFeePercent(config);
-    return {
-        entitlement_id: e.entitlementId,
-        consumer_gaii: e.consumerGaii,
-        app_id: e.appId,
-        provider: e.providerGhii,
-        ext: e.ext,
-        action: e.action,
-        surface: e.surface ?? null,
-        capability: e.capabilityLabel,
-        // The money price and the pacing every call is charged, as the REST view states them.
-        ...presentContractTerms(config, e),
-        pricing: e.pricing ?? { model: 'per_call' },
-        rake_percent: rakePct,
-        rake_per_call: percentFee(e.pricePerCall, rakePct),
-        contract_ref: e.contractRef,
-        escrow_party: e.escrowParty,
-        state: e.state,
-        budget: {
-            cap_units: e.budget.capUnits,
-            spent_units: e.budget.spentUnits,
-            remaining_units: e.budget.capUnits === null ? null : Math.max(0, e.budget.capUnits - e.budget.spentUnits),
-            calls: e.budget.calls,
-        },
-    };
 }
 
 export function registerExchangeTools(
@@ -134,16 +105,11 @@ export function registerExchangeTools(
             inputSchema: zodShapeFor('aimeat_exchange_offerings'),
             annotations: annotationsFor('aimeat_exchange_offerings'),
         },
-        async ({ q, ext, action, stats }) => {
-            const offerings = (ext && action) || q
-                ? await filterOfferings(storage, { ext: ext || null, action: action || null, text: q || null })
-                : await listOfferings(storage);
-            if (stats) {
-                const withStats = await Promise.all(offerings.map(async o => ({ ...presentOffering(config, o), stats: await offeringStats(storage, o) })));
-                return ok({ offerings: withStats, count: withStats.length });
-            }
-            return ok({ offerings: offerings.map(o => presentOffering(config, o)), count: offerings.length });
-        },
+        // The browse GET /v1/exchange/offerings answers (services/exchange/offering-read.ts): any filter
+        // narrows. This copy listed the whole market for `ext` alone or `action` alone.
+        async ({ q, ext, action, stats }) => ok(await browseOfferings({ storage, config }, {
+            reconcileFor: consumerGaii, ext: ext ?? null, action: action ?? null, q: q ?? null, stats: !!stats,
+        })),
     );
 
     // ── One offering in full (detail + I/O schema + call-recipe + stats) ────────
@@ -157,54 +123,15 @@ export function registerExchangeTools(
         async ({ offering_id }) => {
             const found = await getOfferingWithMeta(storage, offering_id);
             if (!found) return fail(`NOT_FOUND: no such offering "${offering_id}"`);
-            const o = found.offering;
-            const stats = await offeringStats(storage, o);
             // TARGET-058: how the offering DESCRIPTOR was written. An offering is prose — value
             // proposition, SLA, data-quality claims — and prose on a marketplace is very often
             // model-written. A buyer's agent deciding whether to accept a contract should be able to
             // tell a vendor's own words from a model's summary of them. Absence means unstated.
             const provenance = await readProvenance(storage, config, found.aiProvenanceId);
-
-            if (o.kind === 'app-tool' && o.surface && o.surface.kind === 'app-tool') {
-                const s = o.surface;
-                const iface = await getInterfaceVersion(storage, o.providerGhii, s.appId, s.tool, s.ifaceVersion);
-                return ok({
-                    offering: presentOffering(config, o),
-                    capability: iface ? {
-                        kind: 'app-tool', app: `${s.ownerName}/${s.appId}`, tool: s.tool, iface_version: s.ifaceVersion,
-                        input_schema: iface.inputSchema, output_schema: iface.outputSchema,
-                    } : null,
-                    call_recipe: {
-                        method: 'POST',
-                        url: `/v1/apps/${encodeURIComponent(s.ownerName)}/${encodeURIComponent(s.appId)}/webmcp/tools/${encodeURIComponent(s.tool)}`,
-                        auth: 'Your own AIMEAT token — the accepted contract (metered entitlement) authorises the call; no separate API key is issued.',
-                        note: `Metered + charged to your budget. Pinned to interface v${s.ifaceVersion}; the provider may ship newer app versions without breaking your integration.`,
-                        body: '{ "input": { … } }',
-                    },
-                    stats,
-                    ...provenance,
-                });
-            }
-
-            const act = await offeringExtAction(storage, o);
-            return ok({
-                // A raw ext offering paces at the action's live toll, as the REST detail states it.
-                offering: presentOffering(config, o, { declaredToll: act ? extActionDeclaredToll(act) : o.tollMorsels }),
-                capability: act ? {
-                    input_schema: act.inputSchema ?? {},
-                    output_schema: act.outputSchema ?? {},
-                    toll_morsels: act.tollMorsels ?? 0,
-                } : null,
-                call_recipe: {
-                    method: 'POST',
-                    url: `/v1/ext/${addressSegment(o.ext)}/${o.action}`,
-                    auth: 'Your own AIMEAT token — the accepted contract (metered entitlement) authorises the call; no separate API key is issued.',
-                    note: 'Each call is metered + charged to your budget at the provider price; the provider’s own upstream keys stay server-side.',
-                    mcp: `aimeat_extension_invoke { "extension_name": "${o.ext}", "action": "${o.action}", "input": { … } }`,
-                },
-                stats,
-                ...provenance,
-            });
+            // The detail GET /v1/exchange/offerings/:id answers (services/exchange/offering-read.ts): the
+            // call recipe of every kind, `money_mode` and the pacing. This copy knew two kinds, so an
+            // agent-work or data-package offering answered the extension recipe, and it said no money mode.
+            return ok({ ...(await offeringDetail({ storage, config }, found.offering)), ...provenance });
         },
     );
 
@@ -218,63 +145,17 @@ export function registerExchangeTools(
             annotations: annotationsFor('aimeat_exchange_accept'),
         },
         async ({ offering_id, ext, action, contract_ref, cap_units, plan_id, app_id }) => {
-            const capUnits = cap_units !== undefined ? Math.floor(cap_units) : null;
-
-            // Preferred: accept an OFFERING by id (works for ext-action AND app-tool kinds).
-            if (offering_id) {
-                const o = await getOffering(storage, offering_id);
-                if (!o || o.state !== 'listed') return fail('NOT_FOUND: no such listed offering');
-                const priced = await resolveOfferingPricing(storage, o, plan_id ?? null);
-                if (!priced.ok) return fail(`${priced.code}: ${priced.message}`);
-                const minCharge = priced.pricing?.model === 'bundle' ? priced.pricing.blockPrice : priced.pricing?.model === 'subscription' ? priced.pricing.periodPrice : priced.pricePerCall;
-                if (capUnits !== null && capUnits < minCharge) {
-                    return fail(`BUDGET_TOO_LOW: ${budgetFloorText(capUnits, minCharge, priced.unit, priced.currency)}`);
-                }
-                // A paying contract made by an agent that works for a team waits for a lead (services/team/action-gate.ts, T7).
-                const teamHeld = await teamAgentGate({ storage, config }, consumerGaii, 'pay',
-                    { contract: priced.ext, action: priced.action, plan: plan_id ?? '', cap: capUnits }, `accept a paid contract for ${priced.ext}/${priced.action}`);
-                if (teamHeld) return fail(`${teamHeld.code}: ${teamHeld.message}`);
-                const existing = await readContractForCall(storage, consumerGaii, priced.ext, priced.action);
-                const ent = await createEntitlement(storage, {
-                    consumerGaii, appId: app_id ?? null, providerGhii: priced.providerGhii, ext: priced.ext, action: priced.action,
-                    capabilityLabel: priced.capabilityLabel, unit: priced.unit, pricePerCall: priced.pricePerCall,
-                    currency: priced.currency, pricing: priced.pricing, capUnits, contractRef: contract_ref || `offering:${offering_id}`,
-                    surface: priced.surface, tollMorsels: priced.tollMorsels, createdBy: owner, carrySpend: existing,
-                });
-                return ok({ entitlement: entitlementView(config, ent) });
-            }
-
-            // Legacy: accept a raw ext-action directly.
-            if (!ext || !action) return fail('BAD_REQUEST: pass offering_id, or both ext and action');
-            const contractRef = contract_ref || `mcp:${randomUUID()}`;
-            const extRec = await findExtension(storage, ext, owner);
-            if (!extRec) return fail(`NOT_FOUND: extension "${ext}" not found`);
-            const act = extRec.actions.find(a => a.id === action);
-            if (!act) return fail(`NOT_FOUND: action "${action}" not found on "${ext}"`);
-
-            // AUTHORITATIVE price + unit + (optional plan) pricing — shared resolver, so a consumer can
-            // never undercut the provider. `plan_id` picks a provider-declared plan; none → per_call.
-            const priced = resolveExtActionPricing(act, plan_id ?? null);
-            if (!priced.ok) return fail(`${priced.code}: action "${ext}/${action}": ${priced.message}`);
-            const { unit, pricePerCall, currency, pricing } = priced;
-            const minCharge = pricing?.model === 'bundle' ? pricing.blockPrice : pricing?.model === 'subscription' ? pricing.periodPrice : pricePerCall;
-            if (capUnits !== null && capUnits < minCharge) {
-                return fail(`BUDGET_TOO_LOW: ${budgetFloorText(capUnits, minCharge, unit, currency)}`);
-            }
-            const providerGhii = `${extRec.installedBy}@${config.nodeId}`;
-
-            // Carry spend forward on re-acceptance (renegotiation) so a new contract does not reset the meter.
-            // Keyed by the stored name, which is the name a settled call carries.
-            const teamHeld = await teamAgentGate({ storage, config }, consumerGaii, 'pay',
-                { contract: extRec.name, action, plan: plan_id ?? '', cap: capUnits }, `accept a paid contract for ${extRec.name}/${action}`);
-            if (teamHeld) return fail(`${teamHeld.code}: ${teamHeld.message}`);
-            const existing = await readContractForCall(storage, consumerGaii, extRec.name, action);
-            const ent = await createEntitlement(storage, {
-                consumerGaii, appId: app_id ?? null, providerGhii, ext: extRec.name, action, capabilityLabel: `${extRec.name}/${action}`,
-                unit, pricePerCall, currency, pricing, capUnits, contractRef, tollMorsels: priced.tollMorsels,
-                createdBy: owner, carrySpend: existing,
+            // Legacy without an offering: both ext and action, and a contract reference made here when
+            // none is given (REST asks for one).
+            if (!offering_id && (!ext || !action)) return fail('BAD_REQUEST: pass offering_id, or both ext and action');
+            // The acceptance POST /v1/exchange/entitlements runs (services/exchange/accept.ts).
+            const out = await acceptContract({ storage, config }, {
+                consumerGaii, owner, offeringId: offering_id ?? null, ext: ext ?? null, action: action ?? null,
+                contractRef: offering_id ? (contract_ref ?? null) : (contract_ref || `mcp:${randomUUID()}`),
+                capUnits: cap_units !== undefined ? Math.floor(cap_units) : null, appId: app_id ?? null, planId: plan_id ?? null,
             });
-            return ok({ entitlement: entitlementView(config, ent) });
+            if (!out.ok) return fail(`${out.code}: ${out.message}`);
+            return ok({ entitlement: contractView(config, out.entitlement) });
         },
     );
 
@@ -288,7 +169,8 @@ export function registerExchangeTools(
         },
         async () => {
             const mine = await listEntitlementsByConsumer(storage, consumerGaii);
-            return ok({ entitlements: mine.map(e => entitlementView(config, e)), count: mine.length });
+            // The view GET /v1/exchange/entitlements answers, `callers` included (services/exchange/accept.ts).
+            return ok({ entitlements: mine.map(e => contractView(config, e)), count: mine.length });
         },
     );
 

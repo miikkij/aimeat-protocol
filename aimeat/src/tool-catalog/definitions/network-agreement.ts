@@ -6,9 +6,11 @@
  *   hub's operator or an owner of the network's organism, or their AI (federation phase 4, 4.4, W10).
  *   One handler on the node MCP (mcp/network-agreement.ts) and the CLI dispatch, over the routes of
  *   routes/federation-peer/agreements.ts.
- * @structure NETWORK_AGREEMENT_ACTIONS · networkAgreementTools
+ * @structure NETWORK_AGREEMENT_ACTIONS · NETWORK_AGREEMENT_SCOPES · networkAgreementTools
  * @usage import { networkAgreementTools } from './definitions/network-agreement.js';
  * @version-history
+ *   2026-12-16 — NETWORK_AGREEMENT_SCOPES: the list needs organism:read, every change organism:write, as the
+ *     REST routes ask (security review portion 17, F-0e4baa9f97).
  *   2026-12-15 — propose takes `settlement` (federation phase 5.4).
  *   v1.1.0 — 2026-12-14 — hand_over and retire: merging two networks (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
@@ -17,6 +19,14 @@ import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
 export const NETWORK_AGREEMENT_ACTIONS = ['list', 'propose', 'approve', 'refuse', 'end', 'hand_over', 'retire'] as const;
+/**
+ * The word each action needs, as routes/federation-peer/agreements.ts asks it: the list organism:read,
+ * every change organism:write (read by tool-catalog/action-scopes.ts; security review portion 17, F-0e4baa9f97).
+ */
+export const NETWORK_AGREEMENT_SCOPES: Record<typeof NETWORK_AGREEMENT_ACTIONS[number], string> = {
+  list: 'organism:read', propose: 'organism:write', approve: 'organism:write', refuse: 'organism:write',
+  end: 'organism:write', hand_over: 'organism:write', retire: 'organism:write',
+};
 const ROLE_MAP = z.record(z.string().min(1).max(63), z.string().min(1).max(63));
 
 export const networkAgreementTools = [

@@ -105,6 +105,7 @@ e2e-mcp-appdev-limits
 e2e-mcp-appdev-pitfalls
 e2e-mcp-crew
 e2e-mcp-ema
+e2e-mcp-exchange-twins
 e2e-mcp-grant-limits
 e2e-mcp-proxy-flatten-chain
 e2e-mcp-workspace-server

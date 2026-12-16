@@ -10,9 +10,13 @@
  *   orchestration (agent negotiation, composite assembly) lives in the marketplace app/agent — this router
  *   is the generic store + capability match.
  * @structure exchangeMarketRouter — offerings (POST/GET/GET :id detail/GET :id/odps(.yaml)/GET :id/consumers/
- *   DELETE) · needs (POST/GET/close) · bids (POST/GET/accept) · offeringContext (shared detail/ODPS builder)
+ *   DELETE) · needs (POST/GET/close) · bids (POST/GET/accept). The detail, the ODPS context and the browse
+ *   are services/exchange/offering-read.ts, which the MCP twins call too.
  * @usage import { exchangeMarketRouter } from './routes/exchange-market.js'; app.use(exchangeMarketRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The offering detail, its ODPS context and the browse moved as they were to
+ *     services/exchange/offering-read.ts, so aimeat_exchange_offerings and aimeat_exchange_offering_get
+ *     answer what these routes answer (security review portion 17, coherence C1, C2).
  *   v1.10.1 — 2026-12-07 — POST /v1/exchange/reconcile takes `app_id` without `.html`, as the offerings
  *     route does (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.10.0 — 2026-12-03 — The offering detail says `money_mode` (live, test, none): whether money paid
@@ -62,30 +66,28 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
-import { sellerMoneyMode } from '../commerce/seller-money-mode.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import {
   type Offering, type Need, type Bid, type ActionCommercial, type UsageTerms, type OfferingPlan,
-  resolveActionPricing, resolveExtActionPricing, extActionDeclaredToll, newOfferingId, newNeedId, newBidId, appToolCoordinate, agentWorkCoordinate,
-  putOffering, getOffering, listOfferings, deleteOffering, matchOfferings, filterOfferings,
+  resolveActionPricing, resolveExtActionPricing, newOfferingId, newNeedId, newBidId, appToolCoordinate, agentWorkCoordinate,
+  putOffering, getOffering, listOfferings, deleteOffering, matchOfferings,
   putNeed, getNeed, parseNeedSpec, listNeeds, putBid, listBids, getBid, acceptBid,
-  offeringStats, offeringConsumers, enrichNeeds, presentOffering, offeringTollMorsels,
+  offeringConsumers, enrichNeeds, presentOffering, offeringTollMorsels,
 } from '../services/exchange/market.js';
+import { offeringContext, offeringDetail, browseOfferings } from '../services/exchange/offering-read.js';
 import { listingTerms } from '../services/exchange/source-terms.js';
 import { TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { ProvenanceSchema, OdpsExtrasSchema, type Provenance, type OdpsExtras } from '../models/odps-schemas.js';
 import { offeringToOdps, odpsToYaml, ODPS_VERSION } from '../services/exchange/odps.js';
 import { AppToolsDocSchema, appToolsKey, toolMoneyPrices } from '../models/app-tool-schemas.js';
-import { ensureInterfaceVersion, getInterfaceVersion } from '../services/app/tool-interfaces.js';
-import { reconcileOwnerOfferings, reconcileOwnerOfferingsThrottled } from '../services/exchange/projection.js';
+import { ensureInterfaceVersion } from '../services/app/tool-interfaces.js';
+import { reconcileOwnerOfferings } from '../services/exchange/projection.js';
 import { migrateLegacyOfferings } from '../services/exchange/projection-migrate.js';
-import { proposeDeliversData, packageIfaceApp, DATAPACKAGE_ACTION } from '../services/exchange/datapackage.js';
-import { logger } from '../utils/logger.js';
-import { findExtension, addressSegment } from '../services/component/address.js';
+import { proposeDeliversData } from '../services/exchange/datapackage.js';
+import { findExtension } from '../services/component/address.js';
 import { dataListingRefusal } from '../services/data-intermediation/gate.js';
-import { offeringExtAction } from '../services/exchange/offering-action.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
 import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
 
@@ -405,104 +407,6 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
   });
 
   /**
-   * The full decision + integration context for one offering: the capability's I/O SCHEMA, the CALL RECIPE
-   * (the contract IS the access — you call as yourself, no API key) and the usage STATS. Shared by the JSON
-   * detail route and the ODPS projection, so the two can never describe the same offering differently.
-   */
-  async function offeringContext(o: Offering): Promise<{
-    capability: Record<string, unknown> | null;
-    iface: { inputSchema?: Record<string, unknown>; outputSchema?: Record<string, unknown> } | null;
-    callRecipe: Record<string, unknown> & { method: string; url: string; mcp?: string; note?: string };
-    stats: Awaited<ReturnType<typeof offeringStats>>;
-    /** The provider's declared pacing burn, read live from the source (null = the node's default). */
-    tollMorsels: number | null;
-  }> {
-    const stats = await offeringStats(storage, o);
-    // The listing is the source for app-tool and agent-work (the provider authored it there); a raw ext
-    // action is read live from the extension below, the same way its price is.
-    const tollMorsels = o.tollMorsels ?? null;
-
-    // app-tool: the capability schema is the PINNED interface snapshot; the call goes to the WebMCP invoke
-    // endpoint (the accepted contract meters it). This is the freeze made visible — the version is explicit.
-    if (o.kind === 'app-tool' && o.surface && o.surface.kind === 'app-tool') {
-      const s = o.surface;
-      const iface = await getInterfaceVersion(storage, o.providerGhii, s.appId, s.tool, s.ifaceVersion);
-      return {
-        capability: iface ? {
-          kind: 'app-tool', app: `${s.ownerName}/${s.appId}`, tool: s.tool, iface_version: s.ifaceVersion,
-          input_schema: iface.inputSchema, output_schema: iface.outputSchema,
-        } : null,
-        iface: iface ? { inputSchema: iface.inputSchema, outputSchema: iface.outputSchema } : null,
-        callRecipe: {
-          method: 'POST',
-          url: `/v1/apps/${encodeURIComponent(s.ownerName)}/${encodeURIComponent(s.appId)}/webmcp/tools/${encodeURIComponent(s.tool)}`,
-          auth: 'Your own AIMEAT token — the accepted contract (metered entitlement) authorises the call; no separate API key is issued.',
-          note: `Each call is metered + charged to your budget at the provider price. The contract is pinned to interface v${s.ifaceVersion}; the provider may ship newer app versions without breaking your integration.`,
-          body: '{ "input": { … } }',
-        },
-        stats, tollMorsels,
-      };
-    }
-
-    // agent-work: the "capability" is the task interface; the call recipe is "start work → agent delivers".
-    if (o.kind === 'agent-work' && o.surface && o.surface.kind === 'agent-work') {
-      const s = o.surface;
-      return {
-        capability: o.taskSpec ? { kind: 'agent-work', agent: `${s.ownerName}/${s.agentName}`, task_type: s.taskType,
-          input_schema: o.taskSpec.inputSchema, output_schema: o.taskSpec.outputSchema } : null,
-        iface: o.taskSpec ? { inputSchema: o.taskSpec.inputSchema, outputSchema: o.taskSpec.outputSchema } : null,
-        callRecipe: {
-          method: 'POST', url: '/v1/exchange/work',
-          body: `{ "offering_id": "${o.offeringId}", "input": { … } }`,
-          auth: 'Your own AIMEAT token — the accepted contract authorises starting work; no separate API key.',
-          note: `Async: you START a task, the provider agent (${s.agentName}) DELIVERS, and you are charged the per-task price ON DELIVERY (metered + platform fee against your budget).`,
-        },
-        stats, tollMorsels,
-      };
-    }
-
-    // datapackage: the interface is the pinned Table Schemas; the reads are the OData feed, the rows and the
-    // CSV, admitted by the contract (an account) or by the named share a purchase made (an outside party).
-    if (o.kind === 'datapackage' && o.surface?.kind === 'datapackage') {
-      const s = o.surface;
-      const iface = await getInterfaceVersion(storage, o.providerGhii, packageIfaceApp(s.packageName), DATAPACKAGE_ACTION, s.ifaceVersion);
-      const path = `${encodeURIComponent(s.ownerName)}/${encodeURIComponent(s.packageName)}`;
-      return {
-        capability: { kind: 'datapackage', package: `pkg:${s.ownerName}/${s.packageName}`, iface_version: s.ifaceVersion, model: s.model,
-          ...(iface ? { schemas: iface.outputSchema } : {}), odps_url: `/v1/datapackages/${path}/odps` },
-        iface: iface ? { inputSchema: {}, outputSchema: iface.outputSchema } : null,
-        callRecipe: {
-          method: 'GET', url: `/v1/odata/${path}`,
-          rows: `/v1/datapackages/${path}/rows/{resource}`, csv: `/v1/datapackages/${path}/rows/{resource}?format=csv`,
-          auth: 'An account reads with its own AIMEAT token and its contract; an outside party with the key of the connection file its purchase gave (HTTP Basic or POST /v1/parties/token).',
-          note: `One metered read is one OData entity set, row window or CSV request. The descriptor, the versions and the metadata are not charged. The contract reads the versions with the schemas of interface v${s.ifaceVersion}.`,
-          buy: `POST /v1/exchange/offerings/${o.offeringId}/buy`,
-        },
-        stats, tollMorsels,
-      };
-    }
-
-    // ext-action: schema comes live from the provider's extension action.
-    const act = await offeringExtAction(storage, o);
-    return {
-      capability: act ? {
-        input_schema: act.inputSchema ?? {},
-        output_schema: act.outputSchema ?? {},
-        toll_morsels: act.tollMorsels ?? 0,
-      } : null,
-      iface: act ? { inputSchema: (act.inputSchema ?? {}) as Record<string, unknown>, outputSchema: (act.outputSchema ?? {}) as Record<string, unknown> } : null,
-      callRecipe: {
-        method: 'POST',
-        url: `/v1/ext/${addressSegment(o.ext)}/${o.action}`,
-        auth: 'Your own AIMEAT token — the accepted contract (metered entitlement) authorises the call; no separate API key is issued.',
-        note: 'Each call is metered + charged to your budget at the provider price; the provider’s own upstream keys stay server-side.',
-        mcp: `aimeat_extension_invoke { "extension_name": "${o.ext}", "action": "${o.action}", "input": { … } }`,
-      },
-      stats, tollMorsels: act ? extActionDeclaredToll(act) : null,
-    };
-  }
-
-  /**
    * Offering DETAIL (public) — everything a human or agent needs to decide + integrate: the I/O SCHEMA of
    * the underlying action, the CALL RECIPE (the contract IS the access — you call as yourself, no API key),
    * usage terms, provenance, and usage STATS (reputation). One call, so the app/agent needn't stitch it.
@@ -510,27 +414,8 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
   router.get('/v1/exchange/offerings/:id', async (req: Request, res: Response) => {
     const o = await getOffering(storage, str(req.params.id));
     if (!o) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
-    const ctx = await offeringContext(o);
-    const psp = (await storage.getMemory(o.providerGhii, 'commerce.psp'))?.value ?? undefined;
-    return res.json(success(config.nodeId, {
-      offering: presentOffering(config, o, { declaredToll: ctx.tollMorsels }),
-      capability: ctx.capability, call_recipe: ctx.callRecipe, stats: ctx.stats,
-      // Whether money paid to this seller now is real, said before the buyer pays: `test` is a Stripe
-      // test key (or the node's test money rail), so a card paid now moves no money; `none` is a seller
-      // who cannot take money yet. The listing said "Real money" on a test key until 2026-12-03.
-      money_mode: sellerMoneyMode(config, psp),
-      // Stated before the contract is signed, because every call is charged it. `source` says who set
-      // it: the seller (a toll or a morsel-rail amount they declared), or the node's default.
-      pacing: {
-        toll_morsels: offeringTollMorsels(config, o, ctx.tollMorsels),
-        source: o.unit === 'morsels' || (typeof ctx.tollMorsels === 'number' && ctx.tollMorsels >= 0) ? 'capability' : 'node',
-        burn_rate: config.burnRate,
-        note: 'Morsels of pacing per call, which bound how fast this can be used. A share burns, the operator '
-          + 'keeps its share, and the rest goes to the provider. Pacing is not a price, and calling your own '
-          + 'capability is free.',
-      },
-      odps: { version: ODPS_VERSION, url: `/v1/exchange/offerings/${o.offeringId}/odps.yaml` },
-    }));
+    // The one detail body, which aimeat_exchange_offering_get answers too (services/exchange/offering-read.ts).
+    return res.json(success(config.nodeId, await offeringDetail({ storage, config }, o)));
   });
 
   /**
@@ -545,7 +430,7 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
   async function serveOdps(req: Request, res: Response, format: 'yaml' | 'json'): Promise<Response> {
     const o = await getOffering(storage, str(req.params.id));
     if (!o) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such offering'));
-    const ctx = await offeringContext(o);
+    const ctx = await offeringContext(storage, o);
     const doc = offeringToOdps({
       offering: o, iface: ctx.iface, callRecipe: ctx.callRecipe, stats: ctx.stats,
       rakePercent: commerceFeePercent(config), baseUrl: config.baseUrl, nodeId: config.nodeId,
@@ -573,24 +458,12 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
 
   /** Browse listed offerings (matching a capability or free text). Public. `?stats=1` folds in usage/reputation. */
   router.get('/v1/exchange/offerings', async (req: Request, res: Response) => {
-    // Safety net for the source-of-truth model: bring the CALLER's own projections up to date before
-    // they read the market (bounded to one owner — a browse never reconciles the whole node).
-    if (req.auth) {
-      await reconcileOwnerOfferingsThrottled(storage, resolveIdentity(req.auth, config.nodeId))
-        .catch(err => { logger.warn('GET /v1/exchange/offerings: a stale projection must never break browsing', { error: String(err) }); });
-    }
-    const ext = str(req.query.ext), action = str(req.query.action), q = str(req.query.q);
-    // ANY supplied filter routes to the matcher. Requiring ext AND action together meant
-    // `?ext=` alone fell through to "list everything", which reads as "this provider sells the
-    // whole market". A filter the server accepts and drops is worse than one it rejects.
-    const offerings = ext || action || q
-      ? await filterOfferings(storage, { ext: ext || null, action: action || null, text: q || null })
-      : await listOfferings(storage);
-    if (str(req.query.stats) === '1') {
-      const withStats = await Promise.all(offerings.map(async o => ({ ...presentOffering(config, o), stats: await offeringStats(storage, o) })));
-      return res.json(success(config.nodeId, { offerings: withStats, count: withStats.length }));
-    }
-    return res.json(success(config.nodeId, { offerings: offerings.map(o => presentOffering(config, o)), count: offerings.length }));
+    // The one browse, which aimeat_exchange_offerings asks too (services/exchange/offering-read.ts):
+    // any supplied filter narrows, and the caller's own projections are reconciled first.
+    return res.json(success(config.nodeId, await browseOfferings({ storage, config }, {
+      reconcileFor: req.auth ? resolveIdentity(req.auth, config.nodeId) : null,
+      ext: str(req.query.ext), action: str(req.query.action), q: str(req.query.q), stats: str(req.query.stats) === '1',
+    })));
   });
 
   /**

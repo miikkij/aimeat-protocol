@@ -29,6 +29,10 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-16 — aimeat_provenance_embed, aimeat_company_create, aimeat_company_update (its signatory
+ *     proposal and statement only), aimeat_docsign_validate and aimeat_docsign_lookup count in the limits
+ *     of their REST routes: over MCP they met only the global limit (security review portion 17,
+ *     F-d0224e6276, F-9a84c76d70, F-31ce1d03d7). A route limit may depend on the call's action.
  *   2026-12-16 — aimeat_app_template_propose and aimeat_appdev_proof_attach count in the limits of
  *     POST /v1/appdev/templates and POST /v1/appdev/proofs (30 a minute each): over MCP they met only
  *     the global limit (security review portion 16, coherence C1).
@@ -70,8 +74,21 @@ const AREA_OF_TOOL: ReadonlyMap<string, RateArea> = new Map(
   (Object.entries(AREAS) as Array<[RateArea, readonly string[]]>).flatMap(([area, tools]) => tools.map(t => [t, area] as [string, RateArea])),
 );
 
-/** A tool whose REST twin is ONE route with a limit of its own, and the calls of the tool that are that route's act. */
-interface RouteLimitOfTool { limit: RouteLimit; counts?: (args: Record<string, unknown>) => boolean }
+/**
+ * A tool whose REST twin is ONE route with a limit of its own, and the calls of the tool that are that
+ * route's act. `limit` may be a function of the call's arguments, for a tool whose actions are the acts of
+ * different routes, each with its own limit (aimeat_company_update); null there means no route's act.
+ */
+interface RouteLimitOfTool {
+  limit: RouteLimit | ((args: Record<string, unknown>) => RouteLimit | null);
+  counts?: (args: Record<string, unknown>) => boolean;
+}
+
+/** The actions of aimeat_company_update that are a limited route's act (routes/company/company-verification.ts). */
+const COMPANY_ACTION_LIMIT: Readonly<Record<string, RouteLimit>> = {
+  signatories_propose: 'companies.signatories-proposal',
+  statement: 'companies.statement',
+};
 
 /**
  * The tools whose REST twin carries a named route limit (middleware/rate-limit.ts RouteLimit): the
@@ -96,6 +113,15 @@ const ROUTE_LIMIT_OF_TOOL: ReadonlyMap<string, RouteLimitOfTool> = new Map<strin
   // POST /v1/appdev/templates and POST /v1/appdev/proofs, 30 a minute each (security review portion 16, coherence C1).
   ['aimeat_app_template_propose', { limit: 'appdev.templates' }],
   ['aimeat_appdev_proof_attach', { limit: 'appdev.proofs' }],
+  // Security review portion 17. POST /v1/provenance/embed shares its limit with POST /v1/provenance (F-d0224e6276).
+  ['aimeat_provenance_embed', { limit: 'provenance.declare' }],
+  // POST /v1/companies, and a company's signatory proposal and statement routes (F-9a84c76d70). An update of
+  // the details, a register check (counted by its service on both surfaces) and a discard are not counted.
+  ['aimeat_company_create', { limit: 'companies.create' }],
+  ['aimeat_company_update', { limit: (a) => (typeof a.action === 'string' && Object.hasOwn(COMPANY_ACTION_LIMIT, a.action) ? COMPANY_ACTION_LIMIT[a.action] : null) }],
+  // POST /v1/docsign/validate and GET /v1/docsign/lookup/:sha256, 20 and 120 a minute (F-31ce1d03d7).
+  ['aimeat_docsign_validate', { limit: 'docsign.validate' }],
+  ['aimeat_docsign_lookup', { limit: 'docsign.lookup' }],
 ]);
 
 /** The limit one call of `tool` with `args` counts in: its area's, its route's, or none. */
@@ -105,7 +131,8 @@ function limitOfCall(tool: string, args: unknown): RateArea | RouteLimit | null 
   const route = ROUTE_LIMIT_OF_TOOL.get(tool);
   if (!route) return null;
   const given = args && typeof args === 'object' ? args as Record<string, unknown> : {};
-  return !route.counts || route.counts(given) ? route.limit : null;
+  const limit = typeof route.limit === 'function' ? route.limit(given) : route.limit;
+  return limit && (!route.counts || route.counts(given)) ? limit : null;
 }
 
 export interface AreaRateLimitDeps {

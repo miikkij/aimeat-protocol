@@ -19,8 +19,13 @@
  * @structure registerExchangeRunTools() — registers 6 tools (app-tool invoke · work start/deliver/list · proposals/decide)
  * @usage
  *   import { registerExchangeRunTools } from './exchange-run.js';
- *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes);
+ *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-16 — aimeat_app_tool_invoke runs the metered path of its REST twin
+ *     (services/app-tools/metered-invoke.ts) with the session's roles and scopes, so an agent's metered call
+ *     is recorded as the agent's and writes the account events REST writes; aimeat_exchange_work_deliver
+ *     runs services/exchange/work-deliver.ts, which POST /v1/exchange/work/:id/deliver runs too (security
+ *     review portion 17, coherence C3, C5). Takes the session's caller.
  *   2026-12-08 — aimeat_app_tool_invoke refuses a tool of an app in operator custody (APP_IN_CUSTODY).
  *   2026-12-07 — aimeat_app_tool_invoke passes the node config to the manifest read, so a closed node
  *     finds a manifest stored at the signed-in level.
@@ -101,49 +106,40 @@
  */
 import { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, CapabilityRecord } from '../storage/interface.js';
+import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { readEntitlementForCall } from '../services/metered/entitlements.js';
 import { getOffering } from '../services/exchange/market.js';
 import {
-    type AgentWork, newWorkId, putWork, getWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
-    claimWorkForDelivery, releaseWorkClaim,
+    type AgentWork, newWorkId, putWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
 } from '../services/exchange/work.js';
+import { deliverWork } from '../services/exchange/work-deliver.js';
 import { refuseWorkBetween } from '../services/work/parties.js';
 import {
     getProposal, listProposalsForOwner, supersedeWithProposal, putProposal, CONTRACT_ENDED_TEXT,
 } from '../services/exchange/proposals.js';
-import { authoriseMeteredCall, type ProductRefusal } from '../services/metered/access.js';
-import type { MeteredEntitlement } from '../services/metered/entitlements.js';
 import { takeDesignations } from '../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../services/call-timing.js';
-import { meteredRefusalText } from '../services/extension-access/metered-response.js';
 import { applyLockedInput, isToolPriced } from '../models/app-tool-schemas.js';
 import { appToolManifestIds, loadPublicToolManifest, resolveToolManifestId } from '../services/app-tools/manifest-read.js';
+import { invokeMeteredAppTool, appToolBindingFor } from '../services/app-tools/metered-invoke.js';
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { appDisplayName, appOwnerName } from '../services/app/app-ref.js';
 import { checkAppToolInputOrRefuse } from '../services/app/tool-input-refusal.js';
-import { getInterfaceVersion } from '../services/app/tool-interfaces.js';
 import { sendDirectMessage } from '../services/message/send.js';
 import type { PeerInfo } from '../services/federation.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
-import { provenanceForWrite, provenanceDeclarationRefusal } from '../services/ai/provenance.js';
 import { logger } from '../utils/logger.js';
-import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { paceFreeToolUse } from '../commerce/app-tool-catalog.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { pacingReceipt } from '../services/metered/settlement.js';
-import { appToolBindingRefusal } from '../services/capabilities/invoke.js';
-import { findBackingCapability } from '../services/component/address.js';
-
-/** An app tool's binding, resolved for one call: the capability it runs and the interface version it was pinned at. */
-interface BoundTool { cap: CapabilityRecord; pinnedVersion: number | undefined; providerGhii: string }
-
+import { mintInternalPass } from '../services/extension-access/internal-pass.js';
+import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 
 export function registerExchangeRunTools(
     mcp: McpServer,
@@ -154,10 +150,14 @@ export function registerExchangeRunTools(
     /** What this session holds. An app tool bound to a capability over a remote MCP tool asks for
      *  mcp:use in it, as the REST twin does. */
     scopes: string[],
+    /** The session's caller (mcp/register-all.ts): its roles and scopes go with a metered app-tool call.
+     *  Left out (a suite's own server), the agent session caller is built the way register-all builds it. */
+    callerOfSession?: () => CallerContext,
 ): void {
     const agentGaii = getAgentGaii();
     const owner = localAccountName(agentGaii);
     const callerGaii = agentGaii;
+    const caller = callerOfSession ?? (() => agentSessionCaller(getAgentGaii(), '', scopes ?? [], config.nodeId, storage));
 
     const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
     const fail = (msg: string) => ({ content: [{ type: 'text' as const, text: msg }], isError: true as const });
@@ -214,116 +214,55 @@ export function registerExchangeRunTools(
             if (!inputCheck.ok) return fail(`INVALID_INPUT: ${inputCheck.message}`);
 
             const coordExt = `apptool:${ownerName}/${app}`;
+            const ref = { ownerName, filename: app, toolName: tool, tool: toolDef };
 
-            // The SAME decision the REST twin makes, from the same function — not a re-derivation of
-            // it, and no fabricated Response to reach it through.
+            // The metered path its REST twin runs (services/app-tools/metered-invoke.ts), asked with this
+            // session: who the app serves, the decision, the binding, the call, the account events and the
+            // beneficiary split. This copy asked the decision without the session, so an agent's metered
+            // call was recorded as its owner's own, and it wrote no account event.
             //
-            // ASKED BEFORE CHECKING WHETHER A RIGHT EXISTS. This door used to look up the
-            // entitlement first and refuse NO_CONTRACT when there was none, which reads as a
-            // reasonable pre-check and is the exact move that hid the owner-free rule on the REST
-            // twin until v1.3.0: an owner has no contract with themselves, so their own tool was
-            // unreachable from chat while the same tool answered over HTTP. The chokepoint decides
-            // owner-free BEFORE it looks for an entitlement (metered-access.ts step 1), so asking it
-            // first is what makes the two doors agree. `no_right` is the refusal that used to be
-            // fabricated here, and it keeps the hint that says what to do about it.
-            const label = `${app}/${tool}`;
-            // Who the app serves, before anything is charged (services/members-only.ts); the REST twin
-            // asks the same function. The settled call used to reach the paywall on this route's
-            // pass, which skipped the question.
-            if (await membersOnlyRefusalForCapability(storage, toolDef.action_id, callerGaii, ownerName)) {
-                return fail(`MEMBERS_ONLY: ${MEMBERS_ONLY_MESSAGE}`);
-            }
-
-            // Resolve the binding from the PINNED interface snapshot (the freeze), else the tool's
-            // current binding. A CONTRACT is pinned to the interface version it was signed at, so a
-            // provider can ship a newer app without breaking a live integration. The owner's own
-            // call has nothing to pin — they get their current binding, which is theirs to change.
-            // The manifest NAMES a capability; it does not confer one (services/capabilities/invoke.ts
-            // appToolBindingRefusal; secaudit 2026-10).
-            const bindingFor = async (ent: MeteredEntitlement | null): Promise<BoundTool | ProductRefusal> => {
-                const pinnedVersion = ent?.surface && ent.surface.kind === 'app-tool' ? ent.surface.ifaceVersion : undefined;
-                const providerGhii = ent?.providerGhii ?? `${ownerName}@${config.nodeId}`;
-                const iface = pinnedVersion ? await getInterfaceVersion(storage, providerGhii, app, tool, pinnedVersion) : null;
-                const binding = iface?.binding ?? toolDef.action_id ?? null;
-                if (!binding) return { statusCode: 422, code: 'TOOL_NOT_INVOKABLE', message: 'this tool has no capability binding to invoke' };
-                // A bare binding names the app owner's own extension (services/component/address.ts).
-                const cap = await findBackingCapability(storage, binding, ownerName);
-                if (!cap) return { statusCode: 404, code: 'CAPABILITY_NOT_FOUND', message: `backing capability not found (${binding})` };
-                const misbound = appToolBindingRefusal(cap, ownerName, `${ownerName}/${app}`, tool);
-                if (misbound) return misbound;
-                return { cap, pinnedVersion, providerGhii };
-            };
-            // Under a contract or a grant the binding is resolved INSIDE the chokepoint, from the
-            // entitlement it found and before it charges, so a tool that cannot run is refused with
-            // nothing taken (refused_product). It was resolved after the settle: a mis-bound
-            // capability was refunded and a missing one kept the charge (secaudit 2026-10-31 inv-05).
-            let bound = null as BoundTool | null;
-            const outcome = await authoriseMeteredCall({
-                config, storage, caller: callerGaii,
-                product: { ext: coordExt, action: tool, label, providerOwner: ownerName },
-                productRefusal: async (ent) => {
-                    const b = await bindingFor(ent);
-                    if ('code' in b) return b;
-                    bound = b;
-                    return null;
-                },
+            // ASKED BEFORE CHECKING WHETHER A RIGHT EXISTS: an owner has no contract with themselves, and
+            // the chokepoint decides owner-free before it looks for an entitlement (metered/access.ts step 1).
+            const session = caller().auth;
+            const metered = await invokeMeteredAppTool({ storage, config }, {
+                ...ref, toolInput, callerGaii, meteredCaller: callerGaii,
+                session: { roles: session.roles, scopes: session.scopes, appGrantId: null },
+                token: getToken() ?? '', authority: { scopes },
             });
-            if (outcome.kind === 'no_right' && isToolPriced(toolDef)) {
+            if (metered.kind === 'refused') return fail(`${metered.code}: ${metered.message}`);
+            if (metered.kind === 'done') return ok(metered.body);
+
+            // No right: a priced tool needs a contract; a free one runs paced, as on the REST twin.
+            if (isToolPriced(toolDef)) {
                 return fail(`NO_CONTRACT: accept a contract for "${ownerName}/${app}/${tool}" first (aimeat_exchange_accept with its offering_id)`);
             }
-            if (outcome.kind !== 'settled' && outcome.kind !== 'free_owner' && outcome.kind !== 'no_right') {
-                const r = meteredRefusalText(outcome, label, config);
-                return fail(`${r.code}: ${r.message}`);
-            }
-            // The owner's own call and a call with no right charge nothing here, so their binding is
-            // resolved now, before the pacing below.
-            if (!bound) {
-                const b = await bindingFor(outcome.kind === 'settled' ? outcome.entitlement : null);
-                if ('code' in b) {
-                    if (outcome.kind === 'settled') await outcome.refund();
-                    return fail(`${b.code}: ${b.message}`);
-                }
-                bound = b;
-            }
-            const { cap, pinnedVersion, providerGhii } = bound;
+            const b = await appToolBindingFor({ storage, config }, ref)(null);
+            if ('code' in b) return fail(`${b.code}: ${b.message}`);
+            const { cap, providerGhii } = b;
 
             // A tool with no money price and no contract runs free in money but is paced: its pacing
             // amount is charged before the call, as on the REST twin (commerce/app-tool-catalog.ts).
-            const paced = outcome.kind === 'no_right'
-                // The shared anonymous principal is refused a paced use, as on the REST twin (routes/webmcp.ts).
-                ? await paceFreeToolUse({ config, storage, caller: callerGaii, anonymous: isAnonymousPrincipal({ sub: callerGaii, owner }), ownerName, appId: app, tool: toolDef, capRef: cap.source?.ref })
-                : { kind: 'run' as const, pass: 'settled' as const, charge: null };
+            // The shared anonymous principal is refused a paced use, as on the REST twin (routes/webmcp.ts).
+            const paced = await paceFreeToolUse({ config, storage, caller: callerGaii, anonymous: isAnonymousPrincipal({ sub: callerGaii, owner }), ownerName, appId: app, tool: toolDef, capRef: cap.source?.ref });
             if (paced.kind === 'insufficient') return fail(`INSUFFICIENT_MORSELS: ${insufficientMorselsMessage(config, paced.toll)}`);
             if (paced.kind === 'anonymous') return fail('AUTH_REQUIRED: sign in to use this tool');
 
-            // Settled → invoke; refund on throw (never leave a phantom charge).
             try {
                 const { invokeCapability } = await import('../services/capabilities/invoke.js');
-                const { mintInternalPass } = await import('../services/extension-access/internal-pass.js');
-                // Settled above on this app-tool's coordinate. The capability then runs over the node's
-                // own HTTP surface and meets the raw paywall, which cannot know which product was bought —
-                // so it billed the same contract a second time. One call, one settlement, whichever twin
-                // of this route the caller reached (the REST WebMCP path carries the same pass).
                 const startedAt = Date.now();
-                // As on the REST route, a missing contract permits only an unpriced tool. That
-                // pass retires sibling app-tool prices, while the action's own price still applies.
+                // As on the REST route, a missing contract permits only an unpriced tool. That pass
+                // retires sibling app-tool prices, while the action's own price still applies.
                 const invoked = await invokeCapability(config, storage, cap, toolInput,
-                    callerGaii, getToken() ?? '', 'normal', mintInternalPass(coordExt, tool, outcome.kind === 'no_right' ? paced.pass : 'settled'), { scopes });
-                // Measured, so the provider can propose a service commitment from evidence rather
-                // than from a guess (services/call-timing.ts). The REST twin has recorded this since
-                // it was written, so a capability's published p50/p95 described its HTTP traffic only
-                // — and an agent calling the same tool contributed nothing to the number a buyer
-                // reads before committing.
+                    callerGaii, getToken() ?? '', 'normal', mintInternalPass(coordExt, tool, paced.pass), { scopes });
+                // Measured, so the provider can propose a service commitment from evidence (services/call-timing.ts).
                 recordCallDuration(storage, providerGhii, coordExt, tool, Date.now() - startedAt);
-                // Delivered → book whoever the provider owes a share of this call, out of their own cut.
+                // Nothing settled, so nothing is shared; the designation block is still not the buyer's.
                 const shared = takeDesignations(invoked.result);
-                if (outcome.kind === 'settled') await outcome.accrue(shared.designations);
                 return ok({
-                    app: `${ownerName}/${app}`, tool, iface_version: pinnedVersion ?? null, metered: outcome.kind === 'settled', result: shared.result,
+                    app: `${ownerName}/${app}`, tool, iface_version: null, metered: false, result: shared.result,
                     ...(paced.charge && paced.charge.morsels > 0 ? { pacing: pacingReceipt(paced.charge) } : {}),
                 });
             } catch (err) {
-                if (outcome.kind === 'settled') await outcome.refund();
                 await paced.charge?.reverse();
                 const e = err as { code?: string; message?: string };
                 return fail(`${e.code ?? 'TOOL_INVOKE_FAILED'}: ${e.message ?? 'tool invocation failed (you were refunded)'}`);
@@ -380,75 +319,19 @@ export function registerExchangeRunTools(
             annotations: annotationsFor('aimeat_exchange_work_deliver'),
         },
         async ({ work_id, output, note, ai_provenance, ai_provenance_id }) => {
-            const w = await getWork(storage, work_id);
-            if (!w || w.providerOwner !== owner) return fail('NOT_FOUND: no such work of yours to deliver');
-            if (w.state !== 'open') return fail(`WORK_NOT_OPEN: work is ${w.state}`);
-            // Work the A2A door opened has no local caller (consumerOwner ''), and settles only through
-            // its own x402 payment, as on POST /v1/exchange/work/:id/deliver: paid, it is delivered with
-            // no metering; unpaid, it is refused and never charged to a local contract
-            // (secaudit2026oct22, self-asserted-gaii-settled-as-local-consumer).
-            const foreign = w.consumerOwner === '';
-            if (foreign && !(w.chargedUnits > 0)) return fail('A2A_UNPAID: this work came from an agent on another node and is not paid for yet. Deliver it after the payment arrives.');
-            const before = foreign ? null : await readEntitlementForCall(storage, w.consumerGaii, w.ext, w.action);
-            if (!foreign && (!before || before.state !== 'active')) return fail('CONTRACT_INACTIVE: the consumer contract is no longer active — cannot settle this delivery');
-            // The provenance refusal is asked BEFORE the settlement (invariant 14). provenanceForWrite
-            // below throws the same refusal, and when it ran after the charge the buyer was debited,
-            // the work stayed open, and a retry charged again.
-            const declared = toDeclaredProvenance(ai_provenance);
-            const provenanceRefused = await provenanceDeclarationRefusal(storage, {
-                principal: callerGaii, declaredId: ai_provenance_id, declared, enabled: config.aiProvenance, scopes,
-            });
-            if (provenanceRefused) return fail(`${provenanceRefused.code}: ${provenanceRefused.message}`);
-            // Claimed before it settles, as POST /v1/exchange/work/:id/deliver does: of two deliveries
-            // at the same moment, the second is refused here and charges nothing.
-            if (!await claimWorkForDelivery(storage, w.workId)) return fail('WORK_NOT_OPEN: this work is being delivered or was delivered already');
-            const workLabel = `${w.agentGaii}:${w.taskType}`;
-            const outcome = foreign ? null : await authoriseMeteredCall({
-                config, storage, caller: w.consumerGaii,
-                product: { ext: w.ext, action: w.action, label: workLabel },
-            });
-            if (outcome) {
-                if (outcome.kind !== 'settled' && outcome.kind !== 'free_owner') await releaseWorkClaim(storage, w);
-                if (outcome.kind === 'no_right') return fail('NO_CONTRACT: no active contract to settle against');
-                if (outcome.kind !== 'settled' && outcome.kind !== 'free_owner') {
-                    const r = meteredRefusalText(outcome, workLabel, config);
-                    return fail(`${r.code}: ${r.message}`);
-                }
-            }
-            const after = foreign ? null : await readEntitlementForCall(storage, w.consumerGaii, w.ext, w.action);
-            const charged = foreign ? w.chargedUnits : (after && before ? Math.max(0, after.budget.spentUnits - before.budget.spentUnits) : 0);
-            // The delivering provider may name who shares this task's revenue, the same way a
-            // capability does — it is their own cut either way, and the pool size stays their config.
-            const shared = takeDesignations(output ?? null);
-            if (outcome?.kind === 'settled') await outcome.accrue(shared.designations);
-            // TARGET-058, and this is the sharpest commercial case on the surface: THIS is the thing
-            // the buyer paid for. The hash covers the output as STORED (after the beneficiary
-            // designations are taken out of it) plus the delivery note, because that pair is exactly
-            // what the consumer receives and reads.
-            const aiProvenanceId = await provenanceForWrite(storage, {
-                // The RESOLVED caller, never a field off the work item: whoever holds this token is
-                // who delivered, and this is the one place an attribution could otherwise be planted.
-                principal: callerGaii,
-                scopes,
-                content: `${JSON.stringify(shared.result ?? null)}\n\n${note ?? ''}`,
-                declaredId: ai_provenance_id,
-                declared,
+            // The delivery POST /v1/exchange/work/:id/deliver runs (services/exchange/work-deliver.ts): the
+            // claim, the settlement, the beneficiary split, the `_revenue` strip and the provenance stamp.
+            const out = await deliverWork({ storage, config }, {
+                workId: work_id, owner, principal: callerGaii, scopes, output: output ?? null, note,
+                declared: toDeclaredProvenance(ai_provenance), declaredId: ai_provenance_id,
                 pipeline: 'mcp.exchange_work_deliver',
-                // Delivered privately to one buyer, and a buyer is a person deciding what to do with
-                // an answer — which is what decides whether a label is owed.
-                surface: { visibility: 'private', humanAudience: true },
-                labelPolicy: config.aiLabelPublic,
-                nodeId: config.nodeId,
-                baseUrl: config.baseUrl,
-                enabled: config.aiProvenance,
             });
-            w.state = 'delivered'; w.output = shared.result ?? null; w.chargedUnits = charged; w.deliveredAt = new Date().toISOString();
-            if (aiProvenanceId) w.aiProvenanceId = aiProvenanceId;
-            if (note) w.note = note.slice(0, 2000);
-            await putWork(storage, w);
+            if (!out.ok) return fail(`${out.code}: ${out.message}`);
+            const w = out.work;
+            const aiProvenanceId = out.aiProvenanceId;
             // A buyer from another node has nobody on this node to tell; it reads the result at the
             // A2A endpoint it created the work through.
-            if (!foreign) await notify(w.consumerOwner, 'EXCHANGE — your agent work was delivered',
+            if (out.settledLocally) await notify(w.consumerOwner, 'EXCHANGE — your agent work was delivered',
                 `Your "${w.taskType}" task (work ${w.workId}) was delivered by ${owner} and charged to your contract.`);
             return ok({ work: await view(w), ...(await writeProvenanceEcho(storage, config, aiProvenanceId)) });
         },

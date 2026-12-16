@@ -17,6 +17,9 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-16 — The metered path (members only, the decision, the binding, the call, the account events,
+ *     the beneficiary split) moved as it was to services/app-tools/metered-invoke.ts, which
+ *     aimeat_app_tool_invoke runs too (security review portion 17, coherence C5).
  *   2026-12-08 — A tool of an app in operator custody answers 423 APP_IN_CUSTODY.
  *   2026-12-07 — The listing and the invoke serve a manifest stored at the signed-in level on a closed
  *     node, where a public write is stored at that level.
@@ -86,12 +89,11 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, AppRecord, CapabilityRecord } from '../storage/interface.js';
+import type { Storage, AppRecord } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { callAuthority } from '../auth/effective-scopes.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
 import { appToolBindingRefusal } from '../services/capabilities/invoke.js';
 import { resolveIdentity, callerPrincipal, localAccountName } from '../utils/gaii.js';
 import { appToolsKey, isToolPriced, toolMoneyPrices, presentToolPacing, applyLockedInput, type AppTool } from '../models/app-tool-schemas.js';
@@ -102,27 +104,17 @@ import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { pacingReceipt } from '../services/metered/settlement.js';
 import { publicManifestTools, toolPacing, paceFreeToolUse } from '../commerce/app-tool-catalog.js';
 import { checkAppToolInputOrRefuse } from '../services/app/tool-input-refusal.js';
-import { getInterfaceVersion } from '../services/app/tool-interfaces.js';
-import { authoriseMeteredCall, type ProductRefusal } from '../services/metered/access.js';
-import type { MeteredEntitlement } from '../services/metered/entitlements.js';
 import { refuseAppToolInvokeWithoutWord } from './webmcp-invoke-gate.js';
-import { takeDesignations } from '../commerce/beneficiary-designation.js';
-import { respondMeteredRefusal } from '../services/extension-access/metered-response.js';
 import { mintInternalPass } from '../services/extension-access/internal-pass.js';
 import { logger } from '../utils/logger.js';
-import { recordCallDuration } from '../services/call-timing.js';
-import { recordAccountEvent, recordFirstUse } from '../services/account/events.js';
-import { ownerGhiiOf } from '../utils/gaii.js';
 import { findBackingCapability } from '../services/component/address.js';
+import { invokeMeteredAppTool } from '../services/app-tools/metered-invoke.js';
 import { buildAppAgentSurface } from '../services/app/agent-surface.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
 
 /** The WebMCP draft this bridge mirrors (W3C Web Machine Learning CG). */
 const WEBMCP_SPEC = 'https://github.com/webmachinelearning/webmcp';
-
-/** An app tool's binding, resolved for one call: the capability it runs and the interface version it was pinned at. */
-interface BoundTool { cap: CapabilityRecord; pinnedVersion: number | undefined; providerGhii: string }
 
 /**
  * True when an app must not be described on a public surface (gated, priced, or moderated away).
@@ -295,111 +287,25 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     // free whether or not they ever bought a contract against themselves, and pre-filtering on "do
     // they hold something" is exactly how that rule went missing here while three other doors had it.
     if (req.auth && !isAnonymousPrincipal(req.auth)) {
-      const callerGaii = resolveIdentity(req.auth, config.nodeId);
-      // The capability runs as the owner, as it always has. The metered call names the app, so an
-      // app's spending is attributable instead of arriving as its owner's own.
-      const meteredCaller = callerPrincipal(req.auth, config.nodeId);
-      const coordExt = `apptool:${ownerName}/${filename}`;
-      // Who the app serves, before anything is charged (services/members-only.ts). The settled call
-      // used to reach the paywall on this route's pass, which skipped the question.
-      if (await membersOnlyRefusalForCapability(storage, tool.action_id, callerGaii, ownerName)) {
-        res.status(403).json(error(config.nodeId, 'MEMBERS_ONLY', MEMBERS_ONLY_MESSAGE));
+      // The metered path aimeat_app_tool_invoke runs too (services/app-tools/metered-invoke.ts): who the
+      // app serves, the decision with this session, the binding, the call, the account events and the
+      // beneficiary split. The capability runs as the owner, as it always has; the metered call names
+      // the app, so an app's spending is attributable instead of arriving as its owner's own.
+      const out = await invokeMeteredAppTool({ storage, config }, {
+        ownerName, filename, toolName, tool, toolInput,
+        callerGaii: resolveIdentity(req.auth, config.nodeId),
+        meteredCaller: callerPrincipal(req.auth, config.nodeId),
+        session: { roles: req.auth.roles, scopes: req.auth.scopes, appGrantId: req.auth.app_grant ?? null },
+        token: (req.headers.authorization || '').replace('Bearer ', ''),
+        authority: callAuthority(req.auth),
+      });
+      if (out.kind === 'refused') {
+        const body = error(config.nodeId, out.code, out.message, undefined, out.details);
+        res.status(out.status).json(out.challenge && out.status === 402 ? { ...body, ...paymentChallenge(config) } : body);
         return;
       }
-      // A CONTRACT is pinned to the interface version it was signed at, so the provider can ship a
-      // newer app without breaking a live integration. The owner's own call has nothing to pin —
-      // they get their current binding, which is theirs to change. The manifest NAMES a capability;
-      // it does not confer one (services/capabilities/invoke.ts appToolBindingRefusal; secaudit 2026-10).
-      const bindingFor = async (ent: MeteredEntitlement | null): Promise<BoundTool | ProductRefusal> => {
-        const pinnedVersion = ent?.surface && ent.surface.kind === 'app-tool' ? ent.surface.ifaceVersion : undefined;
-        const providerGhii = ent?.providerGhii ?? `${ownerName}@${config.nodeId}`;
-        const iface = pinnedVersion ? await getInterfaceVersion(storage, providerGhii, filename, toolName, pinnedVersion) : null;
-        const binding = iface?.binding ?? tool.action_id ?? null;
-        if (!binding) return { statusCode: 422, code: 'TOOL_NOT_INVOKABLE', message: 'This tool is not wired to anything that can run, so there is nothing to call yet.' };
-        const cap = await findBackingCapability(storage, binding, ownerName);
-        if (!cap) return { statusCode: 404, code: 'CAPABILITY_NOT_FOUND', message: `Backing capability not found: ${binding}` };
-        const misbound = appToolBindingRefusal(cap, ownerName, appRef, toolName);
-        if (misbound) return misbound;
-        return { cap, pinnedVersion, providerGhii };
-      };
-      // Under a contract or a grant the binding is resolved INSIDE the chokepoint, from the
-      // entitlement it found and before it charges, so a tool that cannot run takes nothing it has to
-      // give back (refused_product). It was resolved after the settle: a mis-bound capability was
-      // refunded and a missing one kept the charge (secaudit 2026-10-31 inv-05).
-      let bound = null as BoundTool | null;
-      const outcome = await authoriseMeteredCall({
-        config, storage, caller: meteredCaller,
-        session: { roles: req.auth.roles, scopes: req.auth.scopes, appGrantId: req.auth.app_grant ?? null },
-        product: { ext: coordExt, action: toolName, label: `${filename}/${toolName}`, providerOwner: ownerName },
-        productRefusal: async (ent) => {
-          const b = await bindingFor(ent);
-          if ('code' in b) return b;
-          bound = b;
-          return null;
-        },
-      });
-
-      if (outcome.kind !== 'no_right') {
-        if (outcome.kind !== 'settled' && outcome.kind !== 'free_owner') {
-          respondMeteredRefusal(config, res, outcome, `${filename}/${toolName}`);
-          return;
-        }
-        // The owner's own call charges nothing, so its binding is resolved now.
-        if (!bound) {
-          const b = await bindingFor(outcome.kind === 'settled' ? outcome.entitlement : null);
-          if ('code' in b) {
-            if (outcome.kind === 'settled') await outcome.refund();
-            res.status(b.statusCode).json(error(config.nodeId, b.code, b.message));
-            return;
-          }
-          bound = b;
-        }
-        const { cap, pinnedVersion, providerGhii } = bound;
-        const jwt = (req.headers.authorization || '').replace('Bearer ', '');
-        try {
-          const { invokeCapability } = await import('../services/capabilities/invoke.js');
-          const startedAt = Date.now();
-          // The capability runs over this node's own HTTP surface and meets the raw-invoke paywall,
-          // which cannot know which product was bought. The pass says this call was already ruled on.
-          const invoked = await invokeCapability(config, storage, cap, toolInput,
-            callerGaii, jwt, 'normal', mintInternalPass(coordExt, toolName), callAuthority(req.auth));
-          // Measured so the provider can propose a service commitment from evidence (call-timing.ts).
-          recordCallDuration(storage, providerGhii, coordExt, toolName, Date.now() - startedAt);
-
-          // The CALLER's own record. Two shapes, not one row per call: a tool can be invoked
-          // hundreds of times an hour, and a row each would fill the window in minutes while the
-          // per-call record already exists in UsageCall. The first time is news; a call that cost
-          // something is always news; the nine-hundredth free call is not.
-          const callerOwner = ownerGhiiOf(meteredCaller);
-          const toolSubject = `${ownerName}/${filename}#${toolName}`;
-          if (outcome.kind === 'settled' && outcome.charged > 0) {
-            void recordAccountEvent(storage, {
-              ownerGhii: callerOwner, kind: 'app_tool_paid', actorGaii: meteredCaller,
-              subject: toolSubject, link: `/v1/profile?tab=usage`,
-              data: {
-                app: `${ownerName}/${filename}`, tool: toolName,
-                // A money contract charged micro-units; a morsel-rail contract charged pacing, not a price.
-                amount: outcome.entitlement.unit === 'money'
-                  ? `${outcome.charged} ${outcome.entitlement.currency ?? 'EUR'} micro-units`
-                  : `${outcome.charged} morsels of pacing`,
-              },
-            }, config);
-          } else {
-            void recordFirstUse(storage, {
-              ownerGhii: callerOwner, kind: 'app_tool_first_use', actorGaii: meteredCaller,
-              subject: toolSubject, link: `/v1/profile?tab=usage`,
-              data: { app: `${ownerName}/${filename}`, tool: toolName },
-            }, config);
-          }
-          // Delivered → book the provider's beneficiaries out of the provider's own cut.
-          const shared = takeDesignations(invoked.result);
-          if (outcome.kind === 'settled') await outcome.accrue(shared.designations);
-          res.json(success(config.nodeId, { app: appRef, tool: toolName, iface_version: pinnedVersion ?? null, metered: outcome.kind === 'settled', result: shared.result }));
-        } catch (err) {
-          if (outcome.kind === 'settled') await outcome.refund();
-          const e = err as { statusCode?: number; code?: string; message?: string; details?: unknown };
-          res.status(e.statusCode || 502).json(error(config.nodeId, e.code || 'TOOL_INVOKE_FAILED', e.message || 'Tool invocation failed', undefined, e.details));
-        }
+      if (out.kind === 'done') {
+        res.json(success(config.nodeId, out.body));
         return;
       }
       // no_right → the checkout (priced) or the free invoke below.

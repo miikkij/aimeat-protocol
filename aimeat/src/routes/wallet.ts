@@ -11,6 +11,8 @@
  *   - GET  /v1/wallet/history      — deprecated alias for /transactions
  *   - POST /v1/wallet/request      — request daily allowance morsels
  * @version-history
+ *   2026-12-16 — GET /v1/wallet/transactions reads and shows its rows through services/wallet/transactions.ts,
+ *     which aimeat_wallet_transactions calls too; same answer (security review portion 17, coherence C6).
  *   2026-12-02 — GET /v1/wallet is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   2026-11-14 — GET /v1/wallet/transactions reads `limit` as aimeat_wallet_transactions takes it (1 to
  *     200), which the connector's copy of the tool sends (unit 2b, B18).
@@ -51,6 +53,7 @@ import { requireAuth, requireScope, requireRole } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
 import { walletStanding } from '../services/wallet/wallet-standing.js';
+import { readOwnerTransactions, walletTransactionView } from '../services/wallet/transactions.js';
 import { grantDailyAllowance } from '../services/daily-allowance.js';
 import { MorselRequestSchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
@@ -146,10 +149,8 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
       : Math.min(200, Math.max(1, parseInt(req.query.per_page as string ?? '50', 10)));
 
     const ownerName = req.auth!.owner as string;
-    const ghiiRecord = await storage.getGHIIByOwner(ownerName);
-    let transactions: WalletTransaction[] = ghiiRecord
-      ? await storage.getTransactions(ghiiRecord.ghii, 100_000)
-      : [];
+    // The read and the row view aimeat_wallet_transactions answers too (services/wallet/transactions.ts).
+    let transactions: WalletTransaction[] = await readOwnerTransactions(storage, ownerName, 100_000);
     if (typeFilter) {
       transactions = transactions.filter(tx => tx.type === typeFilter);
     }
@@ -159,17 +160,7 @@ export function walletRouter(config: AimeatConfig, storage: Storage): Router {
 
     res.json(success(config.nodeId, {
       '@context': DEFAULT_CONTEXT,
-      transactions: paged.map(tx => ({
-        '@type': 'schema:TransferAction',
-        id: tx.id,
-        type: tx.type,
-        amount: tx.amount,
-        counterparty_gaii: tx.counterpartyGaii,
-        tracking_code: tx.trackingCode,
-        // Who made the call, when that was not you: one of your agents, or an app you connected.
-        initiator_gaii: tx.initiatorGaii ?? null,
-        timestamp: tx.timestamp,
-      })),
+      transactions: paged.map(tx => ({ '@type': 'schema:TransferAction', ...walletTransactionView(tx) })),
       total: transactions.length,
     }, undefined, { page, per_page: perPage, total: transactions.length }));
   });

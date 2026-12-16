@@ -32442,7 +32442,10 @@ paths:
         unaccepted price. The entitlement's consumer is always the caller's own owner (strictly
         cross-owner). PREFERRED: pass `offering_id` (works for both ext-action and app-tool offerings; an
         app-tool contract is pinned to the offering's interface version). LEGACY: pass `ext` + `action` +
-        `contract_ref` for a raw ext-action. Body: `{ offering_id?, ext?, action?, contract_ref?,
+        `contract_ref` for a raw ext-action. The `ext` of a raw ext-action is found by the namespace rule:
+        the bare record, then the caller's own `<caller>/<name>`, then the one account holding the short
+        name, so `weather` reaches `bob/weather`; the contract is keyed by the stored name, as
+        `aimeat_exchange_accept` keys it. Body: `{ offering_id?, ext?, action?, contract_ref?,
         cap_units?, plan_id?, app_id?, escrow_party? }`. Response `data`: `{ entitlement: {...} }`. An
         ext-action offering whose provider does not own the extension answers 409
         OFFERING_PROVIDER_MISMATCH.
@@ -33177,7 +33180,10 @@ paths:
         open + unpaid. Work an agent on another node opened over A2A settles only through its own x402
         payment: paid, it is delivered with no metering; unpaid, it answers 402 A2A_UNPAID and stays
         open. The delivery claims the work before it settles, so of two deliveries at the same
-        moment one settles and the other is 409 WORK_NOT_OPEN. Returns `{ work }`; a delivered work has `ai_provenance_id` and the record
+        moment one settles and the other is 409 WORK_NOT_OPEN. A delivery settled on a money contract
+        books the provider's beneficiary split, and an `output` carrying `_revenue: { beneficiaries }`
+        names this task's beneficiaries; the block is taken out of the stored output, so the buyer never
+        reads it (the same delivery as `aimeat_exchange_work_deliver`). Returns `{ work }`; a delivered work has `ai_provenance_id` and the record
         itself under `ai_provenance` (`{ id, record, record_url }`), because the record is private and
         the buyer cannot resolve the id at `/v1/provenance/{id}`. An agent that declares nothing is
         stamped model-written; an owner delivering by hand is not stamped.

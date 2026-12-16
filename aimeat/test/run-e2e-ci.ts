@@ -12,6 +12,10 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-mcp-exchange-twins.ts joins the list (not the guard tier): the EXCHANGE and wallet
+ *     tools answer what their REST twins answer (security review portion 17, coherence C1 to C6).
+ *   2026-12-16 -- e2e-mcp-a1d-limits.ts joins the list (not the guard tier): company and docsign tools count
+ *     in their REST route's limit over MCP too (security review portion 17).
  *   2026-12-16 -- e2e-anonymous-shared-agent-writes.ts joins the list (not the guard tier): the shared
  *     anonymous agent's skill links and crew are not changed by one visitor (security review portion 16).
  *   2026-12-16 -- e2e-mcp-appdev-limits.ts joins the list (not the guard tier): a template proposal and a
@@ -1941,6 +1945,13 @@ const ALL_SUITES = [
     // One anonymous visitor changes no skill link and no crew of the shared anonymous agent, on REST and
     // over MCP (security review portion 16, F-24dce49ac7 and Remark 13).
     'test/e2e-anonymous-shared-agent-writes.ts',
+    // A company create, a signatory proposal, a statement and a signature validation or lookup count in
+    // their REST route's limit over MCP too (security review portion 17).
+    'test/e2e-mcp-a1d-limits.ts',
+    // The EXCHANGE and wallet tools of the node MCP answer what their REST twins answer: one service each
+    // for the browse, the detail, the acceptance, the delivery, the metered app-tool call and the
+    // transaction rows (security review portion 17, coherence C1 to C6).
+    'test/e2e-mcp-exchange-twins.ts',
     // Ask someone who knows: a question to the helper whose topics match, the AI's draft and its own
     // answer, solved with thanks and morsels once, the kept answer found, a pass, the shared list,
     // the operator's report, and the feature switched off.

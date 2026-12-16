@@ -36,6 +36,8 @@
  *   import { aiProvenanceRouter } from './routes/ai-provenance.js';
  *   app.use(aiProvenanceRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The limit of POST /v1/provenance and /v1/provenance/embed is named ('provenance.declare'),
+ *     so aimeat_provenance_embed counts in it over MCP (security review portion 17, F-d0224e6276).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-10-31 — POST /v1/provenance takes `rulesFollowed`, the generation rules the declarer followed.
@@ -171,7 +173,8 @@ export function aiProvenanceRouter(config: AimeatConfig, storage: Storage): Rout
   // matters most, since a label that cannot resolve reads as "no provenance".
   const hashLookupRateLimit = rateLimit({ windowMs: 60_000, max: 60, keyBy: 'ip' });
   const resolveRateLimit = rateLimit({ windowMs: 60_000, max: 120, keyBy: 'ip' });
-  const declareRateLimit = rateLimit(config.rateLimits.memory);
+  // Named, so aimeat_provenance_embed counts in the same store (mcp/area-rate-limit.ts ROUTE_LIMIT_OF_TOOL).
+  const declareRateLimit = rateLimit(config.rateLimits.memory, undefined, 'provenance.declare');
 
   /** What this caller (if any) may see beyond public records. Never trusts a client-supplied id. */
   function callerOwner(req: Request): string | undefined {

@@ -44,7 +44,7 @@
       "digest": "sha256:52b6729c4a722a15171da3c6"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:9c2b9a1fb75752fba722d9bc"
+      "digest": "sha256:e7f5b4cfc2e3d12ec47fbfb1"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-15",
@@ -278,7 +278,7 @@
       "digest": "sha256:654eafbb33025f582158a751"
     },
     "14. Economy, marketplace and payments": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/tool-catalog/definitions/commerce.ts",
         "aimeat/src/tool-catalog/definitions/exchange.ts",
@@ -293,10 +293,10 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:adc8fef2ac80e403ef445a17"
+      "digest": "sha256:8163d299e2d21e06d1a0ae69"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:e55c6fb85f7764df2b6b4bbf"
+      "digest": "sha256:9dcff7246658408dde261cdf"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-13",
@@ -330,7 +330,7 @@
       "digest": "sha256:374b6486914e093ac222c12c"
     },
     "17. AI transparency and compliance": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/data/compliance-domains.ts",
         "aimeat/src/services/compliance/domain-floor.ts",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:7c961686235b0ba2ff675280"
+      "digest": "sha256:981c37adcc9e3a8a38c50687"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-15",
@@ -382,7 +382,7 @@
       "digest": "sha256:631ee8764fb863688a2883b1"
     },
     "20. Security": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/middleware/app-origin-sign-in.ts",
         "aimeat/src/middleware/rate-limit.ts",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:e9076a84191c9e97e99199e8"
+      "digest": "sha256:05b3760355d7e1bcfa05292f"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-15",
@@ -913,7 +913,7 @@
       "aimeat/src/routes/access-tokens.ts": "9993cb763a4e69a4",
       "aimeat/src/routes/attestations.ts": "81a336094c62e110",
       "aimeat/src/services/attestation.ts": "1ce47b437d52d71c",
-      "aimeat/src/routes/docsign.ts": "8945cb9ba608bf56",
+      "aimeat/src/routes/docsign.ts": "bf38137d199a38fe",
       "aimeat/src/routes/docsign-wallet.ts": "6866f51f083678ca",
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
@@ -1215,7 +1215,7 @@
       "aimeat/src/routes/commerce-webhooks.ts": "eb7d6fb62c9695f2",
       "aimeat/src/services/morsel.ts": "d09683980cbcdf61",
       "aimeat/src/routes/commerce.ts": "791a01136974132c",
-      "aimeat/src/routes/exchange.ts": "24b56cee74596649",
+      "aimeat/src/routes/exchange.ts": "fbab79868bb8dea3",
       "aimeat/src/routes/commerce-beneficiaries.ts": "275433a2ba59d0c5",
       "aimeat/src/routes/disputes.ts": "719eaf81aa8d592f",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
@@ -1228,7 +1228,7 @@
       "aimeat/src/tool-catalog/definitions/companies.ts": "434a32b07ad73651",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
-      "aimeat/src/routes/companies.ts": "d275924ebc3ceb52",
+      "aimeat/src/routes/companies.ts": "39621ed841e8e7b5",
       "aimeat/src/routes/dataproducts.ts": "2ce11cca5df59748",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f",
@@ -1288,7 +1288,7 @@
       "aimeat/src/tool-catalog/definitions/compliance.ts": "7448f3951f779740",
       "aimeat/src/services/owner-export/export-sections.ts": "3e39777ebb37c30f",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
-      "aimeat/src/routes/ai-provenance.ts": "0f53e7e4d0e5b99a",
+      "aimeat/src/routes/ai-provenance.ts": "38c605b31b6a27b4",
       "aimeat/src/routes/ai-transparency.ts": "505b353fa8c93cf4",
       "aimeat/src/routes/compliance.ts": "0f15d7691dc6f882",
       "aimeat/src/routes/compliance-agreements.ts": "44e63b33a2ffcddb",
@@ -1372,7 +1372,7 @@
     },
     "20. Security": {
       "aimeat/src/middleware/app-origin-sign-in.ts": "ce5c3b0348c532d1",
-      "aimeat/src/middleware/rate-limit.ts": "d1bd8b93cadadbde",
+      "aimeat/src/middleware/rate-limit.ts": "58d0199ce21809d0",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/utils/url-validator.ts": "d708733642f5456b",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",

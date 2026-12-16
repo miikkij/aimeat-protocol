@@ -8,6 +8,10 @@
  * @structure registerNetworkAgreementTools(mcp, storage, config, peers, caller)
  * @usage registerNetworkAgreementTools(mcp, storage, config, peers, caller);
  * @version-history
+ *   2026-12-16 — Each action asks its word first (tool-catalog/action-scopes.ts): propose, approve, refuse,
+ *     end, hand_over and retire need organism:write, as their REST routes ask; the operator's AI with only
+ *     organism:read changed agreements over MCP (security review portion 17, F-0e4baa9f97). list keeps
+ *     organism:read.
  *   2026-12-15 — propose passes `settlement` { period_days, cap_morsels } (federation phase 5.4).
  *   v1.1.0 — 2026-12-14 — hand_over and retire: merging two networks (4.5).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
@@ -20,6 +24,8 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
+import { scopeDeniedText } from './scope-denied-answer.js';
+import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
 import { agreementDecider, approveAgreement, endAgreement, proposeAgreement, refuseAgreement } from '../services/federation/network/agreement-hub.js';
 import { getAgreement, listAgreements } from '../services/federation/network/agreement.js';
 import { handOver, retireMoved } from '../services/federation/network/agreement-handover.js';
@@ -70,6 +76,13 @@ export function registerNetworkAgreementTools(
   mcp.registerTool('aimeat_network_agreement', {
     description: descriptionFor('aimeat_network_agreement'), inputSchema: zodShapeFor('aimeat_network_agreement'), annotations: annotationsFor('aimeat_network_agreement'),
   }, async (args) => {
+    // The action's own word before the decider, as each REST route asks requireScope first: a change
+    // needs organism:write, which the operator branch of agreementDecider does not ask (F-0e4baa9f97).
+    const c = caller();
+    const word = requiredScopeForAction('aimeat_network_agreement', String((args as Record<string, unknown>).action ?? 'list'));
+    if (word && !c.has(word)) {
+      return { content: [{ type: 'text' as const, text: scopeDeniedText('aimeat_network_agreement', [word], { baseUrl: config.baseUrl, agentGaii: c.principal }) }], isError: true as const };
+    }
     const out = await run(args as Record<string, unknown>);
     if (!out.ok) return toolError(out.code, out.message);
     return ok(out.data);

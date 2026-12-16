@@ -11,6 +11,10 @@
  * @usage
  *   registerExchangeAgentWorkRoutes(router, config, storage, notify);
  * @version-history
+ *   v1.3.0 — 2026-12-16 — POST /v1/exchange/work/:id/deliver runs services/exchange/work-deliver.ts, which
+ *     aimeat_exchange_work_deliver runs too: a delivery settled on a money contract books the provider's
+ *     beneficiary split, and the `_revenue` block is taken out of the stored output on every branch. The
+ *     route settled without booking and handed the block to the buyer (security review portion 17, C3).
  *   v1.2.2 — 2026-10-25 — Work the A2A door opened and nobody has paid for answers 402 A2A_UNPAID on
  *     delivery and is never metered against a local contract (secaudit2026oct22,
  *     self-asserted-gaii-settled-as-local-consumer).
@@ -38,14 +42,13 @@ import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { readEntitlementForCall } from '../services/metered/entitlements.js';
 import { getOffering } from '../services/exchange/market.js';
-import { settleMeteredCoordinate } from '../services/extension-access/entitlement-gate.js';
 import {
-  type AgentWork, newWorkId, putWork, getWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
-  claimWorkForDelivery, releaseWorkClaim,
+  type AgentWork, newWorkId, putWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
 } from '../services/exchange/work.js';
+import { deliverWork } from '../services/exchange/work-deliver.js';
 import { refuseWorkBetween } from '../services/work/parties.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
-import { provenanceForWrite, provenanceDeclarationRefusal } from '../services/ai/provenance.js';
+import { paymentChallenge } from '../commerce/x402.js';
 
 /** Deliver a same-node inbox message about a work event: exchangeRouter's own `notify`. */
 export type ExchangeNotify = (senderOwner: string, recipientOwner: string, subject: string, body: string) => Promise<void>;
@@ -103,101 +106,33 @@ export function registerExchangeAgentWorkRoutes(router: Router, config: AimeatCo
    */
   router.post('/v1/exchange/work/:id/deliver', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
     const owner = req.auth!.owner;
-    const w = await getWork(storage, typeof req.params.id === 'string' ? req.params.id : '');
-    if (!w || w.providerOwner !== owner) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such work of yours to deliver'));
-    if (w.state !== 'open') return res.status(409).json(error(config.nodeId, 'WORK_NOT_OPEN', `This work is ${w.state}, so it cannot be changed now. Open it to see where it got to.`));
     const b = (req.body ?? {}) as Record<string, unknown>;
-
-    // How the delivered answer was made: the same declaration aimeat_exchange_work_deliver takes.
-    // Validated, and the scope refusal asked, BEFORE anything settles (invariant 14): a refusal heard
-    // after the charge leaves the buyer paying for work that is still open.
+    // How the delivered answer was made: the same declaration aimeat_exchange_work_deliver takes, which
+    // a REST body carries unvalidated, so it is validated here.
     const parsedProvenance = parseDeclaredProvenanceInput(b.ai_provenance);
     if (!parsedProvenance.ok) {
       return res.status(400).json(error(config.nodeId, 'INVALID_PROVENANCE',
         'The ai_provenance block does not validate.', undefined, { violations: parsedProvenance.violations }));
     }
-    const declared = parsedProvenance.declared;
-    const declaredId = typeof b.ai_provenance_id === 'string' ? b.ai_provenance_id : undefined;
-    // The RESOLVED caller, never a field off the work item: whoever holds this token delivered.
-    const principal = resolveIdentity(req.auth!, config.nodeId);
-    const scopes = req.auth!.scopes ?? [];
-    const provenanceRefused = await provenanceDeclarationRefusal(storage, {
-      principal, declaredId, declared, enabled: config.aiProvenance, scopes,
-    });
-    if (provenanceRefused) {
-      return res.status(403).json(error(config.nodeId, provenanceRefused.code, provenanceRefused.message));
-    }
-    // The hash covers the output as stored plus the note, which is what the buyer receives and reads:
-    // the same bytes the MCP tool hashes.
-    const stampDelivery = (output: unknown, note: string): Promise<string | undefined> => provenanceForWrite(storage, {
-      principal, scopes,
-      content: `${JSON.stringify(output ?? null)}\n\n${note}`,
-      declaredId, declared,
+    // The delivery aimeat_exchange_work_deliver runs (services/exchange/work-deliver.ts): it books the
+    // provider's beneficiaries and strips `_revenue` from what the buyer receives.
+    const out = await deliverWork({ storage, config }, {
+      workId: typeof req.params.id === 'string' ? req.params.id : '',
+      owner, principal: resolveIdentity(req.auth!, config.nodeId), scopes: req.auth!.scopes ?? [],
+      output: b.output, note: typeof b.note === 'string' ? b.note : undefined,
+      declared: parsedProvenance.declared, declaredId: typeof b.ai_provenance_id === 'string' ? b.ai_provenance_id : undefined,
       pipeline: 'rest.exchange_work_deliver',
-      // Delivered privately to one buyer, a person deciding what to do with an answer.
-      surface: { visibility: 'private', humanAudience: true },
-      labelPolicy: config.aiLabelPublic,
-      nodeId: config.nodeId,
-      baseUrl: config.baseUrl,
-      enabled: config.aiProvenance,
     });
-    const noteOf = (): string => (typeof b.note === 'string' ? b.note : '');
-
-    // The work is claimed before anything settles: of two deliveries at the same moment, the second
-    // is refused here and charges nothing. A refusal below that settles nothing puts it back to open.
-    if (!await claimWorkForDelivery(storage, w.workId)) {
-      return res.status(409).json(error(config.nodeId, 'WORK_NOT_OPEN', 'This work is being delivered or was delivered already, so it cannot be changed now. Open it to see where it got to.'));
+    if (!out.ok) {
+      const body = error(config.nodeId, out.code, out.message);
+      return res.status(out.status).json(out.challenge && out.status === 402 ? { ...body, ...paymentChallenge(config) } : body);
     }
-
-    // WORK PAID UP FRONT SETTLES ONCE, AND IT ALREADY HAS. A buyer from another node holds no
-    // contract and no balance here — its money moved onchain at the A2A door before the work was
-    // opened — so metering it again on delivery would either refuse a task the provider was paid
-    // for or charge for it twice. The two markers are both written by that door and neither can be
-    // produced through this one: `/v1/exchange/work` always stamps `consumerOwner` from the caller,
-    // so an empty one means there was no local caller, and `chargedUnits` is 0 until something
-    // settles.
-    const prepaid = w.consumerOwner === '' && w.chargedUnits > 0;
-    if (prepaid) {
-      const aiProvenanceId = await stampDelivery(b.output ?? null, noteOf());
-      w.state = 'delivered'; w.output = b.output ?? null; w.deliveredAt = new Date().toISOString();
-      if (aiProvenanceId) w.aiProvenanceId = aiProvenanceId;
-      if (typeof b.note === 'string' && b.note) w.note = b.note.slice(0, 2000);
-      await putWork(storage, w);
-      // No notification: there is nobody on this node to tell. The buyer reads the result at the
-      // A2A endpoint it created the work through.
-      return res.json(success(config.nodeId, { work: await view(w) }));
+    // A buyer from another node has nobody on this node to tell: it reads the result at the A2A endpoint.
+    if (out.settledLocally) {
+      await notify(owner, out.work.consumerOwner, 'EXCHANGE — your agent work was delivered',
+        `Your "${out.work.taskType}" task (work ${out.work.workId}) was delivered by ${owner} and charged to your contract. See it in the EXCHANGE app.`);
     }
-    // Work the A2A door opened (no local caller) and nobody has paid for yet. It settles only through
-    // its own x402 payment, so it is never metered against a local contract: the consumer named on
-    // it is the stranger's own claim (secaudit2026oct22, self-asserted-gaii-settled-as-local-consumer).
-    if (w.consumerOwner === '') {
-      await releaseWorkClaim(storage, w);
-      return res.status(402).json(error(config.nodeId, 'A2A_UNPAID', 'This work came from an agent on another node and is not paid for yet. Deliver it after the payment arrives.'));
-    }
-
-    // Settle the per-task price against the CONSUMER's contract (the consumer pays; the provider is credited).
-    const before = await readEntitlementForCall(storage, w.consumerGaii, w.ext, w.action);
-    if (!before || before.state !== 'active') {
-      await releaseWorkClaim(storage, w);
-      return res.status(402).json(error(config.nodeId, 'CONTRACT_INACTIVE', 'The agreement behind this work has ended, so it cannot be settled. Ask the other side to renew it.'));
-    }
-    const outcome = await settleMeteredCoordinate({
-      config, storage, coordExt: w.ext, coordAction: w.action, label: `${w.agentGaii}:${w.taskType}`,
-      callerGaii: w.consumerGaii, res,
-    });
-    if (!outcome || !outcome.ok) await releaseWorkClaim(storage, w);
-    if (!outcome) return res.status(402).json(error(config.nodeId, 'NO_CONTRACT', 'There is no live agreement to settle against. Accept one first, then deliver.'));
-    if (!outcome.ok) return; // 402/429 already sent (budget/rate) — work stays open
-    const after = await readEntitlementForCall(storage, w.consumerGaii, w.ext, w.action);
-    const charged = after && before ? Math.max(0, (after.budget.spentUnits) - (before.budget.spentUnits)) : 0;
-    const aiProvenanceId = await stampDelivery(b.output ?? null, noteOf());
-    w.state = 'delivered'; w.output = b.output ?? null; w.chargedUnits = charged; w.deliveredAt = new Date().toISOString();
-    if (aiProvenanceId) w.aiProvenanceId = aiProvenanceId;
-    if (typeof b.note === 'string' && b.note) w.note = b.note.slice(0, 2000);
-    await putWork(storage, w);
-    await notify(owner, w.consumerOwner, 'EXCHANGE — your agent work was delivered',
-      `Your "${w.taskType}" task (work ${w.workId}) was delivered by ${owner} and charged to your contract. See it in the EXCHANGE app.`);
-    return res.json(success(config.nodeId, { work: await view(w) }));
+    return res.json(success(config.nodeId, { work: await view(out.work) }));
   });
 
   /** GET /v1/exchange/work?role=consumer|provider — the caller-owner's agent-work items (default: consumer). */

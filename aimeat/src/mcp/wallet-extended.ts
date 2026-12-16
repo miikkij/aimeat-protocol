@@ -10,6 +10,9 @@
  *   import { registerWalletExtendedTools } from './wallet-extended.js';
  *   registerWalletExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-16 — aimeat_wallet_transactions reads and shows its rows through services/wallet/transactions.ts,
+ *     as GET /v1/wallet/transactions does: each row names `initiator_gaii`, the agent or app that made the
+ *     call (security review portion 17, coherence C6).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-05 — The input schemas are the catalog's: zodShapeFor(name) (secaudit 2026-10, M3).
@@ -28,6 +31,7 @@ import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { readOwnerTransactions, walletTransactionView } from '../services/wallet/transactions.js';
 
 export function registerWalletExtendedTools(
     mcp: McpServer,
@@ -48,26 +52,14 @@ export function registerWalletExtendedTools(
             annotations: annotationsFor('aimeat_wallet_transactions'),
         },
         async ({ limit }) => {
-            const effectiveLimit = limit ?? 20;
-
-            // Resolve to owner GHII — transactions are stored under GHII, not agent GAII
-            const ownerName = localAccountName(agentGaii);
-            const ghiiRecord = await storage.getGHIIByOwner(ownerName);
-            const identity = ghiiRecord ? ghiiRecord.ghii : `${ownerName}@${config.nodeId}`;
-
-            const transactions = await storage.getTransactions(identity, effectiveLimit);
-
+            // The owner's transactions — stored under the GHII, not the agent's GAII — read and shown as
+            // GET /v1/wallet/transactions reads and shows them, `initiator_gaii` included
+            // (services/wallet/transactions.ts).
+            const transactions = await readOwnerTransactions(storage, localAccountName(agentGaii), limit ?? 20);
             return {
                 content: [{
                     type: 'text' as const,
-                    text: JSON.stringify(transactions.map(tx => ({
-                        id: tx.id,
-                        type: tx.type,
-                        amount: tx.amount,
-                        counterparty_gaii: tx.counterpartyGaii,
-                        tracking_code: tx.trackingCode,
-                        timestamp: tx.timestamp,
-                    }))),
+                    text: JSON.stringify(transactions.map(walletTransactionView)),
                 }],
             };
         },

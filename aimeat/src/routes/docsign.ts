@@ -23,6 +23,8 @@
  *   - the wallet signing endpoints                    routes/docsign-wallet.ts, mounted here
  * @usage router.use(docsignRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The validate and lookup limits are named ('docsign.validate', 'docsign.lookup'), so their
+ *     MCP twins count in them, 20 and 120 a minute per agent (security review portion 17, F-31ce1d03d7).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-21 — POST /v1/docsign/validate asks isAnonymousPrincipal: a stored file is read as a signed-in
  *     caller, which the minted anonymous token is not (secaudit 2026-10, anonymous-claim-not-signed).
@@ -95,8 +97,10 @@ const ValidateJsonSchema = z.object({
 export function docsignRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const ctx = { storage, config };
-  const validateLimit = rateLimit({ windowMs: 60_000, max: 20, keyBy: 'ip' });
-  const lookupLimit = rateLimit({ windowMs: 60_000, max: 120, keyBy: 'ip' });
+  // Named, so aimeat_docsign_validate and _lookup count in the same stores (mcp/area-rate-limit.ts): REST
+  // keys a request by its address, and an MCP call by the agent, which a tool call has instead of one.
+  const validateLimit = rateLimit({ windowMs: 60_000, max: 20, keyBy: 'ip' }, undefined, 'docsign.validate');
+  const lookupLimit = rateLimit({ windowMs: 60_000, max: 120, keyBy: 'ip' }, undefined, 'docsign.lookup');
 
   const enabled = (_req: Request, res: Response, next: () => void) => {
     if (!config.docsignEnabled) { res.status(404).json(error(config.nodeId, 'FEATURE_DISABLED', 'Document signing is switched off on this node.')); return; }

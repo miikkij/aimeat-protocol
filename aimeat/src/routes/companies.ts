@@ -13,6 +13,8 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-16 — The limit of POST /v1/companies is named ('companies.create'), so aimeat_company_create
+ *     counts in it over MCP (security review portion 17, F-9a84c76d70).
  *   2026-12-15 — A node that serves no company addresses gives out none: `address` is null on every read,
  *     GET /v1/companies/available answers address null, and POST /v1/companies says the company has no
  *     public address and links the company's details instead of the page steps (seventh chat walk).
@@ -257,7 +259,8 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
     };
   };
   // Claiming names is the amplification surface here (a squatter would want volume).
-  const createLimit = rateLimit(usageLimitOptions(config, 'companies'));
+  // Named, so aimeat_company_create counts in the same store (mcp/area-rate-limit.ts ROUTE_LIMIT_OF_TOOL).
+  const createLimit = rateLimit(usageLimitOptions(config, 'companies'), undefined, 'companies.create');
 
   // Is this address free? Advisory — the create call is what actually arbitrates.
   router.get('/v1/companies/available', requireAuth(), requireScope('company:read'), async (req, res) => {

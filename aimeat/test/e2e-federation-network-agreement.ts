@@ -23,6 +23,9 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-agreement
  * @version-history
+ *   2026-12-16 — An AI of K2's operator without organism:write lists the agreements and is refused approve
+ *     and refuse over MCP as on REST; the proposal still waits (security review portion 17, F-0e4baa9f97).
+ *     Failed on the old code at "the reader cannot approve over MCP": the approve ran.
  *   v1.1.0 — 2026-12-14 — A stranger on K2 is refused approve, refuse and end of the waiting proposal.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
@@ -118,6 +121,20 @@ try {
     assert(endIt.status === 403 && endIt.body.error?.code === 'NOT_THE_DECIDER', `nor end: ${endIt.status} ${JSON.stringify(endIt.body?.error)}`);
     const still = (await K2.json(`/v1/federation/networks/${NET_B}/agreements`, { headers: auth(K2.operator.token) })).body.data.agreements.find((a: { id: string }) => a.id === agreementId);
     assert(still?.state === 'asked', `it still waits on K2: ${JSON.stringify(still).slice(0, 200)}`);
+    // F-0e4baa9f97: an AI of K2's operator that its owner gave organism:read but not organism:write lists
+    // the agreements, and is refused approve and refuse over MCP as on REST; the proposal still waits.
+    const reader = await makeAgent(K2.baseUrl, K2.operator, ['organism:read', 'operator:admin'], `nagread${stamp}`.slice(0, 30));
+    const readerSession = await openSession(K2.baseUrl, reader.token, 'nag-k2-read');
+    const listed = await callTool(readerSession, 'aimeat_network_agreement', { action: 'list', network: NET_B });
+    assert(!listed.isError && listed.data.agreements.some((a: { id: string }) => a.id === agreementId), `the reader lists them: ${listed.text.slice(0, 300)}`);
+    const readerApprove = await callTool(readerSession, 'aimeat_network_agreement', { action: 'approve', agreement: agreementId, map: { sisainen: 'insinoori' } });
+    assert(readerApprove.isError && /SCOPE_DENIED/.test(readerApprove.text) && /organism:write/.test(readerApprove.text), `the reader cannot approve over MCP: ${readerApprove.text.slice(0, 300)}`);
+    const readerRefuse = await callTool(readerSession, 'aimeat_network_agreement', { action: 'refuse', agreement: agreementId });
+    assert(readerRefuse.isError && /SCOPE_DENIED/.test(readerRefuse.text), `nor refuse: ${readerRefuse.text.slice(0, 300)}`);
+    const readerRest = await K2.json(`/v1/federation/agreements/${agreementId}/approve`, { method: 'POST', headers: auth(reader.token), body: JSON.stringify({ map: { sisainen: 'insinoori' } }) });
+    assert(readerRest.status === 403, `nor approve on REST: ${readerRest.status} ${JSON.stringify(readerRest.body?.error)}`);
+    const stillAfterReader = (await K2.json(`/v1/federation/networks/${NET_B}/agreements`, { headers: auth(K2.operator.token) })).body.data.agreements.find((a: { id: string }) => a.id === agreementId);
+    assert(stillAfterReader?.state === 'asked', `it still waits on K2 after the reader: ${JSON.stringify(stillAfterReader).slice(0, 200)}`);
     // The operator's AI: an agent of K2's operator holding the operator word.
     const ai = await makeAgent(K2.baseUrl, K2.operator, ['organism:read', 'organism:write', 'operator:admin'], `nagai${stamp}`.slice(0, 30));
     const session = await openSession(K2.baseUrl, ai.token, 'nag-k2');

@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-16 — registerExchangeRunTools takes the session's caller, whose roles go with a metered app-tool call.
  *   2026-12-15 — registerOrganismDeleteTools: deleting an organism or a workspace (two tools, mcp/organism-delete.ts).
  *   2026-12-12 — registerAppFeedbackTools: the app feedback tools (mcp/app-feedback.ts).
  *   2026-12-08 — registerAppOrganismTools: an organism's app (one tool, mcp/app-organism.ts).
@@ -340,7 +341,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerHelpTools(mcp, storage, config, caller);
     registerCommerceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerExchangeTools(mcp, storage, config, agentGaii);
-    registerExchangeRunTools(mcp, storage, config, agentGaii, getToken, scopes);
+    registerExchangeRunTools(mcp, storage, config, agentGaii, getToken, scopes, caller);
     registerChatInstancesTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, caller);
     registerFlagsTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged);
     registerModerationReviewTools(mcp, storage, config, caller);
