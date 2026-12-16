@@ -35,12 +35,15 @@
  *   cd aimeat && pnpm check:test-readbacks:report    # report only
  *   cd aimeat && pnpm check:test-readbacks --update  # lower the list after rows were fixed
  * @version-history
+ *   v1.0.1 — 2026-12-16 — A helper's name goes into its pattern through utils/regex-literal, which
+ *     escapes the backslash too; the old escape covered `$` only (CodeQL js/incomplete-sanitization 1890).
  *   v1.0.0 — 2026-12-15 — Initial, seeded after the six-agent round over the old suites.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { createRequire } from 'node:module';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../src/tool-catalog/definitions.js';
+import { regexLiteral } from '../src/utils/regex-literal.js';
 import { analyzeSuite } from './lib/tool-result-coverage.js';
 import { routeMatchers, namedRoutes, helperRoutes } from './lib/route-refusals.js';
 import { registeredSuites } from './check-denial-coverage.js';
@@ -89,7 +92,7 @@ export function readbackRows(root = ROOT): Row[] {
             const keys = new Set<string>();
             for (const k of namedRoutes(s, matchers)) if (isWriteRoute(k)) keys.add(k);
             for (const [name, routes] of helpers) {
-                if (new RegExp(`(?<![\\w$.])${name.replace(/[$]/g, '\\$')}\\s*\\(`).test(s)) for (const k of routes) if (isWriteRoute(k)) keys.add(k);
+                if (new RegExp(`(?<![\\w$.])${regexLiteral(name)}\\s*\\(`).test(s)) for (const k of routes) if (isWriteRoute(k)) keys.add(k);
             }
             for (const t of s.match(/\baimeat_[a-z0-9_]+\b/g) ?? []) if (writeTools.has(t)) keys.add(t);
             return [...keys];

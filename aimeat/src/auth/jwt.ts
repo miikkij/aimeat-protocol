@@ -10,6 +10,8 @@
  * @structure initNodeKeys / AccountDisabledError / issueJWT / verifyJWT (+ asVisitor) / generateSessionId / tokenIdOf / revokeToken / isRevoked / revokeTokenFamily / tokenFamilyRevoked
  * @usage import { issueJWT, verifyJWT } from '../auth/jwt.js';
  * @version-history
+ *   v1.17.1 — 2026-12-16 — familyKeyOf says why its sha256 is a lookup key, not a password hash
+ *     (CodeQL 1891, dismissed as a false positive). No behaviour change.
  *   v1.17.0 — 2026-12-15 — The optional `mcp_grant` claim (the MCP OAuth grant an access token was minted
  *     under), and revokeTokenFamily / tokenFamilyRevoked: every token of one grant is revoked under one
  *     row of the revoked-token table, so revoking its refresh token ends its access tokens (RFC 7009
@@ -513,7 +515,15 @@ export async function revokeToken(token: string, expiresAt: number): Promise<voi
 let _onTokenRevoked: ((token: string) => void) | null = null;
 export function setTokenRevokedHook(fn: ((token: string) => void) | null): void { _onTokenRevoked = fn; }
 
-/** The revoked-token table key of a token family (an MCP OAuth grant): no token id can equal it. */
+/**
+ * The revoked-token table key of a token family (an MCP OAuth grant): no token id can equal it. The
+ * input is a grant id (`mcpg-` and 16 random bytes, services/mcp/oauth-grant-lineage.ts newGrantId),
+ * which every access token of the grant carries in plain sight as `mcp_grant`, and the output is a
+ * table key looked up on every request, so this is a lookup key, not a stored secret: CodeQL
+ * js/insufficient-password-hash (code scanning 1891) reads the refresh-token record the grant id
+ * comes from as a password source, and that alert is dismissed as a false positive with this reason.
+ * The hash stays sha256, because every family revoked since 2026-12-15 is filed under it.
+ */
 function familyKeyOf(family: string): string {
   return createHash('sha256').update(`aimeat-token-family\u0000${family}`).digest('hex');
 }

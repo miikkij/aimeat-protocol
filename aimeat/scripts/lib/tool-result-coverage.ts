@@ -49,6 +49,8 @@
  *   - analyzeSuite(): the hits of one suite's text
  *   - toolResultCoverage(): every catalog tool's level over every E2E suite
  * @version-history
+ *   v1.1.2 — 2026-12-16 — A variable name goes into its pattern through utils/regex-literal, which
+ *     escapes the backslash too; the old escape covered `$` only (CodeQL js/incomplete-sanitization 1889).
  *   v1.1.1 — 2026-12-15 — A test named `Cleanup…` or `Teardown…` is a fixture test, as `Setup…` is.
  *   v1.1.0 — 2026-12-15 — Rule 2b mode for check:test-readbacks (AnalyzeOptions); the tool mode reads
  *     as before.
@@ -61,6 +63,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type * as TS from 'typescript';
+import { regexLiteral } from '../../src/utils/regex-literal.js';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript') as typeof TS;
@@ -85,7 +88,7 @@ const RANK: Record<CoverageLevel, number> = { none: 0, named: 1, 'refusal-only':
 /** The parity suite calls every tool with made-up input and compares two surfaces; it is not coverage. */
 const SKIP = new Set(['e2e-cli-mcp-parity.ts']);
 
-const esc = (v: string): string => v.replace(/[$]/g, '\\$');
+const esc = regexLiteral;
 const named = (cond: string, v: string): boolean => new RegExp(`(?<![.\\w$])${esc(v)}\\b`).test(cond);
 
 /**

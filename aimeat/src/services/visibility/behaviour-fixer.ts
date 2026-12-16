@@ -19,6 +19,8 @@
  *   fixerPrompt · findingsOnPage · elementInHtml · BehaviourFixError
  * @usage const run = await runBehaviourFix(storage, config, ownerGhii, 'shop.html', 'owner');
  * @version-history
+ *   2026-12-16 — elementInHtml puts the tag into its pattern through utils/regex-literal, not an
+ *     escape of `-` alone (CodeQL js/incomplete-sanitization 1883).
  *   2026-12-13 — The findings reach the model as a JSON data block it is told are measurements, not
  *     instructions, and a dead or rage click finding on an element the app's HTML does not have is
  *     dropped before the prompt and before a paid run: a beacon is posted by anyone (finding F-e2c470d66f).
@@ -35,6 +37,7 @@ import {
   type BehaviourRun, type BehaviourFinding,
 } from '../../models/behaviour-schemas.js';
 import { VISIBILITY_MONTH_SPEC } from '../../models/visibility-schemas.js';
+import { regexLiteral } from '../../utils/regex-literal.js';
 import { readBehaviour } from './behaviour-report.js';
 import { getBehaviourSettings, nodeWatchesBehaviour } from './behaviour-settings.js';
 import { completeForOwner } from '../ai/completion.js';
@@ -82,7 +85,7 @@ export function elementInHtml(element: string, html: string): boolean {
     const stem = p.replace(/\d+$/, '');
     return text.includes(p) || (stem.length > 0 && stem !== p && text.includes(stem));
   };
-  const tag = m[1]!.toLowerCase().replace(/-/g, '\\-');
+  const tag = regexLiteral(m[1]!.toLowerCase());
   return new RegExp(`\\b${tag}\\b`).test(text) && (!m[2] || has(m[2])) && (!m[3] || has(m[3]));
 }
 
