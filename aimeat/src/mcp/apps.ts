@@ -784,8 +784,10 @@ export function registerAppsTools(
 
             // Another account's app: only the node operator's agent, through the same function
             // DELETE /v1/admin/apps/:owner/:filename runs (services/app/lifecycle.ts operatorDeleteApp).
+            // `owner` is the operator's field whichever account it names, as on the CLI dispatch, which
+            // sends every call with it to the operator route: an own app is deleted without it.
             const target = typeof owner === 'string' && owner.trim() ? localAccountName(owner.trim()) : null;
-            if (target && target !== scope.ownerName) {
+            if (target) {
                 if (!(await caller().operator())) return toolError('FORBIDDEN', OPERATOR_AGENT_REFUSAL);
                 if (version !== undefined) {
                     return toolError('INVALID_INPUT', 'The operator deletes another account\'s app whole; leave version out.');
