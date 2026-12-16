@@ -11,6 +11,8 @@
  *   a negative one starts at 0, and another owner's import naming alice is refused with nothing made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-import-trust
  * @version-history
+ *   2026-12-16 — The cross-owner refusal is held in a variable before expectRefusal, so the denial
+ *     coverage gate reads it, and is followed by a read of alice's own agent list.
  *   2026-12-16 — Initial (security review portion 19).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -52,8 +54,11 @@ await test('use kept: a bundle under the cap keeps its score, and a negative one
 });
 
 await test('another owner cannot import an agent into alice\'s account, and nothing is made', async () => {
-    expectRefusal(await importAgent(bob.token, `it-bob-${RUN}`, 10), 403, 'ACCESS_DENIED');
+    const refused = await importAgent(bob.token, `it-bob-${RUN}`, 10);
+    expectRefusal(refused, 403, 'ACCESS_DENIED');
     assert((await json(`/v1/agents/${encodeURIComponent(`it-bob-${RUN}#${alice.name}@${NODE_ID}`)}`)).status === 404, 'no agent was made under alice');
+    // Read back as alice: her own agent list has no agent of that name.
+    assert(await storedTrust(`it-bob-${RUN}`) === undefined, 'alice\'s agent list has no agent bob tried to import');
 });
 
 finish();

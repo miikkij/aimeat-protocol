@@ -21,6 +21,8 @@
  *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-16 — turnReadScope reads the owner's agents through loadOwnerAgents (services/db/owner-identity.ts),
+ *     once per read scope (check:owner-agent-reads).
  *   2026-12-16 — listTurns and getTurn answer a caller only the turns turnReadScope admits: its own, an
  *     agent's with agent:write, the owner's with messages:read-as-owner; the account holder in person
  *     and an app grant every turn. Any principal holding messages:read read every turn of the account
@@ -49,6 +51,7 @@ import type { Storage, AgentV2MessageRecord, AgentV2PushConfigRecord } from '../
 import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson, isValidGAII, isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { credentialKind } from '../caller-facts.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 import { ownTurnsWhileStopped, ownTurnHeld, ownWaitsRefusal } from './own-work-reads.js';
 import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
@@ -195,7 +198,7 @@ export async function turnReadScope(storage: Storage, config: AimeatConfig, auth
   const scopes = Array.isArray(auth.scopes) ? auth.scopes : [];
   if (scopeIsCovered(scopes, 'messages:read-as-owner')) parties.push(ownerGhiiOf(self));
   if (scopeIsCovered(scopes, 'agent:write')) {
-    for (const agent of await storage.getAgentsByOwner(auth.owner)) {
+    for (const agent of await loadOwnerAgents(storage, auth.owner)) {
       if (agent.gaii !== self && isSameOwner(self, agent.gaii)) parties.push(agent.gaii);
     }
   }

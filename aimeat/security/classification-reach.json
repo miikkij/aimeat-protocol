@@ -3743,9 +3743,10 @@
     },
     "src/services/security-incident.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemory": 1,
+        "listAllMemoryPages": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: System security-incident records."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: System security-incident records. 2026-12-16 (security review portion 19): listAllMemoryPages reads every incident record under the security-system owner, for a lookup by id past the newest 1000 and for a step that rewrites its own incidents; the node's own records, no person's content."
     },
     "src/services/seed/stamped-seed.ts": {
       "reads": {

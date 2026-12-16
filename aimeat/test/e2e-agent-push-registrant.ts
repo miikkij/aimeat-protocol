@@ -22,11 +22,13 @@
  *   THIS SUITE OPENS A REAL TUNNEL, as e2e-agent-holder-change does: the test is the connector.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-push-registrant
  * @version-history
+ *   2026-12-16 — The unchanged-list read compares with sameJson, not JSON text (check:json-text-compare).
  *   2026-12-16 — Initial (security review portion 19).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 import { openDaemon, keysByAgent, keyFromBase64, mintWith, tokenOf, until, mcpInitialize, mcpCall, startWebhook } from './helpers/enrol-daemon.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -104,7 +106,7 @@ try {
         const before = await labelsOf(rotor);
         const bob = await registerOwner(BASE, `bobpr${Date.now().toString(36)}`);
         expectRefusal(await addTarget(bob.token, 'bob-for-rotor', rotor), 403, 'ACCESS_DENIED');
-        assert(JSON.stringify(await labelsOf(rotor)) === JSON.stringify(before), `alice's list is unchanged: ${JSON.stringify(await labelsOf(rotor))}`);
+        assert(sameJson(await labelsOf(rotor), before), `alice's list is unchanged: ${JSON.stringify(await labelsOf(rotor))}`);
     });
 
     await test('a rekey ends the targets the old key registered, for itself and for the sibling, and keeps the owner\'s and the sibling\'s', async () => {

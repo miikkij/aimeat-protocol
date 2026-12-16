@@ -184,6 +184,28 @@ describe('an agent\'s PATCH of a running plan keeps the plan rules', () => {
         expect((await eventsOf(t.id)).some(e => e.type === 'message' && /owner's OK/.test(e.message))).toBe(true);
     });
 
+    it('a todo tick that lands between the PATCH\'s read and its write is kept', async () => {
+        const t = await task('active', { todos: [todo('a', 1), todo('b', 2)] as never });
+        const realIf = storage.updateAgentTaskIf.bind(storage);
+        let ticked = false;
+        vi.spyOn(storage, 'updateAgentTaskIf').mockImplementation(async (id, when, updates) => {
+            if (id === t.id && !ticked) {
+                ticked = true;   // the agent's own tick of b, from another request, at this moment
+                const cur = (await storage.getAgentTask(id))!;
+                await storage.updateAgentTask(id, {
+                    todos: cur.todos.map(x => x.id === 'b' ? { ...x, status: 'done', completedAt: '2026-12-16T10:00:00.000Z' } : x),
+                    updatedAt: new Date(Date.now() + 5).toISOString(),
+                });
+            }
+            return realIf(id, when, updates);
+        });
+        const r = await call('PATCH', `/v1/agents/worker/tasks/${t.id}`, agent, { todos: [todo('a', 1), todo('b', 2), todo('c', 3)] });
+        expect(r.status).toBe(200);
+        const after = await storage.getAgentTask(t.id);
+        expect(after?.todos.find(x => x.id === 'b')?.status).toBe('done');
+        expect(after?.todos.some(x => x.id === 'c')).toBe(true);
+    });
+
     it('usage: the agent marks a step done through PATCH, sending the whole plan', async () => {
         const t = await task('active', { todos: [todo('a', 1), todo('b', 2)] as never });
         const r = await call('PATCH', `/v1/agents/worker/tasks/${t.id}`, agent,

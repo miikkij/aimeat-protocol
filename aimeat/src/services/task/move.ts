@@ -22,6 +22,8 @@
  *   const moved = await moveTask(storage, task, { status: 'paused', updatedAt: now });
  *   if (!moved.ok) return res.status(moved.status).json(error(nodeId, moved.code, moved.message));
  * @version-history
+ *   2026-12-16 — moveTaskOnVersion takes a merge that awaits (an agent's PATCH of a plan reads the
+ *     task's events and its agent to decide the hold).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 19, C3).
  */
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
@@ -65,12 +67,12 @@ export async function moveTaskOnVersion(
     storage: Pick<Storage, 'updateAgentTaskIf' | 'getAgentTask'>,
     task: AgentTaskRecord,
     statuses: readonly string[],
-    merge: (current: AgentTaskRecord) => Partial<AgentTaskRecord>,
+    merge: (current: AgentTaskRecord) => Partial<AgentTaskRecord> | Promise<Partial<AgentTaskRecord>>,
 ): Promise<{ ok: true; task: AgentTaskRecord } | TaskMoveRefusal> {
     let current: AgentTaskRecord | null = task;
     for (let attempt = 0; attempt < VERSION_RETRIES && current; attempt++) {
         if (!statuses.includes(current.status)) return taskChangedRefusal(task.status, current.status);
-        const updates = merge(current);
+        const updates = await merge(current);
         // The version written differs from the version replaced, also for two writes in one millisecond.
         if (updates.updatedAt !== undefined && updates.updatedAt <= current.updatedAt) {
             updates.updatedAt = new Date(Date.parse(current.updatedAt) + 1).toISOString();

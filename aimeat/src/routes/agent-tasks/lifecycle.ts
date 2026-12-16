@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The task's agent PATCHing `todos` writes on the task's version and merges into the plan
+ *     as stored, so a todo tick that lands between the read and the write is kept (F-2549d462f9).
  *   2026-12-16 — PATCH, queue, request-changes and pause move the task only from the status they read
  *     (services/task/move.ts) and answer 409 INVALID_STATE when another writer moved it first; the
  *     from-lists are task-rules.ts TASK_MOVES_FROM. The task's agent PATCHing `todos` keeps the steps
@@ -46,7 +48,7 @@
 
 import type { Router } from 'express';
 import { applyProposedPlan, agentPlanEdit, recordAgentPlanEdit, type ProposedTodoInput, type AgentPlanEdit } from '../../services/agent/task-write.js';
-import { moveTask } from '../../services/task/move.js';
+import { moveTask, moveTaskOnVersion } from '../../services/task/move.js';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskTodo, AgentMessageRecord } from '../../storage/interface.js';
@@ -143,6 +145,7 @@ export function registerTaskLifecycleRoutes(
       };
     }
     let planEdit: AgentPlanEdit | null = null;
+    let sentPlan: AgentTaskTodo[] | null = null;
     if (body.todos !== undefined) {
       const sent: AgentTaskTodo[] = body.todos.map(t => ({
         id: t.id,
@@ -160,17 +163,20 @@ export function registerTaskLifecycleRoutes(
       // The task's agent changes a plan under the rules a proposed plan keeps: the steps already done
       // stay, and a plan that declares an effect holds a task the node started on its own
       // (services/agent/task-write.ts agentPlanEdit). The owner's edit of a waiting task is as sent.
-      if (isOwnerSession) {
-        updates.todos = sent;
-      } else {
-        planEdit = await agentPlanEdit(storage, task, sent);
-        updates.todos = planEdit.todos;
-        if (planEdit.status !== task.status) updates.status = planEdit.status;
-      }
+      if (isOwnerSession) updates.todos = sent;
+      else sentPlan = sent;
     }
 
-    // Only from the status read (services/task/move.ts): a task that moved meanwhile answers 409.
-    const moved = await moveTask(storage, task, updates);
+    // Only from the status read (services/task/move.ts): a task that moved meanwhile answers 409. An
+    // agent's plan merges into the plan as stored, on its version: a todo tick that lands meanwhile is
+    // read again and kept, as two ticks at once are (setTodoStatus).
+    const plan = sentPlan;
+    const moved = plan
+      ? await moveTaskOnVersion(storage, task, [task.status], async (current) => {
+        planEdit = await agentPlanEdit(storage, current, plan);
+        return { ...updates, todos: planEdit.todos, ...(planEdit.status !== current.status ? { status: planEdit.status } : {}) };
+      })
+      : await moveTask(storage, task, updates);
     if (!moved.ok) {
       res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
       return;
