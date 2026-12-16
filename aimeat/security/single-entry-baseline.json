@@ -1172,6 +1172,72 @@
         "why": "UNREVIEWED"
       }
     },
+    "sdk-node-fetch": {
+      "src/static/sdk-libs/ai/stream.js": {
+        "count": 1,
+        "why": "A streamed model call: the request names the session itself (Authorization: Bearer from getSession), and refreshes it on a 401 (2026-12-16)."
+      },
+      "src/static/sdk-libs/atelier/atlas.js": {
+        "count": 1,
+        "why": "Reads /lib/aimeat-atlas@1.json, a static file of the node outside /v1/, which the content access gate does not close (2026-12-16)."
+      },
+      "src/static/sdk-libs/auth/app-origin.js": {
+        "count": 1,
+        "why": "The app grant's token step, /v1/app-grants/token: an open route of the content access gate (app grant steps), and the step that makes the session (2026-12-16)."
+      },
+      "src/static/sdk-libs/auth/i18n.js": {
+        "count": 2,
+        "why": "The sign-in dialog's words, /locales/*.json: static files outside /v1/, read before anyone is signed in (2026-12-16)."
+      },
+      "src/static/sdk-libs/auth/last-identity.js": {
+        "count": 1,
+        "why": "A reachability probe, HEAD /v1/build with no-cors: an open route of the content access gate, and its answer is not read (2026-12-16)."
+      },
+      "src/static/sdk-libs/auth/session.js": {
+        "count": 2,
+        "why": "Refresh and sign-out: /v1/auth/refresh and /v1/auth/revoke carry the refresh cookie (credentials include) and, on sign-out, the session's Bearer; /v1/auth/* is an open route of the content access gate (2026-12-16)."
+      },
+      "src/static/sdk-libs/data/index.js": {
+        "count": 1,
+        "why": "An action call with nobody signed in: the branch runs only when there is no session, and a signed-in call goes through authFetch (2026-12-16)."
+      },
+      "src/static/sdk-libs/header/index.js": {
+        "count": 3,
+        "why": "/v1/site/header-nav is an open route of the content access gate (the operator's navigation); the node-update and wallet reads name the session's Bearer themselves (2026-12-16)."
+      },
+      "src/static/sdk-libs/iam/membership.js": {
+        "count": 1,
+        "why": "The purchase without an account: plain() runs only when signedIn() is false, and a signed-in person goes through the session's call (2026-12-16)."
+      },
+      "src/static/sdk-libs/live/index.js": {
+        "count": 1,
+        "why": "A visitor's live ticket, sent only when there is no session; a signed-in page asks /v1/events/ticket through session.fetch (2026-12-16)."
+      },
+      "src/static/sdk-libs/phaser/net.js": {
+        "count": 1,
+        "why": "The room list names the session's Bearer when the page has one, and asks as a visitor only without one (2026-12-16)."
+      },
+      "src/static/sdk-libs/portfolio-standalone/index.js": {
+        "count": 1,
+        "why": "The standalone portfolio's memory read names the app grant's Bearer when the silent sign-in gave one (2026-12-16)."
+      },
+      "src/static/sdk-libs/storage/index.js": {
+        "count": 3,
+        "why": "Download, the metadata read and the upload chunks each name the session's Bearer from getSession() (2026-12-16)."
+      },
+      "src/static/sdk-libs/tunnel/index.js": {
+        "count": 1,
+        "why": "The personal tunnel's socket ticket names the session's Bearer (2026-12-16)."
+      },
+      "src/static/sdk-libs/voice/adapters.js": {
+        "count": 1,
+        "why": "A speech call names the session's Bearer and refreshes it on a 401 (2026-12-16)."
+      },
+      "src/static/sdk-libs/webmcp/index.js": {
+        "count": 1,
+        "why": "GET /.well-known/aimeat: an open route of the content access gate (node discovery) (2026-12-16)."
+      }
+    },
     "locale-format": {},
     "palette-cycle": {
       "public/cortex-bundled/aimeat-charts.js": {

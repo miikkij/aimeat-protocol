@@ -100,8 +100,8 @@ interface Rule {
   pattern: RegExp;
   /** Directories (or files) the rule does not read: the function's own layer. */
   skipDirs?: string[];
-  /** Which tree the rule reads: the node's TypeScript under src/ (the default), or the browser code under public/. */
-  tree?: 'src' | 'public';
+  /** Which tree the rule reads: the node's TypeScript under src/ (the default), the browser code under public/, or the served app libraries under src/static/sdk-libs. */
+  tree?: 'src' | 'public' | 'sdk';
   /** When set, the rule reads only files under these directories. */
   onlyDirs?: string[];
 }
@@ -340,6 +340,14 @@ export const RULES: Rule[] = [
     skipDirs: ['public/js/closed-node-fetch.js', 'public/js/session-src.js', 'public/js/api.js'],
   },
   {
+    id: 'sdk-node-fetch',
+    tree: 'sdk',
+    label: 'An app library reads the node through publicFetch (sdk-libs/_core/public-fetch.js) or the session\'s authFetch. A plain fetch(NODE_URL + \'/v1/…\') carries no session, so on a node that shows its content to signed-in accounts only it answers 401 SIGN_IN_REQUIRED to a person who is signed in, and every test that sends a Bearer token stays green. The SPA has closed-node-fetch.js installed on its fetch; an app page has nothing like it (docs/pitfalls.md §124; seven libraries fixed on 2026-10-19, five more on 2026-12-16)',
+    // The global fetch, not publicFetch( or authFetch( or session.fetch(, with a node address first.
+    pattern: /(^|[^.\w$])fetch\((NODE_URL|APEX_URL|APEX|apexOrigin|resolveNodeUrl\(\)|base\(\)|['"`]\/v1\/|`\$\{(NODE_URL|APEX_URL|APEX)\})/,
+    skipDirs: ['src/static/sdk-libs/_core/public-fetch.js'],
+  },
+  {
     id: 'locale-format',
     tree: 'public',
     label: 'A number, date or time on a page is written by public/js/format.js (num, date, time, dateTime, money, percent, compact), which follows the reader\'s regional format and time zone. A decimal comma put in by hand (`.replace(\'.\', \',\')`) or a locale tag picked from the UI language (`getLocale() === \'fi\' ? \'fi-FI\' : …`) writes the format of the language, not the reader\'s; language, format and zone are three separate settings (docs/pitfalls.md §81). A raw Intl or toLocale*String call is the ESLint rule aimeat/no-raw-locale-format',
@@ -436,11 +444,26 @@ function walkPublic(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/** The app libraries' sources under src/static/sdk-libs; dist/ is their build output and is not read. */
+function walkSdk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (name === 'dist' || name === 'node_modules') continue;
+      walkSdk(full, out);
+    } else if (name.endsWith('.js') || name.endsWith('.mjs')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
 function countAll(): Record<string, Record<string, number>> {
   const out: Record<string, Record<string, number>> = Object.fromEntries(RULES.map((r) => [r.id, {}]));
-  const trees: Array<['src' | 'public', string[]]> = [
+  const trees: Array<['src' | 'public' | 'sdk', string[]]> = [
     ['src', walk(path.join(ROOT, 'src'))],
     ['public', walkPublic(path.join(ROOT, 'public'))],
+    ['sdk', walkSdk(path.join(ROOT, 'src', 'static', 'sdk-libs'))],
   ];
   for (const [tree, files] of trees) {
     const rules = RULES.filter((r) => (r.tree ?? 'src') === tree);

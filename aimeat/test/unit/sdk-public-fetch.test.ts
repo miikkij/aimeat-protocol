@@ -9,6 +9,8 @@
  * @structure open node: one plain request · signed-in-only node: refusal, then the session · no session: the refusal stands · other 401s are not retried
  * @usage pnpm exec vitest run test/unit/sdk-public-fetch.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-16 — mayBeOpen: a route that may stay open (an opened app's intake form) is sent
+ *     without waiting for a sign-in, with the session when there is one.
  *   v1.2.0 — 2026-12-14 — The node's prelude says it is signed-in only; a read known to need a session
  *     and without one is not sent.
  *   v1.1.0 — 2026-12-12 — A page with an app grant waits for its session before the first read.
@@ -155,6 +157,34 @@ describe('publicFetch', () => {
     const read = (src: string) => JSON.parse(src.replace(/^window\.__AIMEAT_SDK_CFG__=/, '').replace(/;\n$/, ''));
     expect(read(configPrelude(cfg('signed-in'))).signedInOnly).toBe(true);
     expect(read(configPrelude(cfg('open'))).signedInOnly).toBeUndefined();
+  });
+
+  // mayBeOpen (2026-12-16): an intake form of an app opened to the internet stays open on such a node
+  // (middleware/content-access-gate.ts), so its visitor's request is sent without waiting for a sign-in.
+  it('mayBeOpen: on a signed-in-only node a visitor with no session is sent at once and gets the node\'s own answer', async () => {
+    const auth = { getSession: () => null, on: vi.fn(), off: vi.fn() };
+    vi.stubGlobal('window', { __AIMEAT_SDK_CFG__: { nodeId: 'n', baseUrl: 'https://n', signedInOnly: true }, AIMEAT: { auth }, location: { search: '' } });
+    stubFetch(() => fine());
+    const { publicFetch } = await load();
+    expect((await publicFetch('/v1/intake/o/w/f', {}, { mayBeOpen: true })).status).toBe(200);
+    expect(calls.map(c => c.auth)).toEqual([null]);
+    expect(auth.on).not.toHaveBeenCalled();
+  });
+
+  it('mayBeOpen: a signed-in member\'s request carries the session from the first send', async () => {
+    vi.stubGlobal('window', { __AIMEAT_SDK_CFG__: { nodeId: 'n', baseUrl: 'https://n', signedInOnly: true }, AIMEAT: { auth: { getSession: () => ({ jwt: 'tok' }) } }, location: { search: '' } });
+    stubFetch((c) => (c.auth ? fine() : refusal('SIGN_IN_REQUIRED')));
+    const { publicFetch } = await load();
+    expect((await publicFetch('/v1/intake/o/w/f', { method: 'POST', body: '{}' }, { mayBeOpen: true })).status).toBe(200);
+    expect(calls.map(c => c.auth)).toEqual(['Bearer tok']);
+  });
+
+  it('mayBeOpen: on a node not yet known to be signed-in only, a refused request goes again with the session', async () => {
+    stubSession('tok');
+    stubFetch((c) => (c.auth ? fine() : refusal('SIGN_IN_REQUIRED')));
+    const { publicFetch } = await load();
+    expect((await publicFetch('/v1/intake/o/w/f', {}, { mayBeOpen: true })).status).toBe(200);
+    expect(calls.map(c => c.auth)).toEqual([null, 'Bearer tok']);
   });
 
   it('FAILURE: another 401 (an expired token) is not retried with the session', async () => {

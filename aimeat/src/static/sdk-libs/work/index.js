@@ -11,6 +11,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-work.js"></script>
  *   const actions = await AIMEAT.work.catalogue();
  * @version-history
+ *   v1.0.3 — 2026-12-16 — Catalogue reads go through the shared publicFetch (_core/public-fetch.js):
+ *     on a node that shows its content to signed-in accounts only, a signed-in person's read was
+ *     answered 401 SIGN_IN_REQUIRED, because it went out with no session (docs/pitfalls.md §124).
  *   v1.0.2 — 2026-12-14 — getAction() answers null for an unknown action: the node's code is
  *     ACTION_NOT_FOUND, and the library looked for NOT_FOUND only. waitFor() stops at cancelled, the
  *     status a rejected request has, instead of waiting until its timeout.
@@ -22,9 +25,10 @@ import { NODE_URL } from '../_core/config.js';
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-work.js');
 import { attach } from '../_core/namespace.js';
+import { publicFetch as nodeRead } from '../_core/public-fetch.js';
 
 async function publicFetch(path) {
-  const r = await fetch(NODE_URL + path);
+  const r = await nodeRead(NODE_URL + path);
   return r.json();
 }
 

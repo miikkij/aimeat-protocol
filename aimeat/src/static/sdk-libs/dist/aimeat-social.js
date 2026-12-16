@@ -57,10 +57,79 @@
     return ns;
   }
 
+  // src/static/sdk-libs/_core/public-fetch.js
+  var signedInOnly = false;
+  var SHARED_FLAG = "__aimeatSignedInOnly";
+  function knownSignedInOnly() {
+    if (signedInOnly) return true;
+    const w = typeof window !== "undefined" ? window : null;
+    if (!w) return false;
+    if (w[SHARED_FLAG] === true) return true;
+    if (w.__AIMEAT_SDK_CFG__ && w.__AIMEAT_SDK_CFG__.signedInOnly === true) return true;
+    const search = w.location && typeof w.location.search === "string" ? w.location.search : "";
+    return /[?&]access=/.test(search);
+  }
+  function refusedWithoutSession() {
+    const body = {
+      ok: false,
+      error: {
+        code: "SIGN_IN_REQUIRED",
+        message: "This server shows its content to its own signed-in accounts only. Sign in, or connect your AI to this server, and ask again."
+      }
+    };
+    return new Response(JSON.stringify(body), { status: 401, headers: { "Content-Type": "application/json" } });
+  }
+  function learnSignedInOnly() {
+    signedInOnly = true;
+    if (typeof window !== "undefined" && window) window[SHARED_FLAG] = true;
+  }
+  function sessionJwt() {
+    const auth = typeof window !== "undefined" && window.AIMEAT && window.AIMEAT.auth;
+    const s = auth && typeof auth.getSession === "function" ? auth.getSession() : null;
+    return s && s.jwt || null;
+  }
+  var SESSION_WAIT_MS = 4e3;
+  function sessionSoon(ms) {
+    const now = sessionJwt();
+    if (now) return Promise.resolve(now);
+    const auth = typeof window !== "undefined" && window.AIMEAT && window.AIMEAT.auth;
+    if (!auth || typeof auth.on !== "function") return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (typeof auth.off === "function") auth.off("login", finish);
+        resolve(sessionJwt());
+      };
+      const timer = setTimeout(finish, ms);
+      auth.on("login", finish);
+    });
+  }
+  function withSession(init, jwt) {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", "Bearer " + jwt);
+    return { ...init, headers };
+  }
+  async function publicFetch(url, init = {}, opts = {}) {
+    const known = knownSignedInOnly();
+    const early = known ? opts.mayBeOpen ? sessionJwt() : await sessionSoon(SESSION_WAIT_MS) : null;
+    if (known && !early && !opts.mayBeOpen) return refusedWithoutSession();
+    const r = await fetch(url, early ? withSession(init, early) : init);
+    if (r.status !== 401 || early) return r;
+    if (!(r.headers.get("content-type") || "").includes("json")) return r;
+    const body = await r.clone().json();
+    if (!body || !body.error || body.error.code !== "SIGN_IN_REQUIRED") return r;
+    learnSignedInOnly();
+    const jwt = sessionJwt();
+    return jwt ? fetch(url, withSession(init, jwt)) : r;
+  }
+
   // src/static/sdk-libs/social/index.js
   var { authFetch: authFetch2 } = makeSession("aimeat-social.js");
-  async function publicFetch(path) {
-    const r = await fetch(NODE_URL + path);
+  async function publicFetch2(path) {
+    const r = await publicFetch(NODE_URL + path);
     return r.json();
   }
   var social = {
@@ -76,7 +145,7 @@
     },
     // List all visible boards (no auth needed for public boards)
     async boards() {
-      const res = await publicFetch("/v1/boards");
+      const res = await publicFetch2("/v1/boards");
       if (!res.ok) throw new Error(res.error?.message || "Failed to list boards");
       return res.data;
     },
@@ -107,13 +176,13 @@
       if (opts?.cursor) params.set("cursor", opts.cursor);
       if (opts?.limit) params.set("limit", String(opts.limit));
       const qs = params.toString();
-      const res = await publicFetch("/v1/boards/" + encodeURIComponent(boardId) + "/posts" + (qs ? "?" + qs : ""));
+      const res = await publicFetch2("/v1/boards/" + encodeURIComponent(boardId) + "/posts" + (qs ? "?" + qs : ""));
       if (!res.ok) throw new Error(res.error?.message || "Failed to list posts");
       return res.data;
     },
     // Get a single post
     async getPost(boardId, postId) {
-      const res = await publicFetch("/v1/boards/" + encodeURIComponent(boardId) + "/posts/" + encodeURIComponent(postId));
+      const res = await publicFetch2("/v1/boards/" + encodeURIComponent(boardId) + "/posts/" + encodeURIComponent(postId));
       if (!res.ok) {
         if (res.error?.code === "NOT_FOUND") return null;
         throw new Error(res.error?.message || "Failed to get post");
@@ -204,7 +273,7 @@
     // ── Catalogue (public, no auth) ──
     // Browse public boards from catalogue
     async catalogue() {
-      const res = await publicFetch("/v1/catalogue/boards");
+      const res = await publicFetch2("/v1/catalogue/boards");
       if (!res.ok) throw new Error(res.error?.message || "Failed to browse catalogue boards");
       return res.data;
     }

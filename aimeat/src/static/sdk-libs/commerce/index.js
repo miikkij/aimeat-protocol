@@ -12,6 +12,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-commerce.js"></script>
  *   const s = await AIMEAT.commerce.buyOffer('vendor#alice@node', 'translate-doc');
  * @version-history
+ *   v1.5.2 — 2026-12-16 — getAppTools() reads through publicFetch, as feed() already did: on a node
+ *     that shows its content to signed-in accounts only, a signed-in person's read of an app's tool
+ *     list was answered 401 SIGN_IN_REQUIRED (docs/pitfalls.md §124).
  *   v1.5.1 — 2026-12-14 — invokeAppTool() awaits completeCheckout inside its try, so a node that
  *     refuses the app-tool kind at completion (UNKNOWN_ITEM_KIND, when the session re-resolves its
  *     items) throws APP_TOOL_NOT_AVAILABLE, as a refusal at opening does.
@@ -418,7 +421,7 @@ const commerce = {
   async getAppTools(ownerGhii, appId) {
     const url = NODE_URL + '/v1/memory/' + encodeURIComponent(ownerGhii) + '/'
       + encodeURIComponent('apps.' + appId + '.tools');
-    const r = await fetch(url);
+    const r = await publicFetch(url);
     const res = await r.json();
     if (!res.ok) {
       if (res.error && res.error.code === 'NOT_FOUND') return null;

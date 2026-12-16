@@ -15,8 +15,13 @@
  * @usage import { authed, pub, qs, exchangeError } from './client.js';
  * @version-history
  *   v1.0.0 — 2026-07-28 — Initial (NOSTE prompt 02 — the EXCHANGE browser library, gap G19).
+ *   v1.1.0 — 2026-12-16 — `pub` and `pubText` read through publicFetch (_core/public-fetch.js): on a
+ *     node that shows its content to signed-in accounts only, a signed-in person's public read was
+ *     answered 401 SIGN_IN_REQUIRED, because it went out with no session. On an open node nothing
+ *     changes (docs/pitfalls.md §124).
  */
 import { APEX_URL } from '../_core/config.js';
+import { publicFetch } from '../_core/public-fetch.js';
 import { makeSession } from '../_core/session.js';
 
 const NODE_URL = APEX_URL;
@@ -71,7 +76,7 @@ export function hasSession() {
  * @returns {Promise<any>}   The envelope's `data`.
  */
 export async function pub(path, fallback) {
-  const r = await fetch(NODE_URL + path);
+  const r = await publicFetch(NODE_URL + path);
   const res = await r.json();
   if (!res.ok) throw exchangeError(res, fallback);
   return res.data;
@@ -79,7 +84,7 @@ export async function pub(path, fallback) {
 
 /** A PUBLIC read that returns raw text rather than an envelope (the ODPS `.yaml` projection). */
 export async function pubText(path, fallback) {
-  const r = await fetch(NODE_URL + path);
+  const r = await publicFetch(NODE_URL + path);
   const text = await r.text();
   if (!r.ok) {
     let parsed = null;

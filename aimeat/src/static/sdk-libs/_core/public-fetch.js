@@ -13,6 +13,10 @@
  * @structure publicFetch(url, init) · knownSignedInOnly()
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.4.0 — 2026-12-16 — `opts.mayBeOpen` for a route the node may keep open on a signed-in-only
+ *     node (the intake library's form routes): the request is always sent and never waits for a
+ *     sign-in, so an internet-opened app's visitor still submits, and a signed-in member's request
+ *     carries the session after a SIGN_IN_REQUIRED.
  *   v1.3.1 — 2026-12-14 — knownSignedInOnly() is exported: the WebMCP lib asks it before it asks again.
  *   v1.3.0 — 2026-12-14 — The node says it in the served prelude (`signedInOnly`), and a read that is
  *     known to need a session and has none is answered here with the node's refusal instead of being
@@ -122,15 +126,19 @@ function withSession(init, jwt) {
 
 /**
  * fetch() for a public read: the session goes along only where the node asks for one.
+ * `mayBeOpen`: the route can stay open to a visitor with no session on a signed-in-only node (an
+ * intake form of an app opened to the internet, middleware/content-access-gate.ts), so the request
+ * is always sent, with the session when there already is one, and never waits for a sign-in.
  * @param {string} url
  * @param {RequestInit} [init]
+ * @param {{ mayBeOpen?: boolean }} [opts]
  * @returns {Promise<Response>}
  */
-export async function publicFetch(url, init = {}) {
+export async function publicFetch(url, init = {}, opts = {}) {
   const known = knownSignedInOnly();
-  const early = known ? await sessionSoon(SESSION_WAIT_MS) : null;
+  const early = known ? (opts.mayBeOpen ? sessionJwt() : await sessionSoon(SESSION_WAIT_MS)) : null;
   // Known to need a session and none came: the node would refuse the read, so it is not sent.
-  if (known && !early) return refusedWithoutSession();
+  if (known && !early && !opts.mayBeOpen) return refusedWithoutSession();
   const r = await fetch(url, early ? withSession(init, early) : init);
   if (r.status !== 401 || early) return r;
   if (!(r.headers.get('content-type') || '').includes('json')) return r;

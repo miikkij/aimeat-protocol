@@ -37,6 +37,75 @@
     return ns;
   }
 
+  // src/static/sdk-libs/_core/public-fetch.js
+  var signedInOnly = false;
+  var SHARED_FLAG = "__aimeatSignedInOnly";
+  function knownSignedInOnly() {
+    if (signedInOnly) return true;
+    const w = typeof window !== "undefined" ? window : null;
+    if (!w) return false;
+    if (w[SHARED_FLAG] === true) return true;
+    if (w.__AIMEAT_SDK_CFG__ && w.__AIMEAT_SDK_CFG__.signedInOnly === true) return true;
+    const search = w.location && typeof w.location.search === "string" ? w.location.search : "";
+    return /[?&]access=/.test(search);
+  }
+  function refusedWithoutSession() {
+    const body = {
+      ok: false,
+      error: {
+        code: "SIGN_IN_REQUIRED",
+        message: "This server shows its content to its own signed-in accounts only. Sign in, or connect your AI to this server, and ask again."
+      }
+    };
+    return new Response(JSON.stringify(body), { status: 401, headers: { "Content-Type": "application/json" } });
+  }
+  function learnSignedInOnly() {
+    signedInOnly = true;
+    if (typeof window !== "undefined" && window) window[SHARED_FLAG] = true;
+  }
+  function sessionJwt() {
+    const auth = typeof window !== "undefined" && window.AIMEAT && window.AIMEAT.auth;
+    const s = auth && typeof auth.getSession === "function" ? auth.getSession() : null;
+    return s && s.jwt || null;
+  }
+  var SESSION_WAIT_MS = 4e3;
+  function sessionSoon(ms) {
+    const now = sessionJwt();
+    if (now) return Promise.resolve(now);
+    const auth = typeof window !== "undefined" && window.AIMEAT && window.AIMEAT.auth;
+    if (!auth || typeof auth.on !== "function") return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (typeof auth.off === "function") auth.off("login", finish);
+        resolve(sessionJwt());
+      };
+      const timer = setTimeout(finish, ms);
+      auth.on("login", finish);
+    });
+  }
+  function withSession(init, jwt) {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", "Bearer " + jwt);
+    return { ...init, headers };
+  }
+  async function publicFetch(url, init = {}, opts = {}) {
+    const known = knownSignedInOnly();
+    const early = known ? opts.mayBeOpen ? sessionJwt() : await sessionSoon(SESSION_WAIT_MS) : null;
+    if (known && !early && !opts.mayBeOpen) return refusedWithoutSession();
+    const r = await fetch(url, early ? withSession(init, early) : init);
+    if (r.status !== 401 || early) return r;
+    if (!(r.headers.get("content-type") || "").includes("json")) return r;
+    const body = await r.clone().json();
+    if (!body || !body.error || body.error.code !== "SIGN_IN_REQUIRED") return r;
+    learnSignedInOnly();
+    const jwt = sessionJwt();
+    return jwt ? fetch(url, withSession(init, jwt)) : r;
+  }
+
   // src/static/sdk-libs/intake/fields.js
   var NODE_MAX_VALUE = 8e3;
   var KNOWN_TYPES = ["text", "textarea", "email", "tel", "url", "number", "date", "select", "radio", "checkbox"];
@@ -131,6 +200,9 @@
   }
 
   // src/static/sdk-libs/intake/index.js
+  function formFetch(url, init) {
+    return publicFetch(url, init, { mayBeOpen: true });
+  }
   function refused(body, status, fallback) {
     const err = body && body.error;
     const e = (
@@ -153,7 +225,7 @@
     return "/v1/intake/" + enc(org) + "/" + enc(ws) + "/" + enc(formId);
   }
   async function getForm(org, ws, formId) {
-    var res = await fetch(base() + submitPath(org, ws, formId), { headers: { "Accept": "application/json" } });
+    var res = await formFetch(base() + submitPath(org, ws, formId), { headers: { "Accept": "application/json" } });
     var body = await res.json().catch(function() {
       return null;
     });
@@ -161,7 +233,7 @@
     return body.data;
   }
   async function submit(org, ws, formId, values) {
-    var res = await fetch(base() + submitPath(org, ws, formId), {
+    var res = await formFetch(base() + submitPath(org, ws, formId), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(values || {})
@@ -178,7 +250,7 @@
     return body.data;
   }
   async function threadCall(org, ws, formId, tail, payload, fallback) {
-    var res = await fetch(base() + submitPath(org, ws, formId) + "/thread" + tail, {
+    var res = await formFetch(base() + submitPath(org, ws, formId) + "/thread" + tail, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload || {})

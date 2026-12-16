@@ -18,8 +18,13 @@
  *   }
  * @version-history
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
+ *   v1.0.1 — 2026-12-16 — plain() goes through publicFetch with `mayBeOpen` (_core/public-fetch.js):
+ *     on a node that shows its content to signed-in accounts only, a signed-in person's product list
+ *     was answered 401 SIGN_IN_REQUIRED, because it went out with no session. A request with nobody
+ *     signed in is sent exactly as before (docs/pitfalls.md §124).
  */
 import { resolveNodeUrl } from '../_core/config.js';
+import { publicFetch } from '../_core/public-fetch.js';
 import { thisApp, heldPurchaseIds, holdPurchase, dropPurchase, PURCHASE_ID_RE } from '../_core/purchases.js';
 
 /** owner/file.html → /v1/apps/<owner>/<file>. */
@@ -28,9 +33,9 @@ function base(app) {
   return '/v1/apps/' + encodeURIComponent(parts[0] || '') + '/' + encodeURIComponent(parts[1] || '');
 }
 
-/** A request without a session, in the envelope shape the session's fetch answers. */
+/** A request that needs no session, in the envelope shape the session's fetch answers; the session goes along only where the node asks for one. */
 async function plain(path, opts) {
-  const r = await fetch(resolveNodeUrl() + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts && opts.headers) } });
+  const r = await publicFetch(resolveNodeUrl() + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts && opts.headers) } }, { mayBeOpen: true });
   let body;
   try {
     body = await r.json();

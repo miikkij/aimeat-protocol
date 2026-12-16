@@ -12,6 +12,9 @@
  *   await AIMEAT.social.post('general', { title: 'Hi', body: 'Hello!' });
  *   await AIMEAT.social.post('general', 'Hello!');   // the title is made from the text
  * @version-history
+ *   v1.3.2 — 2026-12-16 — Public reads go through the shared publicFetch (_core/public-fetch.js): on
+ *     a node that shows its content to signed-in accounts only, a signed-in person's board read was
+ *     answered 401 SIGN_IN_REQUIRED, because it went out with no session (docs/pitfalls.md §124).
  *   v1.3.1 — 2026-11-15 — post(boardId, text) works: a post without a title gets one from its text
  *     (trimmed, cut to 80 characters, or 'Post'), as the portal's createPost does. The route requires
  *     a title, so a text-only call was refused.
@@ -28,9 +31,10 @@ import { NODE_URL } from '../_core/config.js';
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-social.js');
 import { attach } from '../_core/namespace.js';
+import { publicFetch as nodeRead } from '../_core/public-fetch.js';
 
 async function publicFetch(path) {
-  const r = await fetch(NODE_URL + path);
+  const r = await nodeRead(NODE_URL + path);
   return r.json();
 }
 

@@ -15,6 +15,11 @@
  *   const list = AIMEAT.intake.fields(form);   // [{ name, label, type, required, options?, maxLength? }]
  *   await AIMEAT.intake.submit(org, ws, 'contact-us', { nimi: '…', email: '…' });
  * @version-history
+ *   v1.2.1 — 2026-12-16 — getForm, submit and the thread calls go through publicFetch with
+ *     `mayBeOpen` (_core/public-fetch.js): on a node that shows its content to signed-in accounts
+ *     only, a signed-in member's form was answered 401 SIGN_IN_REQUIRED, because the request carried
+ *     no session. A visitor of an app opened to the internet is sent exactly as before
+ *     (docs/pitfalls.md §124).
  *   v1.2.0 — 2026-10-13 — thread.start / send / read / forget: a conversation through a form whose
  *     definition carries `thread`, for a visitor with no session. A refusal carries the node's code
  *     (THREAD_FULL, THREAD_TOO_FAST, THREAD_CLOSED, THREAD_NOT_FOUND, INTAKE_DAILY_LIMIT) and status.
@@ -25,7 +30,11 @@
  */
 import { APEX_URL } from '../_core/config.js';
 import { attach } from '../_core/namespace.js';
+import { publicFetch } from '../_core/public-fetch.js';
 import { fields, refusalField } from './fields.js';
+
+/** A form route: open to a visitor on an internet-opened app, signed-in only otherwise. */
+function formFetch(url, init) { return publicFetch(url, init, { mayBeOpen: true }); }
 
 /**
  * A refusal from the intake routes, thrown as an Error.
@@ -58,13 +67,13 @@ function submitPath(org, ws, formId) { return '/v1/intake/' + enc(org) + '/' + e
 
 // ── PUBLIC (no session) ──────────────────────────────────────────────────────
 async function getForm(org, ws, formId) {
-  var res = await fetch(base() + submitPath(org, ws, formId), { headers: { 'Accept': 'application/json' } });
+  var res = await formFetch(base() + submitPath(org, ws, formId), { headers: { 'Accept': 'application/json' } });
   var body = await res.json().catch(function () { return null; });
   if (!body || body.ok === false) throw refused(body, res.status, 'Form not found');
   return body.data;
 }
 async function submit(org, ws, formId, values) {
-  var res = await fetch(base() + submitPath(org, ws, formId), {
+  var res = await formFetch(base() + submitPath(org, ws, formId), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values || {}),
   });
   var body = await res.json().catch(function () { return null; });
@@ -93,7 +102,7 @@ async function submit(org, ws, formId, values) {
  * @param {string} fallback
  */
 async function threadCall(org, ws, formId, tail, payload, fallback) {
-  var res = await fetch(base() + submitPath(org, ws, formId) + '/thread' + tail, {
+  var res = await formFetch(base() + submitPath(org, ws, formId) + '/thread' + tail, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}),
   });
   var body = await res.json().catch(function () { return null; });

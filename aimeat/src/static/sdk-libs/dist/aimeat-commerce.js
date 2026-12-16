@@ -75,10 +75,10 @@
     headers.set("Authorization", "Bearer " + jwt);
     return { ...init, headers };
   }
-  async function publicFetch(url, init = {}) {
+  async function publicFetch(url, init = {}, opts = {}) {
     const known = knownSignedInOnly();
-    const early = known ? await sessionSoon(SESSION_WAIT_MS) : null;
-    if (known && !early) return refusedWithoutSession();
+    const early = known ? opts.mayBeOpen ? sessionJwt() : await sessionSoon(SESSION_WAIT_MS) : null;
+    if (known && !early && !opts.mayBeOpen) return refusedWithoutSession();
     const r = await fetch(url, early ? withSession(init, early) : init);
     if (r.status !== 401 || early) return r;
     if (!(r.headers.get("content-type") || "").includes("json")) return r;
@@ -281,7 +281,7 @@
     return "/v1/apps/" + encodeURIComponent(parts[0] || "") + "/" + encodeURIComponent(parts[1] || "");
   }
   async function plain(path, opts) {
-    const r = await fetch(resolveNodeUrl() + path, { ...opts, headers: { "Content-Type": "application/json", ...opts && opts.headers } });
+    const r = await publicFetch(resolveNodeUrl() + path, { ...opts, headers: { "Content-Type": "application/json", ...opts && opts.headers } }, { mayBeOpen: true });
     let body;
     try {
       body = await r.json();
@@ -821,7 +821,7 @@
      */
     async getAppTools(ownerGhii, appId) {
       const url = NODE_URL2 + "/v1/memory/" + encodeURIComponent(ownerGhii) + "/" + encodeURIComponent("apps." + appId + ".tools");
-      const r = await fetch(url);
+      const r = await publicFetch(url);
       const res = await r.json();
       if (!res.ok) {
         if (res.error && res.error.code === "NOT_FOUND") return null;

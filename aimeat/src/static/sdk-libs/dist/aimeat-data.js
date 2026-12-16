@@ -75,10 +75,10 @@
     headers.set("Authorization", "Bearer " + jwt);
     return { ...init, headers };
   }
-  async function publicFetch(url, init = {}) {
+  async function publicFetch(url, init = {}, opts = {}) {
     const known = knownSignedInOnly();
-    const early = known ? await sessionSoon(SESSION_WAIT_MS) : null;
-    if (known && !early) return refusedWithoutSession();
+    const early = known ? opts.mayBeOpen ? sessionJwt() : await sessionSoon(SESSION_WAIT_MS) : null;
+    if (known && !early && !opts.mayBeOpen) return refusedWithoutSession();
     const r = await fetch(url, early ? withSession(init, early) : init);
     if (r.status !== 401 || early) return r;
     if (!(r.headers.get("content-type") || "").includes("json")) return r;
