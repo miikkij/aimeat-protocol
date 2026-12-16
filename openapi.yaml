@@ -53773,6 +53773,47 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { description: 'APP_ARTIFACT_BROKEN: the version''s bytes would not publish today; details.findings names why.' }
+  /v1/apps/{owner}/{filename}/move:
+    post:
+      operationId: appMove
+      summary: Retire the app for another of your apps; its addresses forward there for good
+      description: >
+        Body `{ to }`: another app of the same owner, published here, that replaces this one. Every
+        address that serves the app (its own label and any other) becomes a permanent forward (301) to
+        the address of `to`, a forward that pointed at one of those addresses points at `to` too, and
+        the app is deleted with everything the owner's delete removes, its own data included. No new
+        address is made, so an app leaves at most the addresses it had. Both apps' audit logs record
+        `app.moved`. Returns `{ filename, moved_to, url, forwarded, repointed?, deleted, note }`.
+        Refuses 400 `INVALID_INPUT` without `to` or for the app itself, 403 `FORBIDDEN` to anyone but
+        the owner (a development right does not move an app) and 403 `ORGANISM_APP` for an organism's
+        app to anyone but its owners and admins, 404 `NOT_FOUND` or `TARGET_NOT_FOUND`, 409
+        `NO_APP_ADDRESS` for an app with no address of its own and 409 `NO_APP_ADDRESSES` on a server
+        that gives apps none. Needs `app:manage`, the word a delete asks.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: Moved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /v1/apps/{owner}/{filename}/freshness:
     get:
       operationId: appFreshness

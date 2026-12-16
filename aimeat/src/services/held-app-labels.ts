@@ -21,11 +21,13 @@
  *   The operator releases a held label at any time with the ordinary delete on the Subdomains page
  *   (DELETE /v1/admin/subdomains/:subdomain, MCP aimeat_app_manage subdomain_delete).
  * @structure holdAppLabels(storage, ownerBare, filename, config?) · holdAppLabelsOfErasedAccount(storage, ownerBare, pseudonym)
- *   · sweepHeldAppLabels(storage, config, now?) · moveAppLabels(storage, fromRef, toRef)
+ *   · sweepHeldAppLabels(storage, config, now?) · moveAppLabels(storage, fromRef, toRef) · ownAppLabels(storage, ref) · forwardAppLabels(storage, fromRef, toUrl, appHost)
  * @usage
  *   await holdAppLabels(storage, ownerName, filename, config);       // when an app goes away
  *   scheduler.registerCoreHandler('held-label-release', () => sweepHeldAppLabels(storage, config));
  * @version-history
+ *   v1.3.0 — 2026-12-16 — forwardAppLabels: an app moved to another of its owner's apps leaves its own
+ *     addresses as permanent forwards to the new one (services/app/move-ops.ts).
  *   v1.2.0 — 2026-12-08 — moveAppLabels: an app that moved to another owner keeps its labels, so its
  *     origin, and what its visitors keep in their browsers there, stay with it (services/app/transfer/).
  *   v1.1.1 — 2026-11-20 — holdAppLabelsOfErasedAccount leaves a label the operator chose (origin
@@ -180,4 +182,40 @@ export async function sweepHeldAppLabels(storage: Storage, config: LimitConfig, 
   released.push(...await releaseOverLimit(storage, config, stillHeld));
   if (held.length || cleared.length || released.length) logger.info('[held-label-release] app addresses', { held: held.length, cleared: cleared.length, released });
   return { held, cleared, released };
+}
+
+/** The labels that serve the app `ref` ("owner/filename") as an app. */
+export async function ownAppLabels(storage: Storage, ref: string): Promise<string[]> {
+  return (await allSites(storage)).filter(s => s.kind === 'app' && s.target === ref).map(s => s.subdomain);
+}
+
+/**
+ * The own addresses of the app `fromRef` ("owner/filename") become permanent forwards (301) to `toUrl`,
+ * the address of the app that replaces it (services/app/move-ops.ts). No address is made: only the rows
+ * that already serve the app change kind, so an app leaves at most the addresses it had. A forward
+ * row is never held or released by the sweep above, which reads app rows only. A forward that pointed
+ * at one of these addresses (an app moved here earlier) points at `toUrl` now, so no chain grows.
+ * `appHost` is the apex the app addresses live under. Answers the labels that forward now.
+ */
+export async function forwardAppLabels(
+  storage: Storage, fromRef: string, toUrl: string, appHost: string,
+): Promise<{ forwarded: string[]; repointed: string[] }> {
+  const sites = await allSites(storage);
+  const own = sites.filter(s => s.kind === 'app' && s.target === fromRef);
+  const hosts = new Set(own.map(s => `${s.subdomain}.${appHost}`.toLowerCase()));
+  const now = new Date().toISOString();
+  const forwarded: string[] = [];
+  for (const s of own) {
+    await storage.updateSubdomainSite(s.subdomain, { kind: 'redirect', target: toUrl, heldSince: null, updatedAt: now });
+    forwarded.push(s.subdomain);
+  }
+  const repointed: string[] = [];
+  for (const s of sites) {
+    if (s.kind !== 'redirect') continue;
+    // The hostname, without a port: a forward's URL may carry one (a development node's), a label never does.
+    if (!URL.canParse(s.target) || !hosts.has(new URL(s.target).hostname.toLowerCase())) continue;
+    await storage.updateSubdomainSite(s.subdomain, { target: toUrl, updatedAt: now });
+    repointed.push(s.subdomain);
+  }
+  return { forwarded, repointed };
 }

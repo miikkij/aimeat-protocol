@@ -17,6 +17,8 @@
  * @structure aiRegionNotice(config, locale)
  * @usage vars.aiRegionNotice = aiRegionNotice(config, locale)
  * @version-history
+ *   v1.3.0 — 2026-12-16 — ai.privacy_demo_notice: a demonstration server's paragraph says the model and
+ *     its provider can change and a server of one's own can use any provider or the EU region.
  *   v1.2.1 — 2026-11-01 — The paragraph also names the model that reads pictures, when it is another one.
  *   v1.2.0 — 2026-11-01 — The paragraph names the node's default model for the chat and the agents (Jouni, 2026-11-01 02.54).
  *   v1.1.0 — 2026-11-01 — The buyer's AI region choice (ai.region_mode): the settings in effect come
@@ -50,6 +52,8 @@ interface Words {
   model: string;
   /** The model that reads pictures when it is another one; {model} is filled in. */
   picture: string;
+  /** ai.privacy_demo_notice: this server is a demonstration server. */
+  demo: string;
 }
 
 const WORDS: Record<Lang, Words> = {
@@ -75,6 +79,7 @@ const WORDS: Record<Lang, Words> = {
     own: 'This server has no shared AI key. Each person adds their own OpenRouter key in their AI settings and uses it under their own agreement with OpenRouter, Inc., a company in the United States. Where your requests are processed is your own choice in your AI settings.',
     model: 'The chat and the agents use the model {model} unless you choose another one in your AI settings.',
     picture: 'Pictures are read by the model {model}.',
+    demo: 'This server is a demonstration server. The model and its provider can change. On a server of your own you can use any other provider, or the EU region.',
   },
   fi: {
     title: 'Missä tämän palvelimen tekoälyn tarjoaja käsittelee pyyntösi.',
@@ -98,6 +103,7 @@ const WORDS: Record<Lang, Words> = {
     own: 'Tällä palvelimella ei ole yhteistä tekoälyavainta. Jokainen lisää oman OpenRouter-avaimensa tekoälyasetuksiinsa ja käyttää sitä oman sopimuksensa mukaan. OpenRouter, Inc. on yhdysvaltalainen yritys. Sinä valitset tekoälyasetuksissasi, missä pyyntösi käsitellään.',
     model: 'Keskustelu ja agentit käyttävät mallia {model}, ellet valitse tekoälyasetuksissasi toista mallia.',
     picture: 'Kuvat lukee malli {model}.',
+    demo: 'Tämä palvelin on esittelypalvelin. Malli ja sen tarjoaja voivat vaihtua. Omalla palvelimellasi voit käyttää mitä tahansa muuta tarjoajaa tai EU-aluetta.',
   },
   es: {
     title: 'Dónde procesa tu solicitud el proveedor de IA de este servidor.',
@@ -121,6 +127,7 @@ const WORDS: Record<Lang, Words> = {
     own: 'Este servidor no tiene una clave de IA compartida. Cada persona añade su propia clave de OpenRouter en sus ajustes de IA y la usa según su propio acuerdo con OpenRouter, Inc., una empresa de Estados Unidos. Tú eliges en tus ajustes de IA dónde se procesan tus solicitudes.',
     model: 'El chat y los agentes usan el modelo {model}, salvo que elijas otro en tus ajustes de IA.',
     picture: 'Las imágenes las lee el modelo {model}.',
+    demo: 'Este servidor es un servidor de demostración. El modelo y su proveedor pueden cambiar. En un servidor propio puedes usar cualquier otro proveedor o la región de la UE.',
   },
 };
 
@@ -157,6 +164,7 @@ export function aiRegionNotice(config: AimeatConfig, locale: string): string {
   const named = model ? w.model.replace('{model}', model) : '';
   const pictureModel = nodePictureModel(config);
   const picture = pictureModel ? w.picture.replace('{model}', pictureModel) : '';
-  const sentences = [w.key, w.region[region], fb ? w.fallback[fb] : '', mode === 'eu-only' ? w.euOnly : '', named, picture, choose, w.tail].filter(Boolean);
+  const demo = config.aiPrivacyDemoNotice === true ? w.demo : '';
+  const sentences = [w.key, w.region[region], fb ? w.fallback[fb] : '', mode === 'eu-only' ? w.euOnly : '', named, picture, demo, choose, w.tail].filter(Boolean);
   return `<p><strong>${w.title}</strong> ${sentences.join(' ')}</p>`;
 }

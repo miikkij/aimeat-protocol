@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-app-move.ts joins the list (not the guard tier): an app moved to another of its
+ *     owner's apps forwards its address, on a self-spawned node with the app origin on.
  *   2026-12-16 -- e2e-operator-app-delete-mcp.ts joins the list (not the guard tier): the operator's agent
  *     deletes another account's app through aimeat_app_delete with owner.
  *   2026-12-16 -- e2e-compliance-usecase-patch.ts joins the list (not the guard tier): one use case of the
@@ -1850,6 +1852,8 @@ const ALL_SUITES = [
     // Self-spawns its own server with the app origin ON (the shared one pins it OFF), the same
     // way e2e-app-origin does: an app's public address only exists when that flag is set.
     'test/e2e-mcp-orientation.ts',
+    // Self-spawns a node with the app origin ON: an app moved to another forwards its own address.
+    'test/e2e-app-move.ts',
     // Spawns its own servers: the operator switch is a config flag, so proving it takes a node
     // started with the feature off.
     'test/e2e-proactive-mode.ts',

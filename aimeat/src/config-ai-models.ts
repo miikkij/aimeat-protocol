@@ -15,6 +15,7 @@
  *   import { aiModelDefaults } from './config-ai-models.js';
  *   const config = { ...aiModelDefaults(), ... };
  * @version-history
+ *   2026-12-16 — aiPrivacyDemoNotice (AIMEAT_AI_PRIVACY_DEMO_NOTICE): a demonstration server says so on its privacy page.
  *   2026-11-07 — aiAllowedModels (AIMEAT_AI_ALLOWED_MODELS) and aiModelsLocked (AIMEAT_AI_MODELS_LOCKED):
  *     the operator's model rules for every AI call on the node (Jouni, 2026-11-07).
  *   2026-11-01 — The buyer's AI region choice (AIMEAT_AI_REGION_MODE: eu, eu-only, own; Jouni, 2026-11-01).
@@ -61,7 +62,7 @@ export function aiLegacySettingsRoutesAllowed(
 
 type AiModelSettings = Pick<AiCapabilityConfig,
   'openrouterInstanceKey' | 'chatFreeAllowanceUsd' | 'modelFreeFallback' | 'aiFreeModelLastResort'
-  | 'aiOpenrouterRegion' | 'aiOpenrouterRegionFallback' | 'aiOpenrouterRegions' | 'aiOpenrouterRegionPersonChoice'
+  | 'aiOpenrouterRegion' | 'aiOpenrouterRegionFallback' | 'aiOpenrouterRegions' | 'aiOpenrouterRegionPersonChoice' | 'aiPrivacyDemoNotice'
   | 'aiRegionMode' | 'aiNodeKeyWhenSpent' | 'aiNodeKeyAccountDailyUsd' | 'aiNodeKeyNodeDailyUsd' | 'aiNodeKeyMaxOutputTokens'
   | 'modelDefaultChat' | 'modelDefaultReasoning' | 'modelDefaultExecution'
   | 'modelDefaultVision' | 'modelDefaultStt' | 'modelDefaultImage' | 'sttLanguageDefault'
@@ -89,6 +90,7 @@ export function aiModelDefaults(): AiModelSettings {
       ? process.env.AIMEAT_AI_OPENROUTER_REGION_FALLBACK : 'us',
     aiOpenrouterRegions: process.env.AIMEAT_AI_OPENROUTER_REGIONS ?? 'eu,us,any',
     aiOpenrouterRegionPersonChoice: process.env.AIMEAT_AI_OPENROUTER_REGION_PERSON_CHOICE !== 'false',
+    aiPrivacyDemoNotice: process.env.AIMEAT_AI_PRIVACY_DEMO_NOTICE === 'true',
     aiRegionMode: ['eu', 'eu-only', 'own'].includes(process.env.AIMEAT_AI_REGION_MODE ?? '') ? process.env.AIMEAT_AI_REGION_MODE! : '',
     aiNodeKeyWhenSpent: process.env.AIMEAT_AI_NODE_KEY_WHEN_SPENT === 'limits' ? 'limits' : 'refuse',
     aiNodeKeyAccountDailyUsd: nonNegative(process.env.AIMEAT_AI_NODE_KEY_ACCOUNT_DAILY_USD, 1),

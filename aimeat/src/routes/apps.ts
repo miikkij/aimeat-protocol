@@ -112,6 +112,7 @@
  *   2026-12-03 -- registerAgentFaceRoutes: PUT /v1/apps/:owner/:filename/agent-face writes the face in
  *     the app owner's record, for the connector's and the CLI's face_set (apps/agent-face.ts).
  *   2026-11-26 -- registerFreshnessRoutes: what beside the app is behind it (apps/freshness.ts).
+ *   2026-12-16 -- registerMoveRoutes: an app's addresses forward to another of its owner's apps (apps/move.ts).
  *   2026-11-26 -- registerRollbackRoutes: an earlier version back in one call (apps/rollback.ts).
  *   2026-10-02 -- registerDesignSpecRoutes: the design spec beside the app (apps/design-spec.ts).
  *   2026-10-05 -- registerDesignSpecRoutes takes no appTarget: the build test moved with the handlers'
@@ -144,6 +145,7 @@ import { registerAppNewsRoutes } from './apps/news.js';
 import { registerDesignSpecRoutes } from './apps/design-spec.js';
 import { registerAgentFaceRoutes } from './apps/agent-face.js';
 import { registerRollbackRoutes } from './apps/rollback.js';
+import { registerMoveRoutes } from './apps/move.js';
 import { registerFreshnessRoutes } from './apps/freshness.js';
 import { registerStructureRoutes } from './apps/structure.js';
 import { registerAppAgentRoutes } from './apps/agents-deploy.js';
@@ -217,6 +219,7 @@ export function appsRouter(config: AimeatConfig, storage: Storage, peers: Map<st
     registerDesignSpecRoutes(router, config, storage);
     registerAgentFaceRoutes(router, config, storage);
     registerRollbackRoutes(router, config, storage);
+    registerMoveRoutes(router, config, storage);
     registerFreshnessRoutes(router, config, storage);
     registerStructureRoutes(router, config, storage);
     registerScopeAllowanceRoutes(router, config, storage);

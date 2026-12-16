@@ -28,6 +28,7 @@
  *   2026-11-26 -- scenarios_set reaches PUT /v1/apps/:owner/:filename/design-spec/scenarios.
  *   2026-11-26 -- freshness reaches GET /v1/apps/:owner/:filename/freshness.
  *   2026-11-26 -- criteria_set reaches PUT /v1/apps/:owner/:filename/design-spec/criteria.
+ *   2026-12-16 -- move reaches POST /v1/apps/:owner/:filename/move with to.
  *   2026-11-26 -- rollback reaches POST /v1/apps/:owner/:filename/rollback with version and note.
  *   2026-11-25 -- face_set reaches POST /v1/memory with the app's agent face, a public record.
  *   2026-11-15 -- icon_upload reaches POST /v1/apps/{owner}/{app}/icon with icon or storage_key.
@@ -276,6 +277,8 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
             return client.put(`/v1/apps/${enc(ownerName)}/${file}/design-spec/criteria`, pick(input, ['criteria', 'still_hold', 'expected_revision']));
         case 'freshness':
             return client.get(`/v1/apps/${enc(ownerName)}/${file}/freshness`);
+        case 'move':
+            return client.post(`/v1/apps/${enc(ownerName)}/${file}/move`, pick(input, ['to']));
         case 'rollback':
             return client.post(`/v1/apps/${enc(ownerName)}/${file}/rollback`, pick(input, ['version', 'note']));
         case 'structure':

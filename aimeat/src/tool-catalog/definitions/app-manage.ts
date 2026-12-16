@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-16 — move (filename, to): the app's addresses forward for good to another of the owner's apps and
+ *     the app is deleted (services/app/move-ops.ts).
  *   2026-12-14 — icon_upload's storage_key may name a PNG of the owner, `<owner@node>/<key>`, for the owner's own agent.
  *   2026-12-12 — marks takes `feedback`: the app's feedback channel, off, on or hidden.
  *   2026-12-12 — The icon field says the picture is the installed icon on every device and the tab's
@@ -164,6 +166,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     detail: { type: 'array', description: UI_DETAIL_PARAM, zod: z.array(z.string().max(INPUT_LIMITS.id)) },
     layout: { type: 'object', description: 'For ui_set: the WHOLE layout { v: 1, look?, nav?, blocks: [{ id, component, props }] }. It replaces what is there; read it first with ui_get.' },
     note: { type: 'string', description: 'For ui_set: one line on what this change was for. For member_set and builder_set: the owner\'s own note on the decision (at most 400 characters; the person does not see it). For member_request: your message to the owner, who sees it with the request. For rollback: why the version is put back, at most 400 characters; it goes into the audit log.' },
+    to: { type: 'string', description: 'For move: the app that replaces this one, another of your apps published here, by its name (e.g. "family-home"). The moved app\'s addresses forward to its address.', zod: z.string().min(1).max(INPUT_LIMITS.name) },
     version: { type: 'number', description: 'For ui_restore: the layout version to put back (ui_set answers with the one it replaced). For rollback: the published version number to put back, earlier than the live one (versions lists them).', zod: z.number().int().min(1) },
     // settings
     name: { type: 'string', description: 'For settings: the app\'s display name. Changes it without a new version. For structure_set: the app\'s name while it is not published yet. Clear, descriptive English.' },
@@ -397,6 +400,8 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
         summary: 'read or set how much of each app\'s audit log is kept. Everything is kept by default; "all" keeps it so, and a limit that deletes is the account holder\'s own decision' },
     versions: { fields: F(['filename'], ['owner']), scope: null,
         summary: 'list the version history (number, display version, size, created at)' },
+    move: { fields: F(['filename', 'to']), scope: 'app:manage',
+        summary: 'retire the app for another of your apps that replaces it: every address the app has (its own label and any other that serves it) forwards for good to the app named in `to`, and the app is deleted with everything it alone used, its own data included, as delete deletes it. No new address is made, so an app leaves at most the addresses it had; an app with no address of its own is refused (delete it instead). `to` is another app of yours published here, never an outside address. The owner only, and for an organism\'s app its owners and admins; a development right does not move an app' },
     rollback: { fields: F(['filename', 'version', 'note'], ['owner']), scope: 'app:write',
         summary: 'put an earlier version back when a release broke the app: its bytes are published again as the newest version, the broken one stays in the history, and the reason goes into the audit log. Every check on the bytes still holds; what the app owes beside them (design spec, data map, skill) is named in the answer and does not stop the rollback. audit counts the rollbacks of the last 90 days as failed changes. The owner and everybody who may publish the app' },
     lineage: { fields: F(['filename'], ['owner']), scope: null,

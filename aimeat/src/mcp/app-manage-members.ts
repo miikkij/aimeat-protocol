@@ -16,6 +16,7 @@
  * @structure appManageMemberAction(storage, config, caller, action, args, publishingApp?) → ToolAnswer | null
  * @usage const out = await appManageMemberAction(storage, config, caller, action, args, publishingApp); if (out) return out;
  * @version-history
+ *   2026-12-16 — move calls services/app/move-ops.ts moveAppFor, as POST /v1/apps/:owner/:filename/move does.
  *   v1.13.0 — 2026-12-07 — structure_clear: the owner removes an app's plan (clearPlanFor).
  *   v1.12.1 — 2026-12-03 — spec_set passes `confirm` to writeDesignSpecFor; it was dropped, so
  *     confirm: true without markdown was refused with "markdown is required". Every other action's
@@ -54,6 +55,7 @@ import { readAppComplianceOp, readOwnComplianceOp } from '../services/app/compli
 import { listAppBuilders, setAppBuilder, removeAppBuilder } from '../services/app/dev-grant-ops.js';
 import { readDesignSpecFor, writeDesignSpecFor, writeCriteriaFor, clearDesignSpecFor } from '../services/app/design-spec-ops.js';
 import { rollbackAppFor } from '../services/app/rollback-ops.js';
+import { moveAppFor } from '../services/app/move-ops.js';
 import { appFreshnessFor } from '../services/app/freshness.js';
 import { readScopeAllowanceFor, removeScopeAllowanceFor } from '../services/app/scope-allowance.js';
 import { readStructureFor, writePlanFor, clearPlanFor, listPlansFor } from '../services/app/structure.js';
@@ -173,6 +175,8 @@ export async function appManageMemberAction(
       return opAnswer(await appFreshnessFor(storage, config, caller, ref));
     case 'rollback':
       return opAnswer(await rollbackAppFor(storage, config, caller, ref, pick(args, ['version', 'note']), publishingApp));
+    case 'move':
+      return opAnswer(await moveAppFor(storage, config, caller, ownRef, pick(args, ['to'])));
     case 'structure':
       return opAnswer(await readStructureFor(storage, config, caller, ref));
     case 'structure_set':

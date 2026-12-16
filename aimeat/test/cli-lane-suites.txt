@@ -22,6 +22,7 @@ e2e-app-ai-path
 e2e-app-compliance
 e2e-app-feedback
 e2e-app-icon-upload
+e2e-app-move
 e2e-app-organism
 e2e-app-prefix-owner-scope
 e2e-app-ref-bare-name

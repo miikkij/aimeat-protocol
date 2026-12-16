@@ -7,6 +7,7 @@
  *   CONFIG_FIELDS spreads these rows where they stood, so the Config tab lists them in the same order.
  * @structure SYSTEM2_AI_CONFIG_FIELDS
  * @version-history
+ *   2026-12-16 — ai.privacy_demo_notice: a demonstration server says so on its privacy page.
  *   2026-11-07 — ai.allowed_models and ai.models_locked: the operator's model rules (Jouni, 2026-11-07).
  *   2026-11-01 — ai.region_mode: the buyer's AI region choice (Jouni, 2026-11-01).
  *   2026-10-31 — ai.gen_rules (AIMEAT_AI_GEN_RULES): the node's level per generation rule.
@@ -51,6 +52,8 @@ export const SYSTEM2_AI_CONFIG_FIELDS: ConfigFieldShape<keyof AiCapabilityConfig
   { key: 'aiOpenrouterRegionFallback', dotPath: 'ai.openrouter_region_fallback', envVar: 'AIMEAT_AI_OPENROUTER_REGION_FALLBACK', type: 'string', ...oneOf('off', 'us', 'any'), immutable: false, description: 'When the model is not offered in the chosen region: off refuses the call and names the models that are, us sends it to us.openrouter.ai, any tries us.openrouter.ai and then openrouter.ai. The answer says where the call went. This is the node\'s default; each person can choose for themselves in their AI routing rules when the next setting allows it', range: 'off|us|any' },
   { key: 'aiOpenrouterRegions', dotPath: 'ai.openrouter_regions', envVar: 'AIMEAT_AI_OPENROUTER_REGIONS', type: 'string', validate: v => typeof v === 'string' && /^\s*(eu|us|any)(\s*,\s*(eu|us|any))*\s*$/.test(v as string), immutable: false, description: "The regions the node's key may be sent to, comma separated: eu, us, any. A region left out is never used, neither as a person's choice nor as a fallback", range: 'eu,us,any' },
   { key: 'aiOpenrouterRegionPersonChoice', dotPath: 'ai.openrouter_region_person_choice', envVar: 'AIMEAT_AI_OPENROUTER_REGION_PERSON_CHOICE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: "Whether each person may choose their own region and fallback for the node's key in their AI routing rules, among the regions allowed above. Off: everyone gets the node's choice. A person's own OpenRouter key always follows their own choice" },
+  // A demonstration server says so on its privacy page (services/privacy-ai-region.ts). 2026-12-16.
+  { key: 'aiPrivacyDemoNotice', dotPath: 'ai.privacy_demo_notice', envVar: 'AIMEAT_AI_PRIVACY_DEMO_NOTICE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: "Whether this server is a demonstration server. On: the privacy page's paragraph about the AI provider adds that this is a demo, that the model and its provider can change, and that on a server of one's own any other provider or the EU region can be used. Off (default): nothing is added" },
   // The two roles V5 adds (services/ai/model-defaults.ts), after the six in config-schema.ts. The
   // node's key pays for speech or embeddings only when the operator names the model here (J4).
   { key: 'modelDefaultTts', dotPath: 'ai.model_default_tts', envVar: 'AIMEAT_MODEL_DEFAULT_TTS', type: 'string', validate: () => true, immutable: false, description: 'Default model for speech (text to speech), when the owner has not set one. Empty: the server\'s own key makes no speech' },

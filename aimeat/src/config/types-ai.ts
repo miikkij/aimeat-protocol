@@ -11,6 +11,7 @@
  * @structure AiCapabilityConfig — extended by AimeatConfig in config-types.ts
  * @usage config.modelDefaultChat, config.openrouterInstanceKey, … (unchanged; the split is invisible)
  * @version-history
+ *   2026-12-16 — aiPrivacyDemoNotice: a demonstration server says so on its privacy page.
  *   2026-11-07 — aiAllowedModels and aiModelsLocked: the operator's model rules (Jouni, 2026-11-07).
  *   2026-11-01 — aiRegionMode: the buyer's AI region choice (Jouni, 2026-11-01).
  *   2026-10-31 — aiGenRules: the operator's level per generation rule (services/ai/gen-rules.ts).
@@ -133,6 +134,12 @@ export interface AiCapabilityConfig extends DecideConfig {
   aiOpenrouterRegions: string;
   /** Whether a person may choose their own region and fallback for the node's key in their routing rules. AIMEAT_AI_OPENROUTER_REGION_PERSON_CHOICE, default true. */
   aiOpenrouterRegionPersonChoice: boolean;
+  /**
+   * Whether this server is a demonstration server: the privacy page's AI paragraph then says that the
+   * model and its provider can change, and that a server of one's own can use any provider or the EU
+   * region (services/privacy-ai-region.ts). AIMEAT_AI_PRIVACY_DEMO_NOTICE, default false.
+   */
+  aiPrivacyDemoNotice: boolean;
   /**
    * The buyer's AI region choice (services/ai/openrouter-region.ts RegionMode): eu, eu-only or own.
    * While set it decides the four settings above, the free model and what eu-only switches off.

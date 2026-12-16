@@ -7,6 +7,7 @@
  *   themselves, and where they arrive, are test/e2e-ai-openrouter-region.ts.
  * @usage pnpm test -- ai-openrouter-region
  * @version-history
+ *   v1.3.0 — 2026-12-16 — The demonstration server's sentence (ai.privacy_demo_notice).
  *   v1.2.1 — 2026-11-01 — The picture model named when it is another one.
  *   v1.2.0 — 2026-11-01 — The default model named in the privacy paragraph, the records and the statement.
  *   v1.1.0 — 2026-11-01 — The buyer's AI region choice (ai.region_mode): the settings each mode sets,
@@ -113,6 +114,14 @@ describe('the privacy page\'s paragraph', () => {
     expect(us).toContain('osoitteessa us.openrouter.ai');
     expect(us).toContain('osoitteeseen openrouter.ai, ja se voi päätyä mihin tahansa maahan');
     expect(us).toContain('eu.openrouter.ai, us.openrouter.ai tai openrouter.ai');
+  });
+
+  it('says a demonstration server is one only when the operator turns ai.privacy_demo_notice on', () => {
+    expect(aiRegionNotice(cfg({}), 'en')).not.toContain('demonstration server');
+    const en = aiRegionNotice(cfg({ aiPrivacyDemoNotice: true }), 'en');
+    expect(en).toContain('This server is a demonstration server. The model and its provider can change.');
+    expect(aiRegionNotice(cfg({ aiPrivacyDemoNotice: true }), 'fi')).toContain('Tämä palvelin on esittelypalvelin.');
+    expect(aiRegionNotice(cfg({ aiPrivacyDemoNotice: true }), 'es')).toContain('Este servidor es un servidor de demostración.');
   });
 });
 
