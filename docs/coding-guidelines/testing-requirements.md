@@ -121,6 +121,19 @@ inside itself is one. A test named `Setup…`, `Cleanup…` or `Teardown…` mak
 suites are listed per suite in `aimeat/security/test-readback-baseline.json`, and the list only
 shrinks (2026-12-15, after six agents read the old suites row by row and added 909 missing reads).
 
+### Rule 2c: Two ways to do one thing are tested against each other first
+
+When one capability is offered on two surfaces or two backends (REST and the node MCP, the node MCP
+and the CLI dispatch, SQLite and PostgreSQL), the first test written for it runs the same input on
+both and compares what each did: the call done or refused, and the stored state read back after it.
+Rule 2b's per-surface tests come after it. In the stub scan of 2026-12-14 to 16 the comparisons
+found the defects and the added reads did not: `e2e-cli-mcp-parity` found 9, the CLI lane 11, the
+reading of the field-reach list 17 in ten tools, while 909 read-backs added to old suites found none
+and refusal tests for 372 routes found one (Platform Development Notes, the stub scan document,
+rounds 2 to 9 and 14; decided by Jouni, 2026-12-16). A read-back protects a test from future change;
+a comparison finds the defect that is already there. The comparison of a stored object compares
+values (`isDeepStrictEqual`), never JSON text, because PostgreSQL reorders the keys of a JSONB value.
+
 ### Rule 3: Test Before Claiming Done
 
 Never claim a feature is "done" or "working" without running the relevant suites. Evidence before assertions.
