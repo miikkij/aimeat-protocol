@@ -50,7 +50,7 @@ import { actConsentRefusal, hasActConsent } from './consent.js';
 import { homeLogOf } from '../../identity/person-store.js';
 import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
 import { holdForForward, settleForwardHold, PACED_TOOLS } from './pacing.js';
-import { moneyRoomOf, recordMoneyOut } from './money.js';
+import { reserveMoneyRoom, settleMoneyRoom, type MoneyCharge } from './money.js';
 import { workSpentToday } from '../work/requester.js';
 
 export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }
@@ -147,14 +147,24 @@ export async function forwardToolCall(
   });
   if (hold > 0) body.pacing_hold = hold;
   // The money the person's limit leaves today travels with a call that can charge money (phase A.3).
-  const moneyRoom = PACED_TOOLS.has(tool) ? await moneyRoomOf(storage, caller.ownerGhii) : null;
+  // Reserved at once, so a second call at the same moment finds it taken; settled on the receipt.
+  const moneyRoom = PACED_TOOLS.has(tool) ? await reserveMoneyRoom(storage, caller.ownerGhii) : null;
   if (moneyRoom) body.money_room = moneyRoom;
+  const settleMoney = async (charges: readonly MoneyCharge[] | null) => {
+    if (!moneyRoom && !charges?.length) return;
+    try {
+      await settleMoneyRoom(storage, caller.ownerGhii, node, moneyRoom, charges);
+    } catch (err) {
+      logger.error('A forwarded call\'s money could not be settled', { node, requestId: body.request_id, error: (err as Error).message });
+    }
+  };
   const settleHold = (paced: number | null) => settleForwardHold({ storage }, { ownerGhii: caller.ownerGhii, node, requestId: body.request_id, hold, paced });
   const text = JSON.stringify(body);
   const started = Date.now();
   const headers = await signNodeRequest(storage, config, node, actSignedFields(body));
   if (!headers['x-signature']) {
     await settleHold(null);
+    await settleMoney(null);
     return refusal(node, 503, 'NO_NODE_KEY', `${config.nodeId} has no signing key yet, so it cannot send calls to other servers.`);
   }
   const answer = await peerFetch(`${peer.url.replace(/\/+$/, '')}/v1/federation/act`, {
@@ -168,14 +178,16 @@ export async function forwardToolCall(
   });
   if (!answer.ok) {
     await settleHold(null);
+    await settleMoney(null);
     record('error', answer.reason);
     return refusal(node, 502, 'NODE_UNREACHABLE', `${node} did not answer (${answer.reason}). Try again later.`);
   }
   const envelope = (answer.json ?? {}) as { data?: Record<string, unknown>; error?: { code?: string; message?: string } };
   if (answer.status >= 400 || !envelope.data) {
     const code = envelope.error?.code ?? 'FORWARD_REFUSED';
-    // Refused before it ran (no receipt): nothing of the hold was used.
+    // Refused before it ran (no receipt): nothing of the hold or the room was used.
     await settleHold(null);
+    await settleMoney(null);
     record(answer.status === 403 || answer.status === 401 ? 'refused' : 'error', code);
     // The node said the person has no member account there: it leaves the person's map.
     if (code === 'NO_MEMBER_ACCOUNT') await forgetMemberNode(storage, caller.ownerGhii, node).catch(err => logger.warn('The membership map could not be updated', { node, error: (err as Error).message }));
@@ -187,6 +199,7 @@ export async function forwardToolCall(
   const signedOver = ok ? data.result : data.error;
   if (!receipt.success || !await receiptValid(peer.publicKey, receipt.data, { request_id: body.request_id, node, home: config.nodeId, result: signedOver })) {
     await settleHold(null);
+    await settleMoney(null);
     record('error', 'BAD_RECEIPT');
     logger.warn('A forwarded call came back without a valid receipt', { node, tool });
     return refusal(node, 502, 'BAD_RECEIPT', `${node} answered without a valid signed receipt, so the answer is not used.`);
@@ -202,12 +215,8 @@ export async function forwardToolCall(
   // Money the other server charged, as its receipt signs it: the person's tally, the counter and one
   // usage row per charge for the money statement (phase A.3).
   const charges = receipt.data.money ?? [];
+  await settleMoney(charges);
   if (charges.length) {
-    try {
-      await recordMoneyOut(storage, caller.ownerGhii, node, charges);
-    } catch (err) {
-      logger.error('A forwarded call\'s money could not be recorded', { node, requestId: body.request_id, error: (err as Error).message });
-    }
     for (const c of charges) {
       recordUsageCall({
         ownerGhii: caller.ownerGhii, actorGaii: caller.principal, actorKind: usageActorOfPrincipal(caller.principal), surface: 'federation',

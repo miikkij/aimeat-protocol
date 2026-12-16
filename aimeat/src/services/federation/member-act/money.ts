@@ -15,18 +15,23 @@
  *   home server (`billedVia`), so this server's seller invoices the home server's operator on the
  *   statement instead of the member account. The receipt signs the charges (`money`).
  *
- *   AT HOME (moneyRoomOf, recordMoneyOut). Before the call leaves, the person's limit
- *   (`federation.work.budget`, `money_per_day: { EUR: <micro-units> }`) less what they were charged
- *   today gives the room per currency; a currency the limit does not name has none set. When the
- *   receipt comes, each charge is added to the person's own tally (`federation.work.money.<day>`, under
- *   their account, kept two days) and to the server's counter (use-counter.ts).
+ *   AT HOME (reserveMoneyRoom, settleMoneyRoom). Before the call leaves, the person's limit
+ *   (`federation.work.budget`, `money_per_day: { EUR: <micro-units> }`) less what their tally
+ *   (`federation.work.money.<day>`, under their account, kept two days) already holds gives the room per
+ *   currency, and the whole room is added to the tally at once, so a second call at the same moment
+ *   finds none; a currency the limit does not name has none set. When the receipt comes, the tally
+ *   keeps what was charged and gives back the rest of the room, and each charge goes to the server's
+ *   counter (use-counter.ts); with no valid receipt the whole room comes back.
  *
  *   Both servers write each charge as one usage row of the surface `federation` with the unit `money`
  *   and the charge's tracking code, which the money statement of the daily settlement lists
  *   (work/settlement.ts moneyRows).
- * @structure MoneyCharge · MoneyRoom · withMemberMoney() · memberMoneyRefusal() · noteMemberMoney() · moneyRoomOf() · recordMoneyOut()
+ * @structure MoneyCharge · MoneyRoom · withMemberMoney() · memberMoneyRefusal() · noteMemberMoney() · unnoteMemberMoney() ·
+ *   reserveMoneyRoom() · settleMoneyRoom()
  * @usage const out = await withMemberMoney(account, home, requestId, room, () => run());
  * @version-history
+ *   v1.1.0 — 2026-12-16 — The collector is the relay agent's, not the account's; a refunded charge leaves it; the home
+ *     reserves the room before the call leaves and settles it on the receipt (change-prover run of phase A.3).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.3).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -41,62 +46,107 @@ export type MoneyRoom = Record<string, number>;
 
 interface Collector { home: string; requestId: string; room: MoneyRoom | null; charges: MoneyCharge[] }
 
-/** The member account's call that runs now, by the account's GHII. */
+/**
+ * The forwarded call that runs now, by the relay agent it runs as: an agent only a forwarded call
+ * signs in as (relay-agent.ts), so a charge the person makes on this server themselves, as the member
+ * account, never lands here (change-prover run of phase A.3).
+ */
 // process-local: the collector lives for one call that runs in this process; the money chokepoint that asks it runs in the same process (the call is dispatched in process, services/node/invoke.ts).
 const open = new Map<string, Collector>();
 
 /** Run `call` with a collector open for `accountGhii`; answers its result and the charges it booked. */
 export async function withMemberMoney<T>(
-  a: { accountGhii: string; home: string; requestId: string; room: MoneyRoom | null }, call: () => Promise<T>,
+  a: { relayGaii: string; home: string; requestId: string; room: MoneyRoom | null }, call: () => Promise<T>,
 ): Promise<{ result: T; charges: MoneyCharge[] }> {
   const c: Collector = { home: a.home, requestId: a.requestId, room: a.room, charges: [] };
-  open.set(a.accountGhii, c);
+  open.set(a.relayGaii, c);
   try {
     return { result: await call(), charges: c.charges };
   } finally {
-    if (open.get(a.accountGhii) === c) open.delete(a.accountGhii);
+    if (open.get(a.relayGaii) === c) open.delete(a.relayGaii);
   }
 }
 
-/** Why a charge of `amount` `currency` to `consumerGhii` is past its person's room at home, or null. */
-export function memberMoneyRefusal(consumerGhii: string, amount: number, currency: string): string | null {
-  const c = open.get(consumerGhii);
+/** Why a charge of `amount` `currency` to `caller` is past its person's room at home, or null. */
+export function memberMoneyRefusal(caller: string, amount: number, currency: string): string | null {
+  const c = open.get(caller);
   if (!c || !c.room || c.room[currency] === undefined) return null;
   const used = c.charges.filter(x => x.currency === currency).reduce((n, x) => n + x.amount, 0);
   return used + amount > c.room[currency]! ? 'home_money_limit' : null;
 }
 
-/** Note a charge booked for `consumerGhii`; answers the home server when it was a forwarded call's. */
-export function noteMemberMoney(consumerGhii: string, charge: MoneyCharge): string | null {
-  const c = open.get(consumerGhii);
+/** Note a charge booked for `caller`; answers the home server when it was a forwarded call's. */
+export function noteMemberMoney(caller: string, charge: MoneyCharge): string | null {
+  const c = open.get(caller);
   if (!c) return null;
   c.charges.push(charge);
   return c.home;
 }
 
+/** A charge the call refunded leaves the receipt: it is not owed (change-prover run of phase A.3). */
+export function unnoteMemberMoney(caller: string, id: string): void {
+  const c = open.get(caller);
+  if (!c) return;
+  const i = c.charges.findIndex(x => x.id === id);
+  if (i >= 0) c.charges.splice(i, 1);
+}
+
 const tallyKey = (day: string) => `federation.work.money.${day}`;
 const parseTally = (v: unknown): MoneyRoom => (v && typeof v === 'object' ? { ...(v as MoneyRoom) } : {});
 
-/** The room the person's money limit leaves today, per currency it names; null when they set none. */
-export async function moneyRoomOf(storage: Storage, ownerGhii: string): Promise<MoneyRoom | null> {
+/** The person's money limit, per currency it names; null when they set none. */
+async function moneyLimitOf(storage: Storage, ownerGhii: string): Promise<MoneyRoom | null> {
   const limit = ((await storage.getMemory(ownerGhii, USE_BUDGET_KEY))?.value as { money_per_day?: unknown } | undefined)?.money_per_day;
   if (!limit || typeof limit !== 'object') return null;
-  const spent = parseTally((await storage.getMemory(ownerGhii, tallyKey(utcDayOf())))?.value);
-  const room: MoneyRoom = {};
+  const out: MoneyRoom = {};
   for (const [currency, n] of Object.entries(limit as Record<string, unknown>)) {
-    if (/^[A-Z]{3}$/.test(currency) && typeof n === 'number' && Number.isInteger(n) && n >= 0) room[currency] = Math.max(0, n - (spent[currency] ?? 0));
+    if (/^[A-Z]{3}$/.test(currency) && typeof n === 'number' && Number.isInteger(n) && n >= 0) out[currency] = n;
   }
-  return Object.keys(room).length ? room : null;
+  return Object.keys(out).length ? out : null;
 }
 
-/** Add the charges a receipt signed to the person's tally and to the counter for `node`. */
-export async function recordMoneyOut(storage: Storage, ownerGhii: string, node: string, charges: readonly MoneyCharge[]): Promise<void> {
-  if (!charges.length) return;
-  const day = utcDayOf();
-  await updateRecord(storage, ownerGhii, tallyKey(day), parseTally, cur => {
+/**
+ * Reserve the room the person's money limit leaves today: answered per currency, and added to their
+ * tally in the same write, so a second call at the same moment finds it taken. Null when they set none.
+ */
+export async function reserveMoneyRoom(storage: Storage, ownerGhii: string): Promise<MoneyRoom | null> {
+  const limit = await moneyLimitOf(storage, ownerGhii);
+  if (!limit) return null;
+  let room: MoneyRoom = {};
+  await updateRecord(storage, ownerGhii, tallyKey(utcDayOf()), parseTally, cur => {
+    room = {};
     const next = { ...cur };
-    for (const c of charges) next[c.currency] = (next[c.currency] ?? 0) + c.amount;
+    for (const [currency, n] of Object.entries(limit)) {
+      room[currency] = Math.max(0, n - (cur[currency] ?? 0));
+      next[currency] = (cur[currency] ?? 0) + room[currency]!;
+    }
     return next;
   }, { tag: 'federation-money-tally', ttlHours: 48 });
-  for (const c of charges) await addMoneyUse(storage, { peer: node, day, direction: 'out', currency: c.currency, amount: c.amount });
+  return room;
+}
+
+/**
+ * Settle a reservation on the receipt: the tally keeps what was charged and gives back the rest of
+ * `room` (all of it when `charges` is null: no valid receipt); each charge goes to the counter for `node`.
+ */
+export async function settleMoneyRoom(
+  storage: Storage, ownerGhii: string, node: string, room: MoneyRoom | null, charges: readonly MoneyCharge[] | null,
+): Promise<void> {
+  const charged: MoneyRoom = {};
+  for (const c of charges ?? []) charged[c.currency] = (charged[c.currency] ?? 0) + c.amount;
+  // What goes on the tally beyond the reservation: a charge in a currency the limit does not name.
+  const delta: MoneyRoom = {};
+  for (const c of new Set([...Object.keys(room ?? {}), ...Object.keys(charged)])) {
+    const d = (charged[c] ?? 0) - (room?.[c] ?? 0);
+    if (d !== 0) delta[c] = d;
+  }
+  const day = utcDayOf();
+  if (Object.keys(delta).length) {
+    await updateRecord(storage, ownerGhii, tallyKey(day), parseTally, cur => {
+      const next = { ...cur };
+      for (const [c, d] of Object.entries(delta)) next[c] = Math.max(0, (cur[c] ?? 0) + d);
+      return next;
+    }, { tag: 'federation-money-tally', ttlHours: 48 });
+  }
+  for (const c of charges ?? []) await addMoneyUse(storage, { peer: node, day, direction: 'out', currency: c.currency, amount: c.amount });
 }

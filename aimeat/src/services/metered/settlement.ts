@@ -59,7 +59,7 @@ import { reverseAccrual } from '../../commerce/beneficiary-book.js';
 import { settlePurchase } from '../../commerce/settle-purchase.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { memberMoneyRefusal, noteMemberMoney } from '../federation/member-act/money.js';
+import { memberMoneyRefusal, noteMemberMoney, unnoteMemberMoney } from '../federation/member-act/money.js';
 import { notePayableBilledVia } from '../../commerce/payable-book.js';
 
 /**
@@ -301,7 +301,7 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
 
   if (price > 0) {
     // A member account's forwarded call: its person's room at home is asked first (federation phase A.3).
-    const overRoom = memberMoneyRefusal(ownerGhiiOf(caller), price, currency);
+    const overRoom = memberMoneyRefusal(caller, price, currency);
     if (overRoom) return { kind: 'failed', reason: overRoom };
     const settled = await settleEntitlementMoney(storage, config, {
       consumerGhii: ownerGhiiOf(caller), providerGhii: ent.providerGhii, priceMicros: price, currency, feePct: rakePct, reference,
@@ -309,7 +309,7 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
     if (!settled.ok) return { kind: 'failed', reason: settled.reason };
     trackingCode = settled.trackingCode;
     // Booked for a forwarded call: the home server owes it on the statement, so the payable names it.
-    const home = noteMemberMoney(ownerGhiiOf(caller), { id: trackingCode, amount: price, currency });
+    const home = noteMemberMoney(caller, { id: trackingCode, amount: price, currency });
     if (home) await notePayableBilledVia(storage, ent.providerGhii, trackingCode, home);
     // What the accrual rail actually credited the provider. Taken from the settlement rather than
     // recomputed, so the two can never disagree about the rake.
@@ -324,6 +324,8 @@ async function settleMoney(args: Args): Promise<SettlementResult> {
     }),
     refund: async () => {
       if (price > 0) await refundEntitlementMoney(storage, config, { consumerGhii: ownerGhiiOf(caller), providerGhii: ent.providerGhii, priceMicros: price, currency, trackingCode });
+      // A forwarded call's refunded charge leaves its receipt: the home does not owe it.
+      if (price > 0 && trackingCode) unnoteMemberMoney(caller, trackingCode);
       await refundSpend(storage, caller, product.ext, product.action, price, caller);
       // Undo any beneficiary share booked for this call. Reachable: three of the call paths book
       // the share inside the same try whose catch refunds, so a failure after the booking (rendering

@@ -197,7 +197,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   const hold = body.pacing_hold ?? 0;
   // Money the call is charged is collected for the receipt and held to the person's room at home (phase A.3).
   const ran = await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id },
-    () => withMemberMoney({ accountGhii: account.ghii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
+    () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
       () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name })));
   const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
     ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
