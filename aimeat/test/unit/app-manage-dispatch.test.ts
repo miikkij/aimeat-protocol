@@ -16,6 +16,7 @@
  *   2026-11-26 — scenarios_set reaches PUT /v1/apps/:owner/:filename/design-spec/scenarios.
  *   2026-11-26 — freshness reaches GET /v1/apps/:owner/:filename/freshness.
  *   2026-11-26 — criteria_set reaches PUT /v1/apps/:owner/:filename/design-spec/criteria.
+ *   2026-12-16 — move reaches POST /v1/apps/:owner/:filename/move, the caller's own app.
  *   2026-11-26 — rollback reaches POST /v1/apps/:owner/:filename/rollback with version and note.
  *   2026-12-03 — face_set reaches PUT /v1/apps/me/:filename/agent-face, the app owner's record.
  *   2026-11-25 — face_set reaches POST /v1/memory with the agent face as a public record.
@@ -75,7 +76,7 @@ function recorder(answer: (s: Sent) => { ok: boolean; data?: unknown; error?: { 
 
 /** One distinctive value per field, so its arrival on the wire can be found. */
 const VALUE: Record<string, unknown> = {
-    filename: 'shop.html', owner: 'alice', index: true, title: 'zqxtitle', description: 'zqxdesc', keywords: ['zqxkw'],
+    filename: 'shop.html', owner: 'alice', to: 'zqxnewapp', index: true, title: 'zqxtitle', description: 'zqxdesc', keywords: ['zqxkw'],
     image: 'https://x/zqximg.png', lang: 'fi', badge: false, install: true, aiUse: false, info: false, tucked: true, feedback: 'hidden', kind: 'privacy', format: 'markdown',
     content: 'zqxcontent', remove: true, limit: 7, days: 9, on: true, geo: 'region', detail: ['zqxdetail'],
     layout: { v: 1, blocks: [] }, note: 'zqxnote', version: 3, name: 'zqxname', descriptions: { fi: 'zqxfi' }, about: 'zqxabout', about_lang: 'zqxlang', listing: 'unlisted', parked: true,
@@ -157,6 +158,8 @@ const EXPECT: Record<string, [string, string]> = {
     spec_set: ['PUT', '/v1/apps/alice/shop.html/design-spec'],
     spec_clear: ['DELETE', '/v1/apps/alice/shop.html/design-spec'],
     rollback: ['POST', '/v1/apps/alice/shop.html/rollback'],
+    // A move has no owner field: only the owner moves an app, so the caller's own.
+    move: ['POST', '/v1/apps/me-owner/shop.html/move'],
     criteria_set: ['PUT', '/v1/apps/alice/shop.html/design-spec/criteria'],
     freshness: ['GET', '/v1/apps/alice/shop.html/freshness'],
     // The permissions the app kept at the move to 4.0; the words to remove travel in the query.
