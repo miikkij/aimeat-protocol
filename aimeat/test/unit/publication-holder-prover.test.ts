@@ -17,7 +17,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { signDocument, type SignedDocument } from '../../src/services/federation/network/documents.js';
 import { signRequestWithKey } from '../../src/services/signed-node-request.js';
-import { USE_RIGHT_KIND, holderIdOf, type UseRight } from '../../src/services/federation/publications/documents.js';
+import { holderIdOf, type UseRight } from '../../src/services/federation/publications/documents.js';
 import { createPublication, issueCredential, feedbackUpdate, postChange, safetyAcks } from '../../src/services/federation/publications/publisher.js';
 import {
   holderGate, publicationRequestFields, revokeNarrowedOp, sendFeedbackOp, statusOp, ackOp, changesOp, type HolderCtx,
