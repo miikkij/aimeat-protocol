@@ -19,6 +19,9 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-16 — A stored submission's answer names the fields the form did not take
+ *     (`ignored_fields`, only when there are some): the node already dropped them, and said nothing
+ *     (pitfall review 2026-12-16, appdev pitfall intake-form-drops-fields-its-list-lacks).
  *   2026-12-14 — An ordinary form whose definer named no `max_per_day` takes at most
  *     INTAKE_DEFAULTS.maxPerDay submissions a day (services/intake/daily-count.ts), as a conversation
  *     form has a default; a definer's own `max_per_day` still decides, with no ceiling (F-67d00c2f88).
@@ -516,7 +519,11 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       contentRiskAfterWrite({ storage, config },
         { kind: 'memory', owner: publisher, key: `organism.${org}.w.${ws}.${cfg.namespace}.${id}.${mode === 'draft' ? 'draft' : 'latest'}` },
         { point: 'intake' });
-      // Write-only: return only the new id. NEVER any other record.
-      res.json(success(config.nodeId, { ok: true, id, mode }));
+      // Write-only: return only the new id. NEVER any other record. The fields the visitor sent that
+      // the form does not take are named, so an app whose form lost a question finds out from the
+      // answer and not from the missing records (a survey app's two added questions were stored for
+      // nobody, 2026-11-12). Only names the caller sent itself; the honeypot field is never named.
+      const ignored = Object.keys(body).filter((k) => k !== cfg.honeypotField && !cfg.allowedFields.includes(k));
+      res.json(success(config.nodeId, { ok: true, id, mode, ...(ignored.length ? { ignored_fields: ignored } : {}) }));
     });
 }

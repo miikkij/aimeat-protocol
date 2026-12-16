@@ -63421,7 +63421,8 @@ paths:
         day (1000 when the form sets none), from all senders together, and answers 429
         INTAKE_DAILY_LIMIT to the next; a submission that writes nothing (the honeypot, a refusal, a write that failed) uses
         none of the count. `ok: true` is answered only after the record's own write result says it
-        was stored.
+        was stored. When the submission named fields the form does not take, the answer lists them in
+        `ignored_fields` (the honeypot field is never listed); they were not stored, and the rest was.
       tags: [Public Intake]
       security: []
       parameters:
@@ -63434,7 +63435,7 @@ paths:
           application/json:
             schema: { type: object, additionalProperties: true, description: Submitter values (only allow-listed fields are kept) }
       responses:
-        '200': { description: 'Accepted → { ok, id, mode } (id is null when a honeypot silently dropped it)' }
+        '200': { description: 'Accepted → { ok, id, mode, ignored_fields? } (id is null when a honeypot silently dropped it; ignored_fields names the sent fields the form did not take, and is absent when there were none)' }
         '400': { description: Missing required field / too many or oversized fields }
         '404': { description: Form not found or disabled }
         '422':

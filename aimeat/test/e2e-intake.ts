@@ -9,6 +9,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=intake
  * @version-history
+ *   2026-12-16 — A submit with fields the form does not take answers ignored_fields naming them; the
+ *     stored record is read back with the rest, and an empty honeypot is not named.
  *   2026-12-15 — Rule 2b: the owner's crm.leads list is read around the two refused submissions and
  *     after the submission into the re-locked schema; the refused extra-fields form reads 404.
  *   v1.2.2 — 2026-11-15 — Audit L061: the BEL case reads the stored record back (BEL gone, tab kept).
@@ -24,6 +26,7 @@
  *   v1.0.0 — 2026-07-16 — Initial: forms CRUD + anon submit (allow-list, honeypot, schema-lock, isolation).
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -164,6 +167,24 @@ async function main() {
         const v = (read.body.data as { value: Record<string, unknown> }).value;
         assert(!('evilField' in v), 'non-allowlisted field dropped');
         assert(v.omistaja === ownerGhii, 'client cannot override omistaja (not in allow-list → default wins)');
+    });
+
+    // 2026-12-16: the answer names what was dropped (appdev pitfall intake-form-drops-fields-its-list-lacks:
+    // a survey's two added questions were stored for nobody while every submit answered ok).
+    await test('the answer names the sent fields the form did not take, and the stored record has the rest', async () => {
+        const r = await json(`/v1/intake/${orgId}/${ws}/${formId}`, { method: 'POST', body: JSON.stringify({ nimi: 'Named Drops', email: 'drops@ex.fi', kysymys7: 'kylla', kysymys8: 'ei' }) });
+        assert(r.status === 200 && r.body.ok === true, `submit: ${r.status} ${JSON.stringify(r.body.error)}`);
+        const data = r.body.data as { id: string; ignored_fields?: string[] };
+        assert(sameJson(data.ignored_fields, ['kysymys7', 'kysymys8']), `ignored_fields names the two dropped fields, got ${JSON.stringify(data.ignored_fields)}`);
+        const read = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${ws}.crm.leads.${data.id}.latest`)}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(read.status === 200, `read record: ${read.status}`);
+        const v = (read.body.data as { value: Record<string, unknown> }).value;
+        assert(v.nimi === 'Named Drops' && v.email === 'drops@ex.fi', 'the allowed fields were stored');
+        assert(!('kysymys7' in v) && !('kysymys8' in v), 'the named fields were not stored');
+        // The honeypot is the form's own field: it is never reported as dropped, even when empty.
+        const hp = await json(`/v1/intake/${orgId}/${ws}/${formId}`, { method: 'POST', body: JSON.stringify({ nimi: 'Empty Honeypot', company_url: '' }) });
+        assert(hp.status === 200 && hp.body.ok === true, `submit with an empty honeypot: ${hp.status}`);
+        assert(!('ignored_fields' in (hp.body.data as Record<string, unknown>)), `the honeypot field is not named, got ${JSON.stringify(hp.body.data)}`);
     });
 
     // The keys of the workspace's crm.leads records as the owner lists them (Rule 2b: a refused

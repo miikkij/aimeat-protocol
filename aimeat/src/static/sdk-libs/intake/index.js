@@ -84,7 +84,7 @@ async function submit(org, ws, formId, values) {
     if (field) e.field = field;
     throw e;
   }
-  return body.data; // { ok, id, mode }; a filled honeypot answers { ok: true, id: null } and writes nothing
+  return body.data; // { ok, id, mode, ignored_fields? }; a filled honeypot answers { ok: true, id: null } and writes nothing
 }
 
 // ── PUBLIC: a conversation through a form that takes one (no session) ─────────
