@@ -2424,9 +2424,9 @@
     },
     "src/services/federation/member-act/money.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
-      "why": "Reviewed 2026-12-16 (federation phase A.3), the node's own read: the person's money limit (federation.work.budget) and their own tally of money charged on other servers today (federation.work.money.<day>), read to give a forwarded call its money room. Amounts per currency; no content."
+      "why": "Reviewed 2026-12-16 (federation phase A.3), the node's own read: the person's money limit (federation.work.budget), read to reserve a forwarded call's money room; the tally (federation.work.money.<day>) is read inside its compare-and-swap write. Amounts per currency; no content."
     },
     "src/services/federation/member-act/pacing.ts": {
       "reads": {
