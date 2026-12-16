@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent message CRUD, inbox, and thread listing
  * @version-history
+ *   2026-12-16 -- listMessages and listThreads take withoutPendingInbound (security review portion 19,
+ *     coherence C5: a stopped agent's own read holds back the messages that wait for it).
  *   v1.1.0 -- 2026-08-01 -- TARGET-058 Phase 9 step 0: `aiProvenanceId` written and read back, so an
  *     agent message the owner reads can render the label from the message itself rather than only
  *     being findable by content hash. Mirrors Postgres migration 0020.
@@ -14,6 +16,9 @@ import type Database from 'better-sqlite3';
 import type { AgentMessageRecord } from '../../../interface.js';
 
 // ── Helpers ──
+
+/** The messages that still wait for the agent: inbound and pending (listPendingMessages), left out. */
+const NOT_PENDING_INBOUND = "NOT (direction = 'inbound' AND status = 'pending')";
 
 function deserializeMessage(row: Record<string, unknown>): AgentMessageRecord {
   const record: AgentMessageRecord = {
@@ -66,7 +71,7 @@ export function getMessage(db: Database.Database, id: string): AgentMessageRecor
 export function listMessages(
   db: Database.Database,
   agentGaii: string,
-  opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; page?: number; perPage?: number },
+  opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; page?: number; perPage?: number },
 ): { messages: AgentMessageRecord[]; total: number } {
   const page = opts?.page ?? 1;
   const perPage = opts?.perPage ?? 20;
@@ -83,6 +88,7 @@ export function listMessages(
     whereSql += ' AND threadId = ?';
     params.push(opts.threadId);
   }
+  if (opts?.withoutPendingInbound) whereSql += ` AND ${NOT_PENDING_INBOUND}`;
 
   const total = (db.prepare(`SELECT COUNT(*) as cnt FROM agent_messages ${whereSql}`).get(...params) as { cnt: number }).cnt;
 
@@ -122,14 +128,16 @@ export function updateMessageStatus(
 export function listThreads(
   db: Database.Database,
   agentGaii: string,
+  opts?: { withoutPendingInbound?: boolean },
 ): { threadId: string; lastMessage: string; messageCount: number; updatedAt: string }[] {
+  const held = opts?.withoutPendingInbound ? ` AND ${NOT_PENDING_INBOUND}` : '';
   const rows = db.prepare(
     `SELECT
        threadId,
        COUNT(*) as messageCount,
        MAX(createdAt) as updatedAt
      FROM agent_messages
-     WHERE agentGaii = ?
+     WHERE agentGaii = ?${held}
      GROUP BY threadId
      ORDER BY updatedAt DESC`
   ).all(agentGaii) as Array<{ threadId: string; messageCount: number; updatedAt: string }>;
@@ -137,7 +145,7 @@ export function listThreads(
   // Get the last message content for each thread
   return rows.map(row => {
     const lastMsg = db.prepare(
-      `SELECT content FROM agent_messages WHERE agentGaii = ? AND threadId = ? ORDER BY createdAt DESC LIMIT 1`
+      `SELECT content FROM agent_messages WHERE agentGaii = ? AND threadId = ?${held} ORDER BY createdAt DESC LIMIT 1`
     ).get(agentGaii, row.threadId) as { content: string } | undefined;
 
     return {

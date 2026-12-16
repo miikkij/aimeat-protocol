@@ -10,6 +10,11 @@
  *   - GET    /v1/agents/:name/messages         -- List message history
  *   - PATCH  /v1/agents/:name/messages/:id     -- Update message status
  * @version-history
+ *   2026-12-16 — A stopped agent's own GET /v1/agents/:name/messages, .../messages/overview and
+ *     .../messages/threads leave out the pending inbound messages its inbox holds back, and say
+ *     agent_stopped (services/agent/own-work-reads.ts ownReadHeld; security review portion 19,
+ *     coherence C5). The inbox comment no longer names a sibling agent's read, which mayActOnAgent
+ *     never admits (remark 2).
  *   2026-12-15 — The agent's own GET /v1/agents/:name/messages/inbox reads through
  *     services/agent/own-work-reads.ts and carries each message's content_risk and the warning line,
  *     as aimeat_message_inbox does, and GET /v1/agents/:name/messages takes its content risk step
@@ -64,7 +69,7 @@ import { AgentMessageStatusSchema } from '../models/agent-message-schemas.js';
 import { createAgentMessagesOverviewService } from '../services/db/agent-messages-overview-db-service.js';
 import { loadServedProvenanceMany, provenanceItemBlock } from '../services/ai/provenance-marks.js';
 import { sendAgentMessage } from '../services/agent/message-send.js';
-import { ownPendingMessages } from '../services/agent/own-work-reads.js';
+import { ownPendingMessages, ownReadHeld } from '../services/agent/own-work-reads.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
 import { callerOf } from '../middleware/caller.js';
@@ -177,8 +182,8 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
 
     const agentGaii = resolveAgentGaii(req, agentName);
     // A stopped agent reading its OWN pending messages gets none, and is told why: they wait until
-    // it is started (services/agent/stop-rules.ts). The owner's read of the same list, and a
-    // sibling agent's, are unchanged.
+    // it is started (services/agent/stop-rules.ts). The owner's read of the same list is unchanged;
+    // no other agent reads it (canAccessAgent is mayActOnAgent: the agent itself or its owner in person).
     // The agent's own read is services/agent/own-work-reads.ts, which aimeat_message_inbox reads too.
     if (resolveIdentity(req.auth!, config.nodeId) === agentGaii) {
       const own = await ownPendingMessages({ storage, config }, callerOf(req, config.nodeId, storage), agentGaii);
@@ -211,13 +216,16 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
       return;
     }
     const agentGaii = resolveAgentGaii(req, agentName);
-    const data = await messagesOverviewDb.overview(agentGaii, agentName);
+    // A stopped agent's own read leaves the messages that wait for it out (own-work-reads.ts).
+    const held = await ownReadHeld(storage, resolveIdentity(req.auth!, config.nodeId), agentGaii);
+    const data = await messagesOverviewDb.overview(agentGaii, agentName, { withoutPendingInbound: held });
     // The composite mirrors GET /messages page 1, so it carries the same provenance block — a mount
     // that showed no label while the interactive re-fetch showed one would be a label that appears
     // when you click and vanishes when you reload.
     res.json(success(config.nodeId, {
       ...data,
       messages: { ...data.messages, messages: await withProvenance(data.messages.messages as AgentMessageRecord[]) },
+      ...(held ? { agent_stopped: true } : {}),
     }));
   });
 
@@ -230,11 +238,12 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
     }
 
     const agentGaii = resolveAgentGaii(req, agentName);
-    const threads = await storage.listThreads(agentGaii);
+    const held = await ownReadHeld(storage, resolveIdentity(req.auth!, config.nodeId), agentGaii);
+    const threads = await storage.listThreads(agentGaii, { withoutPendingInbound: held });
 
     const enriched = await enrichThreadTitles(storage, threads);
 
-    res.json(success(config.nodeId, { threads: enriched }));
+    res.json(success(config.nodeId, { threads: enriched, ...(held ? { agent_stopped: true } : {}) }));
   });
 
   /* ── GET /v1/agents/:name/messages -- List message history ── */
@@ -262,6 +271,7 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
       total: result.total,
       page,
       per_page: perPage,
+      ...(result.agentStopped ? { agent_stopped: true } : {}),
     }));
   });
 

@@ -9,6 +9,7 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listMessages and listThreads pass withoutPendingInbound (repos/agent-message.ts).
  *   v1.1.0 — 2026-10-25 — transitionDisputeStatus: one conditional UPDATE on the status, so a dispute
  *     is resolved once under concurrent calls (secaudit2026oct22).
  *   v1.0.0 — 2026-10-05 — 9 methods (createDispute, getDispute, getDisputeByTrackingCode, …) moved here from
@@ -33,7 +34,7 @@ export const agentMessageMethods = {
     return agentMessageRepo.getMessage(this.db, id);
   },
 
-  async listMessages(this: SqliteStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; page?: number; perPage?: number }): Promise<{ messages: AgentMessageRecord[]; total: number }> {
+  async listMessages(this: SqliteStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; page?: number; perPage?: number }):Promise<{ messages: AgentMessageRecord[]; total: number }> {
     return agentMessageRepo.listMessages(this.db, agentGaii, opts);
   },
 
@@ -49,8 +50,8 @@ export const agentMessageMethods = {
     return agentMessageRepo.countMessagesByAgents(this.db, agentGaiis);
   },
 
-  async listThreads(this: SqliteStorage, agentGaii: string): Promise<{ threadId: string; lastMessage: string; messageCount: number; updatedAt: string }[]> {
-    return agentMessageRepo.listThreads(this.db, agentGaii);
+  async listThreads(this: SqliteStorage, agentGaii: string, opts?: { withoutPendingInbound?: boolean }): Promise<{ threadId: string; lastMessage: string; messageCount: number; updatedAt: string }[]> {
+    return agentMessageRepo.listThreads(this.db, agentGaii, opts);
   },
 };
 

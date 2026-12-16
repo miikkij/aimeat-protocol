@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-agent-work-reads.ts joins the list (not the guard tier): who reads an agent's v2
+ *     turns and a delivery target by its id over A2A, and what a stopped agent's own reads hold back
+ *     (security review portion 19).
  *   2026-12-16 -- e2e-agent-push-registrant.ts and e2e-agent-import-trust.ts join the list (not the guard
  *     tier): a rekey or a migration ends only the delivery targets the old credential registered, and an
  *     imported agent's trust score is capped at 50 (security review portion 19).
@@ -1234,6 +1237,9 @@ const ALL_SUITES = [
     // including the three recovered from what sits beside the status, and RUNS the race the
     // conditional update exists for: a worker completing while the caller cancels.
     'test/e2e-agent-v2-tasks.ts',
+    // Who reads an agent's work: v2 turns by party and permission word, a delivery target by its id
+    // over A2A; and a stopped agent's own reads of its waiting work.
+    'test/e2e-agent-work-reads.ts',
     // The REST routes that asked no scope word until 4.0.0, on a 3.x node: a call without the word
     // is allowed, carries the Deprecation headers and is counted per word; an agent's own record needs
     // no word (auth/rest-scope-gate.ts). The 4.0.0 refusal is in test/unit/rest-scope-gates.test.ts.

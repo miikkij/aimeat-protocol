@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task create + read routes (POST create, GET list, GET detail). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — GET /v1/agents/:name/tasks/:id reads through task-access.ts taskToRead: a stopped
+ *     agent's own read of its queued task answers 409 AGENT_STOPPED; the list asks own-work-reads.ts
+ *     ownReadHeld (security review portion 19, coherence C5).
  *   2026-12-15 — A stopped agent's own status poll reads services/agent/own-work-reads.ts, the rule
  *     aimeat_task_list reads too (portion 15 coherence C3). No change in behaviour.
  *   2026-12-14 — GET /v1/agents/:name/tasks answers 404 NOT_FOUND to a sibling agent that does not exist,
@@ -64,15 +67,14 @@ import { taskWithFileHandles } from '../../services/task/files.js';
 import { taskOutcome } from '../../services/task/outcome.js';
 import { startCallerOf, type TaskRouteHelpers } from './helpers.js';
 import { respondDeduplicated } from './dedupe.js';
-import { agentIsStopped } from '../../services/agent/stop.js';
-import { ownTaskPageWhileStopped } from '../../services/agent/own-work-reads.js';
+import { ownTaskPageWhileStopped, ownReadHeld } from '../../services/agent/own-work-reads.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { taskCreateTarget } from '../../services/agent/task-access.js';
+import { taskCreateTarget, taskToRead } from '../../services/agent/task-access.js';
 
 export function registerTaskCreateReadRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
 ): void {
-  const { resolve, resolveAgentGaii, tokenHasScope, canReadTask, deriveTaskBucket, webhookDispatcher } = helpers;
+  const { resolve, resolveAgentGaii, tokenHasScope, deriveTaskBucket, webhookDispatcher } = helpers;
 
   /* ── POST /v1/agents/:name/tasks -- Create a task for an agent ──
    *
@@ -246,7 +248,7 @@ export function registerTaskCreateReadRoutes(
     // dashboard concern; a plain status poll (no bucket/q/date filter) skips them. Turns the per-call
     // cost from O(all the agent's tasks) into O(one page) — the load 40 polling agents were paying
     // every cycle.
-    const stoppedSelf = !actAsOwner && await agentIsStopped(storage, agentGaii);
+    const stoppedSelf = !actAsOwner && await ownReadHeld(storage, resolve(req), agentGaii);
     if (status && !bucket && !q && !updatedAfter && !updatedBefore) {
       // A STOPPED AGENT'S OWN POLL FOR QUEUED WORK ANSWERS EMPTY, AND SAYS WHY (`agent_stopped`). A
       // runtime plans every queued task it lists, and a plan is a model call, so a runtime that does
@@ -311,16 +313,16 @@ export function registerTaskCreateReadRoutes(
   router.get('/v1/agents/:name/tasks/:id', requireAuth(), async (req, res) => {
     const id = req.params.id as string;
 
-    const task = await storage.getAgentTask(id);
-    if (!task) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
+    // Who may read it (mayReadTask), and a queued task its own stopped agent waits for, are
+    // services/agent/task-access.ts taskToRead, which the events read and aimeat_task_get ask too.
+    const found = await taskToRead({ storage, config }, req.auth!, id);
+    if (!found.ok) {
+      if (found.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
+      else if (found.code === 'NOT_YOURS') res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
+      else res.status(found.status).json(error(config.nodeId, found.code, found.message));
       return;
     }
-
-    if (!canReadTask(req, task)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
+    const task = found.task;
 
     // Attachments come back as presigned handles, authorized for THIS reader on THIS read.
     const withFiles = await taskWithFileHandles(storage, config, task, {

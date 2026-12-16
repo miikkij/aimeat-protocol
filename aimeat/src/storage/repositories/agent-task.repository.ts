@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-16 — listAgentTasks takes excludeStatus: a stopped agent's own list leaves its queued tasks
+ *     out in the query and reads one page (security review portion 19, F-b7956142c5).
  *   2026-12-13 — completeAgentTaskIfQueued: done only while the task is queued, in one statement.
  *   2026-12-12 — endAgentTaskUnlessEnded: end a task only while it has not ended, in one statement.
  *   2026-10-31 — countTasksByOwner rows are OwnerTaskCounts and carry done24h and done30d, done tasks
@@ -37,6 +39,8 @@ export interface AgentTaskRepository {
   findLiveTaskByDedupeKey(agentGaii: string, dedupeKey: string): Promise<AgentTaskRecord | null>;
   listAgentTasks(agentGaii: string, opts?: {
     status?: string;
+    /** Leave out the tasks in this status, in the query, so the total and the page agree. */
+    excludeStatus?: string;
     page?: number;
     perPage?: number;
   }): Promise<{ tasks: AgentTaskRecord[]; total: number }>;

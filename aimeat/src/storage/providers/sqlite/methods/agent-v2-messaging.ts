@@ -8,6 +8,7 @@
  *   upsert / get / list / delete / recordAttempt / deleteByOwner
  * @usage Object.assign(SqliteStorage.prototype, agentV2MessagingMethods)
  * @version-history
+ *   2026-12-16 — listAgentV2Messages narrows by `involving` (security review portion 19, F-9acf308bd5).
  *   2026-12-16 — A delivery target stores registeredBy and registeredCredentialIssuedAt; a replace
  *     writes the replacer's (security review portion 19).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
@@ -78,6 +79,12 @@ export const agentV2MessagingMethods = {
     if (q.to) { where.push('toPrincipal = ?'); args.push(q.to); }
     if (q.from) { where.push('fromPrincipal = ?'); args.push(q.from); }
     if (q.since) { where.push('createdAt > ?'); args.push(q.since); }
+    if (q.involving) {
+      if (q.involving.length === 0) return [];
+      const marks = q.involving.map(() => '?').join(', ');
+      where.push(`(fromPrincipal IN (${marks}) OR toPrincipal IN (${marks}))`);
+      args.push(...q.involving, ...q.involving);
+    }
     args.push(Math.max(1, q.limit ?? 50));
     const rows = this.db.prepare(
       `SELECT * FROM agent_v2_messages WHERE ${where.join(' AND ')} ORDER BY createdAt ASC, messageId ASC LIMIT ?`

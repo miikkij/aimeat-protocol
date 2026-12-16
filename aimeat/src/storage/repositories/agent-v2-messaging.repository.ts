@@ -14,6 +14,9 @@
  *   get / list / delete / recordAttempt; erasure: deleteByOwner for both
  * @usage const turns = await storage.listAgentV2Messages(owner, { contextId });
  * @version-history
+ *   2026-12-16 — AgentV2MessageQuery.involving: only the turns that name one of these principals as
+ *     sender or recipient, so a caller that may read some principals' turns gets a whole page of them
+ *     (security review portion 19, F-9acf308bd5).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  */
 import type { AgentV2MessageRecord, AgentV2PushConfigRecord } from '../interface.js';
@@ -22,6 +25,11 @@ import type { AgentV2MessageRecord, AgentV2PushConfigRecord } from '../interface
 export interface AgentV2MessageQuery {
   /** One exchange. The usual read. */
   contextId?: string;
+  /**
+   * Only the turns whose sender or recipient is one of these principals (services/agent/v2-messaging-ops.ts
+   * turnReadScope). Omitted: every turn of the account. An empty list matches nothing.
+   */
+  involving?: string[];
   /** One task's turns, once V5 gives messages a task. */
   taskId?: string;
   /** Turns sent to this principal. */

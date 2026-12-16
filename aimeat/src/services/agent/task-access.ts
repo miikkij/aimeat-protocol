@@ -14,17 +14,24 @@
  *
  *   READING A TASK (mayReadTask): the same, plus the agent that ordered the task (`createdBy`) and a
  *   same-owner app grant holding task:read. The REST detail and events reads and aimeat_task_get
- *   ask this one rule.
+ *   ask this one rule. Another agent of the same owner holding task:read and agent:write lists the
+ *   agent's tasks (task-rules.ts mayManageSiblingTasks) and is not admitted here:
+ *   test/e2e-mcp-agent-tasks.ts asserts that a sibling that neither ordered nor received the task is
+ *   refused it, so one rule for the list and the detail is the owner's decision (security review
+ *   portion 19, coherence remark 1).
  *
  *   GIVING WORK (taskCreateTarget): the owner in person on their own agent (QA audit 2026-10-16,
  *   S2-03), an agent of the same owner, or a same-owner app grant holding task:write.
  * @structure mayActOnTask(auth, task, nodeId) · mayReadTask(auth, task, nodeId) ·
- *   taskToActOn(deps, auth, taskId) → { task } | refusal ·
+ *   taskToActOn(deps, auth, taskId) → { task } | refusal · taskToRead(deps, auth, taskId) → { task } | refusal ·
  *   taskCreateTarget(deps, auth, agentGaii) → { agent } | refusal
  * @usage
  *   const found = await taskToActOn({ storage, config }, req.auth!, id);   // a tool: caller().auth
  *   if (!found.ok) refuse(found.code);
  * @version-history
+ *   2026-12-16 — taskToRead: the read by id the detail, the events and aimeat_task_get share, which
+ *     refuses a queued task to its own stopped agent with AGENT_STOPPED (security review portion 19,
+ *     coherence C5).
  *   v1.1.0 — 2026-12-13 — mayReadTask admits the agent that ordered the task, read only, on a task
  *     under its own account: aimeat_task_get already did, and GET /v1/agents/{name}/tasks/{id} and
  *     its events did not (wish-teht-v-n-luonut-agentti-lukee-teht-v-n-my-s-rest-rajapinnall).
@@ -35,6 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord, AgentTaskRecord } from '../../storage/interface.js';
 import { isOwnerInPerson, isValidGAII, mayActOnAgent } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { ownWaitingTaskHeld, ownWaitsRefusal } from './own-work-reads.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 
@@ -79,6 +87,23 @@ export async function taskToActOn(
     const task = await deps.storage.getAgentTask(taskId);
     if (!task) return { ok: false, code: 'NOT_FOUND' };
     if (!mayActOnTask(auth, task, deps.config.nodeId)) return { ok: false, code: 'NOT_YOURS' };
+    return { ok: true, task };
+}
+
+/**
+ * The task a caller may read by its id (mayReadTask), or why not: it does not exist, it is not the
+ * caller's to read, or it is a queued task of the caller's own agent while that agent is stopped
+ * (start point 9, services/agent/own-work-reads.ts). GET /v1/agents/{name}/tasks/{id}, its events and
+ * aimeat_task_get read through this one function.
+ */
+export async function taskToRead(
+    deps: Deps, auth: TaskAuth, taskId: string,
+): Promise<{ ok: true; task: AgentTaskRecord } | { ok: false; code: 'NOT_FOUND' } | { ok: false; code: 'NOT_YOURS' }
+    | ({ ok: false } & ReturnType<typeof ownWaitsRefusal>)> {
+    const task = await deps.storage.getAgentTask(taskId);
+    if (!task) return { ok: false, code: 'NOT_FOUND' };
+    if (!mayReadTask(auth, task, deps.config.nodeId)) return { ok: false, code: 'NOT_YOURS' };
+    if (await ownWaitingTaskHeld(deps.storage, auth.sub, task)) return { ok: false, ...ownWaitsRefusal('task') };
     return { ok: true, task };
 }
 

@@ -10,6 +10,7 @@
  *   groups by agent then folds status/doneToday/lastTaskUpdateAt/lastFailedAt, findStalledTasks compares
  *   lastEventAt to a now-threshold. Delete cascades the event log and refuses an 'active' task.
  * @version-history
+ *   2026-12-16 — listAgentTasks takes excludeStatus (security review portion 19, F-b7956142c5).
  *   2026-12-13 — completeAgentTaskIfQueued: done in one statement only while the task is queued.
  *   2026-12-12 — endAgentTaskUnlessEnded: a status set in one statement only while the task has not ended.
  *   2026-10-31 — countTasksByOwner also returns done24h and done30d, done tasks of the last 24 hours
@@ -124,11 +125,12 @@ export const agentTaskMethods = {
     return r ? toTask(r) : null;
   },
 
-  async listAgentTasks(this: PostgresKyselyStorage, agentGaii: string, opts?: { status?: string; page?: number; perPage?: number }): Promise<{ tasks: AgentTaskRecord[]; total: number }> {
+  async listAgentTasks(this: PostgresKyselyStorage, agentGaii: string, opts?: { status?: string; excludeStatus?: string; page?: number; perPage?: number }): Promise<{ tasks: AgentTaskRecord[]; total: number }> {
     const page = opts?.page ?? 1;
     const perPage = opts?.perPage ?? 20;
     let base = this.db.selectFrom('AgentTask').where('agentGaii', '=', agentGaii);
     if (opts?.status) base = base.where('status', '=', opts.status);
+    if (opts?.excludeStatus) base = base.where('status', '!=', opts.excludeStatus);
     const rows = await base.selectAll().orderBy('updatedAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     const totalRow = await base.select(this.db.fn.countAll<number>().as('n')).executeTakeFirst();
     return { tasks: rows.map(toTask), total: Number(totalRow?.n ?? 0) };

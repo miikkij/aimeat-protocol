@@ -8,6 +8,9 @@
  * @usage
  *   import { registerAgentMessageTools } from './agent-messages.js';
  * @version-history
+ *   2026-12-16 — aimeat_message_history gives a stopped agent's own read no pending inbound message and
+ *     says agent_stopped, as GET /v1/agents/:name/messages does (services/agent/message-history.ts;
+ *     security review portion 19, coherence C5).
  *   2026-12-15 — aimeat_message_inbox gives a stopped agent no waiting message and says agent_stopped, as
  *     GET /v1/agents/:name/messages/inbox does (services/agent/own-work-reads.ts, portion 15 coherence C3);
  *     its content risk marks come from the same service, which the REST read now applies too.
@@ -225,6 +228,8 @@ export function registerAgentMessageTools(
                             ...provFor(m.aiProvenanceId),
                         } as Record<string, unknown>, m.content_risk ?? null, ['content'])),
                         total: result.total,
+                        // A stopped agent's own history leaves out what waits for it, as its inbox does.
+                        ...(result.agentStopped ? { agent_stopped: true } : {}),
                     }),
                 }],
             };

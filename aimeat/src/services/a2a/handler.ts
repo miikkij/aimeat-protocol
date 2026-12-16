@@ -25,6 +25,10 @@
  * @structure AimeatA2ARequestHandler
  * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, () => callerAuth);
  * @version-history
+ *   2026-12-16 — getTaskPushNotificationConfig reads one target through pushTargetFor, the rule the
+ *     list answers by: another principal's target, which it read with messages:read alone, answers as
+ *     one that does not exist (coherence C2). The comment over the task reads says what their REST twins
+ *     ask now (remark 12). Security review portion 19.
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V6a).
  *   v1.0.1 — 2026-10-05 — The account holder in person is asked with isOwnerInPerson (utils/gaii.ts;
  *     secaudit 2026-10, C4).
@@ -52,7 +56,7 @@ import { statusesForA2AState, matchesA2AState } from './task-state.js';
 import { a2aExtendedCardFrom } from './card.js';
 import { streamTask } from './stream.js';
 import { createTask, getTask, cancelTask, listTasks } from '../agent/v2-tasks-ops.js';
-import { sendTurn, setPushTarget, listPushTargets, deletePushTarget, type Principal, type OpResult } from '../agent/v2-messaging-ops.js';
+import { sendTurn, setPushTarget, listPushTargets, pushTargetFor, deletePushTarget, type Principal, type OpResult } from '../agent/v2-messaging-ops.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -263,8 +267,10 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     }
   }
 
-  // The reads take no scope, matching their REST twins: the task reads on /v1/agents/v2/tasks are
-  // ungated for the same reason, and the fence that matters is the owner, which is not a parameter.
+  // The task reads here (getTask, listTasks, resubscribe) take no scope word. Their REST and MCP twins
+  // ask task:read since 2026-10-12 (auth/rest-scope-gate.ts), and the turns in `history` are
+  // messages:read there; test/e2e-agent-v2-a2a.ts asserts that a reader holding neither word reads a
+  // task here, so the difference is the owner's to decide (security review portion 19, coherence C1).
   async getTask(params: GetTaskRequest, _context: ServerCallContext): Promise<Task> {
     const task = await this.taskOr404(params.id);
     return toA2ATask(task, await this.history(task, params.historyLength));
@@ -329,7 +335,10 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
 
   async getTaskPushNotificationConfig(params: GetTaskPushNotificationConfigRequest, _context: ServerCallContext): Promise<TaskPushNotificationConfig> {
     this.requireScope('messages:read');
-    const record = await this.storage.getAgentV2PushConfig(this.caller.owner, params.id);
+    // The rule the list below answers by (listPushTargets): the caller's own target, or one of a
+    // principal it may manage. Any other answers as one that does not exist.
+    const found = await pushTargetFor(this.storage, this.config, this.caller, params.id);
+    const record = found.ok ? found.value : null;
     if (!record || (params.taskId && record.taskId !== params.taskId)) {
       throw new JsonRpcPushNotificationNotSupportedError({ message: 'No such delivery target for that task.' });
     }

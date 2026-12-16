@@ -9,6 +9,9 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-16 — aimeat_task_get reads through services/agent/task-access.ts taskToRead, as GET
+ *     /v1/agents/:name/tasks/:id does: a stopped agent's own queued task answers AGENT_STOPPED;
+ *     aimeat_task_list asks own-work-reads.ts ownReadHeld (security review portion 19, coherence C5).
  *   2026-12-15 — aimeat_task_list gives a stopped agent's own list no queued task and says agent_stopped,
  *     as GET /v1/agents/:name/tasks does (services/agent/own-work-reads.ts, portion 15 coherence C3).
  *   2026-12-13 — aimeat_task_get asks services/agent/task-access.ts mayReadTask, the rule the REST
@@ -118,8 +121,8 @@ import { removeAgent } from '../services/agents/remove-agent.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
 import { setAgentTaskStart, setAgentTaskStartSettings, taskStartView } from '../services/agent/task-start-write.js';
 import { narrowOwnAgent } from '../services/agent/narrow-own-agent.js';
-import { setAgentStopped, agentIsStopped } from '../services/agent/stop.js';
-import { ownTaskPageWhileStopped } from '../services/agent/own-work-reads.js';
+import { setAgentStopped } from '../services/agent/stop.js';
+import { ownTaskPageWhileStopped, ownReadHeld } from '../services/agent/own-work-reads.js';
 import { stopReach } from '../services/agent/stop-all.js';
 import type { StopReach } from '../services/agent/stop-report.js';
 import { stoppedView } from '../services/agent/stop-rules.js';
@@ -131,7 +134,7 @@ import { taskWithFileHandles } from '../services/task/files.js';
 import { taskOutcome } from '../services/task/outcome.js';
 import { setWorkplace, clearWorkplace, workplaceView } from '../services/agent/workplace.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
-import { taskToActOn, taskCreateTarget, mayReadTask as mayReadTaskRule } from '../services/agent/task-access.js';
+import { taskToActOn, taskCreateTarget, taskToRead } from '../services/agent/task-access.js';
 import { completeTask, failTask, declineTask } from '../services/agent/task-fanout.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
@@ -167,24 +170,6 @@ export function registerAgentTaskTools(
         return found.code === 'NOT_FOUND'
             ? { ok: false, code: 'NOT_FOUND', text: 'Task not found' }
             : { ok: false, code: 'FORBIDDEN', text: 'Access denied -- task belongs to another agent' };
-    }
-
-    /**
-     * May this session READ the task? The agent it is for, or the principal that ordered it.
-     *
-     * Reading and acting are different questions, and only reading widens here: every tool that
-     * changes a task still asks isOwnTask, because the agent doing the work is the only one that
-     * may report on it. What was broken is that ordering a task made it invisible to the orderer —
-     * a chat that commissioned a build from a fleet concierge could not see its own commission, so
-     * a build that produced nothing and said nothing could not be diagnosed by the one party that
-     * was waiting for it.
-     *
-     * An absent `createdBy` (every task written before the field existed) is not a match. Absence
-     * is not evidence of authorship, and treating it as one would open every old task to anybody.
-     * The rule is services/agent/task-access.ts mayReadTask, which the REST reads ask too.
-     */
-    function mayReadTask(task: AgentTaskRecord): boolean {
-        return mayReadTaskRule(sessionAuth(), task, config.nodeId);
     }
 
     // ── Tool 0: aimeat_task_create ──
@@ -308,7 +293,7 @@ export function registerAgentTaskTools(
 
             // The agent's own list while it is stopped carries no queued task and says why, as GET
             // /v1/agents/:name/tasks does (services/agent/own-work-reads.ts, coherence C3).
-            const stopped = !ofSibling && await agentIsStopped(storage, agentGaii);
+            const stopped = !ofSibling && await ownReadHeld(storage, agentGaii, agentGaii);
             const result = ofSibling ?? (stopped
                 ? await ownTaskPageWhileStopped(storage, agentGaii, { status, page: pageNum, perPage })
                 : await storage.listAgentTasks(agentGaii, { status, page: pageNum, perPage }));
@@ -354,12 +339,16 @@ export function registerAgentTaskTools(
             annotations: annotationsFor('aimeat_task_get'),
         },
         async ({ task_id }) => {
-            const task = await storage.getAgentTask(task_id);
-            if (!task) return { content: [{ type: 'text' as const, text: 'Task not found' }], isError: true };
-
-            if (!mayReadTask(task)) {
-                return { content: [{ type: 'text' as const, text: 'Access denied -- task belongs to another agent, and you did not create it' }], isError: true };
+            // The read GET /v1/agents/:name/tasks/:id asks (services/agent/task-access.ts taskToRead):
+            // reading widens past acting (the orderer reads; every tool that changes a task still asks
+            // taskToActOn), and a queued task waits for its stopped agent.
+            const found = await taskToRead({ storage, config }, sessionAuth(), task_id);
+            if (!found.ok) {
+                if (found.code === 'NOT_FOUND') return { content: [{ type: 'text' as const, text: 'Task not found' }], isError: true };
+                if (found.code === 'NOT_YOURS') return { content: [{ type: 'text' as const, text: 'Access denied -- task belongs to another agent, and you did not create it' }], isError: true };
+                return { ...toolError(found.code, found.message) };
             }
+            const task = found.task;
 
             // Attachments become presigned handles here, authorized for THIS agent on THIS read — the
             // task assignment carries the reference, the read carries the permission.

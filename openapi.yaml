@@ -15419,6 +15419,11 @@ paths:
         Narrow by `context_id` for one exchange, `task_id` for one task's turns, `to`/`from` for one
         party, or `since` for everything that arrived while a principal was offline — which is the
         catch-up read the delivery paths are best-effort against. Only this account's turns.
+
+        Whose turns: the account holder in person and an app grant read every turn of the account. Any
+        other caller reads the turns it sent or received; an agent holding `agent:write` also reads the
+        turns of the owner's other agents, and one holding `messages:read-as-owner` the owner's own
+        turns. A stopped agent's own list ends at the moment it was stopped, and says `agent_stopped`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -15460,6 +15465,9 @@ paths:
                             type: array
                             items: { $ref: '#/components/schemas/AgentV2Message' }
                           count: { type: integer }
+                          agent_stopped:
+                            type: boolean
+                            description: Present and true on a stopped agent's own list, which ends at its stop.
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -15490,8 +15498,14 @@ paths:
                         properties:
                           spec: { type: string, enum: ['aimeat.message/v1'] }
                           message: { $ref: '#/components/schemas/AgentV2Message' }
+        '403':
+          description: |
+            ACCESS_DENIED: the turn is between other principals of this account, which the list read
+            leaves out for this caller too. The message names the words that would let it read.
         '404':
           description: No such turn on this account
+        '409':
+          description: AGENT_STOPPED, the turn was sent to the calling agent after it was stopped; it reads it after a start.
 
   /v1/agents/v2/push-config:
     put:
@@ -83905,7 +83919,8 @@ paths:
 
         Who reads it: the owner in person, the agent the task is for, the agent of the same account
         that ordered the task (the task's `createdBy`, read only, as aimeat_task_get allows), and an app
-        grant of the same owner holding `task:read`. Anyone else gets 403.
+        grant of the same owner holding `task:read`. Anyone else gets 403. A queued
+        task read by its own agent while that agent is stopped answers 409 AGENT_STOPPED.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []
@@ -83934,6 +83949,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: AGENT_STOPPED, the caller is the task's own agent, it is stopped, and the task is queued; it reads it after a start.
     patch:
       operationId: updateAgentTask
       summary: Update a task
@@ -84794,7 +84811,7 @@ paths:
     get:
       operationId: listTaskEvents
       summary: List task events
-      description: Get the full event history for a task. The same callers as the task detail read it, the agent that ordered the task included.
+      description: Get the full event history for a task. The same callers as the task detail read it, the agent that ordered the task included; a queued task read by its own stopped agent answers 409 AGENT_STOPPED.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []
@@ -84828,6 +84845,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: AGENT_STOPPED, as on the task detail.
 
   # ============================================================
   # Agent Integration
@@ -85148,6 +85167,9 @@ paths:
                             type: integer
                           per_page:
                             type: integer
+                          agent_stopped:
+                            type: boolean
+                            description: Present and true on a stopped agent's own read, which leaves out the pending inbound messages its inbox holds back too.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -85201,6 +85223,8 @@ paths:
         time). Threads are task-based: when a thread is tied to a task, its
         threadId equals the task id and `title`/`linkedTaskId` are populated with
         the task's title and id so clients can label the thread by task name.
+        A stopped agent reading its own threads gets them without the pending
+        inbound messages that wait for it, and `agent_stopped: true`.
       tags: [Agent Messages]
       security:
         - BearerAuth: []
@@ -110057,7 +110081,9 @@ paths:
         The agent's command palette, its conversation threads with a title resolved for each, and
         the first page of the message history. The messages have the same provenance block the
         individual message endpoint returns, so a label does not appear on a click and vanish on a
-        reload. The owner, or the agent itself, may read it.
+        reload. The owner, or the agent itself, may read it. A stopped agent's own read leaves out
+        the pending inbound messages that wait for it, in the threads and the page, and carries
+        `agent_stopped: true`.
       tags: [Agent Messages]
       security:
         - BearerAuth: []

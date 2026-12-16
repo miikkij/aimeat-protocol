@@ -9,6 +9,7 @@ e2e-agent-mandate
 e2e-agent-propose-mcp
 e2e-agent-stop-all
 e2e-agent-v2-a2a
+e2e-agent-work-reads
 e2e-ai-gen-rules
 e2e-ai-image-references
 e2e-ai-input-reach

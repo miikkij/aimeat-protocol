@@ -8,6 +8,7 @@
  * @structure agentTaskMethods
  * @usage Object.assign(SqliteStorage.prototype, agentTaskMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listAgentTasks passes excludeStatus (repos/agent-task.ts).
  *   2026-12-13 — completeAgentTaskIfQueued (repos/agent-task.ts).
  *   2026-12-12 — endAgentTaskUnlessEnded (repos/agent-task.ts).
  *   2026-10-31 — countTasksByOwner returns OwnerTaskCounts (done24h and done30d added).
@@ -38,7 +39,7 @@ export const agentTaskMethods = {
     return agentTaskRepo.findLiveTaskByDedupeKey(this.db, agentGaii, dedupeKey);
   },
 
-  async listAgentTasks(this: SqliteStorage, agentGaii: string, opts?: { status?: string; page?: number; perPage?: number }): Promise<{ tasks: AgentTaskRecord[]; total: number }> {
+  async listAgentTasks(this: SqliteStorage, agentGaii: string, opts?: { status?: string; excludeStatus?: string; page?: number; perPage?: number }):Promise<{ tasks: AgentTaskRecord[]; total: number }> {
     return agentTaskRepo.listAgentTasks(this.db, agentGaii, opts);
   },
 

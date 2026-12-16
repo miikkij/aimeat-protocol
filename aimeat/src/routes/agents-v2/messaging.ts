@@ -23,6 +23,9 @@
  * @structure registerAgentV2MessagingRoutes(router, config, storage)
  * @usage registerAgentV2MessagingRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — The turn reads answer the caller's own turns and those turnReadScope admits, and say
+ *     agent_stopped on a stopped agent's own list (services/agent/v2-messaging-ops.ts; security review
+ *     portion 19, F-9acf308bd5 and coherence C5).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  */
 import type { Router, Response } from 'express';
@@ -54,7 +57,7 @@ export function registerAgentV2MessagingRoutes(router: Router, config: AimeatCon
   });
 
   router.get('/v1/agents/v2/messages', requireAuth(), requireScope('messages:read'), async (req, res) => {
-    const out = await listTurns(storage, req.auth!, {
+    const out = await listTurns(storage, config, req.auth!, {
       context_id: req.query.context_id as string | undefined,
       task_id: req.query.task_id as string | undefined,
       to: req.query.to as string | undefined,
@@ -63,11 +66,13 @@ export function registerAgentV2MessagingRoutes(router: Router, config: AimeatCon
       limit: req.query.limit === undefined ? undefined : Number(req.query.limit),
     });
     if (!out.ok) { refuse(res, config.nodeId, out); return; }
-    res.json(success(config.nodeId, { spec: MESSAGE_SPEC, messages: out.value, count: out.value.length }));
+    res.json(success(config.nodeId, {
+      spec: MESSAGE_SPEC, messages: out.value, count: out.value.length, ...(out.agentStopped ? { agent_stopped: true } : {}),
+    }));
   });
 
   router.get('/v1/agents/v2/messages/:messageId', requireAuth(), requireScope('messages:read'), async (req, res) => {
-    const out = await getTurn(storage, req.auth!, req.params.messageId as string);
+    const out = await getTurn(storage, config, req.auth!, req.params.messageId as string);
     if (!out.ok) { refuse(res, config.nodeId, out); return; }
     res.json(success(config.nodeId, { spec: MESSAGE_SPEC, message: out.value }));
   });

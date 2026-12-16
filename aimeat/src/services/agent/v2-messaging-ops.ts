@@ -17,10 +17,16 @@
  *   message }`, because the four doors present a refusal four different ways — a status code, an
  *   MCP isError, a CLI exit — and a thrown error would make each of them guess which one this was.
  *
- * @structure OpResult · resolveRecipient() · sendTurn() · listTurns() · getTurn() · setPushTarget()
- *   · listPushTargets() · deletePushTarget()
+ * @structure OpResult · resolveRecipient() · sendTurn() · turnReadScope() · listTurns() · getTurn() ·
+ *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-16 — listTurns and getTurn answer a caller only the turns turnReadScope admits: its own, an
+ *     agent's with agent:write, the owner's with messages:read-as-owner; the account holder in person
+ *     and an app grant every turn. Any principal holding messages:read read every turn of the account
+ *     before (F-9acf308bd5). A stopped agent's own list ends at its stop, and a turn sent to it after
+ *     is refused AGENT_STOPPED (services/agent/own-work-reads.ts, coherence C5). pushTargetFor: one
+ *     target by its id under the list's rule, for the A2A read (coherence C2). Security review portion 19.
  *   2026-12-16 — setPushTarget records who registered the target and when that credential was issued
  *     (registrantOf), on a new target and on a replace; Principal carries the token's iat and iatMs.
  *     A key rotation or a migration then ends only the targets the agent's old credential registered
@@ -40,8 +46,10 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentV2MessageRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
-import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson, isValidGAII, isSameOwner } from '../../utils/gaii.js';
+import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson, isValidGAII, isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { credentialKind } from '../caller-facts.js';
+import { ownTurnsWhileStopped, ownTurnHeld, ownWaitsRefusal } from './own-work-reads.js';
 import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
 import { sendAgentV2Message } from './v2-messaging.js';
@@ -164,21 +172,64 @@ export interface TurnFilter {
   limit?: number;
 }
 
+/**
+ * WHOSE TURNS A CALLER READS: null for every turn of the account, or the principals a turn must name as
+ * its sender or recipient. The rule the classic surface asks for an agent's work (security review
+ * portion 19, F-9acf308bd5; until 2026-12-16 any principal of the account holding messages:read read
+ * every turn of it):
+ *   - the account holder in person, and an app grant (it acts as the owner, and messages:read is its
+ *     word for the owner's mail; services/owner/mailbox-reads.ts): every turn;
+ *   - any other caller: the turns it sent or received;
+ *   - an agent holding agent:write, the word that already stops, starts and re-routes another agent of
+ *     the same owner (mayManageTargetsOf, task-rules.ts mayManageSiblingTasks): also every turn another
+ *     agent of the owner sent or received;
+ *   - an agent holding messages:read-as-owner: also the owner's own turns, which on an agent
+ *     `messages:read` does not reach (utils/scope-coverage.ts).
+ * An ecosystem app and a visitor read their own turns only.
+ */
+export async function turnReadScope(storage: Storage, config: AimeatConfig, auth: Principal): Promise<string[] | null> {
+  if (isOwnerInPerson(auth) || credentialKind(auth) === 'app') return null;
+  const self = resolveIdentity(auth, config.nodeId);
+  const parties = [self];
+  if (credentialKind(auth) !== 'agent' || !isValidGAII(self) || isGEAI(self)) return parties;
+  const scopes = Array.isArray(auth.scopes) ? auth.scopes : [];
+  if (scopeIsCovered(scopes, 'messages:read-as-owner')) parties.push(ownerGhiiOf(self));
+  if (scopeIsCovered(scopes, 'agent:write')) {
+    for (const agent of await storage.getAgentsByOwner(auth.owner)) {
+      if (agent.gaii !== self && isSameOwner(self, agent.gaii)) parties.push(agent.gaii);
+    }
+  }
+  return parties;
+}
+
+/** The refusal of a turn the caller may not read, naming the words that would let it. */
+const TURN_NOT_YOURS = {
+  ok: false as const, status: 403, code: 'ACCESS_DENIED',
+  message: 'This turn is between other principals of this account. An agent reads the turns it sent or received; another agent\'s turns need agent:write, and the account holder\'s own turns need messages:read-as-owner. The account holder gives these on the agent\'s page.',
+};
+
 export async function listTurns(
-  storage: Storage, auth: Principal, filter: TurnFilter,
-): Promise<OpResult<AgentV2MessageRecord[]>> {
+  storage: Storage, config: AimeatConfig, auth: Principal, filter: TurnFilter,
+): Promise<OpResult<AgentV2MessageRecord[]> & { agentStopped?: boolean }> {
   const raw = Number(filter.limit ?? 50);
   const limit = Number.isFinite(raw) ? Math.min(MAX_LIST_LIMIT, Math.max(1, Math.trunc(raw))) : 50;
+  const scope = await turnReadScope(storage, config, auth);
   const messages = await storage.listAgentV2Messages(auth.owner, {
     contextId: filter.context_id, taskId: filter.task_id,
     to: filter.to, from: filter.from, since: filter.since, limit,
+    ...(scope ? { involving: scope } : {}),
   });
-  return { ok: true, value: messages };
+  // A stopped agent's own list ends at its stop (services/agent/own-work-reads.ts, start point 9).
+  const own = await ownTurnsWhileStopped(storage, resolveIdentity(auth, config.nodeId), messages);
+  return { ok: true, value: own.turns, ...(own.agentStopped ? { agentStopped: true } : {}) };
 }
 
-export async function getTurn(storage: Storage, auth: Principal, messageId: string): Promise<OpResult<AgentV2MessageRecord>> {
+export async function getTurn(storage: Storage, config: AimeatConfig, auth: Principal, messageId: string): Promise<OpResult<AgentV2MessageRecord>> {
   const message = await storage.getAgentV2Message(auth.owner, messageId);
   if (!message) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such turn on this account.' };
+  const scope = await turnReadScope(storage, config, auth);
+  if (scope && !scope.includes(message.from) && !scope.includes(message.to)) return TURN_NOT_YOURS;
+  if (await ownTurnHeld(storage, resolveIdentity(auth, config.nodeId), message)) return { ok: false, ...ownWaitsRefusal('turn') };
   return { ok: true, value: message };
 }
 
@@ -300,6 +351,22 @@ export async function listPushTargets(
     : (asked && mayManageTargetsOf(auth, self, asked) ? asked : self);
   const configs = await storage.listAgentV2PushConfigs(auth.owner, principal);
   return { ok: true, value: configs.map(publicPushConfig) };
+}
+
+/**
+ * One delivery target by its id, under the rule listPushTargets answers by: the caller's own, or a
+ * principal's it may manage (mayManageTargetsOf). Any other target answers as one that does not
+ * exist. The whole record, because the A2A method that reads it (services/a2a/handler.ts) adds the
+ * task it is bound to; its credentials still never leave the store (projection.ts).
+ */
+export async function pushTargetFor(
+  storage: Storage, config: AimeatConfig, auth: Principal, id: string,
+): Promise<OpResult<AgentV2PushConfigRecord>> {
+  const found = await storage.getAgentV2PushConfig(auth.owner, id);
+  if (!found || !mayManageTargetsOf(auth, resolveIdentity(auth, config.nodeId), found.principal)) {
+    return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such delivery target on this account.' };
+  }
+  return { ok: true, value: found };
 }
 
 export async function deletePushTarget(

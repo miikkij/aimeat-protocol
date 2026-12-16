@@ -8,6 +8,7 @@
  *   upsert / get / list / delete / recordAttempt / deleteByOwner
  * @usage Object.assign(PostgresKyselyStorage.prototype, agentV2MessagingMethods)
  * @version-history
+ *   2026-12-16 — listAgentV2Messages narrows by `involving` (security review portion 19, F-9acf308bd5).
  *   2026-12-16 — A delivery target stores registeredBy and registeredCredentialIssuedAt (migration
  *     0169); a replace writes the replacer's (security review portion 19).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
@@ -75,6 +76,11 @@ export const agentV2MessagingMethods = {
     if (q.to) query = query.where('toPrincipal', '=', q.to);
     if (q.from) query = query.where('fromPrincipal', '=', q.from);
     if (q.since) query = query.where('createdAt', '>', q.since);
+    if (q.involving) {
+      if (q.involving.length === 0) return [];
+      const parties = q.involving;
+      query = query.where(eb => eb.or([eb('fromPrincipal', 'in', parties), eb('toPrincipal', 'in', parties)]));
+    }
     const rows = await query.orderBy('createdAt', 'asc').orderBy('messageId', 'asc')
       .limit(Math.max(1, q.limit ?? 50)).execute();
     return rows.map(toMessage);

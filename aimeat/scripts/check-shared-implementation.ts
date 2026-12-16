@@ -30,6 +30,9 @@
  *   cd aimeat && pnpm check:shared-impl            # report
  *   cd aimeat && pnpm check:shared-impl --strict   # the hook/CI gate
  * @version-history
+ *   v1.6.19 — 2026-12-16 — src/mcp/agent-tasks.ts goes to 1: aimeat_task_get reads its task through
+ *     services/agent/task-access.ts taskToRead, which GET /v1/agents/{name}/tasks/{id} calls too
+ *     (security review portion 19, coherence C5).
  *   v1.6.18 — 2026-12-16 — src/mcp/commerce.ts and src/mcp/core-admin.ts leave CEILINGS: aimeat_commerce_psp_status
  *     reads through commerce/psp-record.ts readPspStatus and aimeat_admin_organism_owner_add runs
  *     services/organism/ownership.ts repairOrganismOwnership, which their REST twins call too (portion 17
@@ -163,7 +166,7 @@ const NOT_A_TOOL_SURFACE = new Set<string>([
  */
 const CEILINGS: Record<string, number> = {
     'src/mcp/agent-schedules.ts': 1,
-    'src/mcp/agent-tasks.ts': 2,
+    'src/mcp/agent-tasks.ts': 1,
     'src/mcp/apps.ts': 3,
     'src/mcp/capabilities.ts': 1,
     'src/mcp/chat-instances.ts': 2,

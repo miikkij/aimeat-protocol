@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-16 — listAgentTasks takes excludeStatus (security review portion 19, F-b7956142c5).
  *   2026-12-13 — completeAgentTaskIfQueued: done in one statement only while the task is queued.
  *   2026-12-12 — endAgentTaskUnlessEnded: a status set in one statement only while the task has not ended.
  *   2026-10-31 — countTasksByOwner also returns done24h and done30d, done tasks of the last 24 hours
@@ -126,7 +127,7 @@ export function findLiveTaskByDedupeKey(
 export function listAgentTasks(
   db: Database.Database,
   agentGaii: string,
-  opts?: { status?: string; page?: number; perPage?: number },
+  opts?: { status?: string; excludeStatus?: string; page?: number; perPage?: number },
 ): { tasks: AgentTaskRecord[]; total: number } {
   const page = opts?.page ?? 1;
   const perPage = opts?.perPage ?? 20;
@@ -138,6 +139,10 @@ export function listAgentTasks(
   if (opts?.status) {
     whereSql += ' AND status = ?';
     params.push(opts.status);
+  }
+  if (opts?.excludeStatus) {
+    whereSql += ' AND status != ?';
+    params.push(opts.excludeStatus);
   }
 
   const total = (db.prepare(`SELECT COUNT(*) as cnt FROM agent_tasks ${whereSql}`).get(...params) as { cnt: number }).cnt;

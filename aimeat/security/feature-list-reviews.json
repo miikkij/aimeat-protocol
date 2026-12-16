@@ -130,7 +130,7 @@
       "digest": "sha256:fa7f4ded63d1cb0f59349d01"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:541fce5a6ee9f6bf56324f63"
+      "digest": "sha256:cf48f65c6d193e8635a8eaf0"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-14",
@@ -1026,8 +1026,8 @@
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
-      "aimeat/src/routes/agent-tasks/completion.ts": "06ce23d153f802c0",
-      "aimeat/src/routes/agent-tasks/create-read.ts": "b29d77c578a720a8",
+      "aimeat/src/routes/agent-tasks/completion.ts": "9796ab6780ef2f17",
+      "aimeat/src/routes/agent-tasks/create-read.ts": "b9779f4946a86e1c",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "bbfe9654cd06d631",
       "aimeat/src/routes/agent-tasks/helpers.ts": "8e532f5f296ce335",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "e721781e12c40bd8",

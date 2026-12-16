@@ -8,6 +8,8 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
+ *   2026-12-16 — listMessages and listThreads take withoutPendingInbound: a stopped agent's own read
+ *     leaves the messages that wait for it out (security review portion 19, coherence C5).
  *   v1.2.0 — 2026-10-25 — transitionDisputeStatus: one conditional UPDATE on the status, so a dispute
  *     is resolved once under concurrent calls (secaudit2026oct22).
  *   v1.1.1 — 2026-10-23 — getCodeInvitationByProvisionedOwner reads with LIMIT 1 (check:unbounded-lists).
@@ -83,12 +85,14 @@ export const agentMessageMethods = {
     const r = await this.db.selectFrom('AgentMessage').selectAll().where('id', '=', id).executeTakeFirst();
     return r ? toMessage(r) : null;
   },
-  async listMessages(this: PostgresKyselyStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; page?: number; perPage?: number }): Promise<{ messages: AgentMessageRecord[]; total: number }> {
+  async listMessages(this: PostgresKyselyStorage, agentGaii: string, opts?: { direction?: 'inbound' | 'outbound'; threadId?: string; withoutPendingInbound?: boolean; page?: number; perPage?: number }): Promise<{ messages: AgentMessageRecord[]; total: number }> {
     const page = opts?.page ?? 1;
     const perPage = opts?.perPage ?? 20;
     let q = this.db.selectFrom('AgentMessage').where('agentGaii', '=', agentGaii);
     if (opts?.direction) q = q.where('direction', '=', opts.direction);
     if (opts?.threadId) q = q.where('threadId', '=', opts.threadId);
+    // The messages that still wait for the agent (inbound and pending), left out for its own read while stopped.
+    if (opts?.withoutPendingInbound) q = q.where(eb => eb.or([eb('direction', '!=', 'inbound'), eb('status', '!=', 'pending')]));
     const rows = await q.selectAll().orderBy('createdAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     const countRow = await q.select(eb => eb.fn.countAll<number>().as('n')).executeTakeFirst();
     return { messages: rows.map(toMessage), total: Number(countRow?.n ?? 0) };
@@ -105,17 +109,18 @@ export const agentMessageMethods = {
     const rows = await this.db.updateTable('AgentMessage').set(data as never).where('id', '=', id).returningAll().execute();
     return rows[0] ? toMessage(rows[0]) : null;
   },
-  async listThreads(this: PostgresKyselyStorage, agentGaii: string): Promise<{ threadId: string; lastMessage: string; messageCount: number; updatedAt: string }[]> {
-    const groups = await this.db.selectFrom('AgentMessage')
-      .where('agentGaii', '=', agentGaii)
+  async listThreads(this: PostgresKyselyStorage, agentGaii: string, opts?: { withoutPendingInbound?: boolean }): Promise<{ threadId: string; lastMessage: string; messageCount: number; updatedAt: string }[]> {
+    // The same rows listMessages leaves out with withoutPendingInbound.
+    let rows = this.db.selectFrom('AgentMessage').where('agentGaii', '=', agentGaii);
+    if (opts?.withoutPendingInbound) rows = rows.where(eb => eb.or([eb('direction', '!=', 'inbound'), eb('status', '!=', 'pending')]));
+    const groups = await rows
       .select('threadId')
       .select(eb => eb.fn.countAll<number>().as('cnt'))
       .select(eb => eb.fn.max('createdAt').as('updatedAt'))
       .groupBy('threadId').execute();
     const results: { threadId: string; lastMessage: string; messageCount: number; updatedAt: string }[] = [];
     for (const g of groups) {
-      const last = await this.db.selectFrom('AgentMessage').select('content')
-        .where('agentGaii', '=', agentGaii).where('threadId', '=', g.threadId)
+      const last = await rows.select('content').where('threadId', '=', g.threadId)
         .orderBy('createdAt', 'desc').limit(1).executeTakeFirst();
       results.push({
         threadId: g.threadId, lastMessage: last?.content ?? '', messageCount: Number(g.cnt),

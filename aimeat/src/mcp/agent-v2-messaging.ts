@@ -16,6 +16,8 @@
  * @structure registerAgentV2MessagingTools(mcp, storage, config, getAgentGaii, getOwner, caller?, credentialIssuedAt?)
  * @usage registerAgentV2MessagingTools(mcp, storage, config, () => agentGaii, () => owner, caller, authority.issuedAt);
  * @version-history
+ *   2026-12-16 — aimeat_v2_message_list answers the turns listTurns admits for the caller, and says
+ *     agent_stopped on a stopped agent's own list (security review portion 19, F-9acf308bd5, C5).
  *   2026-12-16 — The principal handed to the operations carries the request token's issue time, which
  *     aimeat_v2_push_set records on the target (security review portion 19).
  *   2026-12-15 — reply() is exported, the one the v2 task tools answer with (portion 15 coherence remark 17).
@@ -88,11 +90,13 @@ export function registerAgentV2MessagingTools(
         inputSchema: zodShapeFor('aimeat_v2_message_list'),
         annotations: annotationsFor('aimeat_v2_message_list'),
     },
-    async ({ response_format, ...args }) => reply(
-      await listTurns(storage, principal(), args),
-      // The catalog's concise view: each turn's id, role, from, to and time.
-      (messages) => shapeResponse('aimeat_v2_message_list', response_format, { messages, count: messages.length }),
-    ),
+    async ({ response_format, ...args }) => {
+      const out = await listTurns(storage, config, principal(), args);
+      // The catalog's concise view: each turn's id, role, from, to and time. A stopped agent's own
+      // list says so, as GET /v1/agents/v2/messages does.
+      const stopped = out.ok && out.agentStopped ? { agent_stopped: true } : {};
+      return reply(out, (messages) => shapeResponse('aimeat_v2_message_list', response_format, { messages, count: messages.length, ...stopped }));
+    },
   );
 
   mcp.registerTool(

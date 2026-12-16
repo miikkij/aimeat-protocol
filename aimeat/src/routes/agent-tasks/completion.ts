@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task completion + review routes (event, complete, fail, rate, triage, todos, events, deliverables). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — GET …/events reads through services/agent/task-access.ts taskToRead, as the task detail
+ *     does: a stopped agent's own read of its queued task answers 409 AGENT_STOPPED (security review
+ *     portion 19, coherence C5).
  *   v1.9.0 — 2026-12-08 — POST …/complete takes `cost_usd`, what the agent reports the work cost (400 INVALID_INPUT when
  *     it is no number from 0 to 1 000 000); kept as reported, never counted toward a workflow's maxCostUsd (landing L4b).
  *   v1.8.0 — 2026-12-08 — POST …/complete takes `model` and `provider`, the model the agent reports it ran on
@@ -60,12 +63,12 @@ import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input
 import { loadServedProvenance, provenanceItemBlock } from '../../services/ai/provenance-marks.js';
 import type { TaskRouteHelpers } from './helpers.js';
 import { refuseTaskAccess } from './helpers.js';
-import { taskToActOn } from '../../services/agent/task-access.js';
+import { taskToActOn, taskToRead } from '../../services/agent/task-access.js';
 
 export function registerTaskCompletionRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
 ): void {
-  const { resolve, canReadTask } = helpers;
+  const { resolve } = helpers;
 
   /* ── POST /v1/agents/:name/tasks/:id/event -- Append event ── */
   router.post('/v1/agents/:name/tasks/:id/event', requireAuth(), requireReadiness('standard', config, storage), async (req, res) => {
@@ -391,14 +394,12 @@ export function registerTaskCompletionRoutes(
   router.get('/v1/agents/:name/tasks/:id/events', requireAuth(), async (req, res) => {
     const id = req.params.id as string;
 
-    const task = await storage.getAgentTask(id);
-    if (!task) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
-      return;
-    }
-
-    if (!canReadTask(req, task)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
+    // The read the task detail asks (services/agent/task-access.ts taskToRead).
+    const found = await taskToRead({ storage, config }, req.auth!, id);
+    if (!found.ok) {
+      if (found.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
+      else if (found.code === 'NOT_YOURS') res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
+      else res.status(found.status).json(error(config.nodeId, found.code, found.message));
       return;
     }
 
