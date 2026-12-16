@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-16 — POST /v1/agents/verify asks whose request it is right after finding it: another account
+ *     gets 403 ACCESS_DENIED and learns no status, and an expired request of someone else stays as it was
+ *     (security review portion 18, remark 12; the order of the ecosystem app approval).
  *   2026-12-16 — device-authorize refuses an `owner` text longer than 254 characters (400 INVALID_INPUT)
  *     and an account name with no account (404 NO_ACCOUNT, as the email form) before anything is stored: a row was written
  *     for any text, and a new text each time was never held by the ten-pending cap (security review
@@ -793,6 +796,14 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       return;
     }
 
+    // Whose request it is, before anything about it is said or written: another account learned the
+    // request's status (409) and marked an expired one (410) before this check refused it. The order of
+    // POST /v1/ecosystem-apps/:userCode/approve (security review portion 18, remark 12).
+    if (ownerPayload.owner !== request.ownerName) {
+      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You can only approve requests for your own account'));
+      return;
+    }
+
     if (request.status !== 'pending') {
       res.status(409).json(error(config.nodeId, 'ALREADY_PROCESSED', `This request has already been ${request.status}`));
       return;
@@ -801,12 +812,6 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     if (new Date(request.expiresAt) <= new Date()) {
       await storage.updateDeviceAuth(request.deviceCode, { status: 'expired' });
       res.status(410).json(error(config.nodeId, 'EXPIRED', 'This authorization request has expired'));
-      return;
-    }
-
-    // Verify owner matches
-    if (ownerPayload.owner !== request.ownerName) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You can only approve requests for your own account'));
       return;
     }
 

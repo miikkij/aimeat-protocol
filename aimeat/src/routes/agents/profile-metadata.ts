@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — GET /v1/agents takes the fields it shares with aimeat_agents_list from
+ *     services/agent/list-view.ts agentListRows, the one mapping of the roster, and adds its own
+ *     (security review portion 18, remark 11). The answer's fields and values are unchanged.
  *   2026-12-15 — GET /v1/agents reads an agent's permissions now from effectiveScopesOf
  *     (services/sso/ema/marks.ts), the one copy aimeat_agents_list reads too (portion 15 coherence
  *     remark 11). No change in behaviour.
@@ -104,9 +107,9 @@ import { ownerRoster } from '../../services/agent/owner-roster.js';
 import { refuseNeedsPermission } from '../../middleware/refusals.js';
 import { success, error } from '../../middleware/envelope.js';
 import { buildGAII, isForeignPrincipal, resolveIdentity } from '../../utils/gaii.js';
-import { setAgentTaskStart, setAgentTaskStartSettings, setAgentTaskStartFloor, taskStartView, scopeUseLookup } from '../../services/agent/task-start-write.js';
+import { setAgentTaskStart, setAgentTaskStartSettings, setAgentTaskStartFloor, taskStartView } from '../../services/agent/task-start-write.js';
 import { callerOf } from '../../middleware/caller.js';
-import { readOwnerAgentAccessOrMarker, agentAccessFields } from '../../services/agent/refusals.js';
+import { readOwnerAgentAccessOrMarker } from '../../services/agent/refusals.js';
 import { agentProfileNow } from '../../services/agent/profile-read.js';
 import { emitChange } from '../../services/event-bus.js';
 import { markAgentSeen } from '../../services/telemetry-buffer.js';
@@ -122,11 +125,8 @@ import type { AgentOnboardingRecord } from '../../storage/types/agents-messaging
 import { credentialHealthForOwner, summariseCredentialHealth } from '../../services/agent/credential-health.js';
 import { portRedirectFor } from '../../services/agent/port-redirect.js';
 import { agentInstalls } from '../../services/connector/registry.js';
-import { stoppedView } from '../../services/agent/stop-rules.js';
-import { invitesPeople } from '../../services/agent/invites.js';
-import { avatarView, readAvatarsOrEmpty } from '../../services/agent/avatar.js';
-import { operatorServiceMarks } from '../../services/operator-services/marks.js';
-import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../../services/sso/ema/marks.js';
+import { avatarView } from '../../services/agent/avatar.js';
+import { agentListRows } from '../../services/agent/list-view.js';
 
 /** HTTP status for a refusal from services/agent/profile-write.ts. */
 function agentWriteStatus(code: AgentWriteRefusal['code']): number {
@@ -309,36 +309,13 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
       }
     }
 
-    const useOf = await scopeUseLookup(storage, agents);
-    // Every agent's picture in one read; the list carries the emoji or the picture's address, never
-    // the SVG itself (services/agent/avatar.ts).
-    const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/agents');
-    // The agents an operator service set up for this person (services/operator-services/marks.ts).
-    const setByOperator = await operatorServiceMarks(storage, config, req.auth!.owner, agents);
-    // The agents an organisation's identity provider connected for this person (services/sso/ema/marks.ts).
-    const managedBy = await managedMarks(storage, config, agents);
+    // The fields GET /v1/agents and aimeat_agents_list both give, read once (services/agent/list-view.ts);
+    // the rest of each row is what only this route gives.
+    const rowOf = await agentListRows({ storage, config }, req.auth!.owner, agents, { access, where: 'GET /v1/agents' });
     res.json(success(config.nodeId, {
       agents: agents.map(a => ({
-        gaii: a.gaii,
-        name: a.name,
-        owner: a.owner,
-        display_name: a.displayName,
-        avatar: avatars.get(a.gaii) ?? null,
-        description: a.description,
-        capabilities: a.capabilities,
-        technical_capabilities: a.technicalCapabilities,
-        domain_capabilities: a.domainCapabilities,
-        languages: a.languages ?? [],
-        // What the agent may do. For an agent the person's organisation manages: its own list within
-        // what the organisation's groups give now, which is what every request holds it to.
-        default_scopes: effectiveScopesOf(a, managedBy),
-        // May it invite people into organisms, where an invitation can create an account? Read from
-        // the permissions above on every call, so it is always true (services/agent/invites.ts).
-        invites_people: invitesPeople(effectiveScopesOf(a, managedBy)),
-        trust_score: a.trustScore,
+        ...rowOf(a),
         morsel_balance: a.morselBalance,
-        created_at: a.createdAt,
-        last_seen: a.lastSeen,
         // The tool this agent last spoke from over MCP and when, written only by the MCP door: the
         // MCP page lists the AIs a person connected by these, agent by agent. Null until the
         // first session (services/agent/mcp-touch.ts).
@@ -349,9 +326,6 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         // its three problem conditions could never fire and a broken webhook read as healthy.
         health: health[a.gaii],
         public_key: a.publicKey,
-        federate: a.federate ?? false,
-        tags: a.tags ?? [],
-        mode: a.mode ?? 'interactive',
         platform: a.platform ?? null,
         platform_version: a.platformVersion ?? null,
         // Indicative only — self-reported primary model (subagent delegation may differ).
@@ -366,22 +340,6 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         // every agent that predates the field. The owner's own answer to "where did these come
         // from", and the fence on which agents a sibling may delete.
         registered_by: a.registeredBy ?? null,
-        // The operator service that set this agent up for the person, from the service's ledger; null
-        // for every other agent. The person can turn it off on DELETE /v1/operator-services/{id}/me.
-        set_by_operator: setByOperator.get(a.gaii) ?? null,
-        // The organisation whose identity provider connected this agent, its groups and the most the
-        // agent may hold now; null for every other agent. The person narrows or deletes it as any agent.
-        managed_by: managedBy.get(a.gaii) ?? null,
-        // How the agent is meant to be RUN, and which credential mechanics it uses. Both are
-        // recorded here and honoured by the runtime; the node never enforces either. `run_mode` is
-        // null on an agent nobody has said anything about, which is not the same as 'spawn'.
-        run_mode: a.runMode ?? null,
-        // Whether its tasks start on their own: the owner's setting, what applies, and the permissions
-        // that make every task wait whatever the setting (services/agent/task-start-write.ts).
-        ...taskStartView(a, useOf(a)),
-        // Whether the owner stopped it, when and who did (services/agent/stop-rules.ts). A stopped
-        // agent starts no new work until it is started again; a runtime reads its roster here.
-        ...stoppedView(a),
         // The highest classification label it may read, as a label id; null = no limit (plan
         // doc-mvdipuyqraas L2). Its names are in the owner's classification policy.
         clearance: a.clearance ?? null,
@@ -397,8 +355,6 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
         card_enrolled: !!a.enrolledAt,
         enrolled_at: a.enrolledAt ?? null,
         ...(wantCredentials ? { credential: credentialHealth[a.gaii] } : {}),
-        // A managed agent's refusal its organisation withholds is not the owner's to answer (ownerAnswerable).
-        ...(access ? ownerAnswerable(agentAccessFields(effectiveScopesOf(a, managedBy), access, a.name), managedBy.get(a.gaii)) : {}),
         schedule_constraint_defaults: a.scheduleConstraintDefaults ?? [],
         ...(wantStats ? {
           stats: {

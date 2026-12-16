@@ -20,6 +20,10 @@
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-16 -- `commerce.agent-limits` and `commerce.agent-spend` are service-owned keys, removable by the
+ *     account holder in person: an agent with memory:write-as-owner and memory:write-reserved wrote its own
+ *     daily money limit past PUT /v1/agents/{name}/purchase-limit's in-person rule (security review portion
+ *     18, remark 9). Reads stay open.
  *   2026-12-15 -- `federation.work.` is reserved, for `federation.work.budget`: the person's own daily limit on work from other
  *     servers, which a granted app or agent must not raise (federation phase 5.4).
  *   2026-12-08 -- `workflows.` is service-owned: no memory route writes, restores or deletes a workflow
@@ -510,8 +514,17 @@ export const SERVICE_OWNED_KEY_PREFIXES: readonly string[] = ['classification.po
  * `datapkg-freshness-notices` (2026-11-01, plan doc-mvwxcas3dom3 D6.2) is which stale data packages the
  * owner was told about (services/datapackage/freshness-sweep.ts). A principal that could write it could
  * keep the owner from hearing that a package went stale. A new key: nothing wrote it before.
+ *
+ * `commerce.agent-limits` and `commerce.agent-spend` (2026-12-16, security review portion 18, remark 9)
+ * are each agent's daily money limit and what it spent today (commerce/agent-purchase-limit.ts), which
+ * the checkout and the hold read before money moves. The limit is the owner's to set in person (PUT
+ * /v1/agents/{name}/purchase-limit), and both sat under the reserved `commerce.` prefix only, so an
+ * agent holding memory:write-as-owner and memory:write-reserved raised its own limit, or reset today's
+ * spending, through a memory route. The service writes them straight to storage; every principal still
+ * reads them through the memory routes (the commerce handbook sends an agent there), and the account
+ * holder in person may still delete them (OWNER_REMOVABLE_SERVICE_PREFIXES), as before.
  */
-export const SERVICE_OWNED_KEYS: readonly string[] = ['parties', 'datapkg-freshness-notices'];
+export const SERVICE_OWNED_KEYS: readonly string[] = ['parties', 'datapkg-freshness-notices', 'commerce.agent-limits', 'commerce.agent-spend'];
 
 /** Where each service-owned record is read and changed instead of a memory route. */
 const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
@@ -537,6 +550,8 @@ const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
   ['party-reads.', 'the read log of your outside parties, and only the party service writes it. Read it with GET /v1/parties/{name}/reads or the aimeat_party MCP tool (action reads).'],
   ['parties', 'your outside parties and their keys, and only the party service writes it. Read and change them with /v1/parties or the aimeat_party MCP tool.'],
   ['datapkg-freshness-notices', 'which of your data packages you were told are out of date, and only the node writes it. Read a package\'s freshness with GET /v1/datapackages/{owner}/{name}.'],
+  ['commerce.agent-limits', 'the daily money limits of your agents, and only the purchase limit service writes it. The owner sets a limit, signed in themselves, with PUT /v1/agents/{name}/purchase-limit; read it with GET /v1/agents/{name}/purchase-limit.'],
+  ['commerce.agent-spend', 'what your agents spent today, and only the checkout and the hold write it. Read it with GET /v1/agents/{name}/purchase-limit.'],
   ['portfolio-read-hold.', 'whether your welcome page may read your memory, and only the node writes it. You allow a page with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
   ['datapkg-audience.', 'who reads a data package, and only the data package service writes it. Publish with POST /v1/datapackages or the aimeat_datapackage_publish MCP tool, which takes the visibility.'],
   ['datapkg-exchange.', 'the EXCHANGE sale terms of a data package, and only the data package service writes it. Set them with PUT /v1/datapackages/{owner}/{name}/exchange or the aimeat_datapackage_sell MCP tool.'],
@@ -556,8 +571,11 @@ const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
  * unfinished (open, cancelled, expired): the delete code paths ask the stored status through
  * commerce/session-record.ts prepareSessionRemoval, which refuses a completed session (the buyer's
  * purchase record) and one being completed, and cancels an open one before it is removed.
+ *
+ * `commerce.agent-limits` and `commerce.agent-spend` (2026-12-16) the account holder in person deleted
+ * before they were service-owned, so they still may: without the limits record no agent spends money.
  */
-export const OWNER_REMOVABLE_SERVICE_PREFIXES: readonly string[] = ['commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'commerce.platform-fee.', 'commerce.session.'];
+export const OWNER_REMOVABLE_SERVICE_PREFIXES: readonly string[] = ['commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'commerce.platform-fee.', 'commerce.session.', 'commerce.agent-limits', 'commerce.agent-spend'];
 
 /** True iff the account holder in person may delete `key` although no memory route writes or restores it. */
 export function isOwnerRemovableServiceKey(key: unknown): boolean {

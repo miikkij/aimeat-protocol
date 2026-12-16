@@ -4,6 +4,15 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — PATCH /v1/agents/:name/scopes takes its list through the normaliser the configure
+ *     surfaces use (services/agent/profile-write.ts normaliseScopeList): at most 200 words of at most 64
+ *     characters; a word past the node ceiling is still INVALID_SCOPES. It asks agentScopeListRefusal,
+ *     the required-service and organisation rules in one place. POST /v1/agents/:name/read-through
+ *     refuses ORGANISATION_MANAGED for an agent whose organisation's groups do not give the mail read
+ *     (security review portion 18, remarks 6 and 7). POST and DELETE /v1/agents/:name/read-through write
+ *     only over the list stored when the write lands (services/scope/list-swap.ts changeScopeList): a
+ *     word the owner removed or added while either ran is no longer put back or lost (F-db31927f06,
+ *     coherence C4). An agent removed meanwhile answers 404, not 500.
  *   2026-12-16 — PATCH /v1/agents/:name/scopes writes on the list its addition check read
  *     (services/scope/list-swap.ts changeScopeList): a word the owner removes while an agent's request
  *     runs is not put back, and the check runs again on the stored list (F-db31927f06). POST
@@ -119,7 +128,8 @@ import { buildGAII, ownerGhiiOf, validateAgentName } from '../../utils/gaii.js';
 import { removeAgent } from '../../services/agents/remove-agent.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { callerOf } from '../../middleware/caller.js';
-import { scopeIsCovered, exceedsCeiling } from '../../utils/scope-coverage.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { normaliseScopeList, agentScopeListRefusal } from '../../services/agent/profile-write.js';
 import { checkScopeAddition, recordScopeAddition, type ScopeAdditionCheck } from '../../services/agent/scope-add.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
 import { isOperatorServiceAgent } from '../../services/operator-services/agent-check.js';
@@ -503,24 +513,19 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
   router.patch('/v1/agents/:name/scopes', requireAuth(), requireRole('agent'), requireScope('agent:permissions', 'agent:write'), async (req, res) => {
     const agentName = req.params.name as string;
     const ownerName = req.auth!.owner;
-    const { scopes } = req.body ?? {};
-
-    if (!Array.isArray(scopes) || scopes.length === 0) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'scopes must be a non-empty array of strings'));
+    // The one normaliser of a replacement list, which the configure surfaces use too
+    // (services/agent/profile-write.ts normaliseScopeList): a non-empty list of at most 200 words of at
+    // most 64 characters. A word past the node ceiling keeps this route's own code, INVALID_SCOPES.
+    const normalised = normaliseScopeList(config, req.body?.scopes);
+    if (!normalised.ok) {
+      if (normalised.exceeding) {
+        res.status(400).json(error(config.nodeId, 'INVALID_SCOPES', `Your assistant asked for more than this server allows. Choose fewer permissions, or ask whoever runs this server.`));
+      } else {
+        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', normalised.message));
+      }
       return;
     }
-
-    // Validate all scopes are strings
-    if (!scopes.every((s: unknown) => typeof s === 'string')) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Each scope must be a string'));
-      return;
-    }
-
-    // Validate scopes against node maximum
-    if (exceedsCeiling(config.maxAgentScopes, scopes).length > 0) {
-      res.status(400).json(error(config.nodeId, 'INVALID_SCOPES', `Your assistant asked for more than this server allows. Choose fewer permissions, or ask whoever runs this server.`));
-      return;
-    }
+    const scopes = normalised.scopes;
 
     // Find the agent by name under this owner
     const agents = await storage.getAgentsByOwner(ownerName);
@@ -536,21 +541,17 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     const caller = callerOf(req, config.nodeId, storage);
     const adder = { gaii: caller.principal, scopes: caller.scopes, inPerson: caller.inPerson,
       operatorService: !caller.inPerson && await isOperatorServiceAgent(storage, config, caller.principal) };
-    let check = checkScopeAddition(adder, agent, scopes as string[]);
+    let check = checkScopeAddition(adder, agent, scopes);
     if (!check.ok) {
       res.status(403).json(error(config.nodeId, check.code, check.message, 403, check.details));
       return;
     }
-    // A required operator service's agent keeps every word its entry gives (services/operator-services/required.ts).
-    const required = await requiredScopeRefusal(storage, config, agent.gaii, scopes as string[]);
-    if (required) {
-      res.status(403).json(error(config.nodeId, required.code, required.message));
-      return;
-    }
-    // An agent the person's organisation manages gets no permission its groups do not give (services/sso/ema/scopes.ts).
-    const managed = await organisationManagedRefusal(storage, config, agent, scopes as string[]);
-    if (managed) {
-      res.status(403).json(error(config.nodeId, managed.code, managed.message, 403, { withheld: managed.withheld }));
+    // A required operator service's agent keeps every word its entry gives, and an agent the person's
+    // organisation manages gets no permission its groups do not give: the two rules every writer of a
+    // whole list asks (services/agent/profile-write.ts agentScopeListRefusal).
+    const listRefusal = await agentScopeListRefusal({ storage, config }, agent, scopes);
+    if (listRefusal) {
+      res.status(403).json(error(config.nodeId, listRefusal.code, listRefusal.message, 403, listRefusal.details));
       return;
     }
 
@@ -560,10 +561,10 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     // before the removal (security review portion 18, F-db31927f06).
     const refused: { check: ScopeAdditionCheck | null } = { check: null };
     const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes ?? [], (held) => {
-      const again = checkScopeAddition(adder, { ...agent, defaultScopes: [...held] }, scopes as string[]);
+      const again = checkScopeAddition(adder, { ...agent, defaultScopes: [...held] }, scopes);
       if (!again.ok) { refused.check = again; return null; }
       check = again;
-      return [...scopes as string[]];
+      return [...scopes];
     });
     const blocked = refused.check;
     if (!written && blocked && !blocked.ok) {
@@ -617,12 +618,34 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     if (!scopeIsCovered(config.maxAgentScopes, READ_THROUGH_SCOPE)) {
       return res.status(400).json(error(config.nodeId, 'INVALID_SCOPES', 'This server does not let agents read what is in connected accounts. Ask whoever runs it.'));
     }
-    const updated = await storage.updateAgent(agent.gaii, { defaultScopes: [...held, READ_THROUGH_SCOPE] });
-    if (!updated) {
-      return res.status(500).json(error(config.nodeId, 'INTERNAL', 'This one is on us — the permission could not be saved. It is already reported; try again in a moment.'));
+    // An agent the person's organisation manages gets no permission its groups do not give, as PATCH
+    // scopes and POST /allow ask (services/sso/ema/scopes.ts; security review portion 18, remark 6).
+    const managed = await organisationManagedRefusal(storage, config, agent, [READ_THROUGH_SCOPE]);
+    if (managed) {
+      return res.status(403).json(error(config.nodeId, managed.code, managed.message, 403, { withheld: managed.withheld }));
     }
-    announceScopes(updated.gaii);
-    res.json(success(config.nodeId, { agent: agent.name, gaii: updated.gaii, added: true, scopes: updated.defaultScopes }, [
+    // Written only over the list stored when the write lands (services/scope/list-swap.ts changeScopeList):
+    // a word the owner or another writer removed while this ran stays removed, and the two answers above
+    // are asked again on the stored list (security review portion 18, F-db31927f06 / coherence C4).
+    let found = 'added' as 'added' | 'held' | 'not-eligible';
+    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, held, (cur) => {
+      if (scopeIsCovered(cur, READ_THROUGH_SCOPE)) { found = 'held'; return null; }
+      if (!cur.includes('connections:use')) { found = 'not-eligible'; return null; }
+      found = 'added';
+      return [...cur, READ_THROUGH_SCOPE];
+    });
+    if (!written) {
+      const now = await storage.getAgent(agent.gaii);
+      if (!now) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Agent not found'));
+      if (found === 'not-eligible') {
+        return res.status(409).json(error(config.nodeId, 'NOT_ELIGIBLE',
+          `${agent.name} may not use its connected accounts, so there is nothing for it to read through. `
+          + 'If it should read mail, give it that permission on its page under Agents.'));
+      }
+      return res.json(success(config.nodeId, { agent: agent.name, gaii: agent.gaii, added: false, scopes: now.defaultScopes ?? [] }));
+    }
+    announceScopes(agent.gaii);
+    res.json(success(config.nodeId, { agent: agent.name, gaii: agent.gaii, added: true, scopes: written.after }, [
       { description: 'Take it away again', method: 'DELETE', url: `/v1/agents/${encodeURIComponent(agent.name)}/read-through` },
     ]));
     emitChange('agents');
@@ -647,12 +670,26 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     }
     const required = await requiredScopeRefusal(storage, config, agent.gaii, scopes);
     if (required) return res.status(403).json(error(config.nodeId, required.code, required.message));
-    const updated = await storage.updateAgent(agent.gaii, { defaultScopes: scopes });
-    if (!updated) {
-      return res.status(500).json(error(config.nodeId, 'INTERNAL', 'This one is on us — the permission could not be saved. It is already reported; try again in a moment.'));
+    // Written only over the list stored when the write lands (changeScopeList): a word the owner or
+    // another writer added while this ran stays (security review portion 18, F-db31927f06 / coherence C4).
+    let found = 'removed' as 'removed' | 'absent' | 'only';
+    const written = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, held, (cur) => {
+      if (!cur.includes(READ_THROUGH_SCOPE)) { found = 'absent'; return null; }
+      const next = cur.filter(s => s !== READ_THROUGH_SCOPE);
+      if (next.length === 0) { found = 'only'; return null; }
+      found = 'removed';
+      return next;
+    });
+    if (!written) {
+      const now = await storage.getAgent(agent.gaii);
+      if (!now) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Agent not found'));
+      if (found === 'only') {
+        return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'This is the only permission the agent holds. Change its permissions on its page under Agents instead.'));
+      }
+      return res.json(success(config.nodeId, { agent: agent.name, gaii: agent.gaii, removed: false, scopes: now.defaultScopes ?? [] }));
     }
-    announceScopes(updated.gaii);
-    res.json(success(config.nodeId, { agent: agent.name, gaii: updated.gaii, removed: true, scopes: updated.defaultScopes }));
+    announceScopes(agent.gaii);
+    res.json(success(config.nodeId, { agent: agent.name, gaii: agent.gaii, removed: true, scopes: written.after }));
     emitChange('agents');
   });
 

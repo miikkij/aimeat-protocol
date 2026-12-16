@@ -15,6 +15,11 @@
  *   profile vocabulary of services/agent/profile-write.ts) are explained where they are applied.
  * @structure operatorAgentConfigure(deps, who, input) · OperatorConfigureResult
  * @version-history
+ *   2026-12-16 — A proposed scope list is asked the rules every whole-list writer asks
+ *     (profile-write.ts agentScopeListRefusal), at the proposal and at the write: an agent an
+ *     organisation's identity provider connected gets no permission its groups do not give (403
+ *     ORGANISATION_MANAGED, naming the withheld words), as PATCH /v1/agents/:name/scopes refuses it
+ *     (security review portion 18, remark 6).
  *   2026-12-16 — The scope addition rule is asked again on the list stored when the write lands
  *     (setAgentProfile scopeRule), so a confirm never puts back a word the owner removed after the check
  *     read the agent; the refusal is SCOPE_ADDITION_REFUSED as at the check (security review portion 18,
@@ -26,7 +31,7 @@ import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { mintConfirmToken, verifyConfirmToken, ConfirmTokenError } from '../operator/confirm.js';
 import { logger } from '../../utils/logger.js';
 import { checkScopeAddition, recordScopeAddition } from './scope-add.js';
-import { normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile, type AgentProfileFields, type AgentWriteRefusal } from './profile-write.js';
+import { normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile, agentScopeListRefusal, type AgentProfileFields, type AgentWriteRefusal } from './profile-write.js';
 import type { CallerContext } from '../caller-context.js';
 import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
 import { setAgentClearance } from './clearance.js';
@@ -89,12 +94,18 @@ function diffOf(current: AgentConfigChange, proposed: AgentConfigChange): Record
 
 /** A refusal: the HTTP status a route answers for its code. */
 function refuse(code: string, message: string, status?: number): OperatorConfigureResult {
-    const s = status ?? (/NOT_FOUND/.test(code) ? 404 : /DENIED|REFUSED|FORBIDDEN|REQUIRED|NOT_ALLOWED/.test(code) ? 403 : 400);
+    const s = status ?? (/NOT_FOUND/.test(code) ? 404 : /DENIED|REFUSED|FORBIDDEN|REQUIRED|NOT_ALLOWED|ORGANISATION_MANAGED/.test(code) ? 403 : 400);
     return { ok: false, status: s, code, message };
 }
 
 /** Split a writer's `CODE: message` answer the way the MCP tool wrote it. */
 const coded = (code: string, message: string, status?: number) => refuse(code, message, status);
+
+/** A refusal's message, with the permissions an organisation withholds named, as scope additions name theirs. */
+const withheldText = (r: AgentWriteRefusal): string => {
+    const withheld = (r.details?.withheld as string[] | undefined) ?? [];
+    return `${r.message}${withheld.length ? ` Withheld: ${withheld.join(', ')}.` : ''}`;
+};
 
 export async function operatorAgentConfigure(
     deps: { storage: Storage; config: AimeatConfig },
@@ -149,6 +160,14 @@ export async function operatorAgentConfigure(
     // diff the owner reads is the value that will be stored. The token binds to the normalised form.
     const normalised = normaliseAgentProfile(config, profileFieldsOf(proposed));
     if (!normalised.ok) return coded(normalised.code, normalised.message);
+    // The rules every writer of a whole list asks (profile-write.ts agentScopeListRefusal): a required
+    // operator service's agent keeps its entry's words, and an agent an organisation manages gets no
+    // word its groups do not give. Asked here as well as at the write, so a refused list is never shown
+    // as approvable (security review portion 18, remark 6).
+    if (normalised.updates.defaultScopes) {
+        const refused = await agentScopeListRefusal({ storage, config }, agent, normalised.updates.defaultScopes);
+        if (refused) return coded(refused.code, withheldText(refused));
+    }
 
     // The clearance has its own writer and its own rules (services/agent/clearance.ts): an agent
     // lowers another agent's only, never its own, and a raise or a removal is the owner's in person.
@@ -208,7 +227,7 @@ export async function operatorAgentConfigure(
             }
             : undefined;
         const outcome = await setAgentProfile({ storage, config }, callerOwner, agent_name, profile, agentGaii, scopeRule);
-        if (!outcome.ok) return coded(outcome.code, outcome.message);
+        if (!outcome.ok) return coded(outcome.code, withheldText(outcome));
         after = outcome.agent;
     }
     if (proposed.clearance !== undefined && 'clearance' in diff) {

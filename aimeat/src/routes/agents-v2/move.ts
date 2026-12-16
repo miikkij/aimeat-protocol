@@ -27,6 +27,8 @@
  * @structure registerAgentMoveRoute(router, config, storage)
  * @usage registerAgentMoveRoute(router, config, storage);
  * @version-history
+ *   2026-12-16 — The offer's candidate is enrolCandidateOf (services/agent/enrolment-offer.ts) with this
+ *     route's run mode, in place of the fields written by hand (security review portion 18, remark 10).
  *   2026-12-13 — A failed move puts the agent's earlier token mark back: no key was given, so the
  *     person's own approval stays theirs (change-prover run).
  *   2026-12-13 — A move records the access token whose session pressed on the agent (null for the
@@ -44,7 +46,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { offerEnrolment } from '../../services/agent/enrolment-offer.js';
+import { offerEnrolment, enrolCandidateOf } from '../../services/agent/enrolment-offer.js';
 import { findConnector, setWanted } from '../../services/connector/registry.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
@@ -128,15 +130,8 @@ export function registerAgentMoveRoute(router: Router, config: AimeatConfig, sto
     // longer offered it, whatever the offer below answers.
     if (!keyed) await setWanted(ctx, owner, name, target.id);
 
-    const out = await offerEnrolment(ctx, owner, [{
-      name: record.name,
-      gaii: record.gaii,
-      displayName: label,
-      description: record.description ?? '',
-      runMode,
-      mode: record.mode ?? null,
-      scopes: record.defaultScopes ?? [],
-    }], { installId: target.id, kind: keyed ? 'move' : 'create' });
+    const out = await offerEnrolment(ctx, owner, [enrolCandidateOf(record, { runMode })],
+      { installId: target.id, kind: keyed ? 'move' : 'create' });
 
     const connector = { id: target.id, name: target.name };
     if (!out.ok) {

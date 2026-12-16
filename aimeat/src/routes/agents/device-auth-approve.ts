@@ -11,6 +11,10 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-16 — A re-approval of an agent an organisation's identity provider connected leaves out of
+ *     the grant every word the agent did not hold that the organisation's groups do not give now
+ *     (services/sso/ema/scopes.ts managedScopeCeiling); the approval goes through (security review
+ *     portion 18, remark 6).
  *   2026-12-16 — The new key of a re-approval clears the ML-DSA-65 pin of the old one in every case
  *     (services/agent/credential-cut.ts newAgentKey; coherence C2), and `endOtherSessions` is the shared
  *     cut (endAgentCredentials, remark 1): for a new device taking the agent over it also ends the
@@ -77,6 +81,7 @@ import { patApprovalHooks } from './pat-approval-hooks.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
+import { managedScopeCeiling } from '../../services/sso/ema/scopes.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../services/agent/sign-in-text.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
@@ -236,6 +241,13 @@ export async function approveDeviceAuth(
     if (approverAgentScopes) {
       grantedScopes = grantedScopes.filter(s => scopeIsCovered(approverAgentScopes, s));
     }
+    // An agent an organisation's identity provider connected gets no word it did not hold that the
+    // organisation's groups do not give now (services/sso/ema/scopes.ts, the rule PATCH scopes, POST
+    // /allow and the configure surfaces ask). The approval itself goes through: such a word is left out
+    // of the grant, where it would never have been in force (security review portion 18, remark 6).
+    const orgCeiling = existing.managedBy ? await managedScopeCeiling(storage, config, existing) : null;
+    const orgKeeps = (list: readonly string[]) => (s: string) => !orgCeiling || scopeIsCovered(list, s) || scopeIsCovered(orgCeiling, s);
+    grantedScopes = grantedScopes.filter(orgKeeps(held));
     // Written only over the list read above (services/scope/list-swap.ts changeScopeList): when another
     // writer changed it meanwhile (the person on the agent's page, the operator's sweep), the grant is
     // worked out again from what is stored now by the same rules, so a word removed in between is not put
@@ -244,7 +256,7 @@ export async function approveDeviceAuth(
     const firstGrant = grantedScopes;
     const swapped = await changeScopeList(storage, { kind: 'agent', id: gaii }, held, (cur) => cur === held
       ? firstGrant
-      : [...new Set([...baseOf(cur), ...fromPlace])].filter(approverCovers));
+      : [...new Set([...baseOf(cur), ...fromPlace])].filter(approverCovers).filter(orgKeeps(cur)));
     if (swapped) grantedScopes = swapped.after;
     const heldClearance = existing.clearance ?? null;
     const clearance = await bound(heldClearance);

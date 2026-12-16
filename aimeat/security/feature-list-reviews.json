@@ -18,7 +18,7 @@
       "digest": "sha256:d7febe7aba8430d0e4bec421"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:52b6729c4a722a15171da3c6"
+      "digest": "sha256:f502310d94663d37823ea01c"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-16",
@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:321dd7804c68689b0b5b1751"
+      "digest": "sha256:29acdaebd77dd57f95a1efd2"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-15",
@@ -870,7 +870,7 @@
       "aimeat/src/services/sso/ema/grant.ts": "39bd3b49f1beedbf",
       "aimeat/src/services/sso/ema/jwks.ts": "6f4fd416ef636a5d",
       "aimeat/src/services/sso/ema/marks.ts": "79cb722782fcf80e",
-      "aimeat/src/services/sso/ema/scopes.ts": "153560c71abecb6c",
+      "aimeat/src/services/sso/ema/scopes.ts": "15e5675327cb965a",
       "aimeat/src/services/sso/ema/trust.ts": "325553babacdca94",
       "aimeat/src/services/sso/identity-keys.ts": "58d17e74e0c687d9",
       "aimeat/src/services/sso/membership.ts": "455d6bcdd93bd57d",
@@ -890,7 +890,7 @@
       "aimeat/src/services/vc-issuer.ts": "6b33be8b5159fca5"
     },
     "3. Agents and machine identity": {
-      "aimeat/src/routes/agents/device-auth.ts": "68b34863f2cb1a73",
+      "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
       "aimeat/src/routes/agents/rekey.ts": "084de3a4da4beee4",
       "aimeat/src/routes/agents/avatar.ts": "3763b0fbaf724693",
       "aimeat/src/routes/agents/permission-allow.ts": "112c4ea008ceb134",

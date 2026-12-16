@@ -11,11 +11,14 @@
  *     - the agent cannot set its own limit (403);
  *     - a purchase past the limit is refused (PURCHASE_LIMIT_REACHED) and the session stays open;
  *     - another owner cannot read the agent's limit (404);
- *     - a morsel or unknown currency is not a limit (400).
+ *     - a morsel or unknown currency is not a limit (400);
+ *     - an agent holding memory:write-as-owner and memory:write-reserved writes neither the limits nor
+ *       today's spending through memory (403 RESERVED_KEY), and the owner's PUT still sets the limit.
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-agent-purchase-limit
  * @version-history
+ *   2026-12-16 — 9 and 10: the two records are service-owned (security review portion 18, remark 9).
  *   2026-12-15 — Rule 2b: the refused checkout reads its session still open; the owner's reads completed.
  *   v1.1.0 — 2026-10-02 — 5b/5c: an agent's hold for a bid is refused past the limit and counts within it.
  *   v1.0.0 — 2026-10-02 — Initial.
@@ -166,6 +169,25 @@ await test('8. the agent reads its limit from its owner\'s record, as the commer
     const r = await json('/v1/memory/commerce.agent-limits?owner_scope=true', auth(shopper.token));
     assert(r.status === 200, `record read: ${r.status} ${JSON.stringify(r.body.error)}`);
     assert(r.body.data?.value?.limits?.[shopper.gaii]?.EUR === 3_000_000, `limit in micro-units: ${JSON.stringify(r.body.data?.value)}`);
+});
+
+await test('9. FAILURE: an agent writing as its owner with memory:write-reserved does not raise a limit through memory', async () => {
+    const raiser = await agent(buyer.token, buyer.name, 'raiser', ['memory:read', 'memory:write', 'memory:write-as-owner', 'memory:write-reserved']);
+    const forged = { limits: { [shopper.gaii]: { EUR: 1_000_000_000_000 } } };
+    const w = await json('/v1/memory', auth(raiser.token, { method: 'POST', body: JSON.stringify({ key: 'commerce.agent-limits', value: forged, owner_scope: true }) }));
+    assert(w.status === 403 && w.body.error?.code === 'RESERVED_KEY', `the limits record: ${w.status} ${JSON.stringify(w.body.error)}`);
+    const s = await json('/v1/memory', auth(raiser.token, { method: 'POST', body: JSON.stringify({ key: 'commerce.agent-spend', value: { day: new Date().toISOString().slice(0, 10), spent: {} }, owner_scope: true }) }));
+    assert(s.status === 403 && s.body.error?.code === 'RESERVED_KEY', `the spend record: ${s.status} ${JSON.stringify(s.body.error)}`);
+    const read = await json(limitPath, auth(buyer.token));
+    assert(read.status === 200 && read.body.data.limits[0]?.per_day === 3 && read.body.data.limits[0]?.spent_today === 2.5,
+        `the limit and today's spending stay: ${JSON.stringify(read.body.data)}`);
+});
+
+await test('10. the owner still sets the limit in person, and the agent still reads it (use kept)', async () => {
+    const set = await json(limitPath, auth(buyer.token, { method: 'PUT', body: JSON.stringify({ currency: 'EUR', per_day: 4 }) }));
+    assert(set.status === 200 && set.body.data.limits[0]?.per_day === 4, `set: ${set.status} ${JSON.stringify(set.body.data ?? set.body.error)}`);
+    const r = await json('/v1/memory/commerce.agent-limits?owner_scope=true', auth(shopper.token));
+    assert(r.status === 200 && r.body.data?.value?.limits?.[shopper.gaii]?.EUR === 4_000_000, `the agent reads the new limit: ${JSON.stringify(r.body.data?.value ?? r.body.error)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

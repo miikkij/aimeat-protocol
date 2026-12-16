@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:f7bfa2676a01fcaa6a5f3d61"
+      "digest": "sha256:426b2b59a068391839360f6f"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-16",
@@ -478,7 +478,7 @@
       "aimeat/src/services/sso/ema/grant.ts": "39bd3b49f1beedbf",
       "aimeat/src/services/sso/ema/jwks.ts": "6f4fd416ef636a5d",
       "aimeat/src/services/sso/ema/marks.ts": "79cb722782fcf80e",
-      "aimeat/src/services/sso/ema/scopes.ts": "153560c71abecb6c",
+      "aimeat/src/services/sso/ema/scopes.ts": "15e5675327cb965a",
       "aimeat/src/services/sso/ema/trust.ts": "325553babacdca94",
       "aimeat/src/services/config/schema-enterprise-managed-auth.ts": "c5c2b22e42aead36",
       "aimeat/src/mcp/oauth-jwt-bearer.ts": "f8fc6334dc106b4e",

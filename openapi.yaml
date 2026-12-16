@@ -17203,8 +17203,11 @@ paths:
         the proposed state, the field-level `diff` and a single-use `confirm_token` (10 minutes) bound to
         exactly this change. The same body with the token applies it (`mode: applied`). Scope changes
         only narrow, unless the caller holds `agent:permissions-add` (then only words it holds itself,
-        never to itself); clearance is only lowered by an agent. An agent only, with `agent:permissions`
-        and `agent:write`.
+        never to itself); clearance is only lowered by an agent. A scope list takes the rules of PATCH
+        /v1/agents/{name}/scopes, at the proposal and at the write: at most 200 scopes of at most 64
+        characters, and an agent an organisation's identity provider connected gets no scope its groups
+        do not give (403 ORGANISATION_MANAGED, naming the withheld scopes). An agent only, with
+        `agent:permissions` and `agent:write`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -17916,7 +17919,8 @@ paths:
         The approver is the rule of the MCP OAuth consent: the account holder in person, or an agent
         or ecosystem app of the same account that holds account:security (read from its current
         permissions). Any other agent, an app grant and a visitor from another node answer 401; a
-        token of another account answers 403.
+        token of another account answers 403 ACCESS_DENIED whatever state the request is in, before
+        anything about the request is said or changed.
       tags: [Identity]
       requestBody:
         required: true
@@ -19549,7 +19553,11 @@ paths:
         (`agent_permissions_added`) and bell. An app grant and an ecosystem app are refused. The list
         is written only over the list stored when the write lands: when it changed while the request
         ran, the addition rule is asked again on the stored list, so a scope the owner removed in
-        between is an addition and is refused as one.
+        between is an addition and is refused as one. The list is a non-empty array of at most 200
+        scopes of at most 64 characters each (400 INVALID_INPUT), the normaliser
+        aimeat_operator_agent_configure uses; a scope past the node ceiling is 400 INVALID_SCOPES. An
+        agent an organisation's identity provider connected gets no scope its groups do not give (403
+        ORGANISATION_MANAGED, details.withheld).
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -19723,8 +19731,9 @@ paths:
         it sends from). Until 2026-09-24 `connections:use` included reading as well, so this is only for
         an agent that holds `connections:use`; any other answers 409 NOT_ELIGIBLE, and its permissions
         are changed on its page (PATCH /v1/agents/{name}/scopes). A server whose ceiling for agents
-        leaves the scope out answers 400 INVALID_SCOPES. The agent's open sessions are told, as on a
-        scope change. Idempotent: an agent that can already read answers `added: false`. The owner in
+        leaves the scope out answers 400 INVALID_SCOPES, and an agent an organisation's identity provider
+        connected, whose groups do not give it, 403 ORGANISATION_MANAGED (details.withheld). The agent's
+        open sessions are told, as on a scope change. Idempotent: an agent that can already read answers `added: false`. The owner in
         person only: an app, an agent (unless the owner gave it `account:security`) and a session from
         another node are refused with 403. The owner's one-time notice about their agents' mail calls
         this endpoint from a button per agent.

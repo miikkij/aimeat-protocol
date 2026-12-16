@@ -11,6 +11,9 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-16 — aimeat_agents_list maps its rows with services/agent/list-view.ts agentListRows, the one
+ *     mapping GET /v1/agents uses (security review portion 18, remark 11). Its fields and values are
+ *     unchanged.
  *   2026-12-15 — aimeat_memory_write with a value passes the writer what POST /v1/memory passes: the peers
  *     for replication, and the agent and its owner for the account's activation (portion 15 coherence C1).
  *     aimeat_agents_list reads an agent's permissions now from effectiveScopesOf (services/sso/ema/marks.ts,
@@ -213,7 +216,7 @@ import { registerCoreWorkTools } from './core-work.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { parseGAII, localAccountName, ownerGhiiOf } from '../utils/gaii.js';
-import { readOwnerAgentAccessOrMarker, agentAccessFields } from '../services/agent/refusals.js';
+import { readOwnerAgentAccessOrMarker } from '../services/agent/refusals.js';
 import type { ResourceChangeEvent } from '../services/resource-events.js';
 import { resourceEvents } from '../services/resource-events.js';
 import { annotationsFor } from './annotations.js';
@@ -257,8 +260,7 @@ import { createWorkItem, workErrorText } from '../services/work/create-work-item
 // disagreeing is how a published number becomes a promise nobody keeps.
 import { MEMORY_LIST_MAX_LIMIT } from '../models/tool-input-vocabulary.js';
 import type { PeerInfo } from '../services/federation.js';
-import { taskStartView, scopeUseLookup } from '../services/agent/task-start-write.js';
-import { stoppedView } from '../services/agent/stop-rules.js';
+import { agentListRows } from '../services/agent/list-view.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { ownerRoster } from '../services/agent/owner-roster.js';
@@ -266,10 +268,7 @@ import { presentWorkCost } from '../services/morsel.js';
 import { workServerFields } from '../services/work/work-server.js';
 import { presentActionPricing } from '../services/action-pacing.js';
 import { memoryVisibilityDefault } from '../services/content-defaults.js';
-import { invitesPeople } from '../services/agent/invites.js';
-import { avatarView, readAvatarsOrEmpty } from '../services/agent/avatar.js';
-import { operatorServiceMarks } from '../services/operator-services/marks.js';
-import { managedMarks, ownerAnswerable, effectiveScopesOf } from '../services/sso/ema/marks.js';
+import { avatarView } from '../services/agent/avatar.js';
 import { riskForRead } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
 
@@ -468,48 +467,9 @@ export function registerCoreTools(
             const agents = roster.agents;
             // The same two fields GET /v1/agents gives the owner and the owner's agents.
             const access = await readOwnerAgentAccessOrMarker(storage, ownerGhiiOf(agentGaii), 'aimeat_agents_list');
-            const useOf = await scopeUseLookup(storage, agents);
-            const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'aimeat_agents_list');
-            // The agents an operator service set up, as GET /v1/agents names them (services/operator-services/marks.ts).
-            const setByOperator = await operatorServiceMarks(storage, config, localAccountName(agentGaii), agents);
-            const managedBy = await managedMarks(storage, config, agents);
-            return structuredResult('aimeat_agents_list', undefined, {
-                agents: agents.map(a => ({
-                    gaii: a.gaii,
-                    name: a.name,
-                    owner: a.owner,
-                    display_name: a.displayName,
-                    avatar: avatars.get(a.gaii) ?? null,
-                    description: a.description,
-                    capabilities: a.capabilities,
-                    technical_capabilities: a.technicalCapabilities,
-                    domain_capabilities: a.domainCapabilities,
-                    languages: a.languages ?? [],
-                    trust_score: a.trustScore,
-                    created_at: a.createdAt,
-                    last_seen: a.lastSeen,
-                    federate: a.federate ?? false,
-                    tags: a.tags ?? [],
-                    mode: a.mode ?? 'interactive',
-                    // How the agent is meant to be RUN, for a runtime assembling its roster:
-                    // 'spawn' (data here until work arrives) or 'resident'. Null means nobody has
-                    // said, which is NOT the same as 'spawn' — a runtime filtering for what it
-                    // should serve has to be able to tell those apart.
-                    run_mode: a.runMode ?? null,
-                    set_by_operator: setByOperator.get(a.gaii) ?? null,
-                    // An agent the organisation's identity provider connected, and the most it may hold now.
-                    managed_by: managedBy.get(a.gaii) ?? null,
-                    // Whether its tasks start on their own, and what holds them for the owner.
-                    ...taskStartView(a, useOf(a)),
-                    // Whether the owner stopped it: a stopped agent starts no new work until it is
-                    // started again, and a runtime reads that here (services/agent/stop-rules.ts).
-                    ...stoppedView(a),
-                    // For an agent the person's organisation manages: its own list within what the groups give now.
-                    default_scopes: effectiveScopesOf(a, managedBy),
-                    invites_people: invitesPeople(effectiveScopesOf(a, managedBy)),
-                    ...ownerAnswerable(agentAccessFields(effectiveScopesOf(a, managedBy), access, a.name), managedBy.get(a.gaii)),
-                })),
-            });
+            // The row GET /v1/agents gives too, mapped in one place (services/agent/list-view.ts).
+            const rowOf = await agentListRows({ storage, config }, localAccountName(agentGaii), agents, { access, where: 'aimeat_agents_list' });
+            return structuredResult('aimeat_agents_list', undefined, { agents: agents.map(rowOf) });
         },
     );
 

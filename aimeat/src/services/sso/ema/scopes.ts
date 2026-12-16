@@ -27,6 +27,9 @@
  *   const { groups, scopes } = groupCeiling(config, access, assertedGroups);
  *   const ceiling = await managedScopeCeiling(storage, config, agent);   // [] when nothing is given
  * @version-history
+ *   2026-12-16 — organisationManagedRefusal's comment names every writer that asks it: the configure
+ *     surfaces, POST /read-through and a device re-approval joined PATCH scopes and POST /allow
+ *     (security review portion 18, remark 6). The rule is unchanged.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-tunnistuspalvelu-p-tt-mcp-p-syst).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -94,7 +97,10 @@ export interface OrganisationManagedRefusal { status: 403; code: 'ORGANISATION_M
  * Why `wanted` cannot become the permission list of agent `agent`, or null when it can: the agent
  * is one an organisation's identity provider connected, and the list holds a permission its groups
  * do not give now. The owner takes permissions away from such an agent and adds none past the
- * groups' sets (PATCH /v1/agents/:name/scopes, POST /v1/agents/:name/allow).
+ * groups' sets. Every writer of an agent's list asks it: PATCH /v1/agents/:name/scopes and the
+ * configure surfaces through services/agent/profile-write.ts agentScopeListRefusal, POST
+ * /v1/agents/:name/allow and /read-through on the words they add; a device re-approval leaves such a
+ * word out of its grant by managedScopeCeiling (routes/agents/device-auth-approve.ts).
  */
 export async function organisationManagedRefusal(
   storage: Pick<Storage, 'getSsoConnection'>,

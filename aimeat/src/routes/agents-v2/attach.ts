@@ -24,6 +24,8 @@
  * @structure registerAgentAttachRoute(router, config, storage)
  * @usage registerAgentAttachRoute(router, config, storage);
  * @version-history
+ *   2026-12-16 — The offer's candidate is enrolCandidateOf (services/agent/enrolment-offer.ts), the record's
+ *     fields with the fallbacks this route wrote by hand (security review portion 18, remark 10).
  *   2026-12-13 — The attach records the access token whose session pressed on the agent (null for the
  *     person's own sign-in), so revoking that token ends the key it gave (services/owner/pat-approvals.ts;
  *     security review M3).
@@ -34,7 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { offerEnrolment } from '../../services/agent/enrolment-offer.js';
+import { offerEnrolment, enrolCandidateOf } from '../../services/agent/enrolment-offer.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { approvingPat, PAT_GONE } from '../../services/owner/pat-approvals.js';
@@ -74,15 +76,8 @@ export function registerAgentAttachRoute(router: Router, config: AimeatConfig, s
     }
     await storage.updateAgent(record.gaii, { approvedByPat: viaPat });
 
-    const out = await offerEnrolment({ config, storage }, owner, [{
-      name: record.name,
-      gaii: record.gaii,
-      displayName: record.displayName ?? record.name,
-      description: record.description ?? '',
-      runMode: record.runMode ?? null,
-      mode: record.mode ?? null,
-      scopes: record.defaultScopes ?? [],
-    }], { installId: typeof req.body?.install_id === 'string' ? req.body.install_id : undefined });
+    const out = await offerEnrolment({ config, storage }, owner, [enrolCandidateOf(record)],
+      { installId: typeof req.body?.install_id === 'string' ? req.body.install_id : undefined });
 
     if (!out.ok) {
       logger.warn('Attach failed', { event: 'agent_v2.attach_failed', owner, name, code: out.code });

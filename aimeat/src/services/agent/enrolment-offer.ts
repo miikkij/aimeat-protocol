@@ -29,12 +29,17 @@
  *   daemon. The caller owns that: the basic-agents button refuses before writing anything, while an
  *   approved proposal keeps the agent and says it is unconnected, because those are two different
  *   promises to the person pressing.
- * @structure ENROL_CAPABILITY · ENROL_INVOKE_TIMEOUT_MS · EnrolCandidate · EnrolmentOutcome ·
- *   offerEnrolment() · isBeingOffered() · offerOnDaemon()
+ * @structure ENROL_CAPABILITY · ENROL_INVOKE_TIMEOUT_MS · EnrolCandidate · enrolCandidateOf() ·
+ *   EnrolmentOutcome · offerEnrolment() · isBeingOffered() · openEnrolmentGrant() ·
+ *   enrolmentOfferFor() · sendEnrolmentOffer() · offerOnDaemon()
  * @usage
- *   const out = await offerEnrolment({ config, storage }, owner, candidates, { installId });
+ *   const out = await offerEnrolment({ config, storage }, owner, [enrolCandidateOf(record)], { installId });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-16 — enrolCandidateOf, openEnrolmentGrant, enrolmentOfferFor and sendEnrolmentOffer, moved
+ *     unchanged out of offerOnDaemon, so the migration press builds the grant and the offer here, and
+ *     attach and move build the candidate here, instead of each by hand (security review portion 18,
+ *     remark 10). A migration grant's id now carries the `aeg-` mark as the others do.
  *   2026-11-13 — cardUri and jwksUri come from services/agent-card.ts, not from a route file
  *     (structure programme 2026-11, unit 4).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -55,7 +60,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, AgentRecord } from '../../storage/interface.js';
 import type { EnrolmentGrantKind } from '../../storage/types/identity.js';
 import { connectedDaemons } from '../basic-agents.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -85,6 +90,25 @@ export interface EnrolCandidate {
   /** What the record grants. Sent so the daemon can put it in the card it signs; the node reads the
    *  record either way, so a card that asks for more still gets this. */
   scopes: string[];
+}
+
+/**
+ * An agent's candidate from its stored record, with the fallbacks every caller used: the name when
+ * there is no display name, an empty description, and null run mode and mode. `over` replaces a field a
+ * caller decides itself (the move route's corrected run mode).
+ */
+export function enrolCandidateOf(record: AgentRecord, over: Partial<EnrolCandidate> = {}): EnrolCandidate {
+  return {
+    name: record.name,
+    gaii: record.gaii,
+    displayName: record.displayName ?? record.name,
+    description: record.description ?? '',
+    runMode: record.runMode ?? null,
+    mode: record.mode ?? null,
+    // What the record grants: an offer never asks for more than the agent already holds.
+    scopes: record.defaultScopes ?? [],
+    ...over,
+  };
 }
 
 /** What came back credentialled, read from the records rather than from the daemon's answer. */
@@ -174,42 +198,42 @@ export async function enrolTarget(storage: Storage, daemon: { principals: string
   return daemon.target;
 }
 
-/** The grant, the offer and the read-back, for a daemon already chosen. */
-async function offerOnDaemon(
-  deps: { config: AimeatConfig; storage: Storage },
-  owner: string,
-  agents: EnrolCandidate[],
-  chosen: { target: string; installId: string | null },
-  kind: EnrolmentGrantKind,
-): Promise<EnrolmentOutcome> {
-  const { config, storage } = deps;
-  await storage.cleanupExpiredAgentEnrolmentGrants();
-
-  // A MOVE pins a new key over an old one, so "has it enrolled" is already true before the offer
-  // and says nothing afterwards. The key each agent holds now is what the read-back compares with.
-  const keysBefore = new Map<string, string>();
-  if (kind === 'move') {
-    for (const a of await storage.getAgentsByOwner(owner)) keysBefore.set(a.name, a.publicKey ?? '');
-  }
-
-  // The grant: exactly these agents, for this owner, for a few minutes, once.
+/**
+ * The grant: exactly these agents, for this owner, for a few minutes, once. `kind` is what the enrol
+ * route accepts for them ('create', 'migrate' for v1 rows, 'move' over a held key). Answers its id.
+ */
+export async function openEnrolmentGrant(
+  deps: { config: AimeatConfig; storage: Storage }, owner: string, names: string[], kind: EnrolmentGrantKind,
+): Promise<string> {
   const grantId = `aeg-${randomBytes(16).toString('hex')}`;
-  await storage.createAgentEnrolmentGrant({
+  await deps.storage.createAgentEnrolmentGrant({
     id: grantId,
     owner,
-    agents: agents.map(a => a.name),
+    agents: names,
     kind,
     createdBy: owner,
     createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + config.agentEnrolmentGrantTtlSeconds * 1000).toISOString(),
+    expiresAt: new Date(Date.now() + deps.config.agentEnrolmentGrantTtlSeconds * 1000).toISOString(),
     usedAt: null,
     usedBy: null,
   });
+  return grantId;
+}
 
+/**
+ * The offer a connector reads: the grant, where to enrol and fetch tokens, and per agent its record's
+ * fields with its card and key-set addresses. The one builder of it, for the offer here and for the
+ * migration press (routes/agents-v2/migrate.ts), which built its own until 2026-12-16 (security review
+ * portion 18, remark 10).
+ */
+export async function enrolmentOfferFor(
+  deps: { config: AimeatConfig; storage: Storage }, owner: string, grantId: string, agents: EnrolCandidate[],
+): Promise<Record<string, unknown>> {
+  const { config, storage } = deps;
   // The node's key rides along so the connector can prove the offer by identity: it reads the card
   // at the address IT reaches this node on, which on a hosted node is loopback and not baseUrl.
   const nodeKey = await storage.getNodeKey();
-  const offer = {
+  return {
     grant_id: grantId,
     node_url: config.baseUrl,
     node_id: config.nodeId,
@@ -229,14 +253,43 @@ async function offerOnDaemon(
       jwks_url: jwksUri(config.baseUrl, a.gaii),
     })),
   };
+}
+
+/** Hand an offer to one principal of the owner's connector over its tunnel, and wait for its answer. */
+export function sendEnrolmentOffer(
+  config: AimeatConfig, target: string, owner: string, offer: Record<string, unknown>,
+): Promise<{ ok: boolean; result: unknown }> {
+  return nodeContext().tunnel!.invokeOnPrincipal(
+    target,
+    { capability: ENROL_CAPABILITY, input: offer, caller: `${owner}@${config.nodeId}` },
+    ENROL_INVOKE_TIMEOUT_MS,
+  );
+}
+
+/** The grant, the offer and the read-back, for a daemon already chosen. */
+async function offerOnDaemon(
+  deps: { config: AimeatConfig; storage: Storage },
+  owner: string,
+  agents: EnrolCandidate[],
+  chosen: { target: string; installId: string | null },
+  kind: EnrolmentGrantKind,
+): Promise<EnrolmentOutcome> {
+  const { config, storage } = deps;
+  await storage.cleanupExpiredAgentEnrolmentGrants();
+
+  // A MOVE pins a new key over an old one, so "has it enrolled" is already true before the offer
+  // and says nothing afterwards. The key each agent holds now is what the read-back compares with.
+  const keysBefore = new Map<string, string>();
+  if (kind === 'move') {
+    for (const a of await storage.getAgentsByOwner(owner)) keysBefore.set(a.name, a.publicKey ?? '');
+  }
+
+  const grantId = await openEnrolmentGrant(deps, owner, agents.map(a => a.name), kind);
+  const offer = await enrolmentOfferFor(deps, owner, grantId, agents);
 
   let enrolResult: { ok: boolean; result: unknown };
   try {
-    enrolResult = await nodeContext().tunnel!.invokeOnPrincipal(
-      chosen.target,
-      { capability: ENROL_CAPABILITY, input: offer, caller: `${owner}@${config.nodeId}` },
-      ENROL_INVOKE_TIMEOUT_MS,
-    );
+    enrolResult = await sendEnrolmentOffer(config, chosen.target, owner, offer);
   } catch (err) {
     const code = (err as { code?: string }).code ?? 'ENROL_FAILED';
     logger.warn('Enrolment offer failed', {

@@ -31,6 +31,10 @@
  * @structure registerAgentV2MigrateRoutes(router, config, storage)
  * @usage registerAgentV2MigrateRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — The grant, the offer and the call to the connector are services/agent/enrolment-offer.ts
+ *     (openEnrolmentGrant, enrolmentOfferFor with enrolCandidateOf, sendEnrolmentOffer), which attach and
+ *     move use; this route built them by hand (security review portion 18, remark 10). The answers and
+ *     the read-back are unchanged.
  *   2026-12-13 — An agent the press did not move gets its earlier token mark back, on a failed and on a
  *     partial migration (change-prover run).
  *   2026-12-13 — A migration press records the access token whose session pressed on each agent it
@@ -50,7 +54,6 @@
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, post-audit item 4).
  */
 import type { Router } from 'express';
-import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { requireAuth, requireOwnerPrincipal, requireScope } from '../../auth/middleware.js';
@@ -58,18 +61,12 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { success, error } from '../../middleware/envelope.js';
 import { credentialHealthForOwner } from '../../services/agent/credential-health.js';
 import { connectedDaemons } from '../../services/basic-agents.js';
-import { enrolTarget } from '../../services/agent/enrolment-offer.js';
-import { nodeContext } from '../../services/node/context.js';
+import { enrolTarget, enrolCandidateOf, openEnrolmentGrant, enrolmentOfferFor, sendEnrolmentOffer } from '../../services/agent/enrolment-offer.js';
 import { emitChange } from '../../services/event-bus.js';
-import { ENROL_CAPABILITY } from './basic-agents.js';
 import { MAX_CARDS_PER_SUBMIT } from './enrolment.js';
-import { cardUri, jwksUri } from '../../services/agent/card.js';
 import { logger } from '../../utils/logger.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
 import { approvingPat, PAT_GONE } from '../../services/owner/pat-approvals.js';
-
-/** The same wait the basic-agents button allows: keypairs, signatures and one round trip. */
-const ENROL_INVOKE_TIMEOUT_MS = 45_000;
 
 /**
  * The per-CALL ceiling lives in config now (`AIMEAT_AGENT_MIGRATE_MAX_PER_PRESS`, default 50).
@@ -279,52 +276,17 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
       for (const g of gaiis) await storage.updateAgent(g, { approvedByPat: marksBefore.get(g) ?? null });
     };
 
-    const grantId = randomBytes(16).toString('hex');
-    await storage.createAgentEnrolmentGrant({
-      id: grantId,
-      owner,
-      agents: batch.map(a => a.name),
-      // The one thing that makes this different from the button: these rows are still v1.
-      kind: 'migrate',
-      createdBy: owner,
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + config.agentEnrolmentGrantTtlSeconds * 1000).toISOString(),
-      usedAt: null,
-      usedBy: null,
-    });
-
-    // The key lets the connector prove the node by its card at its own address (enrolment.ts).
-    const nodeKey = await storage.getNodeKey();
-    const offer = {
-      grant_id: grantId,
-      node_url: config.baseUrl,
-      node_id: config.nodeId,
-      node_public_key: nodeKey?.publicKey ?? null,
-      owner,
-      enrol_url: '/v1/agents/v2/enrol',
-      token_url: '/v1/agents/v2/token',
-      agents: batch.map(a => ({
-        name: a.name,
-        gaii: a.gaii,
-        display_name: a.displayName ?? a.name,
-        description: a.description ?? '',
-        run_mode: a.runMode ?? null,
-        mode: a.mode ?? null,
-        // What the record already grants. The migration changes how the agent proves who it is and
-        // nothing about what it may do.
-        scopes: a.defaultScopes ?? [],
-        card_url: cardUri(config.baseUrl, a.gaii),
-        jwks_url: jwksUri(config.baseUrl, a.gaii),
-      })),
-    };
+    // The grant and the offer the enrolment offer builds (services/agent/enrolment-offer.ts). The one
+    // thing that makes this different from the button: these rows are still v1, so the grant's kind is
+    // 'migrate'. Each agent's scopes are what its record already grants: the migration changes how the
+    // agent proves who it is and nothing about what it may do.
+    const ctx = { config, storage };
+    const grantId = await openEnrolmentGrant(ctx, owner, batch.map(a => a.name), 'migrate');
+    const offer = await enrolmentOfferFor(ctx, owner, grantId, batch.map(a => enrolCandidateOf(a)));
 
     let enrolResult: { ok: boolean; result: unknown };
     try {
-      enrolResult = await nodeContext().tunnel!.invokeOnPrincipal(
-        await enrolTarget(storage, chosen),
-        { capability: ENROL_CAPABILITY, input: offer, caller: `${owner}@${config.nodeId}` },
-        ENROL_INVOKE_TIMEOUT_MS,
-      );
+      enrolResult = await sendEnrolmentOffer(config, await enrolTarget(storage, chosen), owner, offer);
     } catch (err) {
       const code = (err as { code?: string }).code ?? 'ENROL_FAILED';
       logger.warn('migrate: the daemon did not complete the enrolment', { owner, grantId, error: String(err) });

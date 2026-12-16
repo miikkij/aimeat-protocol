@@ -30,10 +30,18 @@
  *   - setAgentCapabilities(): validated capability self-report
  *   - recordSelfReportedPlatform(): the platform/model stamp written by the identify_platform step
  *   - requiredAgentFence(): the refusal for a required operator service's agent, shared by the setters
+ *   - normaliseScopeList(): the one normaliser of a replacement scope list (configure and PATCH scopes)
+ *   - agentScopeListRefusal(): the required-service and organisation rules every whole-list writer asks
  * @usage
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-16 — normaliseScopeList is exported and PATCH /v1/agents/:name/scopes calls it, so both
+ *     surfaces hold a list to 200 words of at most 64 characters (it was 50 here, none there; the
+ *     owner's editor saves up to 68 and more). agentScopeListRefusal: setAgentProfile asks the
+ *     organisation-managed rule beside the required-service one, so the configure surfaces refuse a
+ *     permission an organisation's groups do not give, as PATCH scopes did (security review portion 18,
+ *     remarks 6 and 7).
  *   2026-12-16 — setAgentProfile writes a scope list only over the list stored when the write lands
  *     (services/scope/list-swap.ts changeScopeList) and asks the caller's rule (`scopeRule`) on that
  *     list, before any other field, so the configure route and aimeat_operator_agent_configure never
@@ -99,6 +107,7 @@ import { exceedsCeiling } from '../../utils/scope-coverage.js';
 import { notify } from '../notify.js';
 import { requiredAgentRefusal, requiredScopeRefusal, OPERATOR_SERVICE_REQUIRED_CODE } from '../operator-services/required.js';
 import { changeScopeList } from '../scope/list-swap.js';
+import { organisationManagedRefusal } from '../sso/ema/scopes.js';
 
 export interface AgentWriteDeps {
     storage: Storage;
@@ -110,8 +119,12 @@ export interface AgentWriteRefusal {
     ok: false;
     code: 'AGENT_NOT_FOUND' | 'ACCESS_DENIED' | 'INVALID_INPUT' | 'UPDATE_FAILED' | 'PERSON_REQUIRED' | typeof OPERATOR_SERVICE_REQUIRED_CODE
         // A caller's scope rule (setAgentProfile scopeRule), from services/agent/scope-add.ts.
-        | 'SCOPE_ADDITION_REFUSED' | 'SCOPE_NOT_HELD';
+        | 'SCOPE_ADDITION_REFUSED' | 'SCOPE_NOT_HELD'
+        // An agent an organisation's identity provider connected (services/sso/ema/scopes.ts).
+        | 'ORGANISATION_MANAGED';
     message: string;
+    /** For ORGANISATION_MANAGED: `withheld`, the permissions the organisation's groups do not give. */
+    details?: Record<string, unknown>;
 }
 
 export type AgentWriteOutcome = { ok: true; agent: AgentRecord } | AgentWriteRefusal;
@@ -135,11 +148,15 @@ export async function requiredAgentFence(
 const TAG_PATTERN = /^[a-z0-9][a-z0-9._:-]{0,63}$/;
 const MAX_TAGS = 20;
 
-// The bounds the rest of the node states for these fields. Scopes: PATCH /v1/agents/:name/scopes
-// refuses a non-array or an empty list, and models/schemas.ts caps a registration request at 50
-// scopes of 64 characters. Name and description: the registration schema is the only door that ever
-// bounded them, because nothing but this file writes them again afterwards.
-const MAX_SCOPES = 50;
+// The bounds the rest of the node states for these fields. Scopes: a non-array or an empty list is
+// refused, and a permission word is at most 64 characters, as models/schemas.ts caps a registration
+// request. The count is not registration's 50: the owner's permission editor saves every word it has
+// a box for (68 on 2026-12-16, plus the words outside the wildcard), so PATCH /v1/agents/:name/scopes,
+// which takes this list too, holds a list to 200 words, past any list the editor makes and far short
+// of a record grown without bound (security review portion 18, remark 7). Name and description: the
+// registration schema is the only code path that ever bounded them, because nothing but this file
+// writes them again afterwards.
+const MAX_SCOPES = 200;
 const MAX_SCOPE_LENGTH = 64;
 const MAX_DISPLAY_NAME = 128;
 const MAX_DESCRIPTION = 10_000;
@@ -212,18 +229,25 @@ function normaliseMode(rawMode: unknown): { ok: true; mode: NonNullable<AgentRec
  *
  * An empty list is refused, because an agent holding zero scopes has its whole tool surface
  * filtered away and no door left to fix itself through. The node ceiling is `config.maxAgentScopes`,
- * inert on a default node ('*') and the operator's answer on a restricted one; PATCH
- * /v1/agents/:name/scopes calls the same refusal INVALID_SCOPES, which folds into INVALID_INPUT
- * here so callers keep one refusal vocabulary.
+ * inert on a default node ('*') and the operator's answer on a restricted one. The one normaliser of
+ * a replacement list: POST /v1/agents/:name/configure and aimeat_operator_agent_configure (through
+ * normaliseAgentProfile) and PATCH /v1/agents/:name/scopes call it. A word past the ceiling comes back
+ * with `exceeding`, so PATCH keeps its own code for it, INVALID_SCOPES (coherence remark 8), while the
+ * configure surfaces keep INVALID_INPUT.
  */
-function normaliseScopes(config: AimeatConfig, raw: unknown): { ok: true; scopes: string[] } | AgentWriteRefusal {
+export function normaliseScopeList(config: AimeatConfig, raw: unknown): { ok: true; scopes: string[] } | (AgentWriteRefusal & { exceeding?: string[] }) {
     if (!Array.isArray(raw) || raw.length === 0) {
         return { ok: false, code: 'INVALID_INPUT', message: 'scopes must be a non-empty array of strings' };
     }
     if (raw.length > MAX_SCOPES) {
         return { ok: false, code: 'INVALID_INPUT', message: `An agent can hold at most ${MAX_SCOPES} scopes` };
     }
-    if (!raw.every((s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= MAX_SCOPE_LENGTH)) {
+    // A member that is not text gets the sentence PATCH /v1/agents/:name/scopes has always given for it
+    // (test/e2e-account-doors.ts test 23 reads "must be a string").
+    if (!raw.every((s: unknown) => typeof s === 'string')) {
+        return { ok: false, code: 'INVALID_INPUT', message: 'Each scope must be a string' };
+    }
+    if (!raw.every((s: string) => s.length > 0 && s.length <= MAX_SCOPE_LENGTH)) {
         return {
             ok: false, code: 'INVALID_INPUT',
             message: `Each scope must be a non-empty string of at most ${MAX_SCOPE_LENGTH} characters`,
@@ -231,9 +255,33 @@ function normaliseScopes(config: AimeatConfig, raw: unknown): { ok: true; scopes
     }
     const invalid = exceedsCeiling(config.maxAgentScopes, raw);
     if (invalid.length > 0) {
-        return { ok: false, code: 'INVALID_INPUT', message: `Scopes exceed node maximum: ${invalid.join(', ')}` };
+        return { ok: false, code: 'INVALID_INPUT', message: `Scopes exceed node maximum: ${invalid.join(', ')}`, exceeding: invalid };
     }
     return { ok: true, scopes: [...raw] };
+}
+
+/**
+ * Why `wanted` cannot become the whole permission list of `agent`, or null when it can, from the two
+ * rules every writer of a whole list asks: an agent an operator service made required keeps every
+ * word its entry gave (services/operator-services/required.ts), and an agent an organisation's
+ * identity provider connected gets no word its groups do not give (services/sso/ema/scopes.ts).
+ * PATCH /v1/agents/:name/scopes, the configure surfaces (at the proposal and at the write) ask it
+ * here; POST /v1/agents/:name/allow and /read-through, which add words to the held list, ask the
+ * organisation's rule on the words they add, and a device re-approval leaves such a word out of the
+ * grant (routes/agents/device-auth-approve.ts). Configure asked only the first rule until 2026-12-16,
+ * so it stored words the organisation withheld, which the runtime ceiling then never let into force
+ * (security review portion 18, remark 6).
+ */
+export async function agentScopeListRefusal(
+    deps: AgentWriteDeps,
+    agent: Pick<AgentRecord, 'gaii' | 'managedBy' | 'managedGroups'>,
+    wanted: readonly string[],
+): Promise<AgentWriteRefusal | null> {
+    const required = await requiredScopeRefusal(deps.storage, deps.config, agent.gaii, [...wanted]);
+    if (required) return { ok: false, code: required.code, message: required.message };
+    const managed = await organisationManagedRefusal(deps.storage, deps.config, agent, wanted);
+    if (managed) return { ok: false, code: managed.code, message: managed.message, details: { withheld: managed.withheld } };
+    return null;
 }
 
 /** The fields a caller may set on an agent record through this file. Each one arrives unvalidated. */
@@ -292,8 +340,8 @@ export function normaliseAgentProfile(
     }
 
     if (fields.defaultScopes !== undefined) {
-        const scopes = normaliseScopes(config, fields.defaultScopes);
-        if (!scopes.ok) return scopes;
+        const scopes = normaliseScopeList(config, fields.defaultScopes);
+        if (!scopes.ok) return { ok: false, code: scopes.code, message: scopes.message };
         updates.defaultScopes = scopes.scopes;
     }
 
@@ -416,9 +464,11 @@ export async function setAgentProfile(
         const fenced = await requiredAgentFence(deps, target.gaii, callerSub, 'changing its mode');
         if (fenced) return fenced;
     }
+    // A required operator service's agent keeps its entry's words, and an agent an organisation manages
+    // gets none its groups do not give (agentScopeListRefusal, the rules PATCH /v1/agents/:name/scopes asks).
     if (normalised.updates.defaultScopes) {
-        const refused = await requiredScopeRefusal(deps.storage, deps.config, target.gaii, normalised.updates.defaultScopes);
-        if (refused) return { ok: false, code: refused.code, message: refused.message };
+        const refused = await agentScopeListRefusal(deps, target.agent, normalised.updates.defaultScopes);
+        if (refused) return refused;
     }
 
     // The scope list is written only over the list stored when the write lands (services/scope/list-swap.ts
