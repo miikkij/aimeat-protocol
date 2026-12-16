@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-16 -- GET /v1/pub takes ?filename=, the name the bytes are saved as, cleaned as the handle
+ *     mode cleans it; without it the answer is unchanged (pitfall review 2026-12-16).
  *   2026-12-15 -- GET /v1/pub asks "signed in" once (signedIn) for the held-file check and the inline answer's
  *     risk marks; the inline answer had read req.auth.sub for it, which check:identity-resolution refuses.
  *   2026-12-15 -- GET /v1/pub takes ?mode=inline: after the same access decision a small text file is
@@ -547,6 +549,12 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         };
         const file = await storage.getStorageFileMeta(gaii, key);
         if (!file) { absent(); return; }
+        // ?filename= is the name the bytes are SAVED as (Content-Disposition), cleaned to a bare file
+        // name as the handle mode does. A browser ignores <a download> on another origin (MDN), so an
+        // app on its own subdomain had no other way to name a download: a CV was saved as
+        // `cv.file.resume-json`. Without the parameter the answer is what it was.
+        const saveAs = requestedFilename(req);
+        const named = saveAs ? { ...file, downloadName: saveAs } : file;
         // The classification reader (TARGET-082) runs once the access decision below has admitted the
         // caller, so an outsider writes no refusal row into the owner's classification audit log
         // (TARGET-082 review). A file the admitted caller may not see answers as absent.
@@ -637,7 +645,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             const prov = await markProvenance(res, file, !!req.auth?.sub && viewer === gaii);
             if (handleMode) { await sendHandle(viewer, prov); return; }
             res.setHeader('Cache-Control', 'private, max-age=300');
-            if (!await serveStoredFile(res, file, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
+            if (!await serveStoredFile(res, named, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found'));
             }
             return;
@@ -691,7 +699,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // internet reaches it, the bytes come back from the apex origin, and their type is
             // whatever the uploader said it was, so an uploaded page would run as the portal. Images,
             // media, PDFs and plain text still render; everything else is saved rather than shown.
-            if (!await serveStoredFile(res, file, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
+            if (!await serveStoredFile(res, named, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found'));
             }
             return;
@@ -705,7 +713,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             if (await hiddenFromCaller()) { absent(); return; }
             await markProvenance(res, file, false, sharedOn);
             res.setHeader('Cache-Control', 'private, max-age=300');
-            if (!await serveStoredFile(res, file, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
+            if (!await serveStoredFile(res, named, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
                 res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found'));
             }
             return;
@@ -769,7 +777,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // artefact through a narrower door, and a door that answers ranges only when the file is
         // public would make "share this dataset with one buyer" a strictly worse product than
         // "publish it to everyone".
-        if (!await serveStoredFile(res, file, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
+        if (!await serveStoredFile(res, named, req.headers.range, readerFor(gaii, key), { headOnly: req.method === 'HEAD', conditionals: req.headers })) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found'));
         }
     });

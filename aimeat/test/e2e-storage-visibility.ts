@@ -6,6 +6,8 @@
  * @structure Phases 1-11, each a numbered `test()` against a live node on E2E_BASE.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=storage-visibility
  * @version-history
+ *   2026-12-16 — Test 16h2: GET /v1/pub ?filename= names the saved file, a hostile name is cleaned,
+ *     and without it the key still names it.
  *   2026-12-15 — Rule 2b: test 31d reads the completed chunked file back (the uploader's bytes only).
  *   2026-11-15 — Audit L118: test 54b takes storage:write back mid-upload and the next chunk is refused.
  *   2026-11-04 — Tests 40e-40k: a group file with no group id is refused on every upload route and on
@@ -463,6 +465,26 @@ await test('16h. GET /v1/pub serves a suffix range and refuses an unsatisfiable 
     const bad = await rawFetch(url, { headers: { Range: 'bytes=9999-' } });
     assert(bad.status === 416, `unsatisfiable: expected 416, got ${bad.status}`);
     assert(bad.headers.get('content-range') === `bytes */${testContent.length}`, `Content-Range: ${bad.headers.get('content-range')}`);
+});
+
+// 2026-12-16: a browser ignores <a download> on another origin, so an app names a download of a
+// /v1/pub file with ?filename= (appdev pitfalls: a CV saved as `cv.file.resume-json`).
+await test('16h2. GET /v1/pub ?filename= is the saved name; a hostile one is cleaned; without it the key names the file', async () => {
+    const url = `/v1/pub/${encodeURIComponent(agentAGaii)}/${encodeURIComponent(publicKey)}`;
+    const named = await rawFetch(`${url}?filename=${encodeURIComponent('Ansioluettelo – Äänekoski.txt')}`);
+    assert(named.status === 200, `named: ${named.status}`);
+    const cd = named.headers.get('content-disposition') ?? '';
+    assert(cd.includes(`filename*=UTF-8''${encodeURIComponent('Ansioluettelo – Äänekoski.txt')}`), `the saved name is the one asked for, got: ${cd}`);
+    assert(!cd.includes(publicKey), `the key is not the saved name, got: ${cd}`);
+    assert(await named.text() === testContent, 'the bytes are the stored file');
+
+    const nasty = await rawFetch(`${url}?filename=${encodeURIComponent('../../etc/passwd\r\nX-Injected: yes')}`);
+    assert(nasty.status === 200, `hostile name: ${nasty.status}`);
+    assert(nasty.headers.get('x-injected') === null, 'a newline in the name must not become a header');
+    assert(!(nasty.headers.get('content-disposition') ?? '').includes('/'), `path separators do not survive: ${nasty.headers.get('content-disposition')}`);
+
+    const plain = await rawFetch(url);
+    assert((plain.headers.get('content-disposition') ?? '').includes(`filename="${publicKey}"`), `without the parameter the key names the file: ${plain.headers.get('content-disposition')}`);
 });
 
 await test('16i. HEAD carries Accept-Ranges, which is what a reader probes with first', async () => {

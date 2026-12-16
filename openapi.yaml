@@ -73806,6 +73806,18 @@ paths:
           schema:
             type: string
             enum: [handle, inline]
+        - name: filename
+          in: query
+          required: false
+          description: >-
+            The name the file is saved as. On the bytes it becomes the Content-Disposition file name
+            (a browser ignores `<a download>` on another origin, so this is how an app names a
+            download); with `mode=handle` the download_url saves under it. Path separators and control
+            characters are removed and it is cut to 200 characters. Without it the key's last
+            segment is used, as before.
+          schema:
+            type: string
+            maxLength: 1000
       responses:
         '200':
           description: File bytes, or JSON when `mode=handle` or `mode=inline`
