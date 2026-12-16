@@ -7,6 +7,7 @@
  *   route that needs no credential (security review portion 20, F-b27fc4ad26). The answer stays the
  *   same document, byte for byte, as the parse of the file.
  * @version-history
+ *   2026-12-17 — The mock reads the module's default export through a cast (check:test-types).
  *   2026-12-16 — Created (portion 20, F-b27fc4ad26).
  */
 import { describe, it, expect, vi, afterAll } from 'vitest';
@@ -19,7 +20,8 @@ const parseCalls = vi.hoisted(() => ({ n: 0 }));
 vi.mock('yaml', async (orig) => {
   const real = await orig<typeof import('yaml')>();
   const parse = ((...args: Parameters<typeof real.parse>) => { parseCalls.n++; return real.parse(...args); }) as typeof real.parse;
-  return { ...real, parse, default: { ...real.default, parse } };
+  const realDefault = (real as unknown as { default: Record<string, unknown> }).default;
+  return { ...real, parse, default: { ...realDefault, parse } };
 });
 
 import YAML from 'yaml';

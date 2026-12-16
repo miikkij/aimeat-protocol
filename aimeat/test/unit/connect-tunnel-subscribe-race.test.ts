@@ -62,6 +62,5 @@ describe('record subscriptions stay within SPACE_SUBSCRIPTIONS_MAX', () => {
     expect(answers.length).toBe(frames);
     const held = internals.subscriptions.get(AGENT)?.size ?? 0;
     expect(held).toBeLessThanOrEqual(SPACE_SUBSCRIPTIONS_MAX);
-    mgr.stopHeartbeatMonitor?.();
   });
 });

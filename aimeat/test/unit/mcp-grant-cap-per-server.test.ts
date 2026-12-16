@@ -54,9 +54,9 @@ beforeAll(async () => {
       const srv = new McpServer({ name: 'wiki', version: '1.0.0' });
       srv.registerTool('post', { description: 'Posts.', inputSchema: z.object({ text: z.string() }) }, async ({ text }) =>
         ({ content: [{ type: 'text', text: `posted:${text}` }] }));
-      const created = new NodeStreamableHTTPServerTransport({
+      const created: NodeStreamableHTTPServerTransport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
-        onsessioninitialized: (id: string) => openTransports.set(id, created),
+        onsessioninitialized: (id: string): void => { openTransports.set(id, created); },
       });
       transport = created;
       await srv.connect(created);
@@ -67,7 +67,7 @@ beforeAll(async () => {
       for await (const c of req) chunks.push(c as Buffer);
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     }
-    await transport.handleRequest(req, res, body);
+    await (transport as NodeStreamableHTTPServerTransport).handleRequest(req, res, body);
   });
   await new Promise<void>((r) => httpServer.listen(0, '127.0.0.1', () => r()));
   PORT = (httpServer.address() as AddressInfo).port;

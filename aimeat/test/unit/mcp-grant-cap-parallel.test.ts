@@ -50,9 +50,9 @@ beforeAll(async () => {
         await new Promise((r) => setTimeout(r, 300));
         return { content: [{ type: 'text', text: `posted:${text}` }] };
       });
-      const created = new NodeStreamableHTTPServerTransport({
+      const created: NodeStreamableHTTPServerTransport = new NodeStreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
-        onsessioninitialized: (id: string) => openTransports.set(id, created),
+        onsessioninitialized: (id: string): void => { openTransports.set(id, created); },
       });
       transport = created;
       await srv.connect(created);
@@ -63,7 +63,7 @@ beforeAll(async () => {
       for await (const c of req) chunks.push(c as Buffer);
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     }
-    await transport.handleRequest(req, res, body);
+    await (transport as NodeStreamableHTTPServerTransport).handleRequest(req, res, body);
   });
   await new Promise<void>((r) => httpServer.listen(0, '127.0.0.1', () => r()));
   PORT = (httpServer.address() as AddressInfo).port;

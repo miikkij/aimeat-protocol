@@ -16,7 +16,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { CompactSign, exportJWK, generateKeyPair, type KeyLike } from 'jose';
+import { CompactSign, exportJWK, generateKeyPair } from 'jose';
+
+type KeyLike = Parameters<CompactSign['sign']>[0];
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';

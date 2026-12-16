@@ -46,7 +46,7 @@ function server(over: Partial<McpServerRecord>): McpServerRecord {
     toolCache: [
       { name: 'read_issue', annotations: { readOnlyHint: true } },
       { name: 'close_issue', annotations: { readOnlyHint: false } },
-    ] as McpServerRecord['toolCache'], toolCacheHash: '', lastListedAt: null,
+    ] as unknown as McpServerRecord['toolCache'], toolCacheHash: '', lastListedAt: null,
     availability: null, allowlist: [], price: null,
     directory: { listed: false, visibility: 'private', tags: [] },
     enabled: true, status: 'active', lastOkAt: null, lastError: null,
