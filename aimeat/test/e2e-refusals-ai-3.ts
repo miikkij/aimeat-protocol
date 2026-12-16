@@ -13,9 +13,12 @@
  *   a refused write shows the stored state as it was.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-ai-3
  * @version-history
+ *   2026-12-16 — The theme's style is compared as values: PostgreSQL's JSONB stores the keys in its own
+ *     order, so the same style differed as text and the suite was red on that backend (nightly 2026-12-16).
  *   2026-12-15 — Rule 2b: the person's own theme choice reads back.
  *   v1.0.0 — 2026-12-15 — Initial
  */
+import { isDeepStrictEqual } from 'node:util';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
@@ -156,7 +159,8 @@ await test('a theme: an owner who is not the operator is refused making, changin
     const after = await themeOf(id);
     assert(after.theme.name === `Refusals ${STAMP}`, `the name is unchanged: ${after.theme.name}`);
     assert(after.theme.styles.length === made.body.data.theme.styles.length, 'no style was added');
-    assert(JSON.stringify(after.theme.styles.find((s: any) => s.id === style)) === JSON.stringify(made.body.data.theme.styles[0]), 'the style is unchanged');
+    // Compared as values: the answer keeps the written key order, the stored copy PostgreSQL's (JSONB).
+    assert(isDeepStrictEqual(after.theme.styles.find((s: any) => s.id === style), made.body.data.theme.styles[0]), 'the style is unchanged');
     assert(!after.theme.components?.slab, `no component CSS was saved: ${short(after.theme.components)}`);
     assert(after.versions.length === 0, `no version was made: ${short(after.versions)}`);
 

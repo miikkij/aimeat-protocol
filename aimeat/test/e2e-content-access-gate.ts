@@ -20,6 +20,9 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-16 — The anchor routes (POST /v1/federation/anchors, /anchors/sync, /anchor/vouches; phase 5.5)
+ *     join the open list: the operator's own, refused to anyone else by their own requireAuth and
+ *     requireOperator (nightly 2026-12-16).
  *   2026-12-15 — POST /v1/federation/work joins the open list: a step of work between two servers, signed by a
  *     peer that carries routed work (federation phase 5.3).
  *   2026-12-15 — The two hub-to-hub routes of federation phase 5.2 join the open list: POST
@@ -198,6 +201,9 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/federation/agreements/member-lookup', 'POST /v1/federation/agreements/relay',
     // Work between two servers over a direct link (phase 5.3): a signed peer step, refused without the routing right.
     'POST /v1/federation/work',
+    // Anchors that vouch for networks (phase 5.5): the operator's own routes, past the gate's federation
+    // pattern and refused to anyone else by their own requireAuth and requireOperator, as the networks are.
+    'POST /v1/federation/anchors', 'POST /v1/federation/anchors/sync', 'POST /v1/federation/anchor/vouches',
     'POST /v1/federation/package-place/auto-renew', 'POST /v1/federation/package-place/offers', 'POST /v1/federation/package-place/purchases', 'POST /v1/federation/package-place/purchases/{}/complete',
     'POST /v1/federation/peer/activate', 'POST /v1/federation/peer/introduce', 'POST /v1/federation/peer/request', 'POST /v1/federation/peers', 'POST /v1/federation/peers/{}/promote',
     'POST /v1/federation/ping', 'POST /v1/federation/presence', 'POST /v1/federation/replicate', 'POST /v1/federation/retract', 'POST /v1/federation/route', 'POST /v1/federation/settle',
