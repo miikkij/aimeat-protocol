@@ -19,6 +19,8 @@
  *   const ctx = await holderGate(deps, { owner, id, headers: req.headers, method: req.method, path: req.originalUrl, body: req.body });
  *   if (ctx.ok) answer(await changesOp(deps, ctx, since));
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A credential older than its publication opens nothing; a holder revokes only a credential
+ *     narrowed below its own (change-prover run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
  */
 import { randomBytes } from 'node:crypto';
@@ -26,7 +28,7 @@ import { checkNodeRequest } from '../../signed-node-request.js';
 import { bodyDigest } from '../../packages/sale/package-sale-auth.js';
 import { validateOutboundUrl } from '../../../utils/url-validator.js';
 import { readSignedDocument, signDocument } from '../network/documents.js';
-import { CHANGES_KIND, USE_RIGHT_KIND, audienceMatches, holderIdOf, verifyChain, type UseRight } from './documents.js';
+import { CHANGES_KIND, USE_RIGHT_KIND, audienceMatches, narrowingProblem, verifyChain, type UseRight } from './documents.js';
 import {
   PUB_FEEDBACK_KINDS, readPublication, readChanges, readFeedback, changeFeedback, changeFollowers,
   type PublicationRecord, type PubFeedbackKind,
@@ -64,7 +66,12 @@ export async function holderGate(
   if (chain.leaf.owner !== r.owner || !chain.leaf.publications.includes(r.id)) {
     return refuse(403, 'NOT_COVERED', 'The credential does not cover this publication.');
   }
-  const holder = holderIdOf(chain.leaf.holder);
+  // A credential older than the publication was made for an earlier one of the same id, which an erasure
+  // took away with its revocations: it opens nothing of the one there now.
+  if (Date.parse(chain.rootIssuedAt) < Date.parse(pub.created_at)) {
+    return refuse(403, 'CREDENTIAL_REVOKED', 'The credential was made for an earlier publication of this id.');
+  }
+  const holder = chain.holder;
   const who = await checkNodeRequest(r.headers, {
     thisNodeId: deps.config.nodeId, fields: publicationRequestFields(r.method, r.path, r.body),
     missingMessage: 'A request with a use-right credential is signed with the key the credential names: x-source-node, x-timestamp, x-audience, x-nonce and x-signature.',
@@ -199,6 +206,11 @@ export async function revokeNarrowedOp(deps: PublisherDeps, ctx: HolderCtx, narr
   if (!read.ok) return refuse(400, 'INVALID_CREDENTIAL', 'narrowed is a credential you signed yourself.');
   if (read.document.parent !== ctx.leaf.serial) return refuse(403, 'NOT_YOURS', 'You did not narrow that credential from yours.');
   const serial = read.document.serial;
+  // The holder writes the serial itself: it may name only a credential narrowed below its own, never its
+  // own or one above it, and only one that is a narrowing of its own.
+  if (ctx.serials.includes(serial) || narrowingProblem(ctx.leaf, read.document)) {
+    return refuse(403, 'NOT_YOURS', 'You did not narrow that credential from yours.');
+  }
   await revokeEverywhere(deps.storage, ctx.owner, serial);
   return { ok: true, revoked: serial };
 }

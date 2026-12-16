@@ -14,6 +14,8 @@
  *   revokeCredential() · postChange() · feedbackList() · feedbackUpdate() · safetyAcks() · nodeKeys()
  * @usage const out = await issueCredential(deps, owner, { publications: ['manual'], holder_key, tags, days: 365 });
  * @version-history
+ *   v1.0.1 — 2026-12-17 — Two creates at once: the one that lost the write answers PUBLICATION_EXISTS (change-prover
+ *     run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
  */
 import { randomBytes } from 'node:crypto';
@@ -52,6 +54,8 @@ export async function createPublication(
   if (!PUBLICATION_ID.test(input.id)) return refuse(400, 'VALIDATION_ERROR', 'A publication id is 2 to 48 lower-case letters, digits and -.');
   let created = false;
   const rec = await changePublication(deps.storage, owner, input.id, cur => {
+    // Asked again on every retry of the write: a retry that finds the record was not the one that made it.
+    created = false;
     if (cur) return UNCHANGED;
     created = true;
     const now = new Date().toISOString();

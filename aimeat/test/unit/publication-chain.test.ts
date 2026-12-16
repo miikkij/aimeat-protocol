@@ -9,6 +9,8 @@
  *   the audience test takes a change for every dimension it names.
  * @usage pnpm exec vitest run test/unit/publication-chain.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A narrowing that adds an audience dimension is refused, and every link carries the
+ *     dimensions of the one above it (change-prover run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
  */
 import { describe, it, expect } from 'vitest';
@@ -25,7 +27,7 @@ const END = new Date(Date.now() + 30 * day).toISOString();
 
 function doc(over: Partial<UseRight> & Pick<UseRight, 'serial' | 'holder'>): UseRight {
   return {
-    kind: USE_RIGHT_KIND, publisher: 'pubnode', owner: 'alice', publications: ['manual'], tags: { tier: ['gold'], lang: ['pt-PT', 'fi'] },
+    kind: USE_RIGHT_KIND, publisher: 'pubnode', owner: 'alice', publications: ['manual'], tags: { tier: ['gold'], lang: ['pt-PT', 'fi'], devices: ['17', '18'] },
     may_send: ['feedback'], may_narrow: true, issued_at: new Date().toISOString(), expires_at: END, ...over,
   };
 }
@@ -37,7 +39,7 @@ async function setup() {
   const s = await generateKeyPair();
   const keys = { publicKey: pub.publicKey, pqPublicKey: deriveNodeMlDsaKey(pub.privateKey).publicKey };
   const root = await signDocument(signer(pub), doc({ serial: 'root', holder: { key: a.publicKey, pq_key: deriveNodeMlDsaKey(a.privateKey).publicKey, node: 'anode', label: 'A' } }));
-  const mid = await signDocument(signer(a), doc({ serial: 'mid', parent: 'root', holder: { key: r.publicKey, node: 'rnode', label: 'R' }, tags: { tier: ['gold'], lang: ['pt-PT'] } }));
+  const mid = await signDocument(signer(a), doc({ serial: 'mid', parent: 'root', holder: { key: r.publicKey, node: 'rnode', label: 'R' }, tags: { tier: ['gold'], lang: ['pt-PT'], devices: ['17', '18'] } }));
   const leaf = await signDocument(signer(r), doc({ serial: 'leaf', parent: 'mid', holder: { key: s.publicKey }, tags: { tier: ['gold'], lang: ['pt-PT'], devices: ['17'] }, may_narrow: false }));
   return { pub, a, r, s, keys, root: root!, mid: mid!, leaf: leaf! };
 }
@@ -71,8 +73,11 @@ describe('a use-right credential chain', () => {
 
   it('a wider narrowing, a narrowing of a credential that may not narrow, and a longer one are refused', async () => {
     const t = await setup();
-    const wider = await signDocument(signer(t.a), doc({ serial: 'w', parent: 'root', holder: { key: t.r.publicKey }, tags: { tier: ['gold'], lang: ['de'] } }));
+    const wider = await signDocument(signer(t.a), doc({ serial: 'w', parent: 'root', holder: { key: t.r.publicKey }, tags: { tier: ['gold'], lang: ['de'], devices: ['17'] } }));
     expect((await verifyChain([t.root, wider], ctx(t.keys))) as { code?: string }).toMatchObject({ code: 'NARROWING_WIDER' });
+    // A dimension the link above does not have would show the child changes the link above never sees.
+    const added = await signDocument(signer(t.a), doc({ serial: 'a', parent: 'root', holder: { key: t.r.publicKey }, tags: { tier: ['gold'], lang: ['fi'], devices: ['17'], region: ['BR'] } }));
+    expect((await verifyChain([t.root, added], ctx(t.keys))) as { code?: string }).toMatchObject({ code: 'NARROWING_WIDER' });
     const longer = await signDocument(signer(t.a), doc({ serial: 'l', parent: 'root', holder: { key: t.r.publicKey }, expires_at: new Date(Date.now() + 90 * day).toISOString() }));
     expect((await verifyChain([t.root, longer], ctx(t.keys))) as { code?: string }).toMatchObject({ code: 'NARROWING_WIDER' });
     const beyond = await signDocument(signer(t.s), doc({ serial: 'b', parent: 'leaf', holder: { key: t.a.publicKey }, tags: { tier: ['gold'], lang: ['pt-PT'], devices: ['17'] } }));
@@ -81,7 +86,7 @@ describe('a use-right credential chain', () => {
 
   it('a narrowing signed by someone other than the holder above it is refused', async () => {
     const t = await setup();
-    const forged = await signDocument(signer(t.s), doc({ serial: 'f', parent: 'root', holder: { key: t.s.publicKey }, tags: { tier: ['gold'], lang: ['pt-PT'] } }));
+    const forged = await signDocument(signer(t.s), doc({ serial: 'f', parent: 'root', holder: { key: t.s.publicKey }, tags: { tier: ['gold'], lang: ['pt-PT'], devices: ['17'] } }));
     expect((await verifyChain([t.root, forged], ctx(t.keys))) as { code?: string }).toMatchObject({ code: 'INVALID_CREDENTIAL' });
     const other = await generateKeyPair();
     const otherKeys = { publicKey: other.publicKey, pqPublicKey: deriveNodeMlDsaKey(other.privateKey).publicKey };

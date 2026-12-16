@@ -187,7 +187,7 @@ try {
         assert(fb.status === 200, `R's feedback: ${fb.status} ${JSON.stringify(fb.body)}`);
         const list = await V.json('/v1/publications/manual/feedback', { headers: auth(V.ownerToken) });
         const item = (list.body.data.items as any[]).find(i => i.id === fb.body.data.feedback.id);
-        assert(item?.holder === R_ID && JSON.stringify(item?.via) === '["Partner A"]', `V sees who it came through: ${JSON.stringify(item)}`);
+        assert(item?.holder === holderIdOf({ key: R.nodeKey.publicKey }, true) && sameJson(item?.via, ['Partner A']), `V sees who it came through: ${JSON.stringify(item)}`);
     });
 
     await test('with feedback taken through the chain, R\'s direct feedback is refused and nothing is written', async () => {

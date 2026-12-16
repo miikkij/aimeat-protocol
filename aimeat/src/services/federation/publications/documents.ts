@@ -28,6 +28,8 @@
  *   const chain = await verifyChain(body.credential, { publisher, keys, revoked, narrowing });
  *   if (chain.ok && audienceMatches(change.audience, chain.leaf.tags)) ...
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A narrowed holder's id is its key's digest, never a node its narrower named; a
+ *     narrowing adds no audience dimension; the chain answers its first link's time (change-prover run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E.1).
  */
 import { createHash } from 'node:crypto';
@@ -71,15 +73,23 @@ export interface ChainCheck {
   ok: true;
   /** The holder's own link, the one the request is signed for. */
   leaf: UseRight;
+  /** The leaf holder's id (holderIdOf), the x-source-node its request names. */
+  holder: string;
+  /** When the publisher signed the first link: a credential older than its publication is for an earlier one. */
+  rootIssuedAt: string;
   /** Every serial from the publisher's link down to the leaf. */
   serials: string[];
   /** Who passed the credential on, from the publisher's partner down, by their label or id. */
   via: string[];
 }
 
-/** A short, stable id for a holder: its node, or the start of its key's digest. */
-export function holderIdOf(holder: UseRight['holder']): string {
-  return holder.node ?? `key:${createHash('sha256').update(holder.key).digest('hex').slice(0, 16)}`;
+/**
+ * A short, stable id for a holder. The node id only on the publisher's own link, which the publisher
+ * wrote; a narrowed link's node is what the holder above it wrote, so its id is its key's digest, and a
+ * narrowing that names another partner's node cannot take that partner's id.
+ */
+export function holderIdOf(holder: UseRight['holder'], narrowed = false): string {
+  return (!narrowed && holder.node) || `key:${createHash('sha256').update(holder.key).digest('hex').slice(0, 16)}`;
 }
 
 /** Null when `tags` is a valid audience: at most 8 dimensions of at most 20 short values each. */
@@ -115,6 +125,10 @@ export function narrowingProblem(parent: UseRight, child: UseRight): string | nu
     const mine = child.tags[dim];
     if (!mine || !subset(mine, values)) return `The credential's audience "${dim}" is wider than the one above it.`;
   }
+  // A dimension the link above does not have would show the child changes made for it, which the link
+  // above never sees: that is wider, not narrower.
+  const added = Object.keys(child.tags).find(dim => !(dim in parent.tags));
+  if (added) return `The credential adds the audience "${added}", which the one above it does not have.`;
   if (Date.parse(child.expires_at) > Date.parse(parent.expires_at)) return 'The credential lasts longer than the one above it.';
   return null;
 }
@@ -167,7 +181,7 @@ export async function verifyChain(
   }
   const leaf = links[links.length - 1];
   return {
-    ok: true, leaf, serials: links.map(l => l.serial),
-    via: links.slice(0, -1).map(l => l.holder.label ?? holderIdOf(l.holder)),
+    ok: true, leaf, serials: links.map(l => l.serial), holder: holderIdOf(leaf.holder, links.length > 1), rootIssuedAt: links[0].issued_at,
+    via: links.slice(0, -1).map((l, i) => l.holder.label ?? holderIdOf(l.holder, i > 0)),
   };
 }

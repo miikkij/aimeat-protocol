@@ -135,7 +135,7 @@ export async function holderCall(
   const leaf = JSON.parse(f.chain[f.chain.length - 1].text) as UseRight;
   const route = `/v1/federation/publications/${encodeURIComponent(f.publisher_owner)}/${encodeURIComponent(f.publication)}/${path}`;
   const full = { credential: f.chain, ...body };
-  const headers = await signRequestWithKey(key.privateKey, holderIdOf(leaf.holder), f.publisher, publicationRequestFields('POST', route, full));
+  const headers = await signRequestWithKey(key.privateKey, holderIdOf(leaf.holder, f.chain.length > 1), f.publisher, publicationRequestFields('POST', route, full));
   let res: Response;
   try {
     res = await safeFetch(`${f.url}${route}`, {
