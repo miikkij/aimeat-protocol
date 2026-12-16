@@ -16,6 +16,7 @@
  *   the account holder reads every turn.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=a2a-task-fence
  * @version-history
+ *   2026-12-16 -- Another account's owner is refused 403 on the task, and the turn list is read back.
  *   2026-12-16 -- Initial (F-ddd27dc3a2, F-2f84610792, coherence C2; security review portion 21).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -119,6 +120,16 @@ async function run(): Promise<void> {
         assert(!turns.includes('Let me read this.'), `no turn was filed, got ${JSON.stringify(turns)}`);
         const task = await json(`/v1/agents/v2/tasks/${ownerTask}`, alice.token);
         assert(task.status === 200 && task.body.data.task.taskId === ownerTask, `the account holder reads the task, got ${task.status}`);
+    });
+
+    await test('another account\'s owner sending a turn to that task is refused with 403 ACCESS_DENIED, and no turn is written', async () => {
+        const bob = await registerOwner(BASE, `a2fb${stamp}`);
+        const res = await fetch(endpoint(alice.name, worker.name), rpcInit(bob.token, 'SendMessage', {
+            message: { messageId: `x-${stamp}`, role: 'ROLE_USER', taskId: ownerTask, parts: [{ text: 'From outside the account.' }] },
+        }));
+        const body = await res.json().catch(() => null) as any;
+        assert(res.status === 403 && body?.error?.code === 'ACCESS_DENIED', `expected 403 ACCESS_DENIED, got ${res.status} ${JSON.stringify(body?.error)}`);
+        assert(!(await ownerTurns(ownerTask)).includes('From outside the account.'), 'no turn was filed');
     });
 
     await test('message/stream with that taskId is refused the same way', async () => {

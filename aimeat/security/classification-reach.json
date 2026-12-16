@@ -1598,7 +1598,7 @@
     },
     "src/services/connector/registry.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-10-10, the node's own read: the owner's connector record (agents.connectors.registry), which the registry reads to list, rename and forget connectors and holds no content anybody classified."
     },
@@ -2940,10 +2940,11 @@
     },
     "src/services/mcp-client/grants.ts": {
       "reads": {
-        "listMemory": 1,
-        "getMemory": 1
+        "listMemory": 3,
+        "getMemory": 4,
+        "listDeletedMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records. Reviewed again 2026-12-16 (security review portion 21, coherence C3 and C4): the reads that move a grant written under a server's slug to the server's id (splitSlugGrant), remove the grants of a detached server (removeMcpGrantsOfServer) and remove an erased person's grants, the revoked ones in the bin included (removeMcpGrantsOfOwner). Every read is of the grant records in the mcp-grant namespace, which hold tool names, locked arguments and limits the owner set, and no content anybody classified; none is shown to a caller."
     },
     "src/services/mcp/tasks.ts": {
       "reads": {

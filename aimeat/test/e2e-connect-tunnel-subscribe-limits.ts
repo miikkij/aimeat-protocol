@@ -13,6 +13,8 @@
  *   record written in a subscribed space is still pushed.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-connect-tunnel-subscribe-limits
  * @version-history
+ *   v1.1.0 — 2026-12-16 — Test 4: another account's agent is refused the space and its owner's write is
+ *     refused 403, followed by alice's read.
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 21).
  */
 import { TunnelClient } from './helpers/tunnel-harness.js';
@@ -84,6 +86,26 @@ await test('3. at the limit, a space already held is accepted again, and a recor
   }
   assert(pushed !== null && String(pushed.id ?? '').includes(`${WS}|${SPACE}/n1`), `no workspace.record push for the subscribed space: ${JSON.stringify(pushed).slice(0, 200)}`);
   await socket!.close();
+});
+
+await test('4. another account: its agent is refused the space (access_denied) and its owner\'s write there is refused 403; alice reads nothing new', async () => {
+  const bob = await registerOwner(BASE, `subb${stamp}`);
+  const bobAgent = await makeAgent(BASE, bob, ['*'], `subbbot${stamp}`);
+  const t = await TunnelClient.connect(BASE, bobAgent.token);
+  await t.waitForBacklog(1000);
+  t.subscribe([{ organism_id: orgId, ws: WS, space: SPACE }]);
+  const ack = await t.waitForSubscribed(5000);
+  await t.close();
+  const rejected = (ack?.payload as Subscribed | undefined)?.rejected ?? [];
+  assert(rejected.length === 1 && rejected[0].reason === 'access_denied', `bob's agent: ${JSON.stringify(ack?.payload)}`);
+  const key = `organism.${orgId}.w.${WS}.${SPACE}.bob1`;
+  const write = await json('/v1/memory', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ key, value: { text: 'from bob' }, visibility: 'private' }) });
+  assert(write.status === 403, `bob's write into alice's workspace: ${write.status} ${JSON.stringify(write.body?.error)}`);
+  const read = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(alice.token) });
+  assert(read.status === 404, `alice reads no record bob wrote: ${read.status}`);
+  const listed = await json(`/v1/memory?prefix=${encodeURIComponent(`organism.${orgId}.w.${WS}.${SPACE}.`)}`, { headers: auth(alice.token) });
+  const keys = JSON.stringify(listed.body?.data ?? null);
+  assert(listed.status === 200 && keys.includes(`${SPACE}.n1`) && !keys.includes('bob1'), `alice's list of the space: ${listed.status} ${keys.slice(0, 300)}`);
 });
 
 finish();

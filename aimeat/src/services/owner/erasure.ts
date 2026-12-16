@@ -33,6 +33,8 @@
  *   2026-12-16 — step() moved to ./erasure-step.ts (the 800-line limit); the move changed nothing.
  *   2026-12-16 — The step publications removes the person's publications and the publications they follow
  *     (services/federation/publications/store.ts, federation phase E).
+ *   2026-12-16 — The write buffers held for the length of the erasure moved to erasure-holds.ts
+ *     (holdWriteBuffersForErasure) by pure extraction, when this file passed the 800-line limit.
  *   2026-12-16 — The step external_mark removes the outsider mark (services/account/external.ts), so the
  *     next person who registers the freed name is not an outsider (change-prover run on federation phase D).
  *   2026-12-16 — The step mcp_grants removes the permissions the person wrote for their agents and apps on
@@ -244,25 +246,10 @@ import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
 import { purgeOutboxFor } from '../federation/work/outbox.js';
 import { inSavepoint } from '../tolerant-step.js';
-import { evictAgentTelemetry, holdTelemetryForErasure } from '../telemetry-buffer.js';
+import { evictAgentTelemetry } from '../telemetry-buffer.js';
 import { removeWithClassificationAudit, flushClassificationAudit } from '../classification/audit.js';
-import { holdConsentAuditForErasure } from '../consent/audit-buffer.js';
-import { holdUsageForErasure } from '../usage/usage-buffer.js';
-import { holdWriteTallyForErasure } from '../data-map/write-tally-buffer.js';
-import { holdValueSignalsForErasure } from '../value/signal-buffer.js';
-import { holdDataCountsForErasure } from '../value/data-buffer.js';
-import { holdScopeUseForErasure } from '../scope/use.js';
-import { holdStandingUseForErasure } from '../ai-standing/use.js';
-import { holdAgentRefusalsForErasure } from '../agent/refusals.js';
-import { holdCallTimingsForErasure } from '../call-timing.js';
-import { holdPartyActivityForErasure } from '../parties/activity.js';
-import { holdReceiverLogsForErasure } from '../receivers/deliveries.js';
-import { holdWriteClassificationForErasure } from '../classify-on-write.js';
-import { holdContentIntakeForErasure } from '../content/intake.js';
-import { holdContentRiskForErasure } from '../content/risk-intake.js';
+import { holdWriteBuffersForErasure } from './erasure-holds.js';
 import { eraseContentRiskOf } from '../content/risk-erasure.js';
-import { holdVisibilityForErasure } from '../visibility/visibility-counter.js';
-import { holdBehaviourForErasure } from '../visibility/behaviour-counter.js';
 import { purgeExceptions } from '../classification/exceptions.js';
 import { eraseAppMembership } from '../app/member-erasure.js';
 import { eraseAppDesignSpecsOf } from '../app/design-spec.js';
@@ -891,23 +878,7 @@ export async function eraseOwner(
   const account = { name, ghii };
   const releases: Array<() => void> = [];
   try {
-    releases.push(await holdConsentAuditForErasure(account));
-    releases.push(await holdUsageForErasure(account));
-    releases.push(await holdWriteTallyForErasure(account));
-    releases.push(await holdValueSignalsForErasure(account));
-    releases.push(await holdDataCountsForErasure(account));
-    releases.push(await holdScopeUseForErasure(account));
-    releases.push(await holdStandingUseForErasure(account));
-    releases.push(await holdAgentRefusalsForErasure(account));
-    releases.push(await holdCallTimingsForErasure(account));
-    releases.push(await holdPartyActivityForErasure(account));
-    releases.push(await holdReceiverLogsForErasure(account));
-    releases.push(await holdWriteClassificationForErasure(account));
-    releases.push(await holdContentIntakeForErasure(account));
-    releases.push(await holdContentRiskForErasure(account));
-    releases.push(await holdTelemetryForErasure(account));
-    releases.push(await holdVisibilityForErasure(account));
-    releases.push(await holdBehaviourForErasure(account, storage));
+    await holdWriteBuffersForErasure(account, storage, releases);
     // The cascade deletes the classification audit rows of the person's content and renames the person
     // where they were the reader of someone else's. A row that waits in memory, or is being written
     // while the cascade runs, would be stored after it and bring the erased person back into the log
