@@ -6,6 +6,9 @@
  *   agentGaii). Agent registration creates one, so this unblocks POST /v1/agents. Translated 1:1 from the
  *   Prisma implementation.
  * @version-history
+ *   v1.2.1 — 2026-12-16 — updateOnboarding clears readinessOverride when the update names it with no value,
+ *     as SQLite does; it skipped the field, so an owner's clear answered 200 and the override stayed (nightly
+ *     2026-12-16, e2e-refusals-agents on PostgreSQL).
  *   v1.2.0 — 2026-11-09 — getOnboardingMany: many agents' records in one IN query.
  *   v1.1.0 — 2026-09-09 — listOnboardingByOwner deleted: no caller.
  *   v1.0.0 — 2026-07-15 — Phase 5: agent onboarding on Postgres+Kysely.
@@ -100,7 +103,9 @@ export const agentOnboardingMethods = {
     if (updates.operationalHealth !== undefined) data.operationalHealth = updates.operationalHealth ?? null;
     if (updates.healthComponents !== undefined) data.healthComponents = jsonb(updates.healthComponents ?? null);
     if (updates.healthRecalculatedAt !== undefined) data.healthRecalculatedAt = updates.healthRecalculatedAt ? new Date(updates.healthRecalculatedAt) : null;
-    if (updates.readinessOverride !== undefined) data.readinessOverride = jsonb(updates.readinessOverride ?? null);
+    // The override is cleared by naming it with no value (DELETE /v1/agents/:name/onboarding/override), as
+    // SQLite's merge clears it; skipping an undefined value kept an override the owner had removed.
+    if ('readinessOverride' in updates) data.readinessOverride = jsonb(updates.readinessOverride ?? null);
     if (Object.keys(data).length === 0) return this.getOnboarding(agentGaii);
     const rows = await this.db.updateTable('AgentOnboarding').set(data as never).where('agentGaii', '=', agentGaii).returningAll().execute();
     return rows[0] ? toRecord(rows[0]) : null;
