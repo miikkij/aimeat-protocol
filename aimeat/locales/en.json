@@ -9549,7 +9549,8 @@
     "copyUrl": "Copy URL",
     "loadFailed": "This could not be loaded just now. Nothing was deleted. Try again in a moment.",
     "notLoadedNotSaved": "The current version did not load, so nothing was changed. Try again in a moment.",
-    "settingsNotLoaded": "Your saved settings did not load, so nothing was saved. Reload the page and try again."
+    "settingsNotLoaded": "Your saved settings did not load, so nothing was saved. Reload the page and try again.",
+    "remove": "Remove"
   },
   "compat": {
     "title": "Which AIs can read your memories automatically?",

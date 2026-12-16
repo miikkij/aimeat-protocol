@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-16: check:locale-keys-used, every literal t() key under public/ is in locales/en.json; check:jwt-session-row, a token minted with a session id writes its session row in the same function; check:test-types (slow, githubOnly), so CI runs the test typecheck that only `pnpm gate` ran before.
  *  - 2026-12-16: check:json-text-compare, no test under test/ compares two values as JSON text when an object can be on either side (PostgreSQL reorders a JSONB value's keys); sameJson in test/helpers/same-json.ts instead.
  *  - 2026-12-15: check:mail-mint-routes (slow), a route a caller with no credential reaches that sends mail or mints a credential or a session asks three questions (deactivated, two-step, a limiter), or the skip is listed in security/mail-mint-routes.json.
  *  - 2026-12-15: check:test-readbacks, Rule 2b in the registered E2E suites: no new write asserted done without a read-back, and no new refused write without a later read (security/test-readback-baseline.json).
@@ -145,6 +146,12 @@ export const FAST_CHECKS = [
     // Wish wish-tarkistus-luokalle-jsonb-key-order-text-compare (2026-12-16): e2e-help and
     // e2e-refusals-ai-3 compared JSON text, and PostgreSQL's JSONB key order turned them red.
     { script: 'check:json-text-compare', label: 'No test compares two values as JSON text when an object can be on either side; sameJson instead' },
+    // Pitfall review 2026-12-16 (docs/pitfalls.md §5): t() shows the raw key when en.json lacks it,
+    // and common.remove had been the tooltip of every removable tag with no label of its own.
+    { script: 'check:locale-keys-used', label: 'Every literal t() key a page asks for exists in locales/en.json' },
+    // Pitfall review 2026-12-16 (docs/pitfalls.md §21): device authorization and ecosystem apps each
+    // minted a token with a session id and no row, so the owner's Delete could not revoke it.
+    { script: 'check:jwt-session-row', label: 'A token minted with a session id has its session row written in the same function, so revocation reaches it' },
     // Wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli (2026-10-27): about 370
     // Zod strings had no length limit, and 46 of about 790 writing routes checked their body by schema.
     { script: 'check:string-bounds', label: 'Every Zod string under src/ has a length limit from models/input-limits.ts' },
@@ -231,6 +238,10 @@ export const FAST_CHECKS = [
     // Built on 2026-09-03 for exactly this axis and wired into nothing until 2026-09-14, when an
     // agent's company update dropped organism_id in silence: REST took the field and MCP did not.
     { script: 'check:field-reach', label: 'A record field REST can set, an agent can set too, and a tool parameter is read by its route', slow: true, githubOnly: true },
+    // About 100 s and a 12 GB heap: tsc over src/ and test/ together (docs/pitfalls.md §26). Until
+    // 2026-12-16 only `pnpm gate` ran it, which the finishing order no longer runs, and 128 test
+    // files had gained 317 type errors by then. CI runs it after the push; `pnpm ready` does not.
+    { script: 'check:test-types', label: 'No test file gains a type error against the current code; the per-file baseline only shrinks', slow: true, githubOnly: true },
     { script: 'check:liaison-surface', label: 'Published surfaces match, and neither needs a release' },
     // About 85 s: it builds the compiler's call graph of src/ to follow each public route's handler.
     { script: 'check:mail-mint-routes', label: 'A route without a credential that mails or mints asks whether the account is deactivated, whether two-step sign-in covers it and a rate limiter, or the skip is listed with its reason', slow: true },

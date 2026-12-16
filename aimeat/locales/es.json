@@ -10313,7 +10313,8 @@
     "copyUrl": "Copiar la URL",
     "loadFailed": "No se pudo cargar en este momento. No se ha borrado nada. Inténtalo de nuevo en un momento.",
     "notLoadedNotSaved": "La versión actual no se cargó, así que no se cambió nada. Inténtalo de nuevo en un momento.",
-    "settingsNotLoaded": "Tu configuración guardada no se cargó, así que no se guardó nada. Vuelve a cargar la página e inténtalo de nuevo."
+    "settingsNotLoaded": "Tu configuración guardada no se cargó, así que no se guardó nada. Vuelve a cargar la página e inténtalo de nuevo.",
+    "remove": "Quitar"
   },
   "compat": {
     "title": "¿Qué IA pueden leer tus recuerdos por su cuenta?",

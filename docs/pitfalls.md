@@ -108,7 +108,7 @@ number is never reused.
 ## 5. i18n & locales
 *Symptoms: a raw key rendered instead of text, a key present in one language only.*
 
-- **`t()` silently returns the raw key on a miss** — if you see `profile.apps.foo` on screen, the key is missing or the path is wrong. Locales mix **flat dotted keys and nested objects**; check the PARSED path, not a grep (a flat `"a.b.c"` and a nested `a:{b:{c}}` look the same to grep but resolve differently). The generator emits flat keys (`"tab.search": "Haku"`), so `t()` must check the flat key before the nested path.
+- **`t()` silently returns the raw key on a miss** — if you see `profile.apps.foo` on screen, the key is missing or the path is wrong. Locales mix **flat dotted keys and nested objects**; check the PARSED path, not a grep (a flat `"a.b.c"` and a nested `a:{b:{c}}` look the same to grep but resolve differently). The generator emits flat keys (`"tab.search": "Haku"`), so `t()` must check the flat key before the nested path. Since 2026-12-16 `pnpm check:locale-keys-used` refuses a literal `t('a.b')` under `public/` that `en.json` lacks (its first find was `common.remove`, the tooltip of every removable tag); a key built at run time is still yours to check.
 
 ## 6. Identity, auth & scopes
 *Symptoms: an anon request treated as authed, a guard lost when a route was replaced, a requested field silently dropped.*
@@ -174,7 +174,7 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 ## 21. A check placed behind a global middleware's early return
 *Symptoms: revocation that "works" in storage while the credential is still accepted.*
 
-- **A revocation you cannot address is not a revocation.** A JWT can be revoked by exact token hash, and the owner pressing Delete never sees the string. That is why the session id inside the token has to be tracked at MINT time: `POST /v1/auth/token` wrote a session row from the start, device authorization did not, and device auth is how real agents connect. `isSessionRevoked` answers "not revoked" for a session it has never heard of, so the missing row read as permission.
+- **A revocation you cannot address is not a revocation.** A JWT can be revoked by exact token hash, and the owner pressing Delete never sees the string. That is why the session id inside the token has to be tracked at MINT time: `POST /v1/auth/token` wrote a session row from the start, device authorization did not, and device auth is how real agents connect. `isSessionRevoked` answers "not revoked" for a session it has never heard of, so the missing row read as permission. Ecosystem apps repeated it. Since 2026-12-16 `pnpm check:jwt-session-row` refuses an `issueJWT(..., sessionId)` whose function writes no session row.
 
 ## 23. A throwaway node that is not throwaway
 *Symptoms: a scratch server you started with its own env file writes into the developer's dev database; test data appears beside real work; the log says PostgreSQL when the env file said sqlite.*
@@ -186,7 +186,7 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 
 *Symptoms: a function gains a required parameter, and the tests still pass, because both sides of an assertion degrade the same way.*
 
-- `tsconfig.json` leaves `test/` out. `pnpm check:test-types` typechecks the test tree against a per-file count that may only shrink (`security/test-types-baseline.json`). Only `pnpm gate` runs it (`aimeat/scripts/gate.ts`), not `pnpm check:fast`, `pnpm ready` or CI, so after a signature change run it yourself. A file that already has errors can still hide a new wrong call among them.
+- `tsconfig.json` leaves `test/` out. `pnpm check:test-types` typechecks the test tree against a per-file count that may only shrink (`security/test-types-baseline.json`). CI runs it on `main` after the push (`githubOnly` in `FAST_CHECKS`, since 2026-12-16) and `pnpm gate` runs it, but `pnpm check:fast` and `pnpm ready` do not, so after a signature change run it yourself (about 100 s). Until 2026-12-16 only `pnpm gate` ran it, and 128 test files had gained 317 errors in the weeks nobody ran that. A file that already has errors can still hide a new wrong call among them.
 - **When a test compares two things the same bug can empty, assert the thing is non-empty as well.** `expect(a).toEqual(b)` is satisfied by `[] === []`, and that is exactly what a shared failure produces (2026-08-26: `defaultLayout(surface)` gained a required `config`, two tests kept the old call, and an empty layout equalled an empty layout).
 
 ## 27. A backtick inside a template literal: SQL, and an htm view
@@ -368,7 +368,7 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 
 *Symptoms: every suite passes and every new refusal test failed first against the old code, and then a person or a review finds that something the product is built to do no longer works: a shared extension cannot use the caller's own key, the owner's chat AI or app fails on first use, an already-published app gets 403, an anonymous landing page loses a popup, old schedules stop firing.*
 
-- **Where it lives now.** The rule is invariant 20 of `docs/coding-guidelines/security-development-dna.md` (a fix makes a use safe and never removes it), the review that finds a lost use is `.claude/skills/security-audit/AIMEAT-PURPOSE.md`, and `pnpm gate` runs the purpose tier (`pnpm test:e2e:purpose:*`) wherever it runs the guard tier (`aimeat/scripts/gate.ts`). `pnpm ready` and CI on `main` do not run the purpose tier (the nightly sweep runs its suites among all the others), so run `pnpm gate` or the purpose scripts yourself for a security fix. A use with no purpose suite is still found only by that review. The tell: a fix whose only new tests are refusals.
+- **Where it lives now.** The rule is invariant 20 of `docs/coding-guidelines/security-development-dna.md` (a fix makes a use safe and never removes it), the review that finds a lost use is `.claude/skills/security-audit/AIMEAT-PURPOSE.md`, and `pnpm gate` runs the purpose tier (`pnpm test:e2e:purpose:*`) wherever it runs the guard tier (`aimeat/scripts/gate.ts`). `pnpm ready` and CI on `main` do not run the purpose tier, and `pnpm gate` is not in the finishing order, so the nightly sweep, which runs the purpose suites among all the others, is where a lost use shows up if nobody looked before. For a security fix, run `pnpm test:e2e:purpose:sqlite` yourself before `pnpm ready`. A use with no purpose suite is still found only by that review. The tell: a fix whose only new tests are refusals.
 
 ## 128. A page every node serves with the same text is a duplicate across nodes, and a canonical link to itself makes it compete
 

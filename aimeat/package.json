@@ -197,6 +197,8 @@
     "check:unit-clock-bounds": "tsx scripts/check-unit-clock-bounds.ts",
     "check:load-dependent-timing": "tsx scripts/check-load-dependent-timing.ts",
     "check:json-text-compare": "tsx scripts/check-json-text-compare.ts",
+    "check:locale-keys-used": "tsx scripts/check-locale-keys-used.ts",
+    "check:jwt-session-row": "tsx scripts/check-jwt-session-row.ts",
     "check:unbounded-lists": "tsx scripts/check-unbounded-lists.ts",
     "check:process-local": "tsx scripts/check-process-local.ts",
     "check:pooler-safe": "tsx scripts/check-pooler-safe.ts",

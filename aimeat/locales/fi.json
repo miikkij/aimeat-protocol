@@ -10316,7 +10316,8 @@
     "copyUrl": "Kopioi URL",
     "loadFailed": "Tätä ei voitu ladata juuri nyt. Mitään ei poistettu. Yritä hetken päästä uudelleen.",
     "notLoadedNotSaved": "Nykyinen versio ei latautunut, joten mitään ei muutettu. Yritä hetken päästä uudelleen.",
-    "settingsNotLoaded": "Tallennetut asetuksesi eivät latautuneet, joten mitään ei tallennettu. Lataa sivu uudelleen ja yritä sitten uudestaan."
+    "settingsNotLoaded": "Tallennetut asetuksesi eivät latautuneet, joten mitään ei tallennettu. Lataa sivu uudelleen ja yritä sitten uudestaan.",
+    "remove": "Poista"
   },
   "compat": {
     "title": "Mitkä tekoälyt osaavat lukea muistisi automaattisesti?",
