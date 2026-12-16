@@ -352,7 +352,8 @@ export async function fetchServiceSummary(
 /**
  * One heartbeat cycle: purge the de-peered peers whose grace has ended, then ping every active or
  * degraded peer that is due, with a signed heartbeat that names the peer (audienceProof), and record
- * the outcome: active and last-seen on a 2xx, degraded after 3 failures in a row and offline after 10.
+ * the outcome: active and last-seen on a 2xx that names no node or the peer itself (an answer naming
+ * another node is a failure, and the service summary is not read from it), degraded after 3 failures in a row and offline after 10.
  *
  * Exported so a test can run a cycle against a real peer and a dead one (QA audit F18-03); the node
  * runs it from startHeartbeatJob. `opts.everyPeer` ignores the per-peer stagger, which otherwise

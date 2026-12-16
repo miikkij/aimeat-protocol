@@ -89,6 +89,19 @@ describe('assembleBook reads each peer card under a byte ceiling', () => {
     expect(stored?.nodes.map(n => n.node_id)).toEqual(['node-a']);
     expect(peers.get('node-big')?.nodeCardHash).toBeUndefined();
   });
+
+  it('skips a card that names another node than the peer, and keeps the others', async () => {
+    // A peer's address came to serve a rebuilt node under a new id: its card named a node this one
+    // never linked to, and the primary signed it into the book for every leaf. Red on book.ts v1.1.x.
+    const storage = fresh();
+    answers.set('https://a.example/v1/federation/node-card', JSON.stringify({ data: card('node-a', 'https://a.example') }));
+    answers.set('https://old.example/v1/federation/node-card', JSON.stringify({ data: card('node-rebuilt', 'https://old.example') }));
+    const peers = new Map([['node-a', peer('node-a', 'https://a.example')], ['node-old', peer('node-old', 'https://old.example')]]);
+
+    const book = await assembleBook(primaryConfig, storage, peers);
+    expect(book.nodes.map(n => n.node_id)).toEqual(['node-a']);
+    expect(peers.get('node-old')?.nodeCardHash).toBeUndefined();
+  });
 });
 
 describe('pullBook reads the primary book under a byte ceiling', () => {

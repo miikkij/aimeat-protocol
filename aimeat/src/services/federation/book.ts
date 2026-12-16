@@ -19,6 +19,9 @@
  *   - readPeerOperators(peer, timeoutMs) — the operator GHIIs a peer's own node card names
  * @usage import { buildNodeCard, assembleBook, getActiveBook } from './book.js';
  * @version-history
+ *   2026-12-16 — assembleBook skips a peer's card that names another node id than the peer, as
+ *     readPeerOperators already did: a peer address that came to serve a rebuilt node had put that
+ *     node, never linked, into the signed book.
  *   v1.0.0 — 2026-06-19 — Initial federation book (node-card + primary assembly + signed doc).
  *   v1.0.1 — 2026-10-05 — The operator accounts are found with isOperatorAccount (secaudit 2026-10, C2).
  *   v1.1.0 — 2026-10-16 — The book is signed over canonical JSON (sorted keys). It was signed over
@@ -267,6 +270,12 @@ export async function assembleBook(config: AimeatConfig, storage: Storage, peers
         throw err;
       }
       const card = body?.data;
+      // The card must be the peer's own: an address that came to serve another node (one rebuilt
+      // under a new id) would otherwise put a node this one never linked to into the signed book.
+      if (card && card.node_id !== peer.nodeId) {
+        logger.warn('assembleBook: skip a node card that names another node than the peer', { peer: peer.nodeId, card: String(card.node_id) });
+        continue;
+      }
       if (card && card.listed) {
         nodes.push(card);
         const p = peers.get(peer.nodeId);
