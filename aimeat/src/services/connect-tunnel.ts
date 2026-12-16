@@ -25,6 +25,8 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-17 -- The subscription limit is asked again after the access read, so subscribe frames sent
+ *     together cannot pass it side by side (change-prover run of security review portion 21).
  *   2026-12-16 -- A dm.inbound push and the backlog's messages carry the content risk marks the inbox read
  *     gives (connect-tunnel/dm-reach.ts, connect-tunnel/push.ts; security review portion 21, F-e0e3ec6959).
  *   2026-12-16 -- The attach frame asks tunnelHolderRefusal, the rule the upgrade asks too, so the node's
@@ -626,6 +628,12 @@ export class ConnectTunnelManager implements TunnelControlTarget {
    * agent re-subscribes after a reconnect (subscriptions die with the socket) and then does its one
    * catch-up read per the client design.
    */
+  /** True when `ref` is a new space for `principal` and the identity already holds SPACE_SUBSCRIPTIONS_MAX. */
+  private overSubscriptionLimit(principal: string, ref: WorkspaceSpaceRef): boolean {
+    const held = this.subscriptions.get(principal);
+    return (held?.size ?? 0) >= SPACE_SUBSCRIPTIONS_MAX && !held?.has(spaceKeyOf(ref.organism_id, ref.ws, ref.space));
+  }
+
   private async handleSubscribe(conn: ConnectConnection, frame: ConnectFrame): Promise<void> {
     const specs = Array.isArray(frame.spaces) ? frame.spaces : [];
     const accepted: WorkspaceSpaceRef[] = [];
@@ -636,13 +644,12 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       // Bounded before the access read (F-e7add2c4c8): a name past the length limit, and a new space
       // past the identity's limit, are refused with their reason; a space already held is accepted again.
       if (!spaceRefWithinLimit(ref)) { rejected.push({ organism_id: ref.organism_id.slice(0, 64), ws: ref.ws.slice(0, 64), space: ref.space.slice(0, 64), reason: 'too_long' }); continue; }
-      const held = this.subscriptions.get(conn.principal);
-      if ((held?.size ?? 0) >= SPACE_SUBSCRIPTIONS_MAX && !held?.has(spaceKeyOf(ref.organism_id, ref.ws, ref.space))) {
-        rejected.push({ ...ref, reason: 'limit_reached' });
-        continue;
-      }
+      if (this.overSubscriptionLimit(conn.principal, ref)) { rejected.push({ ...ref, reason: 'limit_reached' }); continue; }
       const allowed = await this.canPrincipalReadSpace(conn, ref.organism_id, ref.ws);
       if (!allowed) { rejected.push({ ...ref, reason: 'access_denied' }); continue; }
+      // Asked again after the access read: frames of one identity run side by side, and each passed the
+      // first check before any of them added its space (change-prover run of portion 21).
+      if (this.overSubscriptionLimit(conn.principal, ref)) { rejected.push({ ...ref, reason: 'limit_reached' }); continue; }
       this.addSubscription(conn.principal, ref);
       accepted.push(ref);
     }
