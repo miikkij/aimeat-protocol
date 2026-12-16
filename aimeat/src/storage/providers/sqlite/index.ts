@@ -15,6 +15,8 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-16 — AIMEAT_SQLITE_REVERSE_UNORDERED=1 turns on reverse_unordered_selects, for a test
+ *     run that finds a query relying on an order it has no ORDER BY for (pitfall review 2026-12-16).
  *   2026-12-10 — Every write transaction begins IMMEDIATE: storage.transaction() and the default call
  *     of db.transaction(fn). A DEFERRED one failed with "database is locked" when another connection
  *     committed between its first read and its first write (nightly sweep, e2e-production-size).
@@ -205,6 +207,12 @@ export class SqliteStorage {
     const makeTransaction = this.db.transaction.bind(this.db);
     this.db.transaction = ((fn: Parameters<typeof makeTransaction>[0]) => makeTransaction(fn).immediate) as typeof this.db.transaction;
     this.db.pragma('foreign_keys = ON');
+    // A test lane only (docs/pitfalls.md §7): SQLite then returns a query with no ORDER BY in the
+    // reverse of its usual order, which is how SQLite's own documentation says to find code that
+    // depends on an order it was never promised. PostgreSQL promises none either, and a pick of "the
+    // first row" answered differently on the two backends twice (a password reset that refused the
+    // newest code; a hook binding a second owner could take). Never set on a running node.
+    if (process.env.AIMEAT_SQLITE_REVERSE_UNORDERED === '1') this.db.pragma('reverse_unordered_selects = ON');
     initializeSchema(this.db);
     applyMemoryQueryIndexes(this.db);
     applyMemoryTotals(this.db);
