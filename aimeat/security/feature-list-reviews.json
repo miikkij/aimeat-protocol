@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:e178786b49b3a76ac47e2e12"
+      "digest": "sha256:2652156a384e332c83d2ddb4"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-16",
@@ -1305,7 +1305,7 @@
     },
     "18. Federation and your own node": {
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
-      "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
+      "aimeat/src/services/federation.ts": "fab19ed8bd8cdc61",
       "aimeat/src/services/settlement-ceiling.ts": "90ef28fce53d76cb",
       "aimeat/src/routes/federation-peer/agreements.ts": "3bfafd32fc4bac3a",
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",

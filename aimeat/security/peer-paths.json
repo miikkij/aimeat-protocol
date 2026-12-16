@@ -216,8 +216,8 @@
       "why": "A trust notice goes to the active peers except its target, with validateOutboundUrl first and peerFetch (no redirect, a time limit, a read ceiling); each is signed for that peer with the audience proof naming its node id. Only the peer's answer is read (QA audit S6-06, 2026-10-16)."
     },
     "src/services/federation.ts": {
-      "count": 7,
-      "why": "resolveGaii answers an active peer's url (work routing then refuses a peer with allowRouting off); the heartbeat pings every active peer, a peer sharing no catalogue receiving uptime only."
+      "count": 8,
+      "why": "resolveGaii answers an active peer's url (work routing then refuses a peer with allowRouting off); the heartbeat pings every active peer, a peer sharing no catalogue receiving uptime only, and counts an answer as the peer alive only when it names no node or the peer's own node id (an address that came to serve another node is a failed heartbeat, 2026-12-16)."
     },
     "src/services/mandate/check.ts": {
       "count": 4,
