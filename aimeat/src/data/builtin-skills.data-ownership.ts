@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-16 — Section 6: erasure removes the outsider mark of a person an invitation brought in from
+ *     outside (services/owner/erasure.ts step external_mark).
  *   2026-12-16 — Section 4: a restored workspace document returns to its place in its section
  *     (services/workspace/member-changes.ts refileRestoredDocument).
  *   2026-12-16 — Section 4: a workspace document's comments stay while a copy can come back and go with its
@@ -561,7 +563,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   and its log go too, so whoever takes the name next gets a new identifier and never opens those
   member accounts. Their list of mandates goes too, with the mandates other people's agents showed
   them; the mandates the node signed for their agents stay as signed statements, and their check
-  answers withdrawn, never in force. A record that a session of theirs wrote while the erasure ran goes too: after the
+  answers withdrawn, never in force. When an invitation brought them in from outside the company, the
+  record of their stay (its end and the organisms it was for) goes too, so whoever takes the name next
+  is not an outsider. A record that a session of theirs wrote while the erasure ran goes too: after the
   erasure, while nobody holds the name, the node deletes their memory and their agents' memory once
   more. Their name becomes free for
   someone else. When one of the erasure's clean-up steps fails, their account is erased all the same,

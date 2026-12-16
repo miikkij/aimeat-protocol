@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-16 — The step external_mark removes the outsider mark (services/account/external.ts), so the
+ *     next person who registers the freed name is not an outsider (change-prover run on federation phase D).
  *   2026-12-15 — The step mandate_book removes the person's mandate book (`sys:mandate` book.<ghii>,
  *     services/mandate/book.ts), and the sweep after the commit removes it once more; the erasure had
  *     left it, with the names and texts of the mandates shown to the person (security review). The
@@ -291,6 +293,7 @@ import { dropHeldContentOfOwner } from '../publish-requests/public-update-conten
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
+import { forgetExternalMark } from '../account/external.js';
 import { forgetPendingErasure, isErasureReservation, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
 
 export interface OwnerErasureResult {
@@ -781,6 +784,9 @@ export async function eraseOwner(
 
     // The feedback this person gave on other people's apps: their words, kept in each app's record,
     // which the cascade never sees. The Messages threads go with the person's mailbox.
+    // The outsider mark is keyed by the account name, which a new person can take (account/external.ts).
+    await step('external_mark', async () => (await forgetExternalMark(storage, name)) ? 'external_mark' : null, deletionLog, storage, failed);
+
     await step('app_feedback_given', async () => {
       const n = await eraseFeedbackGivenBy(storage, ghii);
       return n ? `app_feedback_given:${n}` : null;

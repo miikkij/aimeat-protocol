@@ -6,6 +6,9 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The password relay refuses a person of a node whose role in a network names its calls
+ *     (403 CALLS_ONLY, network/role-calls.ts), as the attestation sign-in does: a session of their own
+ *     would reach everything (change-prover run on federation phase D).
  *   2026-12-15 — POST /v1/ghii with an address another account proved answers 201 as a fresh
  *     registration does, in place of 409 EMAIL_TAKEN, which told anyone whether the address has an
  *     account. The account is made without the address, and the address holder is mailed a sign-in
@@ -121,6 +124,7 @@ import { eraseOwner } from '../../services/owner/erasure.js';
 import { passwordSignInRefusal, passwordWayInRefusal, newPasswordRefusal, twoStepCovers } from '../../services/sign-in-policy.js';
 import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepSetupAnswer } from './login-two-step.js';
+import { roleCallsFor } from '../../services/federation/network/role-calls.js';
 
 export function registerRegisterLoginRoutes(
     router: Router,
@@ -458,6 +462,14 @@ export function registerRegisterLoginRoutes(
                 || !tierCeiling(coerceTier(homePeer.tier)).allowFederatedAuth) {
                 res.status(403).json(error(config.nodeId, 'FEDERATION_AUTH_NOT_ALLOWED',
                     'This node does not accept sign-ins from there. Sign in on your home node instead.'));
+                return;
+            }
+
+            // A node whose role in a network names its calls reaches this node only through those calls,
+            // here as on the attestation sign-in (routes/ghii/login-federated.ts; federation phase D.2).
+            if (await roleCallsFor(storage, config.nodeId, homePeer.nodeId)) {
+                res.status(403).json(error(config.nodeId, 'CALLS_ONLY',
+                    `Use your own node: the people of ${homePeer.nodeId} reach this node only through the calls its role in the network names.`));
                 return;
             }
 

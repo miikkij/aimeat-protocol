@@ -68,6 +68,7 @@
  *     aimeat_skill_unlink and aimeat_agent_mode_set run to their result and read back (stub scan batch B).
  *   2026-12-14 -- e2e-tool-coverage-admin.ts joins the list (not the guard tier): operator tools run to their
  *     result and read back (stub scan batch A).
+ *   2026-12-16 -- e2e-federation-calls-only-relay.ts joins the list (not the guard tier): the password relay refuses a calls-only node's person (federation phase D).
  *   2026-12-16 -- e2e-federation-outsiders.ts joins the list (not the guard tier): outsiders on a company node (federation phase D).
  *   2026-12-16 -- e2e-federation-network-reach.ts joins the list (not the guard tier): network visibility, the directory and the open role (federation phase C.2 to C.4).
  *   2026-12-16 -- e2e-federation-own-nodes.ts joins the list (not the guard tier): a person's own nodes with no approval (federation phase C.1).
@@ -1447,6 +1448,7 @@ const ALL_SUITES = [
     'test/e2e-federation-own-nodes.ts',
     'test/e2e-federation-network-reach.ts',
     'test/e2e-federation-outsiders.ts',
+    'test/e2e-federation-calls-only-relay.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

@@ -18,6 +18,8 @@
  *   2026-12-15 -- aimeat-node-guide, register: an email another account confirmed is answered as a new
  *     one, the account is made without it and the address's own account gets a sign-in link
  *     (routes/ghii/register-login.ts; F-fb2e87eb74).
+ *   2026-12-16 -- aimeat-node-guide: a person of a node whose role in a network names its calls gets no
+ *     session here, by either sign-in (403 CALLS_ONLY; federation phase D.2).
  *   2026-12-15 -- aimeat-node-guide, device authorization step 2: an agent or ecosystem app holding
  *     account:security may approve at POST /v1/agents/verify (routes/agents/device-auth.ts).
  *   2026-12-14 -- manage-my-profile-data: an agent's memory call reads and writes its own records by
@@ -441,7 +443,9 @@ Fetch these in order of depth; each is self-describing:
   /v1/federation/auth/attest\` there with \`{ audience: "<this node's id>" }\` gives \`attestation\` and
   \`signature\`, and \`POST /v1/ghii/login/federated\` here with both gives a visitor session (role
   \`federated\`). \`POST /v1/ghii/login\` with \`name@their-node\` answers 409 \`FEDERATED_SIGN_IN_AT_HOME\`
-  when the home node signs attestations.
+  when the home node signs attestations. When their node's role in a network names its calls (a project
+  node), both answer 403 \`CALLS_ONLY\`: they work from their own node, and the calls the role names reach
+  this node from there.
 - Sign in with the password, as above. The older sign-in with the account's Ed25519 key
   (\`POST /v1/auth/token\` with \`owner\`) is removed in node 4.0.0; a script uses a personal access
   token or device authorization instead.

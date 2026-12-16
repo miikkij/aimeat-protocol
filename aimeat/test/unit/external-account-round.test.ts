@@ -8,6 +8,8 @@
  *   e2e-federation-outsiders proves the invitation path; the day passing is proved here.
  * @usage pnpm exec vitest run test/unit/external-account-round.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-16 — An account the operator opens again after the round closed it stays open, and a
+ *     later invitation with a later end opens a new period (change-prover run on federation phase D).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase D.1).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -21,6 +23,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { EXTERNAL_GAII, externalMarkOf, markExternal } from '../../src/services/account/external.js';
 import { closeEndedExternals } from '../../src/services/account/external-round.js';
+import { reactivateOwnerByOperator } from '../../src/services/owner/lifecycle.js';
 
 const SQLITE_PATH = `./test/.external-account-round-${process.pid}.db`;
 let storage: Storage;
@@ -57,5 +60,14 @@ describe('an outsider account closes after its last day', () => {
     expect(await externalMarkOf(storage, 'running')).not.toBeNull();
     // The round again closes nothing more.
     expect(await closeEndedExternals(storage)).toBe(0);
+
+    // The operator opens the closed account again: the next round leaves it open.
+    expect((await reactivateOwnerByOperator(storage, 'ended')).ok).toBe(true);
+    expect(await closeEndedExternals(storage)).toBe(0);
+    expect((await storage.getOwner('ended'))?.disabledAt).toBeFalsy();
+    expect((await externalMarkOf(storage, 'ended'))?.closedAt).toBeTruthy();
+    // A new invitation with a later end opens a new period, which the round closes when it ends.
+    const renewed = await markExternal(storage, 'ended', { days: 5, organismId: 'org-3' });
+    expect(renewed.closedAt).toBeUndefined();
   });
 });

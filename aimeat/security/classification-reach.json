@@ -692,9 +692,9 @@
     },
     "src/services/account/external.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-12-16 (federation phase D.1), the node's own read: one outsider mark (account name and end date) under the node's own namespace, read to decide what the account may list and create."
+      "why": "Reviewed 2026-12-16 (federation phase D.1), the node's own read: one outsider mark (account name and end date) under the node's own namespace, read to decide what the account may list and create, and read once more by the erasure to know whether there is one to remove."
     },
     "src/services/account/event-task-keep.ts": {
       "reads": {

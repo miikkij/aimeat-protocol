@@ -28,6 +28,8 @@
  * @structure recordSections(deps, who) · othersHidden(value, mine)
  * @usage for await (const [key, value] of recordSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-16 — outsider_mark: the end of an outsider's stay and the organisms it was for
+ *     (services/account/external.ts, federation phase D.1).
  *   2026-12-15 — mandate_book: the person's mandates and the ones shown to them, which the erasure now
  *     removes (security review, mandates).
  *   2026-12-14 — person_log: the person's persistent identifier and its signed log (federation phase 4).
@@ -55,6 +57,7 @@ import { exceptionsOfOwner } from '../classification/exceptions.js';
 import { heldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import type { WhoExports } from './erased-store-tables.js';
+import { externalMarkOf } from '../account/external.js';
 
 /** The fields that name who wrote a part of a record. */
 const AUTHOR_FIELDS = new Set(['by', 'updatedBy', 'updatedByPrincipal', 'author', 'statusBy']);
@@ -136,6 +139,8 @@ export async function* recordSections(
   yield ['app_product_purchases', (await productPurchasesOf(storage, who.name)).map(({ cardPages: _pages, ...p }) => p)];
   yield ['app_feedback_received', (await appFeedbackRecordsOf(storage, who.name)).map(r => othersHiddenStatus(r, mine))];
   yield ['app_feedback_given', await feedbackGivenBy(storage, who.ghii)];
+  // An outsider's stay: its end and the organisms the invitations were for (federation phase D.1).
+  yield ['outsider_mark', await externalMarkOf(storage, who.name)];
   const roster = await appMembershipOf(storage, who.name);
   yield ['app_roster', {
     members: roster.members, requests: roster.requests, visits: roster.visits, plans: roster.plans,

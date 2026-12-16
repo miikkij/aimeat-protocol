@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-16 — external_mark, the outsider mark (services/account/external.ts, federation phase D.1).
  *   2026-12-15 — mandate_book, the person's mandate book (services/mandate/book.ts).
  *   2026-12-14 — person_log, the person's persistent identifier and its log (federation phase 4).
  *   v1.1.0 — 2026-12-13 — CASCADE_TABLES_IN_EXPORT: the storage cascade's tables (second round of
@@ -81,6 +82,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   app_membership: { sections: ['app_roster'] },
   app_builder_records: { sections: ['app_design_specs', 'app_roadmaps', 'app_plans', 'app_products', 'app_product_purchases', 'app_feedback_received'] },
   app_feedback_given: { sections: ['app_feedback_given'] },
+  external_mark: { sections: ['outsider_mark'] },
   entitlements: { sections: ['exchange_contracts'] },
   package_records: { sections: ['package_records'] },
   name_bound_grants: { out: 'Approvals, accountant grants and agreements other people keep that name the person.' },
