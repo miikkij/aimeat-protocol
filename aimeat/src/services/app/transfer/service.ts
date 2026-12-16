@@ -24,6 +24,8 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   v1.1.2 — 2026-12-16 — custodyAccountOf asks oldestOperatorAccount (utils/operator-account.ts), the
+ *     one rule for "the first operator", with the name as the tie-break.
  *   v1.1.1 — 2026-12-12 — The list of what moves names the app's feedback.
  *   v1.1.0 — 2026-12-08 — An organism's app: the organism's owners and admins offer it, it stays in the
  *     organism with its grants unless `keep_organism` is false; moveApp exported (app space phase 3b).
@@ -34,7 +36,7 @@ import type { Storage, OwnerRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isAppId } from '../../../utils/app-id.js';
-import { isOperatorAccount } from '../../../utils/operator-account.js';
+import { isOperatorAccount, oldestOperatorAccount } from '../../../utils/operator-account.js';
 import { logger } from '../../../utils/logger.js';
 import { notify } from '../../notify.js';
 import { recordAppAudit } from '../audit.js';
@@ -297,10 +299,10 @@ export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; 
  * has no operator account.
  */
 export async function custodyAccountOf(deps: Deps): Promise<OwnerRecord | null> {
-  const operators = (await deps.storage.listOwners()).filter(isOperatorAccount);
-  const named = deps.config.appCustodyAccount ? operators.find(o => o.name === deps.config.appCustodyAccount) : undefined;
+  const owners = await deps.storage.listOwners();
+  const named = deps.config.appCustodyAccount ? owners.filter(isOperatorAccount).find(o => o.name === deps.config.appCustodyAccount) : undefined;
   if (named) return named;
-  return operators.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] ?? null;
+  return oldestOperatorAccount(owners);
 }
 
 /**

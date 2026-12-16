@@ -26,6 +26,8 @@
  *   flushVisibility · mergeDay · resetVisibilityState (tests) · holdVisibilityForErasure
  * @usage countVisit(storage, config, { ownerGaii, target: app.filename, ...visit });
  * @version-history
+ *   2026-12-16 — The place's owner is the oldest operator account (oldestOperatorAccount), not the
+ *     row listOwners happened to return first.
  *   2026-12-13 — A merge reads the owner again after its writes and deletes the month records it
  *     wrote when the owner is gone: an erasure on another process of the same database is not seen by
  *     this process's holds, and its cascade could run between the owner check and the write
@@ -57,7 +59,7 @@ import { withKeyLock } from '../signals/signal-service.js';
 import { classifyChannel } from './channel.js';
 import { cachedVisibilitySettings, resetVisibilitySettingsCache } from './visibility-settings.js';
 import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
-import { isOperatorAccount } from '../../utils/operator-account.js';
+import { isOperatorAccount, oldestOperatorAccount } from '../../utils/operator-account.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
@@ -108,8 +110,7 @@ export async function resolvePlaceOwner(storage: Storage, config: AimeatConfig):
     if (name && isOperatorAccount(await storage.getOwner(name))) return cached;
     placeOwnerCache.delete(config.nodeId);
   }
-  const owners = await storage.listOwners();
-  const op = owners.find(isOperatorAccount);
+  const op = oldestOperatorAccount(await storage.listOwners());
   const ghii = op ? `${op.name}@${config.nodeId}` : null;
   // A node with no operator yet is asked again on the next request rather than cached as "nobody".
   if (ghii) placeOwnerCache.set(config.nodeId, ghii);
