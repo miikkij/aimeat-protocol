@@ -256,7 +256,7 @@
       "digest": "sha256:d4773508adc0a4c609e63539"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:654eafbb33025f582158a751"
+      "digest": "sha256:f1420bf686f7e546eb821f11"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-16",
@@ -1184,10 +1184,10 @@
       "aimeat/src/services/boards/board-members.ts": "2fbea79d4830a922",
       "aimeat/src/services/boards/board-rules.ts": "53e8d423d50841d3",
       "aimeat/src/services/boards/moderation.ts": "3658fc553a798e10",
-      "aimeat/src/services/boards/post.ts": "3639379c0c9877eb",
+      "aimeat/src/services/boards/post.ts": "d22ef831b4a43aeb",
       "aimeat/src/services/boards/posts-page.ts": "d1e7457b67cd3988",
       "aimeat/src/services/boards/read-access.ts": "aa584334603ce155",
-      "aimeat/src/services/boards/subscribers.ts": "f07428e93c3a4415",
+      "aimeat/src/services/boards/subscribers.ts": "9b411237983d6397",
       "aimeat/src/services/boards/visibility.ts": "4266a45bd03cc0d0",
       "aimeat/src/services/boards/write.ts": "159e8dc0951c5439",
       "aimeat/src/routes/notifications.ts": "0d57974cdbaffe12",
