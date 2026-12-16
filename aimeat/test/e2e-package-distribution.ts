@@ -18,6 +18,8 @@
  *     install fetches the core from the repository, installs it once, and the app calls its copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-distribution
  * @version-history
+ *   2026-12-16 — The MCP check compares C1's own version name, and R's group page proves it is v2:
+ *     C1 names a pulled version by its own minute, so R's name matched only when the minutes agreed.
  *   2026-12-15 — Rule 2b: the group list after the agent's refused create, and the entitlements after
  *     C1's revoke, are read back.
  *   2026-12-14 — C1's agent runs aimeat_package_check_updates over the node MCP with federation off.
@@ -229,7 +231,12 @@ await test('C1\'s own AI runs the same check over the node MCP: the default repo
     const r = await callTool(ai, 'aimeat_package_check_updates', {});
     assert(!r.isError, `the check runs: ${r.text.slice(0, 300)}`);
     const o = (r.data?.outcomes as any[] | undefined)?.find(x => x.instance_id === inst1);
-    assert(o?.result === 'current' && o.latest === v2, `the install was compared with R and is on v2: ${JSON.stringify(o)}`);
+    // C1 names a pulled version by its own clock (nextPackageVersion), so its name for v2 can differ from
+    // R's when the two minutes fall apart; R's group page names what C1 last pulled in R's names.
+    assert(o?.result === 'current' && o.latest === o.version, `the install is on C1's latest version: ${JSON.stringify(o)}`);
+    const g = await call(R, 'GET', `/v1/package-distribution/groups/${dgId}`, R.token);
+    const m = (g.body.data.members as any[]).find(x => x.node_id === C1.nodeId);
+    assert(m?.packages?.[0]?.last_pulled_version === v2, `the install was compared with R and is on v2 (${v2}): ${JSON.stringify(m?.packages)}`);
     const inst = await call(C1, 'GET', `/v1/instances/${inst1}`, C1.token);
     assert(inst.status === 200 && inst.body.data.status === 'installed', `the install stays: ${JSON.stringify(inst.body.data).slice(0, 200)}`);
 });
