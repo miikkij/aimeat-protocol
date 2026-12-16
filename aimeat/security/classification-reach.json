@@ -2385,11 +2385,24 @@
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, L4), the node's own read: the record under the system identity __federation_network__ of the tier and flags the networks last applied to a peer link. Node ids and permission words; no person's content."
     },
+    "src/services/federation/network/relay-hold.ts": {
+      "reads": {
+        "listMemory": 2,
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-16 (federation phase B.4), the node's own read: the envelopes a hub keeps for a member that did not answer, records under the network system identity holding the sealed box the hub cannot open. No owner content in the clear."
+    },
     "src/services/federation/network/relay-hub.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Written 2026-12-15 (federation phase 5.1), the node's own read: the hub's count of envelopes it passed on today, a record under the network system identity with two numbers. No owner content."
+    },
+    "src/services/federation/network/relay-send.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-16 (federation phase B.4), the node's own read: the last verified encryption keys of another member node, a record under the network system identity with two public keys and their signature. No owner content."
     },
     "src/services/federation/network/roles-organism.ts": {
       "reads": {

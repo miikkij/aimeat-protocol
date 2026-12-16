@@ -1907,6 +1907,7 @@
     "src/routes/federation-peer/network.ts:POST:/v1/federation/network/leave": [],
     "src/routes/federation-peer/network.ts:POST:/v1/federation/network/sync": [],
     "src/routes/federation-peer/network.ts:POST:/v1/federation/networks": [],
+    "src/routes/federation-peer/network.ts:POST:/v1/federation/networks/:id/held/ack": [],
     "src/routes/federation-peer/network.ts:POST:/v1/federation/networks/:id/invites": [],
     "src/routes/federation-peer/network.ts:POST:/v1/federation/networks/:id/leave": [],
     "src/routes/federation-peer/network.ts:POST:/v1/federation/networks/:id/publish": [],
