@@ -20,6 +20,7 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
  * @version-history
+ *   v1.6.0 — 2026-12-16 — B.2: a subscription to V's board made through H brings each new post to the person at home.
  *   v1.5.0 — 2026-12-16 — B.1: a post to a public board on V through H, paced from the person's balance at home.
  *   v1.4.0 — 2026-12-16 — A.6: the money-priced action in V's feed, and a checkout opened by its sku; a free action is not sold.
  *   v1.3.0 — 2026-12-16 — A.4: the app owner's overview on V names H as the server its tools were used from.
@@ -63,6 +64,7 @@ let personGhii = '';
 let memberGhii = '';
 let agent!: McpAgent;
 let offeringId = '';
+let boardOnV = '';
 let session!: McpSession;
 
 async function heartbeat(from: NodeState, to: NodeState): Promise<void> {
@@ -351,6 +353,23 @@ try {
         assert(await balanceOn(V, memberGhii) === 0, 'the member account ends at 0 on V');
         const read = await V.json(`/v1/boards/${boardId}/posts`, { headers: auth(V.ownerToken) });
         assert(read.status === 200 && JSON.stringify(read.body).includes(`From home ${stamp}`), `V shows the post: ${read.status} ${JSON.stringify(read.body).slice(0, 300)}`);
+        boardOnV = boardId;
+    });
+
+    await test('B.2: the agent on H subscribes to the board on V through H; a new post there reaches the person at home', async () => {
+        const sub = await callTool(session, 'aimeat_board_subscribe', { node: V_ID, board_id: boardOnV });
+        assert(!sub.isError && sub.data.node === V_ID, `subscribe: ${sub.text.slice(0, 300)}`);
+        const title = `Fresh notice ${stamp}`;
+        const post = await V.json(`/v1/boards/${boardOnV}/posts`, { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ title, body: 'Something new on V.' }) });
+        assert(post.status === 201, `V's owner posts: ${post.status} ${JSON.stringify(post.body?.error)}`);
+        let seen = '';
+        for (let i = 0; i < 120 && !seen.includes(title); i++) {
+            const asks = await H.json('/v1/messages/requests', { headers: auth(person.token) });
+            const inbox = await H.json('/v1/messages/inbox', { headers: auth(person.token) });
+            seen = JSON.stringify({ asks: asks.body?.data, inbox: inbox.body?.data });
+            if (!seen.includes(title)) await new Promise(r => setTimeout(r, 50));
+        }
+        assert(seen.includes(title), `the notice reached the person at home: ${seen.slice(0, 400)}`);
     });
 } finally {
     for (const s of servers) s.close();

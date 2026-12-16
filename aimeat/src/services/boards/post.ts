@@ -294,6 +294,7 @@ export async function createBoardPost(
     // invisible to every one of them. Both belong to POSTING, not to the door it came through.
     emitChange('boards');
     notifyBoardSubscribers(storage, input.boardId, {
+        config: deps.config,
         id: post.id,
         authorGaii: caller.gaii,
         title: post.title,
@@ -434,6 +435,7 @@ export async function createBoardReply(
 
     emitChange('boards');
     notifyBoardSubscribers(storage, input.boardId, {
+        config: deps.config,
         id: reply.id, authorGaii: caller.gaii, title: reply.title, tags: [],
     });
     return { ok: true, reply };

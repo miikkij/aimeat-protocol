@@ -23,6 +23,8 @@
  *   - boardSubscriberAdmitted() — the read rule for one stored subscription
  * @usage notifyBoardSubscribers(storage, boardId, { id, authorGaii, title, category, tags });
  * @version-history
+ *   2026-12-16 — A subscriber that is a member account of a person of another server: the person's home gets each
+ *     new post as a copy, through the member account's copy path (federation phase B.2).
  *   2026-10-20 — Every delivery asks boardVisibleToCaller for the subscriber, and a subscription
  *     that no longer passes is deleted instead of delivered (secaudit 2026-10,
  *     board-subscribers:notify-without-read-recheck).
@@ -32,8 +34,11 @@
 import type { BoardRecord, Storage } from '../../storage/interface.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { boardVisibleToCaller } from './write.js';
+import { randomUUID } from 'node:crypto';
+import type { AimeatConfig } from '../../config.js';
+import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
 
 /** How long a subscriber's callback has to answer before the delivery is abandoned. */
 const CALLBACK_TIMEOUT_MS = 10_000;
@@ -59,7 +64,7 @@ export function boardSubscriberAdmitted(
 export function notifyBoardSubscribers(
     storage: Storage,
     boardId: string,
-    post: { id: string; authorGaii: string; title: string; category?: string; tags: string[] },
+    post: { id: string; authorGaii: string; title: string; category?: string; tags: string[]; config?: AimeatConfig },
 ): void {
     Promise.all([storage.getBoard(boardId), storage.listBoardSubscriptions(boardId)]).then(async ([board, subs]) => {
         if (!board) return;
@@ -77,6 +82,19 @@ export function notifyBoardSubscribers(
             // Apply category/tag filters if subscriber set them
             if (sub.filters?.categories?.length && post.category && !sub.filters.categories.includes(post.category)) continue;
             if (sub.filters?.tags?.length && !sub.filters.tags.some(t => post.tags.includes(t))) continue;
+            // A subscriber that is a member account of a person of another server (or its agent): the
+            // person's home gets the notice as a copy, as a message to the member account reaches them
+            // (federation phase B.2, member-account/forward-home.ts).
+            const account = ownerGhiiOf(sub.gaii);
+            const home = post.config ? await homeOfMemberAccount(storage, account) : null;
+            if (home && post.config) {
+                void forwardToHome({ storage, config: post.config }, account, home, {
+                    id: randomUUID(), senderGhii: ownerGhiiOf(post.authorGaii),
+                    subject: `New post on the board ${board.name}`,
+                    body: `${post.title}\n\nBoard ${board.name} (${boardId}) on ${post.config.nodeId}, post ${post.id}${post.category ? `, ${post.category}` : ''}.`,
+                    createdAt: new Date().toISOString(),
+                });
+            }
             if (!sub.callbackUrl) continue;
             safeFetch(sub.callbackUrl, {
                 method: 'POST',
