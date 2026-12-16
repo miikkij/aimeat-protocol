@@ -9,9 +9,10 @@
  *   cleaned as the handle mode cleans it; without the parameter the answer is what it was.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-pub-filename
  * @version-history
+ *   v1.1.0 -- 2026-12-16 -- ?filename= does not open a private file to another owner (404, no bytes).
  *   v1.0.0 -- 2026-12-16 -- Initial (pitfall review 2026-12-16, group A item 7; routes/storage-files.ts).
  */
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 
 const TAG = Date.now().toString(36).slice(-6);
@@ -48,6 +49,22 @@ await test('FAILURE: a hostile name cannot add a header or a path', async () => 
     assert(r.status === 200, `hostile name: ${r.status}`);
     assert(r.headers.get('x-injected') === null, 'a newline in the name must not become a header');
     assert(!(r.headers.get('content-disposition') ?? '').includes('/'), `path separators do not survive: ${r.headers.get('content-disposition')}`);
+});
+
+await test('FAILURE: a name asked for does not open a private file to another owner', async () => {
+    const privKey = `private-${TAG}.bin`;
+    const put = await json('/v1/storage', {
+        method: 'POST', headers: { Authorization: `Bearer ${owner.token}` },
+        body: JSON.stringify({ key: privKey, data: Buffer.from('private bytes').toString('base64'), mime_type: 'application/octet-stream', visibility: 'private' }),
+    });
+    assert(put.status === 201, `private upload ${put.status}: ${JSON.stringify(put.body?.error)}`);
+    const other = await registerOwner(BASE, `pubother${TAG}`);
+    const privUrl = `${BASE}/v1/pub/${encodeURIComponent(owner.ghii)}/${encodeURIComponent(privKey)}?filename=${encodeURIComponent('taken.bin')}`;
+    const r = await fetch(privUrl, { headers: { Authorization: `Bearer ${other.token}` } });
+    expectHiddenFromOther(r, 'another owner reading a private file by ?filename=');
+    assert(!(r.headers.get('content-disposition') ?? '').includes('taken.bin') && !(await r.text()).includes('private bytes'), 'no bytes and no saved name reach the other owner');
+    const own = await json(`/v1/storage/${encodeURIComponent(privKey)}`, { headers: { Authorization: `Bearer ${owner.token}` } });
+    assert(own.status === 200, `the owner still reads the private file: ${own.status}`);
 });
 
 await test('without the parameter the key still names the file, as before', async () => {

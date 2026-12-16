@@ -355,7 +355,7 @@ Every action can have two values, and they do different jobs:
   4.0.0, refused from 4.0.0 with \`MORSEL_PRICE_REMOVED\`. Write \`tollMorsels\`.
 - **One action, several products.** App tools that bind the same action are separate products, and a
   tool's \`lockedInput\` fixes the fields that tell them apart (a tier, a dataset). A direct call to the
-  action (\`POST /v1/ext/<name>/<action>\`) settles the contract the caller holds on one of those
+  action (\`POST /v1/ext/{name}/{action}\`) settles the contract the caller holds on one of those
   tools: one whose fixed fields the input already has, else the cheapest held. The action then runs
   with that tool's \`lockedInput\` laid over the input, as the app tool's own route runs it, so a
   contract on the cheap tool never buys the dear tool's input.

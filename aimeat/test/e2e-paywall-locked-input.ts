@@ -11,6 +11,7 @@
  *   charged nothing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-paywall-locked-input
  * @version-history
+ *   v1.1.0 -- 2026-12-16 -- A buyer's delete of the provider's extension is refused 403, and the contract still runs.
  *   v1.0.0 -- 2026-12-16 -- Initial (pitfall review 2026-12-16, group A item 2; services/extension-access/paywall.ts 3.5).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -75,8 +76,10 @@ async function contractOf(buyer: RegisteredOwner, tier: string): Promise<any> {
 const callRaw = (token: string, q: string) =>
     json(`/v1/ext/${EXT}/echo`, { method: 'POST', headers: auth(token), body: JSON.stringify({ q }) });
 
+let buyer: RegisteredOwner;
+
 await test('a contract on the basic tier runs the direct call with q "basic", whatever q the caller sends', async () => {
-    const buyer = await registerOwner(BASE, `tierb${TAG}`);
+    buyer = await registerOwner(BASE, `tierb${TAG}`);
     await takeTier(buyer, 'basic', 100000);
     const raw = await callRaw(buyer.token, 'premium');
     assert(raw.status === 200, `the held contract settles: ${raw.status} ${JSON.stringify(raw.body?.error)}`);
@@ -102,6 +105,15 @@ await test('FAILURE: a caller with no contract is refused 402, and the contracts
     const refused = await callRaw(stranger.token, 'premium');
     expectRefusal(refused, 402, 'PAYMENT_REQUIRED');
     assert(await contractOf(stranger, 'premium') === null && await contractOf(stranger, 'basic') === null, 'the refused caller holds no contract afterwards');
+});
+
+await test('FAILURE: a buyer cannot remove the provider\'s extension, and their contract still runs as before', async () => {
+    const del = await json(`/v1/extensions/${EXT}`, { method: 'DELETE', headers: auth(buyer.token) });
+    assert(del.status === 403, `another owner's delete is refused: ${del.status} ${JSON.stringify(del.body?.error)}`);
+    const still = await json(`/v1/extensions/${EXT}`, { headers: auth(provider.token) });
+    assert(still.status === 200, `the provider still has the extension: ${still.status}`);
+    const raw = await callRaw(buyer.token, 'premium');
+    assert(raw.status === 200 && echoOf(raw)?.q === 'basic', `the held basic contract still runs as basic: ${raw.status} ${JSON.stringify(raw.body?.data ?? raw.body?.error)}`);
 });
 
 finish();
