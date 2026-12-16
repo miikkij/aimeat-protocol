@@ -8,6 +8,7 @@
  *   cost/examples/tags JSON columns) are stored as JSONB, so the increment/trust mutators are
  *   read-modify-write on the JSON blob — identical semantics to the Prisma (Mongo/PG) implementation.
  * @version-history
+ *   2026-12-16 — listCapabilities: alsoVisibilities opens active entries of the network words a caller reaches (federation phase C.2), and networkVisible lists only entries for a network (C.3).
  *   v1.3.0 — 2026-11-13 — updateCapability writes named columns only, the set the SQLite provider
  *     writes. It passed every key of `updates` to set(), so a key was used as a column name.
  *   2026-11-08 — publicOrOwner lists another owner's entry only when it is public AND active: a draft,
@@ -140,13 +141,22 @@ export const capabilityMethods = {
     const perPage = filters.perPage || 20;
     let base = this.db.selectFrom('Capability');
     if (filters.ownerGhii) base = base.where('ownerGhii', '=', filters.ownerGhii);
-    if (filters.visibility) base = base.where('visibility', '=', filters.visibility);
+    // The network words a caller reaches (federation phase C.2) open active entries beside the filter.
+    const also = (filters.alsoVisibilities ?? []).slice(0, 50);
+    if (filters.visibility) {
+      const v = filters.visibility;
+      base = also.length
+        ? base.where(eb => eb.or([eb('visibility', '=', v), eb.and([eb('visibility', 'in', also), eb('status', '=', 'active')])]))
+        : base.where('visibility', '=', v);
+    }
     // Another owner's entry is listed only when it is public AND active, the same rule a single read and
     // the MCP search apply (services/capabilities/reach.ts); the caller's own entries in any state.
     if (filters.publicOrOwner) base = base.where(eb => eb.or([
       eb.and([eb('visibility', '=', 'public'), eb('status', '=', 'active')]),
       eb('ownerGhii', '=', filters.publicOrOwner!),
+      ...(also.length ? [eb.and([eb('visibility', 'in', also), eb('status', '=', 'active')])] : []),
     ]));
+    if (filters.networkVisible) base = base.where(eb => eb.or([eb('visibility', '=', 'network'), eb('visibility', 'like', 'tag:%')]));
     if (filters.status) base = base.where('status', '=', filters.status);
     if (filters.sourceType) base = base.where('sourceType', '=', filters.sourceType);
     if (filters.authRequired) base = base.where('authRequired', '=', filters.authRequired);

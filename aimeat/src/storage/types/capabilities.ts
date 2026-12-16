@@ -12,6 +12,7 @@
  * @usage
  *   import type { CapabilityRecord } from '../storage/interface.js';
  * @version-history
+ *   2026-12-16 — CapabilityVisibility adds network and tag:<t>; CapabilityFilter.alsoVisibilities lists the active entries a network caller reaches (federation phase C.2).
  *   v1.0.0 — 2026-08-01 — Extracted from types/agents-messaging.ts (max-file-lines).
  *   v1.1.0 — 2026-09-03 — Source types 'app-tool' and 'offering': the registry is a projection of
  *     every source an agent can find by name here (wish-kyvykkyydet-rekisteri-ja-sivu).
@@ -19,6 +20,9 @@
  *     (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
  */
 // ── Capability Layer ────────────────────────────────────────────────
+
+/** Who reaches a capability: its owner's side, any signed-in account, anyone, or a network (federation phase C.2). */
+export type CapabilityVisibility = 'private' | 'owner' | 'public' | 'network' | `tag:${string}`;
 
 export interface CapabilitySource {
   // 'ecosystem' = invocation routed over the connect-tunnel to a bound GEAI; ref = 'eco:{app}:{capId}'.
@@ -74,7 +78,7 @@ export interface CapabilityStats {
 
 export interface CapabilityOverride {
   summary?: string;
-  visibility?: 'private' | 'owner' | 'public';
+  visibility?: CapabilityVisibility;
   disabled?: boolean;
   notes?: string;
 }
@@ -84,7 +88,7 @@ export interface CapabilityRecord {
   name: string;
   summary: string;
   ownerGhii: string;
-  visibility: 'private' | 'owner' | 'public';
+  visibility: CapabilityVisibility;
   scope: 'local';
   status: 'draft' | 'pending_review' | 'active' | 'deprecated' | 'rejected' | 'disabled';
   rejectionReason: string | null;
@@ -138,6 +142,14 @@ export interface CapabilityFilter {
    *  any status). Stops a registered non-owner from seeing other owners' private rows
    *  (webhookUrl/ownerGhii), drafts, entries waiting for review and rejected ones via the list. */
   publicOrOwner?: string;
+  /**
+   * Network visibility words the caller reaches (`network`, `tag:<t>`; federation phase C.2,
+   * services/federation/network/visibility-reach.ts): an active entry carrying one of them is listed
+   * too, beside what `visibility` or `publicOrOwner` lets through.
+   */
+  alsoVisibilities?: string[];
+  /** Only entries for a network: visibility `network` or `tag:<t>` (federation phase C.3, the network's directory). */
+  networkVisible?: boolean;
   status?: string;
   sourceType?: string;
   callable?: boolean;

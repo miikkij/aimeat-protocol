@@ -133,7 +133,7 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
     inputSchema: zodShapeFor('aimeat_federation_network'),
     annotations: annotationsFor('aimeat_federation_network') },
-    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial, own_nodes }) => {
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial, own_nodes, tags }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
       const deps: NetworkDeps = { storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) };
@@ -155,14 +155,14 @@ export function registerAdminFederationTools(
         case 'roles': return need({ network, roles }) ?? answer(await publishRolesOp(deps, { network: network!, roles: roles as NetworkRole[] }));
         case 'publish_rules': return need({ network }) ?? answer(await publishRulesOp(deps, { network: network! }));
         case 'invite': return need({ network, role }) ?? answer(await inviteOp(deps, {
-          network: network!, role: role!, createdBy: operator, ttlHours: ttl_hours, label, nodeId: node_id?.trim() || undefined,
+          network: network!, role: role!, createdBy: operator, ttlHours: ttl_hours, label, nodeId: node_id?.trim() || undefined, tags,
         }));
         case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id! }));
         case 'distribution': return need({ network, group }) ?? answer(await distributionOp(deps, { network: network!, group: group!, by: operator }));
         // The own nodes this hub's own people may attach (federation phase C.1, own-nodes.ts); null clears it.
         case 'own_nodes': return need({ network }) ?? (own_nodes === undefined ? toolError('VALIDATION_ERROR', 'Action "own_nodes" needs own_nodes: { kinds, max, as_role }, or null to clear it.')
           : answer(await setHubOwnNodesOp(deps, { network: network!, rule: (own_nodes ?? null) as OwnNodesRule | null })));
-        case 'join': return need({ hub_url, code }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code! }));
+        case 'join': return need({ hub_url }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code || undefined, network: code ? undefined : network }));
         case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, hub: hub || undefined, memberUrl: member_url!, agreement: agreement || undefined }));
         case 'sync': return answer(await syncOp(deps));
         case 'leave': return need({ network }) ?? answer(await leaveOp(deps, { network: network!, hub: hub || undefined }));

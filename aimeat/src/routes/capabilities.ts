@@ -9,6 +9,7 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   2026-12-16 — The list adds the capabilities for the network and its tags a caller from the network reaches (federation phase C.2).
  *   v1.10.0 — 2026-12-12 — GET /v1/capabilities takes view=list: each row without its input and
  *     output schema, usage, exports and examples, which /:id still gives. The Capabilities page reads
  *     the whole registry at once, and those fields were about 40 % of it (4.9 MB for 2206 rows).
@@ -93,6 +94,7 @@ import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiCallerOf } from './ai-policy.js';
+import { networkWordsFor } from '../services/federation/network/visibility-reach.js';
 
 /** A self-reported client-side call cannot legitimately claim to have taken longer than this, and
  *  an unbounded number moves the published average by any amount the reporter chooses. One hour. */
@@ -142,6 +144,10 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       // private rows (which carry webhookUrl / ownerGhii). Mirrors the anonymous restriction above — the
       // anon path was gated, but registered users previously saw every owner's private capabilities.
       filters.publicOrOwner = resolve(req);
+      // A caller from a node this one shares a network with also finds the capabilities for that
+      // network and its tags (federation phase C.2).
+      const words = [...await networkWordsFor(storage, config, filters.publicOrOwner)];
+      if (words.length) filters.alsoVisibilities = words;
     }
 
     const result = await storage.listCapabilities(filters);

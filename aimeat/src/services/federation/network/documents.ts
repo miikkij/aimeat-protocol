@@ -74,6 +74,11 @@ export interface NetworkRole {
    * (federation phase C.1, decisions P10 and P14; own-nodes.ts). Left out: none.
    */
   own_nodes?: OwnNodesRule;
+  /**
+   * `open`: any node may join in this role with no code, the public "share and join" tier (federation
+   * phase C.4, decision P15). Only a contact-tier role may be open.
+   */
+  join?: 'open';
 }
 
 /** The kinds of a person's own node (decision P10). */

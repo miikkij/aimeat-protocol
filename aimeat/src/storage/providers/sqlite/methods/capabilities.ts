@@ -8,6 +8,7 @@
  * @structure capabilityMethods
  * @usage Object.assign(SqliteStorage.prototype, capabilityMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listCapabilities: alsoVisibilities opens active entries of the network words a caller reaches (federation phase C.2), and networkVisible lists only entries for a network (C.3).
  *   v1.2.0 — 2026-11-13 — updateCapability merges the named fields only and answers the stored row,
  *     as the PostgreSQL provider does. It merged every key of `updates` and answered the merged
  *     object, so its answer could hold a key that was never stored.
@@ -174,10 +175,14 @@ export const capabilityMethods = {
     const params: unknown[] = [];
 
     if (filters.ownerGhii) { query += ' AND ownerGhii = ?'; params.push(filters.ownerGhii); }
-    if (filters.visibility) { query += ' AND visibility = ?'; params.push(filters.visibility); }
+    // The network words a caller reaches (federation phase C.2) open active entries beside the filter.
+    const also = (filters.alsoVisibilities ?? []).slice(0, 50);
+    const alsoSql = also.length ? ` OR (visibility IN (${also.map(() => '?').join(', ')}) AND status = 'active')` : '';
+    if (filters.visibility) { query += ` AND (visibility = ?${alsoSql})`; params.push(filters.visibility, ...also); }
     // Another owner's entry is listed only when it is public AND active, the same rule a single read and
     // the MCP search apply (services/capabilities/reach.ts); the caller's own entries in any state.
-    if (filters.publicOrOwner) { query += ' AND ((visibility = ? AND status = ?) OR ownerGhii = ?)'; params.push('public', 'active', filters.publicOrOwner); }
+    if (filters.publicOrOwner) { query += ` AND ((visibility = ? AND status = ?) OR ownerGhii = ?${alsoSql})`; params.push('public', 'active', filters.publicOrOwner, ...also); }
+    if (filters.networkVisible) query += " AND (visibility = 'network' OR visibility LIKE 'tag:%')";
     if (filters.status) { query += ' AND status = ?'; params.push(filters.status); }
     if (filters.sourceType) { query += ' AND sourceType = ?'; params.push(filters.sourceType); }
     if (filters.authRequired) { query += ' AND authRequired = ?'; params.push(filters.authRequired); }

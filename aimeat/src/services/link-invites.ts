@@ -35,6 +35,7 @@
  *   // ... later, on introduce:
  *   const claimed = await consumeLinkInvite(storage, token, nodeId);
  * @version-history
+ *   2026-12-16 — A network invite may carry the tags of the member's credential (federation phase C.2).
  *   2026-12-16 — An invite may name the person and kind of an own node (federation phase C.1).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
@@ -87,6 +88,8 @@ export interface LinkInviteRecord {
    */
   owner?: string;
   ownKind?: string;
+  /** The tags the member's credential carries (federation phase C.2). */
+  tags?: string[];
 }
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
@@ -102,6 +105,7 @@ export interface MintInviteInput {
   role?: string;
   owner?: string;
   ownKind?: string;
+  tags?: string[];
 }
 
 /**
@@ -125,6 +129,7 @@ export async function mintLinkInvite(
     ...(input.nodeId ? { nodeId: input.nodeId } : {}),
     ...(input.network ? { network: input.network, role: input.role } : {}),
     ...(input.network && input.owner && input.ownKind ? { owner: input.owner, ownKind: input.ownKind } : {}),
+    ...(input.network && input.tags?.length ? { tags: [...input.tags] } : {}),
   };
 
   await storage.setMemory({

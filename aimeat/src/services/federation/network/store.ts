@@ -163,6 +163,8 @@ export interface MemberConnection {
   agreement?: string;
   /** The member's role in its own network, for a relation across an agreement. */
   partnerRole?: string;
+  /** The tags of the member's credential, which a `tag:<t>` visibility reads (federation phase C.2). */
+  tags?: string[];
   droppedAt?: string;
   /** frozen: the partner network's revocations are older than the agreement allows (W11), and it comes back when they are fresh. */
   droppedWhy?: 'revoked' | 'expired' | 'left' | 'rules' | 'frozen' | 'agreement';

@@ -26,6 +26,7 @@
  *   by the outbox (work/outbox.ts) for up to seven days; the member account holds it all along.
  * @structure homeOfMemberAccount() · forwardToHome() · memberAccountCopyAccepted()
  * @version-history
+ *   2026-12-16 — homeOfMemberAccount lives in lookup.ts and is re-exported here (import cycles, federation phase C).
  *   2026-12-16 — forwardToHome copies nothing for a member account the home closed (change-prover run of phase B.3).
  *   v1.1.0 — 2026-12-15 — A copy not taken now goes to the outbox; one try is copy-home.ts sendCopyHome (federation phase 5.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.3, V5).
@@ -35,20 +36,14 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { localAccountName, parseGaiiLoose } from '../../../utils/gaii.js';
 import { readMemberships } from '../member-act/memberships.js';
-import { FEDERATION_PROVIDER, memberAccountName } from './lookup.js';
+import { memberAccountName } from './lookup.js';
 import { sendCopyHome } from './copy-home.js';
 import { enqueueMemberCopy } from '../work/outbox.js';
 import { logger } from '../../../utils/logger.js';
 
 type Deps = { config: AimeatConfig; storage: Storage; peers?: ReadonlyMap<string, PeerInfo> };
 
-/** The home GHII of `ghii` when it is a member account of this server; null for anyone else. */
-export async function homeOfMemberAccount(storage: Pick<Storage, 'getGHII'>, ghii: string): Promise<string | null> {
-  if (ghii.includes('#')) return null;
-  const rec = await storage.getGHII(ghii);
-  const home = rec?.externalIdentities?.[FEDERATION_PROVIDER];
-  return typeof home === 'string' && home.includes('@') ? home : null;
-}
+export { homeOfMemberAccount } from './lookup.js';
 
 
 /**

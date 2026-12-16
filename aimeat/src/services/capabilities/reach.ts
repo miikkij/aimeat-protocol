@@ -26,13 +26,20 @@
  * @usage
  *   if (capabilityHiddenFrom(cap, identity) && !operatorPasses) return notFound();
  * @version-history
+ *   2026-12-16 — network and tag:<t> are visibility words, and capabilityHiddenFrom opens a published one to a caller who reaches it from the network (federation phase C.2).
  *   v1.0.0 — 2026-10-26 — Initial (secaudit2026oct22; developer decision 2026-10-26).
  */
 import type { CapabilityRecord } from '../../storage/interface.js';
 import { isSameOwner } from '../../utils/gaii.js';
+import { isNetworkVisibility } from '../federation/network/visibility-reach.js';
 
 /** Every visibility word the code knows for a capability (storage/types/capabilities.ts). */
-export const CAPABILITY_VISIBILITIES: readonly CapabilityRecord['visibility'][] = ['private', 'owner', 'public'];
+export const CAPABILITY_VISIBILITIES: readonly CapabilityRecord['visibility'][] = ['private', 'owner', 'public', 'network'];
+
+/** True for a visibility word the node knows: one of CAPABILITY_VISIBILITIES, or `tag:<tag>` (federation phase C.2). */
+export function isKnownCapabilityVisibility(word: unknown): boolean {
+    return (CAPABILITY_VISIBILITIES as readonly unknown[]).includes(word) || isNetworkVisibility(word);
+}
 
 /** The visibility words that open a published capability to callers outside the owner's side. */
 const OPEN_VISIBILITIES: ReadonlySet<string> = new Set(['owner', 'public']);
@@ -46,8 +53,8 @@ const PUBLISHED_STATUSES: ReadonlySet<string> = new Set(['active', 'deprecated',
 
 /** Null when `word` is a visibility word the node knows, else the sentence a 400 answers with. */
 export function capabilityVisibilityRefusal(word: unknown): string | null {
-    if (typeof word === 'string' && (CAPABILITY_VISIBILITIES as readonly string[]).includes(word)) return null;
-    return `The visibility "${String(word)}" is not one this node knows. Use one of: ${CAPABILITY_VISIBILITIES.join(', ')}.`;
+    if (isKnownCapabilityVisibility(word)) return null;
+    return `The visibility "${String(word)}" is not one this node knows. Use one of: ${CAPABILITY_VISIBILITIES.join(', ')}, or tag:<tag> (lowercase letters, digits and hyphens).`;
 }
 
 /**
@@ -66,7 +73,14 @@ export function capabilityOpenToOthers(cap: Pick<CapabilityRecord, 'visibility' 
     return OPEN_VISIBILITIES.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status);
 }
 
-/** True when the capability is closed to `identity`, before any operator check of the door. */
-export function capabilityHiddenFrom(cap: Pick<CapabilityRecord, 'ownerGhii' | 'visibility' | 'status'>, identity: string | null | undefined): boolean {
+/**
+ * True when the capability is closed to `identity`, before any operator check of the door. `networkWords`
+ * are the network visibility words the caller reaches (federation/network/visibility-reach.ts): a
+ * published capability with one of them is open to that caller.
+ */
+export function capabilityHiddenFrom(
+    cap: Pick<CapabilityRecord, 'ownerGhii' | 'visibility' | 'status'>, identity: string | null | undefined, networkWords?: ReadonlySet<string>,
+): boolean {
+    if (networkWords?.has(cap.visibility) && PUBLISHED_STATUSES.has(cap.status)) return false;
     return !capabilityOpenToOthers(cap) && !isCapabilityOwnersSide(cap, identity);
 }

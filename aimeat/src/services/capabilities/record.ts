@@ -35,6 +35,7 @@
  *   const out = await createCapability({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-16 — The publishing policy holds a capability for a network or a tag as it holds a public one: moderated waits for review, self_only refuses (federation phase C.2).
  *   v1.0.0 — 2026-08-11 — Extracted after the copied-logic check found the pair.
  *   v1.1.0 — 2026-08-11 — The whole write moves here (August 2026 audit step 8): create, update,
  *     delete, vouch and the post-invoke record, with the four differences above collapsed onto the
@@ -80,6 +81,7 @@ import { normalizeCapabilityCost } from '../toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
 import { capabilityVisibilityRefusal } from './reach.js';
 import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
+import { isNetworkVisibility } from '../federation/network/visibility-reach.js';
 
 /** The fields a caller may set. Everything absent takes the shape's own default. */
 export interface CapabilityInput {
@@ -163,6 +165,15 @@ function refuse(status: number, code: string, message: string): CapabilityRefusa
 const CAPABILITY_SOURCE_TYPES: CapabilityRecord['source']['type'][] = ['extension', 'action', 'cortex', 'app', 'manual', 'ecosystem', 'mcp'];
 
 /**
+ * True for a visibility that offers the capability beyond this node's own accounts: public, or a
+ * network and its tags (federation phase C.2), which reach the people of other nodes. The publishing
+ * policy holds them alike.
+ */
+export function reachesBeyondNode(visibility: unknown): boolean {
+    return visibility === 'public' || isNetworkVisibility(visibility);
+}
+
+/**
  * A PUBLIC capability on a moderated node waits for review, whoever registered it and whichever door
  * they came through. An operator is exempt — moderating your own node is not a queue you join.
  */
@@ -172,7 +183,7 @@ export function moderatedStatus(
     isOperator: boolean,
     requested: CapabilityRecord['status'],
 ): CapabilityRecord['status'] {
-    if (!isOperator && config.capabilityPublishing === 'moderated' && visibility === 'public') return 'pending_review';
+    if (!isOperator && config.capabilityPublishing === 'moderated' && reachesBeyondNode(visibility)) return 'pending_review';
     return requested;
 }
 
@@ -349,8 +360,8 @@ export async function createCapability(
             if (config.capabilityPublishing === 'disabled') {
                 return refuse(403, 'PUBLISHING_DISABLED', 'Only the operator can offer capabilities to others on this node. A private function is allowed: use visibility: private');
             }
-            if (config.capabilityPublishing === 'self_only' && visibility === 'public') {
-                return refuse(403, 'PUBLIC_DISABLED', 'Public capabilities require operator approval. Use visibility: private');
+            if (config.capabilityPublishing === 'self_only' && reachesBeyondNode(visibility)) {
+                return refuse(403, 'PUBLIC_DISABLED', 'Public and network capabilities require operator approval. Use visibility: private');
             }
         }
         return createFunctionCapability(deps, caller, { ...input, function: input.function }, moderatedStatus(config, visibility, caller.isOperator, input.status || 'active'));
@@ -363,8 +374,8 @@ export async function createCapability(
         if (config.capabilityPublishing === 'disabled') {
             return refuse(403, 'PUBLISHING_DISABLED', 'Only the operator can create capabilities on this node');
         }
-        if (config.capabilityPublishing === 'self_only' && input.visibility === 'public') {
-            return refuse(403, 'PUBLIC_DISABLED', 'Public capabilities require operator approval. Use visibility: private');
+        if (config.capabilityPublishing === 'self_only' && reachesBeyondNode(input.visibility)) {
+            return refuse(403, 'PUBLIC_DISABLED', 'Public and network capabilities require operator approval. Use visibility: private');
         }
     }
 
@@ -451,11 +462,11 @@ export async function updateCapability(
             if (config.capabilityPublishing === 'disabled') {
                 return refuse(403, 'PUBLISHING_DISABLED', 'Only the operator can offer capabilities to others on this node. A private function is allowed: use visibility: private');
             }
-            if (config.capabilityPublishing === 'self_only' && nextVisibility === 'public') {
-                return refuse(403, 'PUBLIC_DISABLED', 'Public capabilities require operator approval. Use visibility: private');
+            if (config.capabilityPublishing === 'self_only' && reachesBeyondNode(nextVisibility)) {
+                return refuse(403, 'PUBLIC_DISABLED', 'Public and network capabilities require operator approval. Use visibility: private');
             }
         }
-        const becomesPublic = nextVisibility === 'public' && cap.visibility !== 'public';
+        const becomesPublic = reachesBeyondNode(nextVisibility) && nextVisibility !== cap.visibility;
         // A status that publishes (active, deprecated) on a row that was not published, or on a row
         // becoming public, meets the review as going active does; retiring a published row never waits.
         return updateFunctionCapability(deps, caller, cap, patch, (visibility, requested) => {
@@ -542,9 +553,9 @@ export async function updateCapability(
     // patched to { visibility: 'public' } was listed node-wide without the review, and self_only
     // never refused it. Only the change to public is asked: a capability already public keeps its
     // status when another field changes, and unpublishing never waits for anyone.
-    const becomesPublic = updates.visibility === 'public' && cap.visibility !== 'public';
+    const becomesPublic = reachesBeyondNode(updates.visibility) && updates.visibility !== cap.visibility;
     if (becomesPublic && !caller.isOperator && config.capabilityPublishing === 'self_only') {
-        return refuse(403, 'PUBLIC_DISABLED', 'Public capabilities require operator approval. Use visibility: private');
+        return refuse(403, 'PUBLIC_DISABLED', 'Public and network capabilities require operator approval. Use visibility: private');
     }
     if (becomesPublic && updates.status === undefined && cap.status === 'active') {
         updates.status = moderatedStatus(config, 'public', caller.isOperator, 'active');

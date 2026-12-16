@@ -28,6 +28,9 @@
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
  * @version-history
+ *   2026-12-16 — joinNetwork joins a network's open role with no code (federation phase C.4).
+ *   2026-12-16 — A sync tells the hub this node's capabilities for the network (federation phase C.3).
+ *   2026-12-16 — A link keeps the tags of the other member's credential, which a tag:<t> visibility reads (federation phase C.2).
  *   2026-12-16 — A sync takes what the hub kept for this node while it was away, runs it and acknowledges it (federation phase B.4).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.2.0 — 2026-12-14 — Federation phase 4, findings L1 to L4 (doc-mxmp8be9l8tj): a membership is
@@ -67,6 +70,7 @@ import { appliedOf, type AppliedLink } from './links.js';
 import { applyNetworkRelations, hubKeysOf, memberDocuments, networkMadeRow, recordApplied } from './relations.js';
 import { coerceTier, type TierFlags } from '../tiers.js';
 import { HOLD_MS } from './relay-hold.js';
+import { sendOwnDirectory } from './directory.js';
 
 export interface MemberDeps {
   storage: Storage;
@@ -160,7 +164,7 @@ export async function linkPeer(
 
 /** Join the network the hub at `hubUrl` runs, with the one-time code its operator gave. */
 export async function joinNetwork(
-  deps: MemberDeps, input: { hubUrl: string; code: string },
+  deps: MemberDeps, input: { hubUrl: string; code?: string; network?: string },
 ): Promise<{ ok: true; membership: Membership } | Refusal> {
   const hubUrl = stripTrailingSlashes(input.hubUrl.trim());
   const urlCheck = await validateOutboundUrl(hubUrl);
@@ -170,7 +174,9 @@ export async function joinNetwork(
   if (card.nodeId === deps.config.nodeId) return refuse(400, 'VALIDATION_ERROR', 'This node cannot join a network it runs itself.');
   // The code names the hub's key: a card that answers with another key is not that hub's, whatever
   // its address says (finding L2 of federation phase 4). Checked before this node says anything.
-  const { token, fingerprint } = splitJoinCode(input.code.trim());
+  // With no code, the network's open role (federation phase C.4): no fingerprint names the hub's key,
+  // so this node takes the key the hub's card answers at that address.
+  const { token, fingerprint } = input.code ? splitJoinCode(input.code.trim()) : { token: '', fingerprint: null };
   if (fingerprint && hubKeyFingerprint(card.publicKey) !== fingerprint) {
     return refuse(409, 'HUB_KEY_MISMATCH', 'The hub at that address answers with another key than the code names. Ask the network\'s operator; do not join.');
   }
@@ -184,10 +190,10 @@ export async function joinNetwork(
   const signed = `${deps.config.nodeId}${deps.config.baseUrl}${timestamp}`;
   const body = {
     node_id: deps.config.nodeId, node_url: deps.config.baseUrl, public_key: nodeKey.publicKey, role: 'contributor',
-    message: 'Joining the network with the code its operator gave.',
+    message: input.code ? 'Joining the network with the code its operator gave.' : 'Joining the network\'s open role.',
     signature: await sign(nodeKey.privateKey, signed), timestamp,
     ...(await audienceProof(nodeKey.privateKey, signed, card.nodeId)),
-    invite_token: token,
+    ...(input.code ? { invite_token: token } : { open_network: input.network }),
   };
   const answer = await peerFetch(`${hubUrl}/v1/federation/peer/introduce`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -290,7 +296,7 @@ export async function acceptConnection(
   if (!linked.ok) return linked;
   await recordConnection(deps.storage, refOf(m), {
     nodeId: theirs.node_id, nodeUrl: theirs.node_url, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
-    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork, ...(linked.applied ? { applied: linked.applied } : {}),
+    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork, tags: [...(theirs.tags ?? [])], ...(linked.applied ? { applied: linked.applied } : {}),
     ...(checked.agreement ? { agreement: checked.agreement.id, partnerRole: checked.agreement.partnerRole } : {}),
   });
   return { ok: true, answer: { network: m.network, hub: m.hub, credential: m.credential, tier: relation.tier } };
@@ -332,7 +338,7 @@ export async function connectToMember(
   if (!linked.ok) return linked;
   await recordConnection(deps.storage, refOf(m), {
     nodeId: theirs.node_id, nodeUrl: url, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
-    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork, ...(linked.applied ? { applied: linked.applied } : {}),
+    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork, tags: [...(theirs.tags ?? [])], ...(linked.applied ? { applied: linked.applied } : {}),
   });
   return { ok: true, nodeId: theirs.node_id, tier: relation.tier, madeByNetwork: linked.madeByNetwork };
 }
@@ -439,6 +445,9 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
     // What the hub kept for this node while it was away: run each as it would have run when it came,
     // and acknowledge what ran (federation phase B.4, relay-hold.ts).
     if (Array.isArray((data as { held?: unknown } | undefined)?.held)) await takeHeld(deps, m, (data as { held: unknown[] }).held);
+    // The capabilities this node offers the network, so the hub's directory shows them while this node
+    // is connected (federation phase C.3, directory.ts).
+    await sendOwnDirectory(deps, m);
     const seen = await freshAt(deps, m, data?.status);
     if (seen) m = (await updateMembershipDocuments(deps.storage, refOf(m), { hubSeenAt: seen })) ?? m;
   } else if (answer.ok && answer.status === 403) {

@@ -5090,6 +5090,19 @@ components:
               items:
                 type: string
                 maxLength: 48
+        own_nodes:
+          type: object
+          additionalProperties: false
+          required: [kinds, max, as_role]
+          description: The own nodes a person whose home node holds this role may attach with no approval (federation phase C.1).
+          properties:
+            kinds: { type: array, minItems: 1, items: { type: string, enum: [backup, trial, device, work, capability] } }
+            max: { type: integer, minimum: 1, maximum: 20 }
+            as_role: { type: string, minLength: 2, maxLength: 48 }
+        join:
+          type: string
+          enum: [open]
+          description: open lets any node join in this role with no code, the public tier (federation phase C.4); only a contact-tier role.
     FederationHubNetwork:
       type: object
       description: A network this node runs as hub.
@@ -74404,6 +74417,11 @@ paths:
                   type: string
                   maxLength: 200
                   description: The only node the code admits. Optional.
+                tags:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, minLength: 1, maxLength: 40, pattern: '^[a-z0-9][a-z0-9-]*$' }
+                  description: Tags the member's credential carries, such as a region; a capability with visibility tag:<tag> opens to the people of a member whose credential carries the tag (federation phase C.2). Optional.
       responses:
         '201':
           description: The code, answered once. Sent with Cache-Control no-store.
@@ -75110,8 +75128,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [hub_url, code]
+              required: [hub_url]
               additionalProperties: false
+              description: hub_url and either code, or network for a network with an open role that any node may join with no code (federation phase C.4).
               properties:
                 hub_url:
                   type: string
@@ -75121,6 +75140,10 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 200
+                network:
+                  type: string
+                  minLength: 2
+                  maxLength: 48
       responses:
         '201':
           description: '`network`: the membership.'
@@ -75835,6 +75858,137 @@ paths:
           description: Not this node's operator
         '404':
           description: NETWORK_NOT_FOUND
+
+  /v1/federation/networks/{id}/directory:
+    post:
+      operationId: postFederationNetworkDirectory
+      summary: A member tells its hub its capabilities for the network (node to node)
+      description: |
+        Federation phase C.3. Called by a member at each sync, in a request signed with the key it was
+        admitted with (fields {network}): the id, name, summary and visibility (network or tag:<tag>) of
+        its active capabilities for the network, never their content. The hub keeps the latest list per
+        member with the time it came; a list older than ten minutes is not listed, so a node that is off
+        leaves the directory by itself.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [network, capabilities]
+              properties:
+                network: { type: string, minLength: 2, maxLength: 48 }
+                capabilities:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, name, summary, visibility]
+                    properties:
+                      id: { type: string, minLength: 1, maxLength: 200 }
+                      name: { type: string, minLength: 1, maxLength: 200 }
+                      summary: { type: string, maxLength: 500 }
+                      visibility: { type: string, minLength: 3, maxLength: 44 }
+      responses:
+        '200':
+          description: How many entries were kept.
+        '400':
+          description: VALIDATION_ERROR; STALE_TIMESTAMP
+        '401':
+          description: UNAUTHORIZED — a missing or bad request signature; REPLAYED
+        '403':
+          description: NOT_A_MEMBER
+        '404':
+          description: NETWORK_NOT_FOUND
+    get:
+      operationId: getFederationNetworkDirectory
+      summary: The directory a member's role sees (node to node)
+      description: |
+        Federation phase C.3. The capabilities of the members whose role the caller's role shares the
+        catalogue with (the rules' shareCatalogue between the two), and the hub's own for the network,
+        from members whose list came within ten minutes; a tag:<tag> entry only when the caller's
+        credential carries the tag. Each entry names its node.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network: { type: string }
+                          entries:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id: { type: string }
+                                name: { type: string }
+                                summary: { type: string }
+                                visibility: { type: string }
+                                node: { type: string }
+                                node_url: { type: string }
+                                seen_at: { type: string, format: date-time }
+        '401':
+          description: UNAUTHORIZED — a missing or bad request signature; REPLAYED
+        '403':
+          description: NOT_A_MEMBER
+        '404':
+          description: NETWORK_NOT_FOUND
+
+  /v1/federation/network-directory:
+    get:
+      operationId: getFederationNetworkDirectoryForPerson
+      summary: What the networks of this node offer now
+      description: |
+        Federation phase C.3. For a person or agent of this node: asks each hub of the networks this node
+        belongs to for its directory and answers the entries, each naming the node that offers it; only
+        nodes connected now are listed. The person's AI calls one through its home with `node`. A
+        visitor's session is refused. The same as aimeat_capabilities_list with network: true.
+      tags: [Federation]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The entries and which hubs answered.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          entries: { type: array, items: { type: object, additionalProperties: true } }
+                          networks:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                network: { type: string }
+                                hub: { type: string }
+                                ok: { type: boolean }
+        '401':
+          description: UNAUTHORIZED
+        '403':
+          description: A visitor's session from another node has no account here
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /v1/federation/networks/{id}/held/ack:
     post:
@@ -81516,7 +81670,7 @@ paths:
       operationId: capabilitiesList
       tags: [Capabilities]
       summary: List and search capabilities
-      description: Returns all public active capabilities. Supports search, tag filtering, callable filtering, and pagination.
+      description: Returns all public active capabilities, a signed-in account's own, and, for a person or agent whose home node shares a network with this node, the active ones for that network and for the tags of their home node's credential (federation phase C.2). Supports search, tag filtering, callable filtering, and pagination.
       parameters:
         - name: search
           in: query
@@ -81592,10 +81746,14 @@ paths:
                 callable: { type: boolean }
                 visibility:
                   type: string
-                  enum: [private, owner, public]
+                  maxLength: 44
+                  pattern: '^(private|owner|public|network|tag:[a-z0-9][a-z0-9-]{0,39})$'
                   description: >-
-                    Default private. Any other word is 400 INVALID_INPUT with a sentence that lists
-                    these three; PUT checks a changed word the same way. A capability stored with
+                    Default private. network opens it to the people of the nodes this node shares a
+                    network with, when the rules share the catalogue, and tag:<tag> to those of a member
+                    whose credential carries the tag (federation phase C.2); the publishing policy holds
+                    both as it holds public. Any other word is 400 INVALID_INPUT with a sentence that lists
+                    them; PUT checks a changed word the same way. A capability stored with
                     another word before 2026-10-26 is treated as private and named to the operator on
                     the Security page.
                 webhookUrl: { type: string }
@@ -81913,7 +82071,7 @@ paths:
                 visibility:
                   type: string
                   maxLength: 256
-                  description: private, owner or public. The stored word sent back unchanged passes.
+                  description: private, owner, public, network or tag:<tag>. The stored word sent back unchanged passes.
                 status: { type: string, maxLength: 256 }
                 source:
                   description: >-

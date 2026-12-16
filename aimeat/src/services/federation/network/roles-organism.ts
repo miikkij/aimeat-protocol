@@ -17,6 +17,7 @@
  *   const made = await provisionNetworkOrganism({ storage, config }, { networkId, name, owner, roles });
  *   const roles = await readRoleRows(storage, made.organismId, made.wsId);
  * @version-history
+ *   2026-12-16 — A role row may carry join "open" (federation phase C.4).
  *   2026-12-16 — A role row may carry own_nodes; the role schema of a network made before is brought to the current one when such a row is written (federation phase C.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
@@ -47,6 +48,7 @@ const ROLE_SCHEMA = {
         allowBroadcast: flagSchema, allowSettlement: flagSchema, allowFederatedAuth: flagSchema,
       },
     },
+    join: { type: 'string', enum: ['open'] },
     own_nodes: {
       type: 'object', additionalProperties: false, required: ['kinds', 'max', 'as_role'],
       properties: {
@@ -78,6 +80,7 @@ const callerOf = (owner: string, nodeId: string): RowCaller => {
 const bodyOf = (r: NetworkRole) => ({
   name: r.name, tier: r.tier, ttl_days: r.ttl_days, connects_to: r.connects_to, flags: r.flags,
   ...(r.own_nodes ? { own_nodes: r.own_nodes } : {}),
+  ...(r.join ? { join: r.join } : {}),
 });
 
 /**
@@ -90,7 +93,7 @@ async function currentRoleSchema(storage: Storage, organismId: string, wsId: str
   const held = await storage.getSchema(keyPattern, 'prefix');
   if (!held) return;
   const props = (held.schemaJson as { properties?: Record<string, unknown> } | undefined)?.properties ?? {};
-  if ('own_nodes' in props) return;
+  if ('own_nodes' in props && 'join' in props) return;
   await storage.setSchema({ ...held, schemaJson: ROLE_SCHEMA, updatedAt: new Date().toISOString() });
 }
 
@@ -126,7 +129,7 @@ export async function writeRoleRows(
   input: { organismId: string; wsId: string; owner: string; roles: NetworkRole[] },
 ): Promise<void> {
   const caller = callerOf(input.owner, deps.config.nodeId);
-  if (input.roles.some(r => r.own_nodes)) await currentRoleSchema(deps.storage, input.organismId, input.wsId);
+  if (input.roles.some(r => r.own_nodes || r.join)) await currentRoleSchema(deps.storage, input.organismId, input.wsId);
   await appendRows(deps, caller, { organismId: input.organismId, wsId: input.wsId, space: ROLE_SPACE, rows: input.roles.map(r => ({ rowId: r.id, body: bodyOf(r) })) });
   const keep = new Set(input.roles.map(r => r.id));
   for (const id of (await readRoleRows(deps.storage, input.organismId, input.wsId)).map(r => r.id)) {

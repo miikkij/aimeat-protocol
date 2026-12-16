@@ -14,6 +14,8 @@
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   2026-12-16 — joinOp joins with a code or, for a network with an open role, with the network's id alone (federation phase C.4).
+ *   2026-12-16 — inviteOp takes tags, which the member's credential carries (federation phase C.2).
  *   2026-12-16 — rolesProblem checks a role's own_nodes (ownNodesProblem), and the clean roles keep it (federation phase C.1).
  *   2026-12-16 — A withdrawn member, or one that left, loses what the hub kept for it (federation phase B.4).
  *   v1.4.0 — 2026-12-15 — A network the node runs shows `relayed_today`: what its hub passed on between
@@ -210,6 +212,8 @@ export function rolesProblem(roles: unknown): string | null {
     }
   }
   for (const r of roles as NetworkRole[]) {
+    if (r.join !== undefined && r.join !== 'open') return `The role "${r.id}" has join "open" or none.`;
+    if (r.join === 'open' && coerceTier(r.tier) !== 'contact') return `The role "${r.id}" is open to any node, so its tier is contact.`;
     const own = ownNodesProblem(r.own_nodes, r, roles as NetworkRole[]);
     if (own) return `The role "${r.id}" ${own}`;
     if (Array.isArray(r.connects_to)) {
@@ -225,6 +229,7 @@ const cleanRoles = (roles: NetworkRole[]): NetworkRole[] => roles.map(r => ({
   connects_to: r.connects_to === '*' ? '*' : [...r.connects_to],
   flags: Object.fromEntries(ROLE_FLAG_NAMES.filter(n => r.flags[n] !== undefined).map(n => [n, r.flags[n] === true])) as Partial<RoleFlags>,
   ...(r.own_nodes ? { own_nodes: { kinds: [...new Set(r.own_nodes.kinds)], max: r.own_nodes.max, as_role: r.own_nodes.as_role } } : {}),
+  ...(r.join === 'open' ? { join: 'open' as const } : {}),
 }));
 
 export async function createNetworkOp(
@@ -291,8 +296,8 @@ export async function publishRolesOp(
 
 /** A one-time code that admits a node to `network` with `role`. The code is answered once, here. */
 export async function inviteOp(
-  deps: NetworkDeps, input: { network: string; role: string; createdBy: string; ttlHours?: number; label?: string; nodeId?: string },
-): Promise<{ ok: true; code: string; expires_at: string; hub_url: string; network: string; role: string } | Refusal> {
+  deps: NetworkDeps, input: { network: string; role: string; createdBy: string; ttlHours?: number; label?: string; nodeId?: string; tags?: string[] },
+): Promise<{ ok: true; code: string; expires_at: string; hub_url: string; network: string; role: string; tags: string[] } | Refusal> {
   const net = await getHubNetwork(deps.storage, input.network);
   if (!net) return refuse(404, 'NETWORK_NOT_FOUND', `This node runs no network "${input.network}".`);
   const role = net.roles.find(r => r.id === input.role);
@@ -301,15 +306,20 @@ export async function inviteOp(
     return refuse(400, 'VALIDATION_ERROR', 'ttl_hours is a positive number of hours, at most 720.');
   }
   if (input.nodeId && input.nodeId === deps.config.nodeId) return refuse(400, 'SELF_NODE_ID', 'A code is for another node.');
+  // The tags the member's credential will carry, which a `tag:<t>` visibility reads (federation phase C.2).
+  const tags = [...new Set(input.tags ?? [])];
+  if (tags.length > 20 || tags.some(t => !/^[a-z0-9][a-z0-9-]{0,39}$/.test(t))) {
+    return refuse(400, 'VALIDATION_ERROR', 'tags is a list of at most 20 tags of lowercase letters, digits and hyphens, each at most 40 long.');
+  }
   const { token, invite } = await mintLinkInvite(deps.storage, {
     tier: coerceTier(role.tier), createdBy: input.createdBy, ttlHours: input.ttlHours, label: input.label,
-    ...(input.nodeId ? { nodeId: input.nodeId } : {}), network: net.id, role: role.id,
+    ...(input.nodeId ? { nodeId: input.nodeId } : {}), network: net.id, role: role.id, ...(tags.length ? { tags } : {}),
   });
   // The code carries the fingerprint of this hub's key, so the joining node checks the card it reads
   // against it before it trusts the card (finding L2 of federation phase 4).
   const nodeKey = await deps.storage.getNodeKey();
   if (!nodeKey) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
-  return { ok: true, code: `${token}~${hubKeyFingerprint(nodeKey.publicKey)}`, expires_at: invite.expiresAt, hub_url: deps.config.baseUrl, network: net.id, role: role.id };
+  return { ok: true, code: `${token}~${hubKeyFingerprint(nodeKey.publicKey)}`, expires_at: invite.expiresAt, hub_url: deps.config.baseUrl, network: net.id, role: role.id, tags };
 }
 
 /** Withdraw a member, and park the hub's own link to it. */
@@ -332,9 +342,11 @@ export async function revokeOp(
   } catch (err) { return fromStore(err); }
 }
 
-export async function joinOp(deps: NetworkDeps, input: { hubUrl: string; code: string }): Promise<{ ok: true; network: ReturnType<typeof memberSummary> } | Refusal> {
-  if (typeof input.hubUrl !== 'string' || !input.hubUrl.trim() || typeof input.code !== 'string' || !input.code.trim()) {
-    return refuse(400, 'VALIDATION_ERROR', 'hub_url and code are required: the hub\'s address and the one-time code its operator gave.');
+export async function joinOp(deps: NetworkDeps, input: { hubUrl: string; code?: string; network?: string }): Promise<{ ok: true; network: ReturnType<typeof memberSummary> } | Refusal> {
+  const hasCode = typeof input.code === 'string' && !!input.code.trim();
+  const hasNetwork = typeof input.network === 'string' && !!input.network.trim();
+  if (typeof input.hubUrl !== 'string' || !input.hubUrl.trim() || hasCode === hasNetwork) {
+    return refuse(400, 'VALIDATION_ERROR', 'hub_url and either code (the one-time code the hub\'s operator gave) or network (a network any node may join, with no code) are required.');
   }
   const joined = await joinNetwork(deps, input);
   if (!joined.ok) return joined;

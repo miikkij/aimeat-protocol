@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-16 — aimeat_capabilities_list with network: GET /v1/federation/network-directory (federation phase C.3).
  *   2026-12-15 -- aimeat_knowledge_get reads GET /v1/knowledge/:id/entries: the package with its entries and their
  *     values, as the node MCP tool answers. GET /v1/knowledge/:id answered the manifest only.
  *   2026-12-15 -- aimeat_memory_write with `patch` sends ai_provenance and ai_provenance_id to PATCH /v1/memory/:key.
@@ -604,6 +605,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_capabilities_list',
         handler: ({ client }, input) => {
+            // The network's directory: what the networks of this node offer now (federation phase C.3).
+            if (optionalBoolean(input, 'network')) return client.get('/v1/federation/network-directory');
             const tags = optionalArray(input, 'tags')?.filter((t): t is string => typeof t === 'string');
             return client.get(`/v1/capabilities${query({
                 search: optionalString(input, 'search'),

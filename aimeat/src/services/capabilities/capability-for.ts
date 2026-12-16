@@ -20,6 +20,7 @@
  *   const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth }, id, 'read');
  *   if (!found.ok) return notFound();
  * @version-history
+ *   2026-12-16 — A capability for the network or a tag opens to a caller who reaches it from the network (federation phase C.2).
  *   v1.1.0 — 2026-12-12 — An AI function's row answers by its own rule (ai-functions/reach.ts): grants, a bound app
  *     (`reader.app`, the app grant's verified app), and BOUND_USE_ONLY for a closed function run outside its binding.
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, phase B, B10).
@@ -27,6 +28,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { capabilityHiddenFrom } from './reach.js';
+import { isNetworkVisibility, networkWordsFor } from '../federation/network/visibility-reach.js';
 import { functionAdmits } from '../ai-functions/reach.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 
@@ -50,7 +52,12 @@ export async function capabilityFor(
         const admit = await functionAdmits(storage, capability, { identity: reader.identity, app: reader.app ?? null }, action);
         if (admit === 'owner' || admit === 'binding' || admit === 'open' || admit === 'grant') return { ok: true, capability };
         if (admit === 'bound-only') return { ok: false, reason: 'BOUND_USE_ONLY' };
-    } else if (!capabilityHiddenFrom(capability, reader.identity)) return { ok: true, capability };
+    } else {
+        // A capability for the network opens to a caller whose home node shares a network with this one
+        // (federation phase C.2); the lookup runs only for such a capability.
+        const words = isNetworkVisibility(capability.visibility) ? await networkWordsFor(storage, config, reader.identity) : undefined;
+        if (!capabilityHiddenFrom(capability, reader.identity, words)) return { ok: true, capability };
+    }
     const admitted = !!reader.auth && await operatorOverride(storage, config, reader.auth,
         { ownerOf: capability.ownerGhii, area: 'capability', action, subject: capability.name });
     return admitted ? { ok: true, capability } : { ok: false };

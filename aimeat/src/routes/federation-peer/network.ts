@@ -75,14 +75,18 @@ const RoleSchema = z.object({
   connects_to: z.union([z.literal('*'), z.array(z.string().max(48)).max(50)]),
   // What the people of nodes in this role may attach as their own nodes (federation phase C.1).
   own_nodes: OwnNodesRuleInput.optional(),
+  // Any node may join in this role with no code (federation phase C.4).
+  join: z.literal('open').optional(),
 }).strict();
 const CreateBody = z.object({ id: z.string().min(2).max(48), name: z.string().min(1).max(120), roles: z.array(RoleSchema).max(50).optional() }).strict();
 const RolesBody = z.object({ roles: z.array(RoleSchema).min(1).max(50) }).strict();
 const InviteBody = z.object({
   role: z.string().min(2).max(48), ttl_hours: z.number().positive().max(720).optional(),
   label: z.string().max(200).optional(), node_id: z.string().max(200).optional(),
+  // The tags the member's credential carries, which a tag:<t> visibility reads (federation phase C.2).
+  tags: z.array(z.string().min(1).max(40).regex(/^[a-z0-9][a-z0-9-]*$/)).max(20).optional(),
 }).strict();
-const JoinBody = z.object({ hub_url: z.string().min(1).max(500), code: z.string().min(1).max(200) }).strict();
+const JoinBody = z.object({ hub_url: z.string().min(1).max(500), code: z.string().min(1).max(200).optional(), network: z.string().min(2).max(48).optional() }).strict();
 /** The hub a member names when it belongs to two networks of one id (finding L1 of federation phase 4). */
 const HubId = HubIdSchema;
 const AgreementId = z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/);
@@ -139,7 +143,7 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
     const b = req.body as z.infer<typeof InviteBody>;
     res.set('Cache-Control', 'no-store');
     answer(res, await inviteOp(deps, {
-      network: String(req.params.id), role: b.role, createdBy: req.auth!.owner, ttlHours: b.ttl_hours, label: b.label, nodeId: b.node_id?.trim() || undefined,
+      network: String(req.params.id), role: b.role, createdBy: req.auth!.owner, ttlHours: b.ttl_hours, label: b.label, nodeId: b.node_id?.trim() || undefined, tags: b.tags,
     }), 201);
   });
 
@@ -154,7 +158,7 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
 
   router.post('/v1/federation/network/join', requireAuth(), requireOperator(storage), validateBody(JoinBody, config.nodeId), async (req, res) => {
     const b = req.body as z.infer<typeof JoinBody>;
-    answer(res, await joinOp(deps, { hubUrl: b.hub_url, code: b.code }), 201);
+    answer(res, await joinOp(deps, { hubUrl: b.hub_url, code: b.code, network: b.network }), 201);
   });
 
   router.post('/v1/federation/network/connect-to', requireAuth(), requireOperator(storage), validateBody(ConnectToBody, config.nodeId), async (req, res) => {

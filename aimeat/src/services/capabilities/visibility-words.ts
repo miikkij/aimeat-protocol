@@ -36,7 +36,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { CAPABILITY_VISIBILITIES } from './reach.js';
+import { isKnownCapabilityVisibility } from './reach.js';
 import { notify } from '../notify.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
@@ -50,11 +50,10 @@ export interface SettledCapability { id: string; name: string; owner: string; wo
 
 /** Every stored capability whose visibility is not a word the node knows, in id order. */
 export async function unknownVisibilityCapabilities(storage: Storage): Promise<CapabilityRecord[]> {
-    const known = new Set<string>(CAPABILITY_VISIBILITIES);
     // One read of every row: offset pages over updatedAt are not stable where two rows share a time,
     // and the step runs once per node.
     const { capabilities } = await storage.listCapabilities({ page: 1, perPage: ALL_ROWS });
-    return capabilities.filter(cap => !known.has(String(cap.visibility))).sort((a, b) => a.id.localeCompare(b.id));
+    return capabilities.filter(cap => !isKnownCapabilityVisibility(cap.visibility)).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /** The owner hears which of their capabilities are private now and where to choose. Never throws. */

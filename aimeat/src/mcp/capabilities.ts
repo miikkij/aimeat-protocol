@@ -10,6 +10,7 @@
  * @usage Registered by mcp/index.ts per agent session; the shared write lives in
  *   services/capabilities/record.ts, which the REST routes call as well.
  * @version-history
+ *   2026-12-16 — aimeat_capabilities_list also lists the capabilities for the network and its tags a caller from the network reaches (federation phase C.2).
  *   2026-12-12 — AI functions phase 2: _invoke takes dry_run, compare_version and check_output, and a write's
  *     caller says whether it may make model calls (an update plan's tests).
  *   2026-12-12 — AI functions: _create and _update take `function`, _invoke takes `version` and runs a
@@ -75,6 +76,9 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { networkWordsFor } from '../services/federation/network/visibility-reach.js';
+import { networkDirectory } from '../services/federation/network/directory.js';
+import type { CapabilityRecord } from '../storage/types/capabilities.js';
 
 export function registerCapabilitiesTools(
     mcp: McpServer,
@@ -133,11 +137,18 @@ export function registerCapabilitiesTools(
             annotations: annotationsFor('aimeat_capabilities_list'),
         },
         async (args) => {
+            // The network's directory: what the networks of this node offer now (federation phase C.3).
+            if ((args as { network?: boolean }).network === true) {
+                return { content: [{ type: 'text' as const, text: JSON.stringify(await networkDirectory({ storage, config })) }] };
+            }
+            // A caller from a node this one shares a network with also finds the capabilities for that
+            // network and its tags (federation phase C.2).
+            const words = [...await networkWordsFor(storage, config, getAgentGaii())];
             const result = await storage.listCapabilities({
                 ...args,
                 sourceType: args.source_type,
                 visibility: 'public',
-                status: 'active',
+                ...(words.length ? { alsoVisibilities: words } : { status: 'active' }),
             });
             const summary = result.capabilities.map(c => ({
                 id: c.id, name: c.name, summary: c.summary,
@@ -269,7 +280,7 @@ export function registerCapabilitiesTools(
                 // the shared write. The caller says draft or active; a PUBLIC capability on a
                 // moderated node still waits for review whichever was asked for.
                 const created = await createCapability({ storage, config }, await caller(), {
-                    id: args.id, name: args.name, summary: args.summary, visibility: args.visibility,
+                    id: args.id, name: args.name, summary: args.summary, visibility: args.visibility as CapabilityRecord['visibility'] | undefined,
                     callable: args.callable, inputSchema: args.inputSchema, outputSchema: args.outputSchema,
                     usage: args.usage, whenToUse: args.whenToUse, tags: args.tags,
                     status: args.status,

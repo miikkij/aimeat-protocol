@@ -117,11 +117,15 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                     ...(optionalNumber(input, 'ttl_hours') !== undefined ? { ttl_hours: optionalNumber(input, 'ttl_hours') } : {}),
                     ...(optionalString(input, 'label') ? { label: optionalString(input, 'label') } : {}),
                     ...(optionalString(input, 'node_id') ? { node_id: optionalString(input, 'node_id') } : {}),
+                    ...(Array.isArray(input.tags) ? { tags: input.tags } : {}),
                 });
                 case 'revoke': return client.delete(`/v1/federation/networks/${net()}/members/${encodeURIComponent(requiredString(input, 'node_id'))}`);
                 case 'distribution': return client.put(`/v1/federation/networks/${net()}/distribution`, { group: requiredString(input, 'group') });
                 case 'own_nodes': return client.put(`/v1/federation/networks/${net()}/own-nodes-rule`, { own_nodes: input.own_nodes ?? null });
-                case 'join': return client.post('/v1/federation/network/join', { hub_url: requiredString(input, 'hub_url'), code: requiredString(input, 'code') });
+                case 'join': return client.post('/v1/federation/network/join', {
+                    hub_url: requiredString(input, 'hub_url'),
+                    ...(optionalString(input, 'code') ? { code: optionalString(input, 'code') } : { network: requiredString(input, 'network') }),
+                });
                 case 'connect': return client.post('/v1/federation/network/connect-to', {
                     network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url'),
                     ...(optionalString(input, 'hub') ? { hub: optionalString(input, 'hub') } : {}),

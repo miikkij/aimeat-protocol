@@ -5,6 +5,7 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — open_network: a node joins a network's open role with no code (federation phase C.4).
  *   2026-12-16 — A node the network withdrew, whose link here is parked under the same key, comes back with a new code of a network this node runs (federation phase C.1).
  *   2026-12-15 — GET /v1/federation/peer/request/:id/status asks requireOperator, as the POST that makes
  *     the request does: a signed-in owner who is not the operator read the request's addresses and state.
@@ -84,7 +85,7 @@ import { performKeyExchange } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
 import { deriveTierFlags, type PeerTier } from '../../services/federation/tiers.js';
 import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
-import { admitToNetwork } from '../../services/federation/network/admission.js';
+import { admitToNetwork, openJoinInvite } from '../../services/federation/network/admission.js';
 import { applyNetworkRelations } from '../../services/federation/network/relations.js';
 import { appliedOf } from '../../services/federation/network/links.js';
 import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
@@ -263,7 +264,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
     // POST /v1/federation/peer/introduce — unauthenticated "knock on the door" for joining nodes
     // SECURITY: Requires cryptographic signature + operator approval (never auto-approve)
     router.post('/v1/federation/peer/introduce', async (req, res) => {
-        const { node_id, node_url, public_key, role, message, signature, timestamp, invite_token } = req.body ?? {};
+        const { node_id, node_url, public_key, role, message, signature, timestamp, invite_token, open_network } = req.body ?? {};
+        // No code, a network this node runs whose rules have an open role (federation phase C.4).
+        const opensNetwork = !invite_token && typeof open_network === 'string' && open_network.length >= 2 && open_network.length <= 48 ? open_network : null;
 
         if (!node_id || !node_url || !public_key || !role) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'node_id, node_url, public_key, and role are required'));
@@ -358,7 +361,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         // code of a network this node runs brings it back, as a withdrawn member comes back with a new code
         // (federation phase C.1; network/links.ts parks the row). An active link still refuses.
         const rejoinsNetwork = !!existingPeer && existingPeer.status === 'suspended' && existingPeer.publicKey === public_key
-            && !!(await peekInviteNetwork(storage, invite_token));
+            && (!!opensNetwork || !!(await peekInviteNetwork(storage, invite_token)));
         if (existingPeer && existingPeer.status !== 'depeering' && existingPeer.status !== 'offline' && !rejoinsNetwork) {
             reportHeld('introduce');
             res.status(409).json(error(config.nodeId, 'CONFLICT', `Node "${node_id}" is already a peer`));
@@ -409,7 +412,18 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
                 return;
             }
         }
-        const invited = await consumeLinkInvite(storage, invite_token, node_id, { heldUnderAnotherKey });
+        // An open role admits with no code: any node, never one that takes a node id held under another
+        // key, and at most a day's number (federation phase C.4, admission.ts openJoinInvite).
+        if (opensNetwork && heldUnderAnotherKey) {
+            reportHeld('open-network');
+            res.status(409).json(error(config.nodeId, 'PEER_KEY_MISMATCH', `Node "${node_id}" is a peer of this node under another key. Its operator decides; nothing was admitted.`));
+            return;
+        }
+        const openJoin = opensNetwork ? await openJoinInvite(storage, opensNetwork) : null;
+        if (openJoin && !openJoin.ok) { res.status(openJoin.status).json(error(config.nodeId, openJoin.code, openJoin.message)); return; }
+        const invited: Awaited<ReturnType<typeof consumeLinkInvite>> = openJoin?.ok
+            ? { ok: true, tier: openJoin.tier, invite: { id: `open-${opensNetwork}`, tier: openJoin.tier, createdBy: 'open-join', createdAt: now, expiresAt: now, ...openJoin.invite } }
+            : await consumeLinkInvite(storage, invite_token, node_id, { heldUnderAnotherKey });
         // An invite that names no node does not replace a peer held under another key on its own: the
         // replacement waits as a pending request the operators allow with one press, and the invite is
         // used only then (services/peer/replace-ask.ts; secaudit2026oct26). An invite that names this

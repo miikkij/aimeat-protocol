@@ -8,10 +8,11 @@
  *   service that only looks one up (invitations.ts, the notice handler, the Owners list) imports no
  *   account lifecycle and closes no import cycle.
  * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · memberAccountName() ·
- *   findMemberAccount()
+ *   findMemberAccount() · homeOfMemberAccount()
  * @usage
  *   const account = await findMemberAccount(storage, 'alice@home-node');
  * @version-history
+ *   2026-12-16 — homeOfMemberAccount moved here from forward-home.ts, which re-exports it: a reader of the home no longer imports the copy outbox (import cycles, federation phase C).
  *   v1.1.0 — 2026-12-14 — PERSON_PROVIDER and findMemberAccountByPerson: a member account is found by the
  *     person's persistent identifier (federation phase 4, 4.1).
  *   v1.0.0 — 2026-12-13 — Extracted from account.ts (import cycles through provisioning and lifecycle).
@@ -55,4 +56,12 @@ export async function findMemberAccountByPerson(storage: Pick<Storage, 'getGHIIB
 /** The member account of `homeGhii`, or null. */
 export async function findMemberAccount(storage: Pick<Storage, 'getGHIIByExternalId'>, homeGhii: string): Promise<GHIIRecord | null> {
   return storage.getGHIIByExternalId(FEDERATION_PROVIDER, homeGhii);
+}
+
+/** The home GHII of `ghii` when it is a member account of this server; null for anyone else. */
+export async function homeOfMemberAccount(storage: Pick<Storage, 'getGHII'>, ghii: string): Promise<string | null> {
+  if (ghii.includes('#')) return null;
+  const rec = await storage.getGHII(ghii);
+  const home = rec?.externalIdentities?.[FEDERATION_PROVIDER];
+  return typeof home === 'string' && home.includes('@') ? home : null;
 }

@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-16 — aimeat_capabilities_create and _update take visibility network and tag:<tag> (federation phase C.2).
  *   2026-12-14 — aimeat_consent_grant says a "*" consent is held to the label cap of each record it opens
  *     (LABEL_CAPS_AUDIENCE, nothing stored) and that the owner's audience exception lets one through.
  *   2026-12-16 — aimeat_capabilities_invoke says what `node` does: the call runs for the member account there, paced from home (federation phase A).
@@ -102,10 +103,13 @@ import { CAPABILITY_RECORD_INPUT } from './capability-record-input.js';
 import { knowledgeTools } from './knowledge.js';
 import { TemplateRecipeSchema } from '../../models/template-recipe.js';
 
+/** A capability's visibility on the agent tools: private, public, network or tag:<tag> (federation phase C.2). */
+const CAPABILITY_VISIBILITY_INPUT = z.union([z.enum(['private', 'public', 'network']), z.string().regex(/^tag:[a-z0-9][a-z0-9-]{0,39}$/).max(44)]);
+
 export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_list',
-        description: 'List and search capabilities on this node. Returns id, name, summary, callable, authRequired, cost, and tags for each. Use callable=true entries with aimeat_capabilities_invoke.',
+        description: 'List and search capabilities on this node. Returns id, name, summary, callable, authRequired, cost, and tags for each. Use callable=true entries with aimeat_capabilities_invoke. With `network: true` it answers instead what the networks this node belongs to offer now: each entry names the node that offers it, and only nodes that are connected now are listed; call one through your home with `node` set to that node when you have a member account there.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Capabilities', readOnlyHint: true },
@@ -114,6 +118,7 @@ export const capabilitiesGroupsSkillsTools = [
             search: { type: 'string', description: 'Full-text search on name and summary.' },
             tags: { type: 'array', description: 'Filter by tags.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             callable: { type: 'boolean', description: 'Filter callable capabilities only.' },
+            network: { type: 'boolean', description: 'true: list what the networks of this node offer now, from their hubs, instead of this node\'s own capabilities. The other filters do not apply then.' },
             authRequired: { type: 'string', description: 'Filter by auth level: none, anonymous, registered.' },
             source_type: { type: 'string', description: 'Filter by source type: extension (a server extension action, callable), app-tool (a sellable tool from an app manifest, called under a contract), offering (an agent\'s public offer, commissioned as work), cortex (a browser library the app loads, never callable here), manual (an owner-added webhook), action, ai-function (an AI function, callable, runs as you on your AI).' },
         },
@@ -165,7 +170,7 @@ export const capabilitiesGroupsSkillsTools = [
             callable: { type: 'boolean', description: 'Whether this capability can be invoked directly.' },
             // POST /v1/capabilities reads it and the node's MCP took it; the catalog had left it out (secaudit 2026-10 follow-up, Part B).
             status: { type: 'string', enum: ['draft', 'active'], description: 'draft = created but listed to nobody; active = listed. Default draft, the same as POST /v1/capabilities, so nothing reaches the catalogue that the owner did not mean to put there. Publish it later with aimeat_capabilities_update({ id, status: "active" }). On a moderated node a PUBLIC capability goes to pending_review whichever you ask for; that gate is not this field.' },
-            visibility: { type: 'string', enum: ['private', 'public'], description: 'Visibility: private (default) or public.' },
+            visibility: { type: 'string', description: 'Visibility: private (default), public, network (the people of the nodes this node shares a network with, when the rules share the catalogue) or tag:<tag> (those of a member whose credential carries the tag).', zod: CAPABILITY_VISIBILITY_INPUT },
             tags: { type: 'array', description: 'Tags for discovery and filtering.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             inputSchema: { type: 'object', description: 'JSON Schema for input validation.' },
             outputSchema: { type: 'object', description: 'JSON Schema for output format.' },
@@ -191,7 +196,7 @@ export const capabilitiesGroupsSkillsTools = [
             name: { type: 'string', description: 'Updated name.' },
             summary: { type: 'string', description: 'Updated summary.' },
             tags: { type: 'array', description: 'Updated tags.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
-            visibility: { type: 'string', enum: ['private', 'public'], description: 'Updated visibility.' },
+            visibility: { type: 'string', description: 'Updated visibility: private, public, network or tag:<tag>.', zod: CAPABILITY_VISIBILITY_INPUT },
             status: { type: 'string', enum: ['draft', 'active', 'deprecated', 'disabled'], description: 'Publish a draft with "active", take it out of the catalogue with "draft", or retire it with "deprecated" or "disabled". Without it an agent could create a capability and never publish it.' },
             usage: { type: 'string', description: 'Updated usage instructions.' },
             whenToUse: { type: 'string', description: 'Updated guidance on when to use.' },

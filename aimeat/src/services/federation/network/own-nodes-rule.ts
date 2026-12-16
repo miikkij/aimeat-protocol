@@ -27,7 +27,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { OwnNodesRule } from './documents.js';
 import { isLiveMember, type HubMember, type HubNetwork } from './store.js';
-import { homeOfMemberAccount } from '../member-account/forward-home.js';
+import { homeOfMemberAccount } from '../member-account/lookup.js';
 import { findMemberAccount } from '../member-account/lookup.js';
 
 /** The person an own node is for: their home GHII, their home node, and whether they are the hub's own. */
