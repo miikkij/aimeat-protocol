@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.8.1 — 2026-12-16 — Step 'held address' also holds a forward a move left to this app
+ *     (held-app-labels.ts holdForwardsTo), so a released label never receives an old address's visitors.
  *   v1.8.0 — 2026-12-16 — Step 'ai act register': the app's entry in the node's EU AI Act use-case
  *     register goes with the app (services/compliance/usecase-app-removal.ts).
  *   v1.7.1 — 2026-12-14 — Step 'plan' also removes the plan started under the app's name without
@@ -94,7 +96,7 @@ import { inSavepoint } from '../tolerant-step.js';
 import { appSlug } from '../../utils/gaii.js';
 import { removeComplianceDocs } from '../compliance/docs.js';
 import { removeAppFromUseCases } from '../compliance/usecase-app-removal.js';
-import { holdAppLabels } from '../held-app-labels.js';
+import { holdAppLabels, holdForwardsTo } from '../held-app-labels.js';
 import { removeAppPartiesOfApp } from '../app-parties/app-removal.js';
 import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../design-book/reasons.js';
 import { appPlanKey } from './plan.js';
@@ -219,7 +221,12 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
   { name: 'ai act register', run: c => removeAppFromUseCases(c.storage, c.nodeId, c.appId) },
   // Its own address stays as a held name for this owner, and the hold's clock starts now
   // (services/held-app-labels.ts; secaudit2026oct22). The daily sweep starts it if this fails.
-  { name: 'held address', run: c => holdAppLabels(c.storage, c.t.ownerName, c.t.filename) },
+  // A forward another of the owner's apps left to this one (services/app/move-ops.ts) is held with it,
+  // so a later owner of the released label never receives that old address's visitors.
+  { name: 'held address', run: async c => {
+    await holdForwardsTo(c.storage, c.t.ownerName, c.t.filename, c.config.appHost);
+    return holdAppLabels(c.storage, c.t.ownerName, c.t.filename);
+  } },
   // The plan, or the structure page would list a deleted app as one being built.
   // For good rather than through deleteAppPlan, which puts the record in the bin.
   { name: 'plan', run: async c => dropRefs(c.storage, await planRefs(c)) },

@@ -22,11 +22,15 @@
  *
  *   WHO. The app's owner, and for an organism's app its owners and admins (the delete's own rule,
  *   organism-binding/gate.ts). A builder of another account does not move an app: no development
- *   level deletes one. Every check runs before the first write.
+ *   level deletes one. Every check runs before the first write, and one owner's moves run one at a
+ *   time (moveLock): two moves at once onto each other would each find its target and delete its app.
+ *
+ *   WHEN THE TARGET GOES LATER. Its delete holds the forwards that point at it as its own held labels
+ *   (held-app-labels.ts holdForwardsTo), so a released label never receives the old address's visitors.
  *
  *   WHAT GOES WITH IT. Everything the owner's delete removes (services/app/delete-sweep.ts), the
  *   app's own data included: an app that keeps data its replacement needs moves that data first.
- * @structure moveAppFor(storage, config, caller, ref, body)
+ * @structure moveLock · moveAppFor(storage, config, caller, ref, body) · moveLocked
  * @usage const out = await moveAppFor(storage, config, req.auth!, { owner, filename }, req.body);
  * @version-history
  *   v1.0.0 — 2026-12-16 — Initial (wish-move-an-app-to-a-new-address-and-a-demo-server-s-privacy-lin).
@@ -41,8 +45,32 @@ import { deleteOwnedApp } from './lifecycle.js';
 import { organismAppRefusal } from './organism-binding/gate.js';
 import { forwardAppLabels, ownAppLabels } from '../held-app-labels.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
+import { UNCHANGED, updateRecord } from '../record-cas.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
+/** How long one owner's move holds the owner's move lock at most, should a move never finish. */
+const MOVE_LOCK_MS = 2 * 60 * 1000;
+
+/**
+ * One move at a time per owner. Two moves at once onto each other (a to b and b to a) each found its
+ * target still there and deleted its own app, so both apps went (change-prover, 2026-12-16). The lock
+ * is one record per owner under the node's system identity, taken on its version (record-cas.ts), so
+ * it holds across processes; a move that never finished frees it after MOVE_LOCK_MS.
+ */
+async function moveLock(storage: Storage, nodeId: string, owner: string, take: boolean): Promise<boolean> {
+  let took = false;
+  await updateRecord(storage, `system@${nodeId}`, `apps.move-lock.${owner}`,
+    v => (v && typeof v === 'object' ? v as { until?: number } : {}),
+    (cur) => {
+      // Set on every attempt: a retry after a lost race must not keep the first attempt's answer.
+      took = false;
+      if (!take) return { until: 0 };
+      if ((cur.until ?? 0) > Date.now()) return UNCHANGED;
+      took = true;
+      return { until: Date.now() + MOVE_LOCK_MS };
+    }, { tag: 'app-move-lock' });
+  return took;
+}
 
 interface MoveRef { owner: string; filename: string }
 
@@ -59,6 +87,20 @@ export async function moveAppFor(
   if (requested !== callerOwner) {
     return refuse(403, 'FORBIDDEN', 'Only the app\'s owner moves it: a move deletes the app, which no development right allows.');
   }
+  if (!(await moveLock(storage, config.nodeId, callerOwner, true))) {
+    return refuse(409, 'MOVE_IN_PROGRESS', 'Another move of one of your apps is running. Try again when it has finished.');
+  }
+  try {
+    return await moveLocked(storage, config, caller, callerOwner, ref, to);
+  } finally {
+    await moveLock(storage, config.nodeId, callerOwner, false);
+  }
+}
+
+/** The move itself, with the owner's move lock held: every check, then the writes. */
+async function moveLocked(
+  storage: Storage, config: AimeatConfig, caller: AppOpCaller, callerOwner: string, ref: MoveRef, to: string,
+): Promise<AppOpOutcome> {
   const owner = { ownerName: callerOwner };
   const from = await findAppFilename(storage, owner, ref.filename);
   if (!from.filename) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));

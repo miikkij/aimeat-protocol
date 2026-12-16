@@ -21,11 +21,12 @@
  *   The operator releases a held label at any time with the ordinary delete on the Subdomains page
  *   (DELETE /v1/admin/subdomains/:subdomain, MCP aimeat_app_manage subdomain_delete).
  * @structure holdAppLabels(storage, ownerBare, filename, config?) · holdAppLabelsOfErasedAccount(storage, ownerBare, pseudonym)
- *   · sweepHeldAppLabels(storage, config, now?) · moveAppLabels(storage, fromRef, toRef) · ownAppLabels(storage, ref) · forwardAppLabels(storage, fromRef, toUrl, appHost)
+ *   · sweepHeldAppLabels(storage, config, now?) · moveAppLabels(storage, fromRef, toRef) · ownAppLabels(storage, ref) · holdForwardsTo(storage, ownerBare, filename, appHost) · forwardAppLabels(storage, fromRef, toUrl, appHost)
  * @usage
  *   await holdAppLabels(storage, ownerName, filename, config);       // when an app goes away
  *   scheduler.registerCoreHandler('held-label-release', () => sweepHeldAppLabels(storage, config));
  * @version-history
+ *   v1.3.0 — 2026-12-16 — holdForwardsTo: a forward to an app that goes away becomes that app's held label.
  *   v1.3.0 — 2026-12-16 — forwardAppLabels: an app moved to another of its owner's apps leaves its own
  *     addresses as permanent forwards to the new one (services/app/move-ops.ts).
  *   v1.2.0 — 2026-12-08 — moveAppLabels: an app that moved to another owner keeps its labels, so its
@@ -111,6 +112,30 @@ export async function holdAppLabels(storage: Storage, ownerBare: string, filenam
   if (!config) return [];
   const held = sites.filter(s => s.kind === 'app' && s.heldSince && ownerOfTarget(s.target) === ownerBare);
   return releaseOverLimit(storage, config, held);
+}
+
+/**
+ * The app `ownerBare/filename` goes away, and a forward a move made to one of its addresses
+ * (forwardAppLabels) would point at an address the sweep below releases to anyone: the next app of
+ * that name, from any owner, would receive the old app's visitors (change-prover, 2026-12-16). Each such
+ * forward becomes a held label of the app that went, as its own labels are, so it serves no one, is
+ * given back to this owner if the app is published again, and is released with them after
+ * apps.held_label_days. `appHost` is the apex the app addresses live under; '' when the node has none.
+ */
+export async function holdForwardsTo(storage: Storage, ownerBare: string, filename: string, appHost: string): Promise<string[]> {
+  if (!appHost) return [];
+  const target = `${ownerBare}/${filename}`;
+  const sites = await allSites(storage);
+  const hosts = new Set(sites.filter(s => s.kind === 'app' && s.target === target).map(s => `${s.subdomain}.${appHost}`.toLowerCase()));
+  if (!hosts.size) return [];
+  const now = new Date().toISOString();
+  const held: string[] = [];
+  for (const s of sites) {
+    if (s.kind !== 'redirect' || !URL.canParse(s.target) || !hosts.has(new URL(s.target).hostname.toLowerCase())) continue;
+    await storage.updateSubdomainSite(s.subdomain, { kind: 'app', target, heldSince: now, updatedAt: now });
+    held.push(s.subdomain);
+  }
+  return held;
 }
 
 /**
