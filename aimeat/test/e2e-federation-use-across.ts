@@ -20,6 +20,8 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
  * @version-history
+ *   v1.7.0 — 2026-12-16 — B.3: a group on V with the person's member account: the invitation and the messages reach home, the
+ *     answer through H lands in the group, and a person with no member account is refused.
  *   v1.6.0 — 2026-12-16 — B.2: a subscription to V's board made through H brings each new post to the person at home.
  *   v1.5.0 — 2026-12-16 — B.1: a post to a public board on V through H, paced from the person's balance at home.
  *   v1.4.0 — 2026-12-16 — A.6: the money-priced action in V's feed, and a checkout opened by its sku; a free action is not sold.
@@ -65,6 +67,7 @@ let memberGhii = '';
 let agent!: McpAgent;
 let offeringId = '';
 let boardOnV = '';
+let groupId = '';
 let session!: McpSession;
 
 async function heartbeat(from: NodeState, to: NodeState): Promise<void> {
@@ -136,7 +139,7 @@ try {
         const act = await H.json('/v1/consent', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
         assert(act.status === 201, `act consent: ${act.status} ${JSON.stringify(act.body?.error)}`);
         assert(await balanceOn(V, memberGhii) === 0, 'the member account holds no morsels of its own');
-        agent = await makeAgent(H.baseUrl, person, ['exchange:read', 'exchange:write', 'ext:invoke', 'work:request', 'social:read', 'memory:read', 'storage:read', 'social:write'], `uaagent${stamp}`.slice(0, 30));
+        agent = await makeAgent(H.baseUrl, person, ['exchange:read', 'exchange:write', 'ext:invoke', 'work:request', 'social:read', 'memory:read', 'storage:read', 'social:write', 'messages:send', 'messages:read'], `uaagent${stamp}`.slice(0, 30));
         session = await openSession(H.baseUrl, agent.token, 'ua-agent');
     });
 
@@ -370,6 +373,53 @@ try {
             if (!seen.includes(title)) await new Promise(r => setTimeout(r, 50));
         }
         assert(seen.includes(title), `the notice reached the person at home: ${seen.slice(0, 400)}`);
+    });
+
+    /** Wait until the person's inbox or requests at home hold `text`; answers what was seen. */
+    async function homeHolds(text: string): Promise<string> {
+        // The person takes V's owner as a contact first, so the copies land in the inbox, not in one waiting request.
+        await H.json(`/v1/messages/requests/${encodeURIComponent(vOwner())}/accept`, { method: 'POST', headers: auth(person.token) });
+        let seen = '';
+        for (let i = 0; i < 120 && !seen.includes(text); i++) {
+            const asks = await H.json('/v1/messages/requests', { headers: auth(person.token) });
+            const inbox = await H.json('/v1/messages/inbox', { headers: auth(person.token) });
+            seen = JSON.stringify({ asks: asks.body?.data, inbox: inbox.body?.data });
+            if (!seen.includes(text)) await new Promise(r => setTimeout(r, 50));
+        }
+        return seen;
+    }
+
+    await test('B.3: V\'s owner starts a group with the person by their home account; their member account takes part, and the first message reaches home', async () => {
+        const subject = `Harvest team ${stamp}`;
+        const g = await V.json('/v1/messages/groups', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ members: [personGhii], subject, body: 'Welcome to the team.' }) });
+        assert(g.status === 201, `group: ${g.status} ${JSON.stringify(g.body).slice(0, 400)}`);
+        groupId = g.body.data.id ?? g.body.data.conversation_id;
+        assert(typeof groupId === 'string' && JSON.stringify(g.body.data).includes(memberGhii), `the member account is in the group: ${JSON.stringify(g.body.data).slice(0, 400)}`);
+        // A person added directly (their member account takes V's owner) is told by the group's first message.
+        assert(['added', 'invited'].includes(g.body.data.members?.[0]?.result), `the member account's outcome: ${JSON.stringify(g.body.data.members)}`);
+        assert((await homeHolds('Welcome to the team.')).includes('Welcome to the team.'), 'the group\'s first message reached the person at home');
+        if (g.body.data.members[0].result === 'invited') {
+            const ans = await callTool(session, 'aimeat_dm_group_answer', { node: V_ID, conversation_id: groupId, accept: true });
+            assert(!ans.isError && ans.data.node === V_ID, `accept: ${ans.text.slice(0, 300)}`);
+        }
+    });
+
+    await test('B.3: a message in the group reaches the person at home, and the agent\'s answer through H lands in the group on V', async () => {
+        const text = `Pick them on Friday ${stamp}`;
+        const sent = await V.json('/v1/messages', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ conversation_id: groupId, body: text }) });
+        assert(sent.status === 201, `V's owner writes in the group: ${sent.status} ${JSON.stringify(sent.body?.error)}`);
+        assert((await homeHolds(text)).includes(text), 'the group message reached the person at home');
+        const reply = `Friday works ${stamp}`;
+        const r = await callTool(session, 'aimeat_dm_send', { node: V_ID, to: `group:${groupId}`, conversation_id: groupId, body: reply });
+        assert(!r.isError && r.data.node === V_ID, `the answer through H: ${r.text.slice(0, 300)}`);
+        const thread = await V.json(`/v1/messages/conversations/${groupId}`, { headers: auth(V.ownerToken) });
+        assert(thread.status === 200 && JSON.stringify(thread.body).includes(reply), `V's owner reads the answer in the group: ${thread.status} ${JSON.stringify(thread.body).slice(0, 300)}`);
+    });
+
+    await test('B.3 refusal: a person of another server with no member account here is refused from a group, and no group is made', async () => {
+        const stranger = `nobody${stamp}@${H_ID}`;
+        const g = await V.json('/v1/messages/groups', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ members: [stranger], subject: `Nobody ${stamp}`, body: 'Hello.' }) });
+        assert(g.status >= 400 && JSON.stringify(g.body).includes('member account'), `refused: ${g.status} ${JSON.stringify(g.body).slice(0, 300)}`);
     });
 } finally {
     for (const s of servers) s.close();

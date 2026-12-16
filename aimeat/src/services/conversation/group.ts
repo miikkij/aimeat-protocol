@@ -34,6 +34,7 @@
  *   const convo = await createGroupConversation(ctx, { createdBy, participants, subject });
  *   await sendGroupMessage(ctx, { conversationId: convo.id, senderGhii, body });
  * @version-history
+ *   2026-12-16 — A message to a group reaches a member account's person at home as a copy (federation phase B.3).
  *   v1.7.0 -- 2026-11-21 -- Each other participant's copy goes to the content risk marks (a shared write,
  *     or intake for a message from another node).
  *   v1.6.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
@@ -75,6 +76,7 @@ import { emitChange, emitDelivery } from '../event-bus.js';
 import { messagePreview } from '../../utils/messaging.js';
 import { checkSendLimit, type SendLimitMark } from '../message/send-limit.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
+import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
 
 /** The maximum number of identities in one group thread. High enough for a team plus its AIs, low
  *  enough that a single send stays one bounded write rather than an unbounded fan-out. */
@@ -420,6 +422,20 @@ export async function fanOutToParticipants(
     const others = members.filter(m => m !== msg.senderGhii);
     if (!others.length) continue;
     delivered++;
+
+    // A member account of a person of another server: the person's home gets the message as a copy,
+    // with the group's name, so they read it at home and answer the group through their home with
+    // `node` (federation phase B.3, member-account/forward-home.ts).
+    if (!isSenderMailbox && msg.senderGhii !== mailbox) {
+      const home = await homeOfMemberAccount(storage, mailbox);
+      if (home) {
+        void forwardToHome(ctx, mailbox, home, {
+          id: msg.id, senderGhii: msg.senderGhii,
+          subject: `${convo.subject ?? 'Group conversation'} (group ${convo.id} on ${ctx.config.nodeId})`,
+          body: msg.body, createdAt: msg.createdAt,
+        });
+      }
+    }
 
     // The human is told unless the human IS the author. `senderMailbox === mailbox` is not that test:
     // an agent's copy lands in its owner's mailbox, and the owner did not write it.

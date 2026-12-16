@@ -34,6 +34,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   v1.2.0 — 2026-12-16 — A person of another server joins through their member account here, and their home hears of the
+ *     invitation or the add (federation phase B.3).
  *   v1.1.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.group_invitation, group_added and their _untitled forms).
  *   v1.1.0 — 2026-10-26 — classifyMember adds a colleague directly on a node with members see each other
@@ -50,9 +52,12 @@ import { areColleagues } from '../colleagues.js';
 import { normalizeContactId } from '../contacts.js';
 import { isIdentityShaped, localIdentityExists, missingIdentityReason } from '../local-identity.js';
 import { notify } from '../notify.js';
-import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
+import { isSameOwner, localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
 import type { SendLimitMark } from '../message/send-limit.js';
+import { findMemberAccount } from '../federation/member-account/lookup.js';
+import { randomUUID } from 'node:crypto';
+import { homeOfMemberAccount, forwardToHome } from '../federation/member-account/forward-home.js';
 
 /** A group's title: shown in every member's list, so a group without one cannot be told apart. */
 export const MAX_GROUP_SUBJECT = 200;
@@ -101,6 +106,14 @@ export async function readGroupFor(ctx: Pick<DeliveryCtx, 'storage'>, conversati
   return convo && isParticipant(convo, reader) ? groupView(convo, reader) : null;
 }
 
+/** The live member account here of `homeGhii`, a person of another server, or null. */
+async function liveMemberAccountOf(storage: DeliveryCtx['storage'], homeGhii: string): Promise<string | null> {
+  const rec = await findMemberAccount(storage, homeGhii);
+  if (!rec) return null;
+  const owner = await storage.getOwner(localAccountName(rec.ghii));
+  return owner && !owner.disabledAt && owner.managedBy === `federation:${parseGaiiLoose(homeGhii).node}` ? rec.ghii : null;
+}
+
 /**
  * Added, invited or refused: one identity, as `actor` adding them sees it.
  *
@@ -110,12 +123,18 @@ export async function readGroupFor(ctx: Pick<DeliveryCtx, 'storage'>, conversati
  */
 export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: string): Promise<MemberOutcome> {
   const { config, storage } = ctx;
-  const identity = normalizeContactId(String(raw ?? ''), config.nodeId);
+  let identity = normalizeContactId(String(raw ?? ''), config.nodeId);
   if (!isIdentityShaped(identity)) {
     return { identity, result: 'refused', code: 'INVALID_IDENTITY', message: `"${raw}" is not a person, an agent or an app on this node.` };
   }
   if (parseGaiiLoose(identity).node !== config.nodeId) {
-    return { identity, result: 'refused', code: 'CROSS_NODE_UNSUPPORTED', message: `${identity} is on another node. A group can hold people of this node only.` };
+    // A person of another server takes part through their member account here: the thread stays on
+    // this server, and each message reaches them at home as a copy (federation phase B.3).
+    const account = await liveMemberAccountOf(storage, identity);
+    if (!account) {
+      return { identity, result: 'refused', code: 'CROSS_NODE_UNSUPPORTED', message: `${identity} is on another server and has no member account here. They get one by signing in here once with their home account; then they can be added.` };
+    }
+    identity = account;
   }
   if (!(await localIdentityExists(storage, config, identity))) {
     return { identity, result: 'refused', code: 'NOT_FOUND', message: missingIdentityReason(identity) };
@@ -174,6 +193,19 @@ async function tellMembers(ctx: DeliveryCtx, convo: ConversationRecord, actor: s
         link: `/v1/profile#inbox/${convo.id}`,
         i18n: { key: convo.subject ? 'group_added' : 'group_added_untitled', vars: { who: actor, subject } },
       });
+    // A member account of a person of another server: their home is told too, with how to answer
+    // through it (federation phase B.3).
+    const home = await homeOfMemberAccount(ctx.storage, mailbox);
+    if (home) {
+      void forwardToHome(ctx, mailbox, home, {
+        id: randomUUID(), senderGhii: ownerGhiiOf(actor),
+        subject: o.result === 'invited' ? `Invitation to the group "${subject}"` : `Added to the group "${subject}"`,
+        body: o.result === 'invited'
+          ? `${actor} invites you to the group "${subject}" (${convo.id}) on ${ctx.config.nodeId}. Ask your AI to accept it there: aimeat_dm_group_answer with node ${ctx.config.nodeId}.`
+          : `${actor} added you to the group "${subject}" (${convo.id}) on ${ctx.config.nodeId}. Its messages reach you here; your AI answers there with node ${ctx.config.nodeId}.`,
+        createdAt: new Date().toISOString(),
+      });
+    }
   }
 }
 

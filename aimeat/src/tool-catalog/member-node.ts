@@ -25,6 +25,7 @@
  * @structure MEMBER_NODE_TOOLS · NODE_FIELD · isMemberNodeTool() · withMemberNodeField()
  * @usage const def = withMemberNodeField(definition);
  * @version-history
+ *   v1.4.0 — 2026-12-16 — The message and group tools are forwarded: the member account writes in its groups there (federation phase B.3).
  *   v1.3.0 — 2026-12-16 — The board tools are forwarded: the member account reads, posts and subscribes (federation phase B.1).
  *   v1.2.0 — 2026-12-16 — aimeat_datapackage_export is forwarded: a package shared with the person reads as their member account (federation phase A.5).
  *   v1.1.0 — 2026-12-16 — Capabilities (AI functions among them) and EXCHANGE offerings and contracts are forwarded (federation phase A.1).
@@ -60,6 +61,10 @@ export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
   // Boards: read, post, reply, react and subscribe as the member account (federation phase B.1).
   'aimeat_board_list', 'aimeat_board_read', 'aimeat_board_members', 'aimeat_board_post', 'aimeat_board_reply',
   'aimeat_board_react', 'aimeat_board_subscribe',
+  // Messages and group conversations of the member account: send, read a thread, react, and answer,
+  // read or leave a group (federation phase B.3).
+  'aimeat_dm_send', 'aimeat_dm_thread', 'aimeat_dm_inbox', 'aimeat_dm_react', 'aimeat_dm_group_get',
+  'aimeat_dm_group_members', 'aimeat_dm_group_invitations', 'aimeat_dm_group_answer', 'aimeat_dm_group_leave',
 ]);
 
 /** A node id as nodes name themselves: lowercase letters, digits and hyphens. */
