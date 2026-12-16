@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/setup-code.ts",
@@ -13,7 +13,7 @@
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:4925cc69e3985c3c0f3accb5"
+      "digest": "sha256:fc1bf742607738ac04f36446"
     },
     "01-overview.md": {
       "reviewedOn": "2026-12-11",
@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:7145da49a09416031d492d24"
+      "digest": "sha256:85cec5dac28df7bf93f94ae0"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-16",
@@ -332,7 +332,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:6b535deceaa337fd5d7ff964"
+      "digest": "sha256:ba73147f9557eabb9e9a3c84"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -389,8 +389,8 @@
   },
   "fileDigests": {
     "00-go-live-checklist.md": {
-      "aimeat/src/routes/setup.ts": "5cf08ba711d16c67",
-      "aimeat/src/services/setup-code.ts": "d154381795f6720e",
+      "aimeat/src/routes/setup.ts": "92adb0b8e14af0ee",
+      "aimeat/src/services/setup-code.ts": "ef40e76f4f90e03a",
       "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
       "aimeat/src/services/config/schema-email.ts": "d49082cc9249e530",
       "aimeat/src/services/config/schema-seo.ts": "aacb857884b0a833",
@@ -450,7 +450,7 @@
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
       "aimeat/src/routes/saml-login.ts": "782d7589c7fd33a4",
       "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
-      "aimeat/src/routes/setup.ts": "5cf08ba711d16c67",
+      "aimeat/src/routes/setup.ts": "92adb0b8e14af0ee",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
@@ -673,7 +673,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "7edc99f6692c9862",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "ce0207548a61db12",
+      "aimeat/security/process-local-baseline.json": "f28370ecb746c606",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
