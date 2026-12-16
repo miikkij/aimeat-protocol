@@ -10,6 +10,9 @@
  *   - GET /v1/agents/:name/skill-bundle/version   -- Version check (lightweight)
  *   - POST /v1/agents/:name/skill-bundle/update   -- Tell the agent to install the current bundle
  * @version-history
+ *   2026-12-16 -- The two GETs read the agent with agentFromPath and the update resolves `:name` with
+ *     pathAgentGaii (routes/agent-path.ts), the preamble every agent route shares; the answers are
+ *     unchanged (security review portion 20, coherence remark 1).
  *   2026-12-16 -- `:name` is read with agentGaiiFromIdentifier and the caller asked with mayActOnAgent,
  *     as the other agent routes do since 4aedcf22b: the agent's own GET /v1/agents/me/skill-bundle and
  *     .../version answered 403 about its own bundle, because the GAII was built from the whole GAII the
@@ -27,7 +30,7 @@
  *     keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  */
 
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { ZipArchive } from 'archiver';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -35,7 +38,8 @@ import { success, error } from '../middleware/envelope.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
-import { agentGaiiFromIdentifier, isOwnerInPerson, mayActOnAgent, parseGAII, resolveIdentity } from '../utils/gaii.js';
+import { isOwnerInPerson, mayActOnAgent, parseGAII, resolveIdentity } from '../utils/gaii.js';
+import { agentFromPath, pathAgentGaii } from './agent-path.js';
 import { currentBundle } from '../services/skill-bundle/current.js';
 import { notifySkillBundleUpdate } from '../services/skill-bundle/notify.js';
 import { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
@@ -57,25 +61,24 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
    * null otherwise. It built the GAII from the path unconditionally, so an agent asking about itself
    * through /v1/agents/me/... was refused (security review portion 20, coherence C1).
    */
-  function resolveAndAuthorize(req: Express.Request, identifier: string): { agentGaii: string; agentName: string } | null {
-    const agentGaii = agentGaiiFromIdentifier(identifier, req.auth!.owner as string, config.nodeId);
+  function resolveAndAuthorize(req: Request): { agentGaii: string; agentName: string } | null {
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     if (!mayActOnAgent(req.auth, agentGaii, config.nodeId)) return null;
-    return { agentGaii, agentName: parseGAII(agentGaii)?.agent ?? identifier };
+    return { agentGaii, agentName: nameOf(req, agentGaii) };
+  }
+
+  /** The agent's bare name, from its identity; the path's identifier when that cannot be read. */
+  function nameOf(req: Request, agentGaii: string): string {
+    return parseGAII(agentGaii)?.agent ?? (req.params.name as string);
   }
 
   /* -- GET /v1/agents/:name/skill-bundle -- Download ZIP bundle (owner + own agent) -- */
   router.get('/v1/agents/:name/skill-bundle', requireAuth(), async (req, res) => {
-    const target = resolveAndAuthorize(req, req.params.name as string);
-    if (!target) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-    const { agentGaii, agentName } = target;
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${req.params.name as string}' not found`));
-      return;
-    }
+    // The agent itself or its own owner in person, then the agent exists (routes/agent-path.ts).
+    const target = await agentFromPath(req, res, { config, storage });
+    if (!target) return;
+    const { agentGaii } = target;
+    const agentName = nameOf(req, agentGaii);
 
     const bundle = await currentBundle(config, storage, agentName, agentGaii, req.query.runtime as string | undefined);
 
@@ -107,17 +110,10 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
 
   /* -- GET /v1/agents/:name/skill-bundle/version -- Version check (owner + own agent) -- */
   router.get('/v1/agents/:name/skill-bundle/version', requireAuth(), async (req, res) => {
-    const target = resolveAndAuthorize(req, req.params.name as string);
-    if (!target) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-    const { agentGaii, agentName } = target;
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${req.params.name as string}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, { config, storage });
+    if (!target) return;
+    const { agentGaii } = target;
+    const agentName = nameOf(req, agentGaii);
 
     const bundle = await currentBundle(config, storage, agentName, agentGaii, req.query.runtime as string | undefined);
 
@@ -132,7 +128,7 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
   /* -- POST /v1/agents/:name/skill-bundle/update -- Tell the agent to install the current bundle (owner in person) -- */
   // The owner in person only: the agent asks for its own bundle with GET .../version.
   router.post('/v1/agents/:name/skill-bundle/update', requireAuth(), requireOwnerPrincipal(), validateBody(UpdateBody, config.nodeId), async (req, res) => {
-    const target = isOwnerInPerson(req.auth) ? resolveAndAuthorize(req, req.params.name as string) : null;
+    const target = isOwnerInPerson(req.auth) ? resolveAndAuthorize(req) : null;
     if (!target) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;

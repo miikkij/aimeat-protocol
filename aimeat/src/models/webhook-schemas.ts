@@ -17,6 +17,8 @@
  * @version-history
  *   v1.0.0 -- 2026-05-23 -- Initial creation, 7 event types (v1 locked)
  *   v1.0.1 -- 2026-10-27 -- Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
+ *   2026-12-16 -- buildWebhookTestEnvelope: the webhook test event is built in the same v1 envelope as
+ *     the real events (security review portion 20, coherence C4).
  */
 import { z } from 'zod';
 import { INPUT_LIMITS } from './input-limits.js';
@@ -144,12 +146,8 @@ export const WebhookPayloadSchema = z.discriminatedUnion('event', [
 
 export type WebhookPayload = z.infer<typeof WebhookPayloadSchema>;
 
-export function buildWebhookEnvelope(
-  event: WebhookEventType,
-  nodeId: string,
-  agentGaii: string,
-  data: Record<string, unknown>,
-): WebhookPayload {
+/** The v1 envelope around any event's data: the one shape every signed delivery to an agent has. */
+function envelope<E extends string>(event: E, nodeId: string, agentGaii: string, data: Record<string, unknown>) {
   return {
     version: WEBHOOK_VERSION,
     event,
@@ -157,5 +155,26 @@ export function buildWebhookEnvelope(
     node_id: nodeId,
     agent_gaii: agentGaii,
     data,
-  } as WebhookPayload;
+  };
+}
+
+export function buildWebhookEnvelope(
+  event: WebhookEventType,
+  nodeId: string,
+  agentGaii: string,
+  data: Record<string, unknown>,
+): WebhookPayload {
+  return envelope(event, nodeId, agentGaii, data) as WebhookPayload;
+}
+
+/**
+ * The event POST /v1/agents/:name/webhook/test sends. It is not one of WEBHOOK_EVENTS (no node event
+ * dispatches it), and a receiver ignores it as an unknown event type; its envelope is the v1 one, so
+ * the test proves what a real event will need (coherence C4, security review portion 20).
+ */
+export const WEBHOOK_TEST_EVENT = 'webhook.test' as const;
+
+/** The test event in the v1 envelope. */
+export function buildWebhookTestEnvelope(nodeId: string, agentGaii: string, data: Record<string, unknown>) {
+  return envelope(WEBHOOK_TEST_EVENT, nodeId, agentGaii, data);
 }

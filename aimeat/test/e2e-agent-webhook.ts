@@ -4,6 +4,9 @@
  *   handling of the webhook secret.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-agent-webhook
  * @version-history
+ *   2026-12-16 — 5d: the test event arrives in the v1 envelope (version, agent_gaii, node_id) with an
+ *     X-AIMEAT-Delivery id, as a real event does (security review portion 20, coherence C4). Red on
+ *     the old source at the delivery id: the test route sent none.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: test 12 reads the agent's webhook back after its own DELETE (not configured).
  *   2026-11-15 — Audit M264: 4a2 PUTs a link-local metadata URL, which only the SSRF check refuses
@@ -333,6 +336,26 @@ await test('5c. A receiver that answers 500 is a failed delivery with its status
             `answer: ${status} ${JSON.stringify(body.data)}`);
         await waitForDelivery(x => x.headers['x-aimeat-event'] === 'webhook.test');
     } finally { receiverStatus = 200; }
+});
+
+// Coherence C4 (security review portion 20): the test event is shaped like the events it tests. A
+// receiver written to the documented envelope routes on agent_gaii, checks version and dedupes on
+// X-AIMEAT-Delivery; the test event carried none of the three.
+await test('5d. The test event carries the v1 envelope and a delivery id, as a real event does', async () => {
+    receiverStatus = 200;
+    received.length = 0;
+    const { status, body } = await json(`/v1/agents/${agentName}/webhook/test`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(status === 200 && body.data.delivered === true, `answer: ${status} ${JSON.stringify(body.data)}`);
+    const d = await waitForDelivery(x => x.headers['x-aimeat-event'] === 'webhook.test');
+    assert(/^[0-9a-f-]{36}$/.test(String(d.headers['x-aimeat-delivery'])), `delivery id: ${d.headers['x-aimeat-delivery']}`);
+    assert(d.body.version === 1, `version: ${d.raw.slice(0, 300)}`);
+    assert(d.body.agent_gaii === agentGaii && typeof d.body.node_id === 'string' && d.body.node_id.length > 0,
+        `envelope: ${d.raw.slice(0, 300)}`);
+    assert(d.body.event === 'webhook.test' && typeof d.body.timestamp === 'string', `event and time: ${d.raw.slice(0, 300)}`);
+    assert(d.headers['x-aimeat-signature'] === expectedSignature(SIGNING_SECRET, d.raw), 'the signature does not verify over the body');
+    // The delivery log keeps the test event as before.
+    const log = await json(`/v1/agents/${agentName}/webhook/log`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(log.status === 200 && log.body.data.deliveries[0]?.event === 'webhook.test', `log: ${JSON.stringify(log.body.data?.deliveries?.[0])}`);
 });
 
 // ─── Phase 6: Delivery log ───

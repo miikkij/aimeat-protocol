@@ -16,6 +16,9 @@
  *   - GET /v1/agents/:name/inbox            -- Consolidated inbox
  *   - GET /v1/agents/:name/integration-kit  -- Full integration kit JSON
  * @version-history
+ *   2026-12-16 — Both routes read the agent named in the path with agentFromPath (routes/agent-path.ts)
+ *     instead of a local resolver; the answers are unchanged (security review portion 20, coherence
+ *     remark 1).
  *   2026-12-16 — GET /v1/agents/:name/inbox: each pending message carries its content risk marks, a held
  *     one has no preview, and the answer has the warning line, as GET .../messages/inbox gives the same
  *     messages (security review portion 20, coherence C3). The comment no longer names a sibling's read.
@@ -36,9 +39,9 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
-import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
-import { agentGaiiFromIdentifier, resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
+import { resolveIdentity } from '../utils/gaii.js';
+import { agentFromPath } from './agent-path.js';
 import { isStopped } from '../services/agent/stop-rules.js';
 import { agentMessagesForReader } from '../services/agent/message-history.js';
 import { callerOf } from '../middleware/caller.js';
@@ -90,36 +93,17 @@ async function openTasks(storage: Storage, agentGaii: string, status: 'queued' |
 export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
 
-  /** Build GAII for the named agent under the authenticated owner */
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
-
-  /** Check if the caller is allowed to access this agent's data */
-  function canAccessAgent(req: Express.Request, agentName: string): boolean {
-    // The named agent itself, or its own owner in person: "all their agents" was all agents for an
-    // owner who named another account's agent by its whole GAII (QA audit 2026-10-14, K1).
-    return mayActOnAgent(req.auth, resolveAgentGaii(req, agentName), config.nodeId);
-  }
+  // Both routes work on the named agent itself, or for its own owner in person: "all their agents"
+  // was all agents for an owner who named another account's agent by its whole GAII (QA audit
+  // 2026-10-14, K1). The question and the agent read are agentFromPath (routes/agent-path.ts).
+  const deps = { config, storage };
 
   /* ── GET /v1/agents/:name/inbox -- Consolidated inbox ── */
   router.get('/v1/agents/:name/inbox', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    // Verify agent exists
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii, agent } = target;
 
     // Parse limit (default 50, max 200)
     const limit = Math.min(200, Math.max(1, parseInt(req.query.limit as string || '50', 10)));
@@ -276,20 +260,9 @@ export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): 
   /* ── GET /v1/agents/:name/integration-kit -- Full integration kit JSON ── */
   router.get('/v1/agents/:name/integration-kit', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    // Verify agent exists
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii, agent } = target;
 
     const kit = {
       agent_name: agentName,

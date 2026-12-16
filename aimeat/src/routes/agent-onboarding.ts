@@ -12,6 +12,9 @@
  *   - DELETE /v1/agents/:name/onboarding/override    -- Clear readiness override
  *   - DELETE /v1/agents/:name/onboarding           -- Cancel onboarding
  * @version-history
+ *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
+ *     (routes/agent-path.ts) instead of a local resolver; the answers, this file's own translated
+ *     ones, are unchanged (security review portion 20, coherence remark 1).
  *   2026-11-13 — GET /v1/agents/:name/onboarding reads through services/agent/onboarding-read.ts, the
  *     gate and reads aimeat_onboarding_status calls (structure programme 2026-11, unit 2b).
  *   2026-11-13 — buildPostOnboardingChecklist moved unchanged to services/onboarding/post-checklist.ts,
@@ -70,7 +73,8 @@ import type { Storage } from '../storage/interface.js';
 import { LIVE_TASK_STATUSES } from '../storage/types/agents-messaging.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, agentNotFoundResponse } from '../auth/middleware.js';
-import { agentGaiiFromIdentifier, mayActOnAgent } from '../utils/gaii.js';
+import { mayActOnAgent } from '../utils/gaii.js';
+import { agentFromPath, pathAgentGaii } from './agent-path.js';
 import { emitChange } from '../services/event-bus.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
 import { createDefaultSteps } from '../models/agent-onboarding-schemas.js';
@@ -92,20 +96,15 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
     return createT(locale)(key, vars);
   }
 
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
-
-  function canAccessAgent(req: Express.Request, agentName: string): boolean {
+  function canAccessAgent(req: Request): boolean {
     // The agent itself, or its own owner in person (QA audit 2026-10-14, K1).
-    return mayActOnAgent(req.auth, resolveAgentGaii(req, agentName), config.nodeId);
+    return mayActOnAgent(req.auth, pathAgentGaii(req, config.nodeId), config.nodeId);
   }
 
   /* -- GET /v1/agents/:name/onboarding -- */
   router.get('/v1/agents/:name/onboarding', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     // Who may read (canAccessAgent's rule), the agent, the refreshed record and the test task are
     // services/agent/onboarding-read.ts, which aimeat_onboarding_status calls too.
     const read = await readOnboardingFor({ storage, config }, req.auth, agentGaii);
@@ -202,17 +201,12 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
   // agent:write also covers reaching sideways at a sibling and an agent may only start its own.
   router.post('/v1/agents/:name/onboarding/start', requireAuth(), requireScope('agent:write'), async (req, res) => {
     const agentName = req.params.name as string;
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', t(req, 'agentOnboarding.errors.accessDenied')));
-      return;
-    }
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', t(req, 'agentOnboarding.errors.agentNotFound', { name: agentName })));
-      return;
-    }
+    const target = await agentFromPath(req, res, { config, storage }, {
+      notYours: () => error(config.nodeId, 'FORBIDDEN', t(req, 'agentOnboarding.errors.accessDenied')),
+      notFound: () => error(config.nodeId, 'NOT_FOUND', t(req, 'agentOnboarding.errors.agentNotFound', { name: agentName })),
+    });
+    if (!target) return;
+    const { agentGaii, agent } = target;
 
     const steps = createDefaultSteps(agent.mode);
 
@@ -319,12 +313,12 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
     const agentName = req.params.name as string;
     const stepId = req.params.id as string;
 
-    if (!canAccessAgent(req, agentName)) {
+    if (!canAccessAgent(req)) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', t(req, 'agentOnboarding.errors.accessDenied')));
       return;
     }
 
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
 
     // The validate-apply-persist middle is services/onboarding/progress.ts, shared with the
     // aimeat_onboarding_* tools. What stays here is the HTTP rendering: the status code, the
@@ -385,9 +379,9 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
   /* -- PUT /v1/agents/:name/onboarding/override -- Set readiness override -- */
   router.put('/v1/agents/:name/onboarding/override', requireAuth(), requireRole('owner'), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     // The override is the owner's judgement about their own agent (QA audit 2026-10-14, K1).
-    if (!canAccessAgent(req, agentName)) {
+    if (!canAccessAgent(req)) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', t(req, 'agentOnboarding.errors.accessDenied')));
       return;
     }
@@ -427,8 +421,8 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
   /* -- DELETE /v1/agents/:name/onboarding/override -- Clear readiness override -- */
   router.delete('/v1/agents/:name/onboarding/override', requireAuth(), requireRole('owner'), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-    if (!canAccessAgent(req, agentName)) {
+    const agentGaii = pathAgentGaii(req, config.nodeId);
+    if (!canAccessAgent(req)) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', t(req, 'agentOnboarding.errors.accessDenied')));
       return;
     }
@@ -457,11 +451,11 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
   // agent rather than the agent's own progress.
   router.delete('/v1/agents/:name/onboarding', requireAuth(), requireScope('agent:write'), async (req, res) => {
     const agentName = req.params.name as string;
-    if (!canAccessAgent(req, agentName)) {
+    if (!canAccessAgent(req)) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', t(req, 'agentOnboarding.errors.accessDenied')));
       return;
     }
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
 
     const deleted = await storage.deleteOnboarding(agentGaii);
     if (!deleted) {

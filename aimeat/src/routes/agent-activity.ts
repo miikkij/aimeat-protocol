@@ -14,6 +14,9 @@
  *   - GET /v1/agents/:name/refusals      -- calls the node refused this agent, still unresolved
  *   - POST /v1/agents/:name/refusals/decline -- the owner will not give those permissions
  * @version-history
+ *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
+ *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     portion 20, coherence remark 1).
  *   2026-12-16 — Security review portion 20. POST /refusals/decline refuses another account's agent named
  *     by its whole GAII (agentOfCallerAccount, F-80e636f18f). The event log of /activity/log and of
  *     /activity/overview is services/agent/event-log.ts, which leaves a stopped agent's own read without
@@ -47,7 +50,8 @@ import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
-import { agentGaiiFromIdentifier, ownerGhiiOf, mayActOnAgent, agentOfCallerAccount, resolveIdentity } from '../utils/gaii.js';
+import { ownerGhiiOf, agentOfCallerAccount, resolveIdentity } from '../utils/gaii.js';
+import { agentFromPath, pathAgentGaii } from './agent-path.js';
 import { agentEventLog } from '../services/agent/event-log.js';
 import { ownReadHeld } from '../services/agent/own-work-reads.js';
 import { readAgentAccess, refusalView, scopeRequestView, declineRefusals } from '../services/agent/refusals.js';
@@ -66,35 +70,18 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
   const activityOverviewDb = createAgentActivityOverviewService(storage);
   const qualityOverviewDb = createAgentQualityOverviewService(storage);
 
-  /** Build GAII for the named agent under the authenticated owner */
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
-
-  /** Check if current session can access this agent */
-  function canAccess(req: Express.Request, agentGaii: string): boolean {
-    // The agent itself, or its own owner in person: an owner naming another account's agent by its
-    // whole GAII is refused (QA audit 2026-10-14, K1).
-    return mayActOnAgent(req.auth, agentGaii, config.nodeId);
-  }
+  // The reads here: the agent itself, or its own owner in person; an owner naming another account's
+  // agent by its whole GAII is refused (QA audit 2026-10-14, K1). The question and the agent read are
+  // agentFromPath (routes/agent-path.ts).
+  const deps = { config, storage };
 
   /* ── GET /v1/agents/:name/activity/log -- Event log drill-down (paginated) ── */
   /* NOTE: This route MUST be registered before /activity to avoid Express matching 'log' as :name */
   router.get('/v1/agents/:name/activity/log', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    if (!canAccess(req, agentGaii)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii } = target;
 
     const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
     const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string, 10) || 20));
@@ -130,24 +117,14 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
    * budget + webhook + telemetry. Folds the five agent-domain reads the subtab fired in parallel (each
    * re-resolving + re-loading the agent); the sixth, ledger usage, stays a separate request (different
    * auth model — owner-GHII scoped / app-grant accessible). Each sub-object mirrors the exact `.data`
-   * shape of the endpoint it replaces so the subtab seeds it as a drop-in. Owner-or-self via canAccess,
+   * shape of the endpoint it replaces so the subtab seeds it as a drop-in. Owner-or-self via agentFromPath,
    * identical to the folded /activity, /webhook, /telemetry gates. Registered before /activity (a
    * 2-segment path — no shadow, mirroring the /activity/log ordering note above).
    */
   router.get('/v1/agents/:name/activity/overview', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    if (!canAccess(req, agentGaii)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii, agent } = target;
 
     // A stopped agent's own read: the log leaves out its queued tasks' events (event-log.ts).
     const ownHeld = await ownReadHeld(storage, resolveIdentity(req.auth!, config.nodeId), agentGaii);
@@ -165,16 +142,9 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
    */
   router.get('/v1/agents/:name/refusals', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-    if (!canAccess(req, agentGaii)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii, agent } = target;
     const since = typeof req.query.since === 'string' && !Number.isNaN(Date.parse(req.query.since))
       ? new Date(req.query.since).toISOString()
       : undefined;
@@ -199,7 +169,7 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
    */
   router.post('/v1/agents/:name/refusals/decline', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     // An agent of the caller's own account only: a whole GAII in the path named another account's
     // agent, whose refusals were declined and whose agent was told "no" (security review portion 20,
     // F-80e636f18f). Asked before the read, so the answer says nothing about another account's agent.
@@ -231,13 +201,13 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
   /* ── GET /v1/agents/:name/activity -- Stats + history + scheduled jobs ── */
   router.get('/v1/agents/:name/activity', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
 
     // Parse query params
     const days = Math.min(365, Math.max(1, parseInt(req.query.days as string, 10) || 30));
     const granularity = (req.query.granularity as string) === 'hourly' ? 'hourly' : 'daily';
 
-    // Who may read (canAccess's rule), the agent and its time-series history are
+    // Who may read (agentToActOn's rule), the agent and its time-series history are
     // services/agent/activity-read.ts, which aimeat_agent_activity calls too.
     const read = await agentActivityFor({ storage, config }, req.auth, agentGaii, { days, granularity });
     if (!read.ok) {
@@ -285,18 +255,9 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
    */
   router.get('/v1/agents/:name/statistics', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    if (!canAccess(req, agentGaii)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii, agent } = target;
 
     const stats = await recomputeAndCacheStatistics(storage, agentGaii, config.nodeId);
 
@@ -325,20 +286,12 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
    * The whole Quality subtab mount in ONE call: the recomputed statistics (performance + reviews + custom
    * metrics) AND the agent's done tasks. Folds GET /statistics + GET /tasks?status=done. Like /statistics,
    * this recomputes + caches (a write), so it is a request fold, not a pure read. Owner-or-self via
-   * canAccess, identical to /statistics. Distinct 2-segment path — no shadow with /statistics or /activity.
+   * agentFromPath, identical to /statistics. Distinct 2-segment path — no shadow with /statistics or /activity.
    */
   router.get('/v1/agents/:name/quality/overview', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-    if (!canAccess(req, agentGaii)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii, agent } = target;
     const data = await qualityOverviewDb.overview(readerFor({ storage, config }, req.auth), agentGaii, agent.name, config.nodeId);
     res.json(success(config.nodeId, data));
   });

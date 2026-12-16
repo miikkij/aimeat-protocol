@@ -7,22 +7,22 @@
  *   /v1/agents/:name/telemetry and aimeat_agent_telemetry_report both call it, so the two surfaces
  *   ask the same gate around the same read (structure programme 2026-11, unit 2b).
  *
- *   WHO. The agent itself, or its owner in person (mayActOnAgent, utils/gaii.ts; QA audit
+ *   WHO. The agent itself, or its owner in person: agentToActOn (./agent-to-act-on.ts; QA audit
  *   2026-10-14, K1). An MCP session is the agent itself, so the tool always passes the gate.
- * @structure telemetryTarget(deps, auth, agentGaii) → { agent } | refusal ·
- *   appendAgentTelemetry(deps, agent, input) → event id
+ * @structure appendAgentTelemetry(deps, agent, input) → event id
  * @usage
- *   const target = await telemetryTarget({ storage, config }, req.auth, agentGaii);   // a tool: caller().auth
+ *   const target = await agentToActOn({ storage, config }, req.auth, agentGaii);   // a tool: caller().auth
  *   if (!target.ok) refuse(target.code);
  *   const id = await appendAgentTelemetry({ storage, config }, target.agent, { type, data });
  * @version-history
+ *   2026-12-16 — telemetryTarget moved to ./agent-to-act-on.ts as agentToActOn, the question every
+ *     agent route asks (security review portion 20, coherence remark 1).
  *   v1.0.0 — 2026-11-13 — Moved from routes/agent-telemetry.ts and mcp/agent-telemetry.ts, which each
  *     held a copy (structure programme 2026-11, unit 2b).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, TelemetryEvent, AgentRecord } from '../../storage/interface.js';
-import { mayActOnAgent } from '../../utils/gaii.js';
 import { pushTelemetry, recordTelemetryActivity } from '../telemetry-buffer.js';
 import { recordTelemetryUsage } from '../usage/metering.js';
 
@@ -35,19 +35,7 @@ export interface TelemetryInput {
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 
-/**
- * The agent a telemetry event may be appended for, or the refusal: the caller may act on it, then it
- * exists. The route checks the body between this and the append, so a refusal still comes first.
- */
-export async function telemetryTarget(
-    deps: Deps, auth: Parameters<typeof mayActOnAgent>[0], agentGaii: string,
-): Promise<{ ok: true; agent: AgentRecord } | { ok: false; code: 'NOT_YOURS' | 'NOT_FOUND' }> {
-    if (!mayActOnAgent(auth, agentGaii, deps.config.nodeId)) return { ok: false, code: 'NOT_YOURS' };
-    const agent = await deps.storage.getAgent(agentGaii);
-    return agent ? { ok: true, agent } : { ok: false, code: 'NOT_FOUND' };
-}
-
-/** Append one event for an agent telemetryTarget returned. Answers the event's id. */
+/** Append one event for an agent agentToActOn (./agent-to-act-on.ts) returned. Answers the event's id. */
 export async function appendAgentTelemetry(deps: Deps, agent: Pick<AgentRecord, 'gaii' | 'owner'>, input: TelemetryInput): Promise<string> {
     const agentGaii = agent.gaii;
     const data = input.data ?? {};

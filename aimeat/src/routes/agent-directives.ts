@@ -10,6 +10,9 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
+ *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     portion 20, coherence remark 1).
  *   2026-12-16 — PUT writes only the sections the body names, in one storage statement
  *     (patchAgentDirectives): it read the record, merged and wrote it all back, so two saves of
  *     different sections at once lost one (security review portion 20, F-19ece15f24).
@@ -52,7 +55,8 @@ import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours, refuseNeedsPermission } from '../middleware/refusals.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { agentGaiiFromIdentifier, mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf } from '../utils/gaii.js';
+import { mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf } from '../utils/gaii.js';
+import { agentFromPath, pathAgentGaii } from './agent-path.js';
 import { readWorkplace } from '../services/agent/ties.js';
 import { readAgentPolicy } from '../services/organism/agent-policy.js';
 import { emitChange } from '../services/event-bus.js';
@@ -97,18 +101,6 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
   const router = Router();
   const dataAccessDb = createAgentDataAccessOverviewService(storage, config);
 
-  /** Build GAII for the named agent under the authenticated owner */
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
-
-  /** Owner-session or the agent itself may read this agent's data-access view (owner-or-self). */
-  function canAccessAgent(req: Express.Request, agentGaii: string): boolean {
-    // The agent itself, or its own owner in person (QA audit 2026-10-14, K1).
-    return mayActOnAgent(req.auth, agentGaii, config.nodeId);
-  }
-
   /* ── GET /v1/agents/:name/data-access/overview -- Data Access subtab composite (mount fold) ──
    *
    * The whole Data Access subtab mount in ONE call: directives-derived memory areas + resources, the
@@ -119,16 +111,10 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
    */
   router.get('/v1/agents/:name/data-access/overview', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-    if (!canAccessAgent(req, agentGaii)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    // Owner-session or the agent itself (QA audit 2026-10-14, K1), then the agent exists (routes/agent-path.ts).
+    const target = await agentFromPath(req, res, { config, storage });
+    if (!target) return;
+    const { agentGaii } = target;
     const data = await dataAccessDb.overview(agentGaii, req.auth!.owner as string, agentName);
     res.json(success(config.nodeId, data));
   });
@@ -136,7 +122,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
   /* ── GET /v1/agents/:name/directives -- Get merged directives ── */
   router.get('/v1/agents/:name/directives', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
 
     // An APP principal needs task:read for this, and only an app principal does — the same shape,
     // and the same word, as GET /v1/agents/:name/tasks (agent-tasks/create-read.ts:163). A blanket
@@ -232,7 +218,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
   /* ── PUT /v1/agents/:name/directives -- Upsert agent-level directives ── */
   router.put('/v1/agents/:name/directives', requireAuth(), requireRole('owner'), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     // The agent's own owner in person, and nobody else (QA audit 2026-10-14, K1).
     if (!mayActOnAgent(req.auth, agentGaii, config.nodeId) || !isOwnerInPerson(req.auth)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'change', listUrl: '/v1/agents' }));
@@ -347,7 +333,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
   /* ── DELETE /v1/agents/:name/directives -- Reset to defaults ── */
   router.delete('/v1/agents/:name/directives', requireAuth(), requireRole('owner'), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     // The agent's own owner in person, and nobody else (QA audit 2026-10-14, K1).
     if (!mayActOnAgent(req.auth, agentGaii, config.nodeId) || !isOwnerInPerson(req.auth)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'change', listUrl: '/v1/agents' }));

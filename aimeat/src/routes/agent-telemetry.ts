@@ -8,6 +8,9 @@
  *   - POST /v1/agents/:name/telemetry  -- Append a telemetry event
  *   - GET  /v1/agents/:name/telemetry  -- List telemetry events (with filtering)
  * @version-history
+ *   2026-12-16 — The agent named in the path is read with agentFromPath (routes/agent-path.ts),
+ *     whose decision is services/agent/agent-to-act-on.ts; the answers are unchanged (security
+ *     review portion 20, coherence remark 1).
  *   2026-11-13 — The access check, the agent read and the append are services/agent/telemetry-append.ts,
  *     which aimeat_agent_telemetry_report calls too; the answers are unchanged (structure programme
  *     2026-11, unit 2b).
@@ -31,11 +34,10 @@ import { INPUT_LIMITS } from '../models/input-limits.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
-import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
-import { agentGaiiFromIdentifier } from '../utils/gaii.js';
 import { listTelemetryBuffered } from '../services/telemetry-buffer.js';
-import { telemetryTarget, appendAgentTelemetry } from '../services/agent/telemetry-append.js';
+import { appendAgentTelemetry } from '../services/agent/telemetry-append.js';
+import { agentFromPath } from './agent-path.js';
 
 /* ── Zod validation schema ── */
 const TelemetryAppendSchema = z.object({
@@ -48,27 +50,16 @@ const TelemetryAppendSchema = z.object({
 export function agentTelemetryRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
 
-  /** Build GAII for the named agent under the authenticated owner */
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
-
   /** The agent named in the path, or the refusal sent: the agent itself or its own owner in person
-   *  (QA audit 2026-10-14, K1), then the agent exists. services/agent/telemetry-append.ts holds the
-   *  rule, which aimeat_agent_telemetry_report asks too. */
-  async function targetOrRefuse(req: Request, res: Response, agentName: string): Promise<AgentRecord | null> {
-    const target = await telemetryTarget({ storage, config }, req.auth, resolveAgentGaii(req, agentName));
-    if (target.ok) return target.agent;
-    if (target.code === 'NOT_YOURS') res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-    else res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-    return null;
+   *  (QA audit 2026-10-14, K1), then the agent exists. services/agent/agent-to-act-on.ts holds the
+   *  rule, which aimeat_agent_telemetry_report asks too (routes/agent-path.ts). */
+  async function targetOrRefuse(req: Request, res: Response): Promise<AgentRecord | null> {
+    return (await agentFromPath(req, res, { config, storage }))?.agent ?? null;
   }
 
   /* ── POST /v1/agents/:name/telemetry -- Append telemetry event ── */
   router.post('/v1/agents/:name/telemetry', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agent = await targetOrRefuse(req, res, agentName);
+    const agent = await targetOrRefuse(req, res);
     if (!agent) return;
 
     // Validate body
@@ -87,8 +78,7 @@ export function agentTelemetryRouter(config: AimeatConfig, storage: Storage): Ro
 
   /* ── GET /v1/agents/:name/telemetry -- List telemetry events ── */
   router.get('/v1/agents/:name/telemetry', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agent = await targetOrRefuse(req, res, agentName);
+    const agent = await targetOrRefuse(req, res);
     if (!agent) return;
     const agentGaii = agent.gaii;
 

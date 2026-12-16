@@ -10,6 +10,9 @@
  *   - PUT  /v1/agents/:name/capabilities -- Agent reports its capabilities
  *   - GET  /v1/agents/:name/capabilities -- Get agent capabilities + activity stats
  * @version-history
+ *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
+ *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     portion 20, coherence remark 1).
  *   2026-10-24 — PUT refuses the shared anonymous principal with 401 AUTH_REQUIRED
  *     (refuseAnonymousPrincipal): the capabilities are the shared agent's public card (secaudit2026oct22).
  *   2026-10-14 — The agent access check is mayActOnAgent (utils/gaii.ts): the agent itself or its own owner in person. An owner in person reached another account's agent named by its whole GAII (QA audit 2026-10-14, K1).
@@ -30,32 +33,23 @@ import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { agentGaiiFromIdentifier, mayActOnAgent } from '../utils/gaii.js';
+import { mayActOnAgent } from '../utils/gaii.js';
+import { agentFromPath, pathAgentGaii } from './agent-path.js';
 import { setAgentCapabilities } from '../services/agent/profile-write.js';
 
 export function agentCapabilitiesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
-
-  /** Build GAII for the named agent under the authenticated owner */
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
-
-  /** Check if current session can access this agent */
-  function canAccess(req: Express.Request, agentGaii: string): boolean {
-    // The agent itself, or its own owner in person (QA audit 2026-10-14, K1).
-    return mayActOnAgent(req.auth, agentGaii, config.nodeId);
-  }
 
   /* ── PUT /v1/agents/:name/capabilities -- Agent reports its capabilities ── */
   // The shared anonymous agent reports no capabilities: they are its public agent card, and every
   // holder of the minted token is that one agent.
   router.put('/v1/agents/:name/capabilities', requireAuth(), refuseAnonymousPrincipal(), async (req, res) => {
     const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
 
-    if (!canAccess(req, agentGaii)) {
+    // The agent itself, or its own owner in person (QA audit 2026-10-14, K1). The agent read is the
+    // write's own (setAgentCapabilities answers AGENT_NOT_FOUND).
+    if (!mayActOnAgent(req.auth, agentGaii, config.nodeId)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
@@ -93,19 +87,10 @@ export function agentCapabilitiesRouter(config: AimeatConfig, storage: Storage):
 
   /* ── GET /v1/agents/:name/capabilities -- Get capabilities + activity stats ── */
   router.get('/v1/agents/:name/capabilities', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    if (!canAccess(req, agentGaii)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    // The agent itself, or its own owner in person, then the agent exists (routes/agent-path.ts).
+    const target = await agentFromPath(req, res, { config, storage });
+    if (!target) return;
+    const { agent } = target;
 
     res.json(success(config.nodeId, {
       technical_capabilities: agent.technicalCapabilities ?? [],

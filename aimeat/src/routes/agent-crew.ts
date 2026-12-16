@@ -10,9 +10,12 @@
  *   crewaimeat validate_crew_doc), and a trial leaves nothing behind.
  *
  *   Who may: an owner session for any of their agents; an agent session for itself and its
- *   same-owner siblings, holding memory:read to read and memory:write for validate, try, draft,
+ *   same-owner siblings; an ecosystem app of the same account, which is consented like an agent
+ *   (CLAUDE.md, Identity). Each holds memory:read to read and memory:write for validate, try, draft,
  *   publish and restore (the definition IS a memory record in the agent's namespace, and validate
- *   and try are steps of a publish). An app grant is refused for writes inside the service.
+ *   and try are steps of a publish). The account is the target agent's owner
+ *   (services/crews/ops.ts resolveCrewAgent). An app grant is refused for writes and runs inside
+ *   the service.
  * @structure
  *   - GET    /v1/agents/:name/crew            everything the tab shows, in one read (+ `online`)
  *   - PUT    /v1/agents/:name/crew/draft      save unpublished edits
@@ -25,6 +28,8 @@
  *   - GET    /v1/agents/:name/crew/llm        the model choice that applies now, for the runtime
  * @usage app.use(agentCrewRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The header names the ecosystem app of the account among who may, as the service
+ *     admits it; no behaviour changed (security review portion 20, coherence remark 12).
  *   2026-10-25 — PUT .../crew/llm and PUT /v1/agents/llm-default answer 202 with `approval_request`
  *     when an app names a model's own address: the owner allows it first (secaudit2026oct22).
  *   2026-10-15 — PUT .../crew/llm and PUT /v1/agents/llm-default answer with `warning` when the

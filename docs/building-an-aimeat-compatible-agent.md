@@ -377,10 +377,13 @@ agent registers it, and the node then posts each event to it.
 
 Each delivery is a POST with a JSON envelope `{ version, event, timestamp, node_id, agent_gaii, … }`
 and three headers: `X-AIMEAT-Signature: sha256=<hex>` (HMAC-SHA256 of the raw body with the webhook
-secret; check it before you act), `X-AIMEAT-Event` and `X-AIMEAT-Delivery` (a unique id per delivery).
+secret; check it before you act), `X-AIMEAT-Event` and `X-AIMEAT-Delivery` (a unique id per delivery, the same on each of its retries,
+so a receiver drops a repeat by it). The test delivery has the same envelope and headers, with the
+event `webhook.test`.
 The events are `task.queued`, `task.approved`, `task.updated`, `task.paused`, `message.inbound`,
 `directive.updated` and `onboarding.step`. A failed delivery is retried after 5 seconds, 30 seconds
-and 2 minutes, and every attempt is in the log. While the owner has stopped the agent, the events
+and 2 minutes, and every attempt is in the log. A retry goes to the webhook as it is then (a changed
+address or secret is used, a removed webhook gets no more retries). While the owner has stopped the agent, the events
 that wake it are held (section 5c). The owner sees the same webhook, its test and its log on the
 agent's Integration tab.
 

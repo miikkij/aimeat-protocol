@@ -36,6 +36,8 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-16 — resolveAgentTarget calls agentGaiiFromIdentifier (utils/gaii.ts) instead of a copy of
+ *     its expression; same identity (security review portion 20, coherence remark 2).
  *   2026-12-16 — normaliseScopeList is exported and PATCH /v1/agents/:name/scopes calls it, so both
  *     surfaces hold a list to 200 words of at most 64 characters (it was 50 here, none there; the
  *     owner's editor saves up to 68 and more). agentScopeListRefusal: setAgentProfile asks the
@@ -94,7 +96,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { AgentRecord, AgentTechnicalCapability, Storage } from '../../storage/interface.js';
-import { buildGAII, ownerGhiiOf } from '../../utils/gaii.js';
+import { agentGaiiFromIdentifier, ownerGhiiOf } from '../../utils/gaii.js';
 import { requireUsableServer } from '../mcp-client/registry.js';
 import { emitChange } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
@@ -168,7 +170,7 @@ const MAX_CONSOLE_URL = 2048;
  * is what stops a caller naming someone else's agent.
  */
 export function resolveAgentTarget(config: AimeatConfig, callerOwner: string, identifier: string): string {
-    return identifier.includes('#') ? identifier : buildGAII(identifier, callerOwner, config.nodeId);
+    return agentGaiiFromIdentifier(identifier, callerOwner, config.nodeId);
 }
 
 /**

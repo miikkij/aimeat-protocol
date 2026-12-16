@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent offers routes (publish/read per-agent offers, owner aggregate feed, callable-offer invoke with settlement). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The three routes read `:name` with agentGaiiFromIdentifier (utils/gaii.ts) instead of
+ *     a copy of its expression; same identity (security review portion 20, coherence remark 2).
  *   2026-12-16 — PUT /v1/agents/:name/offers writes through publishAgentOffers
  *     (services/agent/offers-write.ts), the writer aimeat_offer_price_set calls, so the memory value
  *     ceiling, byte quota, schema locks, archive guard and the write's fan-out hold here too; a
@@ -51,7 +53,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { callAuthority } from '../../auth/effective-scopes.js';
 import { success, error } from '../../middleware/envelope.js';
-import { buildGAII, resolveIdentity, localAccountName } from '../../utils/gaii.js';
+import { agentGaiiFromIdentifier, resolveIdentity, localAccountName } from '../../utils/gaii.js';
 import { OffersDocSchema, normalizeOfferPacing, presentOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { evaluateOfferPrereqs, offerHasPrereqs } from '../../services/offer-prereqs.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -79,7 +81,7 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     // Express 5 has already decoded the parameter; a second decode threw a URIError (500) on `%25zz`.
     const identifier = req.params.name as string;
     const owner = req.auth!.owner as string;
-    const agentGaii = identifier.includes('#') ? identifier : buildGAII(identifier, owner, config.nodeId);
+    const agentGaii = agentGaiiFromIdentifier(identifier, owner, config.nodeId);
     const agent = await storage.getAgent(agentGaii);
     if (!agent) { res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${identifier}`)); return; }
     if (agent.owner !== owner) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You can only publish offers for your own agents')); return; }
@@ -132,7 +134,7 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     // As Express 5 decoded it, once (see PUT above).
     const identifier = req.params.name as string;
     const owner = req.auth!.owner as string;
-    const agentGaii = identifier.includes('#') ? identifier : buildGAII(identifier, owner, config.nodeId);
+    const agentGaii = agentGaiiFromIdentifier(identifier, owner, config.nodeId);
     const name = identifier.split('#')[0];
     const rec = await storage.getMemory(agentGaii, `agents.${name}.offers`);
     const doc = (rec?.value as { version?: number; updatedAt?: string; offers?: Offer[] } | undefined) ?? {};
@@ -212,7 +214,7 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     const offerId = req.params.offerId as string;
     const callerOwner = req.auth!.owner as string;
     // Cross-owner: identifier may be a full provider GAII; a bare name resolves to the caller's own agent.
-    const providerGaii = identifier.includes('#') ? identifier : buildGAII(identifier, callerOwner, config.nodeId);
+    const providerGaii = agentGaiiFromIdentifier(identifier, callerOwner, config.nodeId);
     const agent = await storage.getAgent(providerGaii);
     if (!agent) { res.status(404).json(error(config.nodeId, 'AGENT_NOT_FOUND', `Agent not found: ${identifier}`)); return; }
 

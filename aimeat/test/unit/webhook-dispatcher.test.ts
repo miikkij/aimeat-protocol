@@ -10,6 +10,11 @@
  *   test/e2e-agent-webhook.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/webhook-dispatcher.test.ts
  * @version-history
+ *   2026-12-16 — A retry reads the webhook as it is then: a changed address and secret are used, a
+ *     removed webhook ends the delivery with no failure counted, and every attempt carries one
+ *     X-AIMEAT-Delivery id (security review portion 20, coherence remark 15). All three red on the
+ *     old source: the retry went to the old address, the removed webhook was still called three more
+ *     times, and each attempt had a new id.
  *   2026-10-16 — Initial (QA audit F07a-01).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -100,5 +105,55 @@ describe('the webhook dispatcher', () => {
     await dispatcher.dispatchWebhookEvent(GAII, 'task.updated', { task_id: 't4' });
     await settle();
     expect(calls).toHaveLength(0);
+  });
+
+  // Coherence remark 15 (security review portion 20): a retry read the address and the secret of the
+  // moment the event was dispatched, so after the owner changed or removed the webhook the retries
+  // still went to the old address.
+  it('a retry goes to the webhook as it is now: the new address, signed with the new secret', async () => {
+    answer = async () => new Response('no', { status: 503 });
+    await dispatcher.dispatchWebhookEvent(GAII, 'task.updated', { task_id: 't5' });
+    await settle();
+    expect(calls).toHaveLength(1);
+    const NEW_SECRET = 'dispatcher-test-secret-rotated-98765';
+    agent = { ...agent, webhookUrl: 'https://agent.example/new-hook', webhookSecret: NEW_SECRET };
+    answer = async () => new Response('{}', { status: 200 });
+    await vi.advanceTimersByTimeAsync(5_000); await settle();
+    expect(calls).toHaveLength(2);
+    const retry = calls[1]!;
+    expect(retry.url).toBe('https://agent.example/new-hook');
+    expect(retry.headers['X-AIMEAT-Signature']).toBe(`sha256=${createHmac('sha256', NEW_SECRET).update(retry.body).digest('hex')}`);
+    expect(retry.body).toBe(calls[0]!.body);
+    expect(log).toEqual([expect.objectContaining({ status: 'success', attemptCount: 2 })]);
+  });
+
+  it('a removed webhook gets no retry, and the dropped delivery counts no failure', async () => {
+    answer = async () => new Response('no', { status: 503 });
+    await dispatcher.dispatchWebhookEvent(GAII, 'task.updated', { task_id: 't6' });
+    await settle();
+    expect(calls).toHaveLength(1);
+    agent = { ...agent, webhookUrl: null as never, webhookSecret: null as never, webhookEnabled: false, webhookFailCount: 0 };
+    await vi.advanceTimersByTimeAsync(5_000 + 30_000 + 120_000); await settle();
+    expect(calls).toHaveLength(1);
+    expect(agent.webhookFailCount).toBe(0);
+    expect(log).toEqual([]);
+  });
+
+  it('every attempt of one delivery carries the same X-AIMEAT-Delivery id, and two deliveries differ', async () => {
+    answer = async () => new Response('no', { status: 503 });
+    await dispatcher.dispatchWebhookEvent(GAII, 'task.updated', { task_id: 't7' });
+    await settle();
+    await vi.advanceTimersByTimeAsync(5_000); await settle();
+    expect(calls).toHaveLength(2);
+    const id = calls[0]!.headers['X-AIMEAT-Delivery'];
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(calls[1]!.headers['X-AIMEAT-Delivery']).toBe(id);
+    answer = async () => new Response('{}', { status: 200 });
+    await vi.advanceTimersByTimeAsync(30_000 + 120_000); await settle();
+    calls.length = 0;
+    await dispatcher.dispatchWebhookEvent(GAII, 'task.updated', { task_id: 't8' });
+    await settle();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.headers['X-AIMEAT-Delivery']).not.toBe(id);
   });
 });

@@ -11,7 +11,8 @@
  * @structure
  *   - createWebhookDispatcher({ config, storage }) -- factory, returns { dispatchWebhookEvent }
  *   - dispatchWebhookEvent(agentGaii, event, data) -- main entry point
- *   - fireOnce(delivery, attemptNo) -- one signed POST; the retries run in the stored outbox (outbox.ts)
+ *   - signedWebhookHeaders(event, secret, body, deliveryId) -- the headers of one signed delivery (also the test route's)
+ *   - fireOnce(delivery, attemptNo) -- one signed POST to the webhook as it is now; the retries run in the stored outbox (outbox.ts)
  *   - recordFinalFailure(delivery, attempts) -- every attempt failed
  *   - onSuccess(agentGaii) -- resets fail counter
  *   - onFailure(agentGaii, failCount) -- increments counter, auto-disables at threshold
@@ -59,6 +60,11 @@
  *   See: docs/superpowers/specs/2026-05-23-agent-integration-architecture-design.md, Appendix A
  *
  * @version-history
+ *   2026-12-16 -- Every attempt reads the agent's webhook as it is then: a retry goes to the changed
+ *     address with the changed secret, and a removed or switched-off webhook ends the delivery with no
+ *     failure counted. X-AIMEAT-Delivery is one id per delivery, the same on its retries. The headers
+ *     are signedWebhookHeaders, which the webhook test route sends too (security review portion 20,
+ *     coherence C4 and remark 15).
  *   v1.5.0 -- 2026-11-08 -- An agent of a deactivated account gets no webhook; reactivation resumes
  *     delivery (secaudit2026nov08 round 14, older item O2).
  *   v1.4.0 -- 2026-11-04 -- The retries are kept in the stored outbox (services/outbox.ts), so a restart
@@ -102,17 +108,35 @@ const WEBHOOK_LEASE_MS = FETCH_TIMEOUT_MS + 50_000;
 
 // ── Types ──────────────────────────────────────────────────────────────
 
-/** One delivery: what the outbox stores (agent, event, data, URL, body) and two in-memory fields. */
+/**
+ * One delivery: what the outbox stores (agent, event, data, body, delivery id) and one in-memory
+ * field. The address and the secret are not part of it: every attempt reads the agent's webhook as
+ * it is then (fireOnce).
+ */
 interface WebhookDelivery {
   agentGaii: string;
   event: WebhookEventType;
   data: Record<string, unknown>;
-  url: string;
   body: string;
-  /** The secret read at dispatch. Not stored: a resumed attempt reads the agent's current one. */
-  secret?: string;
+  /** X-AIMEAT-Delivery: one id per delivery, the same on each of its attempts, so a receiver can dedupe. */
+  deliveryId: string;
   /** The last failed attempt, for the final delivery-log row. Not stored. */
   last?: { errorMessage: string; httpStatus?: number; latencyMs: number };
+}
+
+/**
+ * The headers of one signed delivery to an agent's webhook: the HMAC-SHA256 of the raw body with the
+ * webhook secret, the event and the delivery id (docs/building-an-aimeat-compatible-agent.md, 5e).
+ * The dispatcher and POST /v1/agents/:name/webhook/test both send these, so the test is signed as the
+ * events it tests are (security review portion 20, coherence C4).
+ */
+export function signedWebhookHeaders(event: string, secret: string, body: string, deliveryId: string): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'X-AIMEAT-Signature': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`,
+    'X-AIMEAT-Event': event,
+    'X-AIMEAT-Delivery': deliveryId,
+  };
 }
 
 export interface DispatchOptions {
@@ -229,7 +253,7 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     // Fire with retry (async, does not block the caller's response). The retries are kept in the
     // stored outbox (services/outbox.ts), so a restart inside the 2.5-minute window resumes them.
     void deliverWithRetries<WebhookDelivery>(storage, config.nodeId, 'webhook', {
-      agentGaii, event, data, url: agent.webhookUrl, body, secret: agent.webhookSecret,
+      agentGaii, event, data, body, deliveryId: randomUUID(),
     }).catch((err: unknown) => {
       logger.error('Webhook delivery bookkeeping failed after the request finished', {
         agentGaii, event, error: err instanceof Error ? err.message : String(err),
@@ -239,33 +263,30 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
 
   /**
    * One HTTP POST, signed, with a 10 s timeout, and its bookkeeping on success. The retry schedule
-   * (5 s, 30 s, 2 min) and the final failure are the outbox handler's (registered below). The secret
-   * is the one read when the event was dispatched; an attempt resumed after a restart reads the
-   * agent's current one, because the outbox does not store secrets.
+   * (5 s, 30 s, 2 min) and the final failure are the outbox handler's (registered below).
+   *
+   * EVERY ATTEMPT READS THE WEBHOOK AS IT IS NOW. A retry used the address and the secret read when
+   * the event was dispatched, so after the owner changed or removed the webhook inside the 2.5-minute
+   * window the retries still went to the old address, and after a restart the old address got a body
+   * signed with the new secret (security review portion 20, coherence remark 15). A changed address
+   * or secret is used for the next attempt; a removed or switched-off webhook ends the delivery here,
+   * with no failure counted, because nothing is left to deliver to.
    */
   async function fireOnce(d: WebhookDelivery, attemptNo: number): Promise<boolean> {
     const startMs = Date.now();
-    const { agentGaii, event, data, url, body } = d;
-    const secret = d.secret ?? (await storage.getAgent(agentGaii))?.webhookSecret;
-    if (!secret) {
-      d.last = { errorMessage: 'The agent has no webhook secret any more', latencyMs: 0 };
-      logger.warn('Webhook delivery failed (no secret)', { agentGaii, event, attempt: attemptNo });
-      return false;
+    const { agentGaii, event, data, body } = d;
+    const current = await storage.getAgent(agentGaii);
+    if (!current?.webhookUrl || !current.webhookSecret || !current.webhookEnabled) {
+      logger.info('Webhook delivery dropped (the webhook was removed or switched off)', { agentGaii, event, attempt: attemptNo });
+      return true;
     }
-
-    // HMAC-SHA256 signature
-    const signature = createHmac('sha256', secret).update(body).digest('hex');
+    const url = current.webhookUrl;
 
     try {
       // safeFetch re-validates every redirect hop so the webhook URL can't bounce to an internal target.
       const response = await safeFetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-AIMEAT-Signature': `sha256=${signature}`,
-          'X-AIMEAT-Event': event,
-          'X-AIMEAT-Delivery': randomUUID(),
-        },
+        headers: signedWebhookHeaders(event, current.webhookSecret, body, d.deliveryId),
         body,
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
@@ -324,14 +345,17 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
       agentGaii: d.agentGaii, event: d.event, attempt: attemptNo, nextAttempt: attemptNo + 1, delayMs,
     }),
     onExhausted: recordFinalFailure,
-    // The secret and the last result stay in memory; the delivery log already keeps `data`.
-    seal: ({ agentGaii, event, data, url, body }) => ({ agentGaii, event, data, url, body }),
-    open: (stored) => {
+    // The last result stays in memory; the delivery log already keeps `data`. No secret is stored.
+    seal: ({ agentGaii, event, data, body, deliveryId }) => ({ agentGaii, event, data, body, deliveryId }),
+    open: (stored, id) => {
       const s = stored as Partial<WebhookDelivery>;
-      if (!s || typeof s.agentGaii !== 'string' || typeof s.url !== 'string' || typeof s.body !== 'string' || typeof s.event !== 'string') {
+      if (!s || typeof s.agentGaii !== 'string' || typeof s.body !== 'string' || typeof s.event !== 'string') {
         throw new Error('not a webhook delivery');
       }
-      return { agentGaii: s.agentGaii, event: s.event as WebhookEventType, data: (s.data ?? {}) as Record<string, unknown>, url: s.url, body: s.body };
+      // An entry stored before 2026-12-16 has no delivery id (and a `url` no attempt reads any more):
+      // the outbox entry's own id stands in for it, the same on each of its attempts.
+      const deliveryId = typeof s.deliveryId === 'string' ? s.deliveryId : id;
+      return { agentGaii: s.agentGaii, event: s.event as WebhookEventType, data: (s.data ?? {}) as Record<string, unknown>, body: s.body, deliveryId };
     },
   });
 

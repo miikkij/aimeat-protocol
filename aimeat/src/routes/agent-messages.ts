@@ -10,6 +10,9 @@
  *   - GET    /v1/agents/:name/messages         -- List message history
  *   - PATCH  /v1/agents/:name/messages/:id     -- Update message status
  * @version-history
+ *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
+ *     (routes/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
+ *     portion 20, coherence remark 1).
  *   2026-12-16 — GET .../messages/overview carries each message's content risk marks and the warning
  *     line, as GET .../messages does (agentMessagesForReader; security review portion 20, coherence C3).
  *     The node's shared anonymous agent reaches none of these routes: mayActOnAgent no longer takes it
@@ -59,14 +62,15 @@
  */
 
 import { enrichThreadTitles } from '../services/thread-titles.js';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentMessageRecord } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { messageHistoryFor, agentMessagesForReader } from '../services/agent/message-history.js';
-import { resolveIdentity, agentGaiiFromIdentifier, isSameOwner, isOwnerInPerson, mayActOnAgent } from '../utils/gaii.js';
+import { resolveIdentity, isSameOwner, isOwnerInPerson, mayActOnAgent } from '../utils/gaii.js';
+import { agentFromPath, pathAgentGaii } from './agent-path.js';
 import { emitChange } from '../services/event-bus.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
 import { AgentMessageStatusSchema } from '../models/agent-message-schemas.js';
@@ -85,12 +89,6 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
 
   /** Resolve effective identity -- owner sessions use GHII, agents use GAII */
   const resolve = (req: Express.Request) => resolveIdentity(req.auth!, config.nodeId);
-
-  /** Build GAII for the named agent under the authenticated owner */
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
 
   /**
    * TARGET-058: attach each message's provenance record to the rows about to be served.
@@ -112,28 +110,18 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
   }
 
   /** Check if current session can access an agent's messages */
-  function canAccessAgent(req: Express.Request, agentName: string): boolean {
+  function canAccessAgent(req: Request): boolean {
     // The agent itself, or its own owner in person (QA audit 2026-10-14, K1).
-    return mayActOnAgent(req.auth, resolveAgentGaii(req, agentName), config.nodeId);
+    return mayActOnAgent(req.auth, pathAgentGaii(req, config.nodeId), config.nodeId);
   }
 
   /* ── POST /v1/agents/:name/messages -- Send a message ── */
   router.post('/v1/agents/:name/messages', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    // Verify agent exists
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    // The agent itself or its own owner in person, then the agent exists (routes/agent-path.ts).
+    const target = await agentFromPath(req, res, { config, storage });
+    if (!target) return;
+    const { agentGaii } = target;
 
     // Determine sender identity
     const senderGaii = isOwnerInPerson(req.auth)
@@ -177,14 +165,13 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
 
   /* ── GET /v1/agents/:name/messages/inbox -- Pending inbound messages ── */
   router.get('/v1/agents/:name/messages/inbox', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
 
-    if (!canAccessAgent(req, agentName)) {
+    if (!canAccessAgent(req)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
 
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     // A stopped agent reading its OWN pending messages gets none, and is told why: they wait until
     // it is started (services/agent/stop-rules.ts). The owner's read of the same list is unchanged;
     // no other agent reads it (canAccessAgent is mayActOnAgent: the agent itself or its owner in person).
@@ -215,11 +202,11 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
   const messagesOverviewDb = createAgentMessagesOverviewService(storage);
   router.get('/v1/agents/:name/messages/overview', requireAuth(), async (req, res) => {
     const agentName = req.params.name as string;
-    if (!canAccessAgent(req, agentName)) {
+    if (!canAccessAgent(req)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     // A stopped agent's own read leaves the messages that wait for it out (own-work-reads.ts).
     const held = await ownReadHeld(storage, resolveIdentity(req.auth!, config.nodeId), agentGaii);
     const data = await messagesOverviewDb.overview(agentGaii, agentName, { withoutPendingInbound: held });
@@ -237,14 +224,13 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
   });
 
   router.get('/v1/agents/:name/messages/threads', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
 
-    if (!canAccessAgent(req, agentName)) {
+    if (!canAccessAgent(req)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
 
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     const held = await ownReadHeld(storage, resolveIdentity(req.auth!, config.nodeId), agentGaii);
     const threads = await storage.listThreads(agentGaii, { withoutPendingInbound: held });
 
@@ -255,8 +241,7 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
 
   /* ── GET /v1/agents/:name/messages -- List message history ── */
   router.get('/v1/agents/:name/messages', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = resolveAgentGaii(req, agentName);
+    const agentGaii = pathAgentGaii(req, config.nodeId);
     const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
     const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
     const direction = req.query.direction as 'inbound' | 'outbound' | undefined;
@@ -284,10 +269,9 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
 
   /* ── PATCH /v1/agents/:name/messages/:id -- Update message status ── */
   router.patch('/v1/agents/:name/messages/:id', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
     const id = req.params.id as string;
 
-    if (!canAccessAgent(req, agentName)) {
+    if (!canAccessAgent(req)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }

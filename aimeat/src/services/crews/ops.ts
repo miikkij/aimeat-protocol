@@ -12,7 +12,8 @@
  *   WHO MAY. The target is resolved against the CALLER'S OWNER: an owner session reaches every
  *   agent of theirs, and an agent reaches itself and its same-owner siblings (the rule tags and
  *   mode already follow, and what lets a chat session, which is an agent principal, publish). An
- *   app grant is refused for anything that changes the definition: consent to use the account is
+ *   ecosystem app of the same account passes the same owner question; it is consented like an
+ *   agent (CLAUDE.md, Identity). An app grant is refused for anything that changes the definition: consent to use the account is
  *   not consent to change what an agent is. Scopes stay at the doors: REST gates the writes with
  *   requireScope('memory:write') and MCP registers the tools by the same scope.
  * @structure
@@ -25,6 +26,9 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-16 — resolveCrewAgent calls agentGaiiFromIdentifier (utils/gaii.ts) instead of a copy of
+ *     its expression (coherence remark 2), and WHO MAY names the ecosystem app of the account, which
+ *     the owner question admits (remark 12); no behaviour changed. Security review portion 20.
  *   v1.3.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-19 — A trial run that ends emits the live domain `crew-try` to the agent's owner, so the
  *     crew tab reads the result on the event instead of every 2 s (feature audit 2026-11-19, 4.6).
@@ -42,7 +46,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { buildGAII, isOwnerInPerson } from '../../utils/gaii.js';
+import { agentGaiiFromIdentifier, isOwnerInPerson } from '../../utils/gaii.js';
 import { browserDomainsError } from './browser-domains.js';
 import { nodeContext } from '../node/context.js';
 import {
@@ -113,7 +117,7 @@ function tryView(run: TryRun) {
 export async function resolveCrewAgent(
   deps: CrewDeps, caller: CrewCaller, identifier: string,
 ): Promise<{ ok: true; agent: AgentRecord } | CrewRefusal> {
-  const gaii = identifier.includes('#') ? identifier : buildGAII(identifier, caller.owner, deps.config.nodeId);
+  const gaii = agentGaiiFromIdentifier(identifier, caller.owner, deps.config.nodeId);
   const agent = await deps.storage.getAgent(gaii);
   if (!agent) {
     return { ok: false, status: 404, code: 'AGENT_NOT_FOUND', message: `There is no agent called ${identifier} on your account. Check the name in Settings & Controls > Agents.` };

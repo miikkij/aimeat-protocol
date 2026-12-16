@@ -11,6 +11,9 @@
  *   import { registerAgentTelemetryTools } from './agent-telemetry.js';
  *   registerAgentTelemetryTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-16 — aimeat_agent_telemetry_report asks agentToActOn (services/agent/agent-to-act-on.ts),
+ *     the function its REST twin and every agent route ask; same answer (security review portion 20,
+ *     coherence remark 1).
  *   2026-12-14 — aimeat_usage_report refuses a `from` or `to` that is not YYYY-MM-DD with INVALID_INPUT,
  *     as GET /v1/usage/summary does; it read the report anyway.
  *   2026-11-20 — aimeat_usage_report answers report=value with the value report (services/value/reports.ts).
@@ -39,7 +42,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { telemetryTarget, appendAgentTelemetry } from '../services/agent/telemetry-append.js';
+import { appendAgentTelemetry } from '../services/agent/telemetry-append.js';
+import { agentToActOn } from '../services/agent/agent-to-act-on.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { UnknownReportError } from '../services/usage/usage-read.js';
@@ -62,9 +66,10 @@ export function registerAgentTelemetryTools(
     const agentGaii = getAgentGaii();
 
     mcp.registerTool('aimeat_agent_telemetry_report', { description: descriptionFor('aimeat_agent_telemetry_report'), inputSchema: zodShapeFor('aimeat_agent_telemetry_report'), annotations: annotationsFor('aimeat_agent_telemetry_report') }, async ({ type, data, session_id, task_id }) => {
-        // The gate, the agent read and the append are services/agent/telemetry-append.ts, which
-        // POST /v1/agents/:name/telemetry calls too. The session is the agent itself.
-        const target = await telemetryTarget({ storage, config }, caller().auth, agentGaii);
+        // The gate and the agent read are services/agent/agent-to-act-on.ts, the append
+        // services/agent/telemetry-append.ts; POST /v1/agents/:name/telemetry calls both too. The
+        // session is the agent itself.
+        const target = await agentToActOn({ storage, config }, caller().auth, agentGaii);
         if (!target.ok) {
             return { content: [{ type: 'text' as const, text: 'Agent not found' }], isError: true };
         }

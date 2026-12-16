@@ -254,7 +254,7 @@
   "test/e2e-agent-v2-a2a.ts": {
    "ownHarness": 1,
    "looseRefusal": 5,
-   "lines": 1244,
+   "lines": 1243,
    "lintErrors": 3
   },
   "test/e2e-agent-v2-acp.ts": {

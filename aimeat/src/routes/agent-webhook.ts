@@ -12,6 +12,11 @@
  *   - GET    /v1/agents/:name/webhook/log   -- Get delivery log
  *   - GET    /v1/agents/:name/integration/overview -- Integration subtab composite (webhook + delivery log + onboarding checklist)
  * @version-history
+ *   2026-12-16 -- The test event is the v1 envelope (version, event, timestamp, node_id, agent_gaii,
+ *     data) with the `agent` and `node` fields it carried before, sent with the dispatcher's headers
+ *     including X-AIMEAT-Delivery (coherence C4). The agent named in the path is read with
+ *     agentFromPath (routes/agent-path.ts) instead of a local resolver; the answers are unchanged
+ *     (coherence remark 1). Security review portion 20.
  *   v1.1.2 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-26 — PUT and DELETE by the owner refuse a required operator service's agent with 403
  *     OPERATOR_SERVICE_REQUIRED (services/operator-services/required.ts); the agent itself is not refused.
@@ -26,19 +31,21 @@
  */
 
 import { Router } from 'express';
-import { randomBytes, randomUUID, createHmac } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AgentRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
-import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { agentGaiiFromIdentifier, mayActOnAgent, resolveIdentity } from '../utils/gaii.js';
+import { resolveIdentity } from '../utils/gaii.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
 import { validateOutboundUrl, safeFetch } from '../utils/url-validator.js';
 import { emitChange } from '../services/event-bus.js';
 import { createAgentIntegrationOverviewService } from '../services/db/agent-integration-overview-db-service.js';
+import { buildWebhookTestEnvelope, WEBHOOK_TEST_EVENT } from '../models/webhook-schemas.js';
+import { signedWebhookHeaders } from '../services/webhook-dispatcher.js';
+import { agentFromPath } from './agent-path.js';
 
 /* ── Zod validation schema ── */
 const WebhookPutSchema = z.object({
@@ -49,18 +56,9 @@ const WebhookPutSchema = z.object({
 export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const integrationDb = createAgentIntegrationOverviewService(storage);
-
-  /** Build GAII for the named agent under the authenticated owner */
-  function resolveAgentGaii(req: Express.Request, agentName: string): string {
-    const owner = req.auth!.owner as string;
-    return agentGaiiFromIdentifier(agentName, owner, config.nodeId);
-  }
-
-  /** Check if current session can access an agent's webhook */
-  function canAccessAgent(req: Express.Request, agentName: string): boolean {
-    // The agent itself, or its own owner in person (QA audit 2026-10-14, K1).
-    return mayActOnAgent(req.auth, resolveAgentGaii(req, agentName), config.nodeId);
-  }
+  // Every route here works on the agent its `:name` names: the agent itself, or its own owner in
+  // person (mayActOnAgent; QA audit 2026-10-14, K1), then the agent exists (routes/agent-path.ts).
+  const deps = { config, storage };
 
   /**
    * Where a required operator service's agent is told about its work is the service's: the owner
@@ -79,22 +77,13 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
    * The whole Integration subtab mount in ONE call: webhook config + delivery log + post-onboarding
    * checklist. Folds three of the four reads the subtab fired in parallel; the fourth,
    * skill-bundle/version, stays a separate request (it runs the bundle-generation pipeline, not a read).
-   * Each sub-object mirrors the exact `.data` of the endpoint it replaces. Owner-or-self via
-   * canAccessAgent, identical to the folded /webhook, /webhook/log gates.
+   * Each sub-object mirrors the exact `.data` of the endpoint it replaces. Owner-or-self, identical
+   * to the folded /webhook, /webhook/log gates.
    */
   router.get('/v1/agents/:name/integration/overview', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-    const agentGaii = resolveAgentGaii(req, agentName);
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
-    const data = await integrationDb.overview(agentGaii, agent, agentName);
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const data = await integrationDb.overview(target.agentGaii, target.agent, req.params.name as string);
     res.json(success(config.nodeId, data));
   });
 
@@ -102,21 +91,9 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
   // The shared anonymous agent sets, removes and tests no webhook: every holder of the minted token
   // is that one agent, so a webhook one holder set would receive the events of the others.
   router.put('/v1/agents/:name/webhook', requireAuth(), refuseAnonymousPrincipal(), async (req, res) => {
-    const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    // Verify agent exists
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii } = target;
     if (await requiredRefused(req, res, agentGaii, 'changing where it is told about its work')) return;
 
     // Validate body
@@ -157,20 +134,9 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
 
   /* ── GET /v1/agents/:name/webhook -- Get webhook config and status ── */
   router.get('/v1/agents/:name/webhook', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agent } = target;
 
     if (!agent.webhookUrl) {
       res.json(success(config.nodeId, {
@@ -191,20 +157,9 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
 
   /* ── DELETE /v1/agents/:name/webhook -- Remove webhook ── */
   router.delete('/v1/agents/:name/webhook', requireAuth(), refuseAnonymousPrincipal(), async (req, res) => {
-    const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii } = target;
     if (await requiredRefused(req, res, agentGaii, 'removing where it is told about its work')) return;
 
     // Use null (cast through any) to clear nullable fields in MongoDB/Prisma.
@@ -225,37 +180,25 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
 
   /* ── POST /v1/agents/:name/webhook/test -- Send test event ── */
   router.post('/v1/agents/:name/webhook/test', requireAuth(), refuseAnonymousPrincipal(), async (req, res) => {
-    const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
+    const { agentGaii, agent } = target;
 
     if (!agent.webhookUrl || !agent.webhookSecret) {
       res.status(400).json(error(config.nodeId, 'NO_WEBHOOK', 'This agent has no delivery address set up yet. Add one in Settings & Controls > Agents and it will start receiving.'));
       return;
     }
 
-    // Build test payload
+    // The test event is shaped and signed like the events it tests: the v1 envelope and the
+    // dispatcher's headers, X-AIMEAT-Delivery included (coherence C4). `agent` and `node` are the
+    // fields this body carried before the envelope; they stay for a receiver that reads them.
     const payload = {
-      event: 'webhook.test',
+      ...buildWebhookTestEnvelope(config.nodeId, agentGaii, { message: 'Webhook test delivery' }),
       agent: agentGaii,
       node: config.nodeId,
-      timestamp: new Date().toISOString(),
-      data: { message: 'Webhook test delivery' },
     };
 
     const body = JSON.stringify(payload);
-    const signature = createHmac('sha256', agent.webhookSecret).update(body).digest('hex');
 
     const startMs = Date.now();
     let httpStatus: number | undefined;
@@ -265,11 +208,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
       // safeFetch validates the stored webhook URL + re-validates redirects (SSRF guard).
       const resp = await safeFetch(agent.webhookUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-AIMEAT-Signature': `sha256=${signature}`,
-          'X-AIMEAT-Event': 'webhook.test',
-        },
+        headers: signedWebhookHeaders(WEBHOOK_TEST_EVENT, agent.webhookSecret, body, randomUUID()),
         body,
         signal: AbortSignal.timeout(10_000),
       });
@@ -289,7 +228,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
     await storage.appendDeliveryLog({
       id: randomUUID(),
       agentGaii,
-      event: 'webhook.test',
+      event: WEBHOOK_TEST_EVENT,
       payload,
       status: deliveryStatus,
       httpStatus,
@@ -321,23 +260,11 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
 
   /* ── GET /v1/agents/:name/webhook/log -- Delivery log ── */
   router.get('/v1/agents/:name/webhook/log', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-
-    if (!canAccessAgent(req, agentName)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    const agentGaii = resolveAgentGaii(req, agentName);
-
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
+    const target = await agentFromPath(req, res, deps);
+    if (!target) return;
 
     const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
-    const deliveries = await storage.listDeliveryLog(agentGaii, limit);
+    const deliveries = await storage.listDeliveryLog(target.agentGaii, limit);
 
     res.json(success(config.nodeId, { deliveries }));
   });

@@ -9,13 +9,15 @@
  *   clamps it to 1..365 and the tool passes it as given, a difference the programme lists for the
  *   developer to decide.
  *
- *   WHO. The agent itself, or its owner in person (mayActOnAgent, utils/gaii.ts; QA audit 2026-10-14,
- *   K1). An MCP session is the agent itself, so the tool always passes the gate.
+ *   WHO. The agent itself, or its owner in person (agentToActOn, ./agent-to-act-on.ts; QA audit
+ *   2026-10-14, K1). An MCP session is the agent itself, so the tool always passes the gate.
  * @structure agentActivityFor(deps, auth, agentGaii, window) → { agent, history, recorded } | refusal
  * @usage
  *   const read = await agentActivityFor({ storage, config }, req.auth, agentGaii, { days, granularity });
  *   if (!read.ok) refuse(read.code);
  * @version-history
+ *   2026-12-16 — The gate and the agent read are agentToActOn (./agent-to-act-on.ts); same answers
+ *     (security review portion 20, coherence remark 1).
  *   v1.1.0 — 2026-11-26 — `recorded`: the node's own record of the agent's calls over 24 hours
  *     (summarizeTrail, services/place-trail.ts), beside the counters the agent reports itself.
  *   v1.0.0 — 2026-11-13 — Moved from routes/agent-activity.ts and mcp/agent-capabilities.ts, which each
@@ -23,8 +25,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { mayActOnAgent, ownerGhiiOf } from '../../utils/gaii.js';
+import { type mayActOnAgent, ownerGhiiOf } from '../../utils/gaii.js';
 import { summarizeTrail } from '../place-trail.js';
+import { agentToActOn } from './agent-to-act-on.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 type History = Awaited<ReturnType<Storage['getActivityHistory']>>;
@@ -36,9 +39,9 @@ export async function agentActivityFor(
     agentGaii: string,
     window: { days: number; granularity: 'daily' | 'hourly' },
 ): Promise<{ ok: true; agent: AgentRecord; history: History; recorded: RecordedByNode } | { ok: false; code: 'NOT_YOURS' | 'NOT_FOUND' }> {
-    if (!mayActOnAgent(auth, agentGaii, deps.config.nodeId)) return { ok: false, code: 'NOT_YOURS' };
-    const agent = await deps.storage.getAgent(agentGaii);
-    if (!agent) return { ok: false, code: 'NOT_FOUND' };
+    const target = await agentToActOn(deps, auth, agentGaii);
+    if (!target.ok) return target;
+    const { agent } = target;
     const history = await deps.storage.getActivityHistory(agentGaii, window);
     // What the node itself served this agent in the last 24 hours (services/place-trail.ts), beside
     // the counters above, which come from what the agent reported (aimeat_agent_telemetry_report).

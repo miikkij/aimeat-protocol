@@ -32,6 +32,8 @@
  *   registerOutboxHandler('mail', { delays: [1000, 3000, 9000], leaseMs: 180_000, attempt, ... });
  *   const delivered = await deliverWithRetries(storage, nodeId, 'mail', payload);
  * @version-history
+ *   2026-12-16 — OutboxHandler.attempt's true also means "dropped by the sender": a webhook retry
+ *     whose webhook was removed ends there (security review portion 20, coherence remark 15).
  *   2026-11-04 — The CAS methods called without optional chaining: both are required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, HA stage 1 item 1.5).
@@ -51,7 +53,10 @@ export interface OutboxHandler<P> {
     delays: readonly number[];
     /** How long a claimed attempt may take. Past it another process may take the entry over. */
     leaseMs: number;
-    /** One attempt. True when delivered; false or a throw is a failed attempt. */
+    /**
+     * One attempt. True when the delivery is finished: delivered, or nothing is left to deliver (the
+     * sender found its target removed and dropped it). False or a throw is a failed attempt.
+     */
     attempt(payload: P, attemptNo: number): Promise<boolean>;
     /** Told before each wait (attemptNo is the attempt that failed), for the sender's log and counters. */
     onRetry?(payload: P, attemptNo: number, delayMs: number): void;
