@@ -9,6 +9,8 @@
  *   - validateStep(stepId, agentGaii, storage, body?) -- validates a single step
  *   - checkAutoSteps(agentGaii, onboarding, storage) -- checks all auto-validatable steps
  * @version-history
+ *   2026-12-16 -- validateAcceptTestTask starts the test task only while it is still queued (storage
+ *     updateAgentTaskIf; security review portion 19, C3).
  *   v1.0.0 -- 2026-05-23 -- Initial creation for Agent Integration Phase B
  *   v1.1.0 -- 2026-05-28 -- Add validators for publish_commands and publish_config
  *                            (machine-validated by reading agents.{name}.commands and
@@ -200,7 +202,8 @@ async function validateAcceptTestTask(agentGaii: string, storage: Storage): Prom
   const hasTodos = (task.todos?.length ?? 0) > 0;
   if (hasTodos && task.status === 'queued') {
     const now = new Date().toISOString();
-    await storage.updateAgentTask(testTaskId, { status: 'active', lastEventAt: now, updatedAt: now });
+    // Only while it is still queued: a Start or a decline in between keeps its own move.
+    await storage.updateAgentTaskIf(testTaskId, { status: ['queued'] }, { status: 'active', lastEventAt: now, updatedAt: now });
   }
   return {
     passed: hasTodos,

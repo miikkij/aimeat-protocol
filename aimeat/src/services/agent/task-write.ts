@@ -37,11 +37,19 @@
  *   - createTask() — validate, dedupe, build, insert, auto-activate, push
  *   - recordTaskEvent() — the stalled-resume, the state gate, the event and the telemetry roll-up
  *   - applyProposedPlan() — accept a TODO plan: preserve history, renumber, auto-activate
+ *   - agentPlanEdit() / recordAgentPlanEdit() — an agent's PATCH of a plan, under the plan's rules
  *   - setTodoStatus() — tick one todo, with the matching event
  * @usage
  *   const r = await createTask({ storage, config, webhook }, { agent, agentGaii, agentName, creator, body, actor });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-16 — recordTaskEvent, applyProposedPlan and setTodoStatus write the task only from the
+ *     status they read (services/task/move.ts); an event and a todo tick also at the version read, so
+ *     two at once both hold. A lost race answers 409 INVALID_STATE and writes no event (security
+ *     review portion 19, F-2549d462f9, C3). agentPlanEdit and recordAgentPlanEdit: an agent's PATCH of a
+ *     plan keeps the steps already done, holds a task the node started on its own for the owner when
+ *     the plan declares an effect, and writes the plan's event (C4). recordTaskEvent drops an agent's
+ *     own `details.item` on every event; only the node sets it (F-4a0dc47169).
  *   2026-11-27 — recordTaskEvent() adds `details.item` to a memory_write or app_publish event whose
  *     details name the record (`key`) or the app (`app`): the key or filename and its title, read by
  *     the node from the task's agent and owner (task-event-item.ts). Additive; the agent's fields stay.
@@ -82,10 +90,12 @@ import { AgentTaskCreateSchema, AgentTaskEventSchema, AgentTaskTodoUpdateSchema 
 import {
     resolveAutoActivation, canProposeTodos, todoProposeRefusal, statusAfterProposal,
     decideTaskStart, taskWakeId, autoStartEvent, startedOnItsOwn, TASK_EFFECTS, type TaskStartDecision, type TaskEffect,
+    TASK_MOVES_FROM, mayMoveFrom,
 } from './task-rules.js';
 import { notifyTaskWaiting, alreadyWaitingWithPlan } from '../task/start-notice.js';
 import { commissionFingerprint, isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
 import { resumeIfStalled } from '../task/resume.js';
+import { moveTask, moveTaskOnVersion } from '../task/move.js';
 import { taskEventItem } from './task-event-item.js';
 import { resolveTaskFileInputs } from '../task/files.js';
 import type { FileRefAccessor } from '../file-refs.js';
@@ -349,7 +359,7 @@ export async function recordTaskEvent(
     const { storage, config } = deps;
 
     await resumeIfStalled(storage, task, 'agent posted a new event');
-    if (task.status !== 'active') {
+    if (!mayMoveFrom('work', task.status)) {
         return {
             ok: false, status: 409, code: 'INVALID_STATE',
             message: `Events can only be appended to active tasks (current: ${task.status})`,
@@ -367,7 +377,31 @@ export async function recordTaskEvent(
     // and only `item` is the node's own.
     const item = await taskEventItem(storage, task, input.type, input.details, async (rec) =>
         (await authorizeRead(storage, config, { ...rec, accessorGaii: task.agentGaii, resourceKey: rec.key, action: 'read' })).allowed);
-    const details = item ? { ...(input.details ?? {}), item } : input.details;
+    // `item` is the node's field only: an agent's own `item` is dropped whether or not the node names
+    // one, or the owner's activity log would show the agent's title as the node's reading (F-4a0dc47169).
+    const agentDetails: Record<string, unknown> = { ...(input.details ?? {}) };
+    delete agentDetails.item;
+    const details = item ? { ...agentDetails, item }
+        : input.details && Object.keys(agentDetails).length > 0 ? agentDetails : undefined;
+
+    // The task first, on the version read (services/task/move.ts): an event on a task another writer
+    // ended meanwhile answers 409 and is not appended, and two events at once both add their telemetry.
+    const moved = await moveTaskOnVersion(storage, task, TASK_MOVES_FROM.work, (current) => {
+        const updates: Partial<AgentTaskRecord> = { lastEventAt: now, updatedAt: now };
+        if (input.details?.telemetry) {
+            const tel = input.details.telemetry as Record<string, unknown>;
+            const prev = current.telemetry;
+            updates.telemetry = {
+                aiCalls: (prev?.aiCalls ?? 0) + (typeof tel.ai_calls === 'number' ? tel.ai_calls : 0),
+                tokensIn: (prev?.tokensIn ?? 0) + (typeof tel.tokens_in === 'number' ? tel.tokens_in : 0),
+                tokensOut: (prev?.tokensOut ?? 0) + (typeof tel.tokens_out === 'number' ? tel.tokens_out : 0),
+                durationSeconds: (prev?.durationSeconds ?? 0) + (typeof tel.duration_seconds === 'number' ? tel.duration_seconds : 0),
+            };
+        }
+        return updates;
+    });
+    if (!moved.ok) return moved;
+
     const event = await storage.appendTaskEvent({
         id: randomUUID(),
         taskId: task.id,
@@ -377,21 +411,8 @@ export async function recordTaskEvent(
         timestamp: now,
     });
 
-    const updates: Partial<AgentTaskRecord> = { lastEventAt: now, updatedAt: now };
-    if (input.details?.telemetry) {
-        const tel = input.details.telemetry as Record<string, unknown>;
-        const prev = task.telemetry;
-        updates.telemetry = {
-            aiCalls: (prev?.aiCalls ?? 0) + (typeof tel.ai_calls === 'number' ? tel.ai_calls : 0),
-            tokensIn: (prev?.tokensIn ?? 0) + (typeof tel.tokens_in === 'number' ? tel.tokens_in : 0),
-            tokensOut: (prev?.tokensOut ?? 0) + (typeof tel.tokens_out === 'number' ? tel.tokens_out : 0),
-            durationSeconds: (prev?.durationSeconds ?? 0) + (typeof tel.duration_seconds === 'number' ? tel.duration_seconds : 0),
-        };
-    }
-    const updated = await storage.updateAgentTask(task.id, updates);
-
     emitChange('agent-tasks', actor);
-    return { ok: true, event, task: updated ?? null };
+    return { ok: true, event, task: moved.task };
 }
 
 // ── Proposed plan ───────────────────────────────────────────────────────────────────────────────
@@ -484,12 +505,16 @@ export async function applyProposedPlan(
         && startedOnItsOwn((await storage.listTaskEvents(task.id, { perPage: 100 })).events);
     const { nextStatus, autoActivated, heldBack, waits, decision } = await statusAfterProposal(g => storage.getAgent(g), task, newTodos, autoStarted);
 
-    const updated = await storage.updateAgentTask(task.id, {
+    // Only from the status read (services/task/move.ts): a plan for a task the owner paused or ended
+    // meanwhile answers 409 and starts nothing.
+    const moved = await moveTask(storage, task, {
         todos: [...preserved, ...newTodos],
         status: nextStatus,
         lastEventAt: now,
         updatedAt: now,
     });
+    if (!moved.ok) return moved;
+    const updated: AgentTaskRecord | null = moved.task;
 
     await storage.appendTaskEvent({
         id: randomUUID(),
@@ -531,7 +556,7 @@ export async function applyProposedPlan(
             id: randomUUID(),
             taskId: task.id,
             type: 'message',
-            message: "Task waits for the owner's OK: the plan says it will spend, send or delete as the owner",
+            message: HELD_BACK_MESSAGE,
             details: { effects: decision?.effects ?? [], floor_scopes: decision?.floorScopes ?? [] },
             timestamp: now,
         });
@@ -568,6 +593,77 @@ function effectsOf(raw: unknown): TaskEffect[] {
     return [...new Set(raw.filter((e): e is TaskEffect => (TASK_EFFECTS as readonly unknown[]).includes(e)))];
 }
 
+/** The event of a task the node started on its own that a plan sent back to wait. */
+const HELD_BACK_MESSAGE = "Task waits for the owner's OK: the plan says it will spend, send or delete as the owner";
+
+// ── An agent's PATCH of a plan ──────────────────────────────────────────────────────────────────
+
+/** The todos that are history: a step finished, failed or skipped, or a plan that was replaced. */
+const HISTORY_TODO_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'skipped', 'outdated']);
+
+/** What an agent's PATCH of `todos` makes of the plan and the status (agentPlanEdit). */
+export interface AgentPlanEdit {
+    todos: AgentTaskTodo[];
+    /** The stored history todos kept as they were. */
+    kept: number;
+    status: AgentTaskRecord['status'];
+    /** A task the node started on its own that the plan's declared effects send back to wait. */
+    heldBack: boolean;
+    decision: TaskStartDecision | null;
+}
+
+/**
+ * The plan an agent's PATCH of `todos` leaves (PATCH /v1/agents/:name/tasks/:id), under the rules a
+ * proposed plan keeps (applyProposedPlan). The PATCH stays the way an agent updates a running plan
+ * (the route's comment, and the live-plan guard of task-rules.ts point there), but it used to write
+ * the sent list whole: the steps already done and their times were gone from the person's task view,
+ * and a plan that declared it would spend, send or delete as the owner did not send a task the node
+ * had started on its own back to wait (security review portion 19, C4). Now:
+ *   - a stored step that is done, failed, skipped or outdated is kept as stored, whether or not the
+ *     PATCH sends it; every other todo is the sent one;
+ *   - on a running task the node started on its own, the declared effects hold it for the owner
+ *     (statusAfterProposal), as a proposal does.
+ */
+export async function agentPlanEdit(
+    storage: Storage,
+    task: AgentTaskRecord,
+    incoming: AgentTaskTodo[],
+): Promise<AgentPlanEdit> {
+    const history = new Map((task.todos ?? []).filter(t => HISTORY_TODO_STATUSES.has(t.status)).map(t => [t.id, t]));
+    const sent = new Set(incoming.map(t => t.id));
+    const todos = [
+        ...[...history.values()].filter(t => !sent.has(t.id)),
+        ...incoming.map(t => history.get(t.id) ?? t),
+    ].sort((a, b) => a.order - b.order);
+    if (task.status !== 'active') return { todos, kept: history.size, status: task.status, heldBack: false, decision: null };
+    const autoStarted = startedOnItsOwn((await storage.listTaskEvents(task.id, { perPage: 100 })).events);
+    const after = await statusAfterProposal(g => storage.getAgent(g), task, todos, autoStarted);
+    return { todos, kept: history.size, status: after.nextStatus, heldBack: after.heldBack, decision: after.decision };
+}
+
+/**
+ * The events of an agent's PATCH of a plan, written after the task: the plan's own line, and for a
+ * task sent back to wait the line that says why and the owner's notice, as applyProposedPlan writes.
+ */
+export async function recordAgentPlanEdit(
+    storage: Storage,
+    task: AgentTaskRecord,
+    updated: AgentTaskRecord,
+    edit: AgentPlanEdit,
+): Promise<void> {
+    const now = new Date().toISOString();
+    await storage.appendTaskEvent({
+        id: randomUUID(), taskId: task.id, type: 'progress', message: 'TODO plan updated',
+        details: { todo_count: edit.todos.length, kept_count: edit.kept }, timestamp: now,
+    });
+    if (!edit.heldBack) return;
+    await storage.appendTaskEvent({
+        id: randomUUID(), taskId: task.id, type: 'message', message: HELD_BACK_MESSAGE,
+        details: { effects: edit.decision?.effects ?? [], floor_scopes: edit.decision?.floorScopes ?? [] }, timestamp: now,
+    });
+    if (!alreadyWaitingWithPlan(task)) void notifyTaskWaiting(storage, updated, edit.decision);
+}
+
 // ── One todo ────────────────────────────────────────────────────────────────────────────────────
 
 export type SetTodoStatusResult =
@@ -596,7 +692,7 @@ export async function setTodoStatus(
     const { storage } = deps;
 
     await resumeIfStalled(storage, task, 'agent updated a todo');
-    if (task.status !== 'active') {
+    if (!mayMoveFrom('work', task.status)) {
         return {
             ok: false, status: 409, code: 'INVALID_STATE',
             message: `Todo updates are only allowed on active tasks (current: ${task.status})`,
@@ -615,20 +711,20 @@ export async function setTodoStatus(
 
     const now = new Date().toISOString();
     const terminal = ['done', 'failed', 'skipped'].includes(input.status);
-    const updatedTodos: AgentTaskTodo[] = todos.map((t, i) => {
-        if (i !== index) return t;
-        return {
-            ...t,
-            status: input.status,
-            completedAt: input.completed_at ?? (terminal ? now : t.completedAt),
-        };
-    });
-
-    const updated = await storage.updateAgentTask(task.id, {
-        todos: updatedTodos,
+    // The todo is set in the plan as stored, on its version (services/task/move.ts): two ticks at
+    // once both hold, and a tick on a task another writer ended meanwhile answers 409.
+    let ticked: AgentTaskTodo = todos[index];
+    const moved = await moveTaskOnVersion(storage, task, TASK_MOVES_FROM.work, (current) => ({
+        todos: (current.todos ?? []).map(t => {
+            if (t.id !== todoId) return t;
+            ticked = { ...t, status: input.status, completedAt: input.completed_at ?? (terminal ? now : t.completedAt) };
+            return ticked;
+        }),
         lastEventAt: now,
         updatedAt: now,
-    });
+    }));
+    if (!moved.ok) return moved;
+    const updated = moved.task;
 
     const eventType = input.status === 'done' ? 'todo_completed' as const
         : input.status === 'failed' ? 'todo_failed' as const
@@ -643,5 +739,5 @@ export async function setTodoStatus(
     });
 
     emitChange('agent-tasks', actor);
-    return { ok: true, task: updated ?? null, todo: updatedTodos[index] };
+    return { ok: true, task: updated, todo: ticked };
 }

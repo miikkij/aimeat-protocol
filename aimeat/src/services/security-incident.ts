@@ -23,6 +23,9 @@
  *   undecidedCases · undecidedMessage · securityIncidentsOfType · SECURITY_INCIDENT_PREFIX / QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-16 -- The incident reads take the newest 1000 records, not the first 1000 in key order;
+ *     findSecurityIncident and securityIncidentsOfType read every record when needed (security review
+ *     portion 19).
  *   2026-12-15 -- An entry's action can be 'retry': the erasure of a name an erasure keeps reserved runs
  *     again (services/owner/erasure-retry.ts; F-2eeac82ed3).
  *   v1.15.0 -- 2026-12-08 -- securityIncidentsOfType: the records of one type, for the erasure step that takes
@@ -76,6 +79,7 @@ import type { HeldAccountName, HeldNameOutcome, HeldNameResolution, UntiedLedger
 import { logger } from '../utils/logger.js';
 import { emitChange } from './event-bus.js';
 import { siemEmit } from './node-admin/siem-export.js';
+import { listAllMemoryPages } from '../storage/memory-pages.js';
 
 export const SECURITY_INCIDENT_PREFIX = 'security.incident.';
 export const SECURITY_QUARANTINE_PREFIX = 'security.quarantine.';
@@ -288,10 +292,21 @@ export async function recordSecurityIncident(
   return { id, quarantined: quarantineKey !== null, recorded };
 }
 
-/** Every incident record under the system owner, newest first. */
-async function incidentRecords(storage: Storage, config: AimeatConfig): Promise<IncidentRecord[]> {
+/** How many incident records one window read takes, newest first. */
+const WINDOW = 1000;
+
+/**
+ * The incident records under the system owner, newest first: the newest WINDOW of them, or with
+ * `every` all of them, read in pages. The window was the first 1000 in key order, and a key starts
+ * with the time it was written, so on a node holding more the newest incidents were the ones left
+ * out: the list did not show them and a stop's report could not be closed (security review portion
+ * 19, lead's note to F-e92eec9eec).
+ */
+async function incidentRecords(storage: Storage, config: AimeatConfig, every = false): Promise<IncidentRecord[]> {
   const owner = securityOwner(config.nodeId);
-  const { items } = await storage.listAllMemory({ prefix: SECURITY_INCIDENT_PREFIX, limit: 1000 });
+  const { items } = every
+    ? await listAllMemoryPages(storage, { prefix: SECURITY_INCIDENT_PREFIX })
+    : await storage.listAllMemory({ prefix: SECURITY_INCIDENT_PREFIX, limit: WINDOW, newestFirst: true });
   return items
     .filter(r => r.ownerGaii === owner && (r.value as SecurityIncidentValue | undefined)?.id)
     .sort((a, b) => ((b.value as SecurityIncidentValue).createdAt || '').localeCompare((a.value as SecurityIncidentValue).createdAt || ''));
@@ -304,7 +319,9 @@ export async function listSecurityIncidents(storage: Storage, config: AimeatConf
 }
 
 export async function findSecurityIncident(storage: Storage, config: AimeatConfig, id: string): Promise<IncidentRecord | null> {
-  return (await incidentRecords(storage, config)).find(r => (r.value as SecurityIncidentValue).id === id) ?? null;
+  const byId = (r: IncidentRecord) => (r.value as SecurityIncidentValue).id === id;
+  // The newest window first, where nearly every lookup lands; every record when it is older.
+  return (await incidentRecords(storage, config)).find(byId) ?? (await incidentRecords(storage, config, true)).find(byId) ?? null;
 }
 
 /**
@@ -313,7 +330,7 @@ export async function findSecurityIncident(storage: Storage, config: AimeatConfi
  * under the system owner, so no caller reads the incident prefix itself.
  */
 export async function securityIncidentsOfType(storage: Storage, config: AimeatConfig, type: string): Promise<IncidentRecord[]> {
-  return (await incidentRecords(storage, config)).filter(r => (r.value as SecurityIncidentValue).type === type);
+  return (await incidentRecords(storage, config, true)).filter(r => (r.value as SecurityIncidentValue).type === type);
 }
 
 /** The names of an incident that are not decided yet. */

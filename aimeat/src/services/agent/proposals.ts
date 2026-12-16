@@ -32,6 +32,10 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-16 — proposeAgent refuses the shared anonymous principal and a visitor from another node
+ *     (403 ACCESS_DENIED: nobody could approve what they propose), refuses a proposal past
+ *     MAX_WAITING_PROPOSALS waiting on the account (429 TOO_MANY_WAITING_PROPOSALS), and asks the memory
+ *     write limits of the record before it writes (security review portion 19, F-4d068360f9).
  *   v1.13.0 — 2026-12-02 — approvalPreview(): every permission an approval would give, the place's
  *     default and the owner's "Allow always" words included, read without writing (Solo walk, A3).
  *   v1.12.1 — 2026-11-27 — A proposal for an operator service entry's id is refused 403 OPERATOR_SERVICE_KEY.
@@ -78,6 +82,9 @@ import { placeAgentScopes } from '../place-agent-scopes.js';
 import { readStanding, standingWordsFor } from '../ai-standing/settings.js';
 import { withCrewRuntimeScopes } from '../../data/crew-runtime-scopes.js';
 import { addItem, listItems, closeItem } from '../open-items.js';
+import { memoryCeilings } from '../memory/ceilings.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+import { isForeignPrincipal } from '../../utils/gaii.js';
 import { basicAgentsApprovalUrl, residentRunnable } from '../basic-agents.js';
 import { ownerDefaultIsNode } from '../crews/menu.js';
 import { findConnector, listConnectors } from '../connector/registry.js';
@@ -303,7 +310,14 @@ export interface ProposerPrincipal {
   owner: string;
   roles: string[];
   scopes: string[];
+  /** A visitor from another node (isForeignPrincipal). */
+  federated?: boolean;
+  /** The identity anonymous mode injects (isAnonymousPrincipal). */
+  anonymous?: boolean;
 }
+
+/** The most proposals one account may have waiting for the owner's decision. */
+export const MAX_WAITING_PROPOSALS = 50;
 
 /**
  * The account holder in person: an owner or operator session that is not an agent. Its session IS
@@ -353,6 +367,15 @@ export async function proposeAgent(
       'This is for the account holder and their own agents. An app cannot propose a new agent on your behalf.');
   }
 
+  // A proposal waits for the account holder in person (the approve route is requireOwnerPrincipal).
+  // The shared anonymous principal's account is reserved and nobody holds it, and a visitor from
+  // another node holds no account here, so what either proposes can never be approved; each proposal
+  // still added a record and an open item, without limit (security review portion 19, F-4d068360f9).
+  if (isAnonymousPrincipal(principal) || isForeignPrincipal(principal)) {
+    return fail(403, 'ACCESS_DENIED',
+      'A new agent is proposed for your own account on this server, and you approve it there. Sign in with your own account and propose it again.');
+  }
+
   const owner = principal.owner;
   if (input.for_owner && input.for_owner !== owner) {
     return fail(403, 'ACCESS_DENIED',
@@ -383,9 +406,16 @@ export async function proposeAgent(
   // is noise they have to read twice to find out it says the same thing. The standing proposal
   // comes back instead, so the caller can tell the person what is already in front of them. Same
   // shape as `already_asked` on the basic-agents request, for the same reason.
-  const waiting = (await listProposals({ config, storage }, owner))
-    .find(p => p.state === 'proposed' && p.name === name);
+  const waitingAll = (await listProposals({ config, storage }, owner)).filter(p => p.state === 'proposed');
+  const waiting = waitingAll.find(p => p.name === name);
   if (waiting) return { ok: true, proposal: waiting, alreadyWaiting: true };
+  // A BOUNDED QUEUE. Each waiting proposal is a record and a line on the owner's open items, and the
+  // owner decides each one in person, so more than MAX_WAITING_PROPOSALS is not a queue they work.
+  if (waitingAll.length >= MAX_WAITING_PROPOSALS) {
+    return fail(429, 'TOO_MANY_WAITING_PROPOSALS',
+      `${waitingAll.length} proposed agents already wait for the owner's decision. The owner approves or declines them `
+      + `on the Agents page (${config.baseUrl}/v1/profile?tab=agents), and then a new one can be proposed.`);
+  }
 
   // IF A DEFINITION IS OFFERED, IT HAS TO BE ABLE TO RUN. The seed door validates nothing — it
   // cannot, which is its whole justification: there is no runtime to ask, and asking the target's
@@ -503,6 +533,11 @@ export async function proposeAgent(
   };
 
   const ownerGhii = `${owner}@${config.nodeId}`;
+  // The record answers to the memory write limits (value size, key count, the owner's byte budget),
+  // refused before anything is written: it is stored below with setMemory, which asks none of them.
+  const ceilings = await memoryCeilings({ storage, config }, ownerGhii, [{ key: proposalKey(proposal.id), value: proposal }]);
+  if (!ceilings.ok) return fail(ceilings.refusal.status, ceilings.refusal.code, ceilings.refusal.message);
+
   const item = await addItem(storage, ownerGhii, {
     title: `Approve a new agent: ${proposal.display_name} — ${purpose.slice(0, 100)}`,
     kind: 'decision',

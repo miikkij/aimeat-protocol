@@ -79,7 +79,7 @@
       "digest": "sha256:792d84fd8ecd8516433d9731"
     },
     "node:aimeat-decide": {
-      "reviewedOn": "2026-11-24",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/static/sdk-libs/decide/index.js",
         "aimeat/src/services/decide/service.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/services/decide/settings.ts",
         "aimeat/src/services/app/decide-posture.ts"
       ],
-      "digest": "sha256:3553f1a6541943af15083baf"
+      "digest": "sha256:a188461c84819547556b01d5"
     },
     "node:aimeat-refinery": {
       "reviewedOn": "2026-11-23",
@@ -152,14 +152,14 @@
       "digest": "sha256:b8a29017c777bc76a792afe6"
     },
     "node:aimeat-recurring-work": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/schedule/gate.ts",
         "aimeat/src/mcp/agent-schedules.ts",
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:decba36b792d76027c2e0541"
+      "digest": "sha256:2931b4fbdc4b729618f0a3de"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-11-08",
@@ -224,11 +224,11 @@
       "note": "The choices format is parsed and drawn by this file (moved from views/chat/parts.js on 2026-09-23)."
     },
     "node:aimeat-paying-for-the-ai": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/ai/completion.ts"
       ],
-      "digest": "sha256:daf87619b52c86c424c851ae"
+      "digest": "sha256:6d1b6bcc43e34d65f3d85c3f"
     },
     "node:aimeat-mail-to-data": {
       "reviewedOn": "2026-12-05",
@@ -420,7 +420,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:7bb1f5110cd6894e0f1adf1b"
+      "digest": "sha256:f1579cc995d94eae1467c145"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-12",
@@ -518,7 +518,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:7932b28480b6997a21bc70f7"
+      "digest": "sha256:02918b15ca2f52157a920fd2"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-13",
@@ -848,7 +848,7 @@
       "aimeat/public/components/Suggestion.js": "c8ca8af7c09e778a"
     },
     "node:aimeat-paying-for-the-ai": {
-      "aimeat/src/services/ai/completion.ts": "4e2ab51bc827ed21"
+      "aimeat/src/services/ai/completion.ts": "f5681601f90bf29f"
     },
     "node:aimeat-mail-to-data": {
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",
@@ -947,7 +947,7 @@
       "aimeat/src/routes/agents/device-auth.ts": "03d85f9043a75f6c",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "956f60cf71d13bbe",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "0eb0cd9fcb83a099",
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
@@ -1034,12 +1034,12 @@
     "node:aimeat-recurring-work": {
       "aimeat/src/services/schedule/gate.ts": "7da4e953229cd9b2",
       "aimeat/src/mcp/agent-schedules.ts": "0ded1412438f524d",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "956f60cf71d13bbe",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "0eb0cd9fcb83a099",
       "aimeat/src/services/schedule/write.ts": "bb94a2a90bab0085"
     },
     "node:aimeat-decide": {
       "aimeat/src/static/sdk-libs/decide/index.js": "27d1df484c0eb0ed",
-      "aimeat/src/services/decide/service.ts": "81c78cab3dfbda9e",
+      "aimeat/src/services/decide/service.ts": "c7192e8978207fbc",
       "aimeat/src/services/decide/limits.ts": "cd7cbc969ff9c8da",
       "aimeat/src/services/decide/settings.ts": "ac8a62f2a2d7a2a9",
       "aimeat/src/services/app/decide-posture.ts": "c5332eca35226463"
@@ -1079,7 +1079,7 @@
       "aimeat/src/routes/organisms/workspace-ops.ts": "5e58dbb8d351b243",
       "aimeat/src/routes/organisms/workspace-access.ts": "d19b1b43a9c0c5e7",
       "aimeat/src/services/agent/profile-write.ts": "7264cc92b74ccbae",
-      "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
+      "aimeat/src/services/agent/task-rules.ts": "47df37226f9088cc"
     },
     "node:aimeat-extension-builder": {
       "aimeat/src/services/builder/extension-prompt.ts": "c5787fffe1444160",

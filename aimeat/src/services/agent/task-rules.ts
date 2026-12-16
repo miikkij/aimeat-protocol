@@ -47,10 +47,13 @@
  *   - canProposeTodos() — may a plan be proposed on this task right now
  *   - statusAfterProposal() — what accepting a plan does to the status
  *   - taskWakeId() — the delivery id of one "this task is runnable" push
+ *   - TASK_MOVES_FROM / mayMoveFrom() — from which statuses each move of a classic task may start
  * @usage
  *   const d = decideTaskStart(agent, { policy: task.startPolicy, todos });
  *   if (!canProposeTodos(task)) return refuse(TODO_PROPOSE_REFUSAL(task.status));
  * @version-history
+ *   2026-12-16 — TASK_MOVES_FROM and mayMoveFrom(): the from-statuses of every classic task move in one
+ *     table, which canProposeTodos and every writer read (security review portion 19, C3, remark 5).
  *   v2.7.0 — 2026-11-19 — appStartWaits() and StartCaller.appGrant: the owner may make an app's start
  *     of a task that waits for them wait as any other caller's does (feature audit 2026-11-19, 2.1).
  *   v2.6.0 — 2026-11-12 — mayManageSiblingTasks(): another agent of the same owner reads or removes
@@ -331,6 +334,43 @@ export function taskWakeId(taskId: string, status: string, at: string): string {
 }
 
 /**
+ * The classic task's status machine: from which statuses each move may start. One table, read by
+ * every writer and by the conditional write that makes the move (services/task/move.ts), which
+ * writes only while the task is still in the status its writer read. Until 2026-12-16 each writer
+ * kept its own literal list in five files and wrote over whatever the task had become meanwhile
+ * (security review portion 19, C3 and remark 5).
+ *
+ *   complete, fail: active or stalled (an agent that went quiet may still hand in or report work);
+ *   decline: before the work starts or while it runs; start: queued, paused or stalled;
+ *   queue: a draft; requestChanges: a queued plan; pause: a running task; resume: a stalled task the
+ *   agent shows up on; stall: a running task gone quiet; release: a queued task of an agent started
+ *   again; work (an event, a todo tick): a running task; ownerEdit and agentEdit: PATCH; plan: a
+ *   proposal (an active task only while it has no live plan, canProposeTodos).
+ */
+export const TASK_MOVES_FROM = {
+    complete: ['active', 'stalled'],
+    fail: ['active', 'stalled'],
+    decline: ['queued', 'active', 'stalled'],
+    start: ['queued', 'paused', 'stalled'],
+    queue: ['draft'],
+    requestChanges: ['queued'],
+    pause: ['active'],
+    resume: ['stalled'],
+    stall: ['active'],
+    release: ['queued'],
+    work: ['active'],
+    ownerEdit: ['draft', 'queued'],
+    agentEdit: ['queued', 'revision_requested', 'active'],
+    plan: ['queued', 'revision_requested', 'active'],
+} as const satisfies Record<string, readonly AgentTaskRecord['status'][]>;
+export type TaskMove = keyof typeof TASK_MOVES_FROM;
+
+/** May this move start from this status (TASK_MOVES_FROM)? */
+export function mayMoveFrom(move: TaskMove, status: string): boolean {
+    return (TASK_MOVES_FROM[move] as readonly string[]).includes(status);
+}
+
+/**
  * May a TODO plan be proposed on this task right now?
  *
  * Queued and revision_requested always; an ACTIVE task only while it has no live plan. A todo that
@@ -338,9 +378,7 @@ export function taskWakeId(taskId: string, status: string, at: string): string {
  */
 export function canProposeTodos(task: Pick<AgentTaskRecord, 'status' | 'todos'>): boolean {
     const hasLivePlan = (task.todos ?? []).some(t => t.status !== 'outdated');
-    return task.status === 'queued'
-        || task.status === 'revision_requested'
-        || (task.status === 'active' && !hasLivePlan);
+    return mayMoveFrom('plan', task.status) && !(task.status === 'active' && hasLivePlan);
 }
 
 /** The refusal every route and tool gives, so the wording does not drift either. */

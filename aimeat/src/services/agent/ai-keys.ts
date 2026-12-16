@@ -27,13 +27,19 @@
  *   THE CAP has the shape of the per-app cap: `openrouter.settings.agent_quotas.<name>.daily_usd`,
  *   checked against today's `per_agent` spend before a call, so one call may overshoot by its own
  *   cost and the next is refused. No cap set means the owner's daily budget is the only limit.
+ *   A text call and a decision hold their estimate against the cap while they run (holdAgentCap), so
+ *   the calls an agent sends side by side are counted together; the image, speech, transcription and
+ *   embedding calls are checked against the spend and the calls in flight before they run.
  * @structure
  *   AgentAiModel · agentNameOf · agentKeyRecord · readAgentKey · writeAgentKey · clearAgentKey ·
- *   agentCapRefusal · addAgentSpend · writeAgentCap · agentAiView
+ *   agentCapStanding · holdAgentCap · agentCapRefusal · addAgentSpend · writeAgentCap · agentAiView
  * @usage
  *   const agent = agentNameOf(caller.principal, caller.gaii);
  *   const key = agent ? await readAgentKey(storage, config, caller.gaii, agent, 'decide') : null;
  * @version-history
+ *   2026-12-16 — agentCapStanding and holdAgentCap: the cap counts the agent's calls in flight, each
+ *     holding its estimate or the average of the agent's calls today, so calls sent side by side no
+ *     longer all pass it; one call alone passes as before (security review portion 19, F-a30c7e0db6).
  *   v1.5.0 — 2026-11-04 — aiPayerOf and aiAskerOf read payerOfPrincipal and askerOf (services/caller-facts.ts),
  *     where the rule moved unchanged; routes and MCP tools read `caller.payer` (codebase analysis
  *     2026-11-03, item B1).
@@ -188,13 +194,74 @@ type Spend = { cost_usd: number; calls: number; tokens: number };
 type PerAgent = Record<string, Spend & { per_app?: Record<string, Spend> }>;
 
 /**
- * Today's spend by one agent, from the OWNER's usage record: every call in an agent's name, a
- * decision or a text completion, is paid and metered there (aiPayerOf), so one cap covers both.
+ * Today's spend and calls by one agent, from the OWNER's usage record: every call in an agent's name,
+ * a decision or a text completion, is paid and metered there (aiPayerOf), so one cap covers both.
  */
-async function agentSpentToday(storage: Storage, ownerGhii: string, agent: string): Promise<number> {
+async function agentToday(storage: Storage, ownerGhii: string, agent: string): Promise<{ spent: number; calls: number }> {
   const day = new Date().toISOString().slice(0, 10);
   const rec = await storage.getMemory(ownerGhii, `ai-usage.${ownerGhii}.${day}`);
-  return (rec?.value as { per_agent?: PerAgent } | undefined)?.per_agent?.[agent]?.cost_usd ?? 0;
+  const mine = (rec?.value as { per_agent?: PerAgent } | undefined)?.per_agent?.[agent];
+  return { spent: mine?.cost_usd ?? 0, calls: mine?.calls ?? 0 };
+}
+
+/**
+ * Where an agent's daily cap stands for one call: read before the call, and what the call holds
+ * against the cap while it runs (holdAgentCap). `holdUsd` is the call's own estimate or the average
+ * cost of the agent's calls today, whichever is larger.
+ */
+export interface AgentCapStanding { key: string; agent: string; capUsd: number; spentUsd: number; holdUsd: number }
+
+// process-local: the estimates of a capped agent's calls in flight, held per process as the node-key
+// holds are (services/ai/node-key-hold.ts); a second process does not see this one's calls in flight.
+const heldByAgent = new Map<string, number>();
+
+const capHitMessage = (agent: string, spent: number, held: number, cap: number): string =>
+  `Daily AI cap for agent "${agent}" hit ($${spent.toFixed(4)}${held > 0 ? ` spent and $${held.toFixed(4)} held by calls still running` : ''} / $${cap}). `
+  + 'The owner raises it on the agent\'s page.';
+
+/**
+ * The agent's cap standing for a call, and the refusal when today's spend and the calls in flight
+ * already reach it. No cap set, or no agent: nothing to hold.
+ */
+export async function agentCapStanding(
+  storage: Storage, ownerGhii: string, agent: string | null | undefined, estimateUsd = 0,
+): Promise<{ refusal: string | null; standing?: AgentCapStanding }> {
+  if (!agent) return { refusal: null };
+  const prefs = ((await storage.getMemory(ownerGhii, SETTINGS_RECORD))?.value as Record<string, unknown>) ?? {};
+  const cap = agentCapOf(prefs, agent);
+  if (cap === null) return { refusal: null };
+  const { spent, calls } = await agentToday(storage, ownerGhii, agent);
+  const key = `${ownerGhii}\n${agent}`;
+  const held = heldByAgent.get(key) ?? 0;
+  const standing: AgentCapStanding = {
+    key, agent, capUsd: cap, spentUsd: spent,
+    holdUsd: Math.max(Number.isFinite(estimateUsd) && estimateUsd > 0 ? estimateUsd : 0, calls > 0 ? spent / calls : 0),
+  };
+  return { refusal: spent + held >= cap ? capHitMessage(agent, spent, held, cap) : null, standing };
+}
+
+/**
+ * Hold one call's estimate against the agent's cap while it runs. Synchronous, so the check and the
+ * hold are one step: of calls sent at the same moment, each sees the ones before it. A call starts
+ * while today's spend and the calls in flight are under the cap, so one call alone may still pass
+ * the cap by its own cost, as before, and the calls side by side no longer all pass together
+ * (security review portion 19, F-a30c7e0db6). The release ends the hold; call it once the call is
+ * settled or failed.
+ */
+export function holdAgentCap(s: AgentCapStanding | undefined): { refusal: string } | { release: () => void } {
+  if (!s) return { release: () => {} };
+  const held = heldByAgent.get(s.key) ?? 0;
+  if (s.spentUsd + held >= s.capUsd) return { refusal: capHitMessage(s.agent, s.spentUsd, held, s.capUsd) };
+  heldByAgent.set(s.key, held + s.holdUsd);
+  let done = false;
+  return {
+    release: () => {
+      if (done) return;
+      done = true;
+      const left = (heldByAgent.get(s.key) ?? 0) - s.holdUsd;
+      if (left > 1e-12) heldByAgent.set(s.key, left); else heldByAgent.delete(s.key);
+    },
+  };
 }
 
 /** The agent's daily cap in USD, or null when the owner set none. */
@@ -211,14 +278,7 @@ function agentCapOf(prefs: Record<string, unknown>, agent: string): number | nul
 export async function agentCapRefusal(
   storage: Storage, ownerGhii: string, agent: string | null | undefined,
 ): Promise<string | null> {
-  if (!agent) return null;
-  const prefs = ((await storage.getMemory(ownerGhii, SETTINGS_RECORD))?.value as Record<string, unknown>) ?? {};
-  const cap = agentCapOf(prefs, agent);
-  if (cap === null) return null;
-  const spent = await agentSpentToday(storage, ownerGhii, agent);
-  return spent >= cap
-    ? `Daily AI cap for agent "${agent}" hit ($${spent.toFixed(4)} / $${cap}). The owner raises it on the agent's page.`
-    : null;
+  return (await agentCapStanding(storage, ownerGhii, agent)).refusal;
 }
 
 /** The `per_agent` map with one call added. Pure: the usage writer stores what this returns. */
@@ -278,6 +338,6 @@ export async function agentAiView(
   return {
     decide: view(d?.value), openrouter: view(o?.value),
     daily_usd: agentCapOf((prefsRec?.value as Record<string, unknown>) ?? {}, agent),
-    spent_today_usd: await agentSpentToday(storage, ownerGhii, agent),
+    spent_today_usd: (await agentToday(storage, ownerGhii, agent)).spent,
   };
 }

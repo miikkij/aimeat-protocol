@@ -44,6 +44,8 @@
  *   tellRequiredNow · dropOnboarding · rollBack · approveForOperatorService
  * @usage const r = await approveForOperatorService(config, storage, decision, authRequest, callerGaii, ua);
  * @version-history
+ *   2026-12-16 — dropOnboarding sets the test task aside with the conditional end (storage
+ *     endAgentTaskUnlessEnded) before removing it (security review portion 19, C3).
  *   v2.9.0 — 2026-11-27 — The English fallback bodies speak of the person's own account, as the locale texts
  *     do, not of "everyone here", which is false for an entry with named accounts.
  *   v2.8.0 — 2026-11-26 — Review round: the `operatorService` marker to approveDeviceAuth (S1), the
@@ -239,7 +241,7 @@ async function dropOnboarding(storage: Storage, gaii: string): Promise<void> {
     // The test task is created active, and a delete takes only a task that is not running: it is
     // set aside (declined) first, then removed with its events.
     if (typeof testTaskId === 'string') {
-      await storage.updateAgentTask(testTaskId, { status: 'declined' });
+      await storage.endAgentTaskUnlessEnded(testTaskId, 'declined', new Date().toISOString());
       await storage.deleteAgentTask(testTaskId);
     }
     if (onboarding) await storage.deleteOnboarding(gaii);

@@ -56,6 +56,9 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2026-12-16 — A decision is held against the asking agent's daily cap from the call until it is
+ *     metered (agent/ai-keys.ts holdAgentCap), so decisions side by side no longer all pass the cap
+ *     (security review portion 19, F-a30c7e0db6).
  *   2026-11-04 — The AI call limit is counted in the node's storage (requireAiCallTurnOnNode; codebase analysis 2026-11-03, HA stage 2).
  *   2026-10-27 -- The owner is told once when a bare allowlist entry lets another author's app in
  *     (ai/app-name-notice.ts; secaudit2026oct26).
@@ -115,7 +118,7 @@ import {
 import { takeSlot } from './pacer.js';
 import { readDecidePolicy, readOwnDecideKey } from './settings.js';
 import { DecideError } from './errors.js';
-import { agentNameOf, readAgentKey, agentCapRefusal } from '../agent/ai-keys.js';
+import { agentNameOf, readAgentKey, agentCapStanding, holdAgentCap, type AgentCapStanding } from '../agent/ai-keys.js';
 import { ruleForCaller, type RuleCallerKind } from './rules.js';
 import { evaluateRule, fieldsOutside, type DecisionRule } from './rule-validate.js';
 import { gateSettingOf, gateApplies, openGateItem } from './gate.js';
@@ -459,10 +462,12 @@ export async function decideForOwner(
   // Another author's app let in by its file name alone: the owner is told once (secaudit2026oct26).
   if (caller.appId) void noticeBareNameMatch(storage, caller.gaii, prefs, caller.appId);
   const usageToday = await getTodayUsage(storage, caller.gaii);
+  let agentCap: AgentCapStanding | undefined;
   if (!local) {
     assertWithinBudget(usageToday, prefs, caller.appId, caller.gaii);
-    const overCap = await agentCapRefusal(storage, caller.gaii, agent);
-    if (overCap) throw new DecideError('AGENT_QUOTA_EXHAUSTED', 402, overCap);
+    const cap = await agentCapStanding(storage, caller.gaii, agent);
+    if (cap.refusal) throw new DecideError('AGENT_QUOTA_EXHAUSTED', 402, cap.refusal);
+    agentCap = cap.standing;
   }
 
   // 4 ── scrub
@@ -538,7 +543,10 @@ export async function decideForOwner(
       { retry_after_ms: wait });
   }
 
-  // 7 ── the call
+  // 7 ── the call, held against the agent's daily cap until it is metered (holdAgentCap): of the
+  //      decisions an agent sends side by side, each sees the ones still running.
+  const capHeld = holdAgentCap(agentCap);
+  if ('refusal' in capHeld) throw new DecideError('AGENT_QUOTA_EXHAUSTED', 402, capHeld.refusal);
   let res;
   try {
     res = await callSystemOne({
@@ -548,6 +556,7 @@ export async function decideForOwner(
       ...(provider.adapter ? { adapter: provider.adapter } : {}),
     });
   } catch (e) {
+    capHeld.release();
     if (e instanceof SystemOneError) {
       if (scope === 'node' && (e.code === 'JEV_UNAUTHORIZED' || e.code === 'JEV_FORBIDDEN')) {
         logger.error('[decide] a provider refused the node key', { provider: provider.id, requestId: e.requestId });
@@ -559,21 +568,25 @@ export async function decideForOwner(
 
   // 8 ── real names back, meter, record. A local provider is free and touches no ledger.
   const answers: Record<string, AiDecisionAnswer> = {};
-  for (const [id, a] of Object.entries(res.answers)) answers[id] = toRecordAnswer(a, optionBack.get(id));
   const inputTokens = res.usage.input_tokens;
   const costUsd = local ? 0 : (inputTokens / 1_000_000) * provider.pricePerMtok;
-
-  if (!local && scope !== 'none') {
-    try {
-      await recordAiUsage(storage, caller.gaii, usageToday, {
-        costUsd, tokens: inputTokens, appId: caller.appId, model: res.model, provider: provider.id,
-        promptTokens: inputTokens, completionTokens: res.usage.output_tokens, source: 'ai-decide', apiKeyScope: scope,
-        ...(agent ? { agent } : {}),
-      }, config);
-    } catch (err) {
-      logger.warn('[decide] usage record failed; the decision was made and paid for', { gaii: caller.gaii, error: String(err) });
+  try {
+    for (const [id, a] of Object.entries(res.answers)) answers[id] = toRecordAnswer(a, optionBack.get(id));
+    if (!local && scope !== 'none') {
+      try {
+        await recordAiUsage(storage, caller.gaii, usageToday, {
+          costUsd, tokens: inputTokens, appId: caller.appId, model: res.model, provider: provider.id,
+          promptTokens: inputTokens, completionTokens: res.usage.output_tokens, source: 'ai-decide', apiKeyScope: scope,
+          ...(agent ? { agent } : {}),
+        }, config);
+      } catch (err) {
+        logger.warn('[decide] usage record failed; the decision was made and paid for', { gaii: caller.gaii, error: String(err) });
+      }
+      if (scope === 'node') await debitAllowance(storage, config, caller.gaii, costUsd);
     }
-    if (scope === 'node') await debitAllowance(storage, config, caller.gaii, costUsd);
+  } finally {
+    // The spend is metered (or failed to be): the hold ends.
+    capHeld.release();
   }
 
   const j = await judge(answers);

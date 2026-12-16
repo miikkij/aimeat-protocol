@@ -8,6 +8,7 @@
  * @structure agentTaskMethods
  * @usage Object.assign(SqliteStorage.prototype, agentTaskMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — updateAgentTaskIf and countTaskEventsByAgent (repos/agent-task.ts).
  *   2026-12-16 — listAgentTasks passes excludeStatus (repos/agent-task.ts).
  *   2026-12-13 — completeAgentTaskIfQueued (repos/agent-task.ts).
  *   2026-12-12 — endAgentTaskUnlessEnded (repos/agent-task.ts).
@@ -51,6 +52,10 @@ export const agentTaskMethods = {
     return agentTaskRepo.updateAgentTask(this.db, id, updates);
   },
 
+  async updateAgentTaskIf(this: SqliteStorage, id: string, when: { status: readonly string[]; updatedAt?: string }, updates: Partial<AgentTaskRecord>): Promise<AgentTaskRecord | null> {
+    return agentTaskRepo.updateAgentTaskIf(this.db, id, when, updates);
+  },
+
   async endAgentTaskUnlessEnded(this: SqliteStorage, id: string, status: 'failed' | 'declined', updatedAt: string): Promise<boolean> {
     return agentTaskRepo.endAgentTaskUnlessEnded(this.db, id, status, updatedAt);
   },
@@ -69,6 +74,10 @@ export const agentTaskMethods = {
 
   async listTaskEvents(this: SqliteStorage, taskId: string, opts?: { page?: number; perPage?: number }): Promise<{ events: AgentTaskEventRecord[]; total: number }> {
     return agentTaskRepo.listTaskEvents(this.db, taskId, opts);
+  },
+
+  async countTaskEventsByAgent(this: SqliteStorage, agentGaii: string): Promise<number> {
+    return agentTaskRepo.countTaskEventsByAgent(this.db, agentGaii);
   },
 
   async countTasksByAgent(this: SqliteStorage, agentGaii: string): Promise<{ queued: number; active: number; done: number; failed: number }> {

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-16 — updateAgentTaskIf: a task's fields written only from the status (and version) its writer
+ *     read, in one statement (security review portion 19, C3). countTaskEventsByAgent (F-32f1824195).
  *   2026-12-16 — listAgentTasks takes excludeStatus: a stopped agent's own list leaves its queued tasks
  *     out in the query and reads one page (security review portion 19, F-b7956142c5).
  *   2026-12-13 — completeAgentTaskIfQueued: done only while the task is queued, in one statement.
@@ -52,6 +54,13 @@ export interface AgentTaskRepository {
   }): Promise<{ tasks: AgentTaskRecord[]; total: number }>;
   updateAgentTask(id: string, updates: Partial<AgentTaskRecord>): Promise<AgentTaskRecord | null>;
   /**
+   * Write the named fields only while the stored task is in one of `when.status` and, when
+   * `when.updatedAt` is given, still at that version, in one statement. The task as stored after the
+   * write, or null when the condition no longer held (another writer moved it first). Every writer
+   * of a classic task's status goes through this (services/task/move.ts).
+   */
+  updateAgentTaskIf(id: string, when: { status: readonly string[]; updatedAt?: string }, updates: Partial<AgentTaskRecord>): Promise<AgentTaskRecord | null>;
+  /**
    * End a task the node no longer needs (a goal that ended, a stuck work), in one statement and only
    * while the task has not ended: an agent that completes it at the same moment keeps its result.
    * True when this call ended it.
@@ -71,6 +80,8 @@ export interface AgentTaskRepository {
   }): Promise<{ events: AgentTaskEventRecord[]; total: number }>;
 
   countTasksByAgent(agentGaii: string): Promise<{ queued: number; active: number; done: number; failed: number }>;
+  /** How many events the tasks of one agent hold, in one counted query (the statistics recompute). */
+  countTaskEventsByAgent(agentGaii: string): Promise<number>;
   /**
    * Aggregate task counts for ALL of an owner's agents in one grouped query (for the bulk
    * `GET /v1/agents?include=stats` overview — avoids N per-agent round trips). Keyed by agentGaii.

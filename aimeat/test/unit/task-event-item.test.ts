@@ -7,6 +7,8 @@
  *   gets no title. An in-memory SQLite node and a real MCP client and server pair.
  * @usage cd aimeat && pnpm exec vitest run test/unit/task-event-item.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-16 -- An agent's `item` on an event the node names nothing for is dropped
+ *     (security review portion 19, F-4a0dc47169).
  *   v1.0.0 -- 2026-11-27 -- Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -104,6 +106,16 @@ describe('task event item', () => {
         expect(plain?.details).toBeUndefined();
         const progress = await post('progress', 'halfway', { key: 'research.wool' });
         expect(progress?.details).toEqual({ key: 'research.wool' });
+    });
+
+    // F-4a0dc47169: `item` is the node's own reading. An agent's `item` on an event the node names
+    // nothing for is dropped, so the owner's activity log never shows the agent's title as the node's.
+    it('drops an item the agent sends on an event the node names nothing for, keeping its other fields', async () => {
+        const forged = { kind: 'memory', key: 'notes.private', title: 'Forged title' };
+        const progress = await post('progress', 'claims a title', { item: forged, step: 2 });
+        expect(progress?.details).toEqual({ step: 2 });
+        const keyless = await post('memory_write', 'claims a title without a key', { item: forged });
+        expect(keyless?.details).toBeUndefined();
     });
 
     it('titleOfValue takes the first title-like field or a first line', () => {

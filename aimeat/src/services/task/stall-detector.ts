@@ -8,6 +8,9 @@
  *   - detectStalledTasks() -- marks active tasks with no events as stalled
  *   - detectAgentStallConditions() -- checks agent-level unreachable/webhook_down
  * @version-history
+ *   2026-12-16 — A task is marked stalled only while it is still active and unchanged since the
+ *     select (storage updateAgentTaskIf): a completion in between stays done and gets no stalled
+ *     event (security review portion 19, C3).
  *   v1.1.0 -- 2026-05-24 -- Add unreachable + webhook_down agent stall conditions
  *   v1.0.0 -- 2026-05-21 -- Initial creation for Agent Dashboard Phase 1
  */
@@ -15,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
+import { TASK_MOVES_FROM } from '../agent/task-rules.js';
 
 const UNREACHABLE_THRESHOLD_MS = 2 * 60 * 60 * 1000; // 2 hours
 const WEBHOOK_DOWN_THRESHOLD = 10;
@@ -29,14 +33,19 @@ export interface AgentStallCondition {
  * and mark them as stalled. Appends a 'failed' event explaining the reason.
  */
 export async function detectStalledTasks(storage: Storage, config: AimeatConfig): Promise<number> {
-  const stalled = await storage.findStalledTasks(config.taskStallThresholdMinutes);
+  const found = await storage.findStalledTasks(config.taskStallThresholdMinutes);
   const now = new Date().toISOString();
 
-  for (const task of stalled) {
-    await storage.updateAgentTask(task.id, {
+  let stalled = 0;
+  for (const task of found) {
+    // Only a task still running and unchanged since the select: a completion or an event that lands
+    // in between keeps the task as its agent left it (storage updateAgentTaskIf).
+    const moved = await storage.updateAgentTaskIf(task.id, { status: TASK_MOVES_FROM.stall, updatedAt: task.updatedAt }, {
       status: 'stalled',
       updatedAt: now,
     });
+    if (!moved) continue;
+    stalled += 1;
     await storage.appendTaskEvent({
       id: randomUUID(),
       taskId: task.id,
@@ -46,11 +55,11 @@ export async function detectStalledTasks(storage: Storage, config: AimeatConfig)
     });
   }
 
-  if (stalled.length > 0) {
-    logger.info(`Stall detector: marked ${stalled.length} task(s) as stalled`);
+  if (stalled > 0) {
+    logger.info(`Stall detector: marked ${stalled} task(s) as stalled`);
   }
 
-  return stalled.length;
+  return stalled;
 }
 
 /**

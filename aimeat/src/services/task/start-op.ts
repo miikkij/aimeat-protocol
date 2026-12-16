@@ -22,6 +22,9 @@
  *   const out = await startWaitingTask({ storage, config, webhook }, caller, req.auth!.owner, id);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-16 — The start moves the task only from the status read (services/task/move.ts): a second
+ *     Start at the same moment answers 409 INVALID_STATE in place of 500 or a second start (security
+ *     review portion 19, C3).
  *   v1.3.0 — 2026-11-19 — An app's start that lifts a wait for the owner in person is noted to the
  *     owner (trail and notification), and the agent's taskStartAppWaits makes the app wait like a
  *     delegate. The delegate checks move unchanged into delegateRefusal() (feature audit 2026-11-19, 2.1).
@@ -37,7 +40,8 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskTodo } from '../../storage/interface.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
-import { decideTaskStart, mayStartWaitingTask, appStartWaits, taskWakeId, type StartCaller } from '../agent/task-rules.js';
+import { decideTaskStart, mayStartWaitingTask, appStartWaits, taskWakeId, mayMoveFrom, type StartCaller } from '../agent/task-rules.js';
+import { moveTask } from './move.js';
 import { waitReason } from './start-notice.js';
 import { isStopped } from '../agent/stop-rules.js';
 import { noteAppStart, type AppStartWhy } from './app-start-notice.js';
@@ -75,7 +79,7 @@ export async function startWaitingTask(
     // Allow recovery from 'stalled': the stall detector marks tasks as stalled when they go quiet for
     // too long, but a stalled task is not a failed task — the agent may have crashed, been killed, or
     // lost its tokens. The owner can re-start a stalled task to give the agent another chance.
-    if (task.status !== 'queued' && task.status !== 'paused' && task.status !== 'stalled') {
+    if (!mayMoveFrom('start', task.status)) {
         return { ok: false, status: 409, code: 'INVALID_STATE', message: `Only queued, paused, or stalled tasks can be started (current: ${task.status})` };
     }
 
@@ -99,8 +103,11 @@ export async function startWaitingTask(
     const lifted = appCaller && !delegate ? held : null;
 
     const now = new Date().toISOString();
-    const updated = await storage.updateAgentTask(task.id, { status: 'active', lastEventAt: now, updatedAt: now });
-    if (!updated) return { ok: false, status: 500, code: 'UPDATE_FAILED', message: 'Failed to start the task' };
+    // Only from the status read (services/task/move.ts): a second Start at the same moment, or a
+    // change in between, answers 409 and sends no second event, webhook or wake.
+    const moved = await moveTask(storage, task, { status: 'active', lastEventAt: now, updatedAt: now });
+    if (!moved.ok) return moved;
+    const updated = moved.task;
 
     await storage.appendTaskEvent({
         id: randomUUID(),

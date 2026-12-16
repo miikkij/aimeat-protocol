@@ -4,6 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — PATCH, queue, request-changes and pause move the task only from the status they read
+ *     (services/task/move.ts) and answer 409 INVALID_STATE when another writer moved it first; the
+ *     from-lists are task-rules.ts TASK_MOVES_FROM. The task's agent PATCHing `todos` keeps the steps
+ *     already done, holds a task the node started on its own when the plan declares an effect, and
+ *     writes the plan's event (services/agent/task-write.ts agentPlanEdit; security review portion 19,
+ *     C3, C4).
  *   2026-11-19 — POST .../start marks the request recorded when the service wrote its own
  *     task.started_by_app trail entry (services/task/app-start-notice.ts).
  *   2026-11-13 — propose-todos reads its task through services/agent/task-access.ts taskToActOn, the
@@ -39,7 +45,8 @@
  */
 
 import type { Router } from 'express';
-import { applyProposedPlan, type ProposedTodoInput } from '../../services/agent/task-write.js';
+import { applyProposedPlan, agentPlanEdit, recordAgentPlanEdit, type ProposedTodoInput, type AgentPlanEdit } from '../../services/agent/task-write.js';
+import { moveTask } from '../../services/task/move.js';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskTodo, AgentMessageRecord } from '../../storage/interface.js';
@@ -53,7 +60,7 @@ import { emitResourceUpdated } from '../../services/resource-events.js';
 import { recordTaskStarted } from '../../services/activity-recorder.js';
 import { AgentTaskUpdateSchema, AgentTaskRequestChangesSchema } from '../../models/agent-task-schemas.js';
 import {
-  resolveAutoActivation, autoStartEvent, decideTaskStart, taskWakeId,
+  resolveAutoActivation, autoStartEvent, decideTaskStart, taskWakeId, mayMoveFrom,
 } from '../../services/agent/task-rules.js';
 import { startWaitingTask } from '../../services/task/start-op.js';
 import { removeTask } from '../../services/agents/remove-task.js';
@@ -86,12 +93,12 @@ export function registerTaskLifecycleRoutes(
     const isOwnerSession = isOwnerInPerson(req.auth);
 
     // Owners can update draft/queued tasks; agents can update queued (propose todos) and active (execute todos)
-    if (isOwnerSession && !['draft', 'queued'].includes(task.status)) {
+    if (isOwnerSession && !mayMoveFrom('ownerEdit', task.status)) {
       res.status(409).json(error(config.nodeId, 'INVALID_STATE',
         `Owner can only update draft or queued tasks (current: ${task.status})`));
       return;
     }
-    if (!isOwnerSession && !['queued', 'revision_requested', 'active'].includes(task.status)) {
+    if (!isOwnerSession && !mayMoveFrom('agentEdit', task.status)) {
       res.status(409).json(error(config.nodeId, 'INVALID_STATE',
         `This task is ${task.status}, and an agent can only change one that is waiting, being revised, or under way.`));
       return;
@@ -135,8 +142,9 @@ export function registerTaskLifecycleRoutes(
         ...(fileResult.files.length ? { files: fileResult.files } : {}),
       };
     }
+    let planEdit: AgentPlanEdit | null = null;
     if (body.todos !== undefined) {
-      updates.todos = body.todos.map(t => ({
+      const sent: AgentTaskTodo[] = body.todos.map(t => ({
         id: t.id,
         order: t.order,
         title: t.title,
@@ -149,13 +157,26 @@ export function registerTaskLifecycleRoutes(
         completedAt: t.completed_at,
         ...(t.effects?.length ? { effects: t.effects } : {}),
       }));
+      // The task's agent changes a plan under the rules a proposed plan keeps: the steps already done
+      // stay, and a plan that declares an effect holds a task the node started on its own
+      // (services/agent/task-write.ts agentPlanEdit). The owner's edit of a waiting task is as sent.
+      if (isOwnerSession) {
+        updates.todos = sent;
+      } else {
+        planEdit = await agentPlanEdit(storage, task, sent);
+        updates.todos = planEdit.todos;
+        if (planEdit.status !== task.status) updates.status = planEdit.status;
+      }
     }
 
-    const updated = await storage.updateAgentTask(id, updates);
-    if (!updated) {
-      res.status(500).json(error(config.nodeId, 'UPDATE_FAILED', 'Failed to update task'));
+    // Only from the status read (services/task/move.ts): a task that moved meanwhile answers 409.
+    const moved = await moveTask(storage, task, updates);
+    if (!moved.ok) {
+      res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
       return;
     }
+    const updated = moved.task;
+    if (planEdit) await recordAgentPlanEdit(storage, task, updated, planEdit);
 
     // Dispatch webhook when owner edits a task (fire-and-forget)
     if (webhookDispatcher && isOwnerSession) {
@@ -265,7 +286,7 @@ export function registerTaskLifecycleRoutes(
       return;
     }
 
-    if (task.status !== 'draft') {
+    if (!mayMoveFrom('queue', task.status)) {
       res.status(409).json(error(config.nodeId, 'INVALID_STATE',
         `Only a draft task can be released to the agent (current: ${task.status})`));
       return;
@@ -276,11 +297,16 @@ export function registerTaskLifecycleRoutes(
     const { autoActivated, effectiveStatus } = resolveAutoActivation(decision, 'queued');
 
     const now = new Date().toISOString();
-    const updated = await storage.updateAgentTask(id, {
+    const moved = await moveTask(storage, task, {
       status: effectiveStatus,
       lastEventAt: now,
       updatedAt: now,
     });
+    if (!moved.ok) {
+      res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
+      return;
+    }
+    const updated = moved.task;
 
     if (autoActivated) {
       await storage.appendTaskEvent({
@@ -426,7 +452,7 @@ export function registerTaskLifecycleRoutes(
       return;
     }
 
-    if (task.status !== 'queued') {
+    if (!mayMoveFrom('requestChanges', task.status)) {
       res.status(409).json(error(config.nodeId, 'INVALID_STATE',
         `Changes can only be requested on queued tasks (current: ${task.status})`));
       return;
@@ -450,12 +476,17 @@ export function registerTaskLifecycleRoutes(
     const retiredCount = activeTodos.length;
     const newTodos = (task.todos ?? []).map(t => t.status === 'outdated' ? t : { ...t, status: 'outdated' as const });
 
-    const updated = await storage.updateAgentTask(id, {
+    const moved = await moveTask(storage, task, {
       status: 'revision_requested',
       todos: newTodos,
       lastEventAt: now,
       updatedAt: now,
     });
+    if (!moved.ok) {
+      res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
+      return;
+    }
+    const updated = moved.task;
 
     await storage.appendTaskEvent({
       id: randomUUID(),
@@ -531,18 +562,23 @@ export function registerTaskLifecycleRoutes(
       return;
     }
 
-    if (task.status !== 'active') {
+    if (!mayMoveFrom('pause', task.status)) {
       res.status(409).json(error(config.nodeId, 'INVALID_STATE',
         `Only active tasks can be paused (current: ${task.status})`));
       return;
     }
 
     const now = new Date().toISOString();
-    const updated = await storage.updateAgentTask(id, {
+    const moved = await moveTask(storage, task, {
       status: 'paused',
       lastEventAt: now,
       updatedAt: now,
     });
+    if (!moved.ok) {
+      res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
+      return;
+    }
+    const updated = moved.task;
 
     await storage.appendTaskEvent({
       id: randomUUID(),

@@ -55,11 +55,15 @@
  *        webhook decides as its owner in person and so asks placeStopRefusal itself, for a row space
  *        (workspace-rows/row-service.ts authorizeReceiver) and a record space (receivers/receive.ts
  *        runRecords). On a company booking, the visitor's confirmation and the owner's decision in
- *        person land, and an agent's decision is refused (decided 2026-12-13).
+ *        person land, and an agent's decision is refused (decided 2026-12-13). The share of a completed
+ *        task's result into the agent's workplace (agent/workplace.ts shareFinishedWork) asks
+ *        placeStopOf too and leaves the result private.
  * @structure isStopped · ownStopped · stoppedView · nodeStopFor · placeStopOf · bindStopState ·
  *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
+ *   2026-12-16 — A comment only: point 10 names the workplace share of a completed task's result
+ *     (security review portion 19, F-fa772c5099).
  *   2026-12-15 — A comment only: point 9 names the two MCP tools that read the agent's own new work
  *     (services/agent/own-work-reads.ts, portion 15 coherence C3).
  *   2026-12-13 — A comment only: point 10 names the incoming webhook's two code paths that ask the place stop,

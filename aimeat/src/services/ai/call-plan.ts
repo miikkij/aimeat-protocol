@@ -11,6 +11,8 @@
  * @structure AiCallPlan · targetOf · callRegionOf · planFor
  * @usage import { prepareAiCall, planFor, type AiCallPlan } from './completion.js';
  * @version-history
+ *   2026-12-16 — AiCallPlan.agentCap: the asking agent's cap standing, held while the call runs
+ *     (security review portion 19, F-a30c7e0db6).
  *   v1.2.0 — 2026-12-05 — AiCallPlan.region and callRegionOf: where the call is processed, for the usage event (privacy proof).
  *   v1.1.0 — 2026-10-25 — AiCallPlan.appId: the app a call is attributed to (secaudit2026oct22).
  *   v1.0.0 — 2026-10-02 — Extracted from ai/completion.ts, verbatim.
@@ -20,6 +22,7 @@ import type { RoutingRules } from './routing.js';
 import type { AiCandidate, ChosenBy, RejectedCandidate } from './route-plan.js';
 import type { AppAiRoleParams } from '../app/ai-roles.js';
 import type { UsageRecord } from './usage-record.js';
+import type { AgentCapStanding } from '../agent/ai-keys.js';
 
 /**
  * Everything decided BEFORE a model is called, for one owner and one call.
@@ -82,6 +85,11 @@ export interface AiCallPlan {
   appId?: string;
   /** Where the candidate's call is processed, as the usage event records it (callRegionOf). */
   region?: string;
+  /**
+   * Where the asking agent's daily cap stood when the call was planned, when the owner set one: what
+   * holdCallSpend (ai/node-key-hold.ts) holds against the cap while the call runs.
+   */
+  agentCap?: AgentCapStanding;
 }
 
 /** Where the gateway sends a planned call: the adapter, the address and the key that pays. */

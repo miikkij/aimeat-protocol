@@ -24,6 +24,8 @@
  * @structure setWorkplace · clearWorkplace · shareFinishedWork
  * @usage await setWorkplace({ config, storage }, caller, 'morning-news', { organismId, workspaceId });
  * @version-history
+ *   2026-12-16 — shareFinishedWork shares nothing into a place whose agents' work a lead stopped
+ *     (placeStopOf); the result stays private (security review portion 19, F-fa772c5099).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   v1.0.0 — 2026-10-11 — Initial (wish-agentista-sovellukseen-sovelluksen-teko-agentin-j-lkeen-ja-a,
@@ -35,6 +37,7 @@ import type { MemoryRecord } from '../../storage/types/commerce.js';
 import { buildGAII, ownerGhiiOf, localAccountName, isValidAgentName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { listWorkspaces } from '../structure/overview.js';
+import { placeStopOf } from './stop-rules.js';
 import {
   readWorkplace, workplaceKey, WORKPLACE_SPEC, WORKPLACE_TAG, type WorkplaceRecord,
 } from './ties.js';
@@ -182,6 +185,10 @@ export async function shareFinishedWork(
     // The owner may have left the organism since they chose it; then nothing more is shared there.
     const membership = await storage.getMembership(place.organismId, ownerName);
     if (!membership || membership.status !== 'active') return 0;
+    // A lead stopped the agents' work in this place: nothing an agent made lands there, so the result
+    // stays the owner's, private, as every other agent write into a stopped place is refused
+    // (stop-rules.ts point 10). It is not shared later: the owner chose where work goes from now on.
+    if (placeStopOf(place.organismId)) return 0;
 
     const ref = `${place.organismId}/${place.workspaceId}`;
     let shared = 0;

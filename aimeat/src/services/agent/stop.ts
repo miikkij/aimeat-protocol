@@ -39,6 +39,9 @@
  * @usage
  *   const out = await setAgentStopped({ storage, config }, req.auth!.owner, principal, name, true);
  * @version-history
+ *   2026-12-16 — releaseWaitingTasks starts a task only while it is still queued and unchanged since the
+ *     list (storage updateAgentTaskIf), so a task the owner started or ended meanwhile gets no second
+ *     start (security review portion 19, C3).
  *   2026-11-26 — A required operator service's agent is not stopped by the person or their other agents
  *     (requiredAgentFence, 403 OPERATOR_SERVICE_REQUIRED); a start stays open.
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -56,7 +59,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentRecord, AgentTaskRecord } from '../../storage/interface.js';
 import { resolveAgentTarget, requiredAgentFence, type AgentWriteDeps, type AgentWriteRefusal } from './profile-write.js';
-import { decideTaskStart, autoStartEvent } from './task-rules.js';
+import { decideTaskStart, autoStartEvent, TASK_MOVES_FROM } from './task-rules.js';
 import { readAgentDmInbox } from './dm-reads.js';
 import { messagePreview } from '../../utils/messaging.js';
 import { recordTaskStarted } from '../activity-recorder.js';
@@ -87,14 +90,17 @@ export type AgentStopOutcome =
  */
 export async function releaseWaitingTasks(deps: AgentWriteDeps, agent: AgentRecord): Promise<AgentTaskRecord[]> {
   const { storage } = deps;
-  const { tasks } = await storage.listAgentTasks(agent.gaii, { status: 'queued' });
+  const { tasks } = await storage.listAgentTasks(agent.gaii, { status: TASK_MOVES_FROM.release[0] });
   const started: AgentTaskRecord[] = [];
   for (const task of tasks) {
     const decision = decideTaskStart(agent, { policy: task.startPolicy, todos: task.todos });
     if (!decision.startsNow) continue;
     const now = new Date().toISOString();
     try {
-      const updated = await storage.updateAgentTask(task.id, { status: 'active', lastEventAt: now, updatedAt: now });
+      // Only a task still queued as listed: one the owner started, declined or changed meanwhile is
+      // left as it is (storage updateAgentTaskIf).
+      const updated = await storage.updateAgentTaskIf(task.id, { status: TASK_MOVES_FROM.release, updatedAt: task.updatedAt },
+        { status: 'active', lastEventAt: now, updatedAt: now });
       if (!updated) continue;
       await storage.appendTaskEvent({
         id: randomUUID(), taskId: task.id, type: 'started', timestamp: now,

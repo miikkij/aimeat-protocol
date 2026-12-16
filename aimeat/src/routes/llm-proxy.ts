@@ -27,6 +27,8 @@
  *   - llmProxyRouter(config, storage) — POST /v1/llm/chat/completions, GET /v1/llm/models
  * @usage mounted in server-bootstrap/routes-loader.ts; an agent uses <node>/v1/llm as its base URL
  * @version-history
+ *   2026-12-16 -- A completion is held against the asking agent's daily cap while it runs (holdCallSpend),
+ *     so calls side by side no longer all pass the cap (security review portion 19, F-a30c7e0db6).
  *   v1.14.3 -- 2026-12-01 -- The turn limit is read from services/ai/turn-timeout.ts, the value a tunnel forward of this route may ask for.
  *   v1.14.2 -- 2026-11-21 -- A caller that leaves aborts the provider call: the abort listens on the response's close.
  *   v1.14.1 -- 2026-11-04 -- The payer is the request's caller's (`callerOf(req).payer`), the answer aiPayerOf gave (codebase analysis 2026-11-03, item B1).
@@ -95,7 +97,7 @@ import { retryAfterOf } from '../services/account/limits.js';
 import { chatCompletionRaw, listModels } from '../services/openrouter.js';
 import { openAiChat, speaksOpenAiChat, type OpenAiChatBody } from '../services/ai/gateway.js';
 import { runRoute } from '../services/ai/route-run.js';
-import { holdNodeKeyCandidates, nodeKeyOutputCap } from '../services/ai/node-key-hold.js';
+import { holdCallSpend, nodeKeyOutputCap } from '../services/ai/node-key-hold.js';
 import { chatCallInputTokens } from '../services/ai/call-size.js';
 import { callCost } from '../services/ai/catalog/price.js';
 import type { CostSource } from '../services/ai/types.js';
@@ -232,7 +234,8 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
                     ...(typeof body.max_tokens === 'number' && body.max_tokens > 0 ? { maxTokens: Math.floor(body.max_tokens) } : {}),
                 },
             });
-            held = holdNodeKeyCandidates(gaii, plan.candidates);
+            // With the node-key estimates, the call is held against the agent's daily cap (holdCallSpend).
+            held = holdCallSpend(gaii, plan);
         } catch (err) {
             sendError(res, config.nodeId, err);
             return;

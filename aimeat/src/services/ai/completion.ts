@@ -21,6 +21,10 @@
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
+ *   2026-12-16 — prepareAiCall reads the agent's cap counting its calls in flight (agentCapStanding) and
+ *     puts the standing on the plan; completeForOwner holds the call against the cap while it runs
+ *     (node-key-hold.ts holdCallSpend), so calls side by side no longer all pass (security review
+ *     portion 19, F-a30c7e0db6).
  *   2026-12-08 — An app in operator custody makes no AI call: 423 APP_IN_CUSTODY (services/app/transfer/custody-gate.ts).
  *   2026-11-21 — The result carries the provider package's `warnings` from the gateway (docs/pitfalls.md §98).
  *   2026-11-19 — CompleteForOwnerOptions.requires.local passes on to prepareAiCall (customer due diligence data, AIMEAT_KYC_AI=local).
@@ -178,13 +182,13 @@ import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { resolveModelFor, type ModelRole } from './model-defaults.js';
 import { debitAllowance, nodeKeyStanding } from './allowance.js';
-import { holdNodeKeyCandidates, nodeKeyOutputCap } from './node-key-hold.js';
+import { holdCallSpend, nodeKeyOutputCap } from './node-key-hold.js';
 import { emptyAttemptsCostUsd, withEmptyAttemptsCost, emptyAttemptsCostOf } from './failed-attempts.js';
 import type { AiCallOutcome, AiCallSettlement } from './call-outcome.js';
 import { textCallInputTokens } from './call-size.js';
 import { noticeBareNameMatch } from './app-name-notice.js';
 import { todayKey, getTodayUsage, recordAiUsage, emptyUsage, type UsageRecord } from './usage-record.js';
-import { agentCapRefusal, aiAskerOf } from '../agent/ai-keys.js';
+import { agentCapStanding, aiAskerOf } from '../agent/ai-keys.js';
 import { withPersonFix, type RequestLanguage } from './ai-fix-words.js';
 import { DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd } from './daily-budget.js';
 export { todayKey, getTodayUsage, recordAiUsage, type UsageRecord, DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd };
@@ -520,8 +524,13 @@ async function planAiCall(
   // An app in operator custody makes no AI call until an operator gives it on (services/app/transfer/).
   if (appId && await appInCustody(storage, config.nodeId, appId)) throw new AiCompletionError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);
   const dailyBudgetUsd = assertWithinBudget(usage, prefs, appId, gaii);
-  const overCap = await agentCapRefusal(storage, gaii, opts.agent);
-  if (overCap) throw new AiCompletionError('AGENT_QUOTA_EXHAUSTED', 402, overCap);
+  // The agent's daily cap, counting its calls in flight; the call's own estimate (its size at the
+  // fallback rates) or the average of the agent's calls today is what it holds while it runs
+  // (holdCallSpend, ai/node-key-hold.ts; security review portion 19, F-a30c7e0db6).
+  const est = opts.estimate;
+  const agentCap = await agentCapStanding(storage, gaii, opts.agent,
+    est ? estimateCostUsd(est.inputTokens ?? est.promptTokens ?? 0, est.maxTokens ?? 0) : 0);
+  if (agentCap.refusal) throw new AiCompletionError('AGENT_QUOTA_EXHAUSTED', 402, agentCap.refusal);
 
   const first = route.candidates[0];
   if (role) noteRoleUsed(storage, gaii, [role.role.id, ...(role.binding ? [role.binding] : [])]);
@@ -532,6 +541,7 @@ async function planAiCall(
   return planFor({
     prefs, provider: first.provider.id, baseUrl: first.target.baseUrl, key: first.target.key, keyScope: first.keyScope,
     ...(opts.agent ? { agent: opts.agent } : {}),
+    ...(agentCap.standing ? { agentCap: agentCap.standing } : {}),
     ...(noCreditModel ? { noCreditModel } : {}),
     usage, dailyBudgetUsd, model: first.model, degradedToFree: false,
     op, providerType: first.provider.type, policyChoseModel: false, allowedModels: policy.decision.allowed,
@@ -728,8 +738,9 @@ export async function completeForOwner(
   let result;
   let answered: AiCallPlan;
   let route: AiRoute;
-  // The estimate of a node-key call is held until it is settled or failed (ai/node-key-hold.ts).
-  const held = holdNodeKeyCandidates(gaii, plan.candidates);
+  // The estimate of a node-key call, and of a capped agent's call against its cap, is held until it
+  // is settled or failed (ai/node-key-hold.ts holdCallSpend).
+  const held = holdCallSpend(gaii, plan);
   try {
     const run = await runRoute({
       storage, gaii, capability: plan.capability, candidates: held.candidates, chosenBy: plan.chosenBy,

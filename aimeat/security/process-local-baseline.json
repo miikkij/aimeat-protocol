@@ -81,6 +81,10 @@
       "count": 1,
       "reason": "The usage limit tiers of the node this process runs, registered at boot from its config. Every process registers its own config's tiers, and a saved setting reaches each process as every other setting does; the counts the limiters keep are their own entries."
     },
+    "src/services/agent/ai-keys.ts :: map :: heldByAgent": {
+      "count": 1,
+      "reason": "The estimates of a capped agent's AI calls in flight, held against its daily cap as the node-key holds are (node-key-hold.ts). A second process holds its own calls only, so calls split across two processes are counted per process; the spend each one records is shared."
+    },
     "src/services/agent/lifecycle-events.ts :: let :: last": {
       "count": 1,
       "reason": "The last agent event this process sent, for the status line on the security settings. A second process answers from its own sends; the events themselves all reach the monitoring."
@@ -88,6 +92,10 @@
     "src/services/agent/lifecycle-events.ts :: let :: sent": {
       "count": 1,
       "reason": "How many agent events this process sent since it started, for the same status line. A second process counts its own; nothing is lost."
+    },
+    "src/services/agent/statistics.ts :: map :: inFlight": {
+      "count": 1,
+      "reason": "A statistics recompute running in this process, which recomputes asked for the same agent meanwhile share. A second process runs its own; the answer is the same, only the work is repeated."
     },
     "src/services/agent/stop-drill.ts :: interval :: startAgentStop": {
       "count": 1,

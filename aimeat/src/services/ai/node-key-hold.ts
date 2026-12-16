@@ -23,16 +23,19 @@
  *   Calls on a person's or an agent's own key are not touched by any of this.
  *
  *   PER PROCESS, like every limiter here: a node runs one process.
- * @structure nodeKeyOutputCap · nodeKeyRoomUsd · tooCostlyMessage · holdNodeKeyCandidates
+ * @structure nodeKeyOutputCap · nodeKeyRoomUsd · tooCostlyMessage · holdCallSpend · holdNodeKeyCandidates
  * @usage
- *   const held = holdNodeKeyCandidates(gaii, plan.candidates);
+ *   const held = holdCallSpend(gaii, plan);
  *   try { ... runRoute({ candidates: held.candidates, ... }) ... settle ... } finally { held.release(); }
  * @version-history
+ *   2026-12-16 -- holdCallSpend: the asking agent's daily cap is held with the node-key estimates, so a
+ *     capped agent's calls side by side no longer all pass the cap (security review portion 19, F-a30c7e0db6).
  *   v1.0.1 -- 2026-10-27 -- A text model the catalogue does not price is held too (route-plan.ts; secaudit2026oct26).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, node-key-allowance-precheck-unbounded-call-cost).
  */
 import type { AimeatConfig } from '../../config.js';
 import { AiCompletionError } from './errors.js';
+import { holdAgentCap, type AgentCapStanding } from '../agent/ai-keys.js';
 
 /** What may still be spent on the node's key, as nodeKeyStanding answered it at plan time. */
 export interface NodeKeyRoom {
@@ -89,6 +92,26 @@ function take(gaii: string, hold: NodeKeyHold): (() => void) | null {
     if (left > 1e-12) heldByAccount.set(gaii, left); else heldByAccount.delete(gaii);
     if (onNode) heldOnNode = Math.max(0, heldOnNode - usd);
   };
+}
+
+/**
+ * Hold what one planned call may spend while it runs: its estimate against the asking agent's daily
+ * cap (agent/ai-keys.ts holdAgentCap, refused 402 AGENT_QUOTA_EXHAUSTED when the agent's spend and
+ * its calls in flight already reach the cap), then the node-key candidates' estimates. One release
+ * ends both holds; call it once the call is settled or failed.
+ */
+export function holdCallSpend<C extends { nodeKey?: NodeKeyHold }>(
+  gaii: string, plan: { candidates: C[]; agentCap?: AgentCapStanding },
+): { candidates: C[]; release: () => void } {
+  const cap = holdAgentCap(plan.agentCap);
+  if ('refusal' in cap) throw new AiCompletionError('AGENT_QUOTA_EXHAUSTED', 402, cap.refusal);
+  try {
+    const held = holdNodeKeyCandidates(gaii, plan.candidates);
+    return { candidates: held.candidates, release: () => { held.release(); cap.release(); } };
+  } catch (e) {
+    cap.release();
+    throw e;
+  }
 }
 
 /**

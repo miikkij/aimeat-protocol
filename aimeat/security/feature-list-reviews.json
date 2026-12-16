@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:cf48f65c6d193e8635a8eaf0"
+      "digest": "sha256:c37165fb5b602d80b0b3f0f6"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-14",
@@ -172,7 +172,7 @@
       "digest": "sha256:1584e7f085e6284776047f99"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:3658b0d8d6dc196490620b18"
+      "digest": "sha256:b2b0c8758fb7a9f4ebbfcaf8"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-16",
@@ -1018,11 +1018,11 @@
       "aimeat/src/services/organism/app-join.ts": "255c948804c3ad67"
     },
     "7. The agent fleet": {
-      "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd",
+      "aimeat/src/services/agent/task-rules.ts": "47df37226f9088cc",
       "aimeat/src/services/agent/task-start-write.ts": "12935df1560a57a5",
-      "aimeat/src/services/agent/stop.ts": "2a15259b1ac11e83",
-      "aimeat/src/services/agent/proposals.ts": "b6b6f85852dafc13",
-      "aimeat/src/services/task/start-op.ts": "3949c59a92fad2be",
+      "aimeat/src/services/agent/stop.ts": "a9e56af1cdfcd972",
+      "aimeat/src/services/agent/proposals.ts": "d1f00f1ba48b6569",
+      "aimeat/src/services/task/start-op.ts": "59eb972531f2bbc6",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
@@ -1030,9 +1030,9 @@
       "aimeat/src/routes/agent-tasks/create-read.ts": "b9779f4946a86e1c",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "bbfe9654cd06d631",
       "aimeat/src/routes/agent-tasks/helpers.ts": "8e532f5f296ce335",
-      "aimeat/src/routes/agent-tasks/lifecycle.ts": "e721781e12c40bd8",
+      "aimeat/src/routes/agent-tasks/lifecycle.ts": "0fa86531995f8b10",
       "aimeat/src/routes/agents/stop-start.ts": "d9c17e5b1bf8b183",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "956f60cf71d13bbe",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "0eb0cd9fcb83a099",
       "aimeat/src/routes/agent-webhook.ts": "6bff12ebcc7bddd9",
       "aimeat/src/routes/agent-telemetry.ts": "5ef1103a905f5c2a",
       "aimeat/src/routes/connect-tunnel.ts": "537a868bfc4b94fe",
@@ -1092,7 +1092,7 @@
       "aimeat/src/services/ai/transcription.ts": "994b10f23a26e665",
       "aimeat/src/services/ai/voice.ts": "a205419e75269b84",
       "aimeat/src/routes/ai.ts": "a4dfb3a115dcf93f",
-      "aimeat/src/routes/llm-proxy.ts": "920497d2312922fc",
+      "aimeat/src/routes/llm-proxy.ts": "5aaf4a7aebbeff9c",
       "aimeat/src/routes/ai-providers.ts": "223c9be9d18fb28c",
       "aimeat/src/routes/ai-decide.ts": "a24ebb94effd126a",
       "aimeat/src/routes/ai-decide-rules.ts": "b365b7b7be6079ea",

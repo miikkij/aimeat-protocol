@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-16 — updateAgentTaskIf: the named fields written only while the task is in a status its
+ *     writer read, and at a version when given, in one statement (security review portion 19, C3).
+ *     countTaskEventsByAgent: the events of an agent's tasks in one counted query (F-32f1824195).
  *   2026-12-16 — listAgentTasks takes excludeStatus (security review portion 19, F-b7956142c5).
  *   2026-12-13 — completeAgentTaskIfQueued: done in one statement only while the task is queued.
  *   2026-12-12 — endAgentTaskUnlessEnded: a status set in one statement only while the task has not ended.
@@ -201,38 +204,62 @@ export function updateAgentTask(
     createdAt: existing.createdAt, // createdAt is immutable
   };
 
+  const cols = taskColumnValues(merged);
   db.prepare(
-    `UPDATE agent_tasks SET
-       title = ?, description = ?, scope = ?, rules = ?, verification = ?,
-       resources = ?, todos = ?, status = ?, parentTaskId = ?,
-       workTrackingCode = ?, telemetry = ?, lastEventAt = ?,
-       updatedAt = ?, completedAt = ?, deliverableKey = ?, rating = ?, triage = ?,
-       automation = ?, startPolicy = ?
-     WHERE id = ?`
-  ).run(
-    merged.title,
-    merged.description,
-    JSON.stringify(merged.scope),
-    JSON.stringify(merged.rules),
-    JSON.stringify(merged.verification),
-    merged.resources ? JSON.stringify(merged.resources) : null,
-    JSON.stringify(merged.todos),
-    merged.status,
-    merged.parentTaskId ?? null,
-    merged.workTrackingCode ?? null,
-    merged.telemetry ? JSON.stringify(merged.telemetry) : null,
-    merged.lastEventAt ?? null,
-    merged.updatedAt,
-    merged.completedAt ?? null,
-    merged.deliverableKey ?? null,
-    merged.rating ? JSON.stringify(merged.rating) : null,
-    merged.triage ?? null,
-    merged.automation ? JSON.stringify(merged.automation) : null,
-    merged.startPolicy ?? null,
-    id,
-  );
+    `UPDATE agent_tasks SET ${Object.keys(cols).map(c => `${c} = ?`).join(', ')} WHERE id = ?`
+  ).run(...Object.values(cols), id);
 
   return merged;
+}
+
+/** The writable columns of a task row, as stored: the JSON fields serialised, an absent field null. */
+function taskColumnValues(t: AgentTaskRecord): Record<string, unknown> {
+  return {
+    title: t.title,
+    description: t.description,
+    scope: JSON.stringify(t.scope),
+    rules: JSON.stringify(t.rules),
+    verification: JSON.stringify(t.verification),
+    resources: t.resources ? JSON.stringify(t.resources) : null,
+    todos: JSON.stringify(t.todos),
+    status: t.status,
+    parentTaskId: t.parentTaskId ?? null,
+    workTrackingCode: t.workTrackingCode ?? null,
+    telemetry: t.telemetry ? JSON.stringify(t.telemetry) : null,
+    lastEventAt: t.lastEventAt ?? null,
+    updatedAt: t.updatedAt,
+    completedAt: t.completedAt ?? null,
+    deliverableKey: t.deliverableKey ?? null,
+    rating: t.rating ? JSON.stringify(t.rating) : null,
+    triage: t.triage ?? null,
+    automation: t.automation ? JSON.stringify(t.automation) : null,
+    startPolicy: t.startPolicy ?? null,
+  };
+}
+
+/**
+ * Write `updates` only while the stored task is in one of `when.status` (and, when given, still
+ * carries `when.updatedAt`, the version its writer read), in one statement. Only the named fields are
+ * written. The task as stored after the write, or null when the condition no longer held.
+ */
+export function updateAgentTaskIf(
+  db: Database.Database,
+  id: string,
+  when: { status: readonly string[]; updatedAt?: string },
+  updates: Partial<AgentTaskRecord>,
+): AgentTaskRecord | null {
+  const existing = getAgentTask(db, id);
+  if (!existing || when.status.length === 0) return null;
+  const all = taskColumnValues({ ...existing, ...updates });
+  const cols = Object.keys(all).filter(c => c in updates);
+  if (cols.length === 0) return null;
+  const where = [`id = ?`, `status IN (${when.status.map(() => '?').join(', ')})`];
+  const params: unknown[] = [id, ...when.status];
+  if (when.updatedAt !== undefined) { where.push('updatedAt = ?'); params.push(when.updatedAt); }
+  const result = db.prepare(
+    `UPDATE agent_tasks SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE ${where.join(' AND ')}`
+  ).run(...cols.map(c => all[c]), ...params);
+  return result.changes > 0 ? getAgentTask(db, id) : null;
 }
 
 /**
@@ -307,6 +334,13 @@ export function listTaskEvents(
 }
 
 // ── Aggregation ──
+
+/** How many events the tasks of one agent hold, in one counted query. */
+export function countTaskEventsByAgent(db: Database.Database, agentGaii: string): number {
+  return (db.prepare(
+    'SELECT COUNT(*) as cnt FROM agent_task_events e JOIN agent_tasks t ON e.taskId = t.id WHERE t.agentGaii = ?'
+  ).get(agentGaii) as { cnt: number }).cnt;
+}
 
 export function countTasksByAgent(
   db: Database.Database,

@@ -14405,8 +14405,10 @@ paths:
                             description: One sentence for the person, naming approval_url.
                           proposal: { type: object }
         '400': { description: 'A name, purpose or crew definition that could not work, or a connector the account does not have (UNKNOWN_CONNECTOR, AMBIGUOUS_CONNECTOR)' }
-        '403': { description: "Another owner, an app or ecosystem principal, or more scope than the proposer holds; or OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists" }
+        '403': { description: "Another owner, an app or ecosystem principal, the shared anonymous principal or a visitor from another node (ACCESS_DENIED: nobody could approve what they propose), or more scope than the proposer holds; or OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists" }
         '409': { description: An agent of that name already exists on this account }
+        '413': { description: 'QUOTA_EXCEEDED: the proposal record is over the memory write limits (the value size, the key count or the owner''s byte budget). Nothing is written. Since 2026-12-16.' }
+        '429': { description: 'TOO_MANY_WAITING_PROPOSALS: 50 proposals already wait for the owner''s decision on this account; the owner approves or declines them first. Since 2026-12-16.' }
     get:
       operationId: listAgentProposals
       summary: What has been proposed on this account, and what was decided
@@ -83954,7 +83956,12 @@ paths:
     patch:
       operationId: updateAgentTask
       summary: Update a task
-      description: Update task title, description, or TODO items. Only draft and queued tasks can have their title/description changed.
+      description: |
+        Update task title, description, or TODO items. Only draft and queued tasks can have their title/description changed.
+        Since 2026-12-16, when the task's agent sends `todos`, the steps already done, failed, skipped or outdated stay as
+        stored with their times, whether or not the list names them; on a running task the node started on its own, a plan
+        that declares `effects` sends it back to wait for the owner (as propose-todos does); and the change is a
+        "TODO plan updated" event in the task's history. A task another writer moved since it was read answers 409 INVALID_STATE.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []

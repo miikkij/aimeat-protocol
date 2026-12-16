@@ -18,10 +18,14 @@
  *   await resumeIfStalled(storage, task, 'agent posted a new event');
  *   if (task.status !== 'active') return refuse(...);
  * @version-history
+ *   2026-12-16 — The resume moves the task only from 'stalled' as read (storage updateAgentTaskIf) and
+ *     takes over the stored task, its version included; a task ended meanwhile stays ended (security
+ *     review portion 19, C3).
  *   v1.0.0 — 2026-08-11 — Extracted from routes/agent-tasks/completion.ts so the MCP tools get it too.
  */
 import { randomUUID } from 'node:crypto';
 import type { Storage, AgentTaskRecord } from '../../storage/interface.js';
+import { mayMoveFrom } from '../agent/task-rules.js';
 
 /**
  * Resume `task` if it is stalled. Mutates `task.status` in place so the caller's own status check
@@ -35,9 +39,16 @@ export async function resumeIfStalled(
     task: AgentTaskRecord,
     because: string,
 ): Promise<void> {
-    if (task.status !== 'stalled') return;
+    if (!mayMoveFrom('resume', task.status)) return;
     const now = new Date().toISOString();
-    await storage.updateAgentTask(task.id, { status: 'active', lastEventAt: now, updatedAt: now });
+    // Only from 'stalled' as read: a task another writer ended or restarted meanwhile is taken as it
+    // is now, so the caller's own check decides on that and nothing ended comes back to active.
+    const moved = await storage.updateAgentTaskIf(task.id, { status: [task.status] }, { status: 'active', lastEventAt: now, updatedAt: now });
+    if (!moved) {
+        const current = await storage.getAgentTask(task.id);
+        if (current) Object.assign(task, current);
+        return;
+    }
     await storage.appendTaskEvent({
         id: randomUUID(),
         taskId: task.id,
@@ -45,5 +56,5 @@ export async function resumeIfStalled(
         message: `Task auto-resumed from stalled (${because})`,
         timestamp: now,
     });
-    task.status = 'active';
+    Object.assign(task, moved);
 }

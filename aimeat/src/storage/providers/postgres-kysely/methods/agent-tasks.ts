@@ -10,6 +10,9 @@
  *   groups by agent then folds status/doneToday/lastTaskUpdateAt/lastFailedAt, findStalledTasks compares
  *   lastEventAt to a now-threshold. Delete cascades the event log and refuses an 'active' task.
  * @version-history
+ *   2026-12-16 — updateAgentTaskIf: the named fields written only while the task is in a status its
+ *     writer read, and at a version when given, in one statement (security review portion 19, C3).
+ *     countTaskEventsByAgent: the events of an agent's tasks in one counted query (F-32f1824195).
  *   2026-12-16 — listAgentTasks takes excludeStatus (security review portion 19, F-b7956142c5).
  *   2026-12-13 — completeAgentTaskIfQueued: done in one statement only while the task is queued.
  *   2026-12-12 — endAgentTaskUnlessEnded: a status set in one statement only while the task has not ended.
@@ -32,6 +35,31 @@ import { jsonb } from '../helpers.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | null => (t == null ? null : (t instanceof Date ? t : new Date(t)).toISOString());
+
+/** The writable columns of a task row, as the table takes them: the JSON fields as jsonb, an absent field null. */
+function taskColumnValues(t: AgentTaskRecord): Record<string, unknown> {
+  return {
+    title: t.title,
+    description: t.description,
+    scope: jsonb(t.scope),
+    rules: jsonb(t.rules),
+    verification: jsonb(t.verification),
+    resources: jsonb(t.resources ?? null),
+    todos: jsonb(t.todos),
+    status: t.status,
+    startPolicy: t.startPolicy ?? null,
+    parentTaskId: t.parentTaskId ?? null,
+    workTrackingCode: t.workTrackingCode ?? null,
+    telemetry: jsonb(t.telemetry ?? null),
+    lastEventAt: t.lastEventAt ? new Date(t.lastEventAt) : null,
+    updatedAt: new Date(t.updatedAt),
+    completedAt: t.completedAt ? new Date(t.completedAt) : null,
+    deliverableKey: t.deliverableKey ?? null,
+    rating: jsonb(t.rating ?? null),
+    triage: t.triage ?? null,
+    automation: jsonb(t.automation ?? null),
+  };
+}
 
 function toTask(r: Selectable<AgentTask>): AgentTaskRecord {
   const rec: AgentTaskRecord = {
@@ -159,28 +187,29 @@ export const agentTaskMethods = {
       ownerGaii: existing.ownerGaii,
       createdAt: existing.createdAt,
     };
-    const rows = await this.db.updateTable('AgentTask').set({
-      title: merged.title,
-      description: merged.description,
-      scope: jsonb(merged.scope),
-      rules: jsonb(merged.rules),
-      verification: jsonb(merged.verification),
-      resources: jsonb(merged.resources ?? null),
-      todos: jsonb(merged.todos),
-      status: merged.status,
-      startPolicy: merged.startPolicy ?? null,
-      parentTaskId: merged.parentTaskId ?? null,
-      workTrackingCode: merged.workTrackingCode ?? null,
-      telemetry: jsonb(merged.telemetry ?? null),
-      lastEventAt: merged.lastEventAt ? new Date(merged.lastEventAt) : null,
-      updatedAt: new Date(merged.updatedAt),
-      completedAt: merged.completedAt ? new Date(merged.completedAt) : null,
-      deliverableKey: merged.deliverableKey ?? null,
-      rating: jsonb(merged.rating ?? null),
-      triage: merged.triage ?? null,
-      automation: jsonb(merged.automation ?? null),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rows = await this.db.updateTable('AgentTask').set(taskColumnValues(merged) as any).where('id', '=', id).returningAll().execute();
+    return rows[0] ? toTask(rows[0]) : null;
+  },
+
+  async updateAgentTaskIf(
+    this: PostgresKyselyStorage, id: string, when: { status: readonly string[]; updatedAt?: string }, updates: Partial<AgentTaskRecord>,
+  ): Promise<AgentTaskRecord | null> {
+    // One statement, conditioned on the status (and the version) the writer read; only the named
+    // fields are written, so a field another writer set meanwhile is kept.
+    if (when.status.length === 0) return null;
+    const existing = await this.getAgentTask(id);
+    if (!existing) return null;
+    const all = taskColumnValues({ ...existing, ...updates });
+    const set = Object.fromEntries(Object.entries(all).filter(([c]) => c in updates));
+    if (Object.keys(set).length === 0) return null;
+    let q = this.db.updateTable('AgentTask')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any).where('id', '=', id).returningAll().execute();
+      .set(set as any)
+      .where('id', '=', id)
+      .where('status', 'in', [...when.status]);
+    if (when.updatedAt !== undefined) q = q.where('updatedAt', '=', new Date(when.updatedAt));
+    const rows = await q.returningAll().execute();
     return rows[0] ? toTask(rows[0]) : null;
   },
 
@@ -238,6 +267,15 @@ export const agentTaskMethods = {
       .orderBy('timestamp', 'asc').limit(perPage).offset((page - 1) * perPage).execute();
     const totalRow = await this.db.selectFrom('AgentTaskEvent').select(this.db.fn.countAll<number>().as('n')).where('taskId', '=', taskId).executeTakeFirst();
     return { events: rows.map(toEvent), total: Number(totalRow?.n ?? 0) };
+  },
+
+  async countTaskEventsByAgent(this: PostgresKyselyStorage, agentGaii: string): Promise<number> {
+    const row = await this.db.selectFrom('AgentTaskEvent as e')
+      .innerJoin('AgentTask as t', 't.id', 'e.taskId')
+      .select(this.db.fn.countAll<number>().as('n'))
+      .where('t.agentGaii', '=', agentGaii)
+      .executeTakeFirst();
+    return Number(row?.n ?? 0);
   },
 
   async countTasksByAgent(this: PostgresKyselyStorage, agentGaii: string): Promise<{ queued: number; active: number; done: number; failed: number }> {

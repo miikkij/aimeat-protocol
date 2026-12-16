@@ -23,6 +23,8 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — POST passes whether the caller is a visitor or the shared anonymous principal, which
+ *     proposeAgent refuses (security review portion 19, F-4d068360f9).
  *   2026-12-13 — An approval by a session on a personal access token records that token on the agent,
  *     and revoking the token ends the agent's credentials; a token revoked while the agent is written
  *     answers 401, takes the agent back and leaves the proposal open (services/owner/pat-approvals.ts;
@@ -147,6 +149,9 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       owner: req.auth!.owner,
       roles: (req.auth!.roles ?? []) as string[],
       scopes: (req.auth!.scopes ?? []) as string[],
+      // The service refuses a visitor and the shared anonymous principal (proposeAgent).
+      ...(req.auth!.federated !== undefined ? { federated: req.auth!.federated } : {}),
+      ...(req.auth!.anonymous !== undefined ? { anonymous: req.auth!.anonymous } : {}),
     };
     const body = req.body ?? {};
 

@@ -16,6 +16,9 @@
  *   import { recomputeAndCacheStatistics } from './statistics.js';
  *   const stats = await recomputeAndCacheStatistics(storage, agentGaii, config.nodeId);
  * @version-history
+ *   2026-12-16 -- The event total is one counted query (storage countTaskEventsByAgent) in place of one
+ *     event read per task, and recomputes asked for one agent while one runs share it (security review
+ *     portion 19, F-32f1824195).
  *   v1.0.0 -- 2026-05-31 -- Initial Quality-tab aggregation (per-context reviews + performance)
  */
 import type { Storage, AgentTaskRecord, RatingContext } from '../../storage/interface.js';
@@ -104,7 +107,9 @@ export async function computeAgentStatistics(
   let lastTaskAt: string | undefined;
   const completionDurations: number[] = [];
   const durationByContext: Partial<Record<RatingContext, { total: number; count: number }>> = {};
-  let eventsTotal = 0;
+  // One counted query for the events of all the agent's tasks. It read one event page per task
+  // (two queries each), so a view or a rating cost the agent's whole task history in round trips.
+  const eventsTotal = await storage.countTaskEventsByAgent(agentGaii);
 
   for (const task of tasks) {
     if (task.status === 'done') completed++;
@@ -127,9 +132,6 @@ export async function computeAgentStatistics(
         }
       }
     }
-
-    const { total } = await storage.listTaskEvents(task.id, { page: 1, perPage: 1 });
-    eventsTotal += total;
   }
 
   const totalOutcomes = completed + failed;
@@ -250,6 +252,21 @@ export async function recomputeAndCacheStatistics(
   agentGaii: string,
   nodeId: string,
 ): Promise<AgentStatistics> {
+  // Recomputes asked for one agent while one runs (a view and a rating at the same moment, each
+  // rating firing one without waiting) share that run and its answer.
+  const key = `${nodeId}\n${agentGaii}`;
+  const running = inFlight.get(key);
+  if (running) return running;
+  const run = recompute(storage, agentGaii, nodeId).finally(() => inFlight.delete(key));
+  inFlight.set(key, run);
+  return run;
+}
+
+// process-local: a recompute running in this process; a second process runs its own, which is the
+// cost before this sharing and changes no answer.
+const inFlight = new Map<string, Promise<AgentStatistics>>();
+
+async function recompute(storage: Storage, agentGaii: string, nodeId: string): Promise<AgentStatistics> {
   const stats = await computeAgentStatistics(storage, agentGaii);
 
   const agent = await storage.getAgent(agentGaii);

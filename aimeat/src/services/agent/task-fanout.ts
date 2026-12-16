@@ -38,6 +38,10 @@
  *     { message, deliverableKey, pipeline: 'rest.task_complete' }, resolve(req));
  *   if (!done.ok) { … done.status / done.code / done.message … }
  * @version-history
+ *   2026-12-16 — completeTask, failTask and declineTask move the task only from the status they read
+ *     (services/task/move.ts); a move another writer got to first answers 409 INVALID_STATE and runs no
+ *     event, provenance record or fan-out. The from-lists are task-rules.ts TASK_MOVES_FROM (security
+ *     review portion 19, F-71e42000c5).
  *   2026-12-08 — completeTask takes `costUsd`, what the agent reports the work cost, kept in the task's telemetry as
  *     reported (reportedCost); a workflow run shows it as reported spend, never against its cap (landing L4b).
  *   2026-12-08 — completeTask takes `model` and `provider`, the model the agent reports it ran on, kept in the task's
@@ -98,6 +102,8 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { onUcpTaskDone } from '../../commerce/ucp-guest-checkout.js';
 import { shareFinishedWork } from './workplace.js';
 import { onGoalTaskSettled } from '../goals/goals-hooks.js';
+import { TASK_MOVES_FROM } from './task-rules.js';
+import { moveTask } from '../task/move.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -260,7 +266,7 @@ export async function afterTaskFailed(
  * explicit owner-driven transition first (POST …/start), and a completion arriving before it would
  * be reporting work on a task nobody has released.
  */
-export const COMPLETABLE_STATES: readonly string[] = ['active', 'stalled'];
+export const COMPLETABLE_STATES: readonly string[] = TASK_MOVES_FROM.complete;
 
 /** What a door supplies about the completion itself. Everything else is read off the task. */
 export interface CompleteTaskInput {
@@ -403,6 +409,26 @@ export async function completeTask(
     if (provenanceRefused) {
         return { ok: false, status: 403, code: provenanceRefused.code, message: provenanceRefused.message };
     }
+
+    const now = new Date().toISOString();
+    // The model the agent reported, in the task's telemetry beside its counters, as it said it.
+    const model = reportedName(input.model);
+    const provider = reportedName(input.provider);
+    const costUsd = reportedCost(input.costUsd);
+    // THE MOVE, ONLY FROM THE STATUS READ (services/task/move.ts). A completion that another writer
+    // got to first (a second completion, the owner's Pause) answers 409 and runs nothing below: no
+    // provenance record, no event, no fan-out.
+    const moved = await moveTask(deps.storage, task, {
+        status: 'done',
+        completedAt: now,
+        lastEventAt: now,
+        updatedAt: now,
+        ...(deliverableKey ? { deliverableKey } : {}),
+        ...(model || provider || costUsd !== undefined ? { telemetry: { ...(task.telemetry ?? {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(costUsd !== undefined ? { costUsd } : {}) } } : {}),
+    });
+    if (!moved.ok) return moved;
+    const updated = moved.task;
+
     const aiProvenanceId = await provenanceForWrite(deps.storage, {
         principal: actor,
         scopes: input.scopes,
@@ -416,20 +442,6 @@ export async function completeTask(
         nodeId: deps.config.nodeId,
         baseUrl: deps.config.baseUrl,
         enabled: deps.config.aiProvenance,
-    });
-
-    const now = new Date().toISOString();
-    // The model the agent reported, in the task's telemetry beside its counters, as it said it.
-    const model = reportedName(input.model);
-    const provider = reportedName(input.provider);
-    const costUsd = reportedCost(input.costUsd);
-    const updated = await deps.storage.updateAgentTask(task.id, {
-        status: 'done',
-        completedAt: now,
-        lastEventAt: now,
-        updatedAt: now,
-        ...(deliverableKey ? { deliverableKey } : {}),
-        ...(model || provider || costUsd !== undefined ? { telemetry: { ...(task.telemetry ?? {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(costUsd !== undefined ? { costUsd } : {}) } } : {}),
     });
 
     // The provenance link rides in the event's `details` rather than in a column of its own, unlike
@@ -457,7 +469,7 @@ export async function completeTask(
 }
 
 /** The states a task may be failed from. STALLED counts: an agent that crashed still gets to say so. */
-export const FAILABLE_STATES: readonly string[] = ['active', 'stalled'];
+export const FAILABLE_STATES: readonly string[] = TASK_MOVES_FROM.fail;
 
 export type FailResult =
     | { ok: true; task: AgentTaskRecord }
@@ -484,12 +496,15 @@ export async function failTask(
         };
     }
     const now = new Date().toISOString();
-    const updated = await deps.storage.updateAgentTask(task.id, {
+    // Only from the status read (services/task/move.ts): a failure another writer got to first runs nothing.
+    const moved = await moveTask(deps.storage, task, {
         status: 'failed',
         completedAt: now,
         lastEventAt: now,
         updatedAt: now,
     });
+    if (!moved.ok) return moved;
+    const updated = moved.task;
     await deps.storage.appendTaskEvent({
         id: randomUUID(),
         taskId: task.id,
@@ -505,7 +520,7 @@ export async function failTask(
  * The states a task may be declined from: before the work starts (queued) and while it runs (active,
  * stalled). An agent reads the request and may find it is not one it should take, at either point.
  */
-export const DECLINABLE_STATES: readonly string[] = ['queued', 'active', 'stalled'];
+export const DECLINABLE_STATES: readonly string[] = TASK_MOVES_FROM.decline;
 
 /** The longest reason kept. A refusal is a sentence or two; this only stops a runaway string. */
 export const DECLINE_REASON_MAX = 2000;
@@ -539,12 +554,15 @@ export async function declineTask(
         };
     }
     const now = new Date().toISOString();
-    const updated = await deps.storage.updateAgentTask(task.id, {
+    // Only from the status read (services/task/move.ts): a decline another writer got to first runs nothing.
+    const moved = await moveTask(deps.storage, task, {
         status: 'declined',
         completedAt: now,
         lastEventAt: now,
         updatedAt: now,
     });
+    if (!moved.ok) return moved;
+    const updated = moved.task;
     await deps.storage.appendTaskEvent({
         id: randomUUID(),
         taskId: task.id,
