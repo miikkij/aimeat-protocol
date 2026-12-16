@@ -32,6 +32,7 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now().toString(36);
 const K_ID = `aimeat-hub-reach-${stamp}`;
@@ -124,7 +125,7 @@ try {
             await heartbeat(K, node);
         }
         const mRow = (await hubNet()).members.find((x: any) => x.node_id === M_ID);
-        assert(JSON.stringify(mRow?.tags) === '["eu"]', `M's credential carries eu: ${JSON.stringify(mRow)}`);
+        assert(sameJson(mRow?.tags, ['eu']), `M's credential carries eu: ${JSON.stringify(mRow)}`);
         mPerson = (await signInThrough(M, K, `reachm${stamp}`)).token;
         pPerson = (await signInThrough(P, K, `reachp${stamp}`)).token;
     });

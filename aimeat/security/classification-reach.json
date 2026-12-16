@@ -2373,6 +2373,12 @@
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.4 and 4.5), the node's own read: the network agreement records under the system identity __federation_network__ (both networks, their hubs and keys, the role maps, the signed text, an ending or a handover), one record and the list of a network's agreements. Role, network and node ids and signatures; no person's content."
     },
+    "src/services/federation/network/directory.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-16 (federation phase C.3), the node's own read: on the hub, the list a member sent of its capabilities for the network (id, name, summary, visibility word), a record under the network system identity. No owner content: the capability's content stays on its node."
+    },
     "src/services/federation/network/member-status.ts": {
       "reads": {
         "getMemory": 1

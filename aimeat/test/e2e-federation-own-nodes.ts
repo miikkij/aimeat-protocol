@@ -37,6 +37,7 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
@@ -93,7 +94,7 @@ try {
         const made = await K.json('/v1/federation/networks', { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ id: NET, name: 'Own nodes', roles: [KOTI, OMA] }) });
         assert(made.status === 201, `create: ${made.status} ${JSON.stringify(made.body)}`);
         const koti = (await hubNet()).roles.find((r: any) => r.id === 'koti');
-        assert(JSON.stringify(koti.own_nodes) === JSON.stringify(KOTI.own_nodes), `the rule is read back: ${JSON.stringify(koti)}`);
+        assert(sameJson(koti.own_nodes, KOTI.own_nodes), `the rule is read back: ${JSON.stringify(koti)}`);
         // An own node in a role above its holder's tier would outrank the person's home node.
         const bad = await K.json(`/v1/federation/networks/${NET}/roles`, {
             method: 'PUT', headers: auth(K.ownerToken),
@@ -142,7 +143,7 @@ try {
         assert(notOperator.status === 403, `notOperator: ${notOperator.status} ${JSON.stringify(notOperator.body?.error)}`);
         assert((await hubNet()).hub_own_nodes?.as_role === 'oma', 'the hub rule stands');
         const list = await ownList(p1.token);
-        assert(JSON.stringify(liveIds(list)) === JSON.stringify([O1_ID]), `still one own node: ${JSON.stringify(list)}`);
+        assert(sameJson(liveIds(list), [O1_ID]), `still one own node: ${JSON.stringify(list)}`);
         assert((await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'K still lists O1');
     });
 
@@ -182,7 +183,7 @@ try {
         assert(row?.owner === `${alice.name}@${M_ID}` && row.own_kind === 'work', `K lists O2 with its owner: ${JSON.stringify(row)}`);
         const pastRoom = await codeFor(token, 'backup');
         expectRefusal(pastRoom, 409, 'OWN_NODE_LIMIT');
-        assert(JSON.stringify(liveIds(await ownList(token))) === JSON.stringify([O2_ID]), 'one own node, as before');
+        assert(sameJson(liveIds(await ownList(token)), [O2_ID]), 'one own node, as before');
     });
 
     await test('K\'s round: when K withdraws M, its person\'s own node O2 goes; when a person of K is closed, their node goes', async () => {
