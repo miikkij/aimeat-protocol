@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — AgentIdentity.verifiedHost: the host a key-on-web check fetched the document from (stored
+ *     in the identities JSON, no migration; decision-an-agent-identity-check-shows-the-host-it-was-checked-at).
  *   v1.18.0 — 2026-12-13 — AgentRecord.approvedByPat and EcosystemAppRecord.approvedByPat: the access
  *     token whose session gave the approval, so revoking that token ends it (migration 0163).
  *   v1.17.0 — 2026-12-13 — AgentRecord.identities, helloFacts and capabilityMap: the agent's identities
@@ -758,6 +760,9 @@ export interface AgentIdentity {
   status: 'claimed' | 'added_by_owner' | 'verified';
   method?: 'key_on_web' | 'oidc' | 'certificate' | 'chain';
   verifiedAt?: string;
+  /** The host the checked document came from (key on web): what the check proves is "the agent's key is
+   *  published at this host", which a reader weighs against the id it claims. */
+  verifiedHost?: string;
   /** Why the last check failed, in the node's words; cleared when a check passes. */
   checkError?: string;
   addedAt: string;

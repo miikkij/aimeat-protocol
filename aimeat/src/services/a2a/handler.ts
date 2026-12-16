@@ -25,6 +25,12 @@
  * @structure AimeatA2ARequestHandler
  * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, () => callerAuth);
  * @version-history
+ *   2026-12-16 — getTask, listTasks and resubscribe ask task:read and the classic task rule
+ *     (v2-tasks-ops.ts mayReadV2Task): the task's creator or worker, the account holder in person, an
+ *     app grant with task:read, a sibling with task:read and agent:write; a caller the rule admits to
+ *     only some of an agent's tasks lists the ones it created. A task's history holds the turns
+ *     turnReadScope admits. These reads asked no word before (Lifecycle Central decision
+ *     decision-a2a-task-reads-ask-the-same-rule-as-rest, security review portion 20).
  *   2026-12-16 — getTaskPushNotificationConfig reads one target through pushTargetFor, the rule the
  *     list answers by: another principal's target, which it read with messages:read alone, answers as
  *     one that does not exist (coherence C2). The comment over the task reads says what their REST twins
@@ -55,10 +61,12 @@ import { toA2ATask, toA2APushConfig, fromA2APart } from './projection.js';
 import { statusesForA2AState, matchesA2AState } from './task-state.js';
 import { a2aExtendedCardFrom } from './card.js';
 import { streamTask } from './stream.js';
-import { createTask, getTask, cancelTask, listTasks } from '../agent/v2-tasks-ops.js';
-import { sendTurn, setPushTarget, listPushTargets, pushTargetFor, deletePushTarget, type Principal, type OpResult } from '../agent/v2-messaging-ops.js';
+import { createTask, getTask, cancelTask, listTasks, mayReadV2Task, V2_TASK_NOT_YOURS } from '../agent/v2-tasks-ops.js';
+import {
+  sendTurn, setPushTarget, listPushTargets, pushTargetFor, deletePushTarget, turnReadScope, type Principal, type OpResult,
+} from '../agent/v2-messaging-ops.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { isOwnerInPerson } from '../../utils/gaii.js';
+import { isOwnerInPerson, resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -143,12 +151,22 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     return a2aExtendedCardFrom(this.card, this.agent);
   }
 
-  /** The turns of one task, oldest first, for a Task's `history`. */
+  /** Whose turns this caller reads (turnReadScope), asked once per request. */
+  private turnScope: Promise<string[] | null> | null = null;
+
+  /**
+   * The turns of one task the caller may read, oldest first, for a Task's `history`. The rule the
+   * REST and MCP turn reads ask (turnReadScope): its own turns, another agent's with agent:write, the
+   * owner's with messages:read-as-owner; the account holder in person and an app grant every turn.
+   */
   private async history(task: AgentV2TaskRecord, historyLength?: number): Promise<AgentV2TaskRecord extends never ? never : Awaited<ReturnType<Storage['listAgentV2Messages']>>> {
     if (historyLength === 0) return [];
+    this.turnScope ??= turnReadScope(this.storage, this.config, this.caller);
+    const scope = await this.turnScope;
     return this.storage.listAgentV2Messages(this.caller.owner, {
       taskId: task.taskId,
       limit: historyLength && historyLength > 0 ? historyLength : 200,
+      ...(scope ? { involving: scope } : {}),
     });
   }
 
@@ -156,6 +174,14 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     const out = await getTask(this.storage, this.caller, taskId);
     if (!out.ok) throw asRpcError(out);
     return out.value;
+  }
+
+  /** A task the caller reads: task:read, then the classic task rule (mayReadV2Task). */
+  private async readableTask(taskId: string): Promise<AgentV2TaskRecord> {
+    this.requireScope('task:read');
+    const task = await this.taskOr404(taskId);
+    if (!mayReadV2Task(this.caller, this.config.nodeId, task)) throw asRpcError(V2_TASK_NOT_YOURS);
+    return task;
   }
 
   /**
@@ -261,18 +287,19 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
   async *resubscribe(params: SubscribeToTaskRequest, _context: ServerCallContext): AsyncGenerator<StreamResponse, void, undefined> {
     // Existence and access are settled here, so a subscription to somebody else's task is a refusal
     // rather than a stream that never speaks — which is what an unchecked loop would produce.
-    await this.taskOr404(params.id);
+    await this.readableTask(params.id);
     for await (const t of streamTask(this.storage, this.caller, params.id, task => this.history(task))) {
       yield { payload: { $case: 'task', value: t } };
     }
   }
 
-  // The task reads here (getTask, listTasks, resubscribe) take no scope word. Their REST and MCP twins
-  // ask task:read since 2026-10-12 (auth/rest-scope-gate.ts), and the turns in `history` are
-  // messages:read there; test/e2e-agent-v2-a2a.ts asserts that a reader holding neither word reads a
-  // task here, so the difference is the owner's to decide (security review portion 19, coherence C1).
+  // The task reads here (getTask, listTasks, resubscribe) ask task:read, as their REST and MCP twins do
+  // since 2026-10-12 (auth/rest-scope-gate.ts), and then the classic task rule (mayReadV2Task): the
+  // task's creator or worker, the account holder in person, an app grant with task:read, or another
+  // agent of the same owner with task:read and agent:write. The turns in `history` are the ones
+  // turnReadScope admits (Lifecycle Central decision of 2026-12-16; until then these reads asked no word).
   async getTask(params: GetTaskRequest, _context: ServerCallContext): Promise<Task> {
-    const task = await this.taskOr404(params.id);
+    const task = await this.readableTask(params.id);
     return toA2ATask(task, await this.history(task, params.historyLength));
   }
 
@@ -284,9 +311,15 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
   }
 
   async listTasks(params: ListTasksRequest, _context: ServerCallContext): Promise<ListTasksResponse> {
+    this.requireScope('task:read');
     const statuses = params.status ? statusesForA2AState(params.status) : undefined;
+    // Every task here is this agent's work. A caller the rule admits to all of it (the agent itself,
+    // the account holder, an app grant, a sibling with agent:write) lists all; any other lists the
+    // tasks it created, narrowed in the query so a page is a whole page.
+    const readsAll = mayReadV2Task(this.caller, this.config.nodeId, { assignedTo: this.agent.gaii, createdBy: '' });
     const out = await listTasks(this.storage, this.caller, {
       assigned_to: this.agent.gaii,
+      ...(readsAll ? {} : { created_by: resolveIdentity(this.caller, this.config.nodeId) }),
       context_id: params.contextId || undefined,
       status: statuses,
       limit: params.pageSize && params.pageSize > 0 ? params.pageSize : 50,

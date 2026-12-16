@@ -17,6 +17,9 @@
  *   - DELETE /v1/agents/:name/identities         -- the owner removes one { system, id }
  *   - POST   /v1/agents/:name/identities/verify  -- the node checks one { system, id } (key on web)
  * @version-history
+ *   2026-12-16 — POST .../verify answers `message`, "Checked at <host>: …" when the check passed, and the
+ *     identity carries `verifiedHost` (decision-an-agent-identity-check-shows-the-host-it-was-checked-at,
+ *     security review portion 20).
  *   v1.0.0 — 2026-12-13 — Initial (decision-agentin-tunnukset-ja-hello-integraation-kyvykkyyskoe-viisi-l).
  */
 
@@ -132,7 +135,8 @@ export function agentIdentitiesRouter(config: AimeatConfig, storage: Storage): R
                 fail(res, name, out);
                 return;
             }
-            res.json(success(config.nodeId, { verified: out.verified, identity: out.identity, identities: out.identities }, [listLink(name)]));
+            // `message` names the host the check read: "Checked at <host>: …" (services/agent/identities.ts).
+            res.json(success(config.nodeId, { verified: out.verified, message: out.message, identity: out.identity, identities: out.identities }, [listLink(name)]));
         });
 
     return router;

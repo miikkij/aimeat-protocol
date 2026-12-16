@@ -7,6 +7,8 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-16 -- listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
+ *     (decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w, security review portion 20).
  *   2026-11-09 -- listConversationsForParticipants: the mailbox's group lookup for the owner and every
  *     agent in one read (81 round trips at 79 agents on PostgreSQL).
  *   2026-11-04 -- getDirectMessagesByIds and listConversationsForOwners are required: both providers
@@ -134,11 +136,15 @@ export interface DirectMessageRepository {
    *  `groupScope` adds the group threads this identity is a NAMED participant of. A group message is
    *  addressed to the thread, not to a person, so its `recipientGhii` is the thread's own address and
    *  the recipient match above finds none of it: an agent that wrote to `support@operators` could not
-   *  read the answer. The caller resolves membership (exact participant match) and passes the ids. */
+   *  read the answer. The caller resolves membership (exact participant match) and passes the ids.
+   *
+   *  `before` keeps only the messages created before that instant: a stopped agent's own inbox ends at
+   *  its stop (services/agent/dm-reads.ts, stop rule point 9). */
   listDmsAddressedTo(recipientGhii: string, opts?: {
     page?: number;
     perPage?: number;
     groupScope?: { mailboxGhii: string; conversationIds: string[] };
+    before?: string;
   }): Promise<{ messages: DirectMessageRecord[]; total: number }>;
   /** One conversation as an AGENT sees it: its own sent copies (ownerGhii=agent, outbound) + the
    *  inbound copies addressed to it (recipientGhii=agent, inbound). De-duplicated, newest first. */

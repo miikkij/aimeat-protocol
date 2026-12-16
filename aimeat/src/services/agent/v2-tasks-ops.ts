@@ -20,9 +20,13 @@
  *   update answers which call actually moved it, and the loser is told so rather than being told
  *   nothing.
  *
- * @structure createTask() · listTasks() · getTask() · setTaskStatus() · cancelTask() · announceTasksCancelled()
+ * @structure createTask() · listTasks() · getTask() · mayReadV2Task() · V2_TASK_NOT_YOURS · setTaskStatus() ·
+ *   cancelTask() · announceTasksCancelled()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-16 — mayReadV2Task and V2_TASK_NOT_YOURS: the classic task rule for a v2 task read, which the
+ *     A2A task reads ask (Lifecycle Central decision decision-a2a-task-reads-ask-the-same-rule-as-rest,
+ *     security review portion 20).
  *   2026-12-13 — announceTasksCancelled(): the assignee hears of a cancel deleteAgent made.
  *   2026-12-13 — TASK_ASSIGNED_KIND and TASK_UPDATED_KIND are defined in models/agent-v2-task.ts and
  *     re-exported here.
@@ -53,6 +57,9 @@ import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import { isStopped } from './stop-rules.js';
 import { deliverTaskToPushTargets } from './v2-messaging.js';
+import { mayManageSiblingTasks } from './task-rules.js';
+import { credentialKind } from '../caller-facts.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
 
 /** The tunnel `deliver` kinds for task news, defined in the model (models/agent-v2-task.ts). */
 export { TASK_ASSIGNED_KIND, TASK_UPDATED_KIND };
@@ -190,6 +197,30 @@ export async function getTask(storage: Storage, auth: Principal, taskId: string)
   if (!task) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such task on this account.' };
   return { ok: true, value: task };
 }
+
+/**
+ * May this caller read this Agent v2 task? The classic task rule (task-access.ts mayReadTask,
+ * task-rules.ts mayManageSiblingTasks): the account holder in person; a same-owner app grant holding
+ * task:read; the principal that created the task or works on it; another agent of the same owner
+ * holding task:read and agent:write, for a task an agent of that owner works on. An ecosystem app and
+ * a visitor read only the tasks they created or work on. The caller's own task:read is asked by the
+ * surface before this (the A2A handler; Lifecycle Central decision of 2026-12-16).
+ */
+export function mayReadV2Task(auth: Principal, nodeId: string, task: Pick<AgentV2TaskRecord, 'createdBy' | 'assignedTo'>): boolean {
+  if (isOwnerInPerson(auth)) return true;
+  const scopes = Array.isArray(auth.scopes) ? auth.scopes : [];
+  if (credentialKind(auth) === 'app') return scopeIsCovered(scopes, 'task:read');
+  const self = resolveIdentity(auth, nodeId);
+  if (task.createdBy === self || task.assignedTo === self) return true;
+  if (credentialKind(auth) !== 'agent') return false;
+  return mayManageSiblingTasks({ ownerInPerson: false, app: false, principal: self, scopes }, task.assignedTo, 'task:read');
+}
+
+/** The refusal of a task the caller may not read (mayReadV2Task), naming the words that would let it. */
+export const V2_TASK_NOT_YOURS = {
+  ok: false as const, status: 403, code: 'ACCESS_DENIED',
+  message: 'This task is between other principals of this account. An agent reads the tasks it created or works on; another agent\'s tasks need task:read and agent:write. The account holder gives these on the agent\'s page.',
+};
 
 /**
  * Move a task. Only the assignee or the account holder may: the status is the worker's testimony

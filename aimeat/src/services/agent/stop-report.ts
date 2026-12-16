@@ -18,18 +18,26 @@
  *   whether the stop left them running.
  *
  *   HOW IT GOES STALE. Dry runs pile up, so each reach keeps its newest DRY_RUNS_KEPT and the older
- *   ones are removed when a new one is written. Real stops and real drills stay until the operator
- *   deletes them on the Security page.
- * @structure StopReport · StopReach · StopKind · reportSource · writeStopReport · endStopReport · listStopReports · siemState
+ *   ones are removed when a new one is written. An account's stops of its own agents pile up the same
+ *   way, in the node-wide incident store the operator reads: each account keeps its newest
+ *   CLOSED_OWN_STOPS_KEPT CLOSED ones, and the older are removed when a start closes one (decision of
+ *   2026-12-16). An open stop report, a real drill, and the stops of a place and of the node stay until
+ *   the operator deletes them on the Security page.
+ * @structure StopReport · StopReach · StopKind · CLOSED_OWN_STOPS_KEPT · reportSource · writeStopReport · endStopReport ·
+ *   listStopReports · siemState
  * @usage const id = await writeStopReport({ storage, config }, report);
  * @version-history
+ *   2026-12-16 — endStopReport keeps the newest CLOSED_OWN_STOPS_KEPT (20) closed own-account stop reports
+ *     per account and removes the older (Lifecycle Central decision
+ *     decision-closed-own-account-stop-reports-are-kept-to-the-newest-20-pe, F-e92eec9eec, security review
+ *     portion 20). Open reports and the place's and node's stops are unchanged.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import {
   recordSecurityIncident, listSecurityIncidents, findSecurityIncident, saveSecurityIncident, deleteSecurityIncident,
-  type SecurityIncidentValue,
+  securityIncidentsOfType, type SecurityIncidentValue,
 } from '../security-incident.js';
 import { siemStatus } from '../node-admin/siem-export.js';
 import { logger } from '../../utils/logger.js';
@@ -40,6 +48,8 @@ export type StopKind = 'stop' | 'dry_run' | 'drill';
 
 export const STOP_INCIDENT_TYPES = ['agent_misuse', 'agent_drill'] as const;
 const DRY_RUNS_KEPT = 10;
+/** The closed reports of an account's stop of its own agents kept per account (decision of 2026-12-16). */
+export const CLOSED_OWN_STOPS_KEPT = 20;
 /** The most agent names one report lists; its counts are whole. */
 const NAMES_MAX = 200;
 
@@ -145,8 +155,13 @@ async function patchReport(deps: ReportDeps, id: string, change: (r: StopReport)
 /** Close a stop's or a drill's incident with how it ended. */
 export async function endStopReport(deps: ReportDeps, id: string, ended: NonNullable<StopReport['ended']>): Promise<StopReport | null> {
   if (!id) return null;
-  try { return await patchReport(deps, id, r => ({ ...r, ended }), true); }
+  let closed: StopReport | null;
+  try { closed = await patchReport(deps, id, r => ({ ...r, ended }), true); }
   catch (err) { logger.warn('agent stop: the report could not be closed', { id, error: String(err) }); return null; }
+  if (closed?.kind === 'stop' && closed.reach === 'own') {
+    await pruneClosedOwnStops(deps, closed).catch(err => logger.warn('agent stop: old closed stop reports could not be removed', { error: String(err) }));
+  }
+  return closed;
 }
 
 export interface StoredStopReport { id: string; status: string; created_at: string; report: StopReport }
@@ -168,6 +183,19 @@ export async function listStopReports(deps: ReportDeps, match: { reach: StopReac
       const report = i.report as unknown as StopReport;
       return { id: i.id, status: i.status, created_at: i.createdAt, report: { ...report, log: { ...report.log, incident: i.id } } };
     });
+}
+
+/**
+ * Keep the newest CLOSED_OWN_STOPS_KEPT closed reports of an account's stop of its own agents. Every
+ * record of the type is read (securityIncidentsOfType), so a report older than the list's window is
+ * found too. An open report, a drill, and a stop of a place or of the node are never removed here.
+ */
+async function pruneClosedOwnStops(deps: ReportDeps, report: StopReport): Promise<void> {
+  const records = await securityIncidentsOfType(deps.storage, deps.config, TYPE.stop);
+  const old = records.map(r => r.value as SecurityIncidentValue)
+    .filter(i => i.code === CODE.stop && i.status === 'resolved' && isReportOf(i, 'own', aboutOf(report)))
+    .slice(CLOSED_OWN_STOPS_KEPT);
+  for (const i of old) await deleteSecurityIncident(deps.storage, deps.config, i.id);
 }
 
 async function pruneDryRuns(deps: ReportDeps, report: StopReport): Promise<void> {

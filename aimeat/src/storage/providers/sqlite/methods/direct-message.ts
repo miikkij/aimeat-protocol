@@ -8,6 +8,7 @@
  * @structure directMessageMethods
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listDmsAddressedTo passes `before` on (security review portion 20).
  *   v1.2.0 — 2026-11-10 — listConversationsForParticipants reads every identity in one statement
  *     (repos/direct-message.ts listConversationsForParticipantsAll), as PostgreSQL does.
  *   v1.1.0 — 2026-11-09 — listConversationsForParticipants: the per-identity lookup for many identities.
@@ -68,7 +69,7 @@ export const directMessageMethods = {
     return directMessageRepo.listConversation(this.db, ownerGhii, conversationId, opts);
   },
 
-  async listDmsAddressedTo(this: SqliteStorage, recipientGhii: string, opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] } }): Promise<{ messages: DirectMessageRecord[]; total: number }> {
+  async listDmsAddressedTo(this: SqliteStorage, recipientGhii: string, opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] }; before?: string }): Promise<{ messages: DirectMessageRecord[]; total: number }> {
     return directMessageRepo.listDmsAddressedTo(this.db, recipientGhii, opts);
   },
 

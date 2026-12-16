@@ -7,6 +7,7 @@ e2e-agent-capabilities
 e2e-agent-checkout-feeds
 e2e-agent-mandate
 e2e-agent-propose-mcp
+e2e-agent-reads-decided
 e2e-agent-stop-all
 e2e-agent-v2-a2a
 e2e-agent-work-reads

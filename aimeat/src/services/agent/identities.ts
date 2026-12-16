@@ -16,13 +16,21 @@
  *   - The first check method is "key on web" (`key_on_web`): the node fetches a document over
  *     HTTPS (through safeFetch) and passes when the document holds the agent's own Ed25519 public
  *     key as a JWK. The other methods (oidc, certificate, chain) are named and not built yet.
+ *   - A passed check stores the host the document came from (`verifiedHost`, after any redirect) and
+ *     says "Checked at <host>": the check proves the key is published there, and the url is the
+ *     agent's or owner's to name, so the host is shown beside the id rather than tied to it (decision
+ *     of 2026-12-16; tying the id to the host would refuse a key published elsewhere, such as a gist).
  *   - ONE WRITER AT A TIME. Every write reads the list and writes it whole, so report, remove and the
  *     end of a check queue per agent (withKeyLock), and a check reads the list again after its fetch
  *     and changes only its own entry: a removal made while a slow server answered stays removed.
  * @structure listIdentities · reportIdentities · removeIdentity · verifyIdentity · plannedMethodFor ·
- *   holdsEd25519Key · agentKeyAsBase64Url · IdentityDeps · IdentityOutcome · VerifyOutcome
+ *   holdsEd25519Key · agentKeyAsBase64Url · checkedAtSentence · IdentityDeps · IdentityOutcome · VerifyOutcome
  * @usage const out = await reportIdentities({ storage }, gaii, body.identities, 'agent');
  * @version-history
+ *   2026-12-16 — A passed check stores `verifiedHost`, the host the document came from, and the answer
+ *     says "Checked at <host>" (`message`; Lifecycle Central decision
+ *     decision-an-agent-identity-check-shows-the-host-it-was-checked-at, F-29e66c5251, security review
+ *     portion 20). The rule of the check is unchanged.
  *   v1.0.0 — 2026-12-13 — Initial (decision-agentin-tunnukset-ja-hello-integraation-kyvykkyyskoe-viisi-l).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -45,7 +53,8 @@ export type IdentityOutcome =
     | { ok: false; code: IdentityFailureCode; message: string };
 
 export type VerifyOutcome =
-    | { ok: true; verified: boolean; identity: AgentIdentity; identities: AgentIdentity[] }
+    /** `message`: "Checked at <host>: …" when the check passed, or why it did not. */
+    | { ok: true; verified: boolean; identity: AgentIdentity; identities: AgentIdentity[]; message: string }
     | { ok: false; code: IdentityFailureCode; message: string; plannedMethod?: AgentIdentity['method'] | null };
 
 const STATUS_RANK: Record<AgentIdentity['status'], number> = { claimed: 0, added_by_owner: 1, verified: 2 };
@@ -222,18 +231,20 @@ export async function verifyIdentity(deps: IdentityDeps, agentGaii: string, syst
     if (!isHttpsUrl(url)) return { ok: false, code: 'INVALID_INPUT', message: 'The node fetches only https:// addresses.' };
 
     const key = agentKeyAsBase64Url(agent.publicKey);
-    const host = hostOf(url);
+    let host = hostOf(url);
     let checkError: string | undefined;
     if (!key) {
         checkError = 'This agent has no Ed25519 public key the node can compare';
     } else {
         const fetchJson = deps.fetchJson ?? defaultFetchJson();
-        let res: { status: number; json: unknown } | null = null;
+        let res: { status: number; json: unknown; url?: string } | null = null;
         try {
             res = await fetchJson(url);
         } catch (err) {
             checkError = `Could not fetch ${host}: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300);
         }
+        // The host the document came from, after any redirect: the check proves the key is published there.
+        if (res?.url) host = hostOf(res.url);
         if (res && !checkError) {
             if (res.status !== 200) checkError = `Could not fetch ${host}: it answered ${res.status}`;
             else if (res.json === null || typeof res.json !== 'object') checkError = `The document at ${host} is not JSON, or is larger than 256 kB`;
@@ -254,10 +265,22 @@ export async function verifyIdentity(deps: IdentityDeps, agentGaii: string, syst
         }
         const next: AgentIdentity = checkError
             ? { ...current, checkError }
-            : { ...current, status: 'verified', method: 'key_on_web', verifiedAt: new Date().toISOString() };
+            : { ...current, status: 'verified', method: 'key_on_web', verifiedAt: new Date().toISOString(), verifiedHost: host };
         if (!checkError) delete next.checkError;
         const written = await writeIdentities(deps, agentGaii, fresh.map((e, i) => (i === now ? next : e)));
         if (!written.ok) return written;
-        return { ok: true, verified: !checkError, identity: next, identities: written.identities };
+        return {
+            ok: true, verified: !checkError, identity: next, identities: written.identities,
+            message: checkError ?? checkedAtSentence(host),
+        };
     });
+}
+
+/**
+ * What a passed key-on-web check says: the host it read, not a bare "Checked". The check proves the
+ * agent's key is published at that host; whether the host belongs to the claimed id is the reader's to
+ * weigh (decision-an-agent-identity-check-shows-the-host-it-was-checked-at).
+ */
+export function checkedAtSentence(host: string): string {
+    return `Checked at ${host}: the document there holds this agent's key.`;
 }

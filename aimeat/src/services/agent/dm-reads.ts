@@ -16,16 +16,26 @@
  *   An agent that cannot read back what it reported cannot tell "not delivered" from "delivered, and
  *   invisible to you" — which is the one distinction a reporting agent needs.
  *
- *   Membership is what replaces the missing identity on the row, and the two doors ask for it
- *   differently on purpose. Reading ONE named thread accepts the owner-resolving isParticipant(): the
- *   rows already live in the shared mailbox and the same test governs writing to the thread. Listing an
- *   inbox uses the exact participant match, so an agent is handed the threads it was itself named in
- *   and never its owner's other group correspondence.
+ *   Membership is what replaces the missing identity on the row. Reading ONE named thread whole asks
+ *   readsGroupThread (services/conversation/group.ts): an agent named in the thread by its own identity
+ *   reads it, and an agent that reaches it only through its owner (the owner-resolving isParticipant(),
+ *   which still governs writing to the thread) reads the owner's copies only with
+ *   messages:read-as-owner; without the word it reads the messages it sent there, and the others are
+ *   counted in `ownerMessagesWithheld`, as the 1:1 read does (decision of 2026-12-16). Listing an inbox
+ *   uses the exact participant match, so an agent is handed the threads it was itself named in and
+ *   never its owner's other group correspondence.
  * @structure
  *   - readAgentDmThread() — one thread as the agent sees it, group or 1:1
  *   - readAgentDmInbox()  — messages addressed to the agent, group threads folded in
  * @usage const { messages, total } = await readAgentDmThread(storage, agentGaii, conversationId, { page, perPage });
  * @version-history
+ *   2026-12-16 — A group thread the agent reaches only through its owner is read whole only with
+ *     messages:read-as-owner; without it the agent reads its own messages there and the owner's other
+ *     copies are counted in `ownerMessagesWithheld` (Lifecycle Central decision
+ *     decision-an-agent-reads-its-owner-s-group-dm-copies-with-messages-rea, F-e1ef85b283). An agent
+ *     named in the thread reads it as before. readAgentDmInbox leaves out, for a stopped agent, what
+ *     arrived after its stop (decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w).
+ *     Security review portion 20.
  *   v1.3.0 — 2026-10-27 — An agent without messages:read-as-owner is merged only its owner's rows that
  *     involve the agent or a party it wrote to or heard from in the thread; the rest are counted in
  *     `ownerMessagesWithheld` (secaudit2026oct26). An agent with the word reads as before.
@@ -36,10 +46,11 @@
  *   v1.0.0 — 2026-08-22 — Initial: group threads become readable by the agent that is in them.
  */
 import type { Storage, DirectMessageRecord } from '../../storage/interface.js';
-import { isParticipant } from '../conversation/group.js';
+import { isParticipant, readsGroupThread } from '../conversation/group.js';
 import { deliveryTargetFor } from '../../utils/messaging.js';
 import { withReactions } from '../message/reactions.js';
 import { permissionAskText } from '../permission-ask.js';
+import { stoppedSince } from './stopped-since.js';
 
 /** The owner's mailbox permission (services/owner/mailbox-reads.ts), spelled here: that module imports this one. */
 const MESSAGES_READ_AS_OWNER_SCOPE = 'messages:read-as-owner';
@@ -82,10 +93,27 @@ export async function readAgentDmThread(
   readsOwnerMailbox = false,
 ): Promise<AgentThreadPage> {
   const convo = await storage.getConversation(conversationId);
-  const page: AgentThreadPage = convo && isParticipant(convo, agentGaii)
-    ? await storage.listConversation(deliveryTargetFor(agentGaii), conversationId, opts)
-    : await readOneToOneWithOwner(storage, agentGaii, conversationId, opts, readsOwnerMailbox);
+  const page: AgentThreadPage = !convo || !isParticipant(convo, agentGaii)
+    ? await readOneToOneWithOwner(storage, agentGaii, conversationId, opts, readsOwnerMailbox)
+    : readsGroupThread(convo, agentGaii, readsOwnerMailbox)
+      ? await storage.listConversation(deliveryTargetFor(agentGaii), conversationId, opts)
+      : await readOwnGroupCopies(storage, agentGaii, conversationId, opts);
   return { ...page, messages: await withReactions(storage, page.messages) };
+}
+
+/**
+ * A group thread the agent reaches only through its owner, read without messages:read-as-owner: the
+ * messages the agent itself sent there, and the owner's other copies left out and counted in
+ * `ownerMessagesWithheld`, so the door hands over the address where the owner gives the word (the
+ * 1:1 read's rule, readOneToOneWithOwner; Lifecycle Central decision of 2026-12-16).
+ */
+async function readOwnGroupCopies(storage: Storage, agentGaii: string, conversationId: string, opts?: DmPageOpts): Promise<AgentThreadPage> {
+  const page = Math.max(1, opts?.page ?? 1);
+  const perPage = Math.max(1, opts?.perPage ?? 50);
+  const owners = await storage.listConversation(deliveryTargetFor(agentGaii), conversationId, { page: 1, perPage: MERGE_CAP });
+  const own = owners.messages.filter(m => m.senderGhii === agentGaii);
+  const withheld = owners.total - own.length;
+  return { messages: own.slice((page - 1) * perPage, page * perPage), total: own.length, ...(withheld > 0 ? { ownerMessagesWithheld: withheld } : {}) };
 }
 
 /** How many messages of one conversation are merged from the two mailboxes before the page is cut. */
@@ -147,16 +175,19 @@ export async function readAgentDmInbox(
   storage: Storage,
   agentGaii: string,
   opts?: DmPageOpts,
-): Promise<DmPage> {
+): Promise<DmPage & { agentStopped?: boolean }> {
   // Exact participant match — the agent must be named in the thread itself. Resolving this by owner
   // would hand it every group thread anyone in the household belongs to.
   const groups = await storage.listConversationsForParticipant(agentGaii);
   const conversationIds = groups.map(g => g.id);
-  const page = !conversationIds.length
-    ? await storage.listDmsAddressedTo(agentGaii, opts)
-    : await storage.listDmsAddressedTo(agentGaii, {
-      ...opts,
-      groupScope: { mailboxGhii: deliveryTargetFor(agentGaii), conversationIds },
-    });
-  return { ...page, messages: await withReactions(storage, page.messages) };
+  // A STOPPED agent's own inbox ends at its stop: what people sent it since waits until it is started,
+  // as its other own reads of new work do (stop rule point 9, services/agent/own-work-reads.ts, by the
+  // cut of services/agent/stopped-since.ts).
+  const before = await stoppedSince(storage, agentGaii);
+  const page = await storage.listDmsAddressedTo(agentGaii, {
+    ...opts,
+    ...(conversationIds.length ? { groupScope: { mailboxGhii: deliveryTargetFor(agentGaii), conversationIds } } : {}),
+    ...(before ? { before } : {}),
+  });
+  return { ...page, messages: await withReactions(storage, page.messages), ...(before ? { agentStopped: true } : {}) };
 }

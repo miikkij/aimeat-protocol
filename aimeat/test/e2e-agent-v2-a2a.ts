@@ -31,6 +31,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-a2a
  * @version-history
+ *   2026-12-16 -- The read test for the memory:read-only agent asserts the task:read refusal (Lifecycle
+ *     Central decision decision-a2a-task-reads-ask-the-same-rule-as-rest); the rule's own tests are in
+ *     test/e2e-a2a-task-reads.ts.
  *   2026-11-08 -- A seller whose account is deactivated is neither quoted nor paid over A2A, and the same
  *     offering sells and delivers after reactivation (secaudit2026nov08b round 15,
  *     a2a-foreign-handler/deactivated-provider-offering-quoted-and-charged).
@@ -723,10 +726,9 @@ async function run(): Promise<void> {
             `the push delete should be refused too, got ${JSON.stringify(del.error)}`);
     });
 
-    await test('and the reads that its REST twins leave ungated still work for that agent', async () => {
+    await test('and the task reads ask task:read, as their REST twins do (decided 2026-12-16; the read asked no word before)', async () => {
         const r = await rpc(a.owner, worker.name, reader.token, 'GetTask', { id: taskId });
-        assert(!r.error, `a task read should not need a scope, got ${JSON.stringify(r.error)}`);
-        assert(r.result.id === taskId, 'and it is the task');
+        assert(!!r.error && String(r.error.message).includes('task:read'), `tasks/get should be refused for task:read, got ${JSON.stringify(r.error ?? r.result)?.slice(0, 200)}`);
     });
 
     // ── 6. The OASF record: the same agent, for a directory rather than a caller (V6c) ──

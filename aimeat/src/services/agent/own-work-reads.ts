@@ -28,6 +28,10 @@
  *       /v1/agents/v2/messages/{id}; the list is also aimeat_v2_message_list). A v2 turn has no read
  *       state, so the cut is by time: a reader that catches up with `since` then misses nothing after
  *       it is started.
+ *     - the agent's own DM inbox (aimeat_dm_inbox, GET /v1/messages/agent-inbox) ends at the moment it
+ *       was stopped, by the same cut (services/agent/stopped-since.ts), so the messages people sent it
+ *       while it was stopped wait until it is started (services/agent/dm-reads.ts readAgentDmInbox;
+ *       decision of 2026-12-16).
  *
  *   aimeat_message_inbox and aimeat_task_list gave a stopped agent its waiting work until 2026-12-15,
  *   while GET /v1/agents/:name/messages/inbox and GET /v1/agents/:name/tasks held it (portion 15
@@ -41,6 +45,9 @@
  *   const { messages, agentStopped, contentRiskWarning } = await ownPendingMessages({ storage, config }, caller, agentGaii);
  *   if (await ownWaitingTaskHeld(storage, caller.principal, task)) refuse(ownWaitsRefusal('task'));
  * @version-history
+ *   2026-12-16 — stoppedSince moved to services/agent/stopped-since.ts, so the agent's own DM inbox ends at
+ *     its stop by the same cut without an import cycle (Lifecycle Central decision
+ *     decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w, security review portion 20).
  *   2026-12-16 — ownReadHeld, ownWaitingTaskHeld, ownTurnsWhileStopped and ownTurnHeld: the message
  *     history, the Messages overview and thread list, a queued task read by its id and the Agent v2
  *     turns hold the waiting work too (coherence C5). ownTaskPageWhileStopped reads one page, the queued
@@ -54,8 +61,7 @@ import type { Storage, AgentMessageRecord, AgentTaskRecord, AgentV2MessageRecord
 import { riskForRead, agentMessageRiskItems, withRisk, type RiskReader } from '../content/risk-read.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import { agentIsStopped } from './stop.js';
-import { isStopped, stoppedView } from './stop-rules.js';
-import { isValidGAII } from '../../utils/gaii.js';
+import { stoppedSince } from './stopped-since.js';
 
 /**
  * The agent's own pending messages: none while it is stopped, and `agentStopped` says why. Each
@@ -111,14 +117,6 @@ export function ownWaitsRefusal(what: 'task' | 'turn'): { status: 409; code: 'AG
         code: 'AGENT_STOPPED',
         message: `This ${what} waits: you are stopped, and a stopped agent takes no new work. It is yours to read after your owner starts you.`,
     };
-}
-
-/** When the caller's own agent record says it was stopped, or null when it is not stopped. */
-async function stoppedSince(storage: Pick<Storage, 'getAgent'>, self: string): Promise<string | null> {
-    if (!isValidGAII(self)) return null;
-    const agent = await storage.getAgent(self);
-    if (!agent || !isStopped(agent)) return null;
-    return stoppedView(agent).stopped_at;
 }
 
 /**

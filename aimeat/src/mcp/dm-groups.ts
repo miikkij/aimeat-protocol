@@ -11,6 +11,9 @@
  * @structure registerDmGroupTools(mcp, storage, config, peers, caller)
  * @usage import { registerDmGroupTools } from './dm-groups.js';
  * @version-history
+ *   2026-12-16 — aimeat_dm_group_get: a group the agent reaches only through its owner answers with
+ *     messages:read-as-owner, as GET /v1/messages/groups/:conversationId (decision of 2026-12-16,
+ *     security review portion 20).
  *   v1.0.0 — 2026-10-21 — Initial (wish-ryhm-keskustelu-viestit-puolelle).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -34,6 +37,7 @@ const failed = (f: Pick<GroupFailure, 'message' | 'members'> & { code: string })
   f.members ? `${f.message} ${JSON.stringify({ members: f.members })}` : f.message);
 
 const AS_OWNER_SCOPE = 'messages:send-as-owner';
+const READ_AS_OWNER_SCOPE = 'messages:read-as-owner';
 
 export function registerDmGroupTools(
   mcp: McpServer,
@@ -82,7 +86,9 @@ export function registerDmGroupTools(
     inputSchema: zodShapeFor('aimeat_dm_group_get'),
     annotations: annotationsFor('aimeat_dm_group_get'),
   }, async ({ conversation_id }) => {
-    const view = await readGroupFor(ctx, conversation_id, caller().principal);
+    // A group the agent reaches only through its owner needs messages:read-as-owner (group.ts readsGroupThread).
+    const c = caller();
+    const view = await readGroupFor(ctx, conversation_id, c.principal, c.has(READ_AS_OWNER_SCOPE));
     return view ? text(view) : toolError('CONVERSATION_NOT_FOUND', 'No such group.');
   });
 

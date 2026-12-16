@@ -8,6 +8,8 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-16 -- listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
+ *     (security review portion 20). Parity with PostgreSQL.
  *   v1.10.0 -- 2026-11-10 -- listConversationsForParticipantsAll: many identities' group threads in one
  *     statement.
  *   v1.9.0 -- 2026-10-26 -- Reactions on a single message (direct_message_reactions, Postgres 0118) and
@@ -231,7 +233,7 @@ export function listConversation(
 export function listDmsAddressedTo(
   db: Database.Database,
   recipientGhii: string,
-  opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] } },
+  opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] }; before?: string },
 ): { messages: DirectMessageRecord[]; total: number } {
   const page = opts?.page ?? 1;
   const perPage = opts?.perPage ?? 20;
@@ -245,6 +247,11 @@ export function listDmsAddressedTo(
   if (ids.length) {
     where += ` OR (ownerGhii = ? AND conversationId IN (${ids.map(() => '?').join(',')}) AND senderGhii <> ?)`;
     params.push(opts!.groupScope!.mailboxGhii, ...ids, recipientGhii);
+  }
+  // `before`: a stopped agent's own inbox ends at its stop (services/agent/dm-reads.ts).
+  if (opts?.before) {
+    where = `(${where}) AND createdAt < ?`;
+    params.push(opts.before);
   }
   const total = (db.prepare(
     `SELECT COUNT(*) as cnt FROM direct_messages WHERE ${where}`,

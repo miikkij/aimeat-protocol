@@ -29,12 +29,16 @@
  *   - setParticipants() — replace the membership (a support thread re-resolves its operators)
  *   - emitGroupChange() — the live `messages` event, to the thread's own mailboxes only
  *   - threadAddressFor() — the address a group's copies carry
+ *   - isParticipant() / readsGroupThread() — who writes in a thread, and who reads it
  *   A person's own groups (create, members, leave, invitations) are in conversation-group-manage.ts.
  * @usage
  *   const convo = await createGroupConversation(ctx, { createdBy, participants, subject });
  *   await sendGroupMessage(ctx, { conversationId: convo.id, senderGhii, body });
  * @version-history
  *   2026-12-16 — A message to a group reaches a member account's person at home as a copy (federation phase B.3).
+ *   2026-12-16 -- readsGroupThread: who reads a thread's members and copies. An agent that reaches a thread
+ *     only through its owner reads it with messages:read-as-owner (decision of 2026-12-16, security review
+ *     portion 20, F-e1ef85b283).
  *   v1.7.0 -- 2026-11-21 -- Each other participant's copy goes to the content risk marks (a shared write,
  *     or intake for a message from another node).
  *   v1.6.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
@@ -103,6 +107,20 @@ export function threadAddressFor(convo: Pick<ConversationRecord, 'id' | 'alias'>
  */
 export function isParticipant(convo: ConversationRecord, identity: string): boolean {
   return convo.participants.some(p => p === identity || isSameOwner(p, identity));
+}
+
+/**
+ * May `reader` READ this thread: its members and its copies? A reader named in the thread by its own
+ * identity may, and so may the account itself (a person reads their own mailbox, where every copy of
+ * their agents lands). An agent or an ecosystem app that reaches the thread only through its owner
+ * (isParticipant) reads the owner's copies only with messages:read-as-owner (`readsOwnerMailbox`), as
+ * the 1:1 read asks (services/agent/dm-reads.ts). Writing into the thread is isParticipant, unchanged
+ * (Lifecycle Central decision decision-an-agent-reads-its-owner-s-group-dm-copies-with-messages-rea).
+ */
+export function readsGroupThread(convo: ConversationRecord, reader: string, readsOwnerMailbox: boolean): boolean {
+  if (convo.participants.includes(reader)) return true;
+  if (!isParticipant(convo, reader)) return false;
+  return deliveryTargetFor(reader) === reader || readsOwnerMailbox;
 }
 
 export type GroupSendResult =

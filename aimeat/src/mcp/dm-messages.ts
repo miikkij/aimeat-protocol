@@ -12,6 +12,9 @@
  * @structure registerDmMessageTools(mcp, storage, config, getAgentGaii, peers, scopes, caller)
  * @usage import { registerDmMessageTools } from './dm-messages.js';
  * @version-history
+ *   2026-12-16 — aimeat_dm_inbox: a stopped agent's own inbox ends at its stop and says `agent_stopped`, as
+ *     GET /v1/messages/agent-inbox does (services/agent/dm-reads.ts; decision of 2026-12-16, security
+ *     review portion 20).
  *   2026-12-15 — aimeat_dm_thread_as_owner and aimeat_dm_inbox_as_owner carry the content risk marks of an
  *     outside sender's words and the warning line, from the shared mailbox reads, as their REST twins
  *     and aimeat_dm_thread do (F-93689d5dd5). Moves with no change in behaviour (portion 15 coherence
@@ -695,7 +698,8 @@ export function registerDmMessageTools(
         async ({ page, per_page }) => {
             const agentGaii = getAgentGaii();
             const mailboxOwnerGhii = ownerGhiiOf(agentGaii);
-            const { messages, total } = await readAgentDmInbox(storage, agentGaii, { page: page ?? 1, perPage: per_page ?? 20 });
+            // A stopped agent's own inbox ends at its stop, and says `agent_stopped` (services/agent/dm-reads.ts).
+            const { messages, total, agentStopped } = await readAgentDmInbox(storage, agentGaii, { page: page ?? 1, perPage: per_page ?? 20 });
             // The content risk marks travel with each message; a held one's words are left out
             // (services/content/risk-read.ts).
             const rr = await riskForRead({ storage, config }, caller(), messageRiskItems(messages));
@@ -718,6 +722,7 @@ export function registerDmMessageTools(
                             created_at: m.createdAt,
                         } as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive'])),
                         total,
+                        ...(agentStopped ? { agent_stopped: true } : {}),
                     }),
                 }],
             };

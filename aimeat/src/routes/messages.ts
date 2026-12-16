@@ -21,6 +21,9 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-16 — GET /v1/messages/agent-inbox: a stopped agent's own inbox ends at its stop and says
+ *     `agent_stopped` (decision-a-stopped-agent-s-dm-inbox-holds-the-messages-that-arrived-w, security
+ *     review portion 20).
  *   2026-12-15 — GET /v1/messages/inbox, /conversations, /conversations/:id and /overview give an app or
  *     an agent reading in the owner's name the content risk marks of an outside sender's words and the
  *     `content_risk_warning` line, as /agent-inbox and /agent-thread do (F-93689d5dd5).
@@ -620,13 +623,14 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     const agentGhii = resolve(req);
     const page = Math.max(1, parseInt(req.query.page as string || '1', 10));
     const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string || '20', 10)));
-    const { messages, total } = await readAgentDmInbox(storage, agentGhii, { page, perPage });
+    // A stopped agent's own inbox ends at its stop, and says `agent_stopped` (services/agent/dm-reads.ts).
+    const { messages, total, agentStopped } = await readAgentDmInbox(storage, agentGhii, { page, perPage });
     // Each message carries its record: a private message's record resolves for nobody but its
     // owner at /v1/provenance/:id, so the reading agent learns how it was made here (aiprov D6).
     // And its content risk marks; a held one's words are left out (services/content/risk-read.ts).
     const rr = await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), messageRiskItems(messages));
     const shown = withMessageAddresses(config.baseUrl, null, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive']));
-    res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), messages: shown, total, page, per_page: perPage }));
+    res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), messages: shown, total, page, per_page: perPage, ...(agentStopped ? { agent_stopped: true } : {}) }));
   });
 
   /* ── GET /v1/messages/agent-thread/:conversationId — full DM thread as the calling agent sees it ── */

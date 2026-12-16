@@ -38,6 +38,9 @@
  *     invitation copy says to answer with as_owner (change-prover run of phase B.3).
  *   v1.2.0 — 2026-12-16 — A person of another server joins through their member account here, and their home hears of the
  *     invitation or the add (federation phase B.3).
+ *   2026-12-16 — readGroupFor asks readsGroupThread (group.ts): an agent that reaches a group only through
+ *     its owner reads its members with messages:read-as-owner; sending and managing members unchanged
+ *     (decision-an-agent-reads-its-owner-s-group-dm-copies-with-messages-rea, security review portion 20).
  *   v1.1.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.group_invitation, group_added and their _untitled forms).
  *   v1.1.0 — 2026-10-26 — classifyMember adds a colleague directly on a node with members see each other
@@ -47,7 +50,7 @@
 import type { ConversationRecord, DirectMessageAttachment } from '../../storage/interface.js';
 import type { DeliveryCtx } from '../message/delivery.js';
 import {
-  MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, sendGroupMessage,
+  MAX_GROUP_PARTICIPANTS, createGroupConversation, emitGroupChange, isParticipant, readsGroupThread, sendGroupMessage,
 } from './group.js';
 import { acceptedSameAccount } from '../contact/same-account.js';
 import { areColleagues } from '../colleagues.js';
@@ -100,12 +103,14 @@ export function groupView(convo: ConversationRecord, reader: string): GroupView 
 }
 
 /**
- * The group as `reader` is told it, or null when there is no such group or the reader is not in it.
- * The two answers are one on purpose: the subject and the members are the members' business.
+ * The group as `reader` is told it, or null when there is no such group or the reader may not read it.
+ * The two answers are one on purpose: the subject and the members are the members' business. The rule
+ * is the thread read's (group.ts readsGroupThread): an agent that reaches the group only through its
+ * owner reads it with messages:read-as-owner (`readsOwnerMailbox`; decision of 2026-12-16).
  */
-export async function readGroupFor(ctx: Pick<DeliveryCtx, 'storage'>, conversationId: string, reader: string): Promise<GroupView | null> {
+export async function readGroupFor(ctx: Pick<DeliveryCtx, 'storage'>, conversationId: string, reader: string, readsOwnerMailbox = false): Promise<GroupView | null> {
   const convo = await ctx.storage.getConversation(conversationId);
-  return convo && isParticipant(convo, reader) ? groupView(convo, reader) : null;
+  return convo && readsGroupThread(convo, reader, readsOwnerMailbox) ? groupView(convo, reader) : null;
 }
 
 /** The live member account here of `homeGhii`, a person of another server, or null. */

@@ -13,6 +13,8 @@
  * @structure HubIdentities({ item })
  * @usage html`<${HubIdentities} item=${item} />`
  * @version-history
+ *   2026-12-16 — A checked identity says "Checked at <host>", the host the node read the document from
+ *     (decision-an-agent-identity-check-shows-the-host-it-was-checked-at, security review portion 20).
  *   v1.0.0 — 2026-12-13 — Initial (wish-agentin-muut-identiteetit-n-kyviin-hello-integraatio-kartoit).
  */
 import { h } from 'preact';
@@ -72,7 +74,11 @@ export function HubIdentities({ item }) {
   };
 
   const verify = (row) => run(() => apiPost(`/v1/agents/${name}/identities/verify`, { system: row.system, id: row.id }),
-    (out) => (out?.data?.identity?.status === 'verified' ? w('ids.verifiedNow', 'Checked: the document holds this agent\'s key.') : (out?.data?.identity?.checkError || w('ids.notVerified', 'The check did not pass.'))));
+    (out) => (out?.data?.identity?.status === 'verified'
+      ? (out.data.identity.verifiedHost
+        ? w('ids.verifiedNowAt', 'Checked at {host}: the document there holds this agent\'s key.').replace('{host}', out.data.identity.verifiedHost)
+        : w('ids.verifiedNow', 'Checked: the document holds this agent\'s key.'))
+      : (out?.data?.identity?.checkError || w('ids.notVerified', 'The check did not pass.'))));
   const remove = (row) => run(() => apiDelete(`/v1/agents/${name}/identities`, { system: row.system, id: row.id }), () => w('ids.removed', 'Removed.'));
   const add = () => run(async () => {
     const out = await apiPut(`/v1/agents/${name}/identities`, { identities: [{ system, id: id.trim(), ...(url.trim() ? { url: url.trim() } : {}) }] });
@@ -80,8 +86,11 @@ export function HubIdentities({ item }) {
     return out;
   }, () => w('ids.added', 'Added.'));
 
+  // A passed check names the host it read the document from; one checked before the host was stored says "Checked".
   const status = (row) => (row.status === 'verified'
-    ? html`<${Mark} kind="status" tone="fine">✓ ${w('ids.status.verified', 'Checked')}<//>`
+    ? html`<${Mark} kind="status" tone="fine">✓ ${row.verifiedHost
+      ? w('ids.status.verifiedAt', 'Checked at {host}').replace('{host}', row.verifiedHost)
+      : w('ids.status.verified', 'Checked')}<//>`
     : row.status === 'added_by_owner'
       ? html`<${Mark} kind="status">${w('ids.status.owner', 'You added it')}<//>`
       : html`<${Mark} kind="status" tone="attention">${w('ids.status.claimed', 'The agent said so')}<//>`);

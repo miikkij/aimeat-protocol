@@ -14,6 +14,10 @@
  * @version-history
  *   2026-12-16 -- e2e-compliance-usecase-patch.ts joins the list (not the guard tier): one use case of the
  *     AI Act register changed, added from the draft or removed, and an app's delete taking its entry.
+ *   2026-12-16 -- e2e-a2a-task-reads.ts and e2e-agent-reads-decided.ts join the list (not the guard tier): the
+ *     A2A task reads ask the classic task rule, an agent reads its owner's group DM copies only with
+ *     messages:read-as-owner, a sibling reads a task's detail by the list's rule, and a stopped agent's DM
+ *     inbox holds what arrived while it was stopped (security review portion 20, decisions of 2026-12-16).
  *   2026-12-16 -- e2e-agent-work-reads.ts joins the list (not the guard tier): who reads an agent's v2
  *     turns and a delivery target by its id over A2A, and what a stopped agent's own reads hold back
  *     (security review portion 19).
@@ -1256,6 +1260,12 @@ const ALL_SUITES = [
     // roster, work made over REST reads over A2A. Also measures the per-method scope gate the
     // route-scope exemption for this door promises.
     'test/e2e-agent-v2-a2a.ts',
+    // The A2A task reads ask task:read and the classic task rule, and a task's history holds the
+    // turns the caller may read (decision of 2026-12-16).
+    'test/e2e-a2a-task-reads.ts',
+    // An agent reads its owner's group DM copies with messages:read-as-owner, a sibling reads a task's
+    // detail by the list's rule, and a stopped agent's DM inbox holds what arrived while it was stopped.
+    'test/e2e-agent-reads-decided.ts',
     // Agent v2 V6b: an AIMEAT agent presented to a code editor over ACP. The editor in the
     // suite is the SDK's own client on the other end of an in-memory stream pair, so what is
     // expected of our side is decided by the protocol rather than by us; everything below

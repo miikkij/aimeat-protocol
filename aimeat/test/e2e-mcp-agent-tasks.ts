@@ -23,6 +23,9 @@
  *   block above it says why a second node is the only way to reach that state.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-agent-tasks
  * @version-history
+ *   2026-12-16 — The bystander sibling holds task:read without agent:write, so it still proves the refusal
+ *     after a sibling with both words reads a task's detail (Lifecycle Central decision
+ *     decision-a-sibling-agent-reads-a-task-s-detail-by-the-same-rule-as-th).
  *   2026-12-15 — Rule 2b: the other agent's task is read back after the refused decline.
  *   2026-12-14 — The first plan is read back on aimeat_task_get in its own test: two todos, in order.
  *   2026-12-14 — aimeat_task_propose_todos refused to another owner's agent before the first plan, and the task
@@ -187,10 +190,10 @@ async function setup(label: string, mode: string, base: string = BASE) {
  * one that is merely nearby — and setup() makes a fresh owner every time, which is the wrong axis
  * for a read rule that turns on who ordered rather than on who owns.
  */
-async function siblingSession(base: Awaited<ReturnType<typeof setup>>, name: string): Promise<Session> {
+async function siblingSession(base: Awaited<ReturnType<typeof setup>>, name: string, scopes: string[] = ['*']): Promise<Session> {
     const ag = await json('/v1/agents', {
         method: 'POST', headers: { Authorization: `Bearer ${base.ownerToken}` },
-        body: JSON.stringify({ name, owner: base.owner, capabilities: [], mode: 'interactive', scopes: ['*'] }),
+        body: JSON.stringify({ name, owner: base.owner, capabilities: [], mode: 'interactive', scopes }),
     }, base.base);
     assert(ag.status === 201, `sibling ${name}: ${ag.status} ${JSON.stringify(ag.body?.error)}`);
     const gaii = ag.body.data.agent.gaii as string;
@@ -413,8 +416,10 @@ async function run() {
         const asReceiver = await callTool(runner.session, 'aimeat_task_get', { task_id: taskId });
         assert(!asReceiver.isError, 'the agent the task is FOR still reads it');
 
-        // And a third same-owner agent that neither ordered nor received it does not.
-        const bystander = await siblingSession(runner, `bystander${Date.now() % 100000}`);
+        // And a third same-owner agent that neither ordered nor received it does not. Its words leave out
+        // agent:write: with task:read and agent:write a sibling reads the task it may list (decision of
+        // 2026-12-16, decision-a-sibling-agent-reads-a-task-s-detail-by-the-same-rule-as-th).
+        const bystander = await siblingSession(runner, `bystander${Date.now() % 100000}`, ['task:read', 'task:write', 'messages:send', 'memory:read']);
         const asBystander = await callTool(bystander, 'aimeat_task_get', { task_id: taskId });
         assert(asBystander.isError, 'an uninvolved sibling must not read it');
         assert(asBystander.text.includes('did not create it'), `the refusal says why: ${asBystander.text.slice(0, 160)}`);

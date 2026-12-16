@@ -19,6 +19,8 @@
  *   - POST /v1/messages/groups/:conversationId/invitation        -- accept or decline
  * @usage registerGroupRoutes(router, config, storage, peers);  (from messagesRouter, before /:id routes)
  * @version-history
+ *   2026-12-16 — GET /v1/messages/groups/:conversationId: a group the agent reaches only through its owner
+ *     answers with messages:read-as-owner (decision of 2026-12-16, security review portion 20).
  *   v1.0.0 — 2026-10-21 — Initial (wish-ryhm-keskustelu-viestit-puolelle).
  */
 import type { Request, Response, Router } from 'express';
@@ -39,6 +41,7 @@ import {
 } from '../services/conversation/group-manage.js';
 
 const AS_OWNER_SCOPE = 'messages:send-as-owner';
+const READ_AS_OWNER_SCOPE = 'messages:read-as-owner';
 
 export function registerGroupRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
   const ctx = { config, storage, peers };
@@ -108,7 +111,9 @@ export function registerGroupRoutes(router: Router, config: AimeatConfig, storag
   /* ── GET /v1/messages/groups/:conversationId — the members, for a member ── */
   router.get('/v1/messages/groups/:conversationId', ...guard, requireScope('messages:read'), async (req, res) => {
     // Somebody who is not in the group is told the same as for a group that does not exist.
-    const view = await readGroupFor(ctx, req.params.conversationId as string, callerOf(req, config.nodeId, storage).principal);
+    // A group the agent reaches only through its owner needs messages:read-as-owner (group.ts readsGroupThread).
+    const caller = callerOf(req, config.nodeId, storage);
+    const view = await readGroupFor(ctx, req.params.conversationId as string, caller.principal, caller.has(READ_AS_OWNER_SCOPE));
     if (!view) {
       res.status(404).json(error(config.nodeId, 'CONVERSATION_NOT_FOUND', 'No such group.'));
       return;

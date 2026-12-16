@@ -12,13 +12,11 @@
  *   is deliberately not admitted here; it reads through mayReadTask with task:read. An MCP session
  *   is the agent itself, so for a tool the rule is "the task is mine".
  *
- *   READING A TASK (mayReadTask): the same, plus the agent that ordered the task (`createdBy`) and a
- *   same-owner app grant holding task:read. The REST detail and events reads and aimeat_task_get
- *   ask this one rule. Another agent of the same owner holding task:read and agent:write lists the
- *   agent's tasks (task-rules.ts mayManageSiblingTasks) and is not admitted here:
- *   test/e2e-mcp-agent-tasks.ts asserts that a sibling that neither ordered nor received the task is
- *   refused it, so one rule for the list and the detail is the owner's decision (security review
- *   portion 19, coherence remark 1).
+ *   READING A TASK (mayReadTask): the same, plus the agent that ordered the task (`createdBy`), a
+ *   same-owner app grant holding task:read, and another agent of the same owner holding task:read and
+ *   agent:write (task-rules.ts mayManageSiblingTasks), the rule that lists the agent's tasks, so the
+ *   list and the detail answer one rule (Lifecycle Central decision of 2026-12-16). The REST detail and
+ *   events reads and aimeat_task_get ask this one rule.
  *
  *   GIVING WORK (taskCreateTarget): the owner in person on their own agent (QA audit 2026-10-16,
  *   S2-03), an agent of the same owner, or a same-owner app grant holding task:write.
@@ -29,6 +27,9 @@
  *   const found = await taskToActOn({ storage, config }, req.auth!, id);   // a tool: caller().auth
  *   if (!found.ok) refuse(found.code);
  * @version-history
+ *   2026-12-16 — mayReadTask admits another agent of the same owner holding task:read and agent:write,
+ *     which lists the same tasks (decision-a-sibling-agent-reads-a-task-s-detail-by-the-same-rule-as-th,
+ *     security review portion 20, portion 19 coherence remark 1).
  *   2026-12-16 — taskToRead: the read by id the detail, the events and aimeat_task_get share, which
  *     refuses a queued task to its own stopped agent with AGENT_STOPPED (security review portion 19,
  *     coherence C5).
@@ -43,6 +44,7 @@ import type { Storage, AgentRecord, AgentTaskRecord } from '../../storage/interf
 import { isOwnerInPerson, isValidGAII, mayActOnAgent } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { ownWaitingTaskHeld, ownWaitsRefusal } from './own-work-reads.js';
+import { mayManageSiblingTasks } from './task-rules.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 
@@ -76,6 +78,12 @@ export function mayReadTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGa
         && task.ownerGaii === `${auth.owner}@${nodeId}`) return true;
     if (auth.roles.includes('app') && scopeIsCovered([...(auth.scopes ?? [])], 'task:read')) {
         return task.ownerGaii === `${auth.owner}@${nodeId}`;
+    }
+    // Another agent of the same owner holding task:read and agent:write: the rule that lists the
+    // agent's tasks (create-read.ts, sibling-tasks.ts) reads one of them too (decision of 2026-12-16).
+    if (!auth.federated && !auth.roles.includes('app') && task.ownerGaii === `${auth.owner}@${nodeId}`
+        && mayManageSiblingTasks({ ownerInPerson: isOwnerInPerson(auth), app: false, principal: auth.sub, scopes: [...(auth.scopes ?? [])] }, task.agentGaii, 'task:read')) {
+        return true;
     }
     return false;
 }

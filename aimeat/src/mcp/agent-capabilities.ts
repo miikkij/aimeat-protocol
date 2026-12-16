@@ -12,6 +12,8 @@
  *   import { registerAgentCapabilityTools } from './agent-capabilities.js';
  *   registerAgentCapabilityTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-16 — aimeat_agent_identities verify answers `message`, "Checked at <host>: …" when the check
+ *     passed (decision-an-agent-identity-check-shows-the-host-it-was-checked-at, security review portion 20).
  *   2026-12-13 — aimeat_hello_test: the capability test of the introduction (services/onboarding/capability-test.ts).
  *   2026-12-13 — aimeat_agent_identities: the agent's own identities in other systems (list, report,
  *     verify), through services/agent/identities.ts, which the REST routes call too.
@@ -133,7 +135,8 @@ export function registerAgentCapabilityTools(
                 return refuse('INVALID_INPUT', 'action "verify" takes system and id of one of your identities.');
             }
             const out = await verifyIdentity(deps, agentGaii, system.trim().toLowerCase(), id.trim());
-            return out.ok ? answer({ verified: out.verified, identity: out.identity }) : refuse(out.code, out.message);
+            // `message` names the host the check read, as POST .../identities/verify does.
+            return out.ok ? answer({ verified: out.verified, message: out.message, identity: out.identity }) : refuse(out.code, out.message);
         },
     );
 

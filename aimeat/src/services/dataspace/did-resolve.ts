@@ -19,6 +19,8 @@
  *   didCacheSize · DID_CACHE_MAX
  * @usage const doc = await resolveDid(did, { fetchJson, allowOrigins }); const key = pickKey(doc, kid, 'capabilityInvocation');
  * @version-history
+ *   2026-12-16 — FetchJson answers `url`, the address the document came from after any redirect, so an
+ *     agent identity check names the host it read (services/agent/identities.ts; security review portion 20).
  *   v1.0.1 — 2026-11-02 — The document cache is bounded (DID_CACHE_MAX): the expired go first, then the
  *     oldest (secaudit2026nov02d round 13).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.5).
@@ -29,7 +31,8 @@ import { readJsonCapped } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 
 /** A JSON fetch: the status and the parsed body (null when it is not JSON). Injected in unit tests. */
-export type FetchJson = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; json: unknown }>;
+/** `url` in the answer: the address the document came from, after any redirect (absent: the one asked). */
+export type FetchJson = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ status: number; json: unknown; url?: string }>;
 
 /** The fetch every resolution uses unless one is given: safeFetch, with the operator's private origins. */
 export function defaultFetchJson(allowOrigins: readonly string[] = []): FetchJson {
@@ -43,7 +46,8 @@ export function defaultFetchJson(allowOrigins: readonly string[] = []): FetchJso
         });
         // A DID document or a presentation response is small; past 256 kB it is no answer.
         const body = await readJsonCapped(res, 256 * 1024);
-        return { status: res.status, json: body.ok ? body.value : null };
+        // The address the answer came from, after any redirect safeFetch followed.
+        return { status: res.status, json: body.ok ? body.value : null, ...(res.url ? { url: res.url } : {}) };
     };
 }
 

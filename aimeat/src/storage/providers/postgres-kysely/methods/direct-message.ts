@@ -9,6 +9,8 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-16 — listDmsAddressedTo takes `before`: a stopped agent's own DM inbox ends at its stop
+ *     (security review portion 20). Parity with the SQLite repo.
  *   v1.10.0 — 2026-11-09 — listConversationsForParticipants: many identities' group threads in one query.
  *   v1.9.0 — 2026-10-26 — Reactions on a single message ("DirectMessageReaction", migration 0118) and
  *     listDirectMessageCopies (every copy by "mid"). Parity with the SQLite repo.
@@ -218,14 +220,14 @@ export const directMessageMethods = {
     return { messages: rows.map(toDirectMessageRecord), total: Number(totalRow?.n ?? 0) };
   },
 
-  async listDmsAddressedTo(this: PostgresKyselyStorage, recipientGhii: string, opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] } }): Promise<{ messages: DirectMessageRecord[]; total: number }> {
+  async listDmsAddressedTo(this: PostgresKyselyStorage, recipientGhii: string, opts?: { page?: number; perPage?: number; groupScope?: { mailboxGhii: string; conversationIds: string[] }; before?: string }): Promise<{ messages: DirectMessageRecord[]; total: number }> {
     const page = opts?.page ?? 1;
     const perPage = opts?.perPage ?? 20;
     const group = opts?.groupScope;
     // A group message is addressed to the THREAD, so the recipient match below never finds one. When the
     // caller has established membership, the thread's rows in this identity's mailbox count as addressed
     // to it — minus what it sent itself, which belongs in a sent view and not in an inbox.
-    const base = this.db.selectFrom('DirectMessage').where(eb => {
+    const addressed = this.db.selectFrom('DirectMessage').where(eb => {
       const direct = eb.and([eb('recipientGhii', '=', recipientGhii), eb('direction', '=', 'inbound')]);
       if (!group?.conversationIds.length) return direct;
       return eb.or([direct, eb.and([
@@ -234,6 +236,8 @@ export const directMessageMethods = {
         eb('senderGhii', '<>', recipientGhii),
       ])]);
     });
+    // `before`: a stopped agent's own inbox ends at its stop (services/agent/dm-reads.ts).
+    const base = opts?.before ? addressed.where('createdAt', '<', new Date(opts.before)) : addressed;
     const rows = await base.selectAll().orderBy('createdAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     const totalRow = await base.select(this.db.fn.countAll<number>().as('n')).executeTakeFirst();
     return { messages: rows.map(toDirectMessageRecord), total: Number(totalRow?.n ?? 0) };
