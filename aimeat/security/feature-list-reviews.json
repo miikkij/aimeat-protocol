@@ -90,7 +90,7 @@
       "digest": "sha256:5f2c186df4758c21f4f8c183"
     },
     "5. Memory, files and search": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/routes/memory.ts",
         "aimeat/src/routes/memory/history.ts",
@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:22b21ff177ac73721695fb08"
+      "digest": "sha256:a912aa397b717c8872d8a738"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-16",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:fa7f4ded63d1cb0f59349d01"
+      "digest": "sha256:05b076b2105d4449fc5c78a7"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-16",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:f45f9e219f1ac3800424ce28"
+      "digest": "sha256:11cf63f6056b921424b45f1d"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
@@ -962,7 +962,7 @@
       "aimeat/src/routes/memory.ts": "7f04e5dd4346b09f",
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
-      "aimeat/src/routes/storage-files.ts": "d7908a0f6ffa70f8",
+      "aimeat/src/routes/storage-files.ts": "376f9ef0b8e77284",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/services/memory-bin-sweep.ts": "f52473451c0130f9",
       "aimeat/src/services/schema-lock-rule.ts": "cdd24287062eb450",
@@ -978,7 +978,7 @@
       "aimeat/src/services/organism-join-requests/requests.ts": "29d68da95f09792c",
       "aimeat/src/routes/organisms/membership.ts": "940add3ee485d3bf",
       "aimeat/src/routes/organisms/workspace-rows.ts": "d4edfefbc30d9299",
-      "aimeat/src/routes/organisms/intake.ts": "c75fd82170a01d18",
+      "aimeat/src/routes/organisms/intake.ts": "384960155000b8f8",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4328bcf908e5cc5e",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce",
       "aimeat/src/services/calendar-feed.ts": "8f7f8a44603aefc9",
@@ -1130,7 +1130,7 @@
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "4f5132383939c99e",
       "aimeat/src/data/library-packs/sdk-decide.ts": "9ec6d0ab969e6504",
       "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
-      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "ae9a3d20b28b0610",
+      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "b51f094f183d1d67",
       "aimeat/src/data/library-packs/sdk-labels.ts": "22c1a15ec66425fa",
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
       "aimeat/src/data/library-packs/sdk-offline.ts": "760a82cccc306020",
@@ -1141,7 +1141,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "5b1f09c2b0a30ce5",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "30d5345a76b0e0bc",
+      "aimeat/src/data/library-packs/sdk.ts": "5f213059ff8ab6f5",
       "aimeat/src/data/library-packs/translations.ts": "ae680fa0f16d1aae",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
       "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",

@@ -459,7 +459,7 @@
       "digest": "sha256:3bfeaef59953dc3bf05a49cc"
     },
     "node:aimeat-app-payments": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/app/products.ts",
         "aimeat/src/commerce/product-sale.ts",
@@ -469,7 +469,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:48f3bedb68597fd73a16d3bc"
+      "digest": "sha256:ce6a1e0cfb105e30d5bca00b"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-04",
@@ -496,7 +496,7 @@
       "digest": "sha256:855a4fea9e1017739b423a27"
     },
     "node:aimeat-extension-builder": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
@@ -506,7 +506,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:01f22bdd4cfbc49fda4e0723"
+      "digest": "sha256:8807d5b372c7c8b40a924128"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-16",
@@ -768,7 +768,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:321386518958c230415135d1",
+      "digest": "sha256:c0e47390520530f126548d91",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -795,7 +795,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:3e735601324bd583d3a36f0b",
+      "digest": "sha256:59566aac154f7b728e17d7a0",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -807,12 +807,12 @@
       "note": "Its verification runs against the shared stub harness; its contract is node:aimeat-subagent-brief, which the lead pastes into the brief."
     },
     "agent:note-writer": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "docs/pitfalls.md",
         ".claude/skills/aimeat-organism-records/SKILL.md"
       ],
-      "digest": "sha256:9f9667728055afff1eba08e0",
+      "digest": "sha256:720b9769b508d0a3b3093086",
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
@@ -1085,7 +1085,7 @@
       "aimeat/src/services/builder/extension-prompt.ts": "c5787fffe1444160",
       "aimeat/src/services/extension/ctx-contract.ts": "be565e99a4b305d6",
       "aimeat/src/services/extension/manifest.ts": "21aa19b661bca4b3",
-      "aimeat/src/services/extension-access/paywall.ts": "891677781af794e9",
+      "aimeat/src/services/extension-access/paywall.ts": "3a582f955424391a",
       "aimeat/src/routes/extensions/crud.ts": "38df83359da61e15",
       "aimeat/src/routes/extensions/instances.ts": "605862fb1d9f8a42",
       "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
@@ -1203,7 +1203,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "d3fe0e7f1eb8561b"
+      "aimeat/test/run-e2e-ci.ts": "18d93ba271a4d2a1"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "248dea228bf82418"
@@ -1211,13 +1211,13 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "d3fe0e7f1eb8561b"
+      "aimeat/test/run-e2e-ci.ts": "18d93ba271a4d2a1"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
     },
     "agent:note-writer": {
-      "docs/pitfalls.md": "053d6649f58d26e3",
+      "docs/pitfalls.md": "d734fdcd0d12c004",
       ".claude/skills/aimeat-organism-records/SKILL.md": "13283f127034ab15"
     },
     "agent:ui-conformance": {
@@ -1245,7 +1245,7 @@
       "aimeat/src/commerce/product-sale.ts": "8832488729c7173d",
       "aimeat/src/services/app/sale-readiness.ts": "bc21e2ca79884f4b",
       "aimeat/src/routes/apps/products.ts": "73f8843cf555c615",
-      "aimeat/src/static/sdk-libs/commerce/products.js": "dd9f3a32f721d34a",
+      "aimeat/src/static/sdk-libs/commerce/products.js": "314ccc2e9f869c56",
       "aimeat/src/static/sdk-libs/_core/purchases.js": "4ee0b98c93f2bb83",
       "aimeat/src/static/sdk-libs/iam/membership.js": "b6362ebfcaa941ee"
     },
