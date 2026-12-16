@@ -20,6 +20,9 @@
  * @structure agentAiKeysRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-16 — `:name` is read with agentGaiiFromIdentifier, so an agent's own GET
+ *     /v1/agents/me/ai-keys answers its settings; it answered 404 "No such agent" (security review
+ *     portion 20, coherence C1).
  *   v1.2.0 — 2026-10-05 — The AI call limit is counted per account in the service, so the MCP tools share it (secaudit 2026-10, C5).
  *     The key test counts it on the route (aiCallLimit) in place of the per-principal path limiter.
  *   v1.1.0 — 2026-09-28 — A key per provider (System 2 plan, V3): PUT takes `providers`
@@ -34,7 +37,7 @@ import { requireAuth } from '../auth/middleware.js';
 import { requireOwnerPrincipal, isOwnerPrincipal } from '../auth/account-security.js';
 import { aiCallLimit } from '../middleware/ai-call-limit.js';
 import { success, error } from '../middleware/envelope.js';
-import { resolveIdentity, buildGAII } from '../utils/gaii.js';
+import { resolveIdentity, agentGaiiFromIdentifier, parseGAII } from '../utils/gaii.js';
 import { AiCompletionError, completeForOwner } from '../services/ai/completion.js';
 import {
   agentAiView, writeAgentKey, clearAgentKey, writeAgentCap, AgentAiKeyError, type AgentAiModel,
@@ -62,9 +65,13 @@ export function agentAiKeysRouter(config: AimeatConfig, storage: Storage): Route
   /** The owner's GHII and the agent's GAII, or null when this owner has no such agent. */
   const target = async (req: Request): Promise<{ ownerGhii: string; agent: string; agentGaii: string } | null> => {
     const owner = req.auth!.owner;
-    const agent = req.params.name as string;
+    // A bare name or a whole GAII (/v1/agents/me/ai-keys is rewritten to the caller's GAII), as the
+    // other agent routes read `:name`; the name the settings are keyed by is the agent's own part
+    // (security review portion 20, coherence C1). The owner's agent list still fences it.
+    const agentGaii = agentGaiiFromIdentifier(req.params.name as string, owner, config.nodeId);
+    const agent = parseGAII(agentGaii)?.agent;
+    if (!agent) return null;
     const theirs = await storage.getAgentsByOwner(owner);
-    const agentGaii = buildGAII(agent, owner, config.nodeId);
     if (!theirs.some(a => a.gaii === agentGaii)) return null;
     return { ownerGhii: `${owner}@${config.nodeId}`, agent, agentGaii };
   };

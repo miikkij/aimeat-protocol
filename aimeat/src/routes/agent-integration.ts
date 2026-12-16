@@ -16,6 +16,9 @@
  *   - GET /v1/agents/:name/inbox            -- Consolidated inbox
  *   - GET /v1/agents/:name/integration-kit  -- Full integration kit JSON
  * @version-history
+ *   2026-12-16 — GET /v1/agents/:name/inbox: each pending message carries its content risk marks, a held
+ *     one has no preview, and the answer has the warning line, as GET .../messages/inbox gives the same
+ *     messages (security review portion 20, coherence C3). The comment no longer names a sibling's read.
  *   2026-11-15 — GET /v1/agents/:name/inbox reads the open tasks whole (up to 1000 per status) before
  *     its cursor and limit apply; it read `limit` rows of the store's updatedAt order first, so a walk
  *     with a small limit skipped tasks (E2E audit M037, found by the test written for it).
@@ -37,6 +40,8 @@ import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
 import { agentGaiiFromIdentifier, resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
 import { isStopped } from '../services/agent/stop-rules.js';
+import { agentMessagesForReader } from '../services/agent/message-history.js';
+import { callerOf } from '../middleware/caller.js';
 
 /* ── Cursor helpers for inbox pagination ── */
 
@@ -140,7 +145,7 @@ export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): 
 
     // Fetch queued and active tasks + pending messages. A stopped agent reading its OWN inbox gets
     // only the work it is already doing: queued tasks and unread messages wait until it is started
-    // (services/agent/stop-rules.ts). The owner, or a sibling agent, reading the same inbox sees all of it.
+    // (services/agent/stop-rules.ts). The owner reading the same inbox sees all of it.
     const held = isStopped(agent) && resolveIdentity(req.auth!, config.nodeId) === agentGaii;
     const [queuedResult, activeResult, pendingMessages] = await Promise.all([
       held ? { tasks: [] as Awaited<ReturnType<typeof storage.listAgentTasks>>['tasks'] } : openTasks(storage, agentGaii, 'queued'),
@@ -174,7 +179,10 @@ export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): 
         data: t as unknown as Record<string, unknown>,
       });
     }
-    for (const m of pendingMessages) {
+    // Each pending message with its content risk marks for an AI reader, and no preview of a held one,
+    // as GET .../messages/inbox hands the same messages (agentMessagesForReader; portion 20, coherence C3).
+    const markedMessages = await agentMessagesForReader({ storage, config }, callerOf(req, config.nodeId, storage), pendingMessages);
+    for (const m of markedMessages.messages) {
       allItems.push({
         type: 'pending_message',
         id: m.id,
@@ -182,9 +190,10 @@ export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): 
         data: {
           id: m.id,
           thread_id: m.threadId,
-          preview: m.content.substring(0, 100),
+          preview: m.content_risk?.held ? null : m.content.substring(0, 100),
           from: m.senderGaii,
           created_at: m.createdAt,
+          ...(m.content_risk ? { content_risk: m.content_risk } : {}),
         },
       });
     }
@@ -252,6 +261,7 @@ export function agentIntegrationRouter(config: AimeatConfig, storage: Storage): 
       queued_tasks: queuedTasks,
       active_tasks: activeTasks,
       pending_messages: messages,
+      ...(markedMessages.contentRiskWarning ? { content_risk_warning: markedMessages.contentRiskWarning } : {}),
       next_cursor: nextCursor,
       cursor_status: cursorStatus,
       has_more: hasMore,

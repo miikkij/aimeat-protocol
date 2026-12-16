@@ -9,6 +9,7 @@
  * @structure agentDirectiveMethods, agentActivityMethods, agentWebhookMethods, sharingGroupMethods
  * @usage Object.assign(SqliteStorage.prototype, agentDirectiveMethods, agentActivityMethods, agentWebhookMethods, sharingGroupMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — patchAgentDirectives (security review portion 20, F-19ece15f24).
  *   v1.0.0 — 2026-10-05 — 20 methods (getAgentDirectives, upsertAgentDirectives, deleteAgentDirectives, …)
  *     moved here from capability-agents.ts; appendDeliveryLog, listDeliveryLog, pruneDeliveryLog moved here
  *     from messaging.ts so the file mirrors postgres-kysely/methods/agent-misc.ts (secaudit 2026-10, M8).
@@ -18,6 +19,7 @@ import type {
   WebhookDeliveryLog,
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import type { AgentDirectivesSections } from '../../../repositories/agent-directives.repository.js';
 import * as sharingGroupRepo from '../repos/sharing-group.js';
 import * as agentDirectivesRepo from '../repos/agent-directives.js';
 import * as agentActivityRepo from '../repos/agent-activity.js';
@@ -34,6 +36,10 @@ export const agentDirectiveMethods = {
 
   async upsertAgentDirectives(this: SqliteStorage, record: AgentDirectivesRecord): Promise<AgentDirectivesRecord> {
     return agentDirectivesRepo.upsertAgentDirectives(this.db, record);
+  },
+
+  async patchAgentDirectives(this: SqliteStorage, agentGaii: string, sections: AgentDirectivesSections, updatedAt: string): Promise<AgentDirectivesRecord> {
+    return agentDirectivesRepo.patchAgentDirectives(this.db, agentGaii, sections, updatedAt);
   },
 
   async deleteAgentDirectives(this: SqliteStorage, agentGaii: string): Promise<boolean> {

@@ -14,6 +14,11 @@
  *   - GET /v1/agents/:name/refusals      -- calls the node refused this agent, still unresolved
  *   - POST /v1/agents/:name/refusals/decline -- the owner will not give those permissions
  * @version-history
+ *   2026-12-16 — Security review portion 20. POST /refusals/decline refuses another account's agent named
+ *     by its whole GAII (agentOfCallerAccount, F-80e636f18f). The event log of /activity/log and of
+ *     /activity/overview is services/agent/event-log.ts, which leaves a stopped agent's own read without
+ *     its queued tasks' events and says agent_stopped (coherence C5, remark 5). GET /:name/activity reads
+ *     only the extensions this agent installed and their jobs (F-c3e102841a).
  *   2026-11-26 — GET /:name/activity answers recorded_by_node, the node's own record of the agent's calls.
  *   2026-11-13 — GET /:name/activity reads the agent and its history through services/agent/activity-read.ts,
  *     the gate and reads aimeat_agent_activity calls (structure programme 2026-11, unit 2b).
@@ -42,7 +47,9 @@ import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
-import { agentGaiiFromIdentifier, ownerGhiiOf, mayActOnAgent } from '../utils/gaii.js';
+import { agentGaiiFromIdentifier, ownerGhiiOf, mayActOnAgent, agentOfCallerAccount, resolveIdentity } from '../utils/gaii.js';
+import { agentEventLog } from '../services/agent/event-log.js';
+import { ownReadHeld } from '../services/agent/own-work-reads.js';
 import { readAgentAccess, refusalView, scopeRequestView, declineRefusals } from '../services/agent/refusals.js';
 import { agentActivityFor } from '../services/agent/activity-read.js';
 import { tellPermissionAnswer, closePermissionAsk } from '../services/permission-ask-notice.js';
@@ -92,55 +99,11 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
     const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
     const perPage = Math.min(100, Math.max(1, parseInt(req.query.per_page as string, 10) || 20));
 
-    // Get the agent's tasks (up to 100 most recent)
-    const { tasks } = await storage.listAgentTasks(agentGaii, { perPage: 100 });
-
-    // Collect events from all tasks, tagged with task title
-    const allEvents: Array<{
-      id: string;
-      taskId: string;
-      taskTitle: string;
-      type: string;
-      message: string;
-      details?: Record<string, unknown>;
-      timestamp: string;
-    }> = [];
-
-    for (const task of tasks) {
-      const { events } = await storage.listTaskEvents(task.id, { page: 1, perPage: 100 });
-      for (const evt of events) {
-        allEvents.push({
-          id: evt.id,
-          taskId: evt.taskId,
-          taskTitle: task.title,
-          type: evt.type,
-          message: evt.message,
-          details: evt.details,
-          timestamp: evt.timestamp,
-        });
-      }
-    }
-
-    // Include onboarding step events
-    const onboarding = await storage.getOnboarding(agentGaii);
-    if (onboarding?.steps) {
-      for (const step of onboarding.steps) {
-        if (step.validatedAt) {
-          allEvents.push({
-            id: `onboarding-${step.id}`,
-            taskId: '',
-            taskTitle: 'Hello Integration',
-            type: step.status === 'passed' ? 'onboarding_passed' : step.status === 'failed' ? 'onboarding_failed' : 'onboarding_step',
-            message: `Step ${step.order}: ${step.title} -- ${step.status}`,
-            details: { stepId: step.id, validationMethod: step.validationMethod, ...step.details as Record<string, unknown> },
-            timestamp: step.validatedAt,
-          });
-        }
-      }
-    }
-
-    // Sort by timestamp descending
-    allEvents.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    // The events of the agent's 100 latest tasks and its onboarding steps, newest first
+    // (services/agent/event-log.ts, which the overview's first page reads too). A stopped agent's own
+    // read leaves out its queued tasks' events, as its task list leaves out the tasks (coherence C5).
+    const ownHeld = await ownReadHeld(storage, resolveIdentity(req.auth!, config.nodeId), agentGaii);
+    const allEvents = await agentEventLog(storage, agentGaii, { ownHeld });
 
     // Paginate
     const total = allEvents.length;
@@ -155,6 +118,7 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
         total,
         total_pages: Math.ceil(total / perPage),
       },
+      ...(ownHeld ? { agent_stopped: true } : {}),
     }, [
       { description: 'Activity stats', method: 'GET', url: `/v1/agents/${agentName}/activity` },
     ]));
@@ -185,8 +149,10 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
       return;
     }
 
-    const data = await activityOverviewDb.overview(agentGaii, agent);
-    res.json(success(config.nodeId, data));
+    // A stopped agent's own read: the log leaves out its queued tasks' events (event-log.ts).
+    const ownHeld = await ownReadHeld(storage, resolveIdentity(req.auth!, config.nodeId), agentGaii);
+    const data = await activityOverviewDb.overview(agentGaii, agent, { ownHeld });
+    res.json(success(config.nodeId, { ...data, ...(ownHeld ? { agent_stopped: true } : {}) }));
   });
 
   /* ── GET /v1/agents/:name/refusals -- What the node refused this agent, still unresolved ──
@@ -234,6 +200,13 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
   router.post('/v1/agents/:name/refusals/decline', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     const agentName = req.params.name as string;
     const agentGaii = resolveAgentGaii(req, agentName);
+    // An agent of the caller's own account only: a whole GAII in the path named another account's
+    // agent, whose refusals were declined and whose agent was told "no" (security review portion 20,
+    // F-80e636f18f). Asked before the read, so the answer says nothing about another account's agent.
+    if (!agentOfCallerAccount(req.auth, agentGaii, config.nodeId)) {
+      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
+      return;
+    }
     const agent = await storage.getAgent(agentGaii);
     if (!agent) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
@@ -274,14 +247,12 @@ export function agentActivityRouter(config: AimeatConfig, storage: Storage): Rou
     }
     const { agent, history, recorded } = read;
 
-    // Get scheduled jobs belonging to extensions installed by this agent
-    const allExtensions = await storage.listExtensions();
-    const agentExtNames = new Set(
-      allExtensions.filter(e => e.installedBy === agentGaii).map(e => e.name)
-    );
-    const allJobs = await storage.listScheduledJobs({ type: 'extension' });
-    const scheduledJobs = allJobs
-      .filter(job => job.extensionName && agentExtNames.has(job.extensionName))
+    // Scheduled jobs of the extensions this agent installed. Read by the installer and by each
+    // extension's name in storage: it read every extension and every extension job on the node on each
+    // call, the work growing with every account's (F-c3e102841a).
+    const agentExtNames = (await storage.listExtensions({ installedBy: agentGaii, lean: true })).map(e => e.name);
+    const agentJobs = (await Promise.all(agentExtNames.map(name => storage.listScheduledJobs({ type: 'extension', extensionName: name })))).flat();
+    const scheduledJobs = agentJobs
       .map(job => ({
         id: job.id,
         name: job.name,

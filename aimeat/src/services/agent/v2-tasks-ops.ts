@@ -20,10 +20,13 @@
  *   update answers which call actually moved it, and the loser is told so rather than being told
  *   nothing.
  *
- * @structure createTask() · listTasks() · getTask() · mayReadV2Task() · V2_TASK_NOT_YOURS · setTaskStatus() ·
- *   cancelTask() · announceTasksCancelled()
+ * @structure createTask() · listTasks() · getTask() · mayReadV2Task() · V2_TASK_NOT_YOURS · readV2Task() ·
+ *   listReadableV2Tasks() · setTaskStatus() · cancelTask() · announceTasksCancelled()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-16 — readV2Task and listReadableV2Tasks: the REST and MCP task reads ask mayReadV2Task, as
+ *     the A2A reads do (decision-a2a-task-reads-ask-the-same-rule-as-rest; security review portion 20,
+ *     F-93b62d6a59).
  *   2026-12-16 — mayReadV2Task and V2_TASK_NOT_YOURS: the classic task rule for a v2 task read, which the
  *     A2A task reads ask (Lifecycle Central decision decision-a2a-task-reads-ask-the-same-rule-as-rest,
  *     security review portion 20).
@@ -221,6 +224,33 @@ export const V2_TASK_NOT_YOURS = {
   ok: false as const, status: 403, code: 'ACCESS_DENIED',
   message: 'This task is between other principals of this account. An agent reads the tasks it created or works on; another agent\'s tasks need task:read and agent:write. The account holder gives these on the agent\'s page.',
 };
+
+/**
+ * One task by its id, read under the classic task rule (mayReadV2Task). GET
+ * /v1/agents/v2/tasks/:taskId and aimeat_v2_task_get read through it, as the A2A tasks/get does
+ * (decision-a2a-task-reads-ask-the-same-rule-as-rest, 2026-12-16; security review portion 20,
+ * F-93b62d6a59): they asked only task:read, so any agent of the account read every task on it.
+ */
+export async function readV2Task(storage: Storage, nodeId: string, auth: Principal, taskId: string): Promise<OpResult<AgentV2TaskRecord>> {
+  const out = await getTask(storage, auth, taskId);
+  if (!out.ok) return out;
+  if (!mayReadV2Task(auth, nodeId, out.value)) return V2_TASK_NOT_YOURS;
+  return out;
+}
+
+/**
+ * The roster under the same rule: the tasks of the account the caller may read (mayReadV2Task). GET
+ * /v1/agents/v2/tasks and aimeat_v2_task_list read through it. The account holder, an app grant with
+ * task:read and an agent holding task:read and agent:write keep the whole roster of the agents' work;
+ * any other agent lists the tasks it created or works on, so its page can be shorter than `limit`.
+ */
+export async function listReadableV2Tasks(
+  storage: Storage, nodeId: string, auth: Principal, filter: TaskFilter,
+): Promise<OpResult<AgentV2TaskRecord[]>> {
+  const out = await listTasks(storage, auth, filter);
+  if (!out.ok) return out;
+  return { ok: true, value: out.value.filter(t => mayReadV2Task(auth, nodeId, t)) };
+}
 
 /**
  * Move a task. Only the assignee or the account holder may: the status is the worker's testimony

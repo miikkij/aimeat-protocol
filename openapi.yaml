@@ -15759,6 +15759,11 @@ paths:
         An unrecognised status is REFUSED, not dropped: a filter that does not filter returns
         everything and reads as a working query, which is how a roster loop silently starts picking
         up finished work.
+
+        **Which tasks.** The account holder in person and an app grant holding `task:read` list the
+        account's tasks. An agent lists the tasks it created or works on, and another agent's tasks
+        when it also holds `agent:write`; the A2A and MCP lists answer the same rule, so an agent's
+        page can be shorter than `limit`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -15830,6 +15835,8 @@ paths:
                         type: object
                         properties:
                           task: { $ref: '#/components/schemas/AgentV2Task' }
+        '403':
+          description: ACCESS_DENIED. The task is between other principals of this account; an agent reads the tasks it created or works on, and another agent's with `task:read` and `agent:write`.
         '404':
           description: No such task on this account
 
@@ -84418,7 +84425,15 @@ paths:
                         type: object
                         properties:
                           task:
-                            $ref: '#/components/schemas/AgentTask'
+                            description: The existing task. A caller that may create work for the agent but not read its tasks (an app grant without task:read, another agent without task:read and agent:write) gets only its `id`, `status` and `createdAt`.
+                            oneOf:
+                              - $ref: '#/components/schemas/AgentTask'
+                              - type: object
+                                required: [id, status, createdAt]
+                                properties:
+                                  id: { type: string }
+                                  status: { type: string }
+                                  createdAt: { type: string, format: date-time }
                           deduplicated: { type: boolean, enum: [true] }
                           existing_task_id: { type: string }
                           deduplicated_reason:
@@ -84515,6 +84530,9 @@ paths:
                           agent_stopped:
                             type: boolean
                             description: Present and true only when the agent itself reads the list while it is stopped. Waiting tasks are left out until it is started.
+                          scan_capped:
+                            type: boolean
+                            description: Present and true when a bucket, search or time filter read only the newest 2000 tasks of a longer history. The tasks, the total and the counts are of those 2000.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -85235,7 +85253,9 @@ paths:
         Attach a per-context star rating (1–5) to a **done** task. The `context`
         is the quality dimension (factual/creative/code/…). Authorization: the
         task's owner (human) or a same-owner agent (e.g. the parent orchestrator
-        that delegated the work); an agent may not rate its own deliverable.
+        that delegated the work); an agent may not rate its own deliverable. An
+        app grant or an ecosystem app of the owner is refused with `403
+        ACCESS_DENIED`, whatever permissions it holds.
 
         **Source-grounding hard gate:** for the factual family
         (`factual`/`research`/`code`/`summarization`) an *agent* rater must set
@@ -85550,6 +85570,13 @@ paths:
                           agent_stopped:
                             type: boolean
                             description: Present and true only when the agent itself reads its inbox while it is stopped.
+                          pending_messages:
+                            type: array
+                            description: The unread messages, each with a 100-character `preview`. For an AI reader each carries `content_risk` when it was checked; a message held from the reader has `preview` null.
+                            items: { type: object, additionalProperties: true }
+                          content_risk_warning:
+                            type: string
+                            description: For an AI reader, when a pending message has risk marks and the reader's setting warns.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -110774,6 +110801,9 @@ paths:
                               total: { type: integer }
                               page: { type: integer }
                               per_page: { type: integer }
+                          content_risk_warning:
+                            type: string
+                            description: For an AI reader, when a message on the page has risk marks and the reader's setting warns. Each message then carries `content_risk`, as on GET /v1/agents/{name}/messages.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

@@ -20,13 +20,16 @@
  *
  *   GIVING WORK (taskCreateTarget): the owner in person on their own agent (QA audit 2026-10-16,
  *   S2-03), an agent of the same owner, or a same-owner app grant holding task:write.
- * @structure mayActOnTask(auth, task, nodeId) · mayReadTask(auth, task, nodeId) ·
+ * @structure mayActOnTask(auth, task, nodeId) · mayReadTask(auth, task, nodeId) · mayRateTask(auth, task, nodeId) ·
  *   taskToActOn(deps, auth, taskId) → { task } | refusal · taskToRead(deps, auth, taskId) → { task } | refusal ·
  *   taskCreateTarget(deps, auth, agentGaii) → { agent } | refusal
  * @usage
  *   const found = await taskToActOn({ storage, config }, req.auth!, id);   // a tool: caller().auth
  *   if (!found.ok) refuse(found.code);
  * @version-history
+ *   2026-12-16 — mayRateTask: the owner in person or a same-owner agent other than the task's own
+ *     rates a finished task; an app grant and an ecosystem app no longer do (security review portion
+ *     20, F-97c8086f67).
  *   2026-12-16 — mayReadTask admits another agent of the same owner holding task:read and agent:write,
  *     which lists the same tasks (decision-a-sibling-agent-reads-a-task-s-detail-by-the-same-rule-as-th,
  *     security review portion 20, portion 19 coherence remark 1).
@@ -45,6 +48,7 @@ import { isOwnerInPerson, isValidGAII, mayActOnAgent } from '../../utils/gaii.js
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { ownWaitingTaskHeld, ownWaitsRefusal } from './own-work-reads.js';
 import { mayManageSiblingTasks } from './task-rules.js';
+import { credentialKind } from '../caller-facts.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 
@@ -86,6 +90,24 @@ export function mayReadTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGa
         return true;
     }
     return false;
+}
+
+/**
+ * May this caller rate a finished task? The owner in person, or an agent of the same owner other than
+ * the task's own (no self-rating). An app grant and an ecosystem app act in the owner's name and pass
+ * an owner-name test, but a rating is the owner's or an agent's judgement of the work, recorded as
+ * `human-owner` or `agent`: they are refused (security review portion 20, F-97c8086f67; the rule the
+ * agent-tasks.ts header has stated since v1.9.0).
+ */
+export function mayRateTask(
+    auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGaii' | 'agentGaii'>, nodeId: string,
+): { ok: true } | { ok: false; code: 'NOT_YOURS' | 'SELF_RATING' } {
+    if (task.ownerGaii !== `${auth.owner}@${nodeId}` || auth.federated) return { ok: false, code: 'NOT_YOURS' };
+    if (isOwnerInPerson(auth)) return { ok: true };
+    const kind = credentialKind(auth);
+    if (kind !== 'agent' && kind !== 'owner') return { ok: false, code: 'NOT_YOURS' };
+    if (auth.sub === task.agentGaii) return { ok: false, code: 'SELF_RATING' };
+    return { ok: true };
 }
 
 /** The task a caller may act on, or why not: it does not exist, or it is not the caller's. */

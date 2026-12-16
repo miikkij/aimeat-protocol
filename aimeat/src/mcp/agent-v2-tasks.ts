@@ -14,6 +14,9 @@
  * @structure registerAgentV2TaskTools(mcp, storage, config, getAgentGaii, getOwner, caller?)
  * @usage registerAgentV2TaskTools(mcp, storage, config, () => agentGaii, () => owner, caller);
  * @version-history
+ *   2026-12-16 — aimeat_v2_task_get and aimeat_v2_task_list read under the classic task rule
+ *     (readV2Task, listReadableV2Tasks), as the REST and A2A reads do (decision of 2026-12-16;
+ *     security review portion 20, F-93b62d6a59).
  *   2026-12-15 — Answers with reply() from agent-v2-messaging.ts, which was copied here (portion 15
  *     coherence remark 17). No change in behaviour.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -30,7 +33,7 @@ import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse } from '../tool-catalog/shape.js';
 import { publicTask } from '../models/agent-v2-task.js';
-import { createTask, listTasks, getTask, setTaskStatus, cancelTask } from '../services/agent/v2-tasks-ops.js';
+import { createTask, listReadableV2Tasks, readV2Task, setTaskStatus, cancelTask } from '../services/agent/v2-tasks-ops.js';
 import type { Principal } from '../services/agent/v2-messaging-ops.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
@@ -69,7 +72,8 @@ export function registerAgentV2TaskTools(
         annotations: annotationsFor('aimeat_v2_task_list'),
     },
     async ({ response_format, ...args }) => reply(
-      await listTasks(storage, principal(), args),
+      // The tasks this caller may read (mayReadV2Task), the rule GET /v1/agents/v2/tasks and A2A ask.
+      await listReadableV2Tasks(storage, config.nodeId, principal(), args),
       // The catalog's concise view: each task's id, status, who it is for and who asked, and when it moved.
       (tasks) => shapeResponse('aimeat_v2_task_list', response_format, { tasks: tasks.map(publicTask), count: tasks.length }),
     ),
@@ -83,7 +87,7 @@ export function registerAgentV2TaskTools(
         annotations: annotationsFor('aimeat_v2_task_get'),
     },
     async (args) => reply(
-      await getTask(storage, principal(), args.task_id),
+      await readV2Task(storage, config.nodeId, principal(), args.task_id),
       (task) => ({ task: publicTask(task) }),
     ),
   );

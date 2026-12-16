@@ -15,6 +15,8 @@
  *     (services/agent/task-access.ts; structure programme 2026-11, unit 2b).
  *   2026-11-19 — startCallerOf() carries the app grant's id, so an app's start can name the app to
  *     the owner (services/task/app-start-notice.ts).
+ *   2026-12-16 — taskAgentResource(): the MCP resource of a task change, named by the task's own agent
+ *     and not by the path (security review portion 20, F-2617bdc2c3).
  */
 
 import type { Response } from 'express';
@@ -25,6 +27,7 @@ import { refuseNotYours } from '../../middleware/refusals.js';
 import type { createWebhookDispatcher } from '../../services/webhook-dispatcher.js';
 import { isOwnerInPerson, heldScopes } from '../../auth/effective-scopes.js';
 import type { StartCaller } from '../../services/agent/task-rules.js';
+import { parseGAII } from '../../utils/gaii.js';
 
 export type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -56,6 +59,15 @@ export function refuseTaskAccess(
     return;
   }
   res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
+}
+
+/**
+ * The MCP resource a task change is announced on, named by the task's own agent. The route's `:name`
+ * may name another agent (the task is found by its id), so the address is read from the task, never
+ * from the path (security review portion 20, F-2617bdc2c3 remarks 7 and 8).
+ */
+export function taskAgentResource(task: Pick<AgentTaskRecord, 'agentGaii'>, leaf: 'tasks' | 'messages'): string {
+  return `aimeat://agents/${parseGAII(task.agentGaii)?.agent ?? task.agentGaii}/${leaf}`;
 }
 
 export type TaskBucket = 'recent' | 'keep' | 'archive';

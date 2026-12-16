@@ -12,6 +12,8 @@
  *   - extension and cortex-extension/lib-file CRUD
  *
  * @version-history
+ *   2026-12-16 — listExtensions takes `installedBy`, so an agent's activity reads its own extensions
+ *     and not every extension on the node (security review portion 20, F-c3e102841a).
  *   v1.8.0 — 2026-12-14 — updateExtensionIf: a conditional extension write on the version, actions and
  *     config a check was made on (F-a25c412b6e).
  *   v1.7.0 — 2026-11-19 — deletePushSubscriptionsForApp: an app delete removes the devices that
@@ -107,8 +109,9 @@ export interface NodeRepository {
    * metadata but never execute (the capability aggregator loaded every extension's full source on
    * each cron run; measured as part of a +203 MB/run native churn on production, 2026-08-17).
    * Postgres strips it IN SQL so the bytes never leave the database.
+   * `installedBy` keeps the extensions that principal installed (an agent's activity reads its own).
    */
-  listExtensions(opts?: { status?: string; lean?: boolean }): Promise<ExtensionRecord[]>;
+  listExtensions(opts?: { status?: string; lean?: boolean; installedBy?: string }): Promise<ExtensionRecord[]>;
   updateExtension(name: string, updates: Partial<ExtensionRecord>): Promise<ExtensionRecord | null>;
   /**
    * updateExtension, written only while the row's version, actions and config are still the

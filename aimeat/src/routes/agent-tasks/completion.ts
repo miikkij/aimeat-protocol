@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task completion + review routes (event, complete, fail, rate, triage, todos, events, deliverables). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — POST …/rate asks services/agent/task-access.ts mayRateTask: an app grant or an
+ *     ecosystem app of the owner is refused 403, as the agent-tasks.ts header said; the owner in person
+ *     and the owner's other agents rate as before (security review portion 20, F-97c8086f67).
  *   2026-12-16 — GET …/events reads through services/agent/task-access.ts taskToRead, as the task detail
  *     does: a stopped agent's own read of its queued task answers 409 AGENT_STOPPED (security review
  *     portion 19, coherence C5).
@@ -63,7 +66,7 @@ import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input
 import { loadServedProvenance, provenanceItemBlock } from '../../services/ai/provenance-marks.js';
 import type { TaskRouteHelpers } from './helpers.js';
 import { refuseTaskAccess } from './helpers.js';
-import { taskToActOn, taskToRead } from '../../services/agent/task-access.js';
+import { taskToActOn, taskToRead, mayRateTask } from '../../services/agent/task-access.js';
 
 export function registerTaskCompletionRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
@@ -237,15 +240,16 @@ export function registerTaskCompletionRoutes(
       return;
     }
 
-    // Authorize: caller must share the task's owner.
+    // Authorize (services/agent/task-access.ts mayRateTask): the owner in person, or an agent of the
+    // same owner. An app grant or an ecosystem app passed the owner-name test and replaced the owner's
+    // own rating (F-97c8086f67). No self-rating: an agent cannot rate the deliverable it produced.
     const isOwnerSession = isOwnerInPerson(req.auth);
-    const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
-    if (task.ownerGaii !== ownerGhii) {
+    const rateRule = mayRateTask(req.auth!, task, config.nodeId);
+    if (!rateRule.ok && rateRule.code === 'NOT_YOURS') {
       res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
       return;
     }
-    // No self-rating: an agent cannot rate the deliverable it produced.
-    if (!isOwnerSession && req.auth!.sub === task.agentGaii) {
+    if (!rateRule.ok) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN',
         'An agent cannot rate its own deliverable'));
       return;

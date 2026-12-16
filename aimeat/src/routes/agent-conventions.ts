@@ -25,7 +25,9 @@
  *   - GET /.well-known/x402.json    — machine-payment discovery, derived from the network registry
  * @usage app.use(agentConventionsRouter(config, storage));
  * @version-history
- *   2026-11-15 — The installation section says "How you connect", not "Which road is yours".
+ *   2026-12-16 — /openapi.json serves openApiJson(), parsed once per version of the file; the parse
+ *     of the 5 MB file took about one second per request (security review portion 20, F-b27fc4ad26).
+ *   2026-11-15 —The installation section says "How you connect", not "Which road is yours".
  *   2026-10-15 — /.well-known/webmcp.json names the tools as the library registers them
  *     (`aimeat-node-info`, `aimeat-commerce-feed`), not `node_info` / `commerce_feed` (feature-list audit #190).
  *   2026-09-28 — openapi.yaml is found by services/openapi-file.ts, which knows the packaged location.
@@ -37,17 +39,12 @@
  *   v1.0.0 — 2026-07-29 — Initial (agent-readability phase 14)
  */
 import { Router } from 'express';
-import { readFileSync } from 'node:fs';
-import YAML from 'yaml';
 import type { AimeatConfig } from '../config.js';
 import { getX402Network } from '../commerce/x402-facilitator.js';
 import { apexOnly } from './agent-docs.js';
 import { firstStepsMarkdown } from '../services/first-steps.js';
 import { envelopeShape } from '../middleware/envelope.js';
-import { findOpenApiFile } from '../services/openapi-file.js';
-
-/** Locate openapi.yaml the same way specRouter does — the file moves with the deployment layout. */
-const findSpecFile = findOpenApiFile;
+import { openApiJson } from '../services/openapi-file.js';
 
 /** The node as a single agent skill: what it is, when to reach for it, how to call it. */
 function buildSkillMd(config: AimeatConfig): string {
@@ -228,16 +225,17 @@ export function agentConventionsRouter(config: AimeatConfig): Router {
   const router = Router();
 
   // The contract as JSON at the conventional path. The YAML at /v1/spec stays canonical — this is
-  // a rendering of the same file, parsed at request time so the two cannot describe different APIs.
+  // a rendering of the same file, parsed once per version of it (openApiJson), so the two cannot
+  // describe different APIs and no request pays the parse of a 5 MB file.
   router.get('/openapi.json', apexOnly, (_req, res) => {
-    const path = findSpecFile();
-    if (!path) {
+    const json = openApiJson();
+    if (json === null) {
       res.status(404).json({ error: 'OpenAPI specification not found on this deployment' });
       return;
     }
     res.set('Access-Control-Allow-Origin', '*');
     res.set('Link', `<${config.baseUrl.replace(/\/$/, '')}/v1/spec>; rel="canonical"; type="application/yaml"`);
-    res.json(YAML.parse(readFileSync(path, 'utf-8')));
+    res.type('application/json').send(json);
   });
 
   router.get('/skill.md', apexOnly, (_req, res) => {

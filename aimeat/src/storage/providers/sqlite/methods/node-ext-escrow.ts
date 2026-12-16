@@ -8,6 +8,7 @@
  * @structure nodeExtEscrowMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeExtEscrowMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listExtensions takes `installedBy` (security review portion 20, F-c3e102841a).
  *   2026-12-14 — updateExtensionIf: an extension written only while its version, actions and config
  *     are the ones a check was made on, for the operator-approved appliers (F-a25c412b6e).
  *   2026-12-13 — listExtensionInstancesByOwner: the instances an account made, for its data export.
@@ -61,10 +62,13 @@ export const nodeExtEscrowMethods = {
     return row ? this.deserializeExtension(row) : null;
   },
 
-  async listExtensions(this: SqliteStorage, opts?: { status?: string; lean?: boolean }): Promise<ExtensionRecord[]> {
+  async listExtensions(this: SqliteStorage, opts?: { status?: string; lean?: boolean; installedBy?: string }): Promise<ExtensionRecord[]> {
     let sql = 'SELECT * FROM extensions';
+    const where: string[] = [];
     const params: unknown[] = [];
-    if (opts?.status) { sql += ' WHERE status = ?'; params.push(opts.status); }
+    if (opts?.status) { where.push('status = ?'); params.push(opts.status); }
+    if (opts?.installedBy) { where.push('installedBy = ?'); params.push(opts.installedBy); }
+    if (where.length) sql += ` WHERE ${where.join(' AND ')}`;
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     const records = rows.map(r => this.deserializeExtension(r));
     // lean: same contract as the Postgres provider (scriptContent stripped per action). The database

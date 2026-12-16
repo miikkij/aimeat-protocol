@@ -17,11 +17,15 @@
  *
  *   A STOPPED AGENT'S OWN READ leaves out the inbound messages still pending, the ones its inbox holds
  *   back too, and says `agentStopped` (start point 9, services/agent/own-work-reads.ts).
- * @structure messageHistoryFor(deps, auth, reader, agentGaii, query) → { messages, total, contentRiskWarning, agentStopped } | refusal
+ * @structure messageHistoryFor(deps, auth, reader, agentGaii, query) → { messages, total, contentRiskWarning, agentStopped } | refusal ·
+ *   agentMessagesForReader(deps, reader, messages) → { messages, contentRiskWarning }
  * @usage
  *   const read = await messageHistoryFor({ storage, config }, req.auth, callerOf(req, …), agentGaii, { page, perPage });
  *   if (!read.ok) refuse();
  * @version-history
+ *   2026-12-16 — agentMessagesForReader(): the marking step of the history, which the Messages overview
+ *     and the consolidated inbox call too; both handed messages to an AI without their content risk
+ *     marks (security review portion 20, coherence C3).
  *   2026-12-16 — A stopped agent's own read leaves out the pending inbound messages and says
  *     agentStopped; it handed the agent the messages its inbox held back (security review portion 19,
  *     coherence C5).
@@ -50,12 +54,28 @@ export async function messageHistoryFor(
     // services/agent/own-work-reads.ts), as its inbox does. The owner's read is unchanged.
     const held = await ownReadHeld(deps.storage, reader.principal, agentGaii);
     const page = await deps.storage.listMessages(agentGaii, held ? { ...query, withoutPendingInbound: true } : query);
-    const rr = await riskForRead(deps, reader, agentMessageRiskItems(page.messages));
+    const marked = await agentMessagesForReader(deps, reader, page.messages);
     return {
         ...page,
         ok: true,
-        messages: page.messages.map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['content']) as unknown as AgentMessageRecord),
-        contentRiskWarning: rr.warning,
+        messages: marked.messages,
+        contentRiskWarning: marked.contentRiskWarning,
         agentStopped: held,
+    };
+}
+
+/**
+ * An agent's messages as an AI reader gets them: each with its content risk marks, a held one without
+ * its content, and the answer's warning line. The message history, the Messages overview and the
+ * consolidated inbox (GET /v1/agents/:name/inbox) all hand messages to the agent through this, so none
+ * of them leaves the marks out (security review portion 20, coherence C3).
+ */
+export async function agentMessagesForReader<M extends AgentMessageRecord>(
+    deps: Deps, reader: RiskReader, messages: readonly M[],
+): Promise<{ messages: Array<M & { content_risk?: ContentRisk }>; contentRiskWarning: string | null }> {
+    const rr = await riskForRead(deps, reader, agentMessageRiskItems(messages));
+    return {
+        messages: messages.map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['content']) as unknown as M & { content_risk?: ContentRisk }),
+        contentRiskWarning: rr.warning,
     };
 }

@@ -10,6 +10,10 @@
  *   - GET    /v1/agents/:name/messages         -- List message history
  *   - PATCH  /v1/agents/:name/messages/:id     -- Update message status
  * @version-history
+ *   2026-12-16 — GET .../messages/overview carries each message's content risk marks and the warning
+ *     line, as GET .../messages does (agentMessagesForReader; security review portion 20, coherence C3).
+ *     The node's shared anonymous agent reaches none of these routes: mayActOnAgent no longer takes it
+ *     for "the agent itself", since every visitor holds its token (F-f52e89ead2).
  *   2026-12-16 — A stopped agent's own GET /v1/agents/:name/messages, .../messages/overview and
  *     .../messages/threads leave out the pending inbound messages its inbox holds back, and say
  *     agent_stopped (services/agent/own-work-reads.ts ownReadHeld; security review portion 19,
@@ -61,7 +65,7 @@ import type { Storage, AgentMessageRecord } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours } from '../middleware/refusals.js';
-import { messageHistoryFor } from '../services/agent/message-history.js';
+import { messageHistoryFor, agentMessagesForReader } from '../services/agent/message-history.js';
 import { resolveIdentity, agentGaiiFromIdentifier, isSameOwner, isOwnerInPerson, mayActOnAgent } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
 import { emitResourceUpdated } from '../services/resource-events.js';
@@ -221,10 +225,13 @@ export function agentMessagesRouter(config: AimeatConfig, storage: Storage, webh
     const data = await messagesOverviewDb.overview(agentGaii, agentName, { withoutPendingInbound: held });
     // The composite mirrors GET /messages page 1, so it carries the same provenance block — a mount
     // that showed no label while the interactive re-fetch showed one would be a label that appears
-    // when you click and vanishes when you reload.
+    // when you click and vanishes when you reload. The same content risk marks too, from the step
+    // GET /messages takes (services/agent/message-history.ts; portion 20, coherence C3).
+    const marked = await agentMessagesForReader({ storage, config }, callerOf(req, config.nodeId, storage), data.messages.messages as AgentMessageRecord[]);
     res.json(success(config.nodeId, {
       ...data,
-      messages: { ...data.messages, messages: await withProvenance(data.messages.messages as AgentMessageRecord[]) },
+      ...(marked.contentRiskWarning ? { content_risk_warning: marked.contentRiskWarning } : {}),
+      messages: { ...data.messages, messages: await withProvenance(marked.messages) },
       ...(held ? { agent_stopped: true } : {}),
     }));
   });

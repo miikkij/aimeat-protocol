@@ -21,6 +21,10 @@
  * @structure registerAgentV2TaskRoutes(router, config, storage)
  * @usage registerAgentV2TaskRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — GET /v1/agents/v2/tasks and GET .../:taskId read under the classic task rule
+ *     (readV2Task, listReadableV2Tasks): an agent reads the tasks it created or works on, another
+ *     agent's with task:read and agent:write, as the A2A reads (decision of 2026-12-16; security review
+ *     portion 20, F-93b62d6a59). A task the caller may not read answers 403 ACCESS_DENIED.
  *   v1.1.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): task:read on GET /v1/agents/v2/tasks, GET /v1/agents/v2/tasks/:taskId. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V5).
  */
@@ -30,7 +34,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { publicTask } from '../../models/agent-v2-task.js';
-import { createTask, listTasks, getTask, setTaskStatus, cancelTask } from '../../services/agent/v2-tasks-ops.js';
+import { createTask, listReadableV2Tasks, readV2Task, setTaskStatus, cancelTask } from '../../services/agent/v2-tasks-ops.js';
 import type { OpResult } from '../../services/agent/v2-messaging-ops.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 
@@ -50,7 +54,8 @@ export function registerAgentV2TaskRoutes(router: Router, config: AimeatConfig, 
   });
 
   router.get('/v1/agents/v2/tasks', requireAuth(), requireRestScope('task:read'), async (req, res) => {
-    const out = await listTasks(storage, req.auth!, {
+    // The tasks this caller may read (mayReadV2Task), as the A2A and MCP reads (portion 20, F-93b62d6a59).
+    const out = await listReadableV2Tasks(storage, config.nodeId, req.auth!, {
       context_id: req.query.context_id as string | undefined,
       assigned_to: req.query.assigned_to as string | undefined,
       created_by: req.query.created_by as string | undefined,
@@ -62,7 +67,7 @@ export function registerAgentV2TaskRoutes(router: Router, config: AimeatConfig, 
   });
 
   router.get('/v1/agents/v2/tasks/:taskId', requireAuth(), requireRestScope('task:read'), async (req, res) => {
-    const out = await getTask(storage, req.auth!, req.params.taskId as string);
+    const out = await readV2Task(storage, config.nodeId, req.auth!, req.params.taskId as string);
     if (!out.ok) { refuse(res, config.nodeId, out); return; }
     res.json(success(config.nodeId, { task: publicTask(out.value) }));
   });

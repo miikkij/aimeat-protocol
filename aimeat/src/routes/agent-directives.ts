@@ -10,6 +10,9 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-16 — PUT writes only the sections the body names, in one storage statement
+ *     (patchAgentDirectives): it read the record, merged and wrote it all back, so two saves of
+ *     different sections at once lost one (security review portion 20, F-19ece15f24).
  *   2026-12-03 — GET carries the written rules of the agent's workplace, its organism's and its
  *     workspace's, after the node's (services/organism/agent-policy.ts).
  *   2026-11-26 — PUT refuses budget_limits on a required operator service's agent with 403
@@ -59,6 +62,7 @@ import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js'
 import { createAgentDataAccessOverviewService } from '../services/db/agent-data-access-overview-db-service.js';
 import { logger } from '../utils/logger.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
+import type { AgentDirectivesSections } from '../storage/repositories/agent-directives.repository.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -265,42 +269,34 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
       }
     }
 
-    // PARTIAL UPDATE / MERGE: the directives record is edited from several tabs
-    // (Directives sends purpose+rules, Data Access sends memory_areas, etc.).
-    // The Zod schema fills omitted fields with defaults ([]/''), so a naive
-    // full replace would wipe whatever the other tab set. Detect which fields
-    // the caller actually sent via the RAW body keys (`raw` above) and preserve the rest.
-    const existing = await storage.getAgentDirectives(agentGaii);
-
-    // Convert snake_case to camelCase for storage
-    const directivesData: Parameters<typeof storage.upsertAgentDirectives>[0] = {
-      agentGaii,
-      purpose: ('purpose' in raw) ? body.purpose : (existing?.purpose ?? ''),
-      rules: ('rules' in raw) ? body.rules : (existing?.rules ?? []),
-      memoryAreas: ('memory_areas' in raw)
-        ? body.memory_areas.map(ma => ({
-            keyPrefix: ma.key_prefix,
-            description: ma.description,
-            schema: ma.schema,
-            csmId: ma.csm_id,
-          }))
-        : (existing?.memoryAreas ?? []),
-      resources: ('resources' in raw) ? body.resources : (existing?.resources ?? []),
-      updatedAt: now,
-    };
-    if ('budget_limits' in raw) {
-      if (body.budget_limits) {
-        directivesData.budgetLimits = {
-          maxTokensPerTask: body.budget_limits.max_tokens_per_task,
-          maxTokensPerDay: body.budget_limits.max_tokens_per_day,
-          maxTasksPerDay: body.budget_limits.max_tasks_per_day,
-          alertThreshold: body.budget_limits.alert_threshold,
-        };
-      }
-    } else if (existing?.budgetLimits) {
-      directivesData.budgetLimits = existing.budgetLimits;
+    // PARTIAL UPDATE: the directives record is edited from several tabs (Directives sends
+    // purpose+rules, Data Access sends memory_areas, etc.). The Zod schema fills omitted fields with
+    // defaults ([]/''), so the sections written are the ones the RAW body names (`raw` above), and
+    // storage writes only those in one statement: the route read the record, merged and wrote it all
+    // back, so two tabs saving at once each wrote the other's section back as it was (F-19ece15f24).
+    const sections: AgentDirectivesSections = {};
+    if ('purpose' in raw) sections.purpose = body.purpose;
+    if ('rules' in raw) sections.rules = body.rules;
+    if ('memory_areas' in raw) {
+      sections.memoryAreas = body.memory_areas.map(ma => ({
+        keyPrefix: ma.key_prefix,
+        description: ma.description,
+        schema: ma.schema,
+        csmId: ma.csm_id,
+      }));
     }
-    const record = await storage.upsertAgentDirectives(directivesData);
+    if ('resources' in raw) sections.resources = body.resources;
+    if ('budget_limits' in raw) {
+      sections.budgetLimits = body.budget_limits
+        ? {
+            maxTokensPerTask: body.budget_limits.max_tokens_per_task,
+            maxTokensPerDay: body.budget_limits.max_tokens_per_day,
+            maxTasksPerDay: body.budget_limits.max_tasks_per_day,
+            alertThreshold: body.budget_limits.alert_threshold,
+          }
+        : null;
+    }
+    const record = await storage.patchAgentDirectives(agentGaii, sections, now);
 
     // Push: webhook + MCP notification (parallel, fire-and-forget)
     if (webhookDispatcher) {

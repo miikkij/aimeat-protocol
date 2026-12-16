@@ -20,6 +20,11 @@
  *   - Chat instance + device-auth user-code helpers
  * @usage import { resolveIdentity, parseGEAI, isGEAI } from '../utils/gaii.js';
  * @version-history
+ *   2026-12-16 -- mayActOnAgent: the node's shared anonymous agent is not "the agent itself" to any
+ *     holder of its token, because every visitor holds that token; what one visitor wrote as it, every
+ *     other visitor read (security review portion 20, F-f52e89ead2, coherence C2). agentOfCallerAccount:
+ *     an agent of the caller's own account on this node, the rule POST /v1/agents/:name/refusals/decline
+ *     asks (F-80e636f18f).
  *   2026-12-13 -- personOwnsPrincipal, moved here from services/access-guard.ts (isOwnerOf) so the board
  *     reads ask the same rule (security review M3, decision 4).
  *   2026-10-19 -- appSlug trims the hyphens with a one-pass scan instead of `/^-+|-+$/g`, which is
@@ -262,9 +267,15 @@ export function agentGaiiFromIdentifier(identifier: string, owner: string, nodeI
  * agent's own owner signed in as themselves (the GAII names their account on this node). Nobody else,
  * whatever their role: an owner in person naming another account's agent by its whole GAII is
  * refused, and so are an app grant, an ecosystem app and a visitor from another node.
+ *
+ * The node's shared anonymous agent (`shared#anonymous@<node>`) is never "the agent itself": every
+ * visitor of anonymous mode holds a token for it, so its own messages, telemetry, onboarding and
+ * task self-waiver were one visitor writing what every other visitor read (security review portion
+ * 20, F-f52e89ead2, coherence C2). Its designed uses (public reads, its `anonymous.*` data, public
+ * extension actions) do not pass through this question.
  */
 export function mayActOnAgent(
-    auth: { sub?: string; owner?: string; roles?: readonly string[] | null; federated?: boolean } | null | undefined,
+    auth: { sub?: string; owner?: string; roles?: readonly string[] | null; federated?: boolean; anonymous?: boolean } | null | undefined,
     agentGaii: string,
     nodeId: string,
 ): boolean {
@@ -276,7 +287,26 @@ export function mayActOnAgent(
     const roles = auth.roles ?? [];
     if (!roles.includes('agent') || roles.includes('app') || roles.includes('ecosystem')) return false;
     if (isForeignPrincipal(auth)) return false;
+    if (auth.anonymous === true || parseGAII(agentGaii)?.owner === SHARED_ANONYMOUS_ACCOUNT) return false;
     return auth.sub === agentGaii;
+}
+
+/** The account the node's shared anonymous agent is made under (auth/anonymous-principal.ts ANONYMOUS_ACCOUNT, a reserved name). */
+const SHARED_ANONYMOUS_ACCOUNT = 'anonymous';
+
+/**
+ * Is `agentGaii` an agent of the caller's own account on this node? The account question alone, for a
+ * route whose principal check is already made (requireOwnerPrincipal admits the account holder and an
+ * agent holding account:security): a whole GAII in the path names whichever account it names.
+ */
+export function agentOfCallerAccount(
+    auth: { owner?: string; federated?: boolean } | null | undefined,
+    agentGaii: string,
+    nodeId: string,
+): boolean {
+    if (!auth?.owner || isForeignPrincipal(auth)) return false;
+    const parsed = parseGAII(agentGaii);
+    return !!parsed && parsed.owner === auth.owner && parsed.node === nodeId;
 }
 
 /**

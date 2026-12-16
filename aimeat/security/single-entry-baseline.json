@@ -315,10 +315,6 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "src/routes/agent-skill-bundle.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "src/routes/agents-v2/enrolment.ts": {
         "count": 1,
         "why": "UNREVIEWED"

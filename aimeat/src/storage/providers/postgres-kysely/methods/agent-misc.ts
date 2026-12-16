@@ -10,6 +10,8 @@
  *   countEntriesReferencingGroup sums Memory + StorageFile rows carrying the group id — identical
  *   to the Prisma count.
  * @version-history
+ *   2026-12-16 — patchAgentDirectives: one statement that writes only the sections given (security
+ *     review portion 20, F-19ece15f24).
  *   v1.1.0 — 2026-09-09 — appendTelemetry and listTelemetry deleted: no caller since the in-process
  *     ring in services/telemetry-buffer.ts replaced them.
  *   v1.0.0 — 2026-07-15 — Phase 5: agent directives/activity/webhook/sharing-group on Postgres+Kysely.
@@ -32,6 +34,7 @@ import type {
   WebhookDeliveryLog as WebhookDeliveryLogRow,
 } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
+import type { AgentDirectivesSections } from '../../../repositories/agent-directives.repository.js';
 import { jsonb } from '../helpers.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
@@ -137,6 +140,28 @@ export const agentDirectiveMethods = {
       updatedAt: new Date(record.updatedAt),
     } as never)).execute();
     return record;
+  },
+
+  /** Write only the given sections, in one statement (the repository's patchAgentDirectives). */
+  async patchAgentDirectives(this: PostgresKyselyStorage, agentGaii: string, sections: AgentDirectivesSections, updatedAt: string): Promise<AgentDirectivesRecord> {
+    const set: Record<string, unknown> = { updatedAt: new Date(updatedAt) };
+    if (sections.purpose !== undefined) set.purpose = sections.purpose;
+    if (sections.rules !== undefined) set.rules = jsonb(sections.rules);
+    if (sections.memoryAreas !== undefined) set.memoryAreas = jsonb(sections.memoryAreas);
+    if (sections.resources !== undefined) set.resources = jsonb(sections.resources);
+    if (sections.budgetLimits !== undefined) set.budgetLimits = jsonb(sections.budgetLimits ?? null);
+    const row = await this.db.insertInto('AgentDirective').values({
+      agentGaii,
+      purpose: sections.purpose ?? '',
+      rules: jsonb(sections.rules ?? []),
+      memoryAreas: jsonb(sections.memoryAreas ?? []),
+      resources: jsonb(sections.resources ?? []),
+      budgetLimits: jsonb(sections.budgetLimits ?? null),
+      updatedAt: new Date(updatedAt),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any).onConflict(oc => oc.column('agentGaii').doUpdateSet(set as never))
+      .returningAll().executeTakeFirstOrThrow();
+    return toDirectivesRecord(row as Selectable<AgentDirective>);
   },
 
   async deleteAgentDirectives(this: PostgresKyselyStorage, agentGaii: string): Promise<boolean> {

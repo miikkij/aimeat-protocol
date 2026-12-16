@@ -10,6 +10,10 @@
  *   - GET /v1/agents/:name/skill-bundle/version   -- Version check (lightweight)
  *   - POST /v1/agents/:name/skill-bundle/update   -- Tell the agent to install the current bundle
  * @version-history
+ *   2026-12-16 -- `:name` is read with agentGaiiFromIdentifier and the caller asked with mayActOnAgent,
+ *     as the other agent routes do since 4aedcf22b: the agent's own GET /v1/agents/me/skill-bundle and
+ *     .../version answered 403 about its own bundle, because the GAII was built from the whole GAII the
+ *     me-alias hands the route (security review portion 20, coherence C1).
  *   v1.1.1 -- 2026-12-06 -- The bundle download is named through attachmentDisposition: a bundle name
  *     with a letter outside Latin-1 answered 500.
  *   v1.1.0 -- 2026-12-03 -- POST .../skill-bundle/update: the owner in person tells the agent to install
@@ -31,7 +35,7 @@ import { success, error } from '../middleware/envelope.js';
 import { attachmentDisposition } from '../utils/file-download-headers.js';
 import { refuseNotYours } from '../middleware/refusals.js';
 import { requireAuth } from '../auth/middleware.js';
-import { buildGAII, isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
+import { agentGaiiFromIdentifier, isOwnerInPerson, mayActOnAgent, parseGAII, resolveIdentity } from '../utils/gaii.js';
 import { currentBundle } from '../services/skill-bundle/current.js';
 import { notifySkillBundleUpdate } from '../services/skill-bundle/notify.js';
 import { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
@@ -47,27 +51,29 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
   const router = Router();
   const webhooks = createWebhookDispatcher({ config, storage });
 
-  function resolveAndAuthorize(req: Express.Request, agentName: string): string | null {
-    const roles = req.auth!.roles as string[];
-    if (isOwnerInPerson(req.auth)) return buildGAII(agentName, req.auth!.owner as string, config.nodeId);
-    if (roles.includes('agent')) {
-      const agentGaii = buildGAII(agentName, req.auth!.owner as string, config.nodeId);
-      return req.auth!.sub === agentGaii ? agentGaii : null;
-    }
-    return null;
+  /**
+   * The agent `:name` names (a bare name, or a whole GAII as /v1/agents/me/... is rewritten to) and its
+   * bare name, when the caller may act on it (mayActOnAgent: the agent itself, or its owner in person);
+   * null otherwise. It built the GAII from the path unconditionally, so an agent asking about itself
+   * through /v1/agents/me/... was refused (security review portion 20, coherence C1).
+   */
+  function resolveAndAuthorize(req: Express.Request, identifier: string): { agentGaii: string; agentName: string } | null {
+    const agentGaii = agentGaiiFromIdentifier(identifier, req.auth!.owner as string, config.nodeId);
+    if (!mayActOnAgent(req.auth, agentGaii, config.nodeId)) return null;
+    return { agentGaii, agentName: parseGAII(agentGaii)?.agent ?? identifier };
   }
 
   /* -- GET /v1/agents/:name/skill-bundle -- Download ZIP bundle (owner + own agent) -- */
   router.get('/v1/agents/:name/skill-bundle', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = resolveAndAuthorize(req, agentName);
-    if (!agentGaii) {
+    const target = resolveAndAuthorize(req, req.params.name as string);
+    if (!target) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
+    const { agentGaii, agentName } = target;
     const agent = await storage.getAgent(agentGaii);
     if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${req.params.name as string}' not found`));
       return;
     }
 
@@ -101,15 +107,15 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
 
   /* -- GET /v1/agents/:name/skill-bundle/version -- Version check (owner + own agent) -- */
   router.get('/v1/agents/:name/skill-bundle/version', requireAuth(), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = resolveAndAuthorize(req, agentName);
-    if (!agentGaii) {
+    const target = resolveAndAuthorize(req, req.params.name as string);
+    if (!target) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
+    const { agentGaii, agentName } = target;
     const agent = await storage.getAgent(agentGaii);
     if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${req.params.name as string}' not found`));
       return;
     }
 
@@ -126,13 +132,13 @@ export function agentSkillBundleRouter(config: AimeatConfig, storage: Storage): 
   /* -- POST /v1/agents/:name/skill-bundle/update -- Tell the agent to install the current bundle (owner in person) -- */
   // The owner in person only: the agent asks for its own bundle with GET .../version.
   router.post('/v1/agents/:name/skill-bundle/update', requireAuth(), requireOwnerPrincipal(), validateBody(UpdateBody, config.nodeId), async (req, res) => {
-    const agentName = req.params.name as string;
-    if (!isOwnerInPerson(req.auth)) {
+    const target = isOwnerInPerson(req.auth) ? resolveAndAuthorize(req, req.params.name as string) : null;
+    if (!target) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'use', listUrl: '/v1/agents' }));
       return;
     }
     const body = (req as typeof req & { validated?: z.infer<typeof UpdateBody> }).validated;
-    const agentGaii = buildGAII(agentName, req.auth!.owner as string, config.nodeId);
+    const { agentGaii, agentName } = target;
     const r = await notifySkillBundleUpdate(
       { config, storage, webhooks, emitResourceUpdated },
       { agentName, agentGaii, senderGaii: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.skill_bundle_update',

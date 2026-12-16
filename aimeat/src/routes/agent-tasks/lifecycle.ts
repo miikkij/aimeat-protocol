@@ -4,6 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The owner's PATCH sends task.updated and its MCP resource notice to the task's own
+ *     agent, not to the agent the path names: a whole GAII in the path sent a signed event with the
+ *     owner's text to another account's agent (security review portion 20, F-2617bdc2c3). The notices
+ *     of queue, propose-todos, request-changes and pause name the task's agent in their resource address
+ *     too (taskAgentResource; remarks 7 and 8).
  *   2026-12-16 — The task's agent PATCHing `todos` writes on the task's version and merges into the plan
  *     as stored, so a todo tick that lands between the read and the write is kept (F-2549d462f9).
  *   2026-12-16 — PATCH, queue, request-changes and pause move the task only from the status they read
@@ -68,14 +73,14 @@ import { startWaitingTask } from '../../services/task/start-op.js';
 import { removeTask } from '../../services/agents/remove-task.js';
 import { resolveTaskFileInputs } from '../../services/task/files.js';
 import { requireReadiness } from '../../middleware/readiness-gate.js';
-import { startCallerOf, refuseTaskAccess, type TaskRouteHelpers } from './helpers.js';
+import { startCallerOf, refuseTaskAccess, taskAgentResource, type TaskRouteHelpers } from './helpers.js';
 import { taskToActOn } from '../../services/agent/task-access.js';
 import { logger } from '../../utils/logger.js';
 
 export function registerTaskLifecycleRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
 ): void {
-  const { resolve, resolveAgentGaii, tokenHasScope, canAccessTask, webhookDispatcher } = helpers;
+  const { resolve, tokenHasScope, canAccessTask, webhookDispatcher } = helpers;
 
   /* ── PATCH /v1/agents/:name/tasks/:id -- Update task ── */
   router.patch('/v1/agents/:name/tasks/:id', requireAuth(), requireReadiness('standard', config, storage), async (req, res) => {
@@ -195,8 +200,9 @@ export function registerTaskLifecycleRoutes(
       if (body.verification !== undefined) changedFields.push('verification');
       if (body.resources !== undefined) changedFields.push('resources');
       if (changedFields.length > 0) {
-        const agentGaii = resolveAgentGaii(req, req.params.name as string);
-        webhookDispatcher.dispatchWebhookEvent(agentGaii, 'task.updated', {
+        // The task's own agent, never the agent the path names: the task is found by its id, and a
+        // whole GAII in the path sent the signed event to another account's agent (F-2617bdc2c3).
+        webhookDispatcher.dispatchWebhookEvent(updated.agentGaii, 'task.updated', {
           task_id: updated.id,
           title: updated.title,
           status: updated.status,
@@ -210,7 +216,7 @@ export function registerTaskLifecycleRoutes(
 
     res.json(success(config.nodeId, { task: updated }));
     emitChange('agent-tasks', resolve(req));
-    try { emitResourceUpdated(resolveAgentGaii(req, req.params.name as string), `aimeat://agents/${req.params.name as string}/tasks`); } catch (err) { logger.warn('pending_todo_count: MCP not connected', { error: String(err) }); }
+    try { emitResourceUpdated(updated.agentGaii, taskAgentResource(updated, 'tasks')); } catch (err) { logger.warn('pending_todo_count: MCP not connected', { error: String(err) }); }
   });
 
   /* ── DELETE /v1/agents/:name/tasks/:id -- Delete a task + clean its traces ──
@@ -324,7 +330,7 @@ export function registerTaskLifecycleRoutes(
 
     res.json(success(config.nodeId, { task: updated, auto_activated: autoActivated }));
     emitChange('agent-tasks', resolve(req));
-    try { emitResourceUpdated(task.agentGaii, `aimeat://agents/${req.params.name as string}/tasks`); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/queue: MCP not connected', { error: String(err) }); }
+    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'tasks')); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/queue: MCP not connected', { error: String(err) }); }
     // Only a task that is RUNNABLE wakes the daemon. A plain queued task is waiting for the owner's
     // /start, and pushing it would have the agent pick up work nobody released to it yet.
     if (autoActivated) emitDelivery({ target: task.agentGaii, kind: 'task_assigned', id: taskWakeId(updated!.id, 'active', now), payload: updated });
@@ -418,7 +424,7 @@ export function registerTaskLifecycleRoutes(
       res.status(result.status).json(error(config.nodeId, result.code, result.message));
       return;
     }
-    try { emitResourceUpdated(task.agentGaii, `aimeat://agents/${req.params.name as string}/tasks`); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/propose-todos: MCP not connected', { error: String(err) }); }
+    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'tasks')); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/propose-todos: MCP not connected', { error: String(err) }); }
 
     res.json(success(config.nodeId, { task: result.task }));
   });
@@ -446,7 +452,6 @@ export function registerTaskLifecycleRoutes(
     }
 
     const id = req.params.id as string;
-    const agentName = req.params.name as string;
 
     const task = await storage.getAgentTask(id);
     if (!task) {
@@ -539,8 +544,8 @@ export function registerTaskLifecycleRoutes(
         created_at: now,
       });
     }
-    try { emitResourceUpdated(task.agentGaii, `aimeat://agents/${agentName}/tasks`); } catch (err) { logger.warn('newTodos: MCP not connected', { error: String(err) }); }
-    try { emitResourceUpdated(task.agentGaii, `aimeat://agents/${agentName}/messages`); } catch (err) { logger.warn('newTodos: MCP not connected', { error: String(err) }); }
+    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'tasks')); } catch (err) { logger.warn('newTodos: MCP not connected', { error: String(err) }); }
+    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'messages')); } catch (err) { logger.warn('newTodos: MCP not connected', { error: String(err) }); }
 
     res.json(success(config.nodeId, { task: updated, message: messageRecord }));
     emitChange('agent-tasks', resolve(req));
@@ -603,7 +608,7 @@ export function registerTaskLifecycleRoutes(
         paused_at: now,
       });
     }
-    try { emitResourceUpdated(task.agentGaii, `aimeat://agents/${req.params.name as string}/tasks`); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/pause: MCP not connected', { error: String(err) }); }
+    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'tasks')); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/pause: MCP not connected', { error: String(err) }); }
 
     res.json(success(config.nodeId, { task: updated }));
     emitChange('agent-tasks', resolve(req));

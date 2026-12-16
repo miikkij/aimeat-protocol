@@ -8,6 +8,7 @@
  *   Translated 1:1 from the Prisma implementation against the same tables — jsonb columns go
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
+ *   2026-12-16 — listExtensions takes `installedBy` (security review portion 20, F-c3e102841a).
  *   2026-12-14 — updateExtensionIf: an extension written only while its version, actions and config
  *     are the ones a check was made on, for the operator-approved appliers (F-a25c412b6e).
  *   2026-12-13 — listExtensionInstancesByOwner: the instances an account made, for its data export.
@@ -91,7 +92,7 @@ export const nodeExtEscrowMethods = {
     const r = await this.db.selectFrom('Extension').selectAll().where('name', '=', name).executeTakeFirst();
     return r ? toExtension(r) : null;
   },
-  async listExtensions(this: PostgresKyselyStorage, opts?: { status?: string; lean?: boolean }): Promise<ExtensionRecord[]> {
+  async listExtensions(this: PostgresKyselyStorage, opts?: { status?: string; lean?: boolean; installedBy?: string }): Promise<ExtensionRecord[]> {
     if (opts?.lean) {
       // scriptContent is stripped IN SQL, per action, so the source bytes never leave the database
       // (see node.repository.ts — the capability aggregator reads schemas, never code).
@@ -99,10 +100,12 @@ export const nodeExtEscrowMethods = {
         .select(['id', 'name', 'version', 'description', 'author', 'status', 'requiredApis', 'config', 'limits', 'federation', 'instances', 'installedBy', 'installedByPrincipal', 'unattendedReadAuthority', 'installedAt', 'activatedAt', 'createdAt', 'updatedAt'])
         .select(sql`(SELECT coalesce(jsonb_agg(t.elem - 'scriptContent' ORDER BY t.ord), '[]'::jsonb) FROM jsonb_array_elements(("Extension"."actions")::jsonb) WITH ORDINALITY AS t(elem, ord))`.as('actions'));
       if (opts.status) q = q.where('status', '=', opts.status);
+      if (opts.installedBy) q = q.where('installedBy', '=', opts.installedBy);
       return (await q.execute()).map(r => toExtension(r as unknown as Selectable<Extension>));
     }
     let q = this.db.selectFrom('Extension').selectAll();
     if (opts?.status) q = q.where('status', '=', opts.status);
+    if (opts?.installedBy) q = q.where('installedBy', '=', opts.installedBy);
     return (await q.execute()).map(toExtension);
   },
   /**

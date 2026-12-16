@@ -22,23 +22,28 @@
  * @structure isSelfAgentTarget(auth, identifier, nodeId) · requireScopeUnlessSelf(scope, nodeId)
  * @usage router.patch('/v1/agents/:name/tags', requireAuth(), requireScopeUnlessSelf('agent:write', config.nodeId), handler)
  * @version-history
+ *   2026-12-16 — isSelfAgentTarget asks mayActOnAgent's agent branch, which never takes the node's
+ *     shared anonymous agent for "self": every visitor holds its token, and POST /v1/agents/shared/tasks
+ *     created a task without task:write that every other visitor read (security review portion 20, C2).
  *   v1.0.1 — 2026-10-10 — `:name` is read as Express 5 decoded it; the second decode threw a URIError
  *     (500) on `%25zz` (secaudit 2026-10-10 I0).
  *   v1.0.0 — 2026-10-02 — Initial, for PATCH /v1/agents/:name/tags and aimeat_agent_tags_set.
  */
 import type { Request, Response, NextFunction } from 'express';
 import { requireScope } from './middleware.js';
-import { agentGaiiFromIdentifier, isForeignPrincipal } from '../utils/gaii.js';
+import { agentGaiiFromIdentifier, isOwnerInPerson, mayActOnAgent } from '../utils/gaii.js';
 
-interface SelfAuth { sub: string; owner: string; roles: readonly string[]; federated?: boolean }
+interface SelfAuth { sub: string; owner: string; roles: readonly string[]; federated?: boolean; anonymous?: boolean }
 
-/** Is `identifier` (a bare name or a GAII) the calling agent's own record? */
+/**
+ * Is `identifier` (a bare name or a GAII) the calling agent's own record? The agent branch of
+ * mayActOnAgent (utils/gaii.ts), so the node's shared anonymous agent, whose token every visitor
+ * holds, is never "self" here either: its task create took no task:write through this waiver, which
+ * aimeat_task_create never gave it (security review portion 20, coherence C2).
+ */
 export function isSelfAgentTarget(auth: SelfAuth | undefined, identifier: string, nodeId: string): boolean {
-  if (!auth || !identifier) return false;
-  const roles = auth.roles ?? [];
-  if (!roles.includes('agent') || roles.includes('app') || roles.includes('ecosystem')) return false;
-  if (isForeignPrincipal(auth)) return false;
-  return agentGaiiFromIdentifier(identifier, auth.owner, nodeId) === auth.sub;
+  if (!auth || !identifier || isOwnerInPerson(auth)) return false;
+  return mayActOnAgent(auth, agentGaiiFromIdentifier(identifier, auth.owner, nodeId), nodeId);
 }
 
 /** `requireScope(scope)`, except for an agent writing its own record named by `:name`. */

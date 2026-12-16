@@ -12,6 +12,8 @@
  * @structure respondDeduplicated() · commissionFingerprint() and isUniqueViolation(), re-exported
  * @usage import { respondDeduplicated } from './dedupe.js';
  * @version-history
+ *   2026-12-16 — A caller that may not read the existing task (mayReadTask) gets its id, status and
+ *     creation time, not the whole record (security review portion 20, F-139801b64a).
  *   2026-11-21 — The deduplicated answer names `ignored_fields` too.
  *   2026-11-13 — commissionFingerprint and isUniqueViolation moved unchanged to
  *     services/agent-tasks/commission-dedupe.ts and are re-exported here, so the task write service
@@ -33,10 +35,14 @@ export { commissionFingerprint, isUniqueViolation } from '../../services/agent-t
  */
 export function respondDeduplicated(
   res: Response, config: AimeatConfig, agentName: string, existing: AgentTaskRecord, ignoredFields?: string[],
+  mayRead = true,
 ): void {
   const ageSeconds = Math.max(0, Math.round((Date.now() - new Date(existing.createdAt).getTime()) / 1000));
   res.status(200).json(success(config.nodeId, {
-    task: existing,
+    // The whole task to a caller that may read it (mayReadTask); a caller that may only create work
+    // (an app grant without task:read, a sibling agent without the read words) learns the id and the
+    // status, as aimeat_task_create answers (security review portion 20, F-139801b64a).
+    task: mayRead ? existing : { id: existing.id, status: existing.status, createdAt: existing.createdAt },
     deduplicated: true,
     existing_task_id: existing.id,
     deduplicated_reason: `an identical commission for '${agentName}' is already ${existing.status}`

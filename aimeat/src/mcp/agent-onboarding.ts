@@ -13,6 +13,8 @@
  *   import { registerAgentOnboardingTools } from './agent-onboarding.js';
  *   registerAgentOnboardingTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-16 — The step tools refuse the node's shared anonymous agent with AUTH_REQUIRED, as the REST
+ *     step route does: every visitor holds its token (security review portion 20, F-f52e89ead2).
  *   2026-12-13 — aimeat_onboarding_identify_platform passes `identities` to the step, which stores them
  *     as claimed (services/onboarding/progress.ts).
  *   2026-11-13 — aimeat_onboarding_status reads through services/agent/onboarding-read.ts, the gate and
@@ -50,6 +52,7 @@ import { enrichSteps, buildStepGuide, buildOnboardingSummary, buildStuckHint } f
 import { createT, DEFAULT_LOCALE } from '../i18n.js';
 import type { Storage } from '../storage/interface.js';
 import { parseGAII } from '../utils/gaii.js';
+import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -149,6 +152,10 @@ async function confirmStepAsText(
     storage: Storage,
     emitResourceUpdated: (agentGaii: string, uri: string) => void,
 ): Promise<ToolTextResult> {
+    // The node's shared anonymous agent reports no platform, model or step: every visitor holds its
+    // token, so one visitor's report would be the shared agent's for all, as POST
+    // /v1/agents/:name/onboarding/step/:id refuses it (mayActOnAgent; security review portion 20, F-f52e89ead2).
+    if (isAnonymousPrincipal({ sub: agentGaii })) return asError(`AUTH_REQUIRED: ${ANONYMOUS_PRINCIPAL_REFUSAL}`);
     const outcome = await confirmOnboardingStep(storage, agentGaii, stepId, body);
     if (!outcome.ok) return asError(outcome.message);
     if (outcome.alreadyPassed) return asText({ step: outcome.step, message: 'Step already passed' });

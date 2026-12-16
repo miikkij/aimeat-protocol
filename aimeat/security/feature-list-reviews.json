@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:5c0d3421714941dc4253e747"
+      "digest": "sha256:c22bda84c040d5b5a332740b"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-16",
@@ -1026,11 +1026,11 @@
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "6b0e223232de68cc",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
-      "aimeat/src/routes/agent-tasks/completion.ts": "9796ab6780ef2f17",
-      "aimeat/src/routes/agent-tasks/create-read.ts": "b9779f4946a86e1c",
-      "aimeat/src/routes/agent-tasks/dedupe.ts": "bbfe9654cd06d631",
-      "aimeat/src/routes/agent-tasks/helpers.ts": "8e532f5f296ce335",
-      "aimeat/src/routes/agent-tasks/lifecycle.ts": "bc9ebf3dd118c330",
+      "aimeat/src/routes/agent-tasks/completion.ts": "02998bcb50a287ce",
+      "aimeat/src/routes/agent-tasks/create-read.ts": "9b93a71165022a42",
+      "aimeat/src/routes/agent-tasks/dedupe.ts": "fdc24188cc4e207e",
+      "aimeat/src/routes/agent-tasks/helpers.ts": "35249671c346cead",
+      "aimeat/src/routes/agent-tasks/lifecycle.ts": "682fa1100dd2b9de",
       "aimeat/src/routes/agents/stop-start.ts": "d9c17e5b1bf8b183",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "0eb0cd9fcb83a099",
       "aimeat/src/routes/agent-webhook.ts": "6bff12ebcc7bddd9",

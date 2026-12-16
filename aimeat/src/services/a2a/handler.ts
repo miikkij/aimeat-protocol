@@ -25,6 +25,8 @@
  * @structure AimeatA2ARequestHandler
  * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, () => callerAuth);
  * @version-history
+ *   2026-12-16 — A task read by its id goes through v2-tasks-ops.ts readV2Task, the read REST and MCP make
+ *     (security review portion 20). Same rule and refusal.
  *   2026-12-16 — getTask, listTasks and resubscribe ask task:read and the classic task rule
  *     (v2-tasks-ops.ts mayReadV2Task): the task's creator or worker, the account holder in person, an
  *     app grant with task:read, a sibling with task:read and agent:write; a caller the rule admits to
@@ -61,7 +63,7 @@ import { toA2ATask, toA2APushConfig, fromA2APart } from './projection.js';
 import { statusesForA2AState, matchesA2AState } from './task-state.js';
 import { a2aExtendedCardFrom } from './card.js';
 import { streamTask } from './stream.js';
-import { createTask, getTask, cancelTask, listTasks, mayReadV2Task, V2_TASK_NOT_YOURS } from '../agent/v2-tasks-ops.js';
+import { createTask, getTask, cancelTask, listTasks, mayReadV2Task, readV2Task } from '../agent/v2-tasks-ops.js';
 import {
   sendTurn, setPushTarget, listPushTargets, pushTargetFor, deletePushTarget, turnReadScope, type Principal, type OpResult,
 } from '../agent/v2-messaging-ops.js';
@@ -179,9 +181,10 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
   /** A task the caller reads: task:read, then the classic task rule (mayReadV2Task). */
   private async readableTask(taskId: string): Promise<AgentV2TaskRecord> {
     this.requireScope('task:read');
-    const task = await this.taskOr404(taskId);
-    if (!mayReadV2Task(this.caller, this.config.nodeId, task)) throw asRpcError(V2_TASK_NOT_YOURS);
-    return task;
+    // The read REST and MCP make too (v2-tasks-ops.ts readV2Task; security review portion 20).
+    const out = await readV2Task(this.storage, this.config.nodeId, this.caller, taskId);
+    if (!out.ok) throw asRpcError(out);
+    return out.value;
   }
 
   /**

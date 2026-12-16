@@ -8,6 +8,9 @@
  * @usage
  *   import { registerAgentMessageTools } from './agent-messages.js';
  * @version-history
+ *   2026-12-16 — aimeat_message_inbox and aimeat_message_send refuse the node's shared anonymous agent
+ *     with AUTH_REQUIRED, as the REST message routes do: every visitor holds its token, so one visitor
+ *     wrote what every other visitor read (security review portion 20, F-f52e89ead2).
  *   2026-12-16 — aimeat_message_history gives a stopped agent's own read no pending inbound message and
  *     says agent_stopped, as GET /v1/agents/:name/messages does (services/agent/message-history.ts;
  *     security review portion 19, coherence C5).
@@ -64,6 +67,8 @@ import { localAccountName } from '../utils/gaii.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { withRisk } from '../services/content/risk-read.js';
 import { ownPendingMessages } from '../services/agent/own-work-reads.js';
+import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
+import { toolError } from './tool-error.js';
 
 export function registerAgentMessageTools(
     mcp: McpServer,
@@ -91,6 +96,9 @@ export function registerAgentMessageTools(
             annotations: annotationsFor('aimeat_message_inbox'),
         },
         async () => {
+            // The node's shared anonymous agent has no inbox of its own: every visitor holds its token,
+            // as GET /v1/agents/:name/messages/inbox refuses it (mayActOnAgent; portion 20, F-f52e89ead2).
+            if (isAnonymousPrincipal({ sub: agentGaii })) return { ...toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL) };
             // A stopped agent's own read gives no waiting message and says why, as GET
             // /v1/agents/:name/messages/inbox does (services/agent/own-work-reads.ts, coherence C3).
             // The content risk marks travel with each message from the same service, and a held one's
@@ -133,6 +141,8 @@ export function registerAgentMessageTools(
             // rather than copied (services/agent/message-send.ts). Direction is fixed: this tool is
             // the agent writing to its owner. The tool's job is the two ends — declaring these
             // parameters, and rendering the answer as text.
+            // The shared anonymous agent writes no message every other visitor would read (as REST).
+            if (isAnonymousPrincipal({ sub: agentGaii })) return { ...toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL) };
             const result = await sendAgentMessage(
                 { storage, config, emitResourceUpdated },
                 {

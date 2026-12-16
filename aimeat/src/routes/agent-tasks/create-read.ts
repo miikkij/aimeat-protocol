@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task create + read routes (POST create, GET list, GET detail). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — GET /v1/agents/:name/tasks with a bucket, search or time filter reads at most
+ *     TASK_LIST_SCAN_CAP tasks, the newest first, and says `scan_capped` when it stopped there
+ *     (F-ca09224cdb). A deduplicated create answers the whole existing task only to a caller that may
+ *     read it (mayReadTask, F-139801b64a). Security review portion 20.
  *   2026-12-16 — GET /v1/agents/:name/tasks/:id reads through task-access.ts taskToRead: a stopped
  *     agent's own read of its queued task answers 409 AGENT_STOPPED; the list asks own-work-reads.ts
  *     ownReadHeld (security review portion 19, coherence C5).
@@ -69,7 +73,15 @@ import { startCallerOf, type TaskRouteHelpers } from './helpers.js';
 import { respondDeduplicated } from './dedupe.js';
 import { ownTaskPageWhileStopped, ownReadHeld } from '../../services/agent/own-work-reads.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { taskCreateTarget, taskToRead } from '../../services/agent/task-access.js';
+import { taskCreateTarget, taskToRead, mayReadTask } from '../../services/agent/task-access.js';
+
+/**
+ * The most tasks the filtered list reads (bucket, search or time filter): the newest by last change,
+ * ten pages of 200, as GET /v1/deliverables reads. Past it the answer says `scan_capped`, and the
+ * counts are of the tasks read (security review portion 20, F-ca09224cdb: every call read the agent's
+ * whole history).
+ */
+export const TASK_LIST_SCAN_CAP = 2000;
 
 export function registerTaskCreateReadRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
@@ -154,7 +166,7 @@ export function registerTaskCreateReadRoutes(
       return;
     }
     if (result.deduplicated) {
-      respondDeduplicated(res, config, agentName, result.task, result.ignoredFields);
+      respondDeduplicated(res, config, agentName, result.task, result.ignoredFields, mayReadTask(req.auth!, result.task, config.nodeId));
       return;
     }
 
@@ -186,8 +198,9 @@ export function registerTaskCreateReadRoutes(
    *   page / per_page        -- paginate the filtered result
    *
    * Returns { tasks, total, counts: { recent, keep, archive }, page, per_page }.
-   * Bucket/search/time are applied in the handler; per-agent task counts are
-   * bounded so fetching the agent's tasks and filtering here stays cheap. Callers
+   * Bucket/search/time are applied in the handler over the newest TASK_LIST_SCAN_CAP
+   * tasks (`scan_capped` says the read stopped there), so one call costs at most ten
+   * page reads, however long the agent's history. Callers
    * that pass no bucket get every task (backward-compatible). `counts` are the
    * bucket totals (NOT narrowed by status/q) for the tab badges.
    */
@@ -268,9 +281,10 @@ export function registerTaskCreateReadRoutes(
       return;
     }
 
-    // Fetch all of the agent's tasks (no status filter -- we need every task for
-    // the bucket counts), paging through the storage layer.
+    // Fetch the agent's tasks (no status filter -- we need every task for the bucket counts), paging
+    // through the storage layer, newest change first, up to TASK_LIST_SCAN_CAP.
     const all: AgentTaskRecord[] = [];
+    let scanCapped = false;
     for (let p = 1; ; p++) {
       const r = actAsOwner
         ? await storage.listAgentTasksByOwner(ownerKey, { agentGaii, page: p, perPage: 200 })
@@ -278,6 +292,7 @@ export function registerTaskCreateReadRoutes(
       // The same rule as the status poll above: a stopped agent's own list carries no waiting task.
       all.push(...(stoppedSelf ? r.tasks.filter(t => t.status !== 'queued') : r.tasks));
       if (r.tasks.length === 0 || p * 200 >= r.total) break;
+      if (p * 200 >= TASK_LIST_SCAN_CAP) { scanCapped = true; break; }
     }
 
     const now = Date.now();
@@ -306,7 +321,11 @@ export function registerTaskCreateReadRoutes(
     const withReasons = await Promise.all(paged.map(async t =>
       t.status === 'declined' ? { ...t, outcome: await taskOutcome(storage, t) } : t));
 
-    res.json(success(config.nodeId, { tasks: withReasons, total, counts, page, per_page: perPage, ...(stoppedSelf ? { agent_stopped: true } : {}) }));
+    res.json(success(config.nodeId, {
+      tasks: withReasons, total, counts, page, per_page: perPage,
+      ...(scanCapped ? { scan_capped: true } : {}),
+      ...(stoppedSelf ? { agent_stopped: true } : {}),
+    }));
   });
 
   /* ── GET /v1/agents/:name/tasks/:id -- Get task detail ── */

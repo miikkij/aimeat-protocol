@@ -677,6 +677,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/openapi-file.ts :: let :: jsonCache": {
+      "count": 1,
+      "reason": "Nothing breaks with a second process: a cache of openapi.yaml on this host's disk, keyed on the file's path, size and modification time, so each process parses the same file once and answers the same JSON (security review portion 20, F-b27fc4ad26)."
+    },
     "src/services/app/audit-archive.ts :: let :: boundConfig": {
       "count": 1,
       "reason": "DEBT"

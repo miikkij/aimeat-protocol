@@ -36,6 +36,9 @@
  *     tools answer what their REST twins answer (security review portion 17, coherence C1 to C6).
  *   2026-12-16 -- e2e-mcp-a1d-limits.ts joins the list (not the guard tier): company and docsign tools count
  *     in their REST route's limit over MCP too (security review portion 17).
+ *   2026-12-16 -- e2e-anonymous-shared-agent-self.ts, e2e-agent-routes-account-bound.ts and
+ *     e2e-agent-reads-own-rules.ts join the list (not the guard tier): the top-level agent routes of
+ *     security review portion 20.
  *   2026-12-16 -- e2e-anonymous-shared-agent-writes.ts joins the list (not the guard tier): the shared
  *     anonymous agent's skill links and crew are not changed by one visitor (security review portion 16).
  *   2026-12-16 -- e2e-mcp-appdev-limits.ts joins the list (not the guard tier): a template proposal and a
@@ -1994,6 +1997,15 @@ const ALL_SUITES = [
     // One anonymous visitor changes no skill link and no crew of the shared anonymous agent, on REST and
     // over MCP (security review portion 16, F-24dce49ac7 and Remark 13).
     'test/e2e-anonymous-shared-agent-writes.ts',
+    // The shared anonymous agent is not "the agent itself" on its own message, telemetry, onboarding and
+    // task routes, REST and MCP (security review portion 20, F-f52e89ead2, coherence C2).
+    'test/e2e-anonymous-shared-agent-self.ts',
+    // The decline, the PATCH webhook, the rating, the deduplicated create and /v1/agents/me stay within
+    // the caller's account and the task's own agent (security review portion 20).
+    'test/e2e-agent-routes-account-bound.ts',
+    // The consolidated inbox and Messages overview carry content risk marks, a stopped agent's own
+    // activity log holds its waiting tasks back, and v2 task reads ask the classic rule (portion 20).
+    'test/e2e-agent-reads-own-rules.ts',
     // A company create, a signatory proposal, a statement and a signature validation or lookup count in
     // their REST route's limit over MCP too (security review portion 17).
     'test/e2e-mcp-a1d-limits.ts',
