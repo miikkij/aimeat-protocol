@@ -327,7 +327,9 @@ describe('every app that uses AI is in the draft, not only the ones with a gap',
       agents: [{ gaii: 'scout#alice@test-node', name: 'scout', displayName: 'Scout', capabilities: [long, 'short'] }],
     }), CONFIG);
     expect(draft.usecases).toHaveLength(1);
-    const { risk: _risk, ...entry } = draft.usecases[0];
+    // The register's write strips the derived verdict, so the schema is asked about the entry without it.
+    const entry: Record<string, unknown> = { ...draft.usecases[0] };
+    delete entry.risk;
     const parsed = UseCaseSchema.safeParse(entry);
     expect(parsed.success ? [] : parsed.error.issues.map(i => i.path.join('.'))).toEqual([]);
     expect(draft.usecases[0].systems?.[1]).toBe('short');
