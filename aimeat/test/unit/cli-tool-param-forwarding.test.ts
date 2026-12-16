@@ -199,6 +199,9 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // action='status' (the default) is a GET with nothing; 'invite' carries the network in the path and
     // role, ttl_hours, label and node_id in the body of POST /v1/federation/networks/:id/invites.
     aimeat_federation_network: { always: { action: 'invite', network: 'zqxnetworkzqx', role: 'zqxrolezqx' } },
+    // action='code' carries the network in the path and kind, label and ttl_hours in the body of
+    // POST /v1/federation/networks/:id/own-nodes (federation phase C.1).
+    aimeat_own_node: { always: { action: 'code', network: 'zqxnetworkzqx', kind: 'backup' } },
     // `account` names whose request an operator reads or answers, so it rides on one request (request_id);
     // the list is always the caller's own account.
     aimeat_publish_requests: { always: { request_id: 'zqxrequest_idzqx' } },
@@ -358,6 +361,9 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
     aimeat_account_move: {
         log: "Conditional, not dropped: it rides only on action='with_key', in the body of POST /v1/identity/move/with-key, and the probe holds `action` at 'confirm'. Every action is measured in test/unit/account-move-dispatch.test.ts.",
         agents: "Same condition (action='with_key') and the same test.",
+    },
+    aimeat_own_node: {
+        node_id: "Conditional, not dropped: it rides only on action='remove', in the path of DELETE /v1/federation/networks/{id}/own-nodes/{nodeId}, and the probe holds `action` at 'code'. Every action is measured in test/unit/own-node-dispatch.test.ts.",
     },
     aimeat_network_agreement: {
         agreement: "Conditional, not dropped: it rides on action='approve', 'refuse', 'end', 'hand_over' and 'retire', in the path of POST /v1/federation/agreements/{id}/..., and the probe holds `action` at 'propose'. Every action is measured in test/unit/network-agreement-dispatch.test.ts.",

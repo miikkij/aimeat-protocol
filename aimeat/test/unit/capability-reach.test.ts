@@ -50,7 +50,7 @@ describe('capability reach by id', () => {
     it('the visibility words the node knows pass, any other is refused with a sentence that lists them', () => {
         for (const word of ['private', 'owner', 'public']) expect(capabilityVisibilityRefusal(word)).toBeNull();
         for (const word of ['friends', 'group', '', null, 3]) {
-            expect(capabilityVisibilityRefusal(word)).toMatch(/Use one of: private, owner, public\./);
+            expect(capabilityVisibilityRefusal(word)).toMatch(/Use one of: private, owner, public, network, or tag:<tag>/);
         }
     });
 });

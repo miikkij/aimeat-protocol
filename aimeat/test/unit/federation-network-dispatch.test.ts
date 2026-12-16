@@ -10,6 +10,7 @@
  *   One probe run cannot exercise every branch, so they are listed there as conditional and measured here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-dispatch.test.ts
  * @version-history
+ *   2026-12-16 — own_nodes, join with a network and invite with tags (federation phase C).
  *   v1.3.0 — 2026-12-15 — The anchor actions: anchors, anchor_trust, anchor_untrust, anchor_sync, vouch, vouch_revoke (federation phase 5.5).
  *   v1.2.0 — 2026-12-14 — connect and leave forward `hub` (federation phase 4, L1).
  *   v1.1.0 — 2026-12-13 — distribution: a PUT of the group (federation phase 3).
@@ -100,8 +101,18 @@ describe('aimeat_federation_network reaches the network routes from /local/call'
         expect((await run({ action: 'leave', network: 'acme', hub: 'aimeat-hub-one' }))[0])
             .toMatchObject({ path: '/v1/federation/network/leave', body: { network: 'acme', hub: 'aimeat-hub-one' } });
     });
+    it('own_nodes, join with a network and invite with tags reach their routes (federation phase C)', async () => {
+        const rule = { kinds: ['backup'], max: 2, as_role: 'oma' };
+        expect((await run({ action: 'own_nodes', network: 'acme', own_nodes: rule }))[0])
+            .toMatchObject({ path: '/v1/federation/networks/acme/own-nodes-rule', body: { own_nodes: rule } });
+        expect((await run({ action: 'join', hub_url: 'https://hub.example.org', network: 'acme' }))[0])
+            .toMatchObject({ path: '/v1/federation/network/join', body: { hub_url: 'https://hub.example.org', network: 'acme' } });
+        expect((await run({ action: 'invite', network: 'acme', role: 'koti', tags: ['eu'] }))[0])
+            .toMatchObject({ path: '/v1/federation/networks/acme/invites', body: { role: 'koti', tags: ['eu'] } });
+    });
     it('an action without its required field sends nothing', async () => {
-        await expect(run({ action: 'join', hub_url: 'https://hub.example.org' })).rejects.toThrow(/code/);
+        // join takes a code, or a network with an open role (federation phase C.4); with neither it asks for the network.
+        await expect(run({ action: 'join', hub_url: 'https://hub.example.org' })).rejects.toThrow(/network/);
     });
     it('connect forwards agreement to POST /v1/federation/network/connect-to (federation phase 4, 4.4)', async () => {
         const [sent] = await run({ action: 'connect', network: 'zqxnetzqx', member_url: 'https://member.test', agreement: 'agr-zqxagreementzqx' });
