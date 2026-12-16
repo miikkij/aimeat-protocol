@@ -788,7 +788,8 @@ export function registerAppsTools(
             // sends every call with it to the operator route: an own app is deleted without it.
             const target = typeof owner === 'string' && owner.trim() ? localAccountName(owner.trim()) : null;
             if (target) {
-                if (!(await caller().operator())) return toolError('FORBIDDEN', OPERATOR_AGENT_REFUSAL);
+                // ACCESS_DENIED: the code DELETE /v1/admin/apps/:owner/:filename answers (tool-surfaces.md).
+                if (!(await caller().operator())) return toolError('ACCESS_DENIED', OPERATOR_AGENT_REFUSAL);
                 if (version !== undefined) {
                     return toolError('INVALID_INPUT', 'The operator deletes another account\'s app whole; leave version out.');
                 }
@@ -796,8 +797,9 @@ export function registerAppsTools(
                     const gone = await operatorDeleteApp(storage, config, { owner: target, filename, operatorName: scope.ownerName });
                     if (!gone) return toolError('NOT_FOUND', `App "${filename}" not found for owner "${target}"`);
                     logger.info(`App of ${target} deleted by the operator via MCP: ${filename}`, { by: agentGaii });
+                    // The REST route's answer, so the node MCP and the CLI dispatch answer alike.
                     return { content: [{ type: 'text' as const, text: JSON.stringify({
-                        owner: target, filename, version_deleted: 'all', note: 'App deleted (all versions), by the operator.',
+                        owner: target, filename, deleted: true, note: 'App permanently deleted from the node (all versions + screenshot).',
                     }) }] };
                 } catch (err) {
                     return withCaughtError({ content: [{ type: 'text' as const, text: `Failed to delete app: ${(err as Error).message}` }], isError: true }, err);

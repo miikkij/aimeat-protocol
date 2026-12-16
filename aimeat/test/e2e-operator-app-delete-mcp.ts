@@ -73,11 +73,11 @@ await test('Setup: the operator, the app owner alice, another owner bob, and two
 
 await test("A NON-operator's agent naming another owner is refused, and the app stays", async () => {
     const r = await callTool(bobAgent, 'aimeat_app_delete', { filename: FIRST, owner: alice.name });
-    assert(r.isError && /^FORBIDDEN/.test(r.text), `refusal: ${r.text.slice(0, 300)}`);
+    assert(r.isError && /^ACCESS_DENIED/.test(r.text), `refusal: ${r.text.slice(0, 300)}`);
     // Naming one's own account is the operator's field too, on MCP as on the CLI (change-prover 2026-12-16).
     await publish(bob, `bob-own-${STAMP}.html`);
     const self = await callTool(bobAgent, 'aimeat_app_delete', { filename: `bob-own-${STAMP}.html`, owner: bob.name });
-    assert(self.isError && /^FORBIDDEN/.test(self.text), `own name in owner: ${self.text.slice(0, 300)}`);
+    assert(self.isError && /^ACCESS_DENIED/.test(self.text), `own name in owner: ${self.text.slice(0, 300)}`);
     assert(await ownerHas(bob, `bob-own-${STAMP}.html`), "bob's own app went through the operator field");
     const rest = await json(`/v1/admin/apps/${alice.name}/${FIRST}`, { method: 'DELETE', headers: auth(bob.token) });
     assert(rest.status === 403, `REST answers 403 to a non-operator: ${rest.status}`);
@@ -92,7 +92,7 @@ await test("The operator's agent naming a version is refused, and the app stays"
 
 await test("The operator's agent deletes alice's app over the node MCP, and alice no longer reads it", async () => {
     const r = await callTool(opAgent, 'aimeat_app_delete', { filename: FIRST, owner: alice.name });
-    assert(!r.isError && r.data.owner === alice.name && r.data.version_deleted === 'all', `delete: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && r.data.owner === alice.name && r.data.deleted === true, `delete: ${r.text.slice(0, 300)}`);
     assert(!(await ownerHas(alice, FIRST)), 'alice still reads the deleted app');
     const file = await json(`/v1/apps/${alice.name}/${FIRST}`, { headers: auth(alice.token) });
     assert(file.status === 404, `the app's file still answers: ${file.status}`);

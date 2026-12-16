@@ -37,6 +37,8 @@
  *   import { adminComplianceRouter } from './routes/admin/compliance.js';
  *   app.use(adminComplianceRouter(config, storage));
  * @version-history
+ *   v1.5.1 — 2026-12-16 — The register's writes record the principal (an agent's GAII when an agent writes)
+ *     as updatedBy, as the MCP tool does; they recorded the owner's identity.
  *   v1.5.0 — 2026-12-16 — PATCH /v1/admin/compliance/usecases/:id: one use case changed, added from the node's
  *     draft, or removed (services/compliance/usecase-patch.ts), as aimeat_compliance_register_write does.
  *   v1.4.1 — 2026-12-07 — The register's dry run shows each use case's `apps` as the write stores them
@@ -86,6 +88,9 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
   const canRead = [requireAuth(), requireOperatorPrincipal(storage, COMPLIANCE_READ_SCOPE)] as const;
   const canWrite = [requireAuth(), requireOperatorPrincipal(storage, COMPLIANCE_WRITE_SCOPE)] as const;
   const operatorOf = (req: Request) => ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId));
+  // Who wrote a register entry: the principal itself (an agent's GAII when an agent writes), as the
+  // MCP tool records it, so the register names the same writer whichever surface was used.
+  const writerOf = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
 
   // ── GET /v1/admin/compliance/report ───────────────────────────────────────────────────────
   router.get('/v1/admin/compliance/report', ...canRead, async (req: Request, res: Response) => {
@@ -219,7 +224,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
         }));
         return;
       }
-      const saved = await writeUseCases(storage, config.nodeId, req.body.usecases, operator);
+      const saved = await writeUseCases(storage, config.nodeId, req.body.usecases, writerOf(req));
       logger.info('admin-compliance: register replaced', { operator, count: saved.length });
       res.json(success(config.nodeId, { usecases: saved, total: saved.length }, [
         { description: 'See what the report makes of it', method: 'GET', url: '/v1/admin/compliance/report' },
@@ -234,7 +239,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
       try {
         const out = await patchUseCase(storage, config, {
           id: req.params.id as string, set: (req.body as { set: unknown }).set,
-          by: operatorOf(req), dryRun: req.query.dry_run === 'true',
+          by: writerOf(req), dryRun: req.query.dry_run === 'true',
         });
         if (out.stored) logger.info('admin-compliance: one use case changed', { operator: operatorOf(req), id: req.params.id, removed: !!out.removed, fromDraft: !!out.added_from_draft });
         res.json(success(config.nodeId, out, [
