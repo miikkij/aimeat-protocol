@@ -114,6 +114,8 @@ await test('FAILURE: a buyer cannot remove the provider\'s extension, and their 
     assert(still.status === 200, `the provider still has the extension: ${still.status}`);
     const raw = await callRaw(buyer.token, 'premium');
     assert(raw.status === 200 && echoOf(raw)?.q === 'basic', `the held basic contract still runs as basic: ${raw.status} ${JSON.stringify(raw.body?.data ?? raw.body?.error)}`);
+    const held = await contractOf(buyer, 'basic');
+    assert(held?.budget?.spent_units === 20000 && held?.budget?.calls === 2, `the basic contract paid its price a second time: ${JSON.stringify(held?.budget)}`);
 });
 
 finish();
