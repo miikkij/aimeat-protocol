@@ -25,6 +25,8 @@
  *   routes the sweep found · cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-peer-registration-proof
  * @version-history
+ *   2026-12-16 -- The repository node's server listens before the node boots and holds its port, so
+ *     another lane of the nightly sweep cannot take it between the reservation and the listen.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.0 -- 2026-10-29 -- Phase 2: a seller naming this node's own id is refused with 400
  *     SELF_NODE_ID and writes nothing, whatever the card at the given address says, and a grant
@@ -182,7 +184,13 @@ const entitled = async (nodeId: string) => {
 console.log('\nPhase 1 — A repository with federated sign-in open to all peers, as aimeat.io runs');
 
 await test('Boot the repository and its owners, and publish one private package', async () => {
-    const port = await freePort();
+    // The server holds its port from here on and the node is attached to it once it is built. A port
+    // reserved, released and listened on again after the boot was taken by another lane of the
+    // nightly sweep in between, and Express 5 calls the listen callback on that error too, so every
+    // request of the suite went to the other process (nightly 2026-12-16, 0/25, all 204).
+    const server: Server = createHttpServer();
+    await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => resolve()); });
+    const port = (server.address() as AddressInfo).port;
     const adminPw = randomBytes(16).toString('base64url');
     const nodeId = `aimeat-test-001-proofrepo${ts}`;
     process.env.AIMEAT_PORT = String(port);
@@ -200,7 +208,7 @@ await test('Boot the repository and its owners, and publish one private package'
         packageRepository: true, federationAuthPolicy: 'all_peers', federationTimeoutMs: 3000,
     } satisfies Partial<AimeatConfig>);
     const { app } = await createServer(config);
-    const server = await new Promise<Server>((resolve) => { const s = app.listen(port, '127.0.0.1', () => resolve(s)); });
+    server.on('request', app);
     R = { server, config, baseUrl: config.baseUrl, nodeId, adminPw, json: makeJson(config.baseUrl) };
     opsToken = await setupOwner(`ops${ts}`);
     // Two owners: the admin setup route takes five calls a minute, and each owner is two.
