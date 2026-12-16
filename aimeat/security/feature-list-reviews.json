@@ -107,7 +107,7 @@
       "digest": "sha256:22b21ff177ac73721695fb08"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:30302f72642a2339bd9425ee"
+      "digest": "sha256:fa7f4ded63d1cb0f59349d01"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-15",
@@ -393,7 +393,7 @@
         "aimeat/src/services/web-bot-auth.ts",
         "aimeat/src/services/single-use-tickets.ts"
       ],
-      "digest": "sha256:76191fa0fe361d4cee45cbe1"
+      "digest": "sha256:e9076a84191c9e97e99199e8"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-15",
@@ -979,7 +979,7 @@
       "aimeat/src/routes/organisms/membership.ts": "940add3ee485d3bf",
       "aimeat/src/routes/organisms/workspace-rows.ts": "d4edfefbc30d9299",
       "aimeat/src/routes/organisms/intake.ts": "c75fd82170a01d18",
-      "aimeat/src/routes/organisms/workspace-transfer.ts": "cd55b167fcd90e26",
+      "aimeat/src/routes/organisms/workspace-transfer.ts": "4328bcf908e5cc5e",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce",
       "aimeat/src/services/calendar-feed.ts": "8f7f8a44603aefc9",
       "aimeat/src/services/workspace/share.ts": "62bb70ac6fab798a",
@@ -1372,7 +1372,7 @@
     },
     "20. Security": {
       "aimeat/src/middleware/app-origin-sign-in.ts": "ce5c3b0348c532d1",
-      "aimeat/src/middleware/rate-limit.ts": "40c1d13217745229",
+      "aimeat/src/middleware/rate-limit.ts": "d1bd8b93cadadbde",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/utils/url-validator.ts": "d708733642f5456b",
       "aimeat/src/services/network-policy.ts": "777e4d6752094619",

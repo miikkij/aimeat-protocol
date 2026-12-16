@@ -12,6 +12,13 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-anonymous-shared-agent-writes.ts joins the list (not the guard tier): the shared
+ *     anonymous agent's skill links and crew are not changed by one visitor (security review portion 16).
+ *   2026-12-16 -- e2e-mcp-appdev-limits.ts joins the list (not the guard tier): a template proposal and a
+ *     proof count in their route's limit over MCP too (security review portion 16, coherence C1).
+ *   2026-12-16 -- e2e-mcp-caller-kind.ts and e2e-mcp-cortex-operator.ts join the list (not the guard
+ *     tier): who opens an MCP session, and the operator's agent on another person's cortex (security
+ *     review, portion 16).
  *   2026-12-15 -- e2e-mcp-workspace-twins.ts joins the list (not the guard tier): a workspace act through an
  *     MCP tool and its REST twin (security review M16, portion 15).
  *   2026-12-15 -- e2e-organism-delete-tools.ts joins the list (not the guard tier): aimeat_organism_delete
@@ -1922,6 +1929,18 @@ const ALL_SUITES = [
     // A workspace act through an MCP tool and its REST twin: the access request's notice and cut, the
     // workspace-writes limit counted on both, and a workflow record's key checked as built (M16).
     'test/e2e-mcp-workspace-twins.ts',
+    // An MCP session keeps its caller's kind: an ecosystem app's and a hosted app's token are refused over
+    // MCP what their REST twins refuse them, and the owner's agent keeps its uses (security review, portion 16).
+    'test/e2e-mcp-caller-kind.ts',
+    // The operator's agent holding operator:admin manages another person's cortex over MCP as over REST
+    // (security review, portion 16, C3).
+    'test/e2e-mcp-cortex-operator.ts',
+    // A template proposal and an acceleration proof count in one limit of 30 a minute on REST and over
+    // MCP (security review portion 16, coherence C1).
+    'test/e2e-mcp-appdev-limits.ts',
+    // One anonymous visitor changes no skill link and no crew of the shared anonymous agent, on REST and
+    // over MCP (security review portion 16, F-24dce49ac7 and Remark 13).
+    'test/e2e-anonymous-shared-agent-writes.ts',
     // Ask someone who knows: a question to the helper whose topics match, the AI's draft and its own
     // answer, solved with thanks and morsels once, the kept answer found, a pass, the shared list,
     // the operator's report, and the feature switched off.

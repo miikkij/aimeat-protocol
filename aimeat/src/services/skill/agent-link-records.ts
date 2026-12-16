@@ -6,13 +6,16 @@
  *   owner-GHII-owned array of link entries (refs, never copies). Read and written here only, so
  *   services/skills.ts (the library's `linkedBy`) and skill-agent-links.ts (link, unlink, resolve)
  *   share it without importing each other. Moved out of services/skills.ts (max-file-lines).
- * @structure AgentSkillLink · getAgentSkillLinks · writeAgentSkillLinks
+ * @structure AgentSkillLink · getAgentSkillLinks · updateAgentSkillLinks
  * @usage import { getAgentSkillLinks } from './agent-link-records.js';
  * @version-history
+ *   2026-12-16 — updateAgentSkillLinks in place of writeAgentSkillLinks: the record is written on the
+ *     version that was read, so two links at the same moment keep both (security review portion 16).
  *   v1.0.0 — 2026-10-26 — Extracted from skills.ts (pure extraction; no behaviour change).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
 
 export interface AgentSkillLink {
   ref: string;
@@ -32,22 +35,23 @@ export async function getAgentSkillLinks(
   return Array.isArray(record?.value) ? record.value as AgentSkillLink[] : [];
 }
 
-export async function writeAgentSkillLinks(
-  storage: Storage, config: AimeatConfig, ownerName: string, agentName: string, links: AgentSkillLink[],
-): Promise<void> {
-  const ownerGhii = `${ownerName}@${config.nodeId}`;
-  const key = agentSkillsKey(agentName);
-  const existing = await storage.getMemory(ownerGhii, key);
-  const now = new Date().toISOString();
-  await storage.setMemory({
-    key,
-    ownerGaii: ownerGhii,
-    value: links,
-    visibility: existing?.visibility ?? 'owner',
-    tags: existing?.tags ?? ['skill-links'],
-    ttlHours: null,
-    version: (existing?.version ?? 0) + 1,
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  });
+/**
+ * Change an agent's links on the version that was read (services/record-cas.ts updateRecord): a
+ * concurrent link or unlink is read again and `mutate` re-applied, so neither change is lost.
+ * `mutate` may run more than once and answers UNCHANGED to write nothing. Answers the links as stored.
+ */
+export async function updateAgentSkillLinks(
+  storage: Storage, config: AimeatConfig, ownerName: string, agentName: string,
+  mutate: (links: AgentSkillLink[]) => AgentSkillLink[] | typeof UNCHANGED,
+): Promise<AgentSkillLink[]> {
+  return updateRecord<AgentSkillLink[]>(
+    storage, `${ownerName}@${config.nodeId}`, agentSkillsKey(agentName),
+    v => (Array.isArray(v) ? [...v as AgentSkillLink[]] : []),
+    mutate,
+    {
+      tag: 'skill-links',
+      visibility: stored => stored?.visibility ?? 'owner',
+      tags: stored => stored?.tags ?? ['skill-links'],
+    },
+  );
 }

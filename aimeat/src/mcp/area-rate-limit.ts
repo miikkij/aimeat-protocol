@@ -29,6 +29,9 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-16 — aimeat_app_template_propose and aimeat_appdev_proof_attach count in the limits of
+ *     POST /v1/appdev/templates and POST /v1/appdev/proofs (30 a minute each): over MCP they met only
+ *     the global limit (security review portion 16, coherence C1).
  *   2026-12-15 — The MCP twins of the workspace-writes routes count in their route's own limit
  *     (ROUTE_LIMIT_OF_TOOL): a workspace draft, document edit, space, section index, suggestion
  *     decision, row append, row restore and access request met only the global limit over MCP
@@ -72,7 +75,7 @@ interface RouteLimitOfTool { limit: RouteLimit; counts?: (args: Record<string, u
 
 /**
  * The tools whose REST twin carries a named route limit (middleware/rate-limit.ts RouteLimit): the
- * workspace-writes routes. A tool that does more than its twin's act counts only the calls that are
+ * workspace-writes routes, and the appdev template proposal and proof routes. A tool that does more than its twin's act counts only the calls that are
  * that act: aimeat_workspace_access only a request, aimeat_workspace_suggestions only a decision, as
  * the list routes beside them have no limit (coherence C4, security review M16). aimeat_contact_invite
  * is not here: its twin's per-principal limit is the same number in the same window as the account-wide
@@ -90,6 +93,9 @@ const ROUTE_LIMIT_OF_TOOL: ReadonlyMap<string, RouteLimitOfTool> = new Map<strin
   ['aimeat_workspace_rows_append', { limit: 'workspace.rows-append' }],
   ['aimeat_workspace_rows_restore', { limit: 'workspace.row-restore' }],
   ['aimeat_workspace_access', { limit: 'workspace.access-request', counts: (a) => a.action === 'request' }],
+  // POST /v1/appdev/templates and POST /v1/appdev/proofs, 30 a minute each (security review portion 16, coherence C1).
+  ['aimeat_app_template_propose', { limit: 'appdev.templates' }],
+  ['aimeat_appdev_proof_attach', { limit: 'appdev.proofs' }],
 ]);
 
 /** The limit one call of `tool` with `args` counts in: its area's, its route's, or none. */

@@ -10,6 +10,9 @@
  *   import { registerCortexTools } from './cortex.js';
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-16 — aimeat_cortex_activate, _deactivate and _delete pass the operator answer of this agent
+ *     (an operator account's agent holding operator:admin), as their REST routes do; the three passed
+ *     false and refused that agent another person's cortex (security review portion 16, C3).
  *   2026-11-13 — aimeat_cortex_list filters by namespace and visibility, through the same
  *     listVisibleCortexes GET /v1/cortex calls (structure programme 2026-11, unit 3b).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -113,14 +116,16 @@ export function registerCortexTools(
     /**
      * The caller as services/cortex/lifecycle.ts sees it.
      *
-     * `isOperator` is false on the lifecycle three on purpose: an MCP session is an agent, and an
-     * operator managing somebody else's cortex does it through the HTTP door. Install passes the
-     * operator answer instead, because the namespace claim is the one place this surface has always
-     * honoured it: asked of THIS AGENT, so it is an operator account's agent holding operator:admin
-     * (services/operator/principal.ts). The two doors still disagree about operators on the
-     * lifecycle three, which is a live question for the developer rather than something to settle
-     * by extraction.
+     * `isOperator` is the operator answer asked of THIS AGENT: an operator account's agent holding
+     * operator:admin (services/operator/principal.ts), the answer POST /v1/cortex/:name/activate,
+     * /deactivate and DELETE /v1/cortex/:name give through routes/cortex/caller.ts. Until 2026-12-16
+     * the lifecycle three passed false here, so the operator's agent managed another person's cortex
+     * over REST and was refused the same act over MCP (security review portion 16, coherence C3; an
+     * agent that holds the permission does what its person can, as ruled on 2026-12-15). The place
+     * trail records the agent as the actor on both surfaces.
      */
+    const operatorAnswer = async (): Promise<boolean> =>
+        (await resolveOperatorAgentName(storage, getAgentGaii(), scopes)) !== null;
     // An MCP session is always an agent (mcp/index.ts refuses a token that names no agent), and an
     // agent's resolved identity is its own GAII: the same string is the actor and the identity.
     const agentCaller = (isOperator = false): CortexCaller => ({
@@ -312,7 +317,7 @@ export function registerCortexTools(
         },
         async ({ name }) => {
             const agentGaii = getAgentGaii();
-            const out = await activateCortex({ storage, config }, agentCaller(), name);
+            const out = await activateCortex({ storage, config }, agentCaller(await operatorAnswer()), name);
             if (!out.ok) {
                 return { content: [{ type: 'text' as const, text: refusalText(out.refusal, name) }], isError: true };
             }
@@ -357,7 +362,7 @@ export function registerCortexTools(
         },
         async ({ name }) => {
             const agentGaii = getAgentGaii();
-            const out = await deactivateCortex({ storage, config }, agentCaller(), name);
+            const out = await deactivateCortex({ storage, config }, agentCaller(await operatorAnswer()), name);
             if (!out.ok) {
                 return { content: [{ type: 'text' as const, text: refusalText(out.refusal, name) }], isError: true };
             }
@@ -400,7 +405,7 @@ export function registerCortexTools(
         },
         async ({ name }) => {
             const agentGaii = getAgentGaii();
-            const out = await deleteCortex({ storage, config }, agentCaller(), name);
+            const out = await deleteCortex({ storage, config }, agentCaller(await operatorAnswer()), name);
             if (!out.ok) {
                 return { content: [{ type: 'text' as const, text: refusalText(out.refusal, name) }], isError: true };
             }

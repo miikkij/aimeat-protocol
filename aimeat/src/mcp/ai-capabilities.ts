@@ -11,6 +11,7 @@
  *   storage and the call is paid by the owner, in the agent's name, as the REST route does.
  * @structure registerAiCapabilityTools(mcp, storage, config, getAgentGaii)
  * @version-history
+ *   2026-12-16 — The caller class comes from aiCallerOfPrincipal, the rule REST reads: the node chat's own agent is planned as the chat, so the owner's policy switch for the chat binds its calls through these four tools (security review portion 16, F-8dcb7321c5).
  *   2026-11-08 — aimeat_ai_transcribe reads the audio with { storage, config }, so a package file asks the labels its version keeps (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   2026-11-04 — The payer is the session principal's caller facts (`principalCaller(gaii).payer`), the
  *     answer aiPayerOf gave (codebase analysis 2026-11-03, item B1).
@@ -32,6 +33,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { toolError } from './tool-error.js';
 import { principalCaller } from '../services/caller-context.js';
+import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
 import { AiCompletionError } from '../services/ai/errors.js';
 import { aiCapabilitiesView } from '../services/ai/capabilities.js';
 import { queryModels } from '../services/ai/catalog/query.js';
@@ -54,10 +56,11 @@ export function registerAiCapabilityTools(
     if (e instanceof AiCompletionError || e instanceof ClassificationError) return toolError(e.code, e.message);
     throw e;
   };
-  /** The payer, the agent when the principal is one, and the caller as the owner's policy names it. */
+  /** The payer, and the caller as the owner's policy names it: the shared rule REST reads
+   *  (aiCallerOfPrincipal), so the node chat's own agent is the chat, not an ordinary agent. */
   const who = () => {
-    const { payer, agent } = principalCaller(getAgentGaii()).payer;
-    return { payer, ...(agent ? { agent } : {}), caller: (agent ? 'agent' : 'owner') as 'agent' | 'owner' };
+    const { payer } = principalCaller(getAgentGaii()).payer;
+    return { payer, ...aiCallerOfPrincipal(getAgentGaii()) };
   };
 
   mcp.registerTool('aimeat_ai_capabilities', { description: descriptionFor('aimeat_ai_capabilities'), inputSchema: zodShapeFor('aimeat_ai_capabilities'), annotations: annotationsFor('aimeat_ai_capabilities') }, async ({ app_id }) => {

@@ -9,6 +9,10 @@
  * @structure appdevOverviewRouter(config, storage) → Router
  * @usage app.use(appdevOverviewRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-16 — The limits of POST /v1/appdev/templates and POST /v1/appdev/proofs are named
+ *     ('appdev.templates', 'appdev.proofs'), so aimeat_app_template_propose and
+ *     aimeat_appdev_proof_attach count in them; the numbers are the same (security review portion 16,
+ *     coherence C1). PATCH /v1/appdev/templates/:id keeps its own unnamed limit: it has no MCP twin.
  *   2026-12-14 — POST /v1/appdev/proofs attaches a self-reported acceleration proof through
  *     attachContributionProof(), the node MCP tool's function, for the CLI and connector tool.
  *   2026-11-27 — PATCH /v1/appdev/templates/:id { recipe | null } replaces or removes a template's
@@ -104,8 +108,9 @@ export function appdevOverviewRouter(config: AimeatConfig, storage: Storage): Ro
   });
 
   // POST /v1/appdev/templates — propose or update one template (same id replaces).
-  // A memory write, so rate-limited as POST /v1/organisms/:id/workspace/drafts is (F3).
-  router.post('/v1/appdev/templates', requireAuth(), requireScope('memory:write'), rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {
+  // A memory write, so rate-limited as POST /v1/organisms/:id/workspace/drafts is (F3). The limit is
+  // named, so aimeat_app_template_propose counts in it too (mcp/area-rate-limit.ts ROUTE_LIMIT_OF_TOOL).
+  router.post('/v1/appdev/templates', requireAuth(), requireScope('memory:write'), rateLimit({ windowMs: 60_000, max: 30 }, undefined, 'appdev.templates'), async (req, res) => {
     const parsed = ProposeTemplateBody.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')));
@@ -123,8 +128,9 @@ export function appdevOverviewRouter(config: AimeatConfig, storage: Storage): Ro
   // POST /v1/appdev/proofs — attach one self-reported acceleration proof to a community library pack
   // the caller owns or to one of its template proposals: attachContributionProof(), the node MCP
   // tool's own function, with the catalog's schema. The CLI and connector tool wrote the ledger over
-  // /v1/memory and checked neither that the pack exists nor who owns it.
-  router.post('/v1/appdev/proofs', requireAuth(), requireScope('memory:write'), rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {
+  // /v1/memory and checked neither that the pack exists nor who owns it. The limit is named, so
+  // aimeat_appdev_proof_attach counts in it too (mcp/area-rate-limit.ts ROUTE_LIMIT_OF_TOOL).
+  router.post('/v1/appdev/proofs', requireAuth(), requireScope('memory:write'), rateLimit({ windowMs: 60_000, max: 30 }, undefined, 'appdev.proofs'), async (req, res) => {
     const parsed = ProofAttachBody.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')));

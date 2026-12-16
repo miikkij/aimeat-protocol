@@ -101,6 +101,7 @@ e2e-knowledge-create-mcp
 e2e-knowledge-link-owner
 e2e-kyc
 e2e-living-author-mcp
+e2e-mcp-appdev-limits
 e2e-mcp-appdev-pitfalls
 e2e-mcp-crew
 e2e-mcp-ema

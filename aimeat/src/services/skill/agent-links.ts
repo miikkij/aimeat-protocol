@@ -10,6 +10,8 @@
  *   unlinkSkillFromAgent · resolveAgentSkills
  * @usage import { getAgentSkillLinks, linkSkillToAgent } from './agent-links.js';
  * @version-history
+ *   2026-12-16 — A link and an unlink change the links record on the version they read
+ *     (updateAgentSkillLinks), so two at the same moment keep both changes (security review portion 16).
  *   v1.0.0 — 2026-10-26 — Extracted from skills.ts (pure extraction; no behaviour change).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -17,7 +19,8 @@ import type { Storage } from '../../storage/interface.js';
 import { recordAccountEvent } from '../account/events.js';
 import { resolveSkillRef } from '../skills.js';
 import type { ResolvedSkill, SkillAccessor } from './types.js';
-import { getAgentSkillLinks, writeAgentSkillLinks, type AgentSkillLink } from './agent-link-records.js';
+import { getAgentSkillLinks, updateAgentSkillLinks, type AgentSkillLink } from './agent-link-records.js';
+import { UNCHANGED } from '../record-cas.js';
 
 export { getAgentSkillLinks, type AgentSkillLink } from './agent-link-records.js';
 
@@ -33,16 +36,21 @@ export async function linkSkillToAgent(
   accessor?: SkillAccessor,
 ): Promise<AgentSkillLink[]> {
   const resolved = await resolveSkillRef(storage, config, refStr, accessor ?? { ownerName }, { manifestOnly: true });
-  const links = await getAgentSkillLinks(storage, config, ownerName, agentName);
-  if (!links.some(l => l.ref === resolved.ref)) {
-    links.push({
+  // Written on the version that was read, so a concurrent link or unlink is kept (record-cas.ts).
+  let added = false;
+  const links = await updateAgentSkillLinks(storage, config, ownerName, agentName, cur => {
+    added = false;
+    if (cur.some(l => l.ref === resolved.ref)) return UNCHANGED;
+    added = true;
+    return [...cur, {
       ref: resolved.ref,
       name: resolved.name,
       description: resolved.description,
       linkedAt: new Date().toISOString(),
       linkedBy,
-    });
-    await writeAgentSkillLinks(storage, config, ownerName, agentName, links);
+    }];
+  });
+  if (added) {
     // Inside the `if`, so re-linking a skill an agent already has says nothing. The event is the
     // agent gaining a capability it did not have, not the request having been made.
     void recordAccountEvent(storage, {
@@ -60,12 +68,10 @@ export async function linkSkillToAgent(
 export async function unlinkSkillFromAgent(
   storage: Storage, config: AimeatConfig, ownerName: string, agentName: string, refStr: string,
 ): Promise<AgentSkillLink[]> {
-  const links = await getAgentSkillLinks(storage, config, ownerName, agentName);
-  const next = links.filter(l => l.ref !== refStr);
-  if (next.length !== links.length) {
-    await writeAgentSkillLinks(storage, config, ownerName, agentName, next);
-  }
-  return next;
+  return updateAgentSkillLinks(storage, config, ownerName, agentName, cur => {
+    const next = cur.filter(l => l.ref !== refStr);
+    return next.length === cur.length ? UNCHANGED : next;
+  });
 }
 
 /**

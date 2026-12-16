@@ -6,6 +6,8 @@
  *   and the REST side is the limiter server.ts mounts on /v1/memory. A call within the limit runs the
  *   tool (the designed use); a tool outside every area is not counted.
  * @version-history
+ *   2026-12-16 — aimeat_app_template_propose and aimeat_appdev_proof_attach count in the limits of
+ *     their REST routes, each in its own (security review portion 16, coherence C1); failed before the fix.
  *   2026-12-15 — The MCP twins of the named workspace-writes route limits count in them: an access
  *     request only, and a draft write once per call (coherence C4, security review M16); both tests
  *     failed before the fix.
@@ -166,6 +168,30 @@ describe('MCP area rate limit (coherence C-7)', () => {
         expect(restCall(limiter, agent)).toBe(200);
         expect(((await handlers.get('aimeat_workspace_write')!({ ws: 'w1' }, {})) as { isError?: boolean }).isError).toBe(true);
         expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    // Security review portion 16, coherence C1: the appdev template proposal and proof routes.
+    it('aimeat_app_template_propose and aimeat_appdev_proof_attach count in their routes\' limits, each in its own', async () => {
+        const templates = rateLimit({ max: 2, windowMs: 60_000 }, undefined, 'appdev.templates');
+        const proofs = rateLimit({ max: 2, windowMs: 60_000 }, undefined, 'appdev.proofs');
+        const agent = 'builder#carol@area-test-node';
+        const { register, handlers } = capture();
+        const runs = { propose: vi.fn(async () => ({ content: [{ type: 'text', text: 'proposed' }] })), attach: vi.fn(async () => ({ content: [{ type: 'text', text: 'attached' }] })) };
+        const reg = toolRegistrar(register, { scopes: () => ['*'], principal: () => agent, roles: () => ['agent'], storage, config, declareAnswerSize: false });
+        reg('aimeat_app_template_propose', { description: 'propose' }, runs.propose);
+        reg('aimeat_appdev_proof_attach', { description: 'attach' }, runs.attach);
+
+        expect(((await handlers.get('aimeat_app_template_propose')!({ id: 't' }, {})) as { isError?: boolean }).isError).toBeFalsy();
+        expect(restCall(templates, agent)).toBe(200);
+        const over = await handlers.get('aimeat_app_template_propose')!({ id: 't' }, {}) as { isError?: boolean; content: Array<{ text: string }> };
+        expect(over.isError).toBe(true);
+        expect(over.content[0].text).toMatch(/^RATE_LIMITED: Too many requests\. Limit: 2 per 60s\./);
+        expect(runs.propose).toHaveBeenCalledTimes(1);
+        // The proof limit is a store of its own: a full template limit leaves it untouched.
+        expect(((await handlers.get('aimeat_appdev_proof_attach')!({ subject_id: 't' }, {})) as { isError?: boolean }).isError).toBeFalsy();
+        expect(((await handlers.get('aimeat_appdev_proof_attach')!({ subject_id: 't' }, {})) as { isError?: boolean }).isError).toBeFalsy();
+        expect(runs.attach).toHaveBeenCalledTimes(2);
+        expect(restCall(proofs, agent)).toBe(429);
     });
 
     it('a resource read of aimeat://memory or aimeat://storage counts as its read tool, once per read', async () => {

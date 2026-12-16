@@ -14,6 +14,9 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-16 — aimeat_skill_link and aimeat_skill_unlink refuse the shared anonymous principal with
+ *     AUTH_REQUIRED, as POST and DELETE /v1/agents/:name/skills do: one visitor's link was read by every
+ *     other anonymous visitor (security review portion 16, F-24dce49ac7).
  *   2026-12-15 — aimeat_skill_get carries the last caught error on its failure (withCaughtError), so a
  *     storage failure in the read answers INTERNAL_ERROR instead of the driver's text (security review
  *     M15, open item u005).
@@ -289,6 +292,9 @@ export function registerSkillsTools(
         },
         async ({ ref, agent_name }) => {
             if (!ownerName || !parsed) return err('Could not resolve the calling agent\'s owner');
+            // The shared anonymous agent's links are read by every anonymous visitor, as POST
+            // /v1/agents/:name/skills refuses it (routes/skills.ts).
+            if (refusesAnonymous) return toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL);
             const agentName = agent_name ?? parsed.agent;
             const targetGaii = `${agentName}#${ownerName}@${config.nodeId}`;
             const target = await storage.getAgent(targetGaii);
@@ -314,6 +320,7 @@ export function registerSkillsTools(
         },
         async ({ ref, agent_name }) => {
             if (!ownerName || !parsed) return err('Could not resolve the calling agent\'s owner');
+            if (refusesAnonymous) return toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL);
             const agentName = agent_name ?? parsed.agent;
             const links = await unlinkSkillFromAgent(storage, config, ownerName, agentName, ref);
             emitChange('skills');

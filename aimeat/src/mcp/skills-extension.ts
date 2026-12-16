@@ -21,10 +21,15 @@
  *   the ref, the registry version and the manifest's updatedAt: a republish bumps the version, so a
  *   changed skill is never answered from the cache, and a listing after the first reads only
  *   manifests. The key holds the caller because a file a caller may not read is not in their entry.
+ *   An entry lives as long as the listing's cache hint (60 s): a label or a clearance set after a
+ *   listing changes which files the caller sees without a republish.
  * @structure installSkillsExtension(server, deps) · skillEntryFor() (exported for tests)
  * @usage
  *   installSkillsExtension(server, { storage, config, agentGaii: verified.sub, scopes: verified.scopes });
  * @version-history
+ *   2026-12-16 — A cached entry expires after the cache hint's 60 s: a file the owner hid from AI after
+ *     a listing was named with its size and digest until the skill was republished (security review
+ *     portion 16).
  *   v1.0.0 — 2026-11-29 — Initial (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  */
 import { createHash } from 'node:crypto';
@@ -51,7 +56,7 @@ const CACHE_HINT = { ttlMs: 60_000, cacheScope: 'private' as const };
 /** Entries kept in the digest cache before the oldest go. */
 const ENTRY_CACHE_MAX = 5_000;
 // process-local: nothing breaks; a second process computes its own digests once per skill version.
-const entryCache = new Map<string, Skill>();
+const entryCache = new Map<string, { entry: Skill; at: number }>();
 
 /** The bytes of one stored file: base64 when its index entry says so, else UTF-8 text. */
 function bytesOf(content: string, encoding: string | undefined): Buffer {
@@ -87,8 +92,11 @@ export async function skillEntryFor(
     const parsed = parseSkillRef(summary.ref.replace(/@\d+\.\d+\.\d+$/, ''));
     if (!parsed) return undefined;
     const cacheKey = `${principal}|${summary.ref}|${summary.version}|${summary.updatedAt}`;
+    // Which files the caller's reader shows can change without a republish (a label the owner sets,
+    // an agent's clearance), so an entry is kept no longer than the listing's own cache hint: the node
+    // never answers from an older decision than a client may already keep.
     const cached = entryCache.get(cacheKey);
-    if (cached) return cached;
+    if (cached && Date.now() - cached.at < CACHE_HINT.ttlMs) return cached.entry;
 
     let resolved;
     try {
@@ -107,7 +115,8 @@ export async function skillEntryFor(
         .sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
     const entry: Skill = { uri: skillMdUri(parsed), frontmatter: skillFrontmatter(resolved), resources };
 
-    entryCache.set(cacheKey, entry);
+    entryCache.delete(cacheKey);
+    entryCache.set(cacheKey, { entry, at: Date.now() });
     if (entryCache.size > ENTRY_CACHE_MAX) entryCache.delete(entryCache.keys().next().value!);
     return entry;
 }

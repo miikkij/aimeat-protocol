@@ -27,12 +27,10 @@
  *   None of those four is visible from either file alone, which is the argument for this one: an
  *   operation that exists twice is two operations that happen to share a name.
  *
- *   The two doors still differ on ONE thing, and it is passed in rather than decided here:
- *   whether the caller counts as an operator. HTTP reads the role off the session; the MCP tool
- *   grants it for the namespace claim on install and withholds it on the lifecycle three, on the
- *   ground that an MCP session is an agent and an operator managing somebody else's cortex uses
- *   the HTTP door. That disagreement is real and belongs to the developer, so `isOperator` is a
- *   parameter and neither door's answer is assumed here.
+ *   Whether the caller counts as an operator is passed in rather than decided here: the operator
+ *   in person, or an operator account's agent holding operator:admin. Both doors give the same
+ *   answer since 2026-12-16; the MCP tools withheld it on the lifecycle three until then (security
+ *   review portion 16, C3).
  * @structure
  *   - CortexRefusal / CortexOutcome — the refusal both doors render in their own format
  *   - installCortex() — validate, parse, gate the namespace and the prior owner, create, write libs
@@ -45,6 +43,7 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-16 — The header says both doors give the same operator answer (comment only).
  *   2026-12-14 — installCortex's publishGate may be the answer a ZIP upload address carried (DoorGate).
  *   2026-11-21 — canSeeCortex lets a shipped cortex through by the `system@` prefix
  *     (utils/node-seed-lock.ts): one stored under an earlier node id went private to every account.
