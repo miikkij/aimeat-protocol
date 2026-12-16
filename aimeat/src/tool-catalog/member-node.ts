@@ -25,6 +25,7 @@
  * @structure MEMBER_NODE_TOOLS · NODE_FIELD · isMemberNodeTool() · withMemberNodeField()
  * @usage const def = withMemberNodeField(definition);
  * @version-history
+ *   v1.2.0 — 2026-12-16 — aimeat_datapackage_export is forwarded: a package shared with the person reads as their member account (federation phase A.5).
  *   v1.1.0 — 2026-12-16 — Capabilities (AI functions among them) and EXCHANGE offerings and contracts are forwarded (federation phase A.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3, decisions V3 and V4).
  */
@@ -53,6 +54,8 @@ export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
   // EXCHANGE: read the offerings, accept one for the member account, read and end its contracts (phase A.1).
   'aimeat_exchange_offerings', 'aimeat_exchange_offering_get', 'aimeat_exchange_accept',
   'aimeat_exchange_contracts', 'aimeat_exchange_contract_off',
+  // A data package shared with the person: its rows, read as the member account (phase A.5).
+  'aimeat_datapackage_export',
 ]);
 
 /** A node id as nodes name themselves: lowercase letters, digits and hyphens. */

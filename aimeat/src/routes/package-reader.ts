@@ -19,6 +19,8 @@
  * @structure PackageReadOpts · PackageReader · packageReaderFor
  * @usage const who = await packageReaderFor(req, res, deps, { owner, name, what }); if (!who) return;
  * @version-history
+ *   2026-12-16 — Path 1c: a member account reads by a named share to its person's home account, as the person
+ *     visiting from home does (federation phase A.5).
  *   2026-12-14 — Path 2 asks contractReadOf (services/datapackage/contract-read.ts), which now holds the
  *     session facts and the meter this file built; the MCP surfaces and GET /v1/pub ask the same function
  *     (decision 2 of 2026-12-14). The answers are unchanged.
@@ -33,7 +35,8 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { DatapackageReader } from '../services/datapackage/audience.js';
 import { contractReadOf } from '../services/datapackage/contract-read.js';
-import { resolveIdentity, isForeignPrincipal } from '../utils/gaii.js';
+import { resolveIdentity, isForeignPrincipal, ownerGhiiOf } from '../utils/gaii.js';
+import { homeOfMemberAccount } from '../services/federation/member-account/forward-home.js';
 import { visitorReadVerdict } from '../services/parties/visitor-read.js';
 import { readPointer } from '../services/datapackage/version-audience.js';
 import { datapackageReadable } from '../services/datapackage/audience.js';
@@ -84,6 +87,21 @@ export async function packageReaderFor(
         if (!(await datapackageReadable(deps.storage, ownerGhii, trusted.visibility, auth as DatapackageReader, opts.name))) {
             sendReadRefusal(res, deps.config.nodeId, opts.odata, 403, 'NOT_SHARED', 'The owner has not shared this data package with you.');
             return null;
+        }
+    }
+    // 1c. A member account of a person of another server (federation phase A.5): a named share to the
+    //     person's home account opens to it, as it does to the person visiting from home.
+    if (auth && !isForeignPrincipal(auth)) {
+        const home = await homeOfMemberAccount(deps.storage, ownerGhiiOf(resolveIdentity(auth, deps.config.nodeId)));
+        if (home) {
+            const ownerGhii = opts.owner.includes('@') ? opts.owner : `${opts.owner}@${deps.config.nodeId}`;
+            const v = await visitorReadVerdict(deps, home, ownerGhii, { name: opts.name, ...(opts.version ? { version: opts.version } : {}), what: opts.what });
+            if (v !== 'none') {
+                if (!v.ok) { sendReadRefusal(res, deps.config.nodeId, opts.odata, v.status, v.code, v.message, v.details); return null; }
+                res.setHeader('Cache-Control', 'private, no-store');
+                res.vary('Authorization');
+                return { reader: v.reader, ref: refOf(opts.owner, opts.name, v.version), admitted: true, party: true, served: v.served, charge: async () => true };
+            }
         }
     }
     // The contract decision and its meter are the service's (services/datapackage/contract-read.ts), which

@@ -20,6 +20,8 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
  * @version-history
+ *   v1.2.0 — 2026-12-16 — A.5: a package shared with the person's home account reads through H as the member account, and
+ *     one shared with nobody stays closed.
  *   v1.1.0 — 2026-12-16 — A.3: a money offering accepted through H, its charge signed and recorded on both nodes, V's payable
  *     naming H, and a money limit that refuses before anything is booked.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.1 and A.2).
@@ -129,7 +131,7 @@ try {
         const act = await H.json('/v1/consent', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
         assert(act.status === 201, `act consent: ${act.status} ${JSON.stringify(act.body?.error)}`);
         assert(await balanceOn(V, memberGhii) === 0, 'the member account holds no morsels of its own');
-        agent = await makeAgent(H.baseUrl, person, ['exchange:read', 'exchange:write', 'ext:invoke', 'work:request', 'social:read', 'memory:read'], `uaagent${stamp}`.slice(0, 30));
+        agent = await makeAgent(H.baseUrl, person, ['exchange:read', 'exchange:write', 'ext:invoke', 'work:request', 'social:read', 'memory:read', 'storage:read'], `uaagent${stamp}`.slice(0, 30));
         session = await openSession(H.baseUrl, agent.token, 'ua-agent');
     });
 
@@ -287,6 +289,25 @@ try {
         const now = await moneyCounters();
         assert(now.vIn === was.vIn && now.hOut === was.hOut && (await listPayables(V.storage, vOwner())).length === payables, 'nothing booked on V');
         await H.json('/v1/memory', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ key: USE_BUDGET_KEY, value: {} }) });
+    });
+
+    await test('A.5: a private data package V\'s owner shared with the person\'s home account reads through H as the member account; one shared with nobody stays closed', async () => {
+        const pkg = `ua-towns-${stamp}`;
+        const closed = `ua-closed-${stamp}`;
+        const mem = await V.json('/v1/memory', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ key: 'ua.towns', value: [{ town: 'Oulu', n: 1 }, { town: 'Kemi', n: 2 }], visibility: 'private' }) });
+        assert(mem.status === 201, `memory: ${mem.status}`);
+        for (const name of [pkg, closed]) {
+            const d = await V.json(`/v1/dataproducts/${name}`, { method: 'PUT', headers: auth(V.ownerToken), body: JSON.stringify({ title: 'Towns', sources: [{ kind: 'memory', key: 'ua.towns' }], visibility: 'private' }) });
+            assert(d.status === 201, `define ${name}: ${d.status} ${JSON.stringify(d.body?.error)}`);
+            const r = await V.json(`/v1/dataproducts/${name}/run`, { method: 'POST', headers: auth(V.ownerToken), body: '{}' });
+            assert(r.status === 201, `run ${name}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        }
+        const share = await V.json('/v1/parties/share', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ recipient: personGhii, display_name: 'Person', package: pkg, purpose: 'Planning', days: 30 }) });
+        assert(share.status === 201, `share to the home account: ${share.status} ${JSON.stringify(share.body?.error)}`);
+        const read = await callTool(session, 'aimeat_datapackage_export', { node: V_ID, ref: `pkg:${V.ownerName}/${pkg}`, resource: 'rows', format: 'json' });
+        assert(!read.isError && read.data.node === V_ID && JSON.stringify(read.data.result).includes('Kemi'), `the rows read through H: ${read.text.slice(0, 400)}`);
+        const refused = await callTool(session, 'aimeat_datapackage_export', { node: V_ID, ref: `pkg:${V.ownerName}/${closed}`, resource: 'rows', format: 'json' });
+        assert(refused.isError && !refused.text.includes('Kemi'), `the package shared with nobody stays closed: ${refused.text.slice(0, 300)}`);
     });
 } finally {
     for (const s of servers) s.close();
