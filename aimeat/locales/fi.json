@@ -19189,6 +19189,7 @@
     "cfg_ai_openrouter_region_fallback": "Alueen varavaihtoehto",
     "cfg_ai_openrouter_regions": "Palvelimen avaimen sallitut alueet",
     "cfg_ai_openrouter_region_person_choice": "Henkilökohtainen aluevalinta",
+    "cfg_ai_privacy_demo_notice": "Ilmoitus esittelypalvelimesta",
     "cfg_ai_model_default_chat": "Chatin oletusmalli",
     "cfg_ai_model_default_reasoning": "Päättelyn oletusmalli",
     "cfg_ai_model_default_execution": "Suorituksen oletusmalli",

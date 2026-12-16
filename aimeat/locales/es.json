@@ -19186,6 +19186,7 @@
     "cfg_ai_openrouter_region_fallback": "Alternativa de región",
     "cfg_ai_openrouter_regions": "Regiones permitidas para la clave del servidor",
     "cfg_ai_openrouter_region_person_choice": "Elección de región por persona",
+    "cfg_ai_privacy_demo_notice": "Aviso de servidor de demostración",
     "cfg_ai_model_default_chat": "Modelo de chat predeterminado",
     "cfg_ai_model_default_reasoning": "Modelo de razonamiento predeterminado",
     "cfg_ai_model_default_execution": "Modelo de ejecución predeterminado",

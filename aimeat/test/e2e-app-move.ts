@@ -36,6 +36,7 @@ import { hostRequest } from './helpers/host-request.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const PORT = process.env.E2E_APP_MOVE_PORT ?? '28583';
 const BASE = `http://localhost:${PORT}`;
@@ -44,13 +45,6 @@ const NODE_ID = 'aimeat-local-001-dev';
 const DB_PATH = resolve(process.cwd(), 'test/.test-app-move.db');
 const STAMP = Date.now().toString(36);
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const show = (v: unknown): string => String(JSON.stringify(v)).slice(0, 300);
 const auth = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
 
@@ -193,8 +187,7 @@ async function main(): Promise<void> {
     } finally {
         server.kill();
     }
-    console.log(`\n${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 await main();

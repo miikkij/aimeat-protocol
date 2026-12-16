@@ -18424,6 +18424,7 @@
     "cfg_ai_openrouter_region_fallback": "Region fallback",
     "cfg_ai_openrouter_regions": "Allowed regions for the server's key",
     "cfg_ai_openrouter_region_person_choice": "Region choice per person",
+    "cfg_ai_privacy_demo_notice": "Demonstration server notice",
     "cfg_ai_model_default_chat": "Default chat model",
     "cfg_ai_model_default_reasoning": "Default reasoning model",
     "cfg_ai_model_default_execution": "Default execution model",

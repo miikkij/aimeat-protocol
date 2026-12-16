@@ -1287,6 +1287,7 @@
     "src/routes/apps/membership.ts:GET:/v1/apps/:owner/:filename/membership": [],
     "src/routes/apps/membership.ts:POST:/v1/apps/:owner/:filename/membership/guest": [],
     "src/routes/apps/membership.ts:POST:/v1/apps/:owner/:filename/membership/guest/complete": [],
+    "src/routes/apps/move.ts:POST:/v1/apps/:owner/:filename/move": ["app:manage"],
     "src/routes/apps/news.ts:GET:/v1/apps/:owner/:filename/news": [],
     "src/routes/apps/open.ts:GET:/v1/apps/:owner/:filename/access-request": ["social:write"],
     "src/routes/apps/open.ts:POST:/v1/apps/:owner/:filename/access-request": ["social:write"],
