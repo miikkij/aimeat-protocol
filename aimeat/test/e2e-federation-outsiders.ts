@@ -1,0 +1,173 @@
+/**
+ * @file test/e2e-federation-outsiders.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Outsiders on a company node (federation phase D, decisions P25 to P27; design Development
+ *   doc-mxqhbmxbvjru), between THREE REAL NODES booted in this process: C is the company node and runs a
+ *   network as hub; H is an outsider's own node, a peer of C; P is a project node in C's network, in a role
+ *   that names its calls.
+ *
+ *   WHAT IT ASSERTS:
+ *     - D.1: an invitation that names the password way and 30 outsider days: the person registers, lists
+ *       only the organism they were invited to, and is refused a new organism; an invitation that names
+ *       Google is refused to a new password account and stays unused; an invitation for a home account is
+ *       taken by that person's member account and refused to another person of the same home.
+ *     - D.2: a person of P gets a member account on C but no session (CALLS_ONLY); their forwarded call of
+ *       a tool the role names reaches C, and one of a tool it does not name is refused CALL_NOT_IN_ROLE.
+ *
+ *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-outsiders
+ * @version-history
+ *   v1.0.0 — 2026-12-16 — Initial (federation phase D).
+ */
+import type { Server } from 'node:http';
+import { sign } from '../src/auth/keypair.js';
+import { audienceProof } from '../src/services/signed-node-request.js';
+import { pqRequestHeaders } from '../src/auth/pq-request.js';
+import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
+import { findMemberAccount } from '../src/services/federation/member-account/lookup.js';
+import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
+import { suitePort } from './helpers/free-port.js';
+import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
+
+const stamp = Date.now().toString(36);
+const C_ID = `aimeat-company-out-${stamp}`;
+const H_ID = `aimeat-home-out-${stamp}`;
+const P_ID = `aimeat-project-out-${stamp}`;
+const NET = `out-${stamp}`.slice(0, 40);
+
+let C!: NodeState;
+let H!: NodeState;
+let P!: NodeState;
+let orgId = '';
+let otherOrg = '';
+
+const flags = { shareCatalogue: true, replicateMemory: false, allowRouting: true, allowMessaging: true, allowBroadcast: false, allowSettlement: false, allowFederatedAuth: true };
+const PROJEKTI = { id: 'projekti', name: 'Project node', tier: 'member', flags, ttl_days: 30, connects_to: '*', calls: ['aimeat_workspace_list'] };
+
+async function heartbeat(from: NodeState, to: NodeState): Promise<void> {
+    const payload = { node_id: from.nodeId, timestamp: new Date().toISOString(), version: 'v1', software_version: HOME_SIGN_IN_PEER_FROM, stats: { uptime_hours: 1 } };
+    const signed = JSON.stringify(payload);
+    const body = JSON.stringify({ ...payload, signature: await sign(from.nodeKey.privateKey, signed), ...await audienceProof(from.nodeKey.privateKey, signed, to.nodeId) });
+    const r = await to.json('/v1/federation/ping', { method: 'POST', body, headers: pqRequestHeaders(`${to.baseUrl}/v1/federation/ping`, { method: 'POST', body }) });
+    assert(r.status === 200, `signed heartbeat ${from.nodeId} → ${to.nodeId}: ${r.status} ${JSON.stringify(r.body)}`);
+}
+
+/** A person of `home` signs in on `host` through their home: the raw answer. */
+async function signInThrough(home: NodeState, host: NodeState, token: string): Promise<{ status: number; body: any }> {
+    const consent = { recipient: `node:${host.nodeId}`, scope: 'auth', data_pattern: '_identity', purpose: 'federation_login' };
+    assert((await home.json('/v1/consent', { method: 'POST', headers: auth(token), body: JSON.stringify(consent) })).status === 201, 'sign-in consent');
+    const a = await home.json('/v1/federation/auth/attest', { method: 'POST', headers: auth(token), body: JSON.stringify({ audience: host.nodeId }) });
+    assert(a.status === 200, `attest: ${a.status} ${JSON.stringify(a.body)}`);
+    return host.json('/v1/ghii/login/federated', { method: 'POST', body: JSON.stringify({ attestation: a.body.data.attestation, signature: a.body.data.signature }) });
+}
+
+/** C's operator invites `email` to the organism; the token from the accept address. */
+async function invite(body: Record<string, unknown>): Promise<string> {
+    const r = await C.json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ orgRole: 'member', ...body }) });
+    assert(r.status === 201, `invite: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    return new URL(r.body.data.accept_url).searchParams.get('token') as string;
+}
+const accept = (token: string, body: Record<string, unknown>, bearer?: string) =>
+    C.json(`/v1/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', headers: bearer ? auth(bearer) : {}, body: JSON.stringify(body) });
+
+console.log('\n=== Outsiders on a company node ===\n');
+
+const servers: Server[] = [];
+try {
+    await test('C, H and P boot; C makes two organisms, H is C\'s peer, and P joins C\'s network as a project node', async () => {
+        C = await bootNode(suitePort(31700, RUNNER_BASE), C_ID, { federationAuthPolicy: 'all_peers', federationMemberAccounts: true });
+        servers.push(C.server);
+        H = await bootNode(suitePort(31800, RUNNER_BASE), H_ID, { federationAuthPolicy: 'all_peers' });
+        servers.push(H.server);
+        P = await bootNode(suitePort(31900, RUNNER_BASE), P_ID, { federationAuthPolicy: 'all_peers' });
+        servers.push(P.server);
+        await setupOperator(C, `outcop${stamp}`);
+        await setupOperator(H, `outhop${stamp}`);
+        await setupOperator(P, `outpop${stamp}`);
+        await addPeer(C, H_ID, H.baseUrl, H.nodeKey.publicKey, { tier: 'member', allow_federated_auth: true });
+        await addPeer(H, C_ID, C.baseUrl, C.nodeKey.publicKey, { tier: 'member', allow_federated_auth: true });
+        await heartbeat(H, C);
+        await heartbeat(C, H);
+        for (const name of [`Project ${stamp}`, `Other ${stamp}`]) {
+            const r = await C.json('/v1/organisms', { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ name, description: 'x', type: 'team', visibility: 'public' }) });
+            assert(r.status === 201, `organism: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            if (!orgId) orgId = r.body.data.organism.id; else otherOrg = r.body.data.organism.id;
+        }
+        const made = await C.json('/v1/federation/networks', { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ id: NET, name: 'Company', roles: [PROJEKTI] }) });
+        assert(made.status === 201, `network: ${made.status} ${JSON.stringify(made.body)}`);
+        const role = (made.body.data.network.roles as any[]).find(r => r.id === 'projekti');
+        assert(JSON.stringify(role?.calls) === '["aimeat_workspace_list"]', `the role's calls are read back: ${JSON.stringify(role)}`);
+        const code = await C.json(`/v1/federation/networks/${NET}/invites`, { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ role: 'projekti' }) });
+        assert(code.status === 201, `invite P: ${code.status}`);
+        const joined = await P.json('/v1/federation/network/join', { method: 'POST', headers: auth(P.ownerToken), body: JSON.stringify({ hub_url: C.baseUrl, code: code.body.data.code }) });
+        assert(joined.status === 201, `P joins: ${joined.status} ${JSON.stringify(joined.body).slice(0, 300)}`);
+        await heartbeat(P, C);
+        await heartbeat(C, P);
+    });
+
+    await test('D.1: a password invitation with 30 outsider days: the person registers, lists only their organism and makes none', async () => {
+        const token = await invite({ email: `ext1-${stamp}@example.test`, sign_in: 'password', external_days: 30 });
+        const read = await C.json(`/v1/invitations/${encodeURIComponent(token)}`);
+        assert(read.body?.data?.invitation?.sign_in === 'password' && read.body.data.invitation.external_days === 30, `the page reads the way: ${JSON.stringify(read.body?.data?.invitation).slice(0, 300)}`);
+        const r = await accept(token, { username: `ext1${stamp}`, password: `Pw-${stamp}-strong!A1`, display_name: 'Ext One' });
+        assert(r.status === 200 && r.body.data.status === 'joined' && typeof r.body.data.token === 'string', `accept: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+        const ext = r.body.data.token as string;
+        const listed = ((await C.json('/v1/organisms?visibility=public', { headers: auth(ext) })).body?.data?.organisms ?? []).map((o: any) => o.id);
+        assert(listed.includes(orgId) && !listed.includes(otherOrg), `an outsider lists only their organism: ${JSON.stringify(listed)}`);
+        const made = await C.json('/v1/organisms', { method: 'POST', headers: auth(ext), body: JSON.stringify({ name: `Ext own ${stamp}`, description: 'x', type: 'team' }) });
+        expectRefusal(made, 403, 'EXTERNAL_ACCOUNT');
+        const all = ((await C.json('/v1/organisms?visibility=public', { headers: auth(C.ownerToken) })).body?.data?.organisms ?? []).map((o: any) => o.name);
+        assert(!all.includes(`Ext own ${stamp}`), 'no organism was made');
+    });
+
+    await test('D.1: a Google invitation is refused to a new password account and stays unused', async () => {
+        const token = await invite({ email: `ext2-${stamp}@example.test`, sign_in: 'google' });
+        const r = await accept(token, { username: `ext2${stamp}`, password: `Pw-${stamp}-strong!A2` });
+        expectRefusal(r, 403, 'SIGN_IN_MISMATCH');
+        const read = await C.json(`/v1/invitations/${encodeURIComponent(token)}`);
+        assert(read.status === 200 && read.body.data.invitation.sign_in === 'google', `the invitation is still there to use: ${read.status}`);
+        assert(!(await C.storage.getOwner(`ext2${stamp}`)), 'no account was made');
+    });
+
+    await test('D.1: a home invitation is taken by that person\'s member account, and refused to another person of the same home', async () => {
+        const bob = await registerOwner(H.baseUrl, `outbob${stamp}`);
+        const carol = await registerOwner(H.baseUrl, `outcarol${stamp}`);
+        const token = await invite({ email: `bob-${stamp}@example.test`, sign_in: 'home', home: `${bob.name}@${H_ID}` });
+        const carolIn = await signInThrough(H, C, carol.token);
+        assert(carolIn.status === 200 && carolIn.body.data.member_account === true, `carol signs in on C: ${carolIn.status}`);
+        const wrong = await accept(token, {}, carolIn.body.data.token);
+        assert(wrong.status === 403 && wrong.body?.error?.code === 'SIGN_IN_MISMATCH', `another person of H is refused: ${wrong.status} ${JSON.stringify(wrong.body?.error)}`);
+        const bobIn = await signInThrough(H, C, bob.token);
+        assert(bobIn.status === 200 && bobIn.body.data.member_account === true, `bob signs in on C: ${bobIn.status}`);
+        const ok = await accept(token, {}, bobIn.body.data.token);
+        assert(ok.status === 200 && ok.body.data.status === 'joined', `bob joins: ${ok.status} ${JSON.stringify(ok.body).slice(0, 300)}`);
+        const account = await findMemberAccount(C.storage, `${bob.name}@${H_ID}`);
+        const members = await C.json(`/v1/organisms/${orgId}/members`, { headers: auth(C.ownerToken) });
+        assert(!!account && JSON.stringify(members.body).includes(account.ownerName), `bob's member account is in the organism: ${JSON.stringify(members.body).slice(0, 300)}`);
+    });
+
+    await test('D.2: a person of P gets a member account on C but no session; their forwarded call of the named tool reaches C, another tool is refused', async () => {
+        const dan = await registerOwner(P.baseUrl, `outdan${stamp}`);
+        const danIn = await signInThrough(P, C, dan.token);
+        expectRefusal(danIn, 403, 'CALLS_ONLY');
+        assert(!!(await findMemberAccount(C.storage, `${dan.name}@${P_ID}`)), 'the member account was made, for the forwarded calls');
+        // dan lets P act for them on C, as for any forwarded call.
+        const actOk = await P.json('/v1/consent', { method: 'POST', headers: auth(dan.token), body: JSON.stringify({ recipient: `node:${C_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
+        assert(actOk.status === 201, `act consent: ${actOk.status} ${JSON.stringify(actOk.body?.error)}`);
+        const agent = await makeAgent(P.baseUrl, dan, ['organism:read', 'memory:read', 'social:read'], `outdanagent${stamp}`.slice(0, 30));
+        const session = await openSession(P.baseUrl, agent.token, 'outsiders-dan');
+        const add = await C.json(`/v1/organisms/${orgId}/members`, { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ ghii: `${dan.name}@${P_ID}`, role: 'member' }) });
+        assert(add.status === 201, `C adds dan to the organism: ${add.status} ${JSON.stringify(add.body?.error)}`);
+        const named = await callTool(session, 'aimeat_workspace_list', { node: C_ID, organism_id: orgId });
+        assert(!named.isError && named.data?.node === C_ID, `the named tool runs on C: ${named.text.slice(0, 300)}`);
+        const other = await callTool(session, 'aimeat_board_list', { node: C_ID });
+        assert(other.isError && other.text.includes('CALL_NOT_IN_ROLE'), `another tool is refused: ${other.text.slice(0, 300)}`);
+    });
+} finally {
+    for (const s of servers) s.close();
+}
+
+finish();
