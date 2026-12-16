@@ -36,6 +36,8 @@
  *   const r = await addWorkspaceSpaces({ storage, config }, caller, { orgId, ws, spaces });
  *   if (!isRefusal(r)) res.status(r.status === 'pending_approval' ? 202 : 200).json(...);
  * @version-history
+ *   v1.1.1 — 2026-12-16 — A delete of a copy in no section drops a place kept from an earlier delete, so
+ *     its restore does not file it where nobody put it (change-prover).
  *   v1.1.0 — 2026-12-16 — unfileDeletedDocument keeps where the document stood (sections.ts FormerPlace),
  *     and refileRestoredDocument files a document restored from the bin back there; a restore brought
  *     back the record only, in no section (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
@@ -236,9 +238,19 @@ export async function unfileDeletedDocument(
         if (isRefusal(doc)) return { unfiled: false };
         const current = await readSections(deps, orgId, ws, doc.name);
         const holders = current.sections.filter(s => s.documents.includes(docId));
-        if (!holders.length || (await existingDocIds(deps, orgId, ws, doc.namespace, [docId], false)).size) return { unfiled: false };
-        const steps: SectionOp[] = holders.map(s => ({ op: 'unfile', id: s.id, doc: docId }));
+        if ((await existingDocIds(deps, orgId, ws, doc.namespace, [docId], false)).size) return { unfiled: false };
         const at = nowOf(deps).toISOString();
+        if (!holders.length) {
+            // In no section at this delete: a place kept from an earlier delete is stale, and a restore
+            // of this copy would file the document where nobody put it (change-prover, 2026-12-16).
+            if (readFormerPlaces(current.record?.value)[docId]) {
+                await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => cur,
+                    places: places => Object.fromEntries(Object.entries(places).filter(([d]) => d !== docId)),
+                    registrar: registration.record.ownerGaii, stamp: { changedBy: caller.principal, changedAt: at } });
+            }
+            return { unfiled: false };
+        }
+        const steps: SectionOp[] = holders.map(s => ({ op: 'unfile', id: s.id, doc: docId }));
         // Where the document stood is kept beside the index for the bin's grace window, so a restore
         // from the bin files it back there (refileRestoredDocument).
         const remember = (places: FormerPlaces, before: Section[]): FormerPlaces => {

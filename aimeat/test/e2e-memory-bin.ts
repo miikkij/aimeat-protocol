@@ -20,6 +20,8 @@
 // machinery. Each is asserted separately.
 //
 // Version history:
+//   2026-12-16 -- 26: a copy deleted while in no section does not return to an earlier delete's place
+//     (change-prover).
 //   2026-12-16 -- 22 to 25: a workspace document deleted by its key (REST, MCP, CLI handler) or by the
 //     workspace's batch delete leaves its section, and its restore puts it back at its place, as the
 //     owner and a member read over REST, MCP and the CLI handler; another member's restore is refused
@@ -452,6 +454,21 @@ await test('25. The workspace\'s batch delete, then a restore of the published c
   assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4', 'p5'], 'after the restore');
   const all = (await json(`/v1/organisms/${wsOrg}/workspace?ws=${wsId}`, { headers: auth(tokA) })).body.data?.sections?.page ?? [];
   assert(!JSON.stringify(all).includes('loose'), `a document that was in no section was filed: ${JSON.stringify(all)}`);
+});
+
+await test('26. Deleted, written again in no section, deleted again: its restore leaves it in no section, not at the first delete\'s place', async () => {
+  const del = await json(`/v1/memory/${encodeURIComponent(docKey('p5'))}`, { method: 'DELETE', headers: auth(tokA) });
+  assert(del.status === 200, `first delete ${del.status} ${JSON.stringify(del.body?.error)}`);
+  const d = await json(`/v1/organisms/${wsOrg}/workspace/drafts`, { method: 'POST', headers: auth(tokA), body: JSON.stringify({ ws: wsId, space: 'page', id: 'p5', value: { title: 'p5', markdown: 'Sivu p5 uudestaan.' } }) });
+  assert(d.status === 200, `draft again ${d.status} ${JSON.stringify(d.body?.error)}`);
+  const p = await json(`/v1/organisms/${wsOrg}/publish`, { method: 'POST', headers: auth(tokA), body: JSON.stringify({ ws: wsId, namespace: 'shared.pages', id: 'p5' }) });
+  assert(p.status === 200, `publish again ${p.status} ${JSON.stringify(p.body?.error)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4'], 'written again, in no section');
+  const again = await json(`/v1/memory/${encodeURIComponent(docKey('p5'))}`, { method: 'DELETE', headers: auth(tokA) });
+  assert(again.status === 200, `second delete ${again.status} ${JSON.stringify(again.body?.error)}`);
+  const back = await json(`/v1/memory/${encodeURIComponent(docKey('p5'))}/restore`, { method: 'POST', headers: auth(tokA) });
+  assert(back.status === 200, `restore ${back.status} ${JSON.stringify(back.body?.error)}`);
+  assertChapter(await chapterEverywhere(), ['p1', 'p2', 'p3', 'p4'], 'after the restore of the copy that was in no section');
 });
 
 console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
