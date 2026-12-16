@@ -808,6 +808,14 @@
     "src/services/extension/component-content.ts": {
       "count": 1,
       "reason": "2026-12-03: the one parse of a package's extension component content, which is JSON { manifest, scripts, shared } or the manifest text itself; the parse error is that answer. It replaces four copies (registrar.ts two, package-config.ts, package-capabilities.ts)."
+    },
+    "src/services/federation/publications/publisher.ts": {
+      "count": 1,
+      "reason": "2026-12-16 (federation phase E): a change notice's answer body is only released after its status is read; the status is the answer, and a failed release changes nothing."
+    },
+    "src/services/federation/publications/follower.ts": {
+      "count": 2,
+      "reason": "2026-12-16 (federation phase E): the publisher's answer and a notice's text are parsed, and a body that is not JSON is answered as the publisher's error or a refused notice on the next line; nothing is swallowed."
     }
   }
 }

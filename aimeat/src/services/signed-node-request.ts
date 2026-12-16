@@ -19,6 +19,7 @@
  *   WHY ONE MODULE. The three verifiers wrote these steps out three times (secaudit 2026-10, C6). A
  *   step added to one, as the audience and nonce were on 2026-10-05 (PKG-10), had to be added to each.
  * @structure NodeRequestCheck · signNodeRequest(storage, config, audience, fields) ·
+ *   signRequestWithKey(privateKey, source, audience, fields) ·
  *   checkNodeRequest(headers, opts) · audienceProof(privateKey, signed, audience) ·
  *   audienceRefusal(opts) · signedMessageRefusal(sourceNode, timestamp, signature) ·
  *   signedMessageRefusalOnNode(sourceNode, timestamp, signature) ·
@@ -32,6 +33,8 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2026-12-16 — signRequestWithKey: the same headers signed with a key that is not this node's, for the
+ *     holder of a use-right credential (federation phase E).
  *   2026-12-16 — signedMessageRefusalOnNode takes rememberUntil, for a message that may come again after its own window (federation phase B.4).
  *   2026-12-14 — checkNodeRequest spends the request's ML-DSA-65 signature once it verified, so the
  *     same post-quantum signature a second time is refused REPLAYED (F-93f1a2fa79).
@@ -114,14 +117,24 @@ export async function signNodeRequest(
 ): Promise<Record<string, string>> {
   const key = await storage.getNodeKey();
   if (!key?.privateKey) return {};
+  return signRequestWithKey(key.privateKey, config.nodeId, audience, fields);
+}
+
+/**
+ * The same headers signed with any Ed25519 key: a node's, or an agent's that has no node and names
+ * itself `source` (a use-right credential's holder, services/federation/publications/holder-ops.ts).
+ */
+export async function signRequestWithKey(
+  privateKey: string, source: string, audience: string, fields: Record<string, string>,
+): Promise<Record<string, string>> {
   const timestamp = new Date().toISOString();
   const nonce = newNonce();
   return {
-    'x-source-node': config.nodeId,
+    'x-source-node': source,
     'x-timestamp': timestamp,
     'x-audience': audience,
     'x-nonce': nonce,
-    'x-signature': await sign(key.privateKey, message(config.nodeId, timestamp, fields, audience, nonce)),
+    'x-signature': await sign(privateKey, message(source, timestamp, fields, audience, nonce)),
   };
 }
 
