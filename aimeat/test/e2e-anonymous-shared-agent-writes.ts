@@ -130,13 +130,15 @@ await test('5. crew draft of the shared agent: refused on REST and MCP, and the 
 });
 
 await test('6. crew model choice of the shared agent: refused on REST and MCP, and the choice stays unset', async () => {
-    const choice = { provider: 'openrouter', model: 'anthropic/claude-opus-5.5' };
+    // A choice of a valid shape, so a refusal is the anonymous rule and not the input check.
+    const choice = { kind: 'node' };
+    const before = await json('/v1/agents/shared/crew/llm', { headers: auth(tokenTwo) });
     const rest = await json('/v1/agents/shared/crew/llm', { method: 'PUT', headers: auth(tokenOne), body: JSON.stringify({ choice }) });
-    assert(rest.status >= 400, `REST llm: ${rest.status} ${JSON.stringify(rest.body?.data)}`);
+    assert(rest.status === 403, `REST llm: ${rest.status} ${JSON.stringify(rest.body?.error ?? rest.body?.data)}`);
     const mcp = await callTool(visitorOne, 'aimeat_crew_llm_set', { choice });
-    assert(mcp.isError, `MCP llm: ${mcp.text.slice(0, 200)}`);
+    assert(mcp.isError && !mcp.text.includes('INVALID'), `MCP llm: ${mcp.text.slice(0, 200)}`);
     const llm = await json('/v1/agents/shared/crew/llm', { headers: auth(tokenTwo) });
-    assert(llm.status === 200 && JSON.stringify(llm.body.data).indexOf('claude-opus-5.5') < 0, `llm read: ${llm.status} ${JSON.stringify(llm.body?.data ?? llm.body?.error).slice(0, 200)}`);
+    assert(llm.status === before.status && JSON.stringify(llm.body?.data) === JSON.stringify(before.body?.data), `llm read: ${llm.status} ${JSON.stringify(llm.body?.data ?? llm.body?.error).slice(0, 200)}`);
 });
 
 await test('7. use kept: the anonymous token writes its own anonymous.* record and the second visitor reads it', async () => {

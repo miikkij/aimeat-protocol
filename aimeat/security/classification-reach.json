@@ -404,19 +404,6 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: a replication version compare. The attachment grant moved to services/message/attachment-grant.ts on 2026-12-15."
     },
-    "src/services/message/attachment-grant.ts": {
-      "reads": {
-        "getStorageFile": 1,
-        "generateDownloadToken": 1
-      },
-      "why": "Moved from routes/federation-sync/messaging.ts unchanged 2026-12-15 (reviewed 2026-09-29, TARGET-082 V4): the attachment passes leave (federation) through the node's system reader before a download token is minted, for a direct peer's grant and a network member's alike."
-    },
-    "src/services/federation/network/relay-hub.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Written 2026-12-15 (federation phase 5.1), the node's own read: the hub's count of envelopes it passed on today, a record under the network system identity with two numbers. No owner content."
-    },
     "src/routes/federation-sync/retract.ts": {
       "reads": {
         "listMemory": 1,
@@ -523,9 +510,9 @@
     },
     "src/routes/memory/files.ts": {
       "reads": {
+        "getStorageFileMeta": 1,
         "listStorageFilesForOwners": 1,
-        "listStorageFiles": 1,
-        "getStorageFileMeta": 1
+        "listStorageFiles": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-11-08 (secaudit2026nov08b round 15b): GET /v1/memory/files/:key asks through storedFileShownTo, which adds the labels a data package version keeps for a package file. 2026-11-09 (performance round 2): GET /v1/memory/files lists the owner's and their agents' file metadata, to the owner in person, in one IN query (listStorageFilesForOwners) where it read listStorageFiles once per identity; the same rows, the same metadata, no bytes. 2026-12-12 (unit review 2026-12-10, F-75ee43c7d7): PATCH /v1/memory/files/:key reads the file's metadata only to ask storedFileShownTo before it changes the tags, and answers a file the reader may not see as absent."
     },
@@ -573,12 +560,6 @@
         "listAllMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The list enrichment's lastEvent records pass reader.show; the registry and access-request reads are the node's own. 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9); only its status is read and nothing of it is answered. 2026-12-15 (security review M16): that read moved with the request to src/services/workspace/access-request.ts; the two reads left here are the list enrichment's scans of the workspaces' records, whose lastEvent passes reader.show."
-    },
-    "src/services/workspace/access-request.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Moved 2026-12-15 from src/routes/organisms/workspace-access.ts (security review M16), where it was reviewed 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9) and its version for the compare-and-swap; only its status and version are read and nothing of it is answered but already_pending to the same requester."
     },
     "src/routes/organisms/workspace-ops.ts": {
       "reads": {
@@ -1308,8 +1289,8 @@
     "src/services/archive.ts": {
       "reads": {
         "listAllMemory": 2,
-        "listAllMemoryMeta": 1,
-        "getMemory": 2
+        "getMemory": 2,
+        "listAllMemoryMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-12-13 (coherence review C5): setRegistryWorkspaceArchived reads the registry record again after a lost compare-and-swap, to write its entry on the version now stored. 2026-11-08 (secaudit2026nov08 round 14): archivedOwnersUnder reads value-free meta rows of archived records only for their ownerGaii, so an unarchive can ask each holder's memory limits; no value or content leaves the function."
     },
@@ -1835,8 +1816,8 @@
     "src/services/datapackage/audience-record.ts": {
       "reads": {
         "getMemory": 4,
-        "getStorageFile": 2,
         "getStorageFileMeta": 1,
+        "getStorageFile": 2,
         "getMemoryByKeysAnyOwner": 1,
         "listStorageFilesForOwners": 1
       },
@@ -2359,11 +2340,69 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller's public tool manifest, read to validate a purchase."
     },
+    "src/services/federation/anchor/operations.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.5), the node's own read: the time of the last anchor round and the caches of the anchors' publications in the system namespace federation-anchor. Node ids, addresses and keys; no content."
+    },
+    "src/services/federation/anchor/store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.5), the node's own read: the trusted anchors, the vouches this node signed and the anchors' checked publications in the system namespace federation-anchor, read to hold a network's relations to its ceiling. Node ids, addresses and keys; no content."
+    },
     "src/services/federation/book.ts": {
       "reads": {
         "getMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's federation book record."
+    },
+    "src/services/federation/member-act/memberships.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the person's membership map (federation.memberships), which peer node each of their organisms is on, read to route a forwarded call; organism ids and names the peer sent, never content, and nothing of it is shown to another principal."
+    },
+    "src/services/federation/network/agreement.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.4 and 4.5), the node's own read: the network agreement records under the system identity __federation_network__ (both networks, their hubs and keys, the role maps, the signed text, an ending or a handover), one record and the list of a network's agreements. Role, network and node ids and signatures; no person's content."
+    },
+    "src/services/federation/network/member-status.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the hub's status record of a network under the system identity __federation_network__, the rules and withdrawal versions each member holds and when it synced. Node ids and numbers; no person's content."
+    },
+    "src/services/federation/network/relations.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, L4), the node's own read: the record under the system identity __federation_network__ of the tier and flags the networks last applied to a peer link. Node ids and permission words; no person's content."
+    },
+    "src/services/federation/network/relay-hub.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-15 (federation phase 5.1), the node's own read: the hub's count of envelopes it passed on today, a record under the network system identity with two numbers. No owner content."
+    },
+    "src/services/federation/network/roles-organism.ts": {
+      "reads": {
+        "listWorkspaceRows": 1
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 1): readRoleRows reads the role rows of the network's own organism, which the hub made for the network and whose rows hold role definitions only (name, tier, flags, days, roles it connects to), so the hub's operator can publish them as the next rules version. No person's content."
+    },
+    "src/services/federation/network/store.ts": {
+      "reads": {
+        "getMemory": 5,
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 1), the node's own read: the network records under the system identity __federation_network__ (a network this node runs as hub, a membership it holds). Signed rules, credentials and node ids; no person's content. 2026-12-14 (federation phase 4, L1): the membership record phase 1 wrote under the network id alone, and the key by hub, read to find where a membership is kept (keyOf)."
     },
     "src/services/federation/peer-remove.ts": {
       "reads": {
@@ -2376,6 +2415,31 @@
         "getMemory": 2
       },
       "why": "Written 2026-10-16 (QA audit F1-04), the node's own read: the template listings a peer already published to the federation, stored per peer under the node's own federation-templates owner, read to keep the last good listing on a failed fetch and to serve the operator's Packages page. Public listings, no owner content."
+    },
+    "src/services/federation/support-upstream.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-11, the node's own read: the support upstream state record under the system identity __support_upstream__ (linked, waiting, declined, refused). No person's content."
+    },
+    "src/services/federation/work/outbox.ts": {
+      "reads": {
+        "listMemory": 3
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet, read to send them, to keep a later move of the same item behind them, and to clear an erased account's items. Nothing is shown to anyone; each step goes only to the server it was made for."
+    },
+    "src/services/federation/work/requester.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the person's daily limit on work from other servers (federation.work.budget), read to allow or refuse a request. No content."
+    },
+    "src/services/federation/work/settlement.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the settlements of work with other servers in the system namespace federation-settlement (the month records and the proposal waiting), read to propose, to acknowledge again and to show the operator. Tracking codes, pacing amounts and node ids; no content."
     },
     "src/services/file-refs.ts": {
       "reads": {
@@ -2523,6 +2587,32 @@
         "getMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Migration-settled marker records."
+    },
+    "src/services/identity/move-files.ts": {
+      "reads": {
+        "readStorageFileRange": 1,
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own stored files and their own agents', read to carry them to their own account at their new home after they confirmed the move in person (as the account export carries them to them). No other principal's file is read."
+    },
+    "src/services/identity/move-home.ts": {
+      "reads": {
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own memory and their own agents' memory, listed to carry it to their own account at their new home after they confirmed the move in person (as the account export carries it to them), and listed again to remove what moved. No other principal's record is read."
+    },
+    "src/services/identity/move-store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts), one record and the lists of moves out and in for the round. No content of the account."
+    },
+    "src/services/identity/person-store.ts": {
+      "reads": {
+        "getMemory": 7
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.1), the node's own read: person logs under the system identity __person_identity__ (a home log, the identifier index, another node's copy). Signed entries naming an address, a home node and its key; no content of the account."
     },
     "src/services/inactivity-nudge.ts": {
       "reads": {
@@ -2675,29 +2765,29 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4), the node's own read: after a knowledge write by the caller's own account, the manifest's and the named entries' versions are read to stamp the publish request. Only the version numbers leave this file."
     },
-    "src/services/knowledge/review-reach.ts": {
-      "reads": {
-        "getMemoryByKeysAnyOwner": 1
-      },
-      "why": "Reviewed 2026-10-27 (secaudit2026oct26), the node's own read: the copies of one package manifest key are read only for their holders and creation times, to decide whose package the operator's reviews are; no value is shown to anyone."
-    },
     "src/services/knowledge/restrict-audience-keep.ts": {
       "reads": {
         "listAllMemoryMeta": 1
       },
       "why": "Written 2026-12-13 (decision 10), the node's own read: the once-only start step scans the knowledge manifest keys (value-free) to find the packages whose standing operator review is a restrict, and narrows their audience on the stored version. Nothing is returned to a caller."
     },
-    "src/services/knowledge/sharing.ts": {
+    "src/services/knowledge/review-reach.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-12-14, the node's own read: when an approved request's entry write finds the entry changed since the check, the package's manifest is read back only to set that entry's line to its previous level on the version just written; nothing is returned to anyone."
+      "why": "Reviewed 2026-10-27 (secaudit2026oct26), the node's own read: the copies of one package manifest key are read only for their holders and creation times, to decide whose package the operator's reviews are; no value is shown to anyone."
     },
     "src/services/knowledge/shared.ts": {
       "reads": {
         "listAllMemoryMeta": 1
       },
       "why": "Reviewed 2026-11-02 (WP11), passes the reader at the point of use: the cached node-wide scan of knowledge package manifests shared with members or an organism; sharedKnowledgeFor admits each by knowledgeAudienceAllows and then runs presentMemories with the caller's classification reader before the library answers, as GET /v1/knowledge/:id does."
+    },
+    "src/services/knowledge/sharing.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-14, the node's own read: when an approved request's entry write finds the entry changed since the check, the package's manifest is read back only to set that entry's line to its previous level on the version just written; nothing is returned to anyone."
     },
     "src/services/kyc/identify.ts": {
       "reads": {
@@ -2737,115 +2827,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
     },
-    "src/services/federation/support-upstream.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-11, the node's own read: the support upstream state record under the system identity __support_upstream__ (linked, waiting, declined, refused). No person's content."
-    },
     "src/services/link-invites.ts": {
       "reads": {
-        "listMemory": 2,
-        "getMemory": 2
+        "getMemory": 2,
+        "listMemory": 2
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's link-invite records. 2026-12-13: peekInviteNetwork reads the same record to refuse a network code whose network or role is gone before it is spent."
-    },
-    "src/services/federation/network/store.ts": {
-      "reads": {
-        "getMemory": 5,
-        "listMemory": 2
-      },
-      "why": "Reviewed 2026-12-13 (federation phase 1), the node's own read: the network records under the system identity __federation_network__ (a network this node runs as hub, a membership it holds). Signed rules, credentials and node ids; no person's content. 2026-12-14 (federation phase 4, L1): the membership record phase 1 wrote under the network id alone, and the key by hub, read to find where a membership is kept (keyOf)."
-    },
-    "src/services/identity/person-store.ts": {
-      "reads": {
-        "getMemory": 7
-      },
-      "why": "Reviewed 2026-12-14 (federation phase 4, 4.1), the node's own read: person logs under the system identity __person_identity__ (a home log, the identifier index, another node's copy). Signed entries naming an address, a home node and its key; no content of the account."
-    },
-    "src/services/identity/move-home.ts": {
-      "reads": {
-        "listMemory": 2
-      },
-      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own memory and their own agents' memory, listed to carry it to their own account at their new home after they confirmed the move in person (as the account export carries it to them), and listed again to remove what moved. No other principal's record is read."
-    },
-    "src/services/identity/move-files.ts": {
-      "reads": {
-        "readStorageFileRange": 1,
-        "getStorageFileMeta": 1
-      },
-      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own stored files and their own agents', read to carry them to their own account at their new home after they confirmed the move in person (as the account export carries them to them). No other principal's file is read."
-    },
-    "src/services/identity/move-store.ts": {
-      "reads": {
-        "getMemory": 3,
-        "listMemory": 2
-      },
-      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts), one record and the lists of moves out and in for the round. No content of the account."
-    },
-    "src/services/federation/network/agreement.ts": {
-      "reads": {
-        "getMemory": 1,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-12-14 (federation phase 4, 4.4 and 4.5), the node's own read: the network agreement records under the system identity __federation_network__ (both networks, their hubs and keys, the role maps, the signed text, an ending or a handover), one record and the list of a network's agreements. Role, network and node ids and signatures; no person's content."
-    },
-    "src/services/federation/network/relations.ts": {
-      "reads": {
-        "getMemory": 2
-      },
-      "why": "Reviewed 2026-12-14 (federation phase 4, L4), the node's own read: the record under the system identity __federation_network__ of the tier and flags the networks last applied to a peer link. Node ids and permission words; no person's content."
-    },
-    "src/services/federation/network/member-status.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the hub's status record of a network under the system identity __federation_network__, the rules and withdrawal versions each member holds and when it synced. Node ids and numbers; no person's content."
-    },
-    "src/services/federation/member-act/memberships.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the person's membership map (federation.memberships), which peer node each of their organisms is on, read to route a forwarded call; organism ids and names the peer sent, never content, and nothing of it is shown to another principal."
-    },
-    "src/services/federation/anchor/operations.ts": {
-      "reads": {
-        "getMemory": 2,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-12-15 (federation phase 5.5), the node's own read: the time of the last anchor round and the caches of the anchors' publications in the system namespace federation-anchor. Node ids, addresses and keys; no content."
-    },
-    "src/services/federation/anchor/store.ts": {
-      "reads": {
-        "getMemory": 3,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-12-15 (federation phase 5.5), the node's own read: the trusted anchors, the vouches this node signed and the anchors' checked publications in the system namespace federation-anchor, read to hold a network's relations to its ceiling. Node ids, addresses and keys; no content."
-    },
-    "src/services/federation/work/outbox.ts": {
-      "reads": {
-        "listMemory": 3
-      },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the outbox items in the system namespace federation-outbox, signed steps of work and member-account copies the node could not deliver yet, read to send them, to keep a later move of the same item behind them, and to clear an erased account's items. Nothing is shown to anyone; each step goes only to the server it was made for."
-    },
-    "src/services/federation/work/requester.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the person's daily limit on work from other servers (federation.work.budget), read to allow or refuse a request. No content."
-    },
-    "src/services/federation/work/settlement.ts": {
-      "reads": {
-        "getMemory": 3,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-12-15 (federation phase 5.4), the node's own read: the settlements of work with other servers in the system namespace federation-settlement (the month records and the proposal waiting), read to propose, to acknowledge again and to show the operator. Tracking codes, pacing amounts and node ids; no content."
-    },
-    "src/services/federation/network/roles-organism.ts": {
-      "reads": {
-        "listWorkspaceRows": 1
-      },
-      "why": "Reviewed 2026-12-13 (federation phase 1): readRoleRows reads the role rows of the network's own organism, which the hub made for the network and whose rows hold role definitions only (name, tier, flags, days, roles it connects to), so the hub's operator can publish them as the next rules version. No person's content."
     },
     "src/services/live/node-totals.ts": {
       "reads": {
@@ -2962,6 +2949,13 @@
         "getMemory": 3
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update, shadow-copy existence and version-conflict reads."
+    },
+    "src/services/message/attachment-grant.ts": {
+      "reads": {
+        "getStorageFile": 1,
+        "generateDownloadToken": 1
+      },
+      "why": "Moved from routes/federation-sync/messaging.ts unchanged 2026-12-15 (reviewed 2026-09-29, TARGET-082 V4): the attachment passes leave (federation) through the node's system reader before a download token is minted, for a direct peer's grant and a network member's alike."
     },
     "src/services/message/send.ts": {
       "reads": {
@@ -3278,6 +3272,12 @@
       },
       "why": "Reviewed 2026-12-04 (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn), the node's own read: the reader's own applied install-set record in the install-sets system namespace, read only to show in the Apps view that a set is installed. No content."
     },
+    "src/services/packages/catalogue/place-buy.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: this node's record of a package it bought at its seller, in the package-place-buys system namespace no principal addresses. Commercial records, not anybody's content."
+    },
     "src/services/packages/compose/package-component-collisions.ts": {
       "reads": {
         "getMemory": 2
@@ -3347,32 +3347,6 @@
       },
       "why": "Reviewed 2026-10-31, the node's own read: the account sale records in the package-account-sales system namespace, listed for the packages on sale, a buyer's own purchases and a refund by charge id. Commercial records, not anybody's content."
     },
-    "src/services/packages/catalogue/place-buy.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: this node's record of a package it bought at its seller, in the package-place-buys system namespace no principal addresses. Commercial records, not anybody's content."
-    },
-    "src/services/packages/sale/package-place-purchase.ts": {
-      "reads": {
-        "getMemory": 2,
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content."
-    },
-    "src/services/packages/sale/package-place-refund.ts": {
-      "reads": {
-        "getMemory": 1,
-        "listMemory": 1
-      },
-      "why": "Reviewed 2026-12-12 (app catalogue B5, refund), the node's own read: which payment paid for which place's package, in the package-place-payments system namespace no principal addresses, read when the seller's Stripe tells of a full refund, and its month keys listed to remove those past the refund window. Commercial records, not anybody's content."
-    },
-    "src/services/packages/sale/package-seller-profile.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: who this node sells as, in the package-sales system namespace, written by the operator. Not anybody's content."
-    },
     "src/services/packages/sale/package-erasure.ts": {
       "reads": {
         "listMemory": 3,
@@ -3393,6 +3367,20 @@
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 3), the node's own read: a package's offer (prices, update period, licence reference, support contacts) in the package-entitlements system namespace that no principal addresses, written by the package's author to be read by seller nodes and buyers. Commercial terms, not anybody's content."
     },
+    "src/services/packages/sale/package-place-purchase.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content."
+    },
+    "src/services/packages/sale/package-place-refund.ts": {
+      "reads": {
+        "listMemory": 1,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-12 (app catalogue B5, refund), the node's own read: which payment paid for which place's package, in the package-place-payments system namespace no principal addresses, read when the seller's Stripe tells of a full refund, and its month keys listed to remove those past the refund window. Commercial records, not anybody's content."
+    },
     "src/services/packages/sale/package-renewals.ts": {
       "reads": {
         "getMemory": 1
@@ -3411,6 +3399,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 3), the node's own read: the catalogue entry of the package being sold, in the package-sales system namespace that no principal addresses."
+    },
+    "src/services/packages/sale/package-seller-profile.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: who this node sells as, in the package-sales system namespace, written by the operator. Not anybody's content."
     },
     "src/services/packages/sale/package-sellers.ts": {
       "reads": {
@@ -3558,27 +3552,6 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4), the node's own read: the approved file's metadata (no bytes) is read only to compare its created_at, size and visibility with the request before making it public; nothing is returned to anyone."
     },
-    "src/services/publish-requests/apply-public-update.ts": {
-      "reads": {
-        "getMemory": 2,
-        "getStorageFileMeta": 1,
-        "getStorageFile": 1
-      },
-      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: on the owner's approval of a grouped public-update request, the held change (under the node's system identity) and the owner's public record or file are read to compare the version the change was made against and to write the held content into the same record or file; nothing is returned to anyone."
-    },
-    "src/services/publish-requests/public-update.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace, change-prover run 19), the node's own read: heldMemoryChangeFor reads the requester's own held change (under the node's system identity) so that a merge patch applies to it; the value goes back into the same held change and is returned only to the agent that wrote it, as its own pending change."
-    },
-    "src/services/publish-requests/public-update-content.ts": {
-      "reads": {
-        "listMemory": 4,
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: the held changes of a grouped public-update request (records under the node's system identity) and the owner's publish request records are listed and read to remove held content when a request is settled, expires or its owner is erased; nothing is returned to anyone. 2026-12-13 (decision 4 of the M4 security review): heldContentOfOwner lists the same held changes of one owner's requests and returns them only for that owner's own data export: the new content their own agents and apps wrote."
-    },
     "src/services/publish-requests/apply-knowledge.ts": {
       "reads": {
         "getMemory": 3
@@ -3591,18 +3564,20 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4.3), the node's own read: the approved record is read only to compare its version and visibility with the request before making it public; its value goes back into the same record and is returned to nobody."
     },
-    "src/services/publish-requests/ask.ts": {
+    "src/services/publish-requests/apply-public-update.ts": {
       "reads": {
         "getMemory": 2,
-        "getStorageFileMeta": 1
-      },
-      "why": "Reviewed 2026-10-21 (secaudit 2026-10, v67), the node's own read: when a request is filed, the record (or each knowledge entry) is read only to store a sha256 digest of its value on the request, which the approval compares; the value itself is returned to nobody. Reviewed 2026-12-14: a file request reads the file's metadata (no bytes) only to compare its creation time and size with the request before its digest is taken."
-    },
-    "src/services/publish-requests/content-digests.ts": {
-      "reads": {
+        "getStorageFileMeta": 1,
         "getStorageFile": 1
       },
-      "why": "Reviewed 2026-12-14, the node's own read: storedFileDigest reads a stored file's bytes only to compute their sha256, which a file publish request stores at filing and the approval compares; the bytes are returned to nobody."
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: on the owner's approval of a grouped public-update request, the held change (under the node's system identity) and the owner's public record or file are read to compare the version the change was made against and to write the held content into the same record or file; nothing is returned to anyone."
+    },
+    "src/services/publish-requests/ask.ts": {
+      "reads": {
+        "getStorageFileMeta": 1,
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-10-21 (secaudit 2026-10, v67), the node's own read: when a request is filed, the record (or each knowledge entry) is read only to store a sha256 digest of its value on the request, which the approval compares; the value itself is returned to nobody. Reviewed 2026-12-14: a file request reads the file's metadata (no bytes) only to compare its creation time and size with the request before its digest is taken."
     },
     "src/services/publish-requests/cap-recheck.ts": {
       "reads": {
@@ -3611,11 +3586,30 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvdipuyqraas, L3.3), the node's own read: an approved request's record or file is read for its current level and workspace binding, to hold the approval to the label's audience cap before the applier runs; nothing is returned to anyone."
     },
+    "src/services/publish-requests/content-digests.ts": {
+      "reads": {
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-12-14, the node's own read: storedFileDigest reads a stored file's bytes only to compute their sha256, which a file publish request stores at filing and the approval compares; the bytes are returned to nobody."
+    },
     "src/services/publish-requests/parts.ts": {
       "reads": {
         "listMemory": 1
       },
       "why": "Reviewed 2026-10-21 (secaudit 2026-10, the image publish gate), the node's own read: the owner's notification records under the notification prefix, read only to find the parent request's notice and rewrite its title so it names the picture filed as its part. Nothing is returned to anyone."
+    },
+    "src/services/publish-requests/public-update-content.ts": {
+      "reads": {
+        "listMemory": 4,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: the held changes of a grouped public-update request (records under the node's system identity) and the owner's publish request records are listed and read to remove held content when a request is settled, expires or its owner is erased; nothing is returned to anyone. 2026-12-13 (decision 4 of the M4 security review): heldContentOfOwner lists the same held changes of one owner's requests and returns them only for that owner's own data export: the new content their own agents and apps wrote."
+    },
+    "src/services/publish-requests/public-update.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace, change-prover run 19), the node's own read: heldMemoryChangeFor reads the requester's own held change (under the node's system identity) so that a merge patch applies to it; the value goes back into the same held change and is returned only to the agent that wrote it, as its own pending change."
     },
     "src/services/publish-requests/store.ts": {
       "reads": {
@@ -3810,7 +3804,7 @@
     },
     "src/services/skill/agent-link-records.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-10-26, the node's own read, moved here from skills.ts unchanged: the owner's own agents.{name}.skills link record, read to list and rewrite an agent's skill refs; it holds refs and no skill content."
     },
@@ -4177,6 +4171,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: An access-request record, read to update."
     },
+    "src/services/workspace/access-request.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Moved 2026-12-15 from src/routes/organisms/workspace-access.ts (security review M16), where it was reviewed 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9) and its version for the compare-and-swap; only its status and version are read and nothing of it is answered but already_pending to the same requester."
+    },
     "src/services/workspace/change-core.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1
@@ -4240,10 +4240,10 @@
     },
     "src/services/workspace/place-files.ts": {
       "reads": {
+        "getMemory": 1,
         "listStorageFiles": 1,
         "listAllMemory": 1,
-        "getStorageFileMeta": 1,
-        "getMemory": 1
+        "getStorageFileMeta": 1
       },
       "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
     },
@@ -4269,17 +4269,17 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors."
     },
-    "src/services/workspace/records-publish-op.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-12-13 (coherence review 2026-12-13, C2), the node's own read: the namespace's published records, to measure a batch of direct values against the memory ceilings of whoever holds each key (holder, size, an unchanged value). No value reaches the caller."
-    },
     "src/services/workspace/records-delete-op.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1
       },
       "why": "The batch delete's key-only scan and its value-scan fallback, moved unchanged from services/workspace/tool-ops.ts on 2026-10-16 (max-file-lines): they find the addresses a delete removes, and no value reaches the caller."
+    },
+    "src/services/workspace/records-publish-op.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (coherence review 2026-12-13, C2), the node's own read: the namespace's published records, to measure a batch of direct values against the memory ceilings of whoever holds each key (holder, size, an unchanged value). No value reaches the caller."
     },
     "src/services/workspace/rows-calendar.ts": {
       "reads": {
