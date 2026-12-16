@@ -367,9 +367,9 @@
     },
     "src/routes/exchange-market.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's tool manifest, read to create an offering. Reviewed 2026-12-03: the seller's sealed selling key (commerce.psp), read to answer an offering's money_mode (live, test or none); the key is never answered. No content."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The provider's tool manifest, read to create an offering. No content."
     },
     "src/routes/extensions/instances.ts": {
       "reads": {
@@ -2236,6 +2236,12 @@
         "listAllMemory": 7
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Public market listings, needs and bids, published to the exchange by their writers."
+    },
+    "src/services/exchange/offering-read.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-03, moved from routes/exchange-market.ts 2026-12-16, the node's own read: the seller's sealed selling key (commerce.psp), read to answer an offering's money_mode (live, test or none) on REST and MCP; the key is never answered. No content."
     },
     "src/services/exchange/party-buy.ts": {
       "reads": {

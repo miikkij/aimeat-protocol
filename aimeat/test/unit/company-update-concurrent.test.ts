@@ -22,6 +22,9 @@ import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { createCompany, updateCompany, setFrontPage, CompanyError } from '../../src/services/company/company-service.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('company-update-concurrent');
 
 const SQLITE_PATH = `./test/.company-update-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
