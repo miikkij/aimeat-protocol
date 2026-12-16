@@ -18,6 +18,7 @@
  * @usage const { invitation, acceptUrl, emailSent } = await createEmailInvitation(storage, config, input);
  *   const preview = await previewEmailInvitation(storage, config, input);
  * @version-history
+ *   2026-12-16 — An invitation may name the sign-in way (home, google, password), the home address and the outsider's days (federation phase D.1).
  *   v1.1.0 — 2026-12-15 — previewEmailInvitation(): what the email would be, writing and sending nothing.
  *   v1.0.0 — 2026-12-15 — Moved from invitations.ts (pure extraction); that file's history holds the
  *     earlier changes to createEmailInvitation.
@@ -58,7 +59,20 @@ export interface CreateEmailInvitationInput {
   returnUrl?: string | null; // raw inviter-supplied return target (app slug or URL); allowlisted here
   /** The email's language as the inviter chose it (en | fi | es, or a tag such as fi-FI). Raw: validated here. */
   locale?: unknown;
+  /**
+   * How the person signs in to accept (federation phase D.1, decision P26): `home` (their account on
+   * another node, as a member account here; `home` then names it), `google` or `password`. Left out:
+   * any way this node offers.
+   */
+  signIn?: unknown;
+  /** For signIn `home`: the person's address at home, such as alice@their-node. */
+  home?: unknown;
+  /** The days the person stays as an outsider; their account closes after them (account/external.ts). */
+  externalDays?: unknown;
 }
+
+/** The sign-in ways an invitation may name (federation phase D.1). */
+export const INVITE_SIGN_INS = ['home', 'google', 'password'] as const;
 
 /**
  * The language an invitation email is written in. The inviter's explicit choice wins, because only
@@ -103,6 +117,31 @@ interface EmailInvitationPlan {
   days: number;
   returnUrl: string | null;
   message: string | null;
+  /** What the inviter decided about the person (federation phase D.1); goes into the record's meta. */
+  outsider: { sign_in?: string; home_ghii?: string; external_days?: number } | null;
+}
+
+/** The sign-in way, the home address and the outsider's days of an invitation, checked; null when none is named. */
+function outsiderOf(input: CreateEmailInvitationInput, nodeId: string): EmailInvitationPlan['outsider'] {
+  const out: NonNullable<EmailInvitationPlan['outsider']> = {};
+  if (input.signIn !== undefined && input.signIn !== null && input.signIn !== '') {
+    if (!(INVITE_SIGN_INS as readonly unknown[]).includes(input.signIn)) throw new InvitationError(400, 'INVALID_INPUT', `sign_in is one of: ${INVITE_SIGN_INS.join(', ')}.`);
+    out.sign_in = String(input.signIn);
+  }
+  if (out.sign_in === 'home') {
+    const home = typeof input.home === 'string' ? input.home.trim().toLowerCase() : '';
+    const at = home.lastIndexOf('@');
+    if (at < 1 || home.includes('#') || home.length > 320 || home.slice(at + 1) === nodeId) {
+      throw new InvitationError(400, 'INVALID_INPUT', 'sign_in home needs home: the person\'s address on their own node, such as alice@their-node.');
+    }
+    out.home_ghii = home;
+  }
+  if (input.externalDays !== undefined && input.externalDays !== null) {
+    const d = Number(input.externalDays);
+    if (!Number.isInteger(d) || d < 1 || d > 365) throw new InvitationError(400, 'INVALID_INPUT', 'external_days is a whole number of days, 1 to 365.');
+    out.external_days = d;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -151,7 +190,8 @@ async function planEmailInvitation(
   // Allowlist the return target now so an unsafe value is never persisted (re-validated at redirect).
   const returnUrl = input.returnUrl != null ? resolveInvitationReturnTarget(input.returnUrl, config) : null;
   const message = (input.message && input.message.trim()) ? input.message.trim().slice(0, 1000) : null;
-  return { cleanEmail, emailHash, count, existing, locale, inviterName, days, returnUrl, message };
+  const outsider = outsiderOf(input, config.nodeId);
+  return { cleanEmail, emailHash, count, existing, locale, inviterName, days, returnUrl, message, outsider };
 }
 
 /** The invitation email's arguments: the organism and each workspace by name, and an expiry a person reads. */
@@ -215,7 +255,8 @@ export async function createEmailInvitation(
     acceptedAt: null,
     acceptedBy: null,
     returnUrl,
-    meta: null,
+    // The inviter's decisions about the person (federation phase D.1): read by the accept route.
+    meta: plan.outsider ? { ...plan.outsider } : null,
   };
   await storage.createInvitation(invitation);
 

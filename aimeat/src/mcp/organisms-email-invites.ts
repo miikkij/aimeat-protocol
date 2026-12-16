@@ -9,6 +9,7 @@
  *   aimeat_organism_invitations_email, aimeat_organism_invitation_email_cancel.
  * @usage registerOrganismEmailInviteTools(mcp, storage, config, getOwnerName);
  * @version-history
+ *   2026-12-16 — aimeat_organism_invite_email takes sign_in, home and external_days (federation phase D.1).
  *   2026-12-15 — aimeat_organism_invite_email takes dry_run: what would be sent, to whom, with which
  *     role and workspaces, writing and sending nothing, as POST /v1/organisms/:id/invitations/email does.
  *   2026-11-13 — The manager gate and the pending list ask services/organism-read/manager.ts, as the
@@ -66,7 +67,7 @@ export function registerOrganismEmailInviteTools(
             inputSchema: zodShapeFor('aimeat_organism_invite_email'),
             annotations: annotationsFor('aimeat_organism_invite_email'),
         },
-        async ({ organism_id, email, org_role, workspaces, message, expires_in_days, return_url, locale, dry_run }) => {
+        async ({ organism_id, email, org_role, workspaces, message, expires_in_days, return_url, locale, dry_run, sign_in, home, external_days }) => {
             const gate = await orgForAdmin(organism_id);
             if ('error' in gate) return { content: [{ type: 'text' as const, text: gate.error }], isError: true };
             try {
@@ -80,6 +81,8 @@ export function registerOrganismEmailInviteTools(
                     expiresInDays: expires_in_days,
                     returnUrl: return_url, // allowlisted in createEmailInvitation, as on the REST route
                     locale, // validated in createEmailInvitation, as on the REST route
+                    // The person's sign-in way and outsider's days (federation phase D.1), checked there too.
+                    signIn: sign_in, home, externalDays: external_days,
                 };
                 // dry_run: what would be sent, writing and sending nothing, as on the REST route.
                 if (dry_run === true) {

@@ -6,6 +6,7 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — POST /v1/organisms/:id/invitations/email takes sign_in, home and external_days (federation phase D.1).
  *   2026-12-15 — POST /:id/workspace-access runs services/workspace/access-request.ts, the request
  *     aimeat_workspace_access runs too (the cut, the record, the consent, the notice), and its limit is
  *     named (workspace.access-request) so the tool counts in it (security review M16, F-66e36c94a7,
@@ -493,7 +494,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     const organism = await requireOrgAdmin(req, res, id);
     if (!organism) return;
 
-    const { email, orgRole, workspaces, message, expiresInDays, return_url, locale, dry_run } = req.body ?? {};
+    const { email, orgRole, workspaces, message, expiresInDays, return_url, locale, dry_run, sign_in, home, external_days } = req.body ?? {};
     // A dry_run that is not a boolean is refused before anything: read as left out, it would send the
     // invitation the caller asked only to see.
     if (dry_run !== undefined && typeof dry_run !== 'boolean') {
@@ -516,6 +517,8 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
         expiresInDays,
         returnUrl: return_url, // allowlisted in createEmailInvitation (node origin / app subdomains only)
         locale, // en | fi | es; validated in createEmailInvitation
+        // The person's sign-in way and outsider's days (federation phase D.1); checked in createEmailInvitation.
+        signIn: sign_in, home, externalDays: external_days,
       };
       // dry_run: what would be sent, with the same checks, writing and sending nothing
       // (services/invitation/email.ts previewEmailInvitation).

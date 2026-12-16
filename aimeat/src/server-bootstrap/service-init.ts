@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-16 — An hourly round closes an outsider's account after its last day (federation phase D.1).
  *   2026-12-16 — The network round withdraws a person's own node whose person or rule is gone (federation phase C.1).
  *   2026-12-16 — The network sync runs what the hub kept for this node (federation phase B.4, relay-receive.ts heldReceiver).
  *   2026-12-15 — The node context's mcpSessions closer (mcp/session-registry.ts), so a credential cut made
@@ -228,6 +229,7 @@ import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { heldReceiver } from '../services/federation/network/relay-receive.js';
 import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
+import { closeEndedExternals } from '../services/account/external-round.js';
 import { syncAgreementLinks } from '../services/federation/network/agreement-member.js';
 import { followHandovers } from '../services/federation/network/agreement-handover.js';
 import { syncAnchors } from '../services/federation/anchor/operations.js';
@@ -683,6 +685,17 @@ export async function initializeServices(
     setTimeout(moveTick, 60_000);
     // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.
     setInterval(moveTick, MOVE_ROUND_MS);
+  }
+
+  // An outsider's account closes after its last day (services/account/external-round.ts, federation phase D.1).
+  {
+    const EXTERNAL_ROUND_MS = 3_600_000;
+    const externalTick = claimedSweep(storage, config, 'external-account-round', EXTERNAL_ROUND_MS, () => {
+      closeEndedExternals(storage).catch(err => logger.warn('Outsider round failed', { error: String(err) }));
+    });
+    setTimeout(externalTick, 90_000);
+    // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.
+    setInterval(externalTick, EXTERNAL_ROUND_MS);
   }
 
   // Take the free access back when an app membership term runs out. Access itself already stops on

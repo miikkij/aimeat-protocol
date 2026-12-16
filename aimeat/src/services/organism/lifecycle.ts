@@ -32,6 +32,7 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-16 — An outsider's account makes no organism, EXTERNAL_ACCOUNT (federation phase D.1).
  *   2026-12-14 — Joining an open organism and leaving one change its member list by that one name, as
  *     the list is now (storage addOrganismMemberName, removeOrganismMemberName), so a member change
  *     made at the same moment is not lost.
@@ -132,6 +133,7 @@ import { purgeExceptions } from '../classification/exceptions.js';
 import { removeComplianceDocs } from '../compliance/docs.js';
 import { dropWorkspaceWorkflows } from '../workflow/team-teardown.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
+import { isExternalAccount } from '../account/external.js';
 
 export interface OrganismDeps {
   storage: Storage;
@@ -286,6 +288,12 @@ export async function createOrganismRecord(
   input: CreateOrganismInput,
 ): Promise<OrganismRefusal | ({ ok: true; organism: OrganismRecord; workspaces?: ShapedWorkspace[]; workspacesNotCreated?: ShapedWorkspaceFailure[] } & DoorAsk)> {
   const { storage, config } = deps;
+
+  // An outsider works in the organisms they were invited to and makes none of their own (federation
+  // phase D.1, account/external.ts).
+  if (await isExternalAccount(storage, creatorOwner)) {
+    return refuse(403, 'EXTERNAL_ACCOUNT', 'An outsider\'s account works in the organisms it was invited to and makes no organism of its own.');
+  }
 
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   if (name.length < 2) return refuse(400, 'INVALID_INPUT', 'Name is required (min 2 characters)');

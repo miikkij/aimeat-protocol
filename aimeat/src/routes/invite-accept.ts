@@ -25,6 +25,7 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-16 — An invitation's sign-in way is asked on accept (home, google, password; SIGN_IN_MISMATCH), a home invitation is bound to the person's home address, and the outsider's days mark the account (federation phase D.1).
  *   2026-12-14 — Joining the organism adds the accepter's name to its member list as the list is now
  *     (storage addOrganismMemberName), so a member change made at the same moment is not lost.
  *   2026-12-10 — The rate limit reads its setting (rate_limits.invite_accept; config/usage-limits.ts), so the operator can change it; the default is unchanged.
@@ -111,6 +112,8 @@ import type { InvitationRecord } from '../storage/repositories/invitation.reposi
 import { logger } from '../utils/logger.js';
 import { promotePendingLead } from '../services/team/leads.js';
 import { sendInvitationCode, checkInvitationCode } from '../services/invitation/code.js';
+import { homeOfMemberAccount } from '../services/federation/member-account/lookup.js';
+import { markExternal } from '../services/account/external.js';
 
 /** The one organism helper this flow needs: resolve a workspace's registry entry for display. */
 export interface InviteAcceptDeps {
@@ -215,6 +218,11 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         // the server saw. Shown to the recipient so an unrequested email is judgeable rather than
         // mysterious. Never used to decide anything.
         requested_by: inv.organismId || appInvite ? null : (inv.meta ?? null),
+        // How the person signs in to accept, when the inviter named one, and the days they stay as an
+        // outsider (federation phase D.1): the page offers only that way.
+        sign_in: inv.organismId ? ((inv.meta as { sign_in?: string } | null)?.sign_in ?? null) : null,
+        home: inv.organismId ? ((inv.meta as { home_ghii?: string } | null)?.home_ghii ?? null) : null,
+        external_days: inv.organismId ? ((inv.meta as { external_days?: number } | null)?.external_days ?? null) : null,
       },
       viewer,
     }));
@@ -261,6 +269,13 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     const organism = organismId ? await storage.getOrganism(organismId) : null;
     if (organismId && !organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
 
+    // What the inviter decided about the person (federation phase D.1, services/invitation/email.ts):
+    // how they sign in to accept, their home address, and their days as an outsider.
+    const outsider = (inv.meta ?? {}) as { sign_in?: string; home_ghii?: string; external_days?: number };
+    const signInRefusal = (way: string) => error(config.nodeId, 'SIGN_IN_MISMATCH', way === 'home'
+      ? `This invitation is accepted by signing in here with your own AIMEAT account (${outsider.home_ghii ?? 'your home address'}), through your home server.`
+      : way === 'google' ? 'This invitation is accepted by signing in with Google.' : 'This invitation is accepted with a password: register with one, or sign in with your password.');
+
     // Who is accepting: a real (non-anonymous) session, else create a fresh account from the register form.
     const authed = req.auth && !isAnonymousPrincipal(req.auth) ? (req.auth.owner as string) : null;
     let ownerName: string;
@@ -293,13 +308,27 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
       // all) → 403 and the invite is NOT consumed, so the right party can still use it. The legit
       // "put this on my other account" case is served by the operator's direct-add / name-invite.
       const acceptor = await storage.getGHII(`${ownerName}@${config.nodeId}`);
+      // An invitation for a person's home account is bound to that home address, not to an email: the
+      // member account here is found by it (federation phase D.1). The other ways keep the email binding
+      // and ask the account's own way of signing in.
+      if (outsider.sign_in === 'home') {
+        const home = await homeOfMemberAccount(storage, `${ownerName}@${config.nodeId}`);
+        if (!home || home !== outsider.home_ghii) { res.status(403).json(signInRefusal('home')); return; }
+      } else if (outsider.sign_in === 'google' && !acceptor?.externalIdentities?.google) {
+        res.status(403).json(signInRefusal('google')); return;
+      } else if (outsider.sign_in === 'password' && !acceptor?.passwordHash) {
+        res.status(403).json(signInRefusal('password')); return;
+      }
       const acceptorHash = acceptor?.emailVerifiedAt ? acceptor.emailHash : undefined;
-      if (!acceptorHash || acceptorHash !== inv.emailHash) {
+      if (outsider.sign_in !== 'home' && (!acceptorHash || acceptorHash !== inv.emailHash)) {
         res.status(403).json(error(config.nodeId, 'EMAIL_MISMATCH',
           'This invitation was sent to a different email address. Sign out and open the invitation link again, or ask the inviter to add your account directly.'));
         return; // do NOT consume the invite
       }
     } else {
+      // A new account from the form is the password way (or the emailed code): an invitation that names
+      // another way is accepted by signing in with it first (federation phase D.1).
+      if (outsider.sign_in && outsider.sign_in !== 'password') { res.status(403).json(signInRefusal(outsider.sign_in)); return; }
       // Registration mode: redeeming a member-minted invitation is the 'invitation' road — it
       // stays open in 'invite' mode and closes only when the node is fully closed. A signed-in
       // acceptance above creates no account and is never gated.
@@ -497,6 +526,10 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     const grantedWs = await applyInvitationWorkspaceGrants(storage, config, { orgId: organismId, grants: inv.workspaces, grantee: ownerName, invitedBy: inv.invitedBy });
     // A team lead's invitation makes its accepter an owner of the team (services/team/leads.ts).
     await promotePendingLead(storage, config, organismId, ownerName, `email:${inv.id}`);
+
+    // An outsider for some days (federation phase D.1): sees only the organisms they are in, and their
+    // account closes after the last day (services/account/external.ts).
+    if (typeof outsider.external_days === 'number') await markExternal(storage, ownerName, { days: outsider.external_days, organismId });
 
     // Consume the invite (single-use) + tell the inviter.
     await storage.updateInvitation(inv.id, { status: 'accepted', acceptedAt: nowIso, acceptedBy: ownerName });

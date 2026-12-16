@@ -15,6 +15,7 @@
  * @structure listedOrganisms(deps, auth, params) → OrganismRecord[]
  * @usage const organisms = await listedOrganisms({ storage, config }, req.auth, { visibility, member });
  * @version-history
+ *   2026-12-16 — An outsider lists only the organisms they are a member of (federation phase D.1).
  *   v1.1.0 — 2026-11-14 — A member list carries the archived organisms only for the owner or the
  *     operator in person; an agent gets the list aimeat_organism_list gives it (parity section
  *     ARCHIVED-LIST; finding u2b-archived-organisms-listed-to-agent-rest).
@@ -28,6 +29,7 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { organismsAdmitting } from '../organism/agent-access.js';
 import { isOperatorCaller } from '../operator/override.js';
+import { isExternalAccount } from '../account/external.js';
 
 /** What a caller who is neither the member asked about nor an operator browses: the same two
  *  visibilities the directory indexes (services/directory.ts). */
@@ -46,10 +48,12 @@ export async function listedOrganisms(
     params: OrganismListParams,
 ): Promise<OrganismRecord[]> {
     const { storage, config } = deps;
-    const memberBare = params.member ? localAccountName(params.member) : undefined;
     // The operator half asks isOperatorCaller, as the MCP tools do: the operator's agent holding
     // operator:admin passes too. A list read writes no operator trail.
     const operator = !!auth && await isOperatorCaller(storage, auth);
+    // An outsider lists only the organisms they are a member of (federation phase D.1, account/external.ts).
+    if (auth && !operator && !isAnonymousPrincipal(auth) && await isExternalAccount(storage, auth.owner)) params = { ...params, member: auth.owner };
+    const memberBare = params.member ? localAccountName(params.member) : undefined;
     const selfOrOperator = operator || (!!auth && !isAnonymousPrincipal(auth) && auth.owner === memberBare);
     // Browsing without a member filter shows what the directory shows: 'public' and 'listed'. The
     // caller's ?visibility= went to storage unchecked before, so ?visibility=private answered every
