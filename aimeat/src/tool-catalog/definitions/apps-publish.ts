@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-16 — aimeat_app_delete takes `owner`: the node operator's agent deletes another account's app.
  *   2026-12-16 — aimeat_app_draft_publish says "listing" where it said "parked".
  *   2026-12-03 — The tools that can create an app state the new-app name rule (NEW_APP_NAME_NOTE,
  *     services/app/new-app-name.ts) on filename and new_filename; the display name is English.
@@ -155,7 +156,7 @@ export const appPublishTools = [
     },
     {
         name: 'aimeat_app_delete',
-        description: 'Delete one of your own apps, or one version of it. Omit `version` to delete every version, the app\'s screenshot and its dependency record. This is not an archive: nothing restores a deleted app or version, except an app backup (GET /v1/apps/backup) taken before.',
+        description: 'Delete one of your own apps, or one version of it. Omit `version` to delete every version, the app\'s screenshot and its dependency record. The node operator\'s agent also deletes another account\'s app (a demo copy, a leftover fork) by naming its `owner`: always every version, with everything the app alone used, as DELETE /v1/admin/apps/:owner/:filename does; anyone else naming another owner is refused. This is not an archive: nothing restores a deleted app or version, except an app backup (GET /v1/apps/backup) taken before.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Delete App', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -166,6 +167,7 @@ export const appPublishTools = [
         input: {
             filename: { type: 'string', required: true, description: "App filename to delete (your own owner's)." },
             version: { type: 'number', description: 'A specific version number. Omit to delete all versions.' },
+            owner: { type: 'string', description: 'The node operator only: the account whose app to delete, when it is not your own. The whole app is deleted; version is refused with it.' },
         },
     },
     {

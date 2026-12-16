@@ -6,6 +6,8 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-16 -- aimeat_app_delete takes `owner`: the operator deletes another account's app through
+ *     DELETE /v1/admin/apps/:owner/:filename, as the node MCP tool does.
  *   2026-12-16 -- aimeat_app_publish, aimeat_app_list, aimeat_app_get and aimeat_app_draft_publish answer
  *     `listing` without the older `parked` (app-answer-listing.ts), as the node MCP does.
  *   2026-12-14 -- aimeat_app_publish without content asks POST /v1/apps for an upload address (mode
@@ -291,14 +293,24 @@ export const appTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_app_delete',
-        description: 'Delete one of your own apps, or one version of it. Omit `version` to delete every version, the app\'s screenshot and its dependency record. This is not an archive: nothing restores a deleted app or version, except an app backup (GET /v1/apps/backup) taken before.',
+        description: 'Delete one of your own apps, or one version of it. Omit `version` to delete every version, the app\'s screenshot and its dependency record. The node operator\'s agent also deletes another account\'s app (a demo copy, a leftover fork) by naming its `owner`: always every version, with everything the app alone used, as DELETE /v1/admin/apps/:owner/:filename does; anyone else naming another owner is refused. This is not an archive: nothing restores a deleted app or version, except an app backup (GET /v1/apps/backup) taken before.',
         input: {
             filename: { type: 'string', required: true, description: 'App filename to delete (your own owner\'s).' },
             version: { type: 'number', description: 'A specific version number. Omit to delete all versions.' },
+            owner: { type: 'string', description: 'The node operator only: the account whose app to delete, when it is not your own. The whole app is deleted; version is refused with it.' },
         },
-        handler: ({ client }, input) => client.delete(`/v1/apps/${encodeURIComponent(requiredString(input, 'filename'))}${query({
-            version: optionalNumber(input, 'version'),
-        })}`),
+        handler: async ({ client }, input) => {
+            const filename = requiredString(input, 'filename');
+            const owner = optionalString(input, 'owner');
+            // Another account's app: the operator's delete route, which refuses everyone else.
+            if (owner) {
+                if (optionalNumber(input, 'version') !== undefined) {
+                    return refuse('INVALID_INPUT', 'The operator deletes another account\'s app whole; leave version out.');
+                }
+                return client.delete(`/v1/admin/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}`);
+            }
+            return client.delete(`/v1/apps/${encodeURIComponent(filename)}${query({ version: optionalNumber(input, 'version') })}`);
+        },
     },
     // The eight extension entries moved to tool-call-defs-extensions.ts on 2026-10-20 (pure
     // extraction at the line ceiling). index.ts spreads both lists.

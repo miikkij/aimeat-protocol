@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   v1.18.0 — 2026-12-16 — operatorDeleteApp: the operator's delete of any account's app, moved out of
+ *     DELETE /v1/admin/apps/:owner/:filename so aimeat_app_delete with `owner` runs the same function.
  *   v1.17.0 — 2026-12-08 — deleteOwnedApp refuses an organism's app unless the caller is an owner or
  *     admin of the organism (403 ORGANISM_APP; app space phase 3b).
  *   v1.16.2 — 2026-12-08 — discardAppDraft removes the app space of a draft never published, whose id goes with it.
@@ -817,4 +819,27 @@ export async function deleteOwnedApp(
   }
 
   return { filename, versionDeleted: version ?? 'all' };
+}
+
+/**
+ * The operator's delete of any account's app: every version in every bucket and everything the app
+ * alone used (removeWholeApp), a site change log line naming the operator, and the change event.
+ * DELETE /v1/admin/apps/:owner/:filename and aimeat_app_delete with `owner` both call this; the caller
+ * has already established that the principal runs the node. Returns false when the owner has no such app.
+ */
+export async function operatorDeleteApp(
+  storage: Storage, config: AimeatConfig, input: { owner: string; filename: string; operatorName: string },
+): Promise<boolean> {
+  const owner = localAccountName(input.owner);
+  const gone = await removeWholeApp(storage, config, { ownerName: owner, ownerGhii: `${owner}@${config.nodeId}`, filename: input.filename });
+  if (!gone) return false;
+  await storage.addSiteChangeLog({
+    id: `site-${Date.now()}-${randomBytes(4).toString('hex')}`,
+    action: 'app_delete',
+    summary: `Operator ${input.operatorName} deleted app "${input.filename}" owned by "${owner}" (all versions)`,
+    changedBy: input.operatorName,
+    changedAt: new Date().toISOString(),
+  });
+  emitChange('apps');
+  return true;
 }

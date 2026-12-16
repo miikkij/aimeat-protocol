@@ -4,6 +4,22 @@
     {
       "date": "2026-12-16",
       "kind": "feature",
+      "id": "2026-12-16-the-ai-register-one-entry-at-a-time",
+      "highlight": false,
+      "audience": ["operator", "agent"],
+      "title": { "en": "The AI register one entry at a time", "fi": "Tekoälyrekisteri yksi merkintä kerrallaan" },
+      "body": {
+        "en": "Your AI can answer one question, take an entry from the node's draft or remove one without sending the whole register. A deleted app's entry goes with it, and the Compliance page counts each app once.",
+        "fi": "Tekoälysi voi vastata yhteen kysymykseen, ottaa merkinnän palvelimen luonnoksesta tai poistaa sen lähettämättä koko rekisteriä. Poistetun sovelluksen merkintä poistuu samalla, ja Vaatimustenmukaisuus-sivu laskee jokaisen sovelluksen kerran."
+      },
+      "summary": {
+        "en": "Your AI answers the AI register one entry at a time, and the Compliance page counts each app once.",
+        "fi": "Tekoälysi vastaa tekoälyrekisteriin merkintä kerrallaan, ja sivu laskee jokaisen sovelluksen kerran."
+      }
+    },
+    {
+      "date": "2026-12-16",
+      "kind": "feature",
       "id": "2026-12-16-your-ai-can-delete-an-organism-or-a-workspace-and-the-server-now-marks-a-password-or-key-written-in-plain-text",
       "highlight": false,
       "audience": ["user", "agent", "operator"],

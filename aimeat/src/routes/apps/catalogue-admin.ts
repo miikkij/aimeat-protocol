@@ -6,6 +6,8 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — DELETE /v1/admin/apps/:owner/:filename runs services/app/lifecycle.ts operatorDeleteApp, which
+ *     aimeat_app_delete with `owner` calls too.
  *   2026-12-08 — A GET /v1/apps row carries `stable_id`, the `organism` the app belongs to (with whether
  *     the viewer manages it) and, for those who may see it, its `custody`; GET /v1/admin/apps adds each
  *     app's space figures (app space phase 4).
@@ -80,7 +82,6 @@ import { requireAuth, optionalAuth, requireOperator } from '../../auth/middlewar
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { emitChange } from '../../services/event-bus.js';
-import { randomBytes } from 'node:crypto';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { decodeWatermark } from '../../utils/app-protect.js';
@@ -90,13 +91,12 @@ import { presentAppManifest } from '../../services/app/pacing.js';
 import { appAccessOf, appAccessLevelOf } from '../../services/app/access.js';
 import { isAppOpenToInternet } from '../../services/internet-opening/opening-registry.js';
 import type { CanonicalOwner } from './helpers.js';
-import { logger } from '../../utils/logger.js';
 import { appSeoState } from '../../services/app/seo.js';
 import { stripLegalContent } from '../../services/app/legal.js';
-import { dependencyIndex, forgetDependencies, appRef as depAppRef } from '../../services/dependency-map.js';
+import { dependencyIndex, appRef as depAppRef } from '../../services/dependency-map.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
-import { removeAppLeftovers } from '../../services/app/delete-sweep.js';
+import { operatorDeleteApp } from '../../services/app/lifecycle.js';
 import { listedScreenshotUrl } from './open.js';
 import { listingFactsOf } from '../../services/app/organism-binding/listing.js';
 
@@ -507,44 +507,16 @@ export function registerCatalogueAdminRoutes(
     // owner DELETE this targets ANY owner. Irreversible — the moderation hide is
     // the soft alternative.
     router.delete('/v1/admin/apps/:owner/:filename', requireAuth(), requireOperator(storage), async (req, res) => {
-        const ownerParam = req.params.owner as string;
         const filename = req.params.filename as string;
-        const owner = localAccountName(ownerParam);
-
-        // Sweep every bucket holding this owner+filename (handles legacy shadow
-        // buckets), deleting all versions + the screenshot each time.
-        let sweepCount = 0;
-        const buckets: string[] = [];
-        for (;;) {
-            const app = await storage.getAppByOwnerName(owner, filename);
-            if (!app || app.ownerName !== owner) break;
-            await storage.deleteApp(app.ownerGaii, filename);
-            buckets.push(app.ownerGaii);
-            await storage.deleteStorageFile(app.ownerGaii, `apps/screenshots/${filename}`).catch(err => { logger.warn('DELETE /v1/admin/apps/:owner/:filename: continuing after a suppressed failure', { error: String(err) }); });
-            sweepCount++;
-            if (sweepCount > 10) break; // safety cap, no real owner has >10 buckets
-        }
-        if (sweepCount === 0) {
+        const owner = localAccountName(req.params.owner as string);
+        // Every bucket, every version, the screenshot and everything the app alone used, with the
+        // operator's log line (services/app/lifecycle.ts operatorDeleteApp, which aimeat_app_delete
+        // with `owner` calls too). Its address is held for its owner.
+        const { owner: operatorName } = await canonicalOwner(req);
+        if (!(await operatorDeleteApp(storage, config, { owner, filename, operatorName }))) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
             return;
         }
-        // The app went, so what it alone used goes too, the same list the owner's delete runs: its
-        // compliance documents (plan doc-mvlftkh9zmc9), its dependency edges, and everything
-        // services/app/delete-sweep.ts names. Its address is held for its owner.
-        await forgetDependencies(storage, 'app', depAppRef(owner, filename))
-            .catch(err => { logger.warn('DELETE /v1/admin/apps/:owner/:filename: dependency map not cleared', { error: String(err) }); });
-        await removeAppLeftovers(storage, config, { ownerName: owner, ownerGhii: `${owner}@${config.nodeId}`, filename, buckets });
-
-        const { owner: operatorName } = await canonicalOwner(req);
-        await storage.addSiteChangeLog({
-            id: `site-${Date.now()}-${randomBytes(4).toString('hex')}`,
-            action: 'app_delete',
-            summary: `Operator ${operatorName} deleted app "${filename}" owned by "${owner}" (all versions)`,
-            changedBy: operatorName,
-            changedAt: new Date().toISOString(),
-        });
-
-        emitChange('apps');
         res.json(success(config.nodeId, {
             owner,
             filename,

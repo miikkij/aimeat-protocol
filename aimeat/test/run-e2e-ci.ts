@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-operator-app-delete-mcp.ts joins the list (not the guard tier): the operator's agent
+ *     deletes another account's app through aimeat_app_delete with owner.
  *   2026-12-16 -- e2e-compliance-usecase-patch.ts joins the list (not the guard tier): one use case of the
  *     AI Act register changed, added from the draft or removed, and an app's delete taking its entry.
  *   2026-12-16 -- e2e-a2a-task-reads.ts and e2e-agent-reads-decided.ts join the list (not the guard tier): the
@@ -2761,6 +2763,8 @@ const ALL_SUITES = [
     // One use case changed, added from the draft or removed on REST, the node MCP and the CLI handler,
     // and an app's delete taking its entry with it.
     'test/e2e-compliance-usecase-patch.ts',
+    // The operator's agent deletes another account's app over MCP and the CLI handler.
+    'test/e2e-operator-app-delete-mcp.ts',
     'test/e2e-mcp-admin-tools.ts',
     // aimeat_admin_usage takes the report parameters GET /v1/admin/usage/summary takes, on the node
     // MCP endpoint and the CLI dispatch; with none it still answers the AI-cost page.

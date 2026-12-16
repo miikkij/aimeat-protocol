@@ -11,6 +11,8 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-16 — aimeat_app_delete takes `owner`: the operator's agent deletes another account's app whole,
+ *     through services/app/lifecycle.ts operatorDeleteApp, the function DELETE /v1/admin/apps/:owner/:filename runs.
  *   2026-12-16 — The answers name where an app is listed with `listing` alone: aimeat_app_list and
  *     aimeat_app_get drop `parked`, and the publish and draft-publish answers carry `listing`. An AI
  *     read `parked: true` on an app listed to signed-in people and told the person it was "parked".
@@ -158,7 +160,7 @@ import { publishApp } from '../services/app/publish.js';
 import { servedMarksResponse } from '../services/app/serve-marks-strip.js';
 import {
     appFilenameRefusal, resolveAppOwnerScope, resolveAppTargetScope, stageAppDraft, discardAppDraft,
-    publishAppDraft, deleteOwnedApp,
+    publishAppDraft, deleteOwnedApp, operatorDeleteApp,
 } from '../services/app/lifecycle.js';
 import { isSharedApp, levelName } from '../services/app/dev-grant.js';
 import { catalogueAppPage } from '../services/app/catalogue-page.js';
@@ -174,6 +176,7 @@ import { loadServedProvenance } from '../services/ai/provenance-marks.js';
 import { registerAppForkTool } from './apps-fork.js';
 import { presentAppManifest, readAppTollInput } from '../services/app/pacing.js';
 import { toolError } from './tool-error.js';
+import { OPERATOR_AGENT_REFUSAL } from '../services/operator/principal.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { mayViewApp } from '../services/app/visibility.js';
 import type { CallerContext } from '../services/caller-context.js';
@@ -772,11 +775,31 @@ export function registerAppsTools(
             inputSchema: zodShapeFor('aimeat_app_delete'),
             annotations: annotationsFor('aimeat_app_delete'),
         },
-        async ({ filename, version }) => {
+        async ({ filename, version, owner }) => {
             const agentGaii = getAgentGaii();
             const scope = await resolveAppOwnerScope(storage, config, agentGaii);
             if (!scope) {
                 return { content: [{ type: 'text' as const, text: 'Failed to parse agent GAII' }], isError: true };
+            }
+
+            // Another account's app: only the node operator's agent, through the same function
+            // DELETE /v1/admin/apps/:owner/:filename runs (services/app/lifecycle.ts operatorDeleteApp).
+            const target = typeof owner === 'string' && owner.trim() ? localAccountName(owner.trim()) : null;
+            if (target && target !== scope.ownerName) {
+                if (!(await caller().operator())) return toolError('FORBIDDEN', OPERATOR_AGENT_REFUSAL);
+                if (version !== undefined) {
+                    return toolError('INVALID_INPUT', 'The operator deletes another account\'s app whole; leave version out.');
+                }
+                try {
+                    const gone = await operatorDeleteApp(storage, config, { owner: target, filename, operatorName: scope.ownerName });
+                    if (!gone) return toolError('NOT_FOUND', `App "${filename}" not found for owner "${target}"`);
+                    logger.info(`App of ${target} deleted by the operator via MCP: ${filename}`, { by: agentGaii });
+                    return { content: [{ type: 'text' as const, text: JSON.stringify({
+                        owner: target, filename, version_deleted: 'all', note: 'App deleted (all versions), by the operator.',
+                    }) }] };
+                } catch (err) {
+                    return withCaughtError({ content: [{ type: 'text' as const, text: `Failed to delete app: ${(err as Error).message}` }], isError: true }, err);
+                }
             }
 
             try {
