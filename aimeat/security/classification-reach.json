@@ -122,9 +122,9 @@
     },
     "src/commerce/psp-record.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller's payment settings record. Moved here from src/routes/commerce.ts on 2026-10-16 with readPsp and writePsp, unchanged."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller's payment settings record. Moved here from src/routes/commerce.ts on 2026-10-16 with readPsp and writePsp, unchanged. readPspStatus (2026-12-16) is the read src/mcp/commerce.ts made for the payout status, now shared by REST and MCP; the secret is never returned."
     },
     "src/commerce/psp-secrets.ts": {
       "reads": {
@@ -179,12 +179,6 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The seller's payment settings, read for the x402 payTo address."
-    },
-    "src/mcp/commerce.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Payment settings (the secret is never returned). The manifest reads moved to src/services/app-tools/publish.ts and src/services/app-tools/read.ts on 2026-12-14."
     },
     "src/mcp/core-resources.ts": {
       "reads": {
