@@ -22,10 +22,15 @@
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
+import { appDisplayName, splitAppRef } from '../app/app-ref.js';
 import { USECASES_KEY, systemGhiiFor, type ComplianceUseCase } from './register.js';
 
 /** The same app named with or without `.html`, as an entry may hold either. */
-const sameApp = (a: string, b: string): boolean => a.replace(/\.html$/i, '') === b.replace(/\.html$/i, '');
+const sameApp = (a: string, b: string): boolean => {
+  const x = splitAppRef(a);
+  const y = splitAppRef(b);
+  return x.owner === y.owner && appDisplayName(x.name) === appDisplayName(y.name);
+};
 
 /**
  * Take one app (`owner/filename`) out of the node's use-case register: its own entry removed, and the

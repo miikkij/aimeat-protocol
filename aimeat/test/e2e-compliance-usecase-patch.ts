@@ -133,7 +133,7 @@ await test("A NON-operator's agent holding both words is refused, and nothing ch
         part: 'usecases', item_id: ENTRY_ID, set: { title: 'Taken over' },
     });
     assert(r.isError, `expected a refusal: ${r.text.slice(0, 300)}`);
-    const rest = await json(`${USECASES}/${ENTRY_ID}`, { method: 'PATCH', headers: auth(plain.token), body: JSON.stringify({ set: { title: 'Taken over' } }) });
+    const rest = await json(`/v1/admin/compliance/usecases/${ENTRY_ID}`, { method: 'PATCH', headers: auth(plain.token), body: JSON.stringify({ set: { title: 'Taken over' } }) });
     assert(rest.status === 403, `REST answers 403 to a non-operator: ${rest.status} ${show(rest.body)}`);
     const after = await entry(ENTRY_ID);
     assert(after.title === before.title && after.updatedAt === before.updatedAt, `unchanged: ${show(after)}`);

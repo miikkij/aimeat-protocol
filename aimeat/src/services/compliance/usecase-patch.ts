@@ -25,14 +25,16 @@
  *
  *   ON ITS VERSION. The register is one record; the change is read and written on its version
  *   (record-cas.ts updateRecord), so two writers at once do not lose each other's entry.
- * @structure UseCasePatchError · UseCasePatchResult · patchUseCase()
+ * @structure UseCasePatchBodySchema · UseCasePatchError · UseCasePatchResult · patchUseCase()
  * @usage
  *   await patchUseCase(storage, config, { id: 'uc-app-alice-shop-html', set: { answers: { 'q-publishes-publicly': false },
  *     answerSources: { 'q-publishes-publicly': 'human' } }, by: 'alice@node' });
  * @version-history
  *   v1.0.0 — 2026-12-16 — Initial: change, add from the draft, or remove one use case.
  */
+import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
@@ -41,6 +43,14 @@ import {
   USECASES_KEY, UseCaseSchema, classifyUseCase, effectiveQuestionnaire, readUseCases, systemGhiiFor,
   withStoredAppNames, type ComplianceRiskVerdict, type ComplianceUseCase,
 } from './register.js';
+
+/**
+ * The body of PATCH /v1/admin/compliance/usecases/:id: `set`, an object of the fields to change. What
+ * `set` may hold is decided by checkSet below, with the reason named, on REST and MCP alike.
+ */
+export const UseCasePatchBodySchema = z.object({
+  set: z.record(z.string().max(INPUT_LIMITS.id), z.unknown()),
+});
 
 /** A refusal with the HTTP status and the code REST and MCP both answer. */
 export class UseCasePatchError extends Error {

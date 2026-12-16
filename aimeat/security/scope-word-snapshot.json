@@ -719,6 +719,7 @@
     "src/routes/admin/compliance.ts:GET:/v1/admin/compliance/report": [],
     "src/routes/admin/compliance.ts:GET:/v1/admin/compliance/reports": [],
     "src/routes/admin/compliance.ts:GET:/v1/admin/compliance/usecases": [],
+    "src/routes/admin/compliance.ts:PATCH:/v1/admin/compliance/usecases/:id": [],
     "src/routes/admin/compliance.ts:POST:/v1/admin/compliance/snapshot": [],
     "src/routes/admin/compliance.ts:PUT:/v1/admin/compliance/questionnaire": [],
     "src/routes/admin/compliance.ts:PUT:/v1/admin/compliance/usecases": [],

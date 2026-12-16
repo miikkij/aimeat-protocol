@@ -78,7 +78,7 @@ import {
   type ComplianceQuestionnaire,
 } from '../../services/compliance/register.js';
 import { saveComplianceSnapshot } from '../../services/compliance/monthly-job.js';
-import { UseCasePatchError, patchUseCase } from '../../services/compliance/usecase-patch.js';
+import { UseCasePatchBodySchema, UseCasePatchError, patchUseCase } from '../../services/compliance/usecase-patch.js';
 import { builtInQuestionIds } from '../../data/compliance-questionnaire.js';
 
 export function adminComplianceRouter(config: AimeatConfig, storage: Storage): Router {
@@ -228,24 +228,26 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
 
   // One use case changed, added from the node's draft, or removed with { set: { remove: true } }
   // (services/compliance/usecase-patch.ts), so a caller need not send the whole register for one answer.
-  router.patch('/v1/admin/compliance/usecases/:id', ...canWrite, async (req: Request, res: Response) => {
-    try {
-      const out = await patchUseCase(storage, config, {
-        id: req.params.id as string, set: (req.body as { set?: unknown } | undefined)?.set,
-        by: operatorOf(req), dryRun: req.query.dry_run === 'true',
-      });
-      if (out.stored) logger.info('admin-compliance: one use case changed', { operator: operatorOf(req), id: req.params.id, removed: !!out.removed, fromDraft: !!out.added_from_draft });
-      res.json(success(config.nodeId, out, [
-        { description: 'See what the report makes of it', method: 'GET', url: '/v1/admin/compliance/report' },
-      ]));
-    } catch (err) {
-      if (err instanceof UseCasePatchError) {
-        res.status(err.status).json(error(config.nodeId, err.code, err.message));
-        return;
+  router.patch('/v1/admin/compliance/usecases/:id', ...canWrite,
+    validateBody(UseCasePatchBodySchema, config.nodeId),
+    async (req: Request, res: Response) => {
+      try {
+        const out = await patchUseCase(storage, config, {
+          id: req.params.id as string, set: (req.body as { set: unknown }).set,
+          by: operatorOf(req), dryRun: req.query.dry_run === 'true',
+        });
+        if (out.stored) logger.info('admin-compliance: one use case changed', { operator: operatorOf(req), id: req.params.id, removed: !!out.removed, fromDraft: !!out.added_from_draft });
+        res.json(success(config.nodeId, out, [
+          { description: 'See what the report makes of it', method: 'GET', url: '/v1/admin/compliance/report' },
+        ]));
+      } catch (err) {
+        if (err instanceof UseCasePatchError) {
+          res.status(err.status).json(error(config.nodeId, err.code, err.message));
+          return;
+        }
+        throw err;
       }
-      throw err;
-    }
-  });
+    });
 
   // ── The question set ──────────────────────────────────────────────────────────────────────
   router.get('/v1/admin/compliance/questionnaire', ...canRead, async (_req: Request, res: Response) => {
