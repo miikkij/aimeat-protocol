@@ -143,7 +143,7 @@
       "digest": "sha256:12fbb7f28897c3834b6255d3"
     },
     "06-ai-and-models.md": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/ai/adapters",
         "aimeat/src/services/ai/types.ts",
@@ -153,7 +153,7 @@
         "aimeat/src/services/ai/call-plan.ts",
         "aimeat/src/services/privacy-proof/facts.ts"
       ],
-      "digest": "sha256:b1c309b17ee2099c6590c48a"
+      "digest": "sha256:27c78a596f74e57939ac6b67"
     },
     "07-security.md": {
       "reviewedOn": "2026-12-15",
@@ -332,7 +332,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:49fbbf6f15057780149eef86"
+      "digest": "sha256:6b535deceaa337fd5d7ff964"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -521,7 +521,7 @@
       "aimeat/src/services/ai/providers.ts": "69477fe2fbc0a2bf",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
-      "aimeat/src/services/ai/call-plan.ts": "8e84df0adb931db8",
+      "aimeat/src/services/ai/call-plan.ts": "e20f051b04502238",
       "aimeat/src/services/privacy-proof/facts.ts": "720159ea67cb7647"
     },
     "07-security.md": {
@@ -673,7 +673,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "7edc99f6692c9862",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "ce849e681726e055",
+      "aimeat/security/process-local-baseline.json": "ce0207548a61db12",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
