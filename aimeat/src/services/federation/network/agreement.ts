@@ -23,11 +23,13 @@
  *   agreement (`network.agreement.<id>`), so its state moves on its version (updateRecord).
  * @structure AGREEMENT_KIND · AGREEMENT_END_KIND · AgreementSide · NetworkAgreement · SignedAgreement ·
  *   AgreementRecord · signAgreement() · readAgreement() · readAgreementEnd() · mapProblem() ·
- *   getAgreement() · putAgreement() · listAgreements() · sideOf() · partnerOf()
+ *   getAgreement() · putAgreement() · listAgreements() · agreementListView() · sideOf() · partnerOf()
  * @usage
  *   const read = await readAgreement(signed, { network, hub, hubKey });
  *   const mine = sideOf(read.document, hub); mine.map[theirRole] // the role a partner member gets here
  * @version-history
+ *   2026-12-16 — agreementListView: the sorted list with `handed`, moved out of routes/federation-peer/agreements.ts
+ *     so aimeat_network_agreement "list" answers it too (portion 17 coherence remark 23).
  *   2026-12-15 — AgreementSettlement: the period of a money statement and the cap on morsels credited per period, signed with the agreement (federation phase 5.4).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.4).
  */
@@ -197,6 +199,26 @@ export async function putAgreement(storage: Storage, id: string, mutate: (cur: A
 export async function listAgreements(storage: Storage, network?: string): Promise<AgreementRecord[]> {
   const rows = await storage.listMemory(NETWORK_GAII, { prefix: 'network.agreement.', limit: 500 });
   return rows.map(r => parse(r.value)).filter((x): x is AgreementRecord => !!x && (!network || x.network === network));
+}
+
+/** Which way a stored handover goes, seen from this hub; null without one. Its text was read and verified when stored. */
+function handedWay(handover: { text: string } | undefined, nodeId: string): 'out' | 'in' | null {
+  if (!handover) return null;
+  return (JSON.parse(handover.text) as { from?: { hub?: string } }).from?.hub === nodeId ? 'out' : 'in';
+}
+
+/**
+ * A network's agreements as GET /v1/federation/networks/:id/agreements and aimeat_network_agreement
+ * "list" answer them: the ones that wait for this hub's decision first, then the newest, each with
+ * `handed` ('out' when this network was handed over to the partner, 'in' when the partner's was handed
+ * to it, null without a handover).
+ */
+export async function agreementListView(
+  storage: Storage, network: string, nodeId: string,
+): Promise<Array<AgreementRecord & { handed: 'out' | 'in' | null }>> {
+  const list = (await listAgreements(storage, network))
+    .sort((a, b) => Number(b.state === 'asked') - Number(a.state === 'asked') || b.proposed_at.localeCompare(a.proposed_at));
+  return list.map(a => ({ ...a, handed: handedWay(a.handover, nodeId) }));
 }
 
 /** The side of an agreement document whose hub is `hub`. */

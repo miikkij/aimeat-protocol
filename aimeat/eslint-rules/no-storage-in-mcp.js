@@ -41,6 +41,9 @@
  * @usage
  *   'aimeat/no-storage-in-mcp': 'error'
  * @version-history
+ *   v1.3.11 — 2026-12-16 — src/mcp/commerce.ts and src/mcp/core-admin.ts leave EXEMPT: the PSP status read
+ *     moved to commerce/psp-record.ts readPspStatus and the organism repair to services/organism/ownership.ts
+ *     repairOrganismOwnership, which their REST twins call too (portion 17 coherence remarks 20, 21).
  *   v1.3.10 — 2026-12-16 — src/mcp/wallet-extended.ts leaves EXEMPT: its transaction read moved to
  *     services/wallet/transactions.ts, which GET /v1/wallet/transactions calls too (portion 17 coherence C6).
  *   v1.3.9 — 2026-12-15 — src/mcp/agent-messages.ts leaves EXEMPT: it calls storage directly no more
@@ -99,8 +102,6 @@ const EXEMPT = new Set([
   'src/mcp/apps.ts',
   'src/mcp/capabilities.ts',
   'src/mcp/chat-instances.ts',
-  'src/mcp/commerce.ts',
-  'src/mcp/core-admin.ts',
   'src/mcp/core-resources.ts',         // extraction out of core.ts (max-file-lines): the same four storage reads
   'src/mcp/core.ts',
   'src/mcp/extensions.ts',

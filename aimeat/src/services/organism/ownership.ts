@@ -22,6 +22,7 @@
  *   - organismOwners / isOrganismOwner: the read side, with the pre-split fallback
  *   - OwnershipOutcome: discriminated result; routes map `code` to an envelope
  *   - addOrganismOwner / removeOrganismOwner / handOverOwnership: the write side
+ *   - repairOrganismOwnership: the operator's repair, for its REST route and its MCP tool
  *
  * @usage
  *   import { isOrganismOwner, addOrganismOwner } from './ownership.js';
@@ -30,6 +31,9 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   2026-12-16 — repairOrganismOwnership: the operator's repair moved out of POST
+ *     /v1/admin/organisms/:id/ownership with its log line and its `organisms` event, so
+ *     aimeat_admin_organism_owner_add emits the event too (portion 17 coherence remark 21).
  *   v2.3.0 — 2026-12-14 — An owner change adds or removes one name on the owner, member and admin
  *     lists as they are when the change runs (storage addOrganismOwnerName, removeOrganismOwnerName),
  *     instead of writing the three lists whole from the organism the caller read, so two owner or
@@ -51,6 +55,8 @@ import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
+import { emitChange } from '../event-bus.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Everyone who holds this organism. Falls back to the deprecated single field for a record written
@@ -249,4 +255,37 @@ export async function handOverOwnership(
     ok: true, owners: removed.owners, added: added.added, removed: removed.removed,
     membershipCreated: added.membershipCreated,
   };
+}
+
+/**
+ * The operator's repair (break-glass): install `target` as an owner of the organism `organismId`,
+ * seating them as a member when they are not one. One function for POST
+ * /v1/admin/organisms/:id/ownership and aimeat_admin_organism_owner_add, which each ask the operator
+ * question first: it writes the log line of a cross-account write and tells the open pages that the
+ * organisms changed. The MCP tool did neither of the last two in the same way before 2026-12-16, so
+ * the operator's open page did not refresh after a repair made from a chat (portion 17 coherence remark 21).
+ */
+export async function repairOrganismOwnership(
+  storage: Storage,
+  config: AimeatConfig,
+  organismId: string,
+  target: string,
+  /** The principal that asked, for the notices and the log line. */
+  performedBy: string,
+): Promise<OwnershipOutcome> {
+  const organism = await storage.getOrganism(organismId);
+  if (!organism) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+  const outcome = await addOrganismOwner(storage, config, organism, target, {
+    seatNonMember: true,
+    performedBy: `operator repair by ${performedBy}`,
+  });
+  if (!outcome.ok) return outcome;
+  // A cross-account write leaves a line in the log whatever else it leaves: the caller is not the
+  // affected account and never was.
+  logger.warn('[operator-organism-repair] owner installed', {
+    organism: organismId, added: outcome.added, owners: outcome.owners,
+    seated: outcome.membershipCreated, by: performedBy,
+  });
+  emitChange('organisms');
+  return outcome;
 }

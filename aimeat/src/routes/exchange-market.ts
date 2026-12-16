@@ -14,6 +14,9 @@
  *   are services/exchange/offering-read.ts, which the MCP twins call too.
  * @usage import { exchangeMarketRouter } from './routes/exchange-market.js'; app.use(exchangeMarketRouter(config, storage));
  * @version-history
+ *   2026-12-16 — POST /v1/exchange/needs and POST /v1/exchange/needs/:id/bids run services/exchange/need-bid.ts,
+ *     which aimeat_exchange_need_post and aimeat_exchange_bid run too; the answers are unchanged, and a bid's
+ *     missing action names the extension (portion 17 coherence remarks 14, 15).
  *   2026-12-16 — The offering detail, its ODPS context and the browse moved as they were to
  *     services/exchange/offering-read.ts, so aimeat_exchange_offerings and aimeat_exchange_offering_get
  *     answer what these routes answer (security review portion 17, coherence C1, C2).
@@ -69,12 +72,13 @@ import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import {
-  type Offering, type Need, type Bid, type ActionCommercial, type UsageTerms, type OfferingPlan,
-  resolveActionPricing, resolveExtActionPricing, newOfferingId, newNeedId, newBidId, appToolCoordinate, agentWorkCoordinate,
-  putOffering, getOffering, listOfferings, deleteOffering, matchOfferings,
-  putNeed, getNeed, parseNeedSpec, listNeeds, putBid, listBids, getBid, acceptBid,
+  type Offering, type ActionCommercial, type UsageTerms, type OfferingPlan,
+  resolveActionPricing, resolveExtActionPricing, newOfferingId, appToolCoordinate, agentWorkCoordinate,
+  putOffering, getOffering, listOfferings, deleteOffering,
+  putNeed, getNeed, listNeeds, listBids, getBid, acceptBid,
   offeringConsumers, enrichNeeds, presentOffering, offeringTollMorsels,
 } from '../services/exchange/market.js';
+import { postNeed, placeBid } from '../services/exchange/need-bid.js';
 import { offeringContext, offeringDetail, browseOfferings } from '../services/exchange/offering-read.js';
 import { listingTerms } from '../services/exchange/source-terms.js';
 import { TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
@@ -517,39 +521,15 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
     const b = (req.body ?? {}) as Record<string, unknown>;
     // `alice/shop` names `alice/shop.html` (services/app/app-ref-inputs.ts), as on the MCP tool.
     await normalizeAppRefInput('aimeat_exchange_need_post', b, appRefCtxFor(storage, config.nodeId, req.auth?.owner));
-    const description = str(b.description);
-    if (!description) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'description is required'));
-    // A need is ALWAYS posted on behalf of a specific app — the app that needs data/a method it can't produce
-    // itself. This binds the demand to a requester a provider can judge (per the emergent app-to-app market).
-    const appId = str(b.app_id);
-    if (!appId) return res.status(400).json(error(config.nodeId, 'NEED_APP_REQUIRED',
-      'app_id is required — a need is posted on behalf of the specific app that needs the data (owner/filename)'));
-    // A morsel budget caps the pacing a morsel-rail contract may take. It is a 3.x unit name, accepted
-    // until MORSEL_PRICE_FIELDS_REMOVED_IN (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
-    if (b.budget_unit === 'morsels' && !legacyMorselFieldsLive()) {
-      return res.status(400).json(error(config.nodeId, 'MORSEL_PRICE_REMOVED',
-        'A budget in morsels is no longer accepted. Morsels set the pace of use and are not a price: set the budget in money. Each offering states its own pacing amount.',
-        400, { field: 'budget_unit', value: 'morsels', removed_in: MORSEL_PRICE_FIELDS_REMOVED_IN }));
-    }
-    const budgetUnit = b.budget_unit === 'money' || b.budget_unit === 'morsels' ? b.budget_unit : null;
-    const now = new Date().toISOString();
-    const need: Need = {
-      needId: newNeedId(),
-      requesterGaii: resolveIdentity(req.auth!, config.nodeId),
-      requesterOwner: req.auth!.owner,
-      appId,
-      ext: str(b.ext) || null, action: str(b.action) || null,
-      description,
-      spec: parseNeedSpec(b.spec),
-      usageIntent: str(b.usage_intent) || null,
-      budgetUnit, budgetCap: posOrNull(b.budget_cap),
-      autonomy: b.autonomy === 'auto' ? 'auto' : 'supervised',
-      state: 'open', createdAt: now, updatedAt: now,
-    };
-    await putNeed(storage, need);
-    // Surface offerings that already satisfy it (so the requester can accept directly, no bid needed).
-    const matches = await matchOfferings(storage, { ext: need.ext, action: need.action, text: need.description });
-    return res.status(201).json(success(config.nodeId, { need, matches: matches.slice(0, 10).map(o => presentOffering(config, o)) }));
+    // The need aimeat_exchange_need_post posts (services/exchange/need-bid.ts): the app it is for, the
+    // morsel-budget refusal, the record and the offerings that already satisfy it.
+    const out = await postNeed({ storage, config }, {
+      requesterGaii: resolveIdentity(req.auth!, config.nodeId), requesterOwner: req.auth!.owner,
+      description: str(b.description), appId: str(b.app_id), ext: str(b.ext), action: str(b.action),
+      spec: b.spec, usageIntent: str(b.usage_intent), budgetUnit: b.budget_unit, budgetCap: b.budget_cap, autonomy: b.autonomy,
+    });
+    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message, out.details ? out.status : undefined, out.details));
+    return res.status(201).json(success(config.nodeId, { need: out.need, matches: out.matches }));
   });
 
   /** Browse needs. `?open=1` for open only; `?mine=1` for the caller's own (auth then). */
@@ -573,26 +553,15 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
   // ── BIDS ────────────────────────────────────────────────────────────────────
   /** A provider bids on an open need (must own the bid's extension). */
   router.post('/v1/exchange/needs/:id/bids', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
-    const owner = req.auth!.owner;
-    const n = await getNeed(storage, str(req.params.id));
-    if (!n) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such need'));
-    if (n.state !== 'open') return res.status(409).json(error(config.nodeId, 'NEED_CLOSED', `Need is ${n.state}`));
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const extAddress = str(b.ext), action = str(b.action);
-    if (!extAddress || !action) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'ext and action are required'));
-    const extRec = await findExtension(storage, extAddress, owner, 'manage');
-    if (!extRec || extRec.installedBy !== owner) return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Bid only with an action your extension owns'));
-    const ext = extRec.name;
-    if (!extRec.actions.find(a => a.id === action)) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Action "${action}" not found`));
-    const bid: Bid = {
-      bidId: newBidId(), needId: n.needId,
-      bidderGhii: resolveIdentity(req.auth!, config.nodeId), bidderOwner: owner,
-      offeringId: str(b.offering_id) || null, ext, action,
-      planId: str(b.plan_id) || null, note: str(b.note),
-      state: 'open', createdAt: new Date().toISOString(),
-    };
-    await putBid(storage, bid);
-    return res.status(201).json(success(config.nodeId, { bid }));
+    // The bid aimeat_exchange_bid places (services/exchange/need-bid.ts): an open need, an action of an
+    // extension the bidder owns, the record under the extension's stored name.
+    const out = await placeBid({ storage }, {
+      needId: str(req.params.id), bidderGhii: resolveIdentity(req.auth!, config.nodeId), bidderOwner: req.auth!.owner,
+      ext: str(b.ext), action: str(b.action), offeringId: str(b.offering_id), planId: str(b.plan_id), note: str(b.note),
+    });
+    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
+    return res.status(201).json(success(config.nodeId, { bid: out.bid }));
   });
 
   /** List bids on a need (public). */

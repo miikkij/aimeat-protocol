@@ -11,7 +11,7 @@
  *   writes the operator trail that person reads in their account feed.
  *
  *   RECORD. Each surface first holds its own gate (requireOperator on REST; the operator check and
- *   commerce:beneficiary-verify on MCP) and validates the input. Recording another person's approval
+ *   commerce:beneficiary-verify on MCP); the input is checked here. Recording another person's approval
  *   then asks operatorOverride with action 'verify', so that person's feed names the operator's act;
  *   recording your own writes no line. `verifiedBy` is the principal that recorded it: the agent when
  *   an agent did.
@@ -25,6 +25,9 @@
  *   const out = await readApprovalState({ storage, config }, req.auth, self, asked);
  *   const put = await recordApprovalAs({ storage, config }, req.auth, self, resolveIdentity(req.auth!, config.nodeId), input);
  * @version-history
+ *   2026-12-16 — recordApprovalAs checks the input for both surfaces: the MCP tool stored an approval under
+ *     any non-empty `ghii`, and one under a bare name was never read by the eligibility check. It refuses
+ *     INVALID_INPUT (400) as the REST route did (portion 17 coherence remark 19).
  *   2026-12-16 — Initial: the read moved out of GET /v1/commerce/beneficiary/approvals unchanged, and the
  *     record out of POST, with the operator trail for another person's approval added, so the MCP tool
  *     calls both (portion 17, F-df9bc59a9b).
@@ -69,29 +72,45 @@ export async function readApprovalState(
   return { ok: true, view: { ghii, approval, state: gate.state, payable: gate.eligible, message: gate.message } };
 }
 
-/** A validated approval to record; `verifiedBy` is the recording principal, given separately. */
-export type ApprovalRecordInput = Omit<Parameters<typeof putApproval>[1], 'verifiedBy'>;
+/** An approval to record, as the surface read it; `verifiedBy` is the recording principal, given separately. */
+export type ApprovalRecordInput = Omit<Parameters<typeof putApproval>[1], 'verifiedBy' | 'state'> & { state: unknown };
 
 export type ApprovalRecordResult =
   | { ok: true; approval: BeneficiaryApproval }
-  | { ok: false; code: 'FORBIDDEN'; message: string };
+  | { ok: false; status: 400 | 403; code: 'FORBIDDEN' | 'INVALID_INPUT'; message: string };
 
 /**
- * Record an approval the surface has already gated and validated. Another person's approval passes
- * operatorOverride with action 'verify', which writes the trail line in that person's feed before the
- * write; the caller's own account (`self`) writes none.
+ * Record an approval the surface has already gated (the operator, and on MCP commerce:beneficiary-verify).
+ * The input is checked here, once for both surfaces: `ghii` is an owner GHII (owner@node-id), because
+ * the eligibility check reads the approval under that name and one stored under a bare name is never
+ * read; `state` is one of the three; a verification says how it was established. Another person's
+ * approval then passes operatorOverride with action 'verify', which writes the trail line in that
+ * person's feed before the write; the caller's own account (`self`) writes none.
  */
 export async function recordApprovalAs(
   deps: { storage: Storage; config: AimeatConfig },
   auth: OperatorAuth | null | undefined,
   self: string,
   principal: string,
-  input: ApprovalRecordInput,
+  raw: ApprovalRecordInput,
 ): Promise<ApprovalRecordResult> {
   const { storage, config } = deps;
+  const ghii = typeof raw.ghii === 'string' ? raw.ghii.trim() : '';
+  if (!ghii || ghii.indexOf('@') < 1) {
+    return { ok: false, status: 400, code: 'INVALID_INPUT', message: '`ghii` must be an owner GHII (owner@node-id)' };
+  }
+  const state = raw.state;
+  if (state !== 'verified' && state !== 'unverified' && state !== 'rejected') {
+    return { ok: false, status: 400, code: 'INVALID_INPUT', message: '`state` must be verified, unverified or rejected' };
+  }
+  if (state === 'verified' && typeof raw.method !== 'string') {
+    return { ok: false, status: 400, code: 'INVALID_INPUT',
+      message: 'A verification must say HOW representation was established. Set `method`, e.g. "suomifi-valtuudet" or "contract-on-file".' };
+  }
+  const input = { ...raw, ghii, state: state as BeneficiaryApproval['state'] };
   if (input.ghii !== self && !(await operatorOverride(storage, config, auth,
     { ownerOf: input.ghii, area: 'beneficiary', action: 'verify', subject: 'approval' }))) {
-    return { ok: false, code: 'FORBIDDEN', message: 'Recording an approval is an operator action' };
+    return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Recording an approval is an operator action' };
   }
   const approval = await putApproval(storage, { ...input, verifiedBy: principal });
   return { ok: true, approval };

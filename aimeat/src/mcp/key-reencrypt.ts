@@ -8,6 +8,7 @@
  * @structure registerKeyReencryptTool
  * @usage registerKeyReencryptTool(mcp, config, storage, caller) from mcp/core-admin.ts
  * @version-history
+ *   2026-12-16 — The operator trail of a start is written inside startReencrypt (portion 17 coherence remark 22).
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 4a of 2026-11-05).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -19,8 +20,6 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { reencryptStatus, startReencrypt } from '../services/key-reencrypt/job.js';
-import { recordOperatorNodeAct } from '../services/operator/access-audit.js';
-import { ownerGhiiOf } from '../utils/gaii.js';
 
 export function registerKeyReencryptTool(mcp: McpServer, config: AimeatConfig, storage: Storage, caller: () => CallerContext): void {
     mcp.registerTool('aimeat_admin_key_reencrypt', {
@@ -32,8 +31,8 @@ export function registerKeyReencryptTool(mcp: McpServer, config: AimeatConfig, s
         const text = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
         if ((args as { action?: unknown }).action !== 'start') return text(await reencryptStatus(storage, config));
         const out = await startReencrypt(storage, config, c.principal);
+        // startReencrypt writes the operator trail of a start itself.
         if (!out.ok) return toolError(out.code, out.message);
-        if (out.started) recordOperatorNodeAct({ operatorGhii: ownerGhiiOf(c.principal), actorGaii: c.principal, area: 'encryption', action: 'reencrypt', meta: { target_key: out.status.ring.current } });
         return text({ started: out.started, ...out.status });
     });
 }

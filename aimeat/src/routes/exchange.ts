@@ -23,6 +23,8 @@
  *   import { exchangeRouter } from './routes/exchange.js';
  *   app.use(exchangeRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The proposal view moved to services/exchange/proposals.ts as it was; aimeat_exchange_proposals
+ *     answers it too (portion 17 coherence remark 12).
  *   2026-12-16 — POST /v1/exchange/entitlements runs services/exchange/accept.ts, which
  *     aimeat_exchange_accept runs too: a raw extension action is found by the namespace rule, so its
  *     short name (`weather` for `bob/weather`) is contracted instead of 404, and the contract is keyed by
@@ -87,7 +89,7 @@ import { resolveOfferingPricing, getOffering } from '../services/exchange/market
 import { acceptContract, contractView } from '../services/exchange/accept.js';
 import {
   type ContractProposal, newProposalId, putProposal, getProposal, listProposalsForOwner,
-  supersedeWithProposal, ownerOfGaii, CONTRACT_ENDED_TEXT,
+  supersedeWithProposal, ownerOfGaii, CONTRACT_ENDED_TEXT, proposalView,
 } from '../services/exchange/proposals.js';
 import { sendDirectMessage } from '../services/message/send.js';
 import type { PeerInfo } from '../services/federation.js';
@@ -472,15 +474,7 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
       });
     } catch (err) { logger.warn('notify: a notification failure must not fail the proposal itself', { error: String(err) }); }
   }
-  function proposalView(p: ContractProposal) {
-    return {
-      proposal_id: p.proposalId, consumer_gaii: p.consumerGaii, provider: p.providerGhii,
-      ext: p.ext, action: p.action, capability: p.capabilityLabel,
-      proposed_by: p.proposedByRole, proposer_owner: p.proposerOwner, counterparty_owner: p.counterpartyOwner,
-      new_price_per_call: p.newPricePerCall, new_cap_units: p.newCapUnits, note: p.note,
-      current_terms: p.currentTerms, status: p.status, created_at: p.createdAt, resolved_at: p.resolvedAt,
-    };
-  }
+  // proposalView: services/exchange/proposals.ts, which aimeat_exchange_proposals answers with too.
   function historyView(config2: AimeatConfig, e: EntitlementHistoryEntry) {
     return { ...view(config2, e), archived_at: e.archivedAt, archive_reason: e.archiveReason, superseded_by_proposal: e.supersededByProposal };
   }

@@ -10,12 +10,14 @@
  *   is the authority: whoever proposes, the OTHER party's acceptance makes the new price legitimate (so a
  *   consumer-proposed price only binds once the provider accepts, and vice-versa). Memory-backed (no new
  *   table), stored under a system namespace, surfaced to the two parties by the authorised routes.
- * @structure ContractProposal · newProposalId · putProposal · getProposal · listProposalsForOwner ·
+ * @structure ContractProposal · newProposalId · proposalView · putProposal · getProposal · listProposalsForOwner ·
  *   supersedeWithProposal (archive old + mint new at the agreed terms)
  * @usage
  *   const p = await putProposal(storage, {...});
  *   const ent = await supersedeWithProposal(storage, proposal, existingEntitlement);
  * @version-history
+ *   2026-12-16 — proposalView moved here from routes/exchange.ts as it was, so aimeat_exchange_proposals
+ *     answers the same view (portion 17 coherence remark 12).
  *   2026-10-27 — listProposalsForOwner reads only the service's own namespace (secaudit2026oct26).
  *   2026-10-27 — supersedeWithProposal answers 'ended' for a revoked contract instead of minting an
  *     active one, and keeps a consumer's pause when the provider accepts (secaudit2026oct26,
@@ -69,6 +71,17 @@ export const CONTRACT_ENDED_TEXT = 'This contract was ended (revoked by the cons
   + 'cannot apply. The consumer starts a new contract by accepting the offering again; decline this proposal to close it.';
 
 export function newProposalId(): string { return `prop-${randomUUID().slice(0, 12)}`; }
+
+/** A proposal on the wire: the one shape GET /v1/exchange/proposals and aimeat_exchange_proposals answer. */
+export function proposalView(p: ContractProposal): Record<string, unknown> {
+  return {
+    proposal_id: p.proposalId, consumer_gaii: p.consumerGaii, provider: p.providerGhii,
+    ext: p.ext, action: p.action, capability: p.capabilityLabel,
+    proposed_by: p.proposedByRole, proposer_owner: p.proposerOwner, counterparty_owner: p.counterpartyOwner,
+    new_price_per_call: p.newPricePerCall, new_cap_units: p.newCapUnits, note: p.note,
+    current_terms: p.currentTerms, status: p.status, created_at: p.createdAt, resolved_at: p.resolvedAt,
+  };
+}
 
 export async function putProposal(storage: Storage, p: ContractProposal): Promise<ContractProposal> {
   const now = new Date().toISOString();

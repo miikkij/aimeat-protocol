@@ -21,6 +21,14 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-16 — Portion 17 coherence remarks 18 to 20. aimeat_commerce_beneficiary_split_set and _splits
+ *     answer each split's stored fields and the REST view (splitView) beside them, and
+ *     aimeat_commerce_beneficiary_earnings each entry's stored fields and entryView (with `beneficiary`
+ *     for the provider), so the snake_case fields of the REST twins are there too. aimeat_commerce_beneficiary_approve
+ *     leaves the input check to recordApprovalAs: a `ghii` that is not owner@node is refused
+ *     INVALID_INPUT, as on REST, where it stored an approval the eligibility check never read.
+ *     aimeat_commerce_psp_status reads through readPspStatus (commerce/psp-record.ts), as GET
+ *     /v1/commerce/payout does; this file calls storage no more.
  *   2026-12-16 — Portion 17. aimeat_checkout_complete mints the fulfilment token with the session's own
  *     scopes, not the agent record's list (F-4144661efb). aimeat_offer_price_set writes the offers
  *     document on the record version it read and applies its edit again after a conflict, so another
@@ -122,8 +130,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { withCaughtError } from './tool-fault.js';
 import type { AimeatConfig } from '../config.js';
-import { pspSecretHint } from '../commerce/psp-secrets.js';
-import { setInvoiceAcceptImmediate } from '../commerce/psp-record.js';
+import { readPspStatus, setInvoiceAcceptImmediate } from '../commerce/psp-record.js';
 import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
@@ -137,8 +144,8 @@ import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
 import { createSession, getSession, completeSession, listSessions, removeSession, CommerceError } from '../commerce/session-service.js';
 import { PaymentError } from '../commerce/payment-handlers.js';
 import { listSplitsByProvider } from '../commerce/beneficiary-split.js';
-import { declareSplit, withdrawSplit } from '../commerce/beneficiary-split-declare.js';
-import { listBeneficiaryEntries, listBeneficiaryObligations, totalsOf } from '../commerce/beneficiary-book.js';
+import { declareSplit, splitView, withdrawSplit } from '../commerce/beneficiary-split-declare.js';
+import { listBeneficiaryEntries, listBeneficiaryObligations, totalsOf, entryView } from '../commerce/beneficiary-book.js';
 import { beneficiaryEligibility, releaseBeneficiaryShare } from '../commerce/beneficiary-release.js';
 import { readApprovalState, recordApprovalAs } from '../commerce/beneficiary-approval-access.js';
 import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/beneficiary-payout.js';
@@ -152,7 +159,6 @@ import { agentAttribution } from '../services/visibility/attribution.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 
-const PSP_KEY = 'commerce.psp';
 /** How many times aimeat_offer_price_set reads again after another write of the same offers document. */
 const OFFER_PATCH_ATTEMPTS = 3;
 
@@ -221,16 +227,14 @@ export function registerCommerceTools(
             annotations: annotationsFor('aimeat_commerce_psp_status'),
         },
         async () => {
-            const rec = await storage.getMemory(ownerGhii, PSP_KEY);
-            const v = (rec?.value ?? {}) as { provider?: string; secretKey?: unknown; invoiceImmediate?: unknown };
-            // Whether the owner takes invoice payment for items delivered at once (QA audit S8-03).
-            const invoice_accept_immediate = v.invoiceImmediate === true;
-            // `configured` means CREDENTIALS are set, which is what GET /v1/commerce/payout has
-            // always reported (`stripe.configured: !!psp.secretKey`). Keying it off the record's
-            // existence answered "configured" for a seller whose record holds only the stablecoin
-            // payout address and no card credentials at all.
-            if (!v.secretKey) return ok({ configured: false, invoice_accept_immediate });
-            return ok({ configured: true, provider: v.provider ?? 'unknown', key_hint: pspSecretHint(v.secretKey), updated_at: rec?.updatedAt, invoice_accept_immediate });
+            // The read GET /v1/commerce/payout makes (commerce/psp-record.ts readPspStatus): `configured`
+            // means card CREDENTIALS are set, so a record that holds only the stablecoin payout address
+            // is not configured, and invoice_accept_immediate is the owner's invoice choice for items
+            // delivered at once (QA audit S8-03; portion 17 coherence remark 20).
+            const s = await readPspStatus(storage, ownerGhii);
+            const invoice_accept_immediate = s.invoiceAcceptImmediate;
+            if (!s.configured) return ok({ configured: false, invoice_accept_immediate });
+            return ok({ configured: true, provider: s.provider ?? 'unknown', key_hint: s.keyHint, updated_at: s.updatedAt ?? undefined, invoice_accept_immediate });
         },
     );
 
@@ -508,7 +512,9 @@ export function registerCommerceTools(
                 ext, action, mode, pool_percent, roles, beneficiaries, dynamic, capability, state,
             });
             if (!out.ok) return fail(`${out.code}: ${out.message}`);
-            const split = out.split;
+            // The stored record's fields, which this tool has always answered, and the view the REST
+            // twin answers beside them (splitView; portion 17 coherence remark 18).
+            const split = { ...out.split, ...splitView(out.split) };
             return ok({
                 split,
                 note: 'The pool is taken from YOUR cut, after the platform fee and never from the buyer\'s charge. '
@@ -535,7 +541,7 @@ export function registerCommerceTools(
                 });
             }
             const splits = await listSplitsByProvider(storage, ownerGhii);
-            return ok({ splits, count: splits.length });
+            return ok({ splits: splits.map(s => ({ ...s, ...splitView(s) })), count: splits.length });
         },
     );
 
@@ -552,12 +558,15 @@ export function registerCommerceTools(
             if (role === 'provider') {
                 const all = await listBeneficiaryObligations(storage, ownerGhii);
                 const matching = status ? all.filter(e => e.status === status) : all;
-                const entries = matching.slice(0, max);
+                // Each entry keeps the stored record's fields and adds the view GET
+                // /v1/commerce/beneficiary/obligations answers (portion 17 coherence remark 18).
+                const entries = matching.slice(0, max).map(e => ({ ...e, ...entryView(e), beneficiary: e.beneficiaryGhii }));
                 return ok({ role: 'provider', provider: ownerGhii, totals: totalsOf(matching), entries, count: entries.length, total: matching.length });
             }
             const all = await listBeneficiaryEntries(storage, ownerGhii);
             const matching = status ? all.filter(e => e.status === status) : all;
-            const entries = matching.slice(0, max);
+            // The stored fields and the view GET /v1/commerce/beneficiary/earnings answers.
+            const entries = matching.slice(0, max).map(e => ({ ...e, ...entryView(e) }));
             const gate = await beneficiaryEligibility(storage, config, ownerGhii);
             return ok({
                 role: 'beneficiary', beneficiary: ownerGhii,
@@ -618,17 +627,13 @@ export function registerCommerceTools(
                 return fail('Recording a beneficiary approval needs the "commerce:beneficiary-verify" '
                     + 'permission, which this session does not have.');
             }
-            if (!ghii) return fail('INVALID_INPUT: name the beneficiary GHII to record an approval for');
-            if (state === 'verified' && !method) {
-                return fail('INVALID_INPUT: a verification must say HOW representation was established. '
-                    + 'Set method, e.g. "suomifi-valtuudet" or "contract-on-file".');
-            }
-            // The function POST /v1/commerce/beneficiary/approvals calls: another person's approval writes
-            // the operator trail in their feed, and verifiedBy names the principal that recorded it, the
-            // agent; it named the agent's person (portion 17, F-df9bc59a9b).
+            // The function POST /v1/commerce/beneficiary/approvals calls: it checks the input as REST does
+            // (an owner GHII, so the eligibility check reads it; the method of a verification), another
+            // person's approval writes the operator trail in their feed, and verifiedBy names the
+            // principal that recorded it, the agent (portion 17, F-df9bc59a9b; coherence remark 19).
             const session = caller();
             const recorded = await recordApprovalAs({ storage, config }, session.auth, ownerGhii, session.principal, {
-                ghii, state, method, subject: subject ?? null, evidence,
+                ghii: ghii ?? '', state, method: method || undefined, subject: subject ?? null, evidence,
             });
             if (!recorded.ok) return fail(`${recorded.code}: ${recorded.message}`);
             return ok({ approval: recorded.approval });

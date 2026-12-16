@@ -19,6 +19,9 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-16 — GET /v1/commerce/payout reads the card rail and the invoice choice through readPspStatus
+ *     (commerce/psp-record.ts), which aimeat_commerce_psp_status reads too; the answer is the same
+ *     (portion 17 coherence remark 20).
  *   2026-12-14 (round 2) — GET /v1/commerce/app-tools/:app_id reads a manifest through
  *     services/app-tools/read.ts, the node MCP tool's function, for the CLI and connector tool.
  *   2026-12-14 — PUT /v1/commerce/app-tools/:app_id publishes an app's tool manifest through
@@ -100,7 +103,7 @@ import { paymentChallenge, x402ExactAccepts } from '../commerce/x402.js';
 import { decodeXPayment, getX402Network, getX402Asset, x402SettlementCurrencies } from '../commerce/x402-facilitator.js';
 import { X402_HANDLER_ID } from '../commerce/x402-handler.js';
 import { pspSecretHint } from '../commerce/psp-secrets.js';
-import { readPsp, writePsp, setInvoiceAcceptImmediate, type PspRecord } from '../commerce/psp-record.js';
+import { readPsp, readPspStatus, writePsp, setInvoiceAcceptImmediate, type PspRecord } from '../commerce/psp-record.js';
 import { getEncryptionKey } from '../services/encryption.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
@@ -255,7 +258,9 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
    * out (QA audit D2-02). */
   router.get('/v1/commerce/payout', requireAuth(), requireRole('agent'), requireScope('commerce:sell'), async (req, res) => {
     const ownerGhii = callerOf(req, config.nodeId, storage).ownerGhii;
-    const psp = await readPsp(storage, ownerGhii);
+    // The card rail and the invoice choice as aimeat_commerce_psp_status reads them (commerce/psp-record.ts).
+    const status = await readPspStatus(storage, ownerGhii);
+    const psp = status.psp;
     const address = payToOf(psp);
     // What the stablecoin rail can settle is READ FROM THE NETWORK REGISTRY, never hardcoded: the
     // seller is told the real currency list for the network this node runs on, and which token each
@@ -279,9 +284,9 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
           : 'The node operator has not enabled x402 on this node (AIMEAT_X402_ENABLED).',
       },
       stripe: {
-        configured: !!psp.secretKey,
-        provider: psp.provider ?? null,
-        keyHint: pspSecretHint(psp.secretKey),
+        configured: status.configured,
+        provider: status.provider,
+        keyHint: status.keyHint,
         currencies: ['EUR', 'USD'],
         note: 'Card settlement in real currency on YOUR OWN Stripe account: you are the merchant of record and the money goes to your balance. This node never holds the key or the funds.',
       },
@@ -292,8 +297,8 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         currencies: ['EUR', 'USD'],
         // Items delivered as soon as the checkout completes take it only when the seller says so
         // (PUT /v1/commerce/payout/invoice; QA audit S8-03).
-        accept_immediate: psp.invoiceImmediate === true,
-        note: psp.invoiceImmediate === true
+        accept_immediate: status.invoiceAcceptImmediate,
+        note: status.invoiceAcceptImmediate
           ? 'Take a money order without any payment provider — the obligation is booked and you invoice it out of band, also for items delivered at once.'
           : 'Take a money order without any payment provider — the obligation is booked and you invoice it out of band. Items delivered as soon as the checkout completes are not sold this way until you turn accept_immediate on.',
       },

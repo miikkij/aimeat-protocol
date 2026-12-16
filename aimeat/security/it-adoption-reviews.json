@@ -70,7 +70,7 @@
       "digest": "sha256:4938e8cee29f26c7cd610eb6"
     },
     "04-identity-access.md": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/routes/federation-peer/network.ts",
         "aimeat/src/services/federation/network/roles-organism.ts",
@@ -115,7 +115,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:42b2a04445a1546d86fbfad5"
+      "digest": "sha256:ce997a37b76a01192ae99ab4"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-16",
@@ -481,7 +481,7 @@
       "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
       "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083",
-      "aimeat/src/routes/federation-peer/agreements.ts": "fbd80afb21b7d244",
+      "aimeat/src/routes/federation-peer/agreements.ts": "3bfafd32fc4bac3a",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
       "aimeat/src/services/federation/network/agreement-member.ts": "fde655075c7130e5",
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",

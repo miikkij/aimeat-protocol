@@ -9,6 +9,8 @@
  * @structure NETWORK_AGREEMENT_ACTIONS · NETWORK_AGREEMENT_SCOPES · networkAgreementTools
  * @usage import { networkAgreementTools } from './definitions/network-agreement.js';
  * @version-history
+ *   2026-12-16 — `map`, `settlement` and `agreement` take the REST routes' schemas from
+ *     models/network-agreement-schemas.ts; the bounds are the same (portion 17 coherence remark 23).
  *   2026-12-16 — NETWORK_AGREEMENT_SCOPES: the list needs organism:read, every change organism:write, as the
  *     REST routes ask (security review portion 17, F-0e4baa9f97).
  *   2026-12-15 — propose takes `settlement` (federation phase 5.4).
@@ -17,6 +19,7 @@
  */
 import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
+import { AgreementRoleMap, AgreementSettlementInput, AgreementIdInput } from '../../models/network-agreement-schemas.js';
 
 export const NETWORK_AGREEMENT_ACTIONS = ['list', 'propose', 'approve', 'refuse', 'end', 'hand_over', 'retire'] as const;
 /**
@@ -27,7 +30,8 @@ export const NETWORK_AGREEMENT_SCOPES: Record<typeof NETWORK_AGREEMENT_ACTIONS[n
   list: 'organism:read', propose: 'organism:write', approve: 'organism:write', refuse: 'organism:write',
   end: 'organism:write', hand_over: 'organism:write', retire: 'organism:write',
 };
-const ROLE_MAP = z.record(z.string().min(1).max(63), z.string().min(1).max(63));
+/** The role map and the settlement terms are the REST routes' own shapes (models/network-agreement-schemas.ts). */
+const ROLE_MAP = AgreementRoleMap;
 
 export const networkAgreementTools = [
   {
@@ -44,12 +48,12 @@ export const networkAgreementTools = [
     input: {
       action: { type: 'string', enum: [...NETWORK_AGREEMENT_ACTIONS], description: 'list (the default), propose, approve, refuse, end, hand_over or retire.', zod: z.enum(NETWORK_AGREEMENT_ACTIONS) },
       network: { type: 'string', description: 'For list and propose: this hub\'s network id.', zod: z.string().min(2).max(48) },
-      agreement: { type: 'string', description: 'For approve, refuse, end, hand_over and retire: the agreement id, as list shows it.', zod: z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/) },
+      agreement: { type: 'string', description: 'For approve, refuse, end, hand_over and retire: the agreement id, as list shows it.', zod: AgreementIdInput },
       partner_url: { type: 'string', description: 'For propose: the address of the other network\'s hub.', zod: z.string().min(1).max(500) },
       partner_network: { type: 'string', description: 'For propose: the other network\'s id on its hub.', zod: z.string().min(2).max(48) },
       map: { type: 'object', description: 'For propose and approve: this network\'s role map, { "<their role id>": "<our role id>" }: what a member of the other network with that role gets here. Only roles named here connect.', zod: ROLE_MAP },
       valid_days: { type: 'number', description: 'For propose: how long the agreement holds, in days (1 to 3650, default 365).', zod: z.number().int().min(1).max(3650) },
-      settlement: { type: 'object', description: 'For propose: how the members of the two networks settle work between their servers: { "period_days": the length of the period a money statement covers (1 to 366, default 30), "cap_morsels": the most morsels a server credits in one period for work a server of the other network asked for (optional) }. Signed with the agreement.', zod: z.object({ period_days: z.number().int().min(1).max(366), cap_morsels: z.number().int().min(0).optional() }).strict() },
+      settlement: { type: 'object', description: 'For propose: how the members of the two networks settle work between their servers: { "period_days": the length of the period a money statement covers (1 to 366, default 30), "cap_morsels": the most morsels a server credits in one period for work a server of the other network asked for (optional) }. Signed with the agreement.', zod: AgreementSettlementInput },
     },
   },
 ] as const satisfies readonly AimeatToolDefinition[];

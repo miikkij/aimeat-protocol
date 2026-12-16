@@ -14,12 +14,14 @@
  *   ONE RECORD, TWO READERS. The entry lives under the beneficiary because it is their receivable, and
  *   the provider's "what do I owe" view is a filtered prefix scan on `fromGhii` rather than a second
  *   mirrored copy. Two copies of one obligation is two things that can disagree about money.
- * @structure BeneficiaryEntry · bookBeneficiaryShares · listBeneficiaryEntries ·
+ * @structure BeneficiaryEntry · entryView · bookBeneficiaryShares · listBeneficiaryEntries ·
  *   listBeneficiaryObligations · markReleased · reverseAccrual
  * @usage
  *   await bookBeneficiaryShares(storage, { lines, trackingCode, fromGhii, unit, currency, ... });
  *   const owed = await listBeneficiaryEntries(storage, beneficiaryGhii);
  * @version-history
+ *   2026-12-16 — entryView moved here from routes/commerce-beneficiaries.ts as it was, so
+ *     aimeat_commerce_beneficiary_earnings answers its fields too (portion 17 coherence remark 18).
  *   2026-10-18 — bookBeneficiaryShares, settleEntryStatus and markEntriesPaid write the record on its
  *     version (updateBook, services/record-cas.ts) and decide on the stored entries, re-read when
  *     another writer wrote in between (wish-ei-atomisen-kirjoituksen-107-avointa-kohtaa-korjataan-raha-j).
@@ -75,6 +77,32 @@ export interface BeneficiaryEntry {
   /** What proves it: an onchain transaction hash, a bank reference, an invoice number. */
   payoutReference?: string;
   at: string;
+}
+
+/**
+ * One entry on the wire, snake-case like every other commerce answer: the view GET
+ * /v1/commerce/beneficiary/earnings and /obligations answer, and the fields
+ * aimeat_commerce_beneficiary_earnings adds beside the stored record.
+ */
+export function entryView(e: BeneficiaryEntry & { trackingCode: string }): Record<string, unknown> {
+  return {
+    tracking_code: e.trackingCode,
+    amount: e.amount,
+    currency: e.currency,
+    from: e.fromGhii,
+    buyer: e.buyerGhii ?? null,
+    reference: e.reference ?? null,
+    weight: e.weight,
+    kind: e.kind,
+    note: e.note ?? null,
+    status: e.status,
+    released_at: e.releasedAt ?? null,
+    release_method: e.releaseMethod ?? null,
+    paid_at: e.paidAt ?? null,
+    payout_rail: e.payoutRail ?? null,
+    payout_reference: e.payoutReference ?? null,
+    at: e.at,
+  };
 }
 
 const benefitKey = (trackingCode: string): string => `commerce.benefit.${trackingCode}`;

@@ -18,6 +18,9 @@
  *   import { registerDataMapTools } from './data-map.js';
  *   registerDataMapTools(mcp, storage, config, () => agentGaii, () => scopes, caller);
  * @version-history
+ *   2026-12-16 — aimeat_datamap_get and aimeat_datamap_set answer a refusal as `CODE: message` with the
+ *     service's code (NOT_FOUND, FORBIDDEN, INVALID_INPUT), as tie and untie do; the code was dropped
+ *     (portion 17 coherence remark 8).
  *   2026-11-28 — `member` asks session.anonymous, the caller field that covers the minted anonymous token (secaudit2026nov26).
  *   2026-11-28 — aimeat_datamap_get carries privacy_notice_recommended, as the REST read.
  *   2026-11-21 — aimeat_datamap_get carries regulated_ai, as the REST read.
@@ -55,7 +58,6 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 
 const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
-const fail = (msg: string) => ({ isError: true, content: [{ type: 'text' as const, text: msg }] });
 
 export function registerDataMapTools(
   mcp: McpServer,
@@ -91,7 +93,7 @@ export function registerDataMapTools(
     },
     async ({ app }) => {
       const out = await readProgramMap(storage, config, mapCaller(), app, new Date().toISOString());
-      if ('refusal' in out) return fail(out.refusal.message);
+      if ('refusal' in out) return toolError(out.refusal.code, out.refusal.message);
       return text({
         app: out.app, data_map: out.dataMap, stamp: out.stamp, findings: out.findings,
         records_of_processing: out.records, privacy_notice: out.privacyNotice,
@@ -112,7 +114,7 @@ export function registerDataMapTools(
     async ({ app, data_map }) => {
       const out = await stateProgramMap(storage, config, mapCaller(), app,
         data_map as Partial<DataMap>, new Date().toISOString());
-      if ('refusal' in out) return fail(out.refusal.message);
+      if ('refusal' in out) return toolError(out.refusal.code, out.refusal.message);
       return text({ app: out.app, data_map: out.dataMap, findings: out.findings, ...(out.balancingTest ? { balancing_test: out.balancingTest } : {}) });
     },
   );

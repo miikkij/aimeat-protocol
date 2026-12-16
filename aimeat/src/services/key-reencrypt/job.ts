@@ -34,6 +34,8 @@
  *   const status = await reencryptStatus(storage, config);
  *   const out = await startReencrypt(storage, config, 'alice@node');   // 202 started, or a refusal
  * @version-history
+ *   2026-12-16 — startReencrypt writes the operator trail of a start (recordOperatorNodeAct) itself; the
+ *     REST route and the MCP tool each wrote it after the call (portion 17 coherence remark 22).
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 4a of 2026-11-05).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -43,6 +45,8 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { takeHeldLease, releaseHeldLease, PROCESS_LEASE_MS } from '../process-lease.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
+import { recordOperatorNodeAct } from '../operator/access-audit.js';
 import { REENCRYPT_SOURCES, type RowPlan, type SourceCtx } from './sources.js';
 import { addTally, emptyTally, type Tally } from './reseal.js';
 
@@ -164,6 +168,9 @@ export async function startReencrypt(storage: Storage, config: AimeatConfig, by:
     return { ok: true, started: false, status: await reencryptStatus(storage, config) };
   }
   logger.info('key re-encrypt: started', { by, target_key: ring.current });
+  // The operator trail of the start, written here for every surface that starts the job (POST
+  // /v1/admin/encryption/reencrypt and aimeat_admin_key_reencrypt), so a new one cannot leave it out.
+  recordOperatorNodeAct({ operatorGhii: ownerGhiiOf(by), actorGaii: by, area: 'encryption', action: 'reencrypt', meta: { target_key: ring.current } });
   emitChange('key-reencrypt');
   // A test passes run: false and runs the batches itself, to stop a run in the middle.
   if (run) void runReencrypt(storage, config).catch(err => logger.warn('key re-encrypt: the run stopped on an error', { error: String(err) }));

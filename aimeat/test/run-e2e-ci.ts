@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-mcp-a1d-twin-shapes.ts joins the list (not the guard tier): data map, beneficiary and
+ *     organism repair tools answer as their REST twins (security review portion 17, coherence remarks 8, 18, 19, 21).
  *   2026-12-16 -- e2e-mcp-exchange-twins.ts joins the list (not the guard tier): the EXCHANGE and wallet
  *     tools answer what their REST twins answer (security review portion 17, coherence C1 to C6).
  *   2026-12-16 -- e2e-mcp-a1d-limits.ts joins the list (not the guard tier): company and docsign tools count
@@ -1955,6 +1957,10 @@ const ALL_SUITES = [
     // for the browse, the detail, the acceptance, the delivery, the metered app-tool call and the
     // transaction rows (security review portion 17, coherence C1 to C6).
     'test/e2e-mcp-exchange-twins.ts',
+    // The data map, beneficiary and organism repair tools of the node MCP answer as their REST twins:
+    // the refusal's code, the split view, an approval only under an owner GHII, and the `organisms`
+    // event after a repair (security review portion 17, coherence remarks 8, 18, 19, 21).
+    'test/e2e-mcp-a1d-twin-shapes.ts',
     // Ask someone who knows: a question to the helper whose topics match, the AI's draft and its own
     // answer, solved with thanks and morsels once, the kept answer found, a pass, the shared list,
     // the operator's report, and the feature switched off.

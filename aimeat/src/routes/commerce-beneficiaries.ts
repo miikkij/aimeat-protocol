@@ -22,6 +22,9 @@
  *   GET /v1/commerce/beneficiary/possible-payouts · POST /v1/commerce/beneficiary/possible-payouts/arrived
  * @usage app.use(commerceBeneficiariesRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The input check of POST /v1/commerce/beneficiary/approvals moved into recordApprovalAs, which
+ *     aimeat_commerce_beneficiary_approve calls too, and entryView into commerce/beneficiary-book.ts; the
+ *     answers are the same (portion 17 coherence remarks 18, 19).
  *   2026-12-16 — GET and POST /v1/commerce/beneficiary/approvals go through readApprovalState and
  *     recordApprovalAs (commerce/beneficiary-approval-access.ts), which aimeat_commerce_beneficiary_approve
  *     calls too: an operator's read of another person's state, and an approval recorded for another
@@ -52,7 +55,7 @@ import { resolveIdentity, ownerGhiiOf } from '../utils/gaii.js';
 import { listSplitsByProvider } from '../commerce/beneficiary-split.js';
 import { declareSplit, splitView, withdrawSplit } from '../commerce/beneficiary-split-declare.js';
 import {
-  listBeneficiaryEntries, listBeneficiaryObligations, totalsOf, type BeneficiaryEntry,
+  listBeneficiaryEntries, listBeneficiaryObligations, totalsOf, entryView,
 } from '../commerce/beneficiary-book.js';
 import {
   beneficiaryEligibility, releaseBeneficiaryShare,
@@ -72,27 +75,6 @@ const PossiblePayoutArrivedSchema = z.object({
 });
 import type { X402PaymentPayload } from '../commerce/x402-facilitator.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
-
-function entryView(e: BeneficiaryEntry & { trackingCode: string }): Record<string, unknown> {
-  return {
-    tracking_code: e.trackingCode,
-    amount: e.amount,
-    currency: e.currency,
-    from: e.fromGhii,
-    buyer: e.buyerGhii ?? null,
-    reference: e.reference ?? null,
-    weight: e.weight,
-    kind: e.kind,
-    note: e.note ?? null,
-    status: e.status,
-    released_at: e.releasedAt ?? null,
-    release_method: e.releaseMethod ?? null,
-    paid_at: e.paidAt ?? null,
-    payout_rail: e.payoutRail ?? null,
-    payout_reference: e.payoutReference ?? null,
-    at: e.at,
-  };
-}
 
 export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -240,28 +222,17 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
    */
   router.post('/v1/commerce/beneficiary/approvals', requireAuth(), requireOperator(storage), async (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const ghii = typeof body.ghii === 'string' ? body.ghii.trim() : '';
-    const state = body.state;
-    if (!ghii || ghii.indexOf('@') < 1) {
-      return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', '`ghii` must be an owner GHII (owner@node-id)'));
-    }
-    if (state !== 'verified' && state !== 'unverified' && state !== 'rejected') {
-      return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', '`state` must be verified, unverified or rejected'));
-    }
-    if (state === 'verified' && typeof body.method !== 'string') {
-      return res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
-        'A verification must say HOW representation was established. Set `method`, e.g. "suomifi-valtuudet"'));
-    }
-    // One function with aimeat_commerce_beneficiary_approve (commerce/beneficiary-approval-access.ts):
-    // another person's approval writes the operator trail in their feed (portion 17, F-df9bc59a9b).
+    // One function with aimeat_commerce_beneficiary_approve (commerce/beneficiary-approval-access.ts): it
+    // checks the input (an owner GHII, the state, the method of a verification), and another person's
+    // approval writes the operator trail in their feed (portion 17, F-df9bc59a9b; remark 19).
     const principal = resolveIdentity(req.auth!, config.nodeId);
     const out = await recordApprovalAs({ storage, config }, req.auth, ownerGhiiOf(principal), principal, {
-      ghii, state,
+      ghii: typeof body.ghii === 'string' ? body.ghii : '', state: body.state,
       method: typeof body.method === 'string' ? body.method : undefined,
       subject: typeof body.subject === 'string' ? body.subject : null,
       evidence: typeof body.evidence === 'string' ? body.evidence : undefined,
     });
-    if (!out.ok) return res.status(403).json(error(config.nodeId, out.code, out.message));
+    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
     return res.json(success(config.nodeId, { approval: out.approval }));
   });
 

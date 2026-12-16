@@ -9,16 +9,19 @@
  *   side, so every write MERGES: one rail's settings never delete the other's. readPsp and writePsp
  *   moved here unchanged from routes/commerce.ts so that the REST route and the MCP tool
  *   aimeat_commerce_invoice_set write the invoice choice through one function.
- * @structure PspRecord · readPsp(storage, ownerGhii) · writePsp(storage, ownerGhii, next, encKey) ·
- *   setInvoiceAcceptImmediate(storage, config, ownerGhii, accept)
- * @usage import { readPsp, writePsp, setInvoiceAcceptImmediate } from '../commerce/psp-record.js';
+ * @structure PspRecord · readPsp(storage, ownerGhii) · PspStatus · readPspStatus(storage, ownerGhii) ·
+ *   writePsp(storage, ownerGhii, next, encKey) · setInvoiceAcceptImmediate(storage, config, ownerGhii, accept)
+ * @usage import { readPsp, readPspStatus, writePsp, setInvoiceAcceptImmediate } from '../commerce/psp-record.js';
  * @version-history
+ *   2026-12-16 — readPspStatus: the card rail's `configured`, provider and key hint and the invoice choice,
+ *     which GET /v1/commerce/payout and aimeat_commerce_psp_status both read; the tool read the record
+ *     itself and repeated the rule (portion 17 coherence remark 20).
  *   v1.0.0 — 2026-10-16 — Initial: readPsp and writePsp moved from routes/commerce.ts;
  *     setInvoiceAcceptImmediate for PUT /v1/commerce/payout/invoice and aimeat_commerce_invoice_set.
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { sealPspRecord, PSP_RECORD_KEY } from './psp-secrets.js';
+import { sealPspRecord, pspSecretHint, PSP_RECORD_KEY } from './psp-secrets.js';
 import { getEncryptionKey } from '../services/encryption.js';
 
 export type PspRecord = { provider?: string; secretKey?: unknown; webhookSecret?: unknown; payTo?: string; address?: string; x402?: { address?: string; payTo?: string }; invoiceImmediate?: boolean };
@@ -27,6 +30,36 @@ export type PspRecord = { provider?: string; secretKey?: unknown; webhookSecret?
 export async function readPsp(storage: Storage, ownerGhii: string): Promise<PspRecord> {
   const rec = await storage.getMemory(ownerGhii, PSP_RECORD_KEY);
   return (rec?.value as PspRecord | undefined) ?? {};
+}
+
+/** The card rail and the invoice choice as both surfaces report them; never the secret. */
+export interface PspStatus {
+  /** The whole record, for the surface that reports the other rails too (GET /v1/commerce/payout). */
+  psp: PspRecord;
+  /** Card CREDENTIALS are set: a record that holds only the stablecoin address is not configured. */
+  configured: boolean;
+  provider: string | null;
+  keyHint: string | null;
+  invoiceAcceptImmediate: boolean;
+  updatedAt: string | null;
+}
+
+/**
+ * The seller's payment settings, read once for GET /v1/commerce/payout and aimeat_commerce_psp_status:
+ * `configured` is the one rule, set card credentials, which both had written out (portion 17 coherence
+ * remark 20).
+ */
+export async function readPspStatus(storage: Storage, ownerGhii: string): Promise<PspStatus> {
+  const rec = await storage.getMemory(ownerGhii, PSP_RECORD_KEY);
+  const psp = (rec?.value as PspRecord | undefined) ?? {};
+  return {
+    psp,
+    configured: !!psp.secretKey,
+    provider: psp.provider ?? null,
+    keyHint: pspSecretHint(psp.secretKey),
+    invoiceAcceptImmediate: psp.invoiceImmediate === true,
+    updatedAt: rec?.updatedAt ?? null,
+  };
 }
 
 /**

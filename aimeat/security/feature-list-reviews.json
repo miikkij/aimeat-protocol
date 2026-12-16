@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:2c682305113fe24894f9957e"
+      "digest": "sha256:094944271808a5ff52b9d4c0"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-16",
@@ -347,7 +347,7 @@
       "digest": "sha256:981c37adcc9e3a8a38c50687"
     },
     "18. Federation and your own node": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/routes/federation.ts",
         "aimeat/src/services/federation.ts",
@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:7d224e28359d2a58d27c461e"
+      "digest": "sha256:c7abd1e406360e4961ddf0d1"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-16",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:985a4f8097e4d4a2dcf958c6"
+      "digest": "sha256:3e59e791b340c214b35f5e1c"
     },
     "20. Security": {
       "reviewedOn": "2026-12-16",
@@ -1214,9 +1214,9 @@
       "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
       "aimeat/src/routes/commerce-webhooks.ts": "eb7d6fb62c9695f2",
       "aimeat/src/services/morsel.ts": "d09683980cbcdf61",
-      "aimeat/src/routes/commerce.ts": "791a01136974132c",
-      "aimeat/src/routes/exchange.ts": "fbab79868bb8dea3",
-      "aimeat/src/routes/commerce-beneficiaries.ts": "be04e0e354109af8",
+      "aimeat/src/routes/commerce.ts": "4bd8fa2185f54525",
+      "aimeat/src/routes/exchange.ts": "12cb29d56551dfc4",
+      "aimeat/src/routes/commerce-beneficiaries.ts": "79763bbb87c6c7a0",
       "aimeat/src/routes/disputes.ts": "719eaf81aa8d592f",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/services/trust.ts": "e55c6af6aab06fe2",
@@ -1307,7 +1307,7 @@
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
       "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
       "aimeat/src/services/settlement-ceiling.ts": "3ccafa794bf2c4ca",
-      "aimeat/src/routes/federation-peer/agreements.ts": "fbd80afb21b7d244",
+      "aimeat/src/routes/federation-peer/agreements.ts": "3bfafd32fc4bac3a",
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
       "aimeat/src/routes/federation-peer/introduce.ts": "ca744c687d7f8d89",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
@@ -1326,7 +1326,7 @@
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d",
       "aimeat/src/services/federation/network/agreement-hub.ts": "82fefd56d52aac3a",
       "aimeat/src/services/federation/network/agreement-member.ts": "fde655075c7130e5",
-      "aimeat/src/services/federation/network/agreement.ts": "317a2fdd6347d0f1",
+      "aimeat/src/services/federation/network/agreement.ts": "1c863ae6014d7723",
       "aimeat/src/services/federation/network/distribution.ts": "b6e1b1ff89af56af",
       "aimeat/src/services/federation/network/documents.ts": "5382a646c0864770",
       "aimeat/src/services/federation/network/hub-requests.ts": "9ac1acaee345519e",
@@ -1358,13 +1358,13 @@
       "aimeat/src/routes/admin/security.ts": "c7692cb11c0e09c3",
       "aimeat/src/routes/health.ts": "446cf4b85eb807bf",
       "aimeat/src/routes/admin/config.ts": "431c581284872904",
-      "aimeat/src/routes/admin/key-reencrypt.ts": "1bfbc050258279cf",
+      "aimeat/src/routes/admin/key-reencrypt.ts": "5076c48c59f86c3b",
       "aimeat/src/routes/admin/node-update.ts": "6fc2fbb2564bf146",
       "aimeat/src/routes/admin/cors.ts": "827ff3c09abd1cd7",
       "aimeat/src/routes/admin/maintenance.ts": "e7a0319efb7b7d6f",
       "aimeat/src/routes/admin/usage.ts": "8bfed13c6d61fdc7",
       "aimeat/src/routes/admin/economy.ts": "6580b9dc26578989",
-      "aimeat/src/services/key-reencrypt/job.ts": "cf09762b712f9afc",
+      "aimeat/src/services/key-reencrypt/job.ts": "ed7a01c3d6d31fde",
       "aimeat/src/services/key-reencrypt/reseal.ts": "84527dff953c4bbb",
       "aimeat/src/services/key-reencrypt/sources.ts": "cdf976e01815bef4",
       "aimeat/src/services/prometheus.ts": "29e0499f26171be0",

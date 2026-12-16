@@ -21,6 +21,10 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-16 — aimeat_exchange_work runs services/exchange/work-start.ts, which POST /v1/exchange/work runs
+ *     too, and aimeat_exchange_proposals answers proposalView (services/exchange/proposals.ts), the view of
+ *     GET /v1/exchange/proposals. A refusal keeps its code; its sentence is the REST one (portion 17
+ *     coherence remarks 12, 17).
  *   2026-12-16 — aimeat_app_tool_invoke runs the metered path of its REST twin
  *     (services/app-tools/metered-invoke.ts) with the session's roles and scopes, so an agent's metered call
  *     is recorded as the agent's and writes the account events REST writes; aimeat_exchange_work_deliver
@@ -110,15 +114,13 @@ import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { readEntitlementForCall } from '../services/metered/entitlements.js';
-import { getOffering } from '../services/exchange/market.js';
 import {
-    type AgentWork, newWorkId, putWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
+    type AgentWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
 } from '../services/exchange/work.js';
 import { deliverWork } from '../services/exchange/work-deliver.js';
-import { refuseWorkBetween } from '../services/work/parties.js';
+import { startWork } from '../services/exchange/work-start.js';
 import {
-    getProposal, listProposalsForOwner, supersedeWithProposal, putProposal, CONTRACT_ENDED_TEXT,
+    getProposal, listProposalsForOwner, supersedeWithProposal, putProposal, CONTRACT_ENDED_TEXT, proposalView,
 } from '../services/exchange/proposals.js';
 import { takeDesignations } from '../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../services/call-timing.js';
@@ -279,33 +281,15 @@ export function registerExchangeRunTools(
             annotations: annotationsFor('aimeat_exchange_work'),
         },
         async ({ offering_id, input, note }) => {
-            const o = await getOffering(storage, offering_id);
-            if (!o || o.state !== 'listed' || o.kind !== 'agent-work' || !o.surface || o.surface.kind !== 'agent-work') {
-                return fail('NOT_FOUND: no such listed agent-work offering');
-            }
-            // The same rule as POST /v1/exchange/work and every endpoint that creates work: the agent
-            // that does the work is the provider, and it belongs to another owner
-            // (services/work/parties.ts).
-            const s = o.surface;
-            const agentGaiiOfWork = `${s.agentName}#${o.providerOwner}@${config.nodeId}`;
-            const refused = refuseWorkBetween(callerGaii, agentGaiiOfWork);
-            if (refused) return fail(`${refused.code}: ${refused.message}`);
-            const ent = await readEntitlementForCall(storage, callerGaii, o.ext, o.action);
-            if (!ent || ent.state !== 'active') {
-                return fail('NO_CONTRACT: accept a contract for this agent-work offering before starting a task');
-            }
-            const now = new Date().toISOString();
-            const work: AgentWork = {
-                workId: newWorkId(), offeringId: offering_id, consumerGaii: callerGaii, consumerOwner: owner,
-                providerGhii: o.providerGhii, providerOwner: o.providerOwner,
-                agentGaii: agentGaiiOfWork, taskType: s.taskType,
-                ext: o.ext, action: o.action, input: input ?? {}, output: null,
-                note: note ?? '', state: 'open', unit: ent.unit, currency: ent.currency,
-                chargedUnits: 0, createdAt: now, deliveredAt: null,
-            };
-            await putWork(storage, work);
-            await notify(o.providerOwner, 'EXCHANGE — new agent work started',
-                `${owner} started a "${s.taskType}" task for your agent ${s.agentName} (work ${work.workId}). Deliver it to get paid.`);
+            // The start POST /v1/exchange/work runs (services/exchange/work-start.ts): the offering, the
+            // parties rule of every endpoint that creates work, the active contract and the stored item.
+            const out = await startWork({ storage, config }, {
+                offeringId: offering_id, consumerGaii: callerGaii, consumerOwner: owner, input, note,
+            });
+            if (!out.ok) return fail(`${out.code}: ${out.message}`);
+            const work = out.work;
+            await notify(work.providerOwner, 'EXCHANGE — new agent work started',
+                `${owner} started a "${work.taskType}" task for your agent ${out.agentName} (work ${work.workId}). Deliver it to get paid.`);
             return ok({ work: await view(work) });
         },
     );
@@ -360,15 +344,9 @@ export function registerExchangeRunTools(
             annotations: annotationsFor('aimeat_exchange_proposals'),
         },
         async () => {
+            // The view GET /v1/exchange/proposals answers (services/exchange/proposals.ts).
             const list = await listProposalsForOwner(storage, owner);
-            const view = list.map(p => ({
-                proposal_id: p.proposalId, capability: p.capabilityLabel, ext: p.ext, action: p.action,
-                consumer_gaii: p.consumerGaii, provider: p.providerGhii,
-                proposed_by: p.proposedByRole, proposer_owner: p.proposerOwner, counterparty_owner: p.counterpartyOwner,
-                new_price_per_call: p.newPricePerCall, new_cap_units: p.newCapUnits, note: p.note,
-                current_terms: p.currentTerms, status: p.status, created_at: p.createdAt, resolved_at: p.resolvedAt,
-            }));
-            return ok({ proposals: view, count: view.length });
+            return ok({ proposals: list.map(proposalView), count: list.length });
         },
     );
 

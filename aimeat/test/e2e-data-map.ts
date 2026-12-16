@@ -11,6 +11,7 @@
  *   that guessing cannot come back without turning this suite red.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=data-map
  * @version-history
+ *   2026-12-16 — A comment says the MCP refusal now carries its code; no assertion changed (portion 17 remark 8).
  *   2026-12-15 — leaves, held, elsewhere or machinery sent as anything but a list is refused naming its
  *     row, on REST and over MCP, and the stored map reads back unchanged (ninth walk, 15.12).
  *   2026-12-15 — Rule 2b: the contradicted map reads back with its finding on the owner's GET.
@@ -370,7 +371,7 @@ async function publish(o: Owner, filename: string, htmlText: string = APP_HTML):
             assert(w.status === 400 && w.body.error?.code === 'INVALID_INPUT' && msg.includes(`"${field}" is a list`) && msg.includes(names), `${field} as text: ${w.status} ${msg.slice(0, 200)}`);
         }
         const viaMcp = await mcpCall(await agentOf(o, ['memory:read', 'memory:write']), 'aimeat_datamap_set', { app: `${o.name}/probe-good.html`, data_map: { ...GOOD_MAP, what: 'changed over MCP', leaves: sentence } });
-        // The tool answers its refusals as plain sentences, the shape it had before 2026-09-19.
+        // The tool answers its refusal as `INVALID_INPUT: <the sentence>` since 2026-12-16; this reads the sentence.
         assert(viaMcp.isError && viaMcp.raw.includes('"leaves" is a list') && viaMcp.raw.includes('"to"') && viaMcp.raw.includes('"recallable"'), `MCP leaves as text: ${viaMcp.raw.slice(0, 200)}`);
         const r = await json(`/v1/datamap/apps/${o.name}/probe-good.html`, { headers: auth(o.token) });
         assert(r.body.data.data_map?.what === GOOD_MAP.what && Array.isArray(r.body.data.data_map.leaves) && r.body.data.data_map.held.length === 1, `the stored map changed: ${JSON.stringify(r.body.data.data_map).slice(0, 200)}`);

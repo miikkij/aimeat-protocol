@@ -13,6 +13,10 @@
  *   import { registerCoreAdminTools } from './core-admin.js';
  *   registerCoreAdminTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes);
  * @version-history
+ *   2026-12-16 — aimeat_admin_organism_owner_add runs repairOrganismOwnership (services/organism/ownership.ts),
+ *     which POST /v1/admin/organisms/:id/ownership runs too: it emits `organisms`, so the operator's open
+ *     page refreshes after a repair from a chat, and a missing organism answers `NOT_FOUND: Organism not
+ *     found` (portion 17 coherence remark 21). This file calls storage no more.
  *   2026-12-16 — aimeat_admin_agents answers each agent with operatorAgentRow, the row GET /v1/admin/agents
  *     answers: morsel_balance is the agent record's own (0; the owner holds the morsels) where it was the
  *     owner's balance, and default_scopes, allowed_origins and federate are added (portion 17, coherence C7).
@@ -74,12 +78,11 @@ import { toolError } from './tool-error.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { mintMorsels, morselsInCirculation } from '../services/morsel.js';
 import { nodeActivity } from '../services/node-admin/activity.js';
-import { addOrganismOwner } from '../services/organism/ownership.js';
+import { repairOrganismOwnership } from '../services/organism/ownership.js';
 import { organismOwnershipView } from '../services/node-admin/organism-ownership-view.js';
 import { nodeTeamsView } from '../services/node-admin/teams-view.js';
 import { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../services/owner/lifecycle.js';
 import { OPERATOR_ORGANISM_REPAIR_SCOPE } from '../utils/scope-coverage.js';
-import { logger } from '../utils/logger.js';
 import { registerKeyReencryptTool } from './key-reencrypt.js';
 import { registerDisputeTools } from './disputes.js';
 import { registerOperatorServiceTools } from './operator-services.js';
@@ -317,19 +320,10 @@ export function registerCoreAdminTools(
         },
         async ({ organism_id, ghii }) => {
             if (!(await isOperator(OPERATOR_ORGANISM_REPAIR_SCOPE))) return notRepairer;
-            const organism = await storage.getOrganism(organism_id);
-            if (!organism) return { content: [{ type: 'text' as const, text: `Organism not found: ${organism_id}` }], isError: true };
-            const outcome = await addOrganismOwner(storage, config, organism, ghii, {
-                seatNonMember: true,
-                performedBy: `operator repair by ${agentGaii}`,
-            });
-            if (!outcome.ok) {
-                return { content: [{ type: 'text' as const, text: `${outcome.code}: ${outcome.message}` }], isError: true };
-            }
-            logger.warn('[operator-organism-repair] owner installed', {
-                organism: organism_id, added: outcome.added, owners: outcome.owners,
-                seated: outcome.membershipCreated, by: agentGaii,
-            });
+            // The repair POST /v1/admin/organisms/:id/ownership runs (services/organism/ownership.ts): it
+            // writes the log line and emits `organisms`, so the operator's open page refreshes.
+            const outcome = await repairOrganismOwnership(storage, config, organism_id, ghii, agentGaii);
+            if (!outcome.ok) return toolError(outcome.code, outcome.message);
             return {
                 content: [{
                     type: 'text' as const,

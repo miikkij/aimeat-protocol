@@ -18,6 +18,9 @@
  *   import { registerExchangeTools } from './exchange.js';
  *   registerExchangeTools(mcp, storage, config, () => agentGaii);
  * @version-history
+ *   2026-12-16 — aimeat_exchange_need_post and aimeat_exchange_bid run services/exchange/need-bid.ts, which
+ *     their REST twins run too: a refusal keeps its code and takes the REST sentence (portion 17
+ *     coherence remarks 14, 15).
  *   2026-12-16 — aimeat_exchange_offerings, aimeat_exchange_offering_get, aimeat_exchange_accept and the
  *     contract view call the services their REST twins call (services/exchange/offering-read.ts,
  *     accept.ts) instead of copies: `ext` alone or `action` alone narrows the browse, the detail answers
@@ -67,16 +70,14 @@ import {
     readContractForCall, listEntitlementsByConsumer, pauseEntitlement, revokeEntitlement,
 } from '../services/metered/entitlements.js';
 import {
-    type Offering, type Need, type Bid,
-    newNeedId, newBidId, getOffering, getOfferingWithMeta, matchOfferings,
-    putNeed, getNeed, parseNeedSpec, listNeeds, putBid, getBid, acceptBid,
-    offeringConsumers, enrichNeeds, presentOffering,
+    type Offering,
+    getOffering, getOfferingWithMeta, getNeed, listNeeds, getBid, acceptBid,
+    offeringConsumers, enrichNeeds,
 } from '../services/exchange/market.js';
 import { offeringDetail, browseOfferings } from '../services/exchange/offering-read.js';
 import { acceptContract, contractView } from '../services/exchange/accept.js';
-import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
+import { postNeed, placeBid } from '../services/exchange/need-bid.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { findExtension } from '../services/component/address.js';
 
 function ownerOf(gaii: string): string {
     return localAccountName(gaii);
@@ -218,29 +219,14 @@ export function registerExchangeTools(
             annotations: annotationsFor('aimeat_exchange_need_post'),
         },
         async ({ description, app_id, ext, action, spec, usage_intent, budget_unit, budget_cap, autonomy }) => {
-            // The refusal POST /v1/exchange/needs answers: a morsel budget is a 3.x unit name, removed in
-            // MORSEL_PRICE_FIELDS_REMOVED_IN. This tool stored it on 4.0.0 while the route refused it.
-            if (budget_unit === 'morsels' && !legacyMorselFieldsLive()) {
-                return fail(`MORSEL_PRICE_REMOVED: a budget in morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}. Morsels set the pace of use and are not a price: set the budget in money. Each offering states its own pacing amount.`);
-            }
-            const now = new Date().toISOString();
-            const need: Need = {
-                needId: newNeedId(),
-                requesterGaii: consumerGaii,
-                requesterOwner: owner,
-                appId: app_id,
-                ext: ext || null, action: action || null,
-                description,
-                spec: parseNeedSpec(spec),
-                usageIntent: usage_intent || null,
-                budgetUnit: budget_unit ?? null, budgetCap: budget_cap !== undefined ? Math.floor(budget_cap) : null,
-                autonomy: autonomy === 'auto' ? 'auto' : 'supervised',
-                state: 'open', createdAt: now, updatedAt: now,
-            };
-            await putNeed(storage, need);
-            // Surface offerings that already satisfy it (accept directly, no bid needed).
-            const matches = await matchOfferings(storage, { ext: need.ext, action: need.action, text: need.description });
-            return ok({ need, matches: matches.slice(0, 10).map(o => presentOffering(config, o)) });
+            // The need POST /v1/exchange/needs posts (services/exchange/need-bid.ts), the morsel-budget
+            // refusal of 4.0.0 included.
+            const out = await postNeed({ storage, config }, {
+                requesterGaii: consumerGaii, requesterOwner: owner, description, appId: app_id, ext, action,
+                spec, usageIntent: usage_intent, budgetUnit: budget_unit, budgetCap: budget_cap, autonomy,
+            });
+            if (!out.ok) return fail(`${out.code}: ${out.message}`);
+            return ok({ need: out.need, matches: out.matches });
         },
     );
 
@@ -253,23 +239,14 @@ export function registerExchangeTools(
             annotations: annotationsFor('aimeat_exchange_bid'),
         },
         async ({ need_id, ext, action, plan_id, note, offering_id }) => {
-            const n = await getNeed(storage, need_id);
-            if (!n) return fail(`NOT_FOUND: no such need "${need_id}"`);
-            if (n.state !== 'open') return fail(`NEED_CLOSED: need is ${n.state}`);
-            // The bidder's own first (services/component/address.ts); the bid keeps the stored name.
-            const extRec = await findExtension(storage, ext, owner, 'manage');
-            if (!extRec || extRec.installedBy !== owner) return fail('FORBIDDEN: bid only with an action your extension owns');
-            ext = extRec.name;
-            if (!extRec.actions.find(a => a.id === action)) return fail(`NOT_FOUND: action "${action}" not found on "${ext}"`);
-            const bid: Bid = {
-                bidId: newBidId(), needId: n.needId,
-                bidderGhii: consumerGaii, bidderOwner: owner,
-                offeringId: offering_id || null, ext, action,
-                planId: plan_id || null, note: note ?? '',
-                state: 'open', createdAt: new Date().toISOString(),
-            };
-            await putBid(storage, bid);
-            return ok({ bid });
+            // The bid POST /v1/exchange/needs/:id/bids places (services/exchange/need-bid.ts): the bidder's
+            // own extension first, and the bid keeps its stored name.
+            const out = await placeBid({ storage }, {
+                needId: need_id, bidderGhii: consumerGaii, bidderOwner: owner, ext, action,
+                offeringId: offering_id, planId: plan_id, note,
+            });
+            if (!out.ok) return fail(`${out.code}: ${out.message}`);
+            return ok({ bid: out.bid });
         },
     );
 

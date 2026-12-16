@@ -11,6 +11,8 @@
  * @usage
  *   registerExchangeAgentWorkRoutes(router, config, storage, notify);
  * @version-history
+ *   2026-12-16 — POST /v1/exchange/work runs services/exchange/work-start.ts, which aimeat_exchange_work runs
+ *     too; the rules and the answers are unchanged (portion 17 coherence remark 17).
  *   v1.3.0 — 2026-12-16 — POST /v1/exchange/work/:id/deliver runs services/exchange/work-deliver.ts, which
  *     aimeat_exchange_work_deliver runs too: a delivery settled on a money contract books the provider's
  *     beneficiary split, and the `_revenue` block is taken out of the stored output on every branch. The
@@ -40,13 +42,11 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { readEntitlementForCall } from '../services/metered/entitlements.js';
-import { getOffering } from '../services/exchange/market.js';
 import {
-  type AgentWork, newWorkId, putWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
+  type AgentWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
 } from '../services/exchange/work.js';
 import { deliverWork } from '../services/exchange/work-deliver.js';
-import { refuseWorkBetween } from '../services/work/parties.js';
+import { startWork } from '../services/exchange/work-start.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { paymentChallenge } from '../commerce/x402.js';
 
@@ -64,37 +64,18 @@ export function registerExchangeAgentWorkRoutes(router: Router, config: AimeatCo
    * The consumer and the agent that does the work belong to different owners.
    */
   router.post('/v1/exchange/work', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
-    const consumerGaii = resolveIdentity(req.auth!, config.nodeId);
     const owner = req.auth!.owner;
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const offeringId = typeof b.offering_id === 'string' ? b.offering_id : '';
-    if (!offeringId) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'offering_id is required'));
-    const o = await getOffering(storage, offeringId);
-    if (!o || o.state !== 'listed' || o.kind !== 'agent-work' || !o.surface || o.surface.kind !== 'agent-work') {
-      return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such listed agent-work offering'));
-    }
-    // The provider of agent work is the agent that does it. No work with yourself and none between two
-    // principals of one owner: the rule for every endpoint that creates work (services/work/parties.ts).
-    const s = o.surface;
-    const agentGaii = `${s.agentName}#${o.providerOwner}@${config.nodeId}`;
-    const refused = refuseWorkBetween(consumerGaii, agentGaii);
-    if (refused) return res.status(400).json(error(config.nodeId, refused.code, refused.message));
-    const ent = await readEntitlementForCall(storage, consumerGaii, o.ext, o.action);
-    if (!ent || ent.state !== 'active') {
-      return res.status(402).json(error(config.nodeId, 'NO_CONTRACT', 'Accept a contract for this agent-work offering before starting a task'));
-    }
-    const now = new Date().toISOString();
-    const work: AgentWork = {
-      workId: newWorkId(), offeringId, consumerGaii, consumerOwner: owner,
-      providerGhii: o.providerGhii, providerOwner: o.providerOwner,
-      agentGaii, taskType: s.taskType,
-      ext: o.ext, action: o.action, input: b.input ?? {}, output: null,
-      note: typeof b.note === 'string' ? b.note.slice(0, 2000) : '',
-      state: 'open', unit: ent.unit, currency: ent.currency, chargedUnits: 0, createdAt: now, deliveredAt: null,
-    };
-    await putWork(storage, work);
-    await notify(owner, o.providerOwner, 'EXCHANGE — new agent work started',
-      `${owner} started a "${s.taskType}" task for your agent ${s.agentName} (work ${work.workId}). Deliver it in the EXCHANGE app to get paid.`);
+    // The start aimeat_exchange_work runs (services/exchange/work-start.ts): the offering, the parties
+    // rule, the active contract and the stored work item.
+    const out = await startWork({ storage, config }, {
+      offeringId: typeof b.offering_id === 'string' ? b.offering_id : '',
+      consumerGaii: resolveIdentity(req.auth!, config.nodeId), consumerOwner: owner, input: b.input, note: b.note,
+    });
+    if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
+    const work = out.work;
+    await notify(owner, work.providerOwner, 'EXCHANGE — new agent work started',
+      `${owner} started a "${work.taskType}" task for your agent ${out.agentName} (work ${work.workId}). Deliver it in the EXCHANGE app to get paid.`);
     return res.status(201).json(success(config.nodeId, { work: await view(work) }));
   });
 

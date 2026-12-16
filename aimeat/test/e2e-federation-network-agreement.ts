@@ -23,6 +23,8 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-agreement
  * @version-history
+ *   2026-12-16 — The reader's MCP list carries `handed` (null), as the REST list (portion 17 coherence remark
+ *     23). Failed on the old code at "the MCP list says handed as REST does": the field was missing.
  *   2026-12-16 — An AI of K2's operator without organism:write lists the agreements and is refused approve
  *     and refuse over MCP as on REST; the proposal still waits (security review portion 17, F-0e4baa9f97).
  *     Failed on the old code at "the reader cannot approve over MCP": the approve ran.
@@ -127,6 +129,9 @@ try {
     const readerSession = await openSession(K2.baseUrl, reader.token, 'nag-k2-read');
     const listed = await callTool(readerSession, 'aimeat_network_agreement', { action: 'list', network: NET_B });
     assert(!listed.isError && listed.data.agreements.some((a: { id: string }) => a.id === agreementId), `the reader lists them: ${listed.text.slice(0, 300)}`);
+    // Remark 23: the MCP list is the REST list's view, `handed` included (null: nothing handed over).
+    const listedOne = listed.data.agreements.find((a: { id: string }) => a.id === agreementId);
+    assert(listedOne?.handed === null, `the MCP list says handed as REST does: ${JSON.stringify(listedOne).slice(0, 300)}`);
     const readerApprove = await callTool(readerSession, 'aimeat_network_agreement', { action: 'approve', agreement: agreementId, map: { sisainen: 'insinoori' } });
     assert(readerApprove.isError && /SCOPE_DENIED/.test(readerApprove.text) && /organism:write/.test(readerApprove.text), `the reader cannot approve over MCP: ${readerApprove.text.slice(0, 300)}`);
     const readerRefuse = await callTool(readerSession, 'aimeat_network_agreement', { action: 'refuse', agreement: agreementId });

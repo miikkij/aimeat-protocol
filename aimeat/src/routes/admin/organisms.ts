@@ -22,6 +22,9 @@
  *   - POST /v1/admin/organisms/:id/ownership: install `ghii` as the organism's creator
  *
  * @version-history
+ *   2026-12-16 — POST /:id/ownership runs repairOrganismOwnership (services/organism/ownership.ts), which
+ *     aimeat_admin_organism_owner_add runs too, so both write the log line and emit `organisms`; the answer
+ *     is the same (portion 17 coherence remark 21).
  *   v1.2.0 — 2026-11-15 — GET /v1/admin/teams (services/node-admin/teams-view.ts; team setup T16).
  *   v1.1.1 — 2026-11-13 — GET /:id/ownership reads through services/node-admin/organism-ownership-view.ts,
  *     which aimeat_admin_organism_ownership reads too (structure programme 2026-11, unit 2b).
@@ -37,11 +40,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperatorPrincipal, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { emitChange } from '../../services/event-bus.js';
-import { addOrganismOwner, organismOwners } from '../../services/organism/ownership.js';
+import { repairOrganismOwnership, organismOwners } from '../../services/organism/ownership.js';
 import { organismOwnershipView } from '../../services/node-admin/organism-ownership-view.js';
 import { nodeTeamsView } from '../../services/node-admin/teams-view.js';
-import { logger } from '../../utils/logger.js';
 
 /**
  * How many organisms one read carries. The page that consumes this answers "is any organism stuck",
@@ -125,28 +126,13 @@ export function adminOrganismsRouter(config: AimeatConfig, storage: Storage): Ro
             return;
         }
 
-        const organism = await storage.getOrganism(id);
-        if (!organism) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
-            return;
-        }
-
-        const performedBy = req.auth!.sub;
-        const outcome = await addOrganismOwner(storage, config, organism, ghii, {
-            seatNonMember: true,
-            performedBy: `operator repair by ${performedBy}`,
-        });
+        // The repair aimeat_admin_organism_owner_add runs (services/organism/ownership.ts): the organism,
+        // the owner install with the seat, the log line of a cross-account write and the `organisms` event.
+        const outcome = await repairOrganismOwnership(storage, config, id, ghii, req.auth!.sub);
         if (!outcome.ok) {
             res.status(outcome.status).json(error(config.nodeId, outcome.code, outcome.message));
             return;
         }
-
-        // A cross-account write leaves a line in the log whatever else it leaves: this is the one
-        // door on the node where the caller is not the affected account and never was.
-        logger.warn('[operator-organism-repair] owner installed', {
-            organism: id, added: outcome.added, owners: outcome.owners,
-            seated: outcome.membershipCreated, by: performedBy,
-        });
 
         res.json(success(config.nodeId, {
             organism: id,
@@ -154,7 +140,6 @@ export function adminOrganismsRouter(config: AimeatConfig, storage: Storage): Ro
             owners: outcome.owners,
             membership_created: outcome.membershipCreated,
         }));
-        emitChange('organisms');
     });
 
     return router;

@@ -8,6 +8,9 @@
  * @structure registerNetworkAgreementTools(mcp, storage, config, peers, caller)
  * @usage registerNetworkAgreementTools(mcp, storage, config, peers, caller);
  * @version-history
+ *   2026-12-16 — "list" answers agreementListView (services/federation/network/agreement.ts), as the REST
+ *     list does: the agreements that wait for a decision first, and each with `handed`, which was missing
+ *     (portion 17 coherence remark 23).
  *   2026-12-16 — Each action asks its word first (tool-catalog/action-scopes.ts): propose, approve, refuse,
  *     end, hand_over and retire need organism:write, as their REST routes ask; the operator's AI with only
  *     organism:read changed agreements over MCP (security review portion 17, F-0e4baa9f97). list keeps
@@ -27,7 +30,7 @@ import { toolError } from './tool-error.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
 import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
 import { agreementDecider, approveAgreement, endAgreement, proposeAgreement, refuseAgreement } from '../services/federation/network/agreement-hub.js';
-import { getAgreement, listAgreements } from '../services/federation/network/agreement.js';
+import { getAgreement, agreementListView } from '../services/federation/network/agreement.js';
 import { handOver, retireMoved } from '../services/federation/network/agreement-handover.js';
 import { revokeOp } from '../services/federation/network/operations.js';
 import type { PeerInfo } from '../services/federation.js';
@@ -54,7 +57,8 @@ export function registerNetworkAgreementTools(
       const network = typeof a.network === 'string' ? a.network : '';
       if (!network) return { ok: false, code: 'VALIDATION_ERROR', message: `Action "${action}" needs network.` };
       if (!(await agreementDecider(storage, c, network))) return DECIDER;
-      if (action === 'list') return { ok: true, data: { network, agreements: await listAgreements(storage, network) } };
+      // The list GET /v1/federation/networks/:id/agreements answers: the waiting ones first, each with `handed`.
+      if (action === 'list') return { ok: true, data: { network, agreements: await agreementListView(storage, network, config.nodeId) } };
       if (typeof a.partner_url !== 'string' || typeof a.partner_network !== 'string' || !a.map) {
         return { ok: false, code: 'VALIDATION_ERROR', message: 'propose needs partner_url, partner_network and map.' };
       }

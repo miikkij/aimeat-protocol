@@ -25,6 +25,10 @@
  * @structure registerAgreementRoutes(router, config, storage, peers)
  * @usage registerAgreementRoutes(router, config, storage, peers) inside registerNetworkRoutes
  * @version-history
+ *   2026-12-16 — The role map, the settlement terms and the agreement id come from models/network-agreement-schemas.ts,
+ *     which the MCP tool's catalog entry reads too, and the list from agreementListView
+ *     (services/federation/network/agreement.ts), which aimeat_network_agreement "list" answers too. The
+ *     answers are the same (portion 17 coherence remark 23).
  *   2026-12-15 — A proposal takes `settlement` { period_days, cap_morsels } (federation phase 5.4).
  *   v1.2.0 — 2026-12-15 — POST /v1/federation/agreements/member-lookup and /relay: the partner hub asks where a member is and
  *     passes an envelope for one ('network-agreement' messages of kind lookup and relay; federation phase 5.2).
@@ -46,7 +50,8 @@ import {
   agreementDecider, approveAgreement, endAgreement, proposeAgreement, receiveAnswer, receiveEnd, receiveProposal, refuseAgreement,
   type AgreementDeps,
 } from '../../services/federation/network/agreement-hub.js';
-import { getAgreement, listAgreements } from '../../services/federation/network/agreement.js';
+import { getAgreement, agreementListView } from '../../services/federation/network/agreement.js';
+import { AgreementRoleMap, AgreementSettlementInput, AgreementIdInput } from '../../models/network-agreement-schemas.js';
 import { admitByHandover, handOver, receiveHandover, receiveMoved, retireMoved } from '../../services/federation/network/agreement-handover.js';
 import { revokeOp } from '../../services/federation/network/operations.js';
 import { answerPartnerLookup, relayFromPartner } from '../../services/federation/network/relay-agreement.js';
@@ -55,12 +60,11 @@ import type { PeerInfo } from '../../services/federation.js';
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
 
-const RoleId = z.string().min(1).max(63);
-const RoleMap = z.record(RoleId, RoleId);
-const AgreementId = z.string().min(8).max(80).regex(/^agr-[A-Za-z0-9_-]+$/);
+const RoleMap = AgreementRoleMap;
+const AgreementId = AgreementIdInput;
 const ProposeBody = z.object({
   partner_url: z.string().min(1).max(500), partner_network: z.string().min(2).max(48), map: RoleMap, valid_days: z.number().int().min(1).max(3650).optional(),
-  settlement: z.object({ period_days: z.number().int().min(1).max(366), cap_morsels: z.number().int().min(0).optional() }).strict().optional(),
+  settlement: AgreementSettlementInput.optional(),
 }).strict();
 const ApproveBody = z.object({ map: RoleMap }).strict();
 const EmptyBody = z.object({}).strict();
@@ -68,7 +72,7 @@ const Signed = { signature: z.string().max(512).optional(), pq_signature: z.stri
 const ProposalBody = z.object({
   kind: z.literal('proposal'), agreement_id: AgreementId, network: z.string().min(2).max(48), hub_url: z.string().min(1).max(500),
   partner_network: z.string().min(2).max(48), map: RoleMap, valid_until: z.string().max(40),
-  settlement: z.object({ period_days: z.number().int().min(1).max(366), cap_morsels: z.number().int().min(0).optional() }).strict().optional(),
+  settlement: AgreementSettlementInput.optional(),
 }).strict();
 const AnswerBody = z.object({ kind: z.literal('answer'), agreement_id: AgreementId, decision: z.enum(['approve', 'refuse']), text: z.string().max(65536).optional(), ...Signed }).strict();
 const HandoverMessageBody = z.object({
@@ -83,12 +87,6 @@ const MovedBody = z.object({ network: z.string().min(2).max(48), moved_to: z.str
 const EndMessageBody = z.object({
   kind: z.literal('end'), agreement_id: AgreementId, end: z.object({ text: z.string().max(4096), ...Signed }).strict(),
 }).strict();
-
-/** Which way a stored handover goes, seen from this hub; null without one. Its text was read and verified when stored. */
-function handedWay(handover: { text: string } | undefined, nodeId: string): 'out' | 'in' | null {
-  if (!handover) return null;
-  return (JSON.parse(handover.text) as { from?: { hub?: string } }).from?.hub === nodeId ? 'out' : 'in';
-}
 
 export function registerAgreementRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
   const deps: AgreementDeps = { storage, config };
@@ -115,9 +113,8 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
   router.get('/v1/federation/networks/:id/agreements', requireAuth(), requireScope('organism:read'), async (req, res) => {
     const network = String(req.params.id);
     if (!(await decider(req, res, network))) return;
-    const list = (await listAgreements(storage, network)).sort((a, b) => Number(b.state === 'asked') - Number(a.state === 'asked') || b.proposed_at.localeCompare(a.proposed_at));
-    // handed: 'out' when this network was handed over to the partner, 'in' when the partner's was handed to it.
-    res.json(success(config.nodeId, { network, agreements: list.map(a => ({ ...a, handed: handedWay(a.handover, config.nodeId) })) }));
+    // The ones that wait first, each with `handed` (services/federation/network/agreement.ts), as the MCP list.
+    res.json(success(config.nodeId, { network, agreements: await agreementListView(storage, network, config.nodeId) }));
   });
 
   router.post('/v1/federation/networks/:id/agreements', requireAuth(), requireScope('organism:write'), validateBody(ProposeBody, config.nodeId), async (req, res) => {
