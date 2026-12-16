@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:8163d299e2d21e06d1a0ae69"
+      "digest": "sha256:2c682305113fe24894f9957e"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-16",
@@ -363,7 +363,7 @@
       "digest": "sha256:7d224e28359d2a58d27c461e"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:631ee8764fb863688a2883b1"
+      "digest": "sha256:985a4f8097e4d4a2dcf958c6"
     },
     "20. Security": {
       "reviewedOn": "2026-12-16",
@@ -1216,7 +1216,7 @@
       "aimeat/src/services/morsel.ts": "d09683980cbcdf61",
       "aimeat/src/routes/commerce.ts": "791a01136974132c",
       "aimeat/src/routes/exchange.ts": "fbab79868bb8dea3",
-      "aimeat/src/routes/commerce-beneficiaries.ts": "275433a2ba59d0c5",
+      "aimeat/src/routes/commerce-beneficiaries.ts": "be04e0e354109af8",
       "aimeat/src/routes/disputes.ts": "719eaf81aa8d592f",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/services/trust.ts": "e55c6af6aab06fe2",
@@ -1347,7 +1347,7 @@
     },
     "19. Operating a node": {
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",
-      "aimeat/src/services/node-admin/agent-list.ts": "1744c3aca7b0d08c",
+      "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
       "aimeat/src/services/node-admin/backup-projection.ts": "2338232bd6e1130b",
       "aimeat/src/services/node-admin/organism-ownership-view.ts": "6acf17fbaca2b29e",
       "aimeat/src/services/node-admin/password.ts": "db5e6071dd8480a4",

@@ -1255,6 +1255,9 @@ const ALL_SUITES = [
     'test/e2e-beneficiary-split.ts',
     // The agent surface for the same thing: the REST routes shipped without one.
     'test/e2e-mcp-beneficiary.ts',
+    // The operator's agent over MCP against the REST twins: the beneficiary approval's trail and
+    // verifiedBy, and the operator's agent list row (portion 17).
+    'test/e2e-mcp-operator-twins.ts',
     'test/e2e-extension-secrets.ts',
     // The refusal arms of the same doors: instance create/list/detail/PATCH/DELETE, the ext:
     // namespace cleanup a deleted instance takes with it, and the crud.ts lifecycle 404s.

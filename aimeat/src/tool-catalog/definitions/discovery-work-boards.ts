@@ -11,6 +11,8 @@
  *   2026-12-15 — aimeat_admin_federation names `work_settlements` (federation phase 5.4).
  *   2026-12-15 — aimeat_admin_federation names the "name not verified" marks on a relay without a claim
  *     (not_ready_note, last_unclaimed_note; F-29cf179106).
+ *   2026-12-16 — aimeat_admin_agents names the row it answers now, the one GET /v1/admin/agents answers:
+ *     the agent's own morsel balance and default_scopes, allowed origins and federate (portion 17, C7).
  *   2026-12-15 — aimeat_admin_sso_create takes `restore` and names RESTORE_REQUIRED and the organism owners'
  *     notice; aimeat_admin_sso_update says an AI changes the mcp_ fields while the grant is on; the delete
  *     names restore (the developer's decisions of 2026-12-15).
@@ -447,7 +449,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_agents',
-        description: 'Operator-only. List every agent registered on the node with GAII, owner, trust score, owner morsel balance, and last-seen/created timestamps (optional limit). Returns an operator-role error for non-operators. This is the node-wide admin view; to list just your own owner\'s agents use aimeat_agents_list. '
+        description: 'Operator-only. List every agent registered on the node with GAII, owner, trust score, the agent\'s own morsel balance (always 0: the morsels are its owner\'s), the scopes its owner approved (default_scopes), allowed origins, whether it federates, and last-seen/created timestamps (optional limit); the same row GET /v1/admin/agents answers. Returns an operator-role error for non-operators. This is the node-wide admin view; to list just your own owner\'s agents use aimeat_agents_list. '
             + 'View "inventory": the AI tools the people of this server use, one row per program and no person in it. Each row has the program id and stated name, its state (connected: a person signed in with it or an agent states it; unfinished: it registered or began a sign-in nobody finished; refused: the server refused it; reported: people or the operator\'s list named it and the server has not seen it connect), first and last sighting, where the server learned of it (registration, sign-in, agent, survey, import), how many agents state it, how many team onboarding answers named it (left out under five, with `answers_fewer_than`), whether it is on the list of approved programs, and whether it is stale (not seen for 90 days; a row is removed a year after its last sighting). Filter with `state` and `q`, read `limit` rows at a time (default 100, at most 500) and pass `next_cursor` as `cursor`. '
             + 'Always tell the operator the limits the answer carries under `limits`: the server sees only programs that contact it; a program\'s name is the program\'s own statement and proves nothing; the inventory describes ordinary use and does not stop a program that states a false name. '
             + 'The list of approved programs is two settings, read and changed with aimeat_admin_config and aimeat_admin_config_set: agents.approved_clients (off by default; on, a program not on the list is refused when it registers, signs in or renews, with a message that says who to ask) and agents.approved_client_list (program ids). An AI may switch the list on and take a program off; switching it off or adding a program is done by the operator signed in. '

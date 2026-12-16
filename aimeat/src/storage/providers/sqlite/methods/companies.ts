@@ -7,6 +7,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get): its key is ciphertext,
  *     kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
  *   v1.3.0 — 2026-12-05 — getCompanyVerification and setCompanyVerification over the columns
@@ -17,8 +18,9 @@
  */
 import type { CompanyRepository } from '../../../repositories/company.repository.js';
 import type {
-  CompanyRecord, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
+  CompanyRecord, CompanyPatch, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
 } from '../../../../models/company-schemas.js';
+import { companyPatchColumns } from '../../../company-patch.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
 import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
 import type { CompanyVerificationFields } from '../../../../models/company-verification-schemas.js';
@@ -125,6 +127,14 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
       row.email, row.phone, row.iban, row.bic, row.einvoiceAddress, row.einvoiceOperator,
       row.status, row.updatedAt, row.descriptionProvenanceId, row.frontPageAccess ?? null, row.peppolId ?? null, row.id,
     );
+  },
+
+  async patchCompany(this: SqliteStorage, id: string, patch: CompanyPatch): Promise<void> {
+    const set: string[] = [];
+    const args: unknown[] = [];
+    for (const [column, value] of companyPatchColumns(patch)) { set.push(`${column} = ?`); args.push(value); }
+    if (!set.length) return;
+    this.db.prepare(`UPDATE companies SET ${set.join(', ')} WHERE id = ?`).run(...args, id);
   },
 
   async deleteCompany(this: SqliteStorage, id: string): Promise<boolean> {

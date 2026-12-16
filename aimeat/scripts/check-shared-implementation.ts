@@ -30,6 +30,9 @@
  *   cd aimeat && pnpm check:shared-impl            # report
  *   cd aimeat && pnpm check:shared-impl --strict   # the hook/CI gate
  * @version-history
+ *   v1.6.17 — 2026-12-16 — src/mcp/commerce.ts and src/mcp/core-admin.ts go to 1: the beneficiary approval
+ *     read and record call commerce/beneficiary-approval-access.ts and the operator's agent list row calls
+ *     operatorAgentRow, which their REST twins call too (portion 17, F-df9bc59a9b and coherence C7).
  *   v1.6.16 — 2026-12-16 — src/mcp/wallet-extended.ts leaves CEILINGS: aimeat_wallet_transactions reads through
  *     services/wallet/transactions.ts, which GET /v1/wallet/transactions calls too (portion 17 coherence C6).
  *   v1.6.15 — 2026-12-15 — src/mcp/agent-messages.ts leaves CEILINGS: aimeat_message_inbox reads through
@@ -160,8 +163,8 @@ const CEILINGS: Record<string, number> = {
     'src/mcp/apps.ts': 3,
     'src/mcp/capabilities.ts': 1,
     'src/mcp/chat-instances.ts': 2,
-    'src/mcp/commerce.ts': 2,
-    'src/mcp/core-admin.ts': 2,
+    'src/mcp/commerce.ts': 1,
+    'src/mcp/core-admin.ts': 1,
     'src/mcp/core-resources.ts': 3,
     'src/mcp/core.ts': 5,
     'src/mcp/extensions.ts': 2,

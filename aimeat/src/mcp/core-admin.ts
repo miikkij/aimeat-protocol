@@ -13,6 +13,9 @@
  *   import { registerCoreAdminTools } from './core-admin.js';
  *   registerCoreAdminTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes);
  * @version-history
+ *   2026-12-16 — aimeat_admin_agents answers each agent with operatorAgentRow, the row GET /v1/admin/agents
+ *     answers: morsel_balance is the agent record's own (0; the owner holds the morsels) where it was the
+ *     owner's balance, and default_scopes, allowed_origins and federate are added (portion 17, coherence C7).
  *   2026-12-05 — aimeat_admin_agents: view "inventory" and the actions "import" and "invite" answer from
  *     services/ai-tools-inventory/, as GET /v1/admin/ai-tools and its two POST routes do.
  *   2026-11-26 — aimeat_admin_service_access registered (mcp/operator-services.ts): the operator services
@@ -81,7 +84,7 @@ import { registerKeyReencryptTool } from './key-reencrypt.js';
 import { registerDisputeTools } from './disputes.js';
 import { registerOperatorServiceTools } from './operator-services.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
-import { operatorAgentList } from '../services/node-admin/agent-list.js';
+import { operatorAgentList, operatorAgentRow } from '../services/node-admin/agent-list.js';
 import { readInventoryView } from '../services/ai-tools-inventory/view.js';
 import { importToolList } from '../services/ai-tools-inventory/import.js';
 import { inviteToConnect } from '../services/ai-tools-inventory/invite.js';
@@ -178,20 +181,11 @@ export function registerCoreAdminTools(
                 return { content: [{ type: 'text' as const, text: JSON.stringify(question ? { ...inventory, question } : inventory) }] };
             }
             // The list, the page rule and the avatars GET /v1/admin/agents reads (services/node-admin/agent-list.ts).
+            // Each row is the one the route answers (operatorAgentRow): the agent record's own morsel
+            // balance, which is 0, and default_scopes, allowed_origins and federate. This tool answered
+            // the owner's balance and left those three out (portion 17, coherence C7).
             const { shown: subset, avatars } = await operatorAgentList(storage, limit, 'aimeat_admin_agents');
-            const ownerBalances = new Map<string, number>();
-            for (const a of subset) {
-                if (!ownerBalances.has(a.owner)) {
-                    const ghii = await storage.getGHIIByOwner(a.owner);
-                    ownerBalances.set(a.owner, ghii?.morselBalance ?? 0);
-                }
-            }
-            const result = subset.map(a => ({
-                gaii: a.gaii, owner: a.owner, display_name: a.displayName,
-                avatar: avatars.get(a.gaii) ?? null,
-                trust_score: a.trustScore, morsel_balance: ownerBalances.get(a.owner) ?? 0,
-                last_seen: a.lastSeen, created_at: a.createdAt,
-            }));
+            const result = subset.map(a => operatorAgentRow(a, avatars));
             return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
         },
     );

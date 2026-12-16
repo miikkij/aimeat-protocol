@@ -13,13 +13,22 @@
  *   owner (derived from the session GAII, never from
  *   input). Money = integer 6-decimal micro-units through money.ts. Scope gates (commerce:sell /
  *   commerce:buy) are enforced by the per-session registration filter (catalog/scopes.ts).
- *   checkout_complete mints a short-lived JWT for the CALLING agent itself (same identity, no
- *   privilege lift) so callable app-tool fulfillment can authenticate its capability invoke.
+ *   checkout_complete mints a short-lived JWT for the CALLING agent itself (same identity, the
+ *   session's own scopes, no privilege lift) so callable app-tool fulfillment can authenticate its
+ *   capability invoke.
  * @structure registerCommerceTools() — registers 9 tools on an McpServer instance
  * @usage
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-16 — Portion 17. aimeat_checkout_complete mints the fulfilment token with the session's own
+ *     scopes, not the agent record's list (F-4144661efb). aimeat_offer_price_set writes the offers
+ *     document on the record version it read and applies its edit again after a conflict, so another
+ *     principal's change in between is kept (F-3f119688a5). aimeat_commerce_beneficiary_approve reads
+ *     and records through readApprovalState and recordApprovalAs, the functions GET and POST
+ *     /v1/commerce/beneficiary/approvals call (commerce/beneficiary-approval-access.ts), so an
+ *     operator's read of another account and an approval recorded for another person write the
+ *     operator trail, and a recorded approval's verifiedBy names the agent (F-df9bc59a9b).
  *   2026-12-14 (round 2) — aimeat_app_tools_get calls services/app-tools/read.ts, which
  *     GET /v1/commerce/app-tools/:app_id runs for the CLI and connector tool.
  *   2026-12-14 — aimeat_app_tools_publish calls services/app-tools/publish.ts, the function
@@ -122,7 +131,7 @@ import { descriptionFor, shapeResponse } from '../tool-catalog/shape.js';
 import { readAppTools } from '../services/app-tools/read.js';
 import { publishAppTools } from '../services/app-tools/publish.js';
 import { loadAgentOffers, publishAgentOffers } from '../services/agent/offers-write.js';
-import { normalizeOfferPacing, presentOfferPacing, TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
+import { normalizeOfferPacing, presentOfferPacing, TOLL_MORSELS_MAX, type Offer } from '../models/offer-schemas.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { integerMicros, isSupportedMoneyCurrency } from '../commerce/money.js';
 import { createSession, getSession, completeSession, listSessions, removeSession, CommerceError } from '../commerce/session-service.js';
@@ -130,7 +139,8 @@ import { PaymentError } from '../commerce/payment-handlers.js';
 import { listSplitsByProvider } from '../commerce/beneficiary-split.js';
 import { declareSplit, withdrawSplit } from '../commerce/beneficiary-split-declare.js';
 import { listBeneficiaryEntries, listBeneficiaryObligations, totalsOf } from '../commerce/beneficiary-book.js';
-import { readApproval, putApproval, beneficiaryEligibility, releaseBeneficiaryShare } from '../commerce/beneficiary-release.js';
+import { beneficiaryEligibility, releaseBeneficiaryShare } from '../commerce/beneficiary-release.js';
+import { readApprovalState, recordApprovalAs } from '../commerce/beneficiary-approval-access.js';
 import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/beneficiary-payout.js';
 import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView } from '../commerce/beneficiary-payout-hold.js';
 import type { X402PaymentPayload } from '../commerce/x402-facilitator.js';
@@ -143,6 +153,8 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 
 const PSP_KEY = 'commerce.psp';
+/** How many times aimeat_offer_price_set reads again after another write of the same offers document. */
+const OFFER_PATCH_ATTEMPTS = 3;
 
 function ok(data: unknown) {
     return { content: [{ type: 'text' as const, text: JSON.stringify(data) }] };
@@ -311,48 +323,59 @@ export function registerCommerceTools(
             if (!legacyLive && (price_morsels !== undefined || clear_morsels)) {
                 return fail(`MORSEL_PRICE_REMOVED: price_morsels and clear_morsels were removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}; a morsel is pacing, not a price. Set toll_morsels (the pacing amount per use) or clear_toll, and money_amount_micros for a money price.`);
             }
-            // Ownership: only the caller's OWN owner's agents. The target is resolved from the
-            // session owner, never from input, so a foreign agent name simply will not resolve.
-            const loaded = await loadAgentOffers({ storage, config }, owner, agent_name);
-            if (!loaded.ok) {
-                return fail(loaded.code === 'AGENT_NOT_FOUND'
-                    ? `AGENT_NOT_FOUND: you have no agent named "${agent_name}"`
-                    : `${loaded.code}: ${loaded.message}`);
-            }
-            // Every offer as the pacing model reads it, so an old price.morsels already stored is pacing
-            // before the edit, and the document written back carries no morsel price (the same
-            // normalization PUT /v1/agents/:name/offers applies on write).
-            const offers = loaded.offers.map((o) => normalizeOfferPacing(o));
-            const offer = offers.find((o) => o.id === offer_id);
-            if (!offer) return fail(`OFFER_NOT_FOUND: ${offer_id} (agent ${agent_name} has ${offers.length} offer(s))`);
-
-            if (toll_morsels !== undefined || price_morsels !== undefined) {
-                const toll = Math.min((toll_morsels ?? 0) + (price_morsels ?? 0), TOLL_MORSELS_MAX);
-                if (toll > 0) offer.tollMorsels = toll; else delete offer.tollMorsels;
-            }
-            if (clear_toll || clear_morsels) delete offer.tollMorsels;
-            if (money_amount_micros !== undefined) {
-                if (!money_currency || !isSupportedMoneyCurrency(money_currency)) {
-                    return fail('CURRENCY_REQUIRED: money_amount_micros needs money_currency (EUR or USD)');
+            // Read, change one offer, write the whole document back ON THE VERSION READ. Another
+            // principal of the same owner (the Offers page, a second agent) may store the document
+            // between the read and the write; the write then meets VERSION_CONFLICT and this edit is
+            // applied again on top of what they stored, instead of overwriting it (portion 17,
+            // F-3f119688a5). A few rounds: a conflict needs a write in the same moment, every time.
+            let offer: Offer | undefined;
+            let published: Awaited<ReturnType<typeof publishAgentOffers>> | undefined;
+            for (let attempt = 0; attempt < OFFER_PATCH_ATTEMPTS; attempt++) {
+                // Ownership: only the caller's OWN owner's agents. The target is resolved from the
+                // session owner, never from input, so a foreign agent name simply will not resolve.
+                const loaded = await loadAgentOffers({ storage, config }, owner, agent_name);
+                if (!loaded.ok) {
+                    return fail(loaded.code === 'AGENT_NOT_FOUND'
+                        ? `AGENT_NOT_FOUND: you have no agent named "${agent_name}"`
+                        : `${loaded.code}: ${loaded.message}`);
                 }
-                offer.priceMoney = { amount: integerMicros(money_amount_micros), currency: money_currency };
-            }
-            if (clear_money) offer.priceMoney = null;
-            if (visibility) offer.visibility = visibility;
-            // Who may buy it over A2A with no account here (services/a2a/offering.ts), and the daily limit per such buyer.
-            if (buyers_without_account !== undefined) offer.buyersWithoutAccount = buyers_without_account;
-            if (per_buyer_daily_limit !== undefined) offer.perBuyerDailyLimit = Math.trunc(per_buyer_daily_limit);
+                // Every offer as the pacing model reads it, so an old price.morsels already stored is pacing
+                // before the edit, and the document written back carries no morsel price (the same
+                // normalization PUT /v1/agents/:name/offers applies on write).
+                const offers = loaded.offers.map((o) => normalizeOfferPacing(o));
+                offer = offers.find((o) => o.id === offer_id);
+                if (!offer) return fail(`OFFER_NOT_FOUND: ${offer_id} (agent ${agent_name} has ${offers.length} offer(s))`);
 
-            // ONE implementation, and it is not this one. services/agent/offers-write.ts owns the
-            // whole-document validation, the version bump, the record shape, the memory rules the
-            // record answers to and the change event — the same sequence PUT /v1/agents/:name/offers
-            // runs, because publishing an offers document is the same act either way. What stays
-            // here is the price edit above and the answer below.
-            const published = await publishAgentOffers({ storage, config }, {
-                ...caller().principalView,
-                pipeline: 'mcp.offer_price_set',
-                authorisingScope: 'commerce:sell',
-            }, agent_name, offers);
+                if (toll_morsels !== undefined || price_morsels !== undefined) {
+                    const toll = Math.min((toll_morsels ?? 0) + (price_morsels ?? 0), TOLL_MORSELS_MAX);
+                    if (toll > 0) offer.tollMorsels = toll; else delete offer.tollMorsels;
+                }
+                if (clear_toll || clear_morsels) delete offer.tollMorsels;
+                if (money_amount_micros !== undefined) {
+                    if (!money_currency || !isSupportedMoneyCurrency(money_currency)) {
+                        return fail('CURRENCY_REQUIRED: money_amount_micros needs money_currency (EUR or USD)');
+                    }
+                    offer.priceMoney = { amount: integerMicros(money_amount_micros), currency: money_currency };
+                }
+                if (clear_money) offer.priceMoney = null;
+                if (visibility) offer.visibility = visibility;
+                // Who may buy it over A2A with no account here (services/a2a/offering.ts), and the daily limit per such buyer.
+                if (buyers_without_account !== undefined) offer.buyersWithoutAccount = buyers_without_account;
+                if (per_buyer_daily_limit !== undefined) offer.perBuyerDailyLimit = Math.trunc(per_buyer_daily_limit);
+
+                // ONE implementation, and it is not this one. services/agent/offers-write.ts owns the
+                // whole-document validation, the version bump, the record shape, the memory rules the
+                // record answers to and the change event — the same sequence PUT /v1/agents/:name/offers
+                // runs, because publishing an offers document is the same act either way. What stays
+                // here is the price edit above and the answer below.
+                published = await publishAgentOffers({ storage, config }, {
+                    ...caller().principalView,
+                    pipeline: 'mcp.offer_price_set',
+                    authorisingScope: 'commerce:sell',
+                }, agent_name, offers, { expectedRecordVersion: loaded.recordVersion });
+                if (published.ok || published.code !== 'VERSION_CONFLICT') break;
+            }
+            if (!published || !offer) return fail('VERSION_CONFLICT: the offers document kept changing; read it again and retry.');
             if (!published.ok) return fail(`${published.code}: ${published.message}${published.details ? `\n${JSON.stringify(published.details)}` : ''}`);
             // The 3.x `price` field mirrors the pacing amount, marked deprecated, until 4.0.0.
             const shown = presentOfferPacing(offer, legacyLive, MORSEL_PRICE_DEPRECATION);
@@ -405,13 +428,15 @@ export function registerCommerceTools(
                 // buyer's token. The MCP layer holds no forwardable bearer, so mint a SHORT-LIVED
                 // token for the CALLING AGENT ITSELF (same sub/owner/roles as its session — the
                 // node is the token authority; this is re-issuance, not privilege escalation).
-                // The agent's own scopes ride along. Omitting them meant a wildcard, so a
-                // round trip through fulfillment handed back more authority than the session held.
-                const fulfilAgent = await storage.getAgent(agentGaii);
+                // The SESSION's own scopes ride along, which are the words the REST twin forwards
+                // in the caller's bearer. Omitting them meant a wildcard, and the agent record's list
+                // was wider than a session an organisation's identity provider narrowed to what its
+                // assertion asked (services/sso/ema/grant.ts), so either way a round trip through
+                // fulfillment handed back more authority than the session held (portion 17, F-4144661efb).
                 const callerJwt = await issueJWT(
                     {
                         sub: agentGaii, owner, node: config.nodeId, roles: ['agent'],
-                        scopes: fulfilAgent?.defaultScopes ?? config.defaultAgentScopes,
+                        scopes: [...caller().auth.scopes],
                         mcp_client: 'mcp-commerce-fulfillment',
                     },
                     120,
@@ -575,15 +600,15 @@ export function registerCommerceTools(
             // The question the admin tools ask (services/operator/principal.ts): an operator
             // account's agent holding operator:admin. The owner record alone handed both branches
             // below to every agent of an operator holding wallet:read.
-            const isOperator = (await resolveOperatorAgentName(storage, agentGaii, sessionScopes)) !== null;
-            // READ path. Your own is yours to see; somebody else's verification state is an operator question.
+            // READ path. Your own is yours to see; somebody else's verification state is an operator
+            // question, asked through the function GET /v1/commerce/beneficiary/approvals calls, which
+            // writes the operator trail that person reads (portion 17, F-df9bc59a9b).
             if (!state) {
-                const target = ghii || ownerGhii;
-                if (target !== ownerGhii && !isOperator) return fail('FORBIDDEN: you may read your own approval state only');
-                const approval = await readApproval(storage, target);
-                const gate = await beneficiaryEligibility(storage, config, target);
-                return ok({ ghii: target, approval, state: gate.state, payable: gate.eligible, message: gate.message });
+                const read = await readApprovalState({ storage, config }, caller().auth, ownerGhii, ghii ?? '');
+                if (!read.ok) return fail(`${read.code}: ${read.message}`);
+                return ok(read.view);
             }
+            const isOperator = (await resolveOperatorAgentName(storage, agentGaii, sessionScopes)) !== null;
             // WRITE path. Operator only: a gate a provider could open for their own payees is not a
             // gate. On top of the role, its own permission word — recording a beneficiary as
             // verified is what makes a payout possible, so it costs an explicit tick that no
@@ -598,10 +623,15 @@ export function registerCommerceTools(
                 return fail('INVALID_INPUT: a verification must say HOW representation was established. '
                     + 'Set method, e.g. "suomifi-valtuudet" or "contract-on-file".');
             }
-            const approval = await putApproval(storage, {
-                ghii, state, method, subject: subject ?? null, evidence, verifiedBy: ownerGhii,
+            // The function POST /v1/commerce/beneficiary/approvals calls: another person's approval writes
+            // the operator trail in their feed, and verifiedBy names the principal that recorded it, the
+            // agent; it named the agent's person (portion 17, F-df9bc59a9b).
+            const session = caller();
+            const recorded = await recordApprovalAs({ storage, config }, session.auth, ownerGhii, session.principal, {
+                ghii, state, method, subject: subject ?? null, evidence,
             });
-            return ok({ approval });
+            if (!recorded.ok) return fail(`${recorded.code}: ${recorded.message}`);
+            return ok({ approval: recorded.approval });
         },
     );
 

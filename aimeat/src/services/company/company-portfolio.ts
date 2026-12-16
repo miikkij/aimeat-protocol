@@ -20,6 +20,8 @@
  *   readCompanyPortfolioPage · deleteCompanyPortfolio
  * @usage await publishCompanyPortfolio(config, storage, ownerGhii, companyId, html);
  * @version-history
+ *   2026-12-16 — Publishing and removing the page write only the front page (storage patchCompany), not
+ *     the whole record read before (portion 17).
  *   v1.3.1 — 2026-11-22 — The "looks like HTML" check finds a tag start and a later `>` in linear time;
  *     its pattern backtracked on a large page full of `<` with no `>` (CodeQL js/polynomial-redos,
  *     alert 1830). It admits and refuses the same pages.
@@ -110,8 +112,10 @@ export async function publishCompanyPortfolio(
 
   let updated = company;
   if (pointAddress && company.frontPage.kind !== 'portfolio') {
-    updated = { ...company, frontPage: { kind: 'portfolio', target: '' }, updatedAt: now };
-    await storage.updateCompany(updated);
+    // Only the front page is written, so a detail changed since the read above keeps its new value (portion 17).
+    const patch = { frontPage: { kind: 'portfolio' as const, target: '' }, updatedAt: now };
+    await storage.patchCompany(company.id, patch);
+    updated = { ...company, ...patch };
   }
   return { company: updated, status: { published: true, sizeBytes: data.length, updatedAt: now } };
 }
@@ -148,9 +152,9 @@ export async function deleteCompanyPortfolio(
   const company = await requireOwnCompany(storage, ownerGhii, companyId);
   await storage.deleteStorageFile(ownerGhii, companyPortfolioKey(company.id));
   if (company.frontPage.kind !== 'portfolio') return company;
-  const next: CompanyRecord = {
-    ...company, frontPage: { kind: 'none', target: '' }, updatedAt: new Date().toISOString(),
-  };
-  await storage.updateCompany(next);
+  // Only the front page is written, so a detail changed since the read above keeps its new value (portion 17).
+  const patch = { frontPage: { kind: 'none' as const, target: '' }, updatedAt: new Date().toISOString() };
+  await storage.patchCompany(company.id, patch);
+  const next: CompanyRecord = { ...company, ...patch };
   return next;
 }

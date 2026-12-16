@@ -9,12 +9,14 @@
  *   not both win.
  * @usage Storage interface composes this; providers implement in methods/companies.ts.
  * @version-history
+ *   2026-12-16 — patchCompany: writes only the columns a patch names (portion 17: an update from a
+ *     whole-record read put back what another write had changed in between).
  *   v1.2.0 — 2026-12-05 — getCompanyVerification and setCompanyVerification: a company's checked
  *     details and signatories (NextGen 2026-12 #17); CompanyQuery.businessId.
  *   v1.1.0 — 2026-08-07 — CompanySmtp: set/get/delete a company's own sending identity.
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
  */
-import type { CompanyRecord, CompanyQuery } from '../../models/company-schemas.js';
+import type { CompanyRecord, CompanyPatch, CompanyQuery } from '../../models/company-schemas.js';
 import type { CompanySmtpRecord } from '../../models/company-smtp-schemas.js';
 import type { CompanyEinvoiceAccountRecord } from '../../models/company-einvoice-account-schemas.js';
 import type { CompanyVerificationFields } from '../../models/company-verification-schemas.js';
@@ -28,6 +30,12 @@ export interface CompanyRepository {
   listCompanies(query: CompanyQuery): Promise<CompanyRecord[]>;
   countCompanies(query: CompanyQuery): Promise<number>;
   updateCompany(row: CompanyRecord): Promise<void>;
+  /**
+   * Writes only the columns the patch names, in one statement. An update made from a read of the
+   * whole record writes through this, so a column another write changed after that read keeps its
+   * new value instead of going back to the one read.
+   */
+  patchCompany(id: string, patch: CompanyPatch): Promise<void>;
   deleteCompany(id: string): Promise<boolean>;
 
   // ── Checked details and signatories (models/company-verification-schemas.ts) ──

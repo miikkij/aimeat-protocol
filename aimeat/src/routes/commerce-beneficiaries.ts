@@ -22,6 +22,10 @@
  *   GET /v1/commerce/beneficiary/possible-payouts · POST /v1/commerce/beneficiary/possible-payouts/arrived
  * @usage app.use(commerceBeneficiariesRouter(config, storage));
  * @version-history
+ *   2026-12-16 — GET and POST /v1/commerce/beneficiary/approvals go through readApprovalState and
+ *     recordApprovalAs (commerce/beneficiary-approval-access.ts), which aimeat_commerce_beneficiary_approve
+ *     calls too: an operator's read of another person's state, and an approval recorded for another
+ *     person, write the operator trail in that person's feed (portion 17, F-df9bc59a9b). Same answers.
  *   2026-10-29 — GET /v1/commerce/beneficiary/possible-payouts and POST .../possible-payouts/arrived: the
  *     operator lists the open possible payouts and marks one arrived with a reference (secaudit2026oct26
  *     round 8c, commerce/beneficiary-payout:settle-error-unrecorded-possible-payment).
@@ -51,8 +55,9 @@ import {
   listBeneficiaryEntries, listBeneficiaryObligations, totalsOf, type BeneficiaryEntry,
 } from '../commerce/beneficiary-book.js';
 import {
-  readApproval, putApproval, beneficiaryEligibility, releaseBeneficiaryShare,
+  beneficiaryEligibility, releaseBeneficiaryShare,
 } from '../commerce/beneficiary-release.js';
+import { readApprovalState, recordApprovalAs } from '../commerce/beneficiary-approval-access.js';
 import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/beneficiary-payout.js';
 import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView } from '../commerce/beneficiary-payout-hold.js';
 import { z } from 'zod';
@@ -66,7 +71,6 @@ const PossiblePayoutArrivedSchema = z.object({
   reference: z.string().trim().min(1).max(300),
 });
 import type { X402PaymentPayload } from '../commerce/x402-facilitator.js';
-import { operatorOverride } from '../services/operator/override.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 
 function entryView(e: BeneficiaryEntry & { trackingCode: string }): Record<string, unknown> {
@@ -248,14 +252,17 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
       return res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
         'A verification must say HOW representation was established. Set `method`, e.g. "suomifi-valtuudet"'));
     }
-    const approval = await putApproval(storage, {
+    // One function with aimeat_commerce_beneficiary_approve (commerce/beneficiary-approval-access.ts):
+    // another person's approval writes the operator trail in their feed (portion 17, F-df9bc59a9b).
+    const principal = resolveIdentity(req.auth!, config.nodeId);
+    const out = await recordApprovalAs({ storage, config }, req.auth, ownerGhiiOf(principal), principal, {
       ghii, state,
       method: typeof body.method === 'string' ? body.method : undefined,
       subject: typeof body.subject === 'string' ? body.subject : null,
       evidence: typeof body.evidence === 'string' ? body.evidence : undefined,
-      verifiedBy: resolveIdentity(req.auth!, config.nodeId),
     });
-    return res.json(success(config.nodeId, { approval }));
+    if (!out.ok) return res.status(403).json(error(config.nodeId, out.code, out.message));
+    return res.json(success(config.nodeId, { approval: out.approval }));
   });
 
   /** GET /v1/commerce/beneficiary/approvals — the caller's own approval state, or one named by an operator. */
@@ -263,22 +270,12 @@ export function commerceBeneficiariesRouter(config: AimeatConfig, storage: Stora
     const self = ownerGhiiOf(resolveIdentity(req.auth!, config.nodeId));
     const asked = typeof req.query.ghii === 'string' ? req.query.ghii : '';
     // Anyone may read their own; reading someone else's verification state is an operator question,
-    // asked through operatorOverride (the operator, or the operator's agent holding operator:admin,
-    // as on MCP), which writes the operator trail.
-    if (asked && asked !== self && !(await operatorOverride(storage, config, req.auth,
-      { ownerOf: asked, area: 'beneficiary', action: 'read', subject: 'approval' }))) {
-      return res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'You may read your own approval state only'));
-    }
-    const ghii = asked || self;
-    const approval = await readApproval(storage, ghii);
-    const gate = await beneficiaryEligibility(storage, config, ghii);
-    return res.json(success(config.nodeId, {
-      ghii,
-      approval,
-      state: gate.state,
-      payable: gate.eligible,
-      message: gate.message,
-    }));
+    // asked through operatorOverride (the operator, or the operator's agent holding operator:admin),
+    // which writes the operator trail. One function with aimeat_commerce_beneficiary_approve
+    // (commerce/beneficiary-approval-access.ts).
+    const out = await readApprovalState({ storage, config }, req.auth, self, asked);
+    if (!out.ok) return res.status(403).json(error(config.nodeId, out.code, out.message));
+    return res.json(success(config.nodeId, out.view));
   });
 
   // ── The last leg: money actually reaching them ───────────────────────────────

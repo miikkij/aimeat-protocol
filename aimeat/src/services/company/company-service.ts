@@ -21,6 +21,9 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-16 — updateCompany and setFrontPage write only what they change (storage patchCompany). Each
+ *     wrote back the whole record it read, so a detail another write of the same owner changed in between
+ *     went back to its old value: an IBAN, a front page, a name (portion 17). Same answers.
  *   2026-12-15 — companyAddress() answers null when the co origin is off, and companyAddressNextStep() then
  *     says the company has no public address on this node (seventh chat walk: a node that does not serve
  *     company addresses gave out one that did not resolve).
@@ -50,7 +53,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
-import type { CompanyRecord, NewCompanyInput, CompanyFrontPage } from '../../models/company-schemas.js';
+import type { CompanyRecord, CompanyPatch, NewCompanyInput, CompanyFrontPage } from '../../models/company-schemas.js';
 import { RESERVED_SUBDOMAINS, SUBDOMAIN_RE } from '../subdomain/names.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { checkPeppolId } from '../../utils/peppol-id.js';
@@ -282,31 +285,33 @@ export async function updateCompany(storage: Storage, ownerGhii: string, id: str
   if (descriptionChanges) await refuseDeclaration(storage, provenance);
   const description = descriptionChanges ? trimOrNull(input.description, 500) : company.description;
   const held: AiProvenanceRecordRow[] = [];
-  const next: CompanyRecord = {
-    ...company,
-    name: newName,
-    description,
-    descriptionProvenanceId: descriptionChanges ? await descriptionProvenance(storage, description, provenance, held) : company.descriptionProvenanceId,
-    organismId: input.organismId !== undefined ? trimOrNull(input.organismId, 80) : company.organismId,
-    businessId: input.businessId !== undefined ? trimOrNull(input.businessId, 35) : company.businessId,
-    vatId: input.vatId !== undefined ? trimOrNull(input.vatId, 35) : company.vatId,
-    streetAddress: input.streetAddress !== undefined ? trimOrNull(input.streetAddress, 70) : company.streetAddress,
-    postalCode: input.postalCode !== undefined ? trimOrNull(input.postalCode, 20) : company.postalCode,
-    city: input.city !== undefined ? trimOrNull(input.city, 70) : company.city,
-    country: input.country !== undefined ? trimOrNull(input.country, 2) : company.country,
-    email: input.email !== undefined ? trimOrNull(input.email, 200) : company.email,
-    phone: input.phone !== undefined ? trimOrNull(input.phone, 40) : company.phone,
-    iban: input.iban !== undefined ? trimOrNull(input.iban, 34) : company.iban,
-    bic: input.bic !== undefined ? trimOrNull(input.bic, 11) : company.bic,
-    einvoiceAddress: input.einvoiceAddress !== undefined ? trimOrNull(input.einvoiceAddress, 35) : company.einvoiceAddress,
-    einvoiceOperator: input.einvoiceOperator !== undefined ? trimOrNull(input.einvoiceOperator, 35) : company.einvoiceOperator,
-    peppolId,
-    updatedAt: new Date().toISOString(),
-  };
+  // Only what the input names is written (storage patchCompany). Writing the whole record read
+  // above put back any detail another write changed after that read: an agent setting the phone
+  // number reverted the IBAN its person had just changed (portion 17).
+  const patch: CompanyPatch = { updatedAt: new Date().toISOString() };
+  if (input.name !== undefined) patch.name = newName;
+  if (descriptionChanges) {
+    patch.description = description;
+    patch.descriptionProvenanceId = await descriptionProvenance(storage, description, provenance, held);
+  }
+  if (input.organismId !== undefined) patch.organismId = trimOrNull(input.organismId, 80);
+  if (input.businessId !== undefined) patch.businessId = trimOrNull(input.businessId, 35);
+  if (input.vatId !== undefined) patch.vatId = trimOrNull(input.vatId, 35);
+  if (input.streetAddress !== undefined) patch.streetAddress = trimOrNull(input.streetAddress, 70);
+  if (input.postalCode !== undefined) patch.postalCode = trimOrNull(input.postalCode, 20);
+  if (input.city !== undefined) patch.city = trimOrNull(input.city, 70);
+  if (input.country !== undefined) patch.country = trimOrNull(input.country, 2);
+  if (input.email !== undefined) patch.email = trimOrNull(input.email, 200);
+  if (input.phone !== undefined) patch.phone = trimOrNull(input.phone, 40);
+  if (input.iban !== undefined) patch.iban = trimOrNull(input.iban, 34);
+  if (input.bic !== undefined) patch.bic = trimOrNull(input.bic, 11);
+  if (input.einvoiceAddress !== undefined) patch.einvoiceAddress = trimOrNull(input.einvoiceAddress, 35);
+  if (input.einvoiceOperator !== undefined) patch.einvoiceOperator = trimOrNull(input.einvoiceOperator, 35);
+  if (input.peppolId !== undefined) patch.peppolId = peppolId;
   // The slug is the published address: renaming the company never silently moves it.
-  await storage.updateCompany(next);
+  await storage.patchCompany(company.id, patch);
   await storeHeldProvenance(storage, held);
-  return next;
+  return { ...company, ...patch };
 }
 
 /**
@@ -319,12 +324,15 @@ export async function setFrontPage(
   storage: Storage, ownerGhii: string, id: string, front: CompanyFrontPage | null, access?: string | null,
 ): Promise<CompanyRecord> {
   const company = await requireOwnCompany(storage, ownerGhii, id);
-  const resolved = front ? await resolveFrontPage(storage, ownerGhii, company, front) : company.frontPage;
-  const next: CompanyRecord = {
-    ...company, frontPage: resolved, ...(access !== undefined ? { frontPageAccess: access } : {}), updatedAt: new Date().toISOString(),
+  // Only the front page and its access are written (storage patchCompany), so a detail another write
+  // changed after the read above keeps its new value (portion 17).
+  const patch: CompanyPatch = {
+    ...(front ? { frontPage: await resolveFrontPage(storage, ownerGhii, company, front) } : {}),
+    ...(access !== undefined ? { frontPageAccess: access } : {}),
+    updatedAt: new Date().toISOString(),
   };
-  await storage.updateCompany(next);
-  return next;
+  await storage.patchCompany(company.id, patch);
+  return { ...company, ...patch };
 }
 
 /**

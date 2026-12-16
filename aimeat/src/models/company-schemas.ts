@@ -16,9 +16,11 @@
  *   once at company creation and every later invoice prefills from it — which is the whole
  *   program's measure: one less side cost before the first sale.
  *
- * @structure CompanyFrontPage · CompanyRecord · CompanyQuery · NewCompanyInput
+ * @structure CompanyFrontPage · CompanyRecord · CompanyPatch · CompanyQuery · NewCompanyInput
  * @usage import type { CompanyRecord } from '../models/company-schemas.js';
  * @version-history
+ *   2026-12-16 — CompanyPatch: the details one update writes, so an update never puts back a value
+ *     another write changed after its read (portion 17).
  *   v1.4.0 — 2026-12-05 — peppolId: the company's Peppol participant id (NextGen 2026-12 #5).
  *   v1.3.0 — 2026-10-18 — frontPageAccess: who may open the front page (plan doc-mvcn6c7e4e5q, V3.10).
  *   v1.2.0 — 2026-10-05 — descriptionProvenanceId: the description carries AI provenance (secaudit
@@ -99,6 +101,12 @@ export interface CompanyRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * The details one write changes (storage patchCompany): only these columns are written. The id, the
+ * owner, the slug (the published address) and the creation time are never changed by an update.
+ */
+export type CompanyPatch = Partial<Omit<CompanyRecord, 'id' | 'ownerGhii' | 'slug' | 'createdAt'>>;
 
 export interface CompanyQuery {
   ownerGhii?: string;

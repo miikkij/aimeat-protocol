@@ -194,7 +194,7 @@
       "digest": "sha256:bc115b139be3182fb96e4539"
     },
     "10-logging-monitoring.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-16",
       "watches": [
         "aimeat/src/utils/logger.ts",
         "aimeat/docs/observability-guide.md",
@@ -203,7 +203,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:1f232bdb6616d85e575f5cf5"
+      "digest": "sha256:b33422bbfea16701aadf5d3e"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-03",
@@ -552,7 +552,7 @@
       "aimeat/src/utils/logger.ts": "b8403e0859974c28",
       "aimeat/docs/observability-guide.md": "4bf44dc7d17dae69",
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",
-      "aimeat/src/services/node-admin/agent-list.ts": "1744c3aca7b0d08c",
+      "aimeat/src/services/node-admin/agent-list.ts": "1c8c20adc148eed1",
       "aimeat/src/services/node-admin/backup-projection.ts": "2338232bd6e1130b",
       "aimeat/src/services/node-admin/organism-ownership-view.ts": "6acf17fbaca2b29e",
       "aimeat/src/services/node-admin/password.ts": "db5e6071dd8480a4",

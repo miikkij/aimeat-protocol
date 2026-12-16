@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-16 -- node-operations: aimeat_admin_agents answers the permissions each agent's owner approved,
+ *     and an agent's own morsel balance is 0 (portion 17, coherence C7).
  *   2026-12-15 -- manage-my-agents: a private record read without memory:read-as-owner answers
  *     READ_AS_OWNER_REQUIRED, and a list says `omitted` (seventh chat walk).
  *   2026-12-15 -- manage-my-agents: a dispute of work between two servers is ruled on the requester's server (federation phase 5.3).
@@ -153,7 +155,8 @@ show the owner what you found before acting.
 1. \`aimeat_admin_stats\` — node totals: agents, active agents, actions, boards, work items,
    morsels in circulation. For owners and memory, \`aimeat_admin_statistics\`.
 2. \`aimeat_admin_agents\` (or \`aimeat_agents_list\` for your own owner) — who is registered,
-   their owner, trust, morsel balance, last-seen. With \`view: "inventory"\`: the AI programs that tried
+   their owner, trust, the permissions their owner approved (\`default_scopes\`), last-seen. An
+   agent's own morsel balance is always 0: the morsels are its owner's. With \`view: "inventory"\`: the AI programs that tried
    to connect and the tools people named, by program and with no person; it shows only what contacts
    this server or what somebody reported, and a program's name is its own statement. On the
    operator's word, \`action: "import"\` with \`csv\` adds the operator's own list of tools,

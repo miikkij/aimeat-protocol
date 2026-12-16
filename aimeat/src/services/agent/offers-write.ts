@@ -24,7 +24,7 @@
  *   the offers before publishing (the MCP tool patches one offer's price, the REST route replaces
  *   the list), and how a refusal is rendered.
  * @structure
- *   - OffersWriteDeps / OffersWriteCaller / OffersWriteResult — the contract
+ *   - OffersWriteDeps / OffersWriteCaller / OffersWriteOptions / OffersWriteResult — the contract
  *   - offersKeyFor() — the memory key, in one place
  *   - loadAgentOffers() — resolve and read, for a door that patches rather than replaces
  *   - publishAgentOffers() — validate the whole document and store it
@@ -32,6 +32,10 @@
  *   const out = await publishAgentOffers({ storage, config }, caller, 'trader', offers);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-16 — loadAgentOffers answers `recordVersion` and publishAgentOffers takes
+ *     `expectedRecordVersion`: a caller that reads, patches one offer and writes the document back
+ *     writes on the version it read, so a change another principal of the same owner stored in
+ *     between is not overwritten (portion 17, F-3f119688a5). The whole-list PUT is unchanged.
  *   v1.1.0 — 2026-09-13 — The result carries `exchange`, the projection's report for this document,
  *     so the MCP offer tool can say what listed and what was skipped.
  *   v1.0.0 — 2026-08-11 — Extracted from mcp/commerce.ts (August 2026 MCP audit, step 8). The REST
@@ -94,8 +98,23 @@ export type OffersWriteResult =
     | OffersWriteRefusal;
 
 export type OffersReadResult =
-    | { ok: true; agentName: string; agentGaii: string; docVersion: number; offers: Offer[] }
+    | {
+        ok: true; agentName: string; agentGaii: string; docVersion: number; offers: Offer[];
+        /** The memory RECORD's version as read (0 when there is none): what a patch writes on. */
+        recordVersion: number;
+    }
     | OffersWriteRefusal;
+
+/** How one publish is written. */
+export interface OffersWriteOptions {
+    /**
+     * The record version a read-edit-write caller read (loadAgentOffers' `recordVersion`). The write
+     * lands only on that version and answers VERSION_CONFLICT otherwise, so a change another
+     * principal stored in between is never overwritten. A caller that replaces the whole list
+     * (PUT /v1/agents/:name/offers) leaves it out.
+     */
+    expectedRecordVersion?: number;
+}
 
 /** The memory key an agent's offers live under. */
 export function offersKeyFor(agentName: string): string {
@@ -145,6 +164,7 @@ export async function loadAgentOffers(
         agentGaii: target.gaii,
         docVersion: doc.version ?? 0,
         offers: doc.offers ?? [],
+        recordVersion: rec?.version ?? 0,
     };
 }
 
@@ -160,6 +180,7 @@ export async function publishAgentOffers(
     caller: OffersWriteCaller,
     identifier: string,
     offers: unknown,
+    options: OffersWriteOptions = {},
 ): Promise<OffersWriteResult> {
     const target = await resolveOwnAgent(deps, caller.owner, identifier);
     if (!target.ok) return target;
@@ -191,6 +212,8 @@ export async function publishAgentOffers(
         // is no owner copy for the shadowing check to find.
         ownerScoped: true,
         ...(caller.authorisingScope ? { authorisingScope: caller.authorisingScope } : {}),
+        // A patch is written on the version it read (portion 17, F-3f119688a5).
+        ...(options.expectedRecordVersion !== undefined ? { expectedVersion: options.expectedRecordVersion } : {}),
     });
     if (!written.ok) return written;
 

@@ -8,9 +8,14 @@
  *   value, so limit=-1 left out the last agent (structure programme 2026-11, unit 2b, B6). The route's
  *   rule is the one both use now: a limit that is not a positive whole number lists every agent.
  *   The operator check stays at each surface (requireOperator, askOperator), one rule in both.
- * @structure OperatorAgentList · operatorAgentList(storage, limit, where)
- * @usage const { shown, total, avatars } = await operatorAgentList(storage, req.query.limit, 'GET /v1/admin/agents');
+ * @structure OperatorAgentList · operatorAgentRow(agent, avatars) · operatorAgentList(storage, limit, where)
+ * @usage
+ *   const { shown, total, avatars } = await operatorAgentList(storage, req.query.limit, 'GET /v1/admin/agents');
+ *   const rows = shown.map(a => operatorAgentRow(a, avatars));
  * @version-history
+ *   2026-12-16 — operatorAgentRow: the row both surfaces answer for one agent, so aimeat_admin_agents
+ *     answers the agent record's morsel balance and default_scopes, allowed_origins and federate as the
+ *     route does (portion 17, coherence C7).
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, B6; developer approval 2026-11-14).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -24,6 +29,30 @@ export interface OperatorAgentList {
     /** Every agent on the node, whatever the page. */
     total: number;
     avatars: Map<string, AvatarView>;
+}
+
+/**
+ * One agent as the operator's list answers it, on GET /v1/admin/agents and aimeat_admin_agents alike.
+ * `morsel_balance` is the agent record's own, which is 0: the morsels are the owner's (one balance,
+ * GHIIRecord.morselBalance). The tool answered the owner's balance here and left out the last three
+ * fields (portion 17, coherence C7).
+ */
+export function operatorAgentRow(a: Agent, avatars: Map<string, AvatarView>) {
+    return {
+        gaii: a.gaii,
+        owner: a.owner,
+        display_name: a.displayName,
+        avatar: avatars.get(a.gaii) ?? null,
+        trust_score: a.trustScore,
+        morsel_balance: a.morselBalance,
+        allowed_origins: a.allowedOrigins ?? null,
+        federate: a.federate ?? false,
+        created_at: a.createdAt,
+        last_seen: a.lastSeen,
+        // What the owner approved. Absent from every operator surface until 2026-11, which made
+        // "how many agents would a new scope gate refuse" a question with no answer.
+        default_scopes: a.defaultScopes ?? null,
+    };
 }
 
 /** The node's agents, cut to `limit` when it reads as a positive whole number (parseInt), with their avatars. */

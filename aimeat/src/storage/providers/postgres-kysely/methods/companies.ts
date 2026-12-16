@@ -8,6 +8,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
  *   v1.3.0 — 2026-12-05 — The company's own e-invoice operator account (set, get; migration 0146): its key
  *     is ciphertext, kept out of CompanyRecord and read only by getCompanyEinvoiceAccount.
  *   v1.3.0 — 2026-12-05 — getCompanyVerification and setCompanyVerification over the columns
@@ -16,11 +17,12 @@
  *   v1.1.0 — 2026-10-18 — frontPageAccess (migration 0106): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
  */
-import { sql, type Selectable } from 'kysely';
+import { sql, type Selectable, type Updateable } from 'kysely';
 import type { CompanyRepository } from '../../../repositories/company.repository.js';
 import type {
-  CompanyRecord, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
+  CompanyRecord, CompanyPatch, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
 } from '../../../../models/company-schemas.js';
+import { companyPatchColumns } from '../../../company-patch.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
 import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
 import type { CompanyVerificationFields } from '../../../../models/company-verification-schemas.js';
@@ -139,6 +141,12 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
 
   async updateCompany(this: PostgresKyselyStorage, row: CompanyRecord): Promise<void> {
     await this.db.updateTable('Company').set(values(row)).where('id', '=', row.id).execute();
+  },
+
+  async patchCompany(this: PostgresKyselyStorage, id: string, patch: CompanyPatch): Promise<void> {
+    const set = Object.fromEntries(companyPatchColumns(patch)) as Partial<Updateable<CompanyRow>>;
+    if (!Object.keys(set).length) return;
+    await this.db.updateTable('Company').set(set).where('id', '=', id).execute();
   },
 
   async deleteCompany(this: PostgresKyselyStorage, id: string): Promise<boolean> {

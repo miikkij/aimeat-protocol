@@ -12,6 +12,8 @@
  *   - the inventory of AI tools, /v1/admin/ai-tools (routes/admin/ai-tools.ts)
  *
  * @version-history
+ *   2026-12-16 — GET /v1/admin/agents builds each row with operatorAgentRow, which aimeat_admin_agents
+ *     calls too (portion 17, coherence C7). Same answer.
  *   v1.6.0 — 2026-12-05 — Registers the inventory of AI tools routes (routes/admin/ai-tools.ts).
  *   v1.5.1 — 2026-11-14 — GET /v1/admin/agents reads through operatorAgentList (services/node-admin/agent-list.ts), which aimeat_admin_agents now asks too (unit 2b, B6).
  *   v1.5.0 — 2026-10-19 — GET /v1/admin/agents carries each agent's `avatar` (services/agent-avatar.ts), one batched read.
@@ -40,7 +42,7 @@ import { setCorsList } from '../../services/cors-overview.js';
 import { parseAppScopes } from '../../services/protected-resource.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { operatorAgentList } from '../../services/node-admin/agent-list.js';
+import { operatorAgentList, operatorAgentRow } from '../../services/node-admin/agent-list.js';
 import { registerAiToolsRoutes } from './ai-tools.js';
 
 /**
@@ -81,22 +83,9 @@ export function adminAgentsRouter(
         // the avatars are one function both surfaces call (services/node-admin/agent-list.ts).
         const { shown, total, avatars } = await operatorAgentList(storage, req.query.limit, 'GET /v1/admin/agents');
 
+        // The row is one function with aimeat_admin_agents (operatorAgentRow).
         res.json(success(config.nodeId, {
-            agents: shown.map(a => ({
-                gaii: a.gaii,
-                owner: a.owner,
-                display_name: a.displayName,
-                avatar: avatars.get(a.gaii) ?? null,
-                trust_score: a.trustScore,
-                morsel_balance: a.morselBalance,
-                allowed_origins: a.allowedOrigins ?? null,
-                federate: a.federate ?? false,
-                created_at: a.createdAt,
-                last_seen: a.lastSeen,
-                // What the owner approved. Absent from every operator surface until now, which made
-                // "how many agents would a new scope gate refuse" a question with no answer.
-                default_scopes: a.defaultScopes ?? null,
-            })),
+            agents: shown.map(a => operatorAgentRow(a, avatars)),
             total,
         }));
     });
