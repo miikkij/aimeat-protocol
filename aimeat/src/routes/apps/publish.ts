@@ -8,6 +8,7 @@
  *   own business: validating the payload, decoding the base64, the optional screenshot, and this
  *   route's response document.
  * @version-history
+ *   2026-12-16 -- The POST /v1/apps answer carries `listing` beside the older `parked`.
  *   2026-11-20 -- POST /v1/apps takes the app's name without `.html`: it updates the owner's
  *     `name.html`, and a new HTML app named without an extension is stored as `name.html`.
  *   v2.12.0 -- 2026-10-27 -- A publish through an app's grant names that app on the version, inline and
@@ -368,6 +369,7 @@ export function registerPublishRoutes(
             size: out.size,
             mime_type: out.mimeType,
             protected: !!out.accessCode,
+            listing: out.listing,
             parked: out.parked,
             forkable: out.forkable,
             has_screenshot: hasScreenshot,

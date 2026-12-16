@@ -6,6 +6,8 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-16 -- aimeat_app_publish, aimeat_app_list, aimeat_app_get and aimeat_app_draft_publish answer
+ *     `listing` without the older `parked` (app-answer-listing.ts), as the node MCP does.
  *   2026-12-14 -- aimeat_app_publish without content asks POST /v1/apps for an upload address (mode
  *     presigned), as the node MCP tool answers one.
  *   2026-12-14 -- aimeat_appdev_proof_attach calls POST /v1/appdev/proofs, which runs the node MCP
@@ -85,6 +87,7 @@ import { appSettingsTools } from './tool-call-defs-apps-settings.js';
 import { DRAFT_NOTICE_PARAM, draftNoticeBody } from './tool-call-defs-app-draft-edit.js';
 import { installCortexOverHttp } from './extension-install.js';
 import { appFilenameCandidates } from '../services/app/app-ref.js';
+import { withoutParked } from './app-answer-listing.js';
 
 const refuse = (code: string, message: string): ApiResponse => ({ ok: false, error: { code, message } });
 
@@ -171,7 +174,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             mime_type: { type: 'string', description: 'Defaults to text/html.' },
             cortex_agents: { type: 'array', description: 'Declarative crew-defs this app ships (manifest.cortex.agents), validated at publish. Omit on update to keep them; [] clears.' },
         },
-        handler: ({ client }, input) => {
+        handler: async ({ client }, input) => {
             // POST /v1/apps takes `content` BASE64-ENCODED and refuses plain text with a 400. A
             // caller here has the HTML in hand (often via @file:), so the encoding happens on this
             // side rather than being a rule the caller has to know and get right.
@@ -205,7 +208,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             // The owner's terms; the route refuses them to a delegated builder.
             const toll = optionalNumber(input, 'toll_morsels'); if (toll !== undefined) body.toll_morsels = toll;
             const license = optionalString(input, 'license_type'); if (license) body.license_type = license;
-            return client.post('/v1/apps', body);
+            return withoutParked(await client.post('/v1/apps', body));
         },
     },
     {
@@ -235,7 +238,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             building: { type: 'boolean', description: 'List apps another owner lets you build.' },
             ...PAGING_INPUT, own: { type: 'boolean', description: 'List only your own owner\'s apps.' },
         },
-        handler: ({ client }, input) => client.get(`/v1/apps${query({
+        handler: async ({ client }, input) => withoutParked(await client.get(`/v1/apps${query({
             // `query` used to be read as an alias for `search`; nothing declares it, so
             // withDeclaredInputOnly refuses it before the handler runs and the alias was dead.
             // GET /v1/apps reads the search as `q`; sent as `search` it was ignored and the whole
@@ -245,7 +248,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             tag: optionalString(input, 'tag'),
             own: optionalBoolean(input, 'own') ? 'true' : undefined,
             building: optionalBoolean(input, 'building') ? 'true' : undefined, ...paging(input),
-        })}`),
+        })}`)),
     },
     {
         name: 'aimeat_app_get',
@@ -283,7 +286,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             }
             // The latest changes and, for a builder, the draft under way, as the node's MCP carries them.
             const news = await client.get(`/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(String(app.filename))}/news`);
-            return { ok: true as const, data: { app, ...(news.ok !== false ? { news: news.data } : {}) } };
+            return withoutParked({ ok: true as const, data: { app, ...(news.ok !== false ? { news: news.data } : {}) } });
         },
     },
     {
@@ -475,11 +478,11 @@ export const appTools: ConnectCliToolDefinition[] = [
             spec_ack: { type: 'string', description: 'Owner-declared build spec acknowledgement.' },
             version: { type: 'string', description: 'Display version to publish with, e.g. "1.4.0". Overrides the draft\'s.' },
         },
-        handler: ({ client, config }, input) => client.post(`/v1/apps/${encodeURIComponent(optionalString(input, 'owner') ?? config.owner)}/${encodeURIComponent(requiredString(input, 'filename'))}/publish-draft`, {
+        handler: async ({ client, config }, input) => withoutParked(await client.post(`/v1/apps/${encodeURIComponent(optionalString(input, 'owner') ?? config.owner)}/${encodeURIComponent(requiredString(input, 'filename'))}/publish-draft`, {
             roadmap: optionalString(input, 'roadmap'), version: optionalString(input, 'version'), spec_token: optionalString(input, 'spec_token'), spec_ack: optionalString(input, 'spec_ack'),
             ...(input.ai_provenance ? { ai_provenance: input.ai_provenance } : {}),
             ...(input.ai_provenance_id ? { ai_provenance_id: input.ai_provenance_id } : {}),
-        }),
+        })),
     },
     {
         // → DELETE /v1/apps/:owner/:filename/draft — discard the draft (live app untouched).

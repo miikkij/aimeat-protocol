@@ -21,6 +21,7 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   v1.1.1 — 2026-12-16 — ownerAppSettings, the MCP answer, leaves out `parked`; `listing` says it.
  *   v1.1.0 — 2026-10-18 — A renamed or re-described app meets the detection rules written for apps
  *     (classifyContainerAfterWrite; plan doc-mvdipuyqraas, L1.6).
  *   v1.0.0 — 2026-09-27 — Extracted from routes/apps/fork-manage.ts (PATCH /v1/apps/:filename), so
@@ -474,16 +475,20 @@ export function appSettingsState(app: AppRecord | null | undefined, filename: st
 
 /**
  * The app's settings as they stand, read from storage: what the MCP tool answers after a write,
- * or when asked with no field to change. NOT_FOUND (404) when `target` names no app.
+ * or when asked with no field to change. NOT_FOUND (404) when `target` names no app. It names the
+ * listing with `listing` alone: an AI read the older `parked: true` on an app listed to signed-in
+ * people and told the person the app was "parked".
  */
 export async function ownerAppSettings(
     storage: Storage,
     _config: AimeatConfig,
     target: { ownerGaii: string; ownerName: string; filename: string },
-): Promise<(AppSettingsState & { download_url: string }) | { refusal: AppSettingsRefusal }> {
+): Promise<(Omit<AppSettingsState, 'parked'> & { download_url: string }) | { refusal: AppSettingsRefusal }> {
     const app = await storage.getApp(target.ownerGaii, target.filename);
     if (!app) {
         return { refusal: { status: 404, code: 'NOT_FOUND', message: `App "${target.filename}" not found in your uploads` } };
     }
-    return { ...appSettingsState(app, target.filename), download_url: appDownloadUrl(target.ownerName, target.filename) };
+    const { parked, ...state } = appSettingsState(app, target.filename);
+    void parked;
+    return { ...state, download_url: appDownloadUrl(target.ownerName, target.filename) };
 }

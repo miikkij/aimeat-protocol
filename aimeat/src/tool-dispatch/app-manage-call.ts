@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-16 -- settings answers `listing` without the older `parked` (app-answer-listing.ts).
  *   2026-12-15 -- seo with no field reads GET /v1/apps/me/:filename/seo, the status the node MCP tool answers;
  *     it sent an empty PATCH, which the route refuses.
  *   2026-12-12 -- marks forwards `feedback`.
@@ -66,6 +67,7 @@
 import type { AimeatClient, ApiResponse } from './api-client.js';
 import { checkAppManageInput, uiReadQuery } from '../tool-catalog/definitions/app-manage.js';
 import { htmlFilenameOf } from '../services/app/app-ref.js';
+import { withoutParked } from './app-answer-listing.js';
 
 type Input = Record<string, unknown>;
 
@@ -100,7 +102,8 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
 
     switch (checked.action) {
         case 'settings':
-            return client.patch(`/v1/apps/${file}`, pick(input, ['owner', 'name', 'description', 'descriptions', 'about', 'about_lang', 'listing', 'parked', 'forkable', 'access_code', 'open_to', 'screenshot_public', 'tour_invite', 'protection']));
+            // `parked` stays an input (the older switch); the answer names the listing with `listing` alone.
+            return withoutParked(await client.patch(`/v1/apps/${file}`, pick(input, ['owner', 'name', 'description', 'descriptions', 'about', 'about_lang', 'listing', 'parked', 'forkable', 'access_code', 'open_to', 'screenshot_public', 'tour_invite', 'protection'])));
         case 'seo': {
             // No field is a question: where the app stands, as the node MCP tool answers it (ownerAppSeo).
             const seo = pick(input, ['index', 'title', 'description', 'keywords', 'image', 'lang']);

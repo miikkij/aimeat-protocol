@@ -35196,7 +35196,8 @@ paths:
             `ai_provenance` / `ai_provenance_id` asked for at the mint ride in the token and are
             decided against these bytes (400 PROVENANCE_HASH_MISMATCH when an attached record names
             other bytes; a declaration refused for scope is refused at the mint already).
-            An app upload answers with the publish fields, including `served_marks_removed` and
+            An app upload answers with the publish fields, including `listing` (listed, community or
+            unlisted), and `served_marks_removed` and
             `served_marks_note` when the body was a served copy. A cortex ZIP under the name of a
             cortex the uploader installed replaces it the way PUT /v1/cortex/{name} does: an active
             one is taken down and activated again from the new manifest, and `status` says it is
@@ -54934,7 +54935,8 @@ paths:
                         properties:
                           filename: { type: string }
                           version_number: { type: integer }
-                          parked: { type: boolean }
+                          listing: { type: string, enum: [listed, community, unlisted], description: "Where the app is listed: everywhere, only to people signed in to this node, or only in its owner's own list." }
+                          parked: { type: boolean, description: True for listing community or unlisted. Kept for older clients; read `listing`. }
                           forkable: { type: boolean }
                           download_url: { type: string }
                           note: { type: string }

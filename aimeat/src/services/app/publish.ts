@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-16 — The result carries `listing` (listed, community, unlisted) beside `parked`, so every
+ *     publish answer can say where the app is listed without the older two-state flag.
  *   2026-12-12 — After the version is stored, feedback marked fixed for the next version learns it,
  *     and the people who gave it are told (services/app/feedback-ops.ts stampPendingFixes).
  *   2026-12-12 — The AI functions the app names in its meta: the answer says which run for its users through it (function-use.ts).
@@ -162,7 +164,8 @@ import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spe
 import { owedMissing, owedRefusal } from './owed-gate.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, AppManifest, AppManifestCortex } from '../../storage/interface.js';
+import type { Storage, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
+import { appListingOf } from '../../storage/interface.js';
 import { emitAppVersion } from '../event-bus.js';
 import { isAnnounceable, postAppBoardAnnouncement, recordAppActivity } from './announce.js';
 import { recordAccountEvent } from '../account/events.js';
@@ -225,7 +228,10 @@ export interface PublishAppResult {
   size: number;
   mimeType: string;
   accessCode?: string;
+  /** True for community and unlisted. Kept for REST's older clients; an answer to an AI gives `listing`. */
   parked: boolean;
+  /** Where the app is listed: everywhere, to signed-in people of this node, or only in the owner's list. */
+  listing: AppListing;
   forkable: boolean;
   downloadUrl: string;
   /** Non-blocking phone-overflow hints (HTML only). */
@@ -814,6 +820,7 @@ export async function publishApp(
     mimeType,
     accessCode,
     parked,
+    listing: appListingOf({ parked, community }),
     forkable,
     downloadUrl,
     mobileHints: isHtml ? lintAppHtmlForMobile(data.toString('utf8')) : [],

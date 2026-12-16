@@ -6,6 +6,7 @@
  *   preview-token, DELETE .../draft, POST .../publish-draft. Edit + test the next version without
  *   touching the live one. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   v2.13.1 -- 2026-12-16 -- The publish-draft answer carries `listing` beside the older `parked`.
  *   v2.13.0 -- 2026-11-27 -- POST .../draft/seed takes `template`: a shipped genre or shell as the source.
  *   v2.12.0 -- 2026-11-20 -- A new draft named without an extension is stored as `name.html`, and
  *     seed's `from_filename` takes the app's name without `.html` (services/app/app-ref.ts).
@@ -584,6 +585,7 @@ export function registerDraftRoutes(
             version_number: out.versionNumber,
             manifest: presentAppManifest(out.manifest),
             size: out.size,
+            listing: out.listing,
             parked: out.parked,
             forkable: out.forkable,
             download_url: out.downloadUrl,

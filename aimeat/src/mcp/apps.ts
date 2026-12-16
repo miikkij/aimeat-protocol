@@ -11,6 +11,9 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-16 — The answers name where an app is listed with `listing` alone: aimeat_app_list and
+ *     aimeat_app_get drop `parked`, and the publish and draft-publish answers carry `listing`. An AI
+ *     read `parked: true` on an app listed to signed-in people and told the person it was "parked".
  *   2026-12-08 — aimeat_app_get answers `stable_id`, the app's id that never changes (utils/app-id.ts).
  *   2026-11-28 — sessionIsMember and the catalogue list ask session.anonymous, the caller field that covers
  *     the minted anonymous token, in place of the two tests written by hand (secaudit2026nov26).
@@ -385,6 +388,7 @@ export function registerAppsTools(
                             name: out.manifest.name,
                             size: out.size,
                             is_update: out.isUpdate,
+                            listing: out.listing,
                             url: await publishedAppUrl(config, storage, scope.ownerName, filename),
                             download_url: out.downloadUrl,
                             inline_url: `${out.downloadUrl}?mode=inline`,
@@ -531,7 +535,7 @@ export function registerAppsTools(
                         type: 'text' as const,
                         text: JSON.stringify({
                             filename, version_number: out.versionNumber, is_update: out.isUpdate,
-                            parked: out.parked, url: await publishedAppUrl(config, storage, scope.ownerName, filename),
+                            listing: out.listing, url: await publishedAppUrl(config, storage, scope.ownerName, filename),
                             download_url: out.downloadUrl, inline_url: `${out.downloadUrl}?mode=inline`,
                             note: 'Draft published as the new live version; the draft slot is cleared.',
                             ...(out.roadmapHint ? { roadmap_hint: out.roadmapHint } : {}),
@@ -663,7 +667,6 @@ export function registerAppsTools(
                     icon: app.manifest.icon,
                     size: app.size,
                     listing: appListingOf(app),
-                    parked: !!app.parked,
                     forkable: !!app.forkable,
                     downloads,
                     forks,
@@ -741,7 +744,6 @@ export function registerAppsTools(
                         mime_type: app.mimeType,
                         protected: !!app.accessCode,
                         listing: appListingOf(app),
-                        parked: !!app.parked,
                         forkable: !!app.forkable,
                         forked_from: app.manifest.forkedFrom ?? null,
                         downloads,

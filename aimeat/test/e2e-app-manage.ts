@@ -18,6 +18,8 @@
  *   - Phase 6: face_set writes the agent face the app's address serves (25 to 28)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-manage
  * @version-history
+ *   2026-12-16 — 4 to 7 and 24: the settings, aimeat_app_get, aimeat_app_list and draft-publish answers
+ *     name the listing with `listing` and carry no `parked`; 6b holds it for a community-listed app.
  *   2026-12-15 — Rule 2b: the refused agent-face write on B's app does not read back on B's face.
  *   2026-12-03 — 27 and 28: face_set writes the app owner's record over an owner copy, and
  *     PUT /v1/apps/:owner/:filename/agent-face does the same for the connector and the CLI.
@@ -228,7 +230,7 @@ await test('4. A wrong call names every missing and foreign field at once, and c
     assert(r.isError && r.text.startsWith('INVALID_INPUT'), `expected INVALID_INPUT: ${r.text}`);
     assert(r.text.includes('is missing: filename') && r.text.includes('does not take: geo, layout'), `every problem named: ${r.text}`);
     const app = await callTool(s, 'aimeat_app_get', { owner: A.owner, filename: APP });
-    assert(app.data.parked !== true, 'nothing was parked');
+    assert(app.data.listing === 'listed', `nothing was unlisted: ${app.text.slice(0, 300)}`);
 });
 
 console.log('\nPhase 3 — settings, versions, lineage, thumbnail, preview link, layout');
@@ -236,9 +238,9 @@ console.log('\nPhase 3 — settings, versions, lineage, thumbnail, preview link,
 await test('5. settings hides the app, allows forking, sets an access code and renames it, without a new version', async () => {
     const r = await manage(s, { action: 'settings', filename: APP, parked: true, forkable: true, access_code: 'open-sesame', name: 'Managed' });
     assert(!r.isError, `settings refused: ${r.text}`);
-    assert(r.data.parked === true && r.data.forkable === true && r.data.protected === true && r.data.name === 'Managed', `answer: ${r.text.slice(0, 300)}`);
+    assert(r.data.listing === 'unlisted' && r.data.forkable === true && r.data.protected === true && r.data.name === 'Managed', `answer: ${r.text.slice(0, 300)}`);
     const app = await callTool(s, 'aimeat_app_get', { owner: A.owner, filename: APP });
-    assert(app.data.parked === true && app.data.forkable === true, `aimeat_app_get agrees: ${app.text.slice(0, 300)}`);
+    assert(app.data.listing === 'unlisted' && app.data.forkable === true, `aimeat_app_get agrees: ${app.text.slice(0, 300)}`);
     const v = await manage(s, { action: 'versions', filename: APP });
     assert(v.data.total === 1, 'no new version was made');
     const list = await json(`/v1/apps?limit=200`);
@@ -256,7 +258,7 @@ await test('5b. aimeat_app_get answers the unlisted, coded app as not found to a
 
 await test('6. settings with an empty access code clears it, and parked: false lists the app again', async () => {
     const r = await manage(s, { action: 'settings', filename: APP, access_code: '', parked: false });
-    assert(!r.isError && r.data.protected === false && r.data.parked === false, `answer: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && r.data.protected === false && r.data.listing === 'listed', `answer: ${r.text.slice(0, 300)}`);
     const other = await callTool(sOther, 'aimeat_app_get', { owner: A.owner, filename: APP });
     assert(!other.isError && other.data.filename === APP, `a listed app is everyone's: ${other.text.slice(0, 200)}`);
 });
@@ -264,6 +266,14 @@ await test('6. settings with an empty access code clears it, and parked: false l
 await test('6b. A community-listed app is answered to a member\'s agent; behind an access code it is the owner\'s again', async () => {
     const c = await manage(s, { action: 'settings', filename: APP, listing: 'community' });
     assert(!c.isError, `community listing: ${c.text.slice(0, 200)}`);
+    // An AI read the older `parked: true` on an app listed to signed-in people and told the person
+    // it was "parked". Every MCP answer about the app names the listing with `listing` alone.
+    assert(c.data.listing === 'community' && !('parked' in c.data), `the settings answer names the listing alone: ${c.text.slice(0, 300)}`);
+    const own = await callTool(s, 'aimeat_app_get', { owner: A.owner, filename: APP });
+    assert(own.data.listing === 'community' && !('parked' in own.data), `aimeat_app_get names the listing alone: ${own.text.slice(0, 300)}`);
+    const mine = await callTool(s, 'aimeat_app_list', { own: true });
+    const row = ((mine.data?.apps ?? []) as Array<Record<string, unknown>>).find(a => a.filename === APP);
+    assert(row?.listing === 'community' && !('parked' in row), `aimeat_app_list names the listing alone: ${mine.text.slice(0, 300)}`);
     const member = await callTool(sOther, 'aimeat_app_get', { owner: A.owner, filename: APP });
     assert(!member.isError && member.data.listing === 'community', `a member's agent reads a community app: ${member.text.slice(0, 200)}`);
     const coded = await manage(s, { action: 'settings', filename: APP, listing: 'listed', access_code: 'second-code' });
@@ -278,7 +288,7 @@ await test('7. Another owner\'s agent cannot change the app; the service refuses
     const r = await manage(sOther, { action: 'settings', filename: APP, owner: A.owner, parked: true });
     assert(r.isError, `another owner changed the app: ${r.text}`);
     const app = await callTool(s, 'aimeat_app_get', { owner: A.owner, filename: APP });
-    assert(app.data.parked !== true, 'and it stays listed');
+    assert(app.data.listing === 'listed', `and it stays listed: ${app.text.slice(0, 300)}`);
 });
 
 await test('8. lineage names a fork made of the app', async () => {
@@ -482,6 +492,7 @@ await test('24. The draft tools set the display version: draft_save states it, d
     assert(!saved.isError && saved.data.version === '2.0.0', `draft_save keeps the stated version: ${saved.text.slice(0, 300)}`);
     const first = await callTool(s, 'aimeat_app_draft_publish', { filename: VAPP });
     assert(!first.isError, `draft_publish: ${first.text.slice(0, 300)}`);
+    assert(typeof first.data.listing === 'string' && !('parked' in first.data), `draft_publish names the listing alone: ${first.text.slice(0, 300)}`);
     const v1 = await lastVersion();
     assert(v1.version === '2.0.0', `the live app carries the draft's version: ${JSON.stringify(v1)}`);
 

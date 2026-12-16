@@ -19,8 +19,11 @@
  *        another owner's agent finds no package.
  *     4. aimeat_app_manage action seo with no field reads the app's search status, as the node MCP
  *        tool does, and changes nothing; another owner finds no app.
+ *     5. aimeat_app_manage settings, aimeat_app_get, aimeat_app_list and aimeat_app_draft_publish name
+ *        where the app is listed with `listing` and carry no `parked`; another owner changes nothing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-routes
  * @version-history
+ *   2026-12-16 — 5 and 5b: the app answers name the listing with `listing` alone.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — 3b, 4b: the two new routes refuse an agent of the owner without the word (403) and
  *     answer the rightful caller.
@@ -236,6 +239,40 @@ try {
         assert(noWord.status === 403 && noWord.body.error?.code === 'SCOPE_DENIED', `an agent without app:write: ${noWord.status} ${short(noWord.body)}`);
         const own = await json(`/v1/apps/me/${encodeURIComponent(FILE)}/seo`, auth(owner.token));
         assert(own.status === 200 && own.body.data?.filename === FILE && typeof own.body.data?.state === 'string', `the owner: ${own.status} ${short(own.body)}`);
+    });
+
+    // ── 5. Where an app is listed ──
+    // An AI read the older `parked: true` on an app listed to signed-in people and told the person it
+    // was "parked". The CLI answers name the listing with `listing` alone, as the node MCP answers do;
+    // REST keeps `parked` for its older clients.
+    const ownList = async (): Promise<any> => {
+        const r = await json('/v1/apps?own=true&limit=200', auth(owner.token));
+        assert(r.status === 200, `the owner's list: ${r.status} ${short(r.body?.error)}`);
+        return (r.body.data.apps as any[]).find(a => a.filename === FILE);
+    };
+    await test('5. Over the CLI, settings, app_get, app_list and draft_publish name a community listing with listing alone', async () => {
+        const set = await cli('aimeat_app_manage', owner.token, { action: 'settings', filename: FILE, listing: 'community' });
+        assert(set.ok === true && set.data.listing === 'community' && !('parked' in set.data), `settings: ${short(set)}`);
+        const row = await ownList();
+        assert(row?.listing === 'community' && row?.parked === true, `REST reads it back, parked kept for older clients: ${short(row)}`);
+        const got = await cli('aimeat_app_get', owner.token, { owner: owner.name, filename: FILE });
+        assert(got.ok === true && got.data.app.listing === 'community' && !('parked' in got.data.app), `app_get: ${short(got)}`);
+        const listed = await cli('aimeat_app_list', owner.token, { own: true });
+        const mine = (listed.data?.apps ?? []).find((a: any) => a.filename === FILE);
+        assert(listed.ok === true && mine?.listing === 'community' && !('parked' in mine), `app_list: ${short(mine ?? listed)}`);
+        const saved = await cli('aimeat_app_draft_save', owner.token, { owner: owner.name, filename: FILE, content: b64(page(FILE)) });
+        assert(saved.ok === true, `draft_save: ${short(saved)}`);
+        const published = await cli('aimeat_app_draft_publish', owner.token, { owner: owner.name, filename: FILE });
+        assert(published.ok === true && published.data.listing === 'community' && !('parked' in published.data), `draft_publish: ${short(published)}`);
+        const after = await ownList();
+        assert(after?.listing === 'community' && after?.version_number === published.data.version_number, `the new version keeps the listing: ${short(after)}`);
+    });
+
+    await test('5b. Another owner cannot change the listing over the CLI, and it stays as it was', async () => {
+        const refused = await cli('aimeat_app_manage', other.token, { action: 'settings', filename: FILE, owner: owner.name, listing: 'listed' });
+        assert(refused.ok === false, `another owner changed the listing: ${short(refused)}`);
+        const row = await ownList();
+        assert(row?.listing === 'community', `the listing stays: ${short(row)}`);
     });
 } finally {
     await stub.close();

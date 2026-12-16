@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-16 — aimeat_app_draft_publish says "listing" where it said "parked".
  *   2026-12-03 — The tools that can create an app state the new-app name rule (NEW_APP_NAME_NOTE,
  *     services/app/new-app-name.ts) on filename and new_filename; the display name is English.
  *   2026-12-02 — aimeat_image_generate names the AI models page for the image model, not "Profile > OpenRouter".
@@ -211,7 +212,7 @@ export const appPublishTools = [
     },
     {
         name: 'aimeat_app_draft_publish',
-        description: 'Promote an app\'s saved draft to a NEW live version, then clear the draft slot — THIS is the moment the live app changes. Keeps the live app\'s parked/forkable/protection state, exactly like a normal re-publish. Call this after you have tested the draft via the preview_url from aimeat_app_draft_save and it works. Fails if there is no saved draft. When the node asks the owner before making something public, a NEW app the node would list for anyone is published unlisted and the answer contains publish_request.' + AI_PROVENANCE_TOOL_NOTE,
+        description: 'Promote an app\'s saved draft to a NEW live version, then clear the draft slot — THIS is the moment the live app changes. Keeps the live app\'s listing, forking and protection state, exactly like a normal re-publish. Call this after you have tested the draft via the preview_url from aimeat_app_draft_save and it works. Fails if there is no saved draft. When the node asks the owner before making something public, a NEW app the node would list for anyone is published unlisted and the answer contains publish_request.' + AI_PROVENANCE_TOOL_NOTE,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Publish App Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

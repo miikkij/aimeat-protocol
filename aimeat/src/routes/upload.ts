@@ -24,6 +24,7 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-16 — The app publish answer carries `listing` (listed, community, unlisted).
  *   2026-12-14 — A cortex ZIP whose token names an owner (an app grant's address) asks the publish gate
  *     with the answer the mint carried (`publish_ask`); the PUT alone read it as the owner in person.
  *   2026-12-01 — An extension ZIP update answers config_kept and config_dropped
@@ -435,6 +436,7 @@ async function handleAppUpload(
         name: out.manifest.name,
         size: out.size,
         is_update: out.isUpdate,
+        listing: out.listing,
         download_url: out.downloadUrl,
         inline_url: `${out.downloadUrl}?mode=inline`,
         ...(out.mobileHints.length ? { mobile_hints: out.mobileHints } : {}),
