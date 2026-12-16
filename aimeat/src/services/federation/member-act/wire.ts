@@ -60,12 +60,12 @@ export const actBodySchema = z.object({
   /** Morsels the home node holds of the person's balance for what the call paces (federation phase A.2). */
   pacing_hold: z.number().int().min(1).max(FORWARD_HOLD_MAX).optional(),
   /** What the person's day limit at home leaves in money, per currency in micro-units (federation phase A.3). */
-  money_room: z.record(z.string().regex(/^[A-Z]{3}$/), z.number().int().min(0)).optional(),
+  money_room: z.record(z.string().length(3).regex(/^[A-Z]{3}$/), z.number().int().min(0)).optional(),
 }).strict();
 
 /** One money charge a receipt signs: the tracking code, the amount in micro-units and the currency. */
 const moneyChargeSchema = z.object({
-  id: z.string().min(1).max(INPUT_LIMITS.id), amount: z.number().int().min(1), currency: z.string().regex(/^[A-Z]{3}$/),
+  id: z.string().min(1).max(INPUT_LIMITS.id), amount: z.number().int().min(1), currency: z.string().length(3).regex(/^[A-Z]{3}$/),
 }).strict();
 
 /** A money room as one string: the currencies in code-point order, so both nodes sign the same text. */
