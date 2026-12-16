@@ -30,6 +30,9 @@
  * @usage
  *   text = applyAppHeadMeta(text, { owner, filename, appName, description, origin, baseUrl, tools });
  * @version-history
+ *   v1.5.1 — 2026-12-16 — The tags go before the first `</head>` outside raw text and comments
+ *     (injectBeforeHeadClose), never into a head script's string, and a `$` in an app's own text is
+ *     no longer read as a replacement pattern.
  *   v1.5.0 — 2026-11-15 — The manifest link carries crossorigin="use-credentials". A browser fetches
  *     a manifest without cookies unless the link says so, and an app that needs a sign-in, a code or a
  *     pacing amount answers its manifest only with the access grant cookie, so no browser offered to
@@ -60,7 +63,7 @@
  *   v1.0.0 — 2026-07-28 — Initial (agent-readability phase 12)
  */
 
-import { findOpenTag } from './html-inject.js';
+import { findOpenTag, injectBeforeHeadClose } from './html-inject.js';
 import { escapeHtml } from './html-escape.js';
 
 export interface AppPricedTool {
@@ -341,7 +344,10 @@ export function applyAppHeadMeta(text: string, spec: AppHeadSpec): string {
 
   let out: string;
   if (hasHeadEl) {
-    out = add.length ? text.replace(/<\/head\s*>/i, `${add.join('\n')}\n</head>`) : text;
+    // The first </head> outside a script, a style and a comment, built with slices: a head script
+    // that held the string '</head>' got the tags inside that string, and a `$&` or `$'` in an app's
+    // own name or description was read by String.replace as a pattern (utils/html-inject.ts).
+    out = add.length ? (injectBeforeHeadClose(text, `${add.join('\n')}\n`) ?? text) : text;
   } else {
     // No head element: open the document properly and let the parser close the head where it
     // always did — at the first flow content. The app's own <meta> and <title> stay in the head

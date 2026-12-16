@@ -9,6 +9,8 @@
  * @structure injectHeadSnippet · servePortfolio
  * @usage servePortfolio(res, html, portfolioConfig.showBadge !== false && servedBadgeOn(config), csp, marks, site);
  * @version-history
+ *   v1.2.1 — 2026-12-16 — The head snippet goes in through injectIntoHead (utils/html-inject.ts): the
+ *     first `</head>` outside raw text and comments, not the first match anywhere.
  *   v1.2.0 — 2026-11-28 — `site` (this AIMEAT's address and the visitor's language): the badge names
  *     and links the AIMEAT that serves the page, in the visitor's language, instead of aimeat.io.
  *   v1.1.0 — 2026-10-08 — A page that names an AI-provenance record is served with its marks: the HTML
@@ -23,6 +25,7 @@ import type { Storage } from '../storage/interface.js';
 import { applyServeMarks } from '../services/app/serve-marks.js';
 import { loadServedProvenance, setProvenanceHeaders, type ServedProvenance } from '../services/ai/provenance-marks.js';
 import { detectLocale, type Locale } from '../i18n.js';
+import { injectIntoHead } from '../utils/html-inject.js';
 
 /** A page's AI-provenance record as served, and what the visible label needs to render. */
 export interface PortfolioMarks { provenance: ServedProvenance; config: AimeatConfig; locale: Locale }
@@ -40,9 +43,7 @@ export async function portfolioMarks(
 
 /** Insert an HTML snippet into a document head (fallbacks: after <body>, else prepend). */
 function injectHeadSnippet(html: string, snippet: string): string {
-  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, snippet + '</head>');
-  if (/<body[^>]*>/i.test(html)) return html.replace(/<body[^>]*>/i, (m) => m + snippet);
-  return snippet + html;
+  return injectIntoHead(html, snippet);
 }
 
 /**

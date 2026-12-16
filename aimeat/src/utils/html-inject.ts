@@ -11,9 +11,15 @@
  *   the last occurrence in any well-formed document, since scripts live inside <body>.
  * @structure injectBeforeClosingTag(text, snippet) — pure string transform; last </body>,
  *   fallback last </html>, else append.
+ *   injectBeforeHeadClose(text, snippet) — first </head> outside raw text, or null.
+ *   injectIntoHead(text, snippet) — before </head>, else after <body …>, else prepend.
  *   findOpenTag(text, name) — where an opening tag starts and ends, by index scan.
  * @usage import { injectBeforeClosingTag } from './html-inject.js';
  * @version-history
+ *   v1.3.0 — 2026-12-16 — injectBeforeHeadClose() and injectIntoHead(): the head end gets the same
+ *     scan as the body end, the first `</head>` outside raw text and comments. The app subdomain's
+ *     sign-in shim, the standalone portfolio and the head metadata had each matched the first
+ *     `</head>` anywhere, inside a head script's string too (pitfall review 2026-12-16).
  *   v1.2.0 — 2026-11-21 — The last `</body>` is the last one OUTSIDE a script, a style, a textarea,
  *     a title and a comment. A page with a script after its `</body>` whose code held the string
  *     '</body>' got the snippet inside that string, a SyntaxError that stopped the script.
@@ -75,6 +81,34 @@ export function injectBeforeClosingTag(text: string, snippet: string): string {
     const htmlIdx = htmls.length ? htmls[htmls.length - 1]! : -1;
     if (htmlIdx >= 0) return text.slice(0, htmlIdx) + snippet + text.slice(htmlIdx);
     return text + snippet;
+}
+
+/**
+ * Insert `snippet` immediately before the FIRST `</head>` outside a script, a style, a textarea, a
+ * title and a comment, or null when the document has none. The first, not the last: a head ends
+ * once, and a later `</head>` can only be text (a page that builds HTML in a string). A string
+ * replace on `/<\/head>/i` took the first match anywhere, so a head script that held the string
+ * '</head>' got the snippet inside that string, the `</body>` defect of 2026-11-21 at the other end
+ * of the page. Built with slices, so a `$` in the snippet is never read as a replacement pattern.
+ */
+export function injectBeforeHeadClose(text: string, snippet: string): string | null {
+    const heads = closingTagsOutsideRawText(text, 'head');
+    if (!heads.length) return null;
+    const at = heads[0]!;
+    return text.slice(0, at) + snippet + text.slice(at);
+}
+
+/**
+ * Insert `snippet` into the document head: before its `</head>` (injectBeforeHeadClose), else just
+ * after the `<body …>` opening tag, else at the start. The shape every serve-time head injector had
+ * written for itself with first-match regexes.
+ */
+export function injectIntoHead(text: string, snippet: string): string {
+    const headed = injectBeforeHeadClose(text, snippet);
+    if (headed !== null) return headed;
+    const body = findOpenTag(text, 'body');
+    if (body) return text.slice(0, body.end) + snippet + text.slice(body.end);
+    return snippet + text;
 }
 
 /**

@@ -9,8 +9,11 @@
  * @structure injectAppScript(data, src) · relaxAppCspMeta(data, apexOrigin) · cspEnsure (internal)
  * @usage import { relaxAppCspMeta } from './subdomain-app-html.js';
  * @version-history
+ *   v1.1.0 — 2026-12-16 — injectAppScript goes through injectIntoHead (utils/html-inject.ts), the
+ *     script-aware scan the `</body>` injectors have had since 2026-11-21.
  *   v1.0.0 — 2026-10-25 — Moved unchanged from routes/subdomains.ts (max-file-lines).
  */
+import { injectIntoHead } from '../utils/html-inject.js';
 
 /**
  * Inject a `<script src>` (the seamless-SSO shim) into HTML body bytes, returning a Buffer. Handles
@@ -21,11 +24,9 @@
 export function injectAppScript(data: Buffer | Uint8Array | string, src: string): Buffer {
   const raw = typeof data === 'string' ? data : Buffer.from(data).toString('utf-8');
   const tag = `<script src="${src}"></script>`;
-  let html: string;
-  if (/<\/head>/i.test(raw)) html = raw.replace(/<\/head>/i, tag + '</head>');
-  else if (/<body[^>]*>/i.test(raw)) html = raw.replace(/<body[^>]*>/i, (m) => m + tag);
-  else html = tag + raw;
-  return Buffer.from(html, 'utf-8');
+  // Before the first </head> outside a script, a style and a comment (utils/html-inject.ts): a head
+  // script that held the string '</head>' got the shim inside that string, a SyntaxError.
+  return Buffer.from(injectIntoHead(raw, tag), 'utf-8');
 }
 
 /** Add `value` to a CSP directive's source list (deriving from default-src when the directive is
