@@ -1,6 +1,6 @@
 # 04 Identity and access
 
-> Checked against AIMEAT node 4.7.0 (commit 02c9a5afb) on 2026-12-16. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.7.0 (commit 2daf223f0) on 2026-12-16. Maintained with the code: see the README for how.
 
 This page answers how people, AI agents and apps sign in to a node, who may get an account, what each role may do, and what happens when a person leaves. It is for the identity and access management owner and the security officer. The setup steps for Entra, SAML and SCIM stay in [Organisation node sign-in](../organisation-node-sign-in.md); this page says what to decide and what the code does.
 
@@ -241,7 +241,7 @@ The sign-in dialog's headline and the line under it can be the operator's own wo
 ## First-run setup
 
 - While the node has no operator, it prints a one-time setup code in its start log. Every route that would create the first operator asks for it, unless the base URL is loopback and the request comes from this machine with no forwarding header (`aimeat/src/services/setup-code.ts`): the setup wizard (both when it saves the server settings and when it creates the account), self-registration, an identity provider's first sign-in, and `POST /v1/admin/setup/register`, which asks for the admin password and the code (`aimeat/src/routes/admin/setup-register.ts`).
-- The code has 60 bits of randomness; only its SHA-256 digest is kept in memory; it is used once; a restart issues a new one while the node still has no operator (`aimeat/src/services/setup-code.ts`). The one exception is the restart the setup wizard starts after it saved the server settings: the new process takes over the waiting code's digest, so the code already entered keeps working (`aimeat/src/server-bootstrap/relaunch.ts`).
+- The code has 60 bits of randomness; only its SHA-256 digest is kept in memory; it is used once; a restart issues a new one while the node still has no operator (`aimeat/src/services/setup-code.ts`). The one exception is the restart the setup wizard starts after it saved the server settings: the new process takes over the waiting code's digest, so the code already entered keeps working (`aimeat/src/server-bootstrap/relaunch.ts`). A node that is the first process of its container exits with code 75 instead and the container's restart policy starts it again; there the start log prints a new code.
 - The setup wizard saves the server settings (node id, node type, port, network) to a new `.env` with `POST /v1/setup/settings` and restarts the node before it creates the first account, so the account's address carries the new node id. A node that read a `.env` at start, or reads a setting from its environment, a start option or a configuration file, keeps that setting: the wizard shows it locked and the route refuses it with 409 `SETTING_LOCKED` (`aimeat/src/routes/setup.ts`, `aimeat/src/services/setup-env.ts`).
 - `AIMEAT_SETUP_ALLOWED_IPS` can also limit the setup to named addresses (`aimeat/.env.example`).
 - The admin setup page `/v1/admin/setup` is opened with `AIMEAT_ADMIN_PASSWORD`, or with a random secret the node writes to a file (mode 0600) while it has no owner and deletes after. It answers 410 once an operator exists, unless `AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR=true`, which is for test nodes only (`aimeat/.env.example`).

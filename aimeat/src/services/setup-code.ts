@@ -43,6 +43,10 @@
  *   if (!hasOperator) logger.warn(`Setup code: ${setupCodeGateFor(config).issue()} ...`);
  *   const refusal = setupCodeRefusal(config, body.setupCode, isLoopbackAddress(req.socket.remoteAddress));
  * @version-history
+ *   2026-12-16 -- SetupCodeGate.beginFirstAccount / endFirstAccount and beginRestart / cancelRestart:
+ *     a first account being written and a restart for new server settings exclude each other, so an
+ *     account in flight is not created on the node id the restart drops, and a settings save waits
+ *     for the account being written (found by the change-prover run on the setup restart).
  *   2026-12-16 -- SetupCodeGate.carry() and adopt(): a restart the setup wizard asks for hands the
  *     waiting code's digest to the new process (server-bootstrap/relaunch.ts), so the code the person
  *     already entered still works after it, and the start log says so instead of printing a new one.
@@ -108,6 +112,10 @@ function digest(normalized: string): Buffer {
 export class SetupCodeGate {
   private hash: Buffer | null = null;
   private held: Buffer | null = null;
+  /** First accounts being written now (beginFirstAccount until endFirstAccount). */
+  private accountsInFlight = 0;
+  /** POST /v1/setup/settings saved new settings, and the node is about to restart with them. */
+  private restarting = false;
 
   /** Generate a new code, keep its digest, and return the code for the start log. Replaces any earlier one. */
   issue(): string {
@@ -153,6 +161,42 @@ export class SetupCodeGate {
     this.held = null;
   }
 
+  /**
+   * A first account is being written. False, and nothing starts, when a restart for new server
+   * settings is pending: an account written now would keep the node id the restart drops. Every
+   * true is followed by endFirstAccount() once the write committed or failed.
+   */
+  beginFirstAccount(): boolean {
+    if (this.restarting) return false;
+    this.accountsInFlight++;
+    return true;
+  }
+
+  endFirstAccount(): void {
+    if (this.accountsInFlight > 0) this.accountsInFlight--;
+  }
+
+  /**
+   * The setup saves new server settings and restarts the node. False while a first account is being
+   * written, so that account is not created on the id the restart drops; true, and from here on no
+   * first account starts in this process. Synchronous, so a check and the mark are one step.
+   */
+  beginRestart(): boolean {
+    if (this.restarting || this.accountsInFlight > 0) return false;
+    this.restarting = true;
+    return true;
+  }
+
+  /** The settings could not be saved after all: first accounts may start again. */
+  cancelRestart(): void {
+    this.restarting = false;
+  }
+
+  /** Whether a restart for new server settings is pending in this process. */
+  get restartPending(): boolean {
+    return this.restarting;
+  }
+
   /** The waiting code's digest as hex, for the process a restart starts; null when no code waits. */
   carry(): string | null {
     return this.hash ? this.hash.toString('hex') : null;
@@ -175,6 +219,9 @@ export class SetupCodeGate {
     this.held = null;
   }
 }
+
+/** The refusal of a first account while the node restarts to use new server settings. */
+export const RESTART_PENDING_MESSAGE = 'The server is restarting to use its new settings. Wait until it answers again, then create the account.';
 
 /** The refusal when the right code was used by another request a moment before this one took it. */
 export const SETUP_CODE_USED_MESSAGE = 'The setup code was used a moment ago by another request, so this node now has its operator. Reload the page and sign in, or register as a new account.';

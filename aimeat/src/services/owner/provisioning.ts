@@ -10,6 +10,10 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-16 — claimOperatorSetupCode holds the setup gate's first-account mark for every first
+ *     operator, the loopback one included, until commit() or release(), and refuses SETTINGS_NOT_APPLIED
+ *     while a restart for new server settings is pending (services/setup-code.ts beginFirstAccount), so
+ *     no first operator is written on the node id the restart drops.
  *   2026-12-15 — provisionOwner writes the account's first feed row (account_created), as the three
  *     registration routes do: an account made by invitation, identity provider, code key, SCIM, an
  *     install set or as a member account opened an empty feed (coherence C1).
@@ -71,7 +75,7 @@ import { applyAppInvitesForVerifiedEmail } from '../app/member-invites.js';
 import { executeHooks } from '../hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { announceOperatorServices } from '../operator-services/events.js';
-import { setupCodeGateFor, setupCodeRefusal, setupCodeRequired, SETUP_CODE_USED_MESSAGE } from '../setup-code.js';
+import { setupCodeGateFor, setupCodeRefusal, setupCodeRequired, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../setup-code.js';
 
 /** SHA-256 hex of a normalized email — matches GHII.emailHash hashing everywhere else. */
 export function emailHashOf(email: string): string {
@@ -145,14 +149,20 @@ export async function claimOperatorSetupCode(
 ): Promise<OperatorClaim> {
   // The role list the account is about to get, not a check of the caller (that is isOperatorCaller).
   const makesOperator = roles.indexOf('operator') >= 0;
-  if (!makesOperator || !setupCodeRequired(config, fromLoopback)) return NO_CLAIM;
+  if (!makesOperator) return NO_CLAIM;
   const { anyOperator } = await storage.operatorAccountState();
   if (anyOperator) return NO_CLAIM;
-  const refusal = setupCodeRefusal(config, setupCode, fromLoopback);
-  if (refusal) throw new SetupCodeRefusedError(refusal.code, refusal.message);
   const gate = setupCodeGateFor(config);
-  if (!gate.take(setupCode)) throw new SetupCodeRefusedError('SETUP_CODE_INVALID', SETUP_CODE_USED_MESSAGE);
-  return { tookCode: true, commit: () => gate.commit(), release: () => gate.release() };
+  // Not while the node restarts to use new server settings: the first operator written now would
+  // keep the node id the restart drops. Held until commit() or release(), so the settings save waits
+  // for this account (routes/setup.ts POST /v1/setup/settings).
+  if (!gate.beginFirstAccount()) throw new SetupCodeRefusedError('SETTINGS_NOT_APPLIED', RESTART_PENDING_MESSAGE);
+  const end = () => gate.endFirstAccount();
+  if (!setupCodeRequired(config, fromLoopback)) return { tookCode: false, commit: end, release: end };
+  const refusal = setupCodeRefusal(config, setupCode, fromLoopback);
+  if (refusal) { end(); throw new SetupCodeRefusedError(refusal.code, refusal.message); }
+  if (!gate.take(setupCode)) { end(); throw new SetupCodeRefusedError('SETUP_CODE_INVALID', SETUP_CODE_USED_MESSAGE); }
+  return { tookCode: true, commit: () => { gate.commit(); end(); }, release: () => { gate.release(); end(); } };
 }
 
 /**

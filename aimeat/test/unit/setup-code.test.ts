@@ -7,6 +7,7 @@
  *   back when the owner could not be created.
  * @version-history
  *   2026-12-16 — carry() and adopt(): a restart the setup asks for keeps the waiting code.
+ *     beginFirstAccount and beginRestart exclude each other.
  *   2026-10-27 — requestFromThisMachine: a loopback socket, a loopback Host and no forwarding header (secaudit2026oct26).
  *   2026-10-23 — Both functions take fromLoopback: a loopback base URL waives the code only for a request
  *     from loopback (secaudit2026oct22).
@@ -151,6 +152,27 @@ describe('SetupCodeGate carry and adopt', () => {
         expect(gate.carry()).toBeNull();
         expect(gate.adopt('not-a-digest')).toBe(false);
         expect(gate.pending).toBe(false);
+    });
+});
+
+// A first account in flight and a restart for new server settings exclude each other, so no first
+// operator is written on the node id the restart drops.
+describe('SetupCodeGate first account and restart', () => {
+    it('no first account starts once a restart is pending, until it is cancelled', () => {
+        const gate = new SetupCodeGate();
+        expect(gate.beginRestart()).toBe(true);
+        expect(gate.restartPending).toBe(true);
+        expect(gate.beginFirstAccount()).toBe(false);
+        gate.cancelRestart();
+        expect(gate.beginFirstAccount()).toBe(true);
+    });
+    it('no restart starts while a first account is being written, and one may after it ended', () => {
+        const gate = new SetupCodeGate();
+        expect(gate.beginFirstAccount()).toBe(true);
+        expect(gate.beginRestart()).toBe(false);
+        gate.endFirstAccount();
+        expect(gate.beginRestart()).toBe(true);
+        expect(gate.beginRestart()).toBe(false);
     });
 });
 

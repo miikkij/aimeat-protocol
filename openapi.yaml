@@ -60995,7 +60995,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '409':
-          description: '`SETTING_LOCKED`: a setting the node read from its configuration, or a node that cannot restart itself; nothing was written.'
+          description: '`SETTING_LOCKED`: a setting the node read from its configuration, or a node that cannot restart itself; nothing was written. `SETUP_BUSY`: the first account is being created right now; try again in a moment.'
           content:
             application/json:
               schema:
@@ -61173,7 +61173,7 @@ paths:
             another request used it a moment ago. `IP_RESTRICTED`: the setup address allowlist
             (AIMEAT_SETUP_ALLOWED_IPS) does not include the caller.
         '409':
-          description: '`SETTINGS_NOT_APPLIED`: a node setting sent differs from the running one; save it with POST /v1/setup/settings first. Nothing was created.'
+          description: '`SETTINGS_NOT_APPLIED`: a node setting sent differs from the running one (save it with POST /v1/setup/settings first), or the node is restarting with settings saved a moment ago. Nothing was created.'
 
   # ============================================================
   # Phase 1.5: Data Quality Flags

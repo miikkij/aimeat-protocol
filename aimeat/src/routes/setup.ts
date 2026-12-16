@@ -15,6 +15,10 @@
  *   - POST /v1/setup/settings: save the server settings to a new .env and restart the node
  *
  * @version-history
+ *   2026-12-16 -- A settings save and a first account exclude each other (services/setup-code.ts
+ *     beginRestart, beginFirstAccount): an init whose password was being hashed when the settings were
+ *     saved is refused 409 SETTINGS_NOT_APPLIED instead of writing the account on the old node id,
+ *     and a settings save while an account is being written is refused 409 SETUP_BUSY.
  *   2026-12-16 -- POST /v1/setup/settings saves the server settings (node id, node type, port, genesis
  *     URL) to a new .env and restarts the node (services/node/lifecycle.ts requestRestart), before
  *     the first account exists; POST /v1/setup/init refuses 409 SETTINGS_NOT_APPLIED when a setting
@@ -85,7 +89,7 @@ import { envFileAtStart } from '../config/env-file-at-start.js';
 import { validateBody } from '../models/schemas.js';
 import { SetupSettingsBody } from '../models/write-body-schemas.js';
 import { canRestart, requestRestart } from '../services/node/lifecycle.js';
-import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE } from '../services/setup-code.js';
+import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../services/setup-code.js';
 import { agentListingTags } from '../services/content-defaults.js';
 import { newAgentClearance } from '../services/agent/clearance.js';
 
@@ -213,7 +217,18 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 res.status(409).json(error(config.nodeId, 'SETTING_LOCKED', 'A .env file appeared after the server started, and the setup does not overwrite it. Restart the server to use it.'));
                 return;
             }
-            writePrivateFile(target, buildSetupEnv(parsed.settings, config, new Date().toISOString()));
+            // From here on no first account starts in this process, and none is being written now
+            // (services/setup-code.ts beginRestart): one written meanwhile would keep the old node id.
+            if (!codeGate.beginRestart()) {
+                res.status(409).json(error(config.nodeId, 'SETUP_BUSY', 'An account is being created on this server right now. Wait a moment, then try again.'));
+                return;
+            }
+            try {
+                writePrivateFile(target, buildSetupEnv(parsed.settings, config, new Date().toISOString()));
+            } catch (writeErr) {
+                codeGate.cancelRestart();
+                throw writeErr;
+            }
             logger.info('Setup wizard saved the server settings to .env; the node restarts now', {
                 path: target, settings: changed.map(s => SETUP_SETTING_LABEL[s]),
             });
@@ -267,6 +282,10 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             // The account is created on the settings the node runs with. A setting that differs is
             // saved first, with POST /v1/setup/settings and the restart it starts; created here, the
             // account kept the old node id in its address after the restart.
+            if (codeGate.restartPending) {
+                res.status(409).json(error(config.nodeId, 'SETTINGS_NOT_APPLIED', RESTART_PENDING_MESSAGE));
+                return;
+            }
             const changed = changedSetupSettings(nodeSettings.settings, config);
             if (changed.length > 0) {
                 res.status(409).json(error(config.nodeId, 'SETTINGS_NOT_APPLIED',
@@ -342,8 +361,16 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             // one creates the first owner. Taken from the gate itself rather than through
             // claimOperatorSetupCode, because this route makes an operator whatever the owner count
             // says by now. It waits again if the owner cannot be created.
+            // Checked again here, in the same synchronous step as the code: a settings save that came
+            // in while the password was hashed restarts the node on another id, and the account must
+            // not be written on the old one. The mark also makes a settings save wait for this account.
+            if (!codeGate.beginFirstAccount()) {
+                res.status(409).json(error(config.nodeId, 'SETTINGS_NOT_APPLIED', RESTART_PENDING_MESSAGE));
+                return;
+            }
             const codeNeeded = setupCodeRequired(config, fromLoopback);
             if (codeNeeded && !codeGate.take(req.body?.setupCode)) {
+                codeGate.endFirstAccount();
                 res.status(403).json(error(config.nodeId, 'SETUP_CODE_INVALID', SETUP_CODE_USED_MESSAGE));
                 return;
             }
@@ -371,9 +398,11 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 return created;
             }).catch((err: unknown) => {
                 if (codeNeeded) codeGate.release();
+                codeGate.endFirstAccount();
                 throw err;
             });
             if (codeNeeded) codeGate.commit();
+            codeGate.endFirstAccount();
 
             // 4. Create a default agent for the owner
             const agentKeyPair = await generateKeyPair();

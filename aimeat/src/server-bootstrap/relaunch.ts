@@ -27,7 +27,9 @@
  *   THE SETUP CODE. The new process waits for the same one-time setup code as the old one, so the
  *   person in the setup wizard does not need a new code from the log: the old process hands the
  *   code's SHA-256 digest (never the code) to the new one in AIMEAT_SETUP_CODE_CARRY, and the new
- *   process reads it once and removes it from its environment (takeCarriedSetupCode).
+ *   process reads it once and removes it from its environment (takeCarriedSetupCode). A container's
+ *   first process cannot hand it on, because the container starts the new process: there the start
+ *   log prints a new code, and the wizard asks for it again.
  * @structure
  *   - RELAUNCH_EXIT_CODE — the exit code of a container's first process that restarts
  *   - relaunchProcess(extraEnv) — start the same command again and wait for it; never returns
