@@ -4,6 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The stop can end in a new process of the node instead of the exit: index-start registers
+ *     it as the node's restart (services/node/lifecycle.ts setRestarter), which the setup route asks
+ *     for after it saved the server settings, and a process a restart started stops when the one that
+ *     started it is gone (server-bootstrap/relaunch.ts). After such a restart the setup code the
+ *     person already entered keeps working, and the start log says so instead of printing a new one.
  *   2026-12-14 — A personal tunnel and a realtime or echat socket opened with a credential ask every 30 s
  *     whether the node still honours it, and close with 4401 `credential_revoked` when it does not, as
  *     the connect tunnel and the event stream already did (auth/socket-credential-watch.ts; C-4).
@@ -116,6 +121,8 @@ import { passwordOffLockoutWarning, twoStepWithoutTotpWarning } from './services
 import { trackRequests, drainServer } from './server-bootstrap/drain.js';
 import { noteListeningServer } from './services/request/injector.js';
 import { runAfterListen } from './server-bootstrap/after-listen.js';
+import { relaunchProcess, watchRelaunchParent, takeCarriedSetupCode, SETUP_CODE_CARRY_ENV } from './server-bootstrap/relaunch.js';
+import { setRestarter } from './services/node/lifecycle.js';
 
 /** How long shutdown waits for scheduled runs in progress; it runs beside the request drain. */
 const SCHEDULER_SHUTDOWN_GRACE_MS = 4000;
@@ -192,7 +199,11 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
   // issued on a loopback node too, because a request from outside that machine is asked for it as well
   // (secaudit2026oct22; Jouni, 2026-10-23). Printed at warn level, so a node started with
   // AIMEAT_LOG_LEVEL=warn shows it.
-  const setupCode = !hasOperator ? setupCodeGateFor(config).issue() : null;
+  // After a restart the setup wizard asked for, the code the person already entered keeps working
+  // (server-bootstrap/relaunch.ts), so the log does not print a new one.
+  const carriedCode = takeCarriedSetupCode();
+  const setupCodeCarried = !hasOperator && carriedCode !== null && setupCodeGateFor(config).adopt(carriedCode);
+  const setupCode = !hasOperator && !setupCodeCarried ? setupCodeGateFor(config).issue() : null;
   // AIMEAT_BIND_HOST names the address; without it the node listens on every address, as before.
   const server = app.listen({ port: config.port, ...(config.bindHost ? { host: config.bindHost } : {}) }, (listenError?: Error) => {
     // Express 5 calls this for the server's 'error' event too, not only for 'listening'. Without
@@ -255,6 +266,8 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
       if (!setupCodeRequired(config, true)) {
         logger.warn(`   The code is asked only from another machine or from outside a container (Docker); the setup from this machine itself needs none.`);
       }
+    } else if (setupCodeCarried) {
+      logger.warn(`   Setup code: the code from before the restart still works. Go on in the setup wizard at ${config.baseUrl}/v1/setup/wizard.`);
     }
     logger.info(`──────────────────────────────────────────────────────────`);
 
@@ -640,7 +653,9 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
   // Graceful shutdown: drain first, then stop the background work, write the buffers and exit 0.
   const { getStats: getStatsInstance } = await import('./services/stats.js');
   let stopping = false;
-  const handleShutdown = async (signal: string) => {
+  // `then: 'restart'` ends the stop in a new process of the node instead of the exit
+  // (server-bootstrap/relaunch.ts); the setup route asks for it through requestRestart().
+  const handleShutdown = async (signal: string, then: 'exit' | 'restart' = 'exit') => {
     // A second signal during the stop is a person who does not want to wait: leave at once.
     if (stopping) { logger.warn(`Received ${signal} again during the stop; exiting now`); process.exit(1); }
     stopping = true;
@@ -686,8 +701,15 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     const { stopBusRelays } = await import('./services/bus-relay.js');
     await stopBusRelays();
     logger.info('Server closed');
+    if (then === 'restart') {
+      const carry = setupCodeGateFor(config).carry();
+      relaunchProcess(carry ? { [SETUP_CODE_CARRY_ENV]: carry } : {});
+    }
     process.exit(0);
   };
+  setRestarter(() => void handleShutdown('a restart the setup asked for', 'restart'));
+  // A process a restart started stops when the process that started it is gone.
+  watchRelaunchParent(() => void handleShutdown('the end of the process that started this one'));
   process.on('SIGTERM', () => void handleShutdown('SIGTERM'));
   process.on('SIGINT', () => void handleShutdown('SIGINT'));
   // Windows has no stop signal a process can catch (process.kill ends it at once), so a test node

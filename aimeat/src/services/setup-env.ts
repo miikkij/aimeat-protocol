@@ -13,12 +13,19 @@
  *   anything (invariant 14). The file is written through utils/env-file.ts envLine, the one writer
  *   of a .env line, and at mode 0600 (utils/private-file.ts).
  * @structure SetupNodeSettings · NODE_TYPES · parseSetupNodeSettings · setupSettingOutcomes ·
+ *   SETUP_SETTING_ENV · changedSetupSettings · lockedSetupSettings · SETUP_SETTING_LABEL ·
  *   setupMessage · buildSetupEnv
  * @usage
  *   const parsed = parseSetupNodeSettings(req.body);
  *   if (!parsed.ok) return refuse(parsed.problem);
  *   writePrivateFile(envPath, buildSetupEnv(parsed.settings, config, now));
  * @version-history
+ *   v1.3.0 — 2026-12-16 — changedSetupSettings and lockedSetupSettings: POST /v1/setup/settings saves
+ *     the settings and restarts the node before the first account exists, and POST /v1/setup/init
+ *     refuses settings that differ from the running ones, so the first account never carries a node
+ *     id the node is about to drop. A setting the node read from a .env, its environment, a start
+ *     option or a configuration file is locked, with the reason. The node id outcome no longer says
+ *     the account was created on the old id.
  *   v1.2.0 — 2026-10-25 — AIMEAT_LOCALE is no longer written: no code read it, so the language picked
  *     in setup looked like a node setting and did nothing. It stays on the operator's account.
  *   v1.1.0 — 2026-10-16 — setupSettingOutcomes and setupMessage: the setup answer says per setting
@@ -136,18 +143,66 @@ export function setupSettingOutcomes(
     if (!write.written) {
       return { ...base, status: 'not_written' as const, restart_required: false, reason: write.reason };
     }
-    return {
-      ...base, status: 'written' as const, restart_required: true,
-      ...(setting === 'node_id'
-        ? { reason: `Your account was created on the node id the node runs as now (${String(running)}). After the restart the node runs as ${String(requested)}.` }
-        : {}),
-    };
+    return { ...base, status: 'written' as const, restart_required: true };
   });
 }
 
+/** The environment variable each setting is read from (services/config/schema.ts). */
+export const SETUP_SETTING_ENV: Readonly<Record<SetupSettingName, string>> = {
+  node_id: 'AIMEAT_NODE_ID',
+  node_type: 'AIMEAT_NODE_TYPE',
+  port: 'AIMEAT_PORT',
+  genesis_url: 'AIMEAT_GENESIS_URL',
+};
+
+/** The settings a setup request asks to change: given, and different from what the node runs with. */
+export function changedSetupSettings(
+  s: SetupNodeSettings,
+  config: Pick<AimeatConfig, 'nodeId' | 'port' | 'nodeType' | 'genesisUrl'>,
+): SetupSettingName[] {
+  return setupSettingOutcomes(s, config, { written: true })
+    .filter(o => o.status !== 'unchanged')
+    .map(o => o.setting);
+}
+
+/**
+ * The settings the setup wizard cannot change, each with the reason a person reads. The wizard
+ * saves a setting by writing a new .env and restarting the node, so a setting is locked when that
+ * would not change it: the node read a .env at start (the setup does not overwrite one), the value
+ * comes from the process environment, a start option or a configuration file (each sets the
+ * variable, and a variable that is set wins over the .env), or the node cannot restart itself.
+ */
+export function lockedSetupSettings(
+  env: Readonly<Record<string, string | undefined>>,
+  envFile: { loaded: string | null } | null,
+  canRestart: boolean,
+): Partial<Record<SetupSettingName, string>> {
+  const names = Object.keys(SETUP_SETTING_ENV) as SetupSettingName[];
+  const all = (reason: string) => Object.fromEntries(names.map(n => [n, reason])) as Record<SetupSettingName, string>;
+  if (!envFile || !canRestart) {
+    return all('This server was not started with the aimeat start command, so the setup cannot restart it. Set this in the server\'s configuration and restart the server.');
+  }
+  if (envFile.loaded) {
+    return all('This server read its settings from its .env file when it started, and the setup does not change that file. Change the setting there and restart the server.');
+  }
+  const locked: Partial<Record<SetupSettingName, string>> = {};
+  for (const n of names) {
+    const variable = SETUP_SETTING_ENV[n];
+    if (env[variable] !== undefined) {
+      locked[n] = `${variable} sets this in the server's environment, start command or configuration file. Change it there and restart the server.`;
+    }
+  }
+  return locked;
+}
+
+/** The human names of the settings, as the setup answers name them. */
+export const SETUP_SETTING_LABEL: Readonly<Record<SetupSettingName, string>> = {
+  node_id: 'node id', node_type: 'node type', port: 'port', genesis_url: 'genesis URL',
+};
+
 /** The answer's message: "complete" only when every setting already matched the running node. */
 export function setupMessage(outcomes: SetupSettingOutcome[]): string {
-  const label: Record<SetupSettingName, string> = { node_id: 'node id', node_type: 'node type', port: 'port', genesis_url: 'genesis URL' };
+  const label = SETUP_SETTING_LABEL;
   const written = outcomes.filter(o => o.status === 'written').map(o => label[o.setting]);
   const dropped = outcomes.filter(o => o.status === 'not_written');
   const parts = ['Your account is ready and you are the operator of this node.'];

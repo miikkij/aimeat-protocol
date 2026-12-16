@@ -644,11 +644,11 @@ components:
     SetupSettingOutcome:
       type: object
       description: >-
-        What POST /v1/setup/init did with one node setting the wizard sent. `unchanged`: the value is
-        the one the node runs with. `written`: it was written to the new .env file and takes effect
-        when the node is restarted. `not_written`: it differs from the running value but was not
-        written, because a configuration file already exists (`reason` says which) or the write failed;
-        the node keeps running with `running`.
+        What POST /v1/setup/settings or POST /v1/setup/init did with one node setting the wizard sent.
+        `unchanged`: the value is the one the node runs with. `written`: POST /v1/setup/settings wrote
+        it to the new .env file, and the restart that follows applies it. `not_written`: it differs
+        from the running value but was not written (`reason` says why); the node keeps running with
+        `running`.
       required: [setting, status, running]
       properties:
         setting: { type: string, enum: [node_id, node_type, port, genesis_url] }
@@ -60909,6 +60909,103 @@ paths:
                           port:
                             type: integer
                             description: The port the node runs on; the wizard uses it as the default.
+                          genesisUrl:
+                            type: string
+                            nullable: true
+                            description: The genesis node the node federates through, or null when it runs on its own.
+                          lockedSettings:
+                            type: object
+                            description: |
+                              Only while setup is needed. The settings POST /v1/setup/settings cannot change,
+                              each with the reason a person reads: the node read a .env at start, the value
+                              comes from its environment, a start option or a configuration file, or the
+                              node was not started by `aimeat start` and cannot restart itself.
+                            properties:
+                              node_id: { type: string }
+                              node_type: { type: string }
+                              port: { type: string }
+                              genesis_url: { type: string }
+
+  /v1/setup/settings:
+    post:
+      operationId: saveSetupSettings
+      summary: Save the server settings and restart the node, before the first account
+      description: |
+        Writes the node settings that differ from the running ones (node id, node type, port, genesis
+        URL) to a new .env where the next start reads it, answers 202, and then restarts the node: the
+        stop ends in a new process with the same command, which reads the new settings. The first
+        account is then created with POST /v1/setup/init on those settings, so its address carries
+        the new node id. Only while the node has no owner, and with the one-time setup code under the
+        same rule as the init; the code keeps working after the restart. A setting the node read from
+        a .env, its environment, a start option or a configuration file is refused with 409
+        SETTING_LOCKED before anything is written (GET /v1/setup/status lists them). When nothing
+        differs, nothing is written and the answer is 200 with `restarting: false`. A node whose
+        process is the first process of a container exits with code 75 for its restart policy.
+      tags: [Setup]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nodeId: { type: string, description: 'Letters, digits, dots, dashes and underscores, starting with a letter or a digit, up to 100 characters.' }
+                nodeType: { type: string, enum: [full, relay, mirror, personal] }
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                genesisUrl: { type: string, nullable: true, description: 'The full http(s) address of the genesis node.' }
+                setupCode: { type: string, description: 'The one-time setup code from the start log, when GET /v1/setup/status says setupCodeRequired.' }
+      responses:
+        '200':
+          description: Nothing to save; the node already runs with these settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '202':
+          description: The settings were saved, and the node restarts now. Wait until GET /v1/setup/status answers with them.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          restarting: { type: boolean }
+                          port: { type: integer, description: 'The port the node answers on after the restart.' }
+                          message: { type: string }
+                          settings:
+                            type: array
+                            items: { $ref: '#/components/schemas/SetupSettingOutcome' }
+        '400':
+          description: A setting is not a value the node takes (INVALID_INPUT).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '403':
+          description: |
+            `ALREADY_CONFIGURED`: the node has an owner. `SETUP_CODE_REQUIRED` or `SETUP_CODE_INVALID`:
+            the one-time code is missing or wrong. `IP_RESTRICTED`: the address is not in AIMEAT_SETUP_ALLOWED_IPS.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '409':
+          description: '`SETTING_LOCKED`: a setting the node read from its configuration, or a node that cannot restart itself; nothing was written.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '500':
+          description: The settings could not be saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
 
   /v1/setup/wizard:
     get:
@@ -60935,17 +61032,18 @@ paths:
       summary: First-run node initialization
       description: |
         Performs initial node setup: creates the first owner (who becomes the operator),
-        a GHII profile, a default agent, and optionally writes a .env file (mode 0600).
+        a GHII profile and a default agent.
         This endpoint can only be called once — it rejects requests if any owners already exist.
         The node settings (nodeId, nodeType, genesisUrl, locale) are checked before anything is
         created: a value with a double quote, a carriage return, a line feed or a NUL, a node id
         outside the node-id grammar, an unknown node type, a genesis URL that is not http(s) or
         contains credentials, or a locale that is not a language tag answers 400 INVALID_INPUT.
 
-        The running node never changes its node id, node type, port or genesis URL: the account is
-        created under the node id it runs as. A setting that differs from the running value is
-        written to a new .env file and takes effect at the next start, or, when a .env file already
-        exists, is not written at all. `settings` reports each one, and `message` says so.
+        The account is created on the settings the node runs with. A node setting that is sent and
+        differs from the running value is refused with 409 SETTINGS_NOT_APPLIED, and nothing is
+        created: save it first with POST /v1/setup/settings, which restarts the node with it. Created
+        here, the account kept the old node id in its address after the restart. `settings` reports
+        each setting as unchanged.
 
         The setup also needs `setupCode`: a one-time code the node generates at start while it has
         no operator and prints in its start log, on the line that starts with "Setup code". It is
@@ -61074,6 +61172,8 @@ paths:
             the node to get one). `SETUP_CODE_INVALID`: the code is not the one in the start log, or
             another request used it a moment ago. `IP_RESTRICTED`: the setup address allowlist
             (AIMEAT_SETUP_ALLOWED_IPS) does not include the caller.
+        '409':
+          description: '`SETTINGS_NOT_APPLIED`: a node setting sent differs from the running one; save it with POST /v1/setup/settings first. Nothing was created.'
 
   # ============================================================
   # Phase 1.5: Data Quality Flags

@@ -6,6 +6,7 @@
  *   code matches only itself, that take() lets one caller through, and that release() puts a code
  *   back when the owner could not be created.
  * @version-history
+ *   2026-12-16 — carry() and adopt(): a restart the setup asks for keeps the waiting code.
  *   2026-10-27 — requestFromThisMachine: a loopback socket, a loopback Host and no forwarding header (secaudit2026oct26).
  *   2026-10-23 — Both functions take fromLoopback: a loopback base URL waives the code only for a request
  *     from loopback (secaudit2026oct22).
@@ -128,6 +129,28 @@ describe('setupCodeRefusal', () => {
 describe('normalizeSetupCode', () => {
     it('reads O as 0 and I or L as 1', () => {
         expect(normalizeSetupCode('o1l-ix')).toBe('0111X');
+    });
+});
+
+// The restart the setup wizard asks for hands the waiting code's digest to the new process
+// (server-bootstrap/relaunch.ts), so the code the person entered still works after it.
+describe('SetupCodeGate carry and adopt', () => {
+    it('a gate that adopts the carried digest accepts the code the first gate issued, once', () => {
+        const before = new SetupCodeGate();
+        const code = before.issue();
+        const carried = before.carry();
+        expect(carried).toMatch(/^[0-9a-f]{64}$/);
+        expect(carried).not.toContain(normalizeSetupCode(code).toLowerCase());
+        const after = new SetupCodeGate();
+        expect(after.adopt(carried!)).toBe(true);
+        expect(after.take(code)).toBe(true);
+        expect(after.take(code)).toBe(false);
+    });
+    it('carries nothing when no code waits, and adopts nothing that is not a digest', () => {
+        const gate = new SetupCodeGate();
+        expect(gate.carry()).toBeNull();
+        expect(gate.adopt('not-a-digest')).toBe(false);
+        expect(gate.pending).toBe(false);
     });
 });
 

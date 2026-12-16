@@ -41,6 +41,12 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-setup-verification.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-setup-and-verification
  * @version-history
+ *   2026-12-16 — Test 10: an init whose node settings differ from the running ones is refused 409
+ *     SETTINGS_NOT_APPLIED and creates nothing, the status names the settings the environment
+ *     sets as locked, and POST /v1/setup/settings refuses them 409 SETTING_LOCKED. Test 10b: on a node
+ *     that read no .env, the setup saves a new node id and type, the node restarts itself, the setup
+ *     code entered before the restart still works, the first account carries the new id, and the
+ *     restarted process stops when the first one is ended.
  *   2026-12-15 — Rule 2b: the two refused trusted issuers are not on the operator's list.
  *   2026-11-19 — Tests 14 and 15b: the EUDIW boot refusal and the runtime refusal are gone (holder
  *     binding, nonce and audience checks exist). Test 14 starts a node with the flag on and drives the
@@ -68,7 +74,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { nodeEntryArgs } from './helpers/node-entry.js';
+import { nodeEntryArgs, NODE_ENTRY_ENV } from './helpers/node-entry.js';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -86,11 +92,13 @@ const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 
-/** The two nodes this suite boots itself. Neither number is written down by any other suite. */
+/** The nodes this suite boots itself. No number is written down by any other suite. */
 const SETUP_PORT = process.env.E2E_SETUP_PORT ?? '28316';
 const SECOND_PORT = process.env.E2E_SETUP_SECOND_PORT ?? '28320';
+/** The node test 10b restarts through the setup. */
+const THIRD_PORT = process.env.E2E_SETUP_THIRD_PORT ?? '28324';
 
-/** aimeat/.env, which POST /v1/setup/init writes into when nothing is there. */
+/** aimeat/.env, the first .env a node started from aimeat/ reads. */
 const PACKAGE_ENV = join(dirname(fileURLToPath(import.meta.url)), '..', '.env');
 const ENV_MARKER = '# placeholder written by test/e2e-setup-and-verification.ts; removed when the suite ends\n';
 /**
@@ -140,7 +148,7 @@ async function makeOwner(base: string, name: string): Promise<string> {
  * inherited DATABASE_URL, no third-party credentials, and the two verification flags this suite
  * turns on.
  */
-async function spawnNode(port: string, extraEnv: Record<string, string> = {}): Promise<{ child: ChildProcess; base: string; dir: string }> {
+async function spawnNode(port: string, extraEnv: Record<string, string | undefined> = {}): Promise<{ child: ChildProcess; base: string; dir: string; log: () => string }> {
     const dir = mkdtempSync(join(tmpdir(), 'aimeat-setup-'));
     const db = await ownNodeDb(`setup-${port}`, { sqlitePath: join(dir, 'setup.db') });
     const base = `http://localhost:${port}`;
@@ -170,6 +178,11 @@ async function spawnNode(port: string, extraEnv: Record<string, string> = {}): P
     };
     const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args],
         { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
+    // Everything the node prints, a process a restart started included (it writes to the same pipe):
+    // the setup code is read from it.
+    const printed: string[] = [];
+    child.stdout?.on('data', (d: Buffer) => { printed.push(d.toString()); });
+    child.stderr?.on('data', (d: Buffer) => { printed.push(d.toString()); });
     try {
         await waitForServer(child, base, { label: `the node on port ${port}` });
     } catch (err) {
@@ -179,7 +192,7 @@ async function spawnNode(port: string, extraEnv: Record<string, string> = {}): P
         rmSync(dir, { recursive: true, force: true });
         throw err;
     }
-    return { child, base, dir };
+    return { child, base, dir, log: () => printed.join('') };
 }
 
 async function stopNode(node: { child: ChildProcess; dir: string }) {
@@ -208,8 +221,9 @@ let importedPublic = '';
 console.log('\n=== AIMEAT node setup + identity verification E2E ===\n');
 
 if (!HAD_ENV) {
-    // The route only writes when nothing is there (setup.ts:237). A placeholder makes that branch a
-    // no-op, so this suite cannot leave a configuration file behind on somebody's worktree.
+    // The setup writes a .env only on a node that read none at start. A placeholder makes every node
+    // this suite starts one that read a .env, so the suite cannot leave a configuration file behind on
+    // somebody's worktree; test 10b sets it aside for the one node it restarts, and cleans up after it.
     writeFileSync(PACKAGE_ENV, ENV_MARKER, 'utf-8');
 }
 
@@ -399,30 +413,34 @@ try {
         await test('10. Without an imported key the node makes its own, which nobody else holds', async () => {
             const other = await spawnNode(SECOND_PORT);
             try {
-                // Node settings that differ from the running node, on a node where a .env already
-                // exists (the placeholder above, or the developer's own): none is written, the answer
-                // names each one and the reason, and it does not say setup is complete (QA audit F1-03).
+                // Node settings that differ from the running node: the account is not created on them,
+                // because after the restart that applies them the account would carry the old node id.
+                const differing = {
+                    nodeId: 'renamed-by-wizard', port: 28999, genesisUrl: 'https://genesis.example',
+                    owner: { username: SECOND_USER, password: SETUP_PASSWORD },
+                };
+                const refused = await call(other.base, '/v1/setup/init', { method: 'POST', body: JSON.stringify(differing) });
+                assert(refused.status === 409, `differing settings: expected 409, got ${refused.status}`);
+                assert(refused.body.error?.code === 'SETTINGS_NOT_APPLIED', `code: ${refused.body.error?.code}`);
+                assert(/node id/.test(refused.body.error?.message) && /\/v1\/setup\/settings/.test(refused.body.error?.message),
+                    `the refusal names the setting and the route that saves it: ${refused.body.error?.message}`);
+                const stillEmpty = await call(other.base, '/v1/setup/status');
+                assert(stillEmpty.body.data.needsSetup === true, 'the refusal created no account');
+                // This node read its id and port from its environment (the variables spawnNode sets),
+                // so the setup cannot change them: the status says so, and the save is refused
+                // before anything is written.
+                const locks = stillEmpty.body.data.lockedSettings ?? {};
+                assert(typeof locks.node_id === 'string' && typeof locks.port === 'string', `lockedSettings: ${JSON.stringify(locks)}`);
+                const save = await call(other.base, '/v1/setup/settings', { method: 'POST', body: JSON.stringify(differing) });
+                assert(save.status === 409 && save.body.error?.code === 'SETTING_LOCKED', `locked save: ${save.status} ${JSON.stringify(save.body.error)}`);
+
+                // The settings it runs with, or none at all: the account is created.
                 const { status, body } = await call(other.base, '/v1/setup/init', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        nodeId: 'renamed-by-wizard', port: 28999, genesisUrl: 'https://genesis.example',
-                        owner: { username: SECOND_USER, password: SETUP_PASSWORD },
-                    }),
+                    method: 'POST', body: JSON.stringify({ nodeId: NODE_ID, owner: differing.owner }),
                 });
                 assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
                 assert(body.data.owner.name === SECOND_USER, `owner: ${body.data.owner.name}`);
-                const byName = Object.fromEntries((body.data.settings as any[]).map(s => [s.setting, s]));
-                for (const [name, requested] of [['node_id', 'renamed-by-wizard'], ['port', 28999], ['genesis_url', 'https://genesis.example']] as const) {
-                    const s = byName[name];
-                    assert(s?.status === 'not_written' && s.requested === requested, `${name}: ${JSON.stringify(s)}`);
-                    assert(/\.env/.test(s.reason ?? ''), `${name} names the .env that stopped it: ${s.reason}`);
-                }
-                assert(byName.node_id.running === NODE_ID, `the node keeps its id: ${byName.node_id.running}`);
-                assert(byName.node_type?.status === 'unchanged', `node_type was not sent: ${JSON.stringify(byName.node_type)}`);
-                assert(body.data.restart_required === false, 'nothing was written, so no restart applies it');
-                assert(!/setup complete/i.test(body.data.message), `the message claims completion: ${body.data.message}`);
-                assert(/NOT saved/.test(body.data.message) && /node id/.test(body.data.message), `message: ${body.data.message}`);
-                // The account was made on the id the node runs as, not the one typed.
+                assert(body.data.restart_required === false, 'nothing waits for a restart');
                 assert(body.data.agent.gaii === `app#${SECOND_USER}@${NODE_ID}`, `agent gaii: ${body.data.agent.gaii}`);
                 // displayName falls back to the username when none is given.
                 assert(body.data.owner.displayName === SECOND_USER, `displayName: ${body.data.owner.displayName}`);
@@ -442,6 +460,99 @@ try {
                 assert(login.status === 200, `the password set by the wizard signs in: ${login.status}`);
             } finally {
                 await stopNode(other);
+            }
+        });
+
+        await test('10b. The wizard saves a new node id, the node restarts, and the first account carries the new id', async () => {
+            // The restarted node reads the .env the setup writes where the start looks for one: the
+            // working directory first, then the package root, which is the repository root when the
+            // node runs from source. Neither may hold a file of the developer's; the suite's own
+            // placeholder is set aside for this test.
+            const cwdEnv = PACKAGE_ENV;
+            const rootEnv = process.env[NODE_ENTRY_ENV] === 'dist' ? PACKAGE_ENV : join(dirname(PACKAGE_ENV), '..', '.env');
+            const developersOwn = [cwdEnv, rootEnv].filter(p => existsSync(p) && readFileSync(p, 'utf-8') !== ENV_MARKER);
+            if (developersOwn.length > 0) {
+                console.log(`     (10b not run: ${developersOwn.join(', ')} is the developer's own .env, which the restarted node would read)`);
+                return;
+            }
+            const restoreMarker = existsSync(cwdEnv);
+            if (restoreMarker) unlinkSync(cwdEnv);
+            const RENAMED = `renamed${stamp}`;
+            const RESTART_USER = `setuprestart${stamp}`;
+            // No id, type or genesis URL in the environment, so the setup may change them; a base
+            // URL that is not loopback, so even this machine is asked for the setup code; the log at
+            // warn, the level the setup code is printed at.
+            const node = await spawnNode(THIRD_PORT, {
+                AIMEAT_NODE_ID: undefined, AIMEAT_NODE_TYPE: undefined, AIMEAT_GENESIS_URL: undefined,
+                AIMEAT_BASE_URL: `http://setup-restart.example:${THIRD_PORT}`, AIMEAT_LOG_LEVEL: 'warn',
+            });
+            try {
+                const before = await call(node.base, '/v1/setup/status');
+                const locks = before.body.data.lockedSettings ?? {};
+                assert(!locks.node_id && !locks.node_type, `the id and the type are free to change: ${JSON.stringify(locks)}`);
+                assert(typeof locks.port === 'string', 'the port comes from the environment, so it is locked');
+                assert(before.body.data.setupCodeRequired === true, 'a node whose base URL is not loopback asks for the code');
+                const code = /Setup code: ([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(node.log())?.[1];
+                assert(!!code, 'the start log printed the setup code');
+
+                // Without the code nothing is saved.
+                const noCode = await call(node.base, '/v1/setup/settings', { method: 'POST', body: JSON.stringify({ nodeId: RENAMED }) });
+                assert(noCode.status === 403 && noCode.body.error?.code === 'SETUP_CODE_REQUIRED', `no code: ${noCode.status} ${noCode.body.error?.code}`);
+                assert(!existsSync(rootEnv) && !existsSync(cwdEnv), 'a refused save wrote no .env');
+                // A locked setting is refused before anything is written.
+                const lockedPort = await call(node.base, '/v1/setup/settings', {
+                    method: 'POST', body: JSON.stringify({ nodeId: RENAMED, port: 28998, setupCode: code }),
+                });
+                assert(lockedPort.status === 409 && lockedPort.body.error?.code === 'SETTING_LOCKED', `locked port: ${lockedPort.status}`);
+                assert(!existsSync(rootEnv) && !existsSync(cwdEnv), 'a refused save wrote no .env');
+
+                const saved = await call(node.base, '/v1/setup/settings', {
+                    method: 'POST', body: JSON.stringify({ nodeId: RENAMED, nodeType: 'personal', setupCode: code }),
+                });
+                assert(saved.status === 202 && saved.body.data.restarting === true, `save: ${saved.status} ${JSON.stringify(saved.body.error ?? saved.body.data)}`);
+
+                // The node comes back as the new process, with the new id and type.
+                // A restart is a stop and a whole start, so it gets the start's budget (wait-for-server.ts).
+                let after: any = null;
+                const bootBudgetMs = Number(process.env.AIMEAT_E2E_BOOT_MS ?? 180_000);
+                const deadline = Date.now() + bootBudgetMs;
+                while (Date.now() < deadline) {
+                    await new Promise(r => setTimeout(r, 1000));
+                    try {
+                        const s = await call(node.base, '/v1/setup/status');
+                        if (s.body?.data?.nodeId === RENAMED) { after = s.body.data; break; }
+                    } catch { /* the node is between its two processes */ }
+                }
+                assert(after !== null, `the node answered with the new id within ${bootBudgetMs / 1000} s`);
+                assert(after.nodeType === 'personal', `node type after the restart: ${after.nodeType}`);
+                assert(after.needsSetup === true, 'the restart created no account');
+                assert(/the code from before the restart still works/.test(node.log()), 'the start log says the old code still works');
+
+                // The account is created on the new id, with the code entered before the restart.
+                const init = await call(node.base, '/v1/setup/init', {
+                    method: 'POST',
+                    body: JSON.stringify({ nodeId: RENAMED, nodeType: 'personal', setupCode: code, owner: { username: RESTART_USER, password: SETUP_PASSWORD } }),
+                });
+                assert(init.status === 201, `init after the restart: ${init.status} ${JSON.stringify(init.body.error)}`);
+                assert(init.body.data.agent.gaii === `app#${RESTART_USER}@${RENAMED}`, `agent gaii: ${init.body.data.agent.gaii}`);
+                const me = await call(node.base, '/v1/ghii/me', { headers: authed(init.body.data.token) });
+                assert(me.status === 200 && me.body.data.ghii === `${RESTART_USER}@${RENAMED}`, `the account reads back as ${me.body.data?.ghii}`);
+            } finally {
+                // Only the first process is ended: the one the restart started sees it go and stops
+                // itself, which frees the port and the database file.
+                node.child.kill('SIGKILL');
+                await once(node.child, 'exit').catch(() => undefined);
+                const stopBy = Date.now() + 30_000;
+                let stopped = false;
+                while (Date.now() < stopBy) {
+                    try { await fetch(`${node.base}/v1/health/live`); } catch { stopped = true; break; }
+                    await new Promise(r => setTimeout(r, 500));
+                }
+                for (const p of [rootEnv, cwdEnv]) if (existsSync(p) && readFileSync(p, 'utf-8') !== ENV_MARKER) unlinkSync(p);
+                if (restoreMarker) writeFileSync(cwdEnv, ENV_MARKER, 'utf-8');
+                // eslint-disable-next-line aimeat/no-silent-catch -- the file may still be held a moment after the stop; the next run uses a new directory
+                try { rmSync(node.dir, { recursive: true, force: true }); } catch { /* see above */ }
+                assert(stopped, 'the restarted node stopped when the process that started it ended');
             }
         });
 

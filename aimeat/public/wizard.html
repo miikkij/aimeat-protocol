@@ -403,6 +403,21 @@ body {
   display: none !important;
 }
 
+/* ── A setting the server's configuration sets: shown, not changed here (GET /v1/setup/status lockedSettings) ── */
+.field input:disabled,
+.radio-card.locked {
+  opacity: .6;
+  cursor: not-allowed;
+}
+.radio-card.locked {
+  pointer-events: none;
+}
+.status-msg.info {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
 /* ── Status messages ── */
 .status-msg {
   padding: 1rem;
@@ -526,17 +541,20 @@ body {
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="step-panel" id="step2">
     <div class="step-title" data-i18n="wizard.node.title">Server settings</div>
-    <div class="step-desc" data-i18n="wizard.node.desc">These settings apply to the whole server and to everyone who uses it. The server saves them in its .env file and uses them after its next restart.</div>
+    <div class="step-desc" data-i18n="wizard.node.desc">These settings apply to the whole server and to everyone who uses it. If you change them, the server saves them and restarts before your account is created, so your account gets the new server name.</div>
 
     <div class="wiz-card">
       <div class="field">
         <label data-i18n="wizard.node.nameLabel">Server name</label>
         <div class="hint" data-i18n="wizard.node.nameHint">The name of this server on the AIMEAT network. The addresses of the accounts on the server end with it, for example alice@my-server. Letters, digits, dots, hyphens and underscores.</div>
         <input type="text" id="nodeId" value="" placeholder="aimeat-local-001-dev" maxlength="256"><!-- js/input-limits.js id -->
+        <div class="hint hidden" id="nodeIdLocked" data-i18n="wizard.node.locked">The value comes from the server's configuration file or environment, so this setup does not change it. To change it, change the server's configuration and restart the server.</div>
+        <div class="field-error" id="nodeIdError"></div>
       </div>
 
       <div class="field">
         <label data-i18n="wizard.node.typeLabel">Who uses the server</label>
+        <div class="hint hidden" id="nodeTypeLocked" data-i18n="wizard.node.locked">The value comes from the server's configuration file or environment, so this setup does not change it. To change it, change the server's configuration and restart the server.</div>
         <div class="radio-group">
           <label class="radio-card selected">
             <input type="radio" name="nodeType" value="personal" checked>
@@ -559,19 +577,32 @@ body {
         <label data-i18n="wizard.node.portLabel">Port</label>
         <div class="hint" data-i18n="wizard.node.portHint">The network port the server answers on. On this computer, its address is then http://localhost:&lt;port&gt;. Change it only if another program already uses the port.</div>
         <input type="number" id="nodePort" value="40050" min="1" max="65535">
+        <div class="hint hidden" id="nodePortLocked" data-i18n="wizard.node.locked">The value comes from the server's configuration file or environment, so this setup does not change it. To change it, change the server's configuration and restart the server.</div>
+      </div>
+    </div>
+
+    <!-- Shown when GET /v1/setup/status says setupCodeRequired: a node others can reach asks for the
+         one-time code its start log printed (services/setup-code.ts), to save the settings and to
+         create the first account. A restart the setup asks for keeps the same code. -->
+    <div class="wiz-card hidden" id="setupCodeCard">
+      <div class="field">
+        <label for="setupCode" data-i18n="wizard.setupCode.label">Setup code</label>
+        <div class="hint" data-i18n="wizard.setupCode.hint">Other computers can reach this server, so this setup needs the one-time code from the server's start log. Copy it from the line that starts with "Setup code".</div>
+        <input type="text" id="setupCode" placeholder="XXXX-XXXX-XXXX" autocomplete="one-time-code" spellcheck="false">
+        <div class="field-error" id="setupCodeError"></div>
       </div>
     </div>
 
     <div class="btn-row">
       <button class="btn btn-secondary" data-go-step="1" data-i18n="wizard.btn.back">Back</button>
-      <button class="btn btn-primary" data-go-step="3" data-i18n="wizard.btn.next">Next</button>
+      <button class="btn btn-primary" id="serverNextBtn" data-i18n="wizard.btn.next">Next</button>
     </div>
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════════
-       STEP 3 — Create or Import Identity
+       STEP 4 — Create or Import Identity (after the server settings are saved)
        ═══════════════════════════════════════════════════════════════════ -->
-  <div class="step-panel" id="step3">
+  <div class="step-panel" id="step4">
     <div class="step-title" data-i18n="wizard.identity.title">Your account</div>
     <div class="step-desc" data-i18n="wizard.identity.desc">Create your own account on this server. You become its operator: the person who manages the server and its settings. Other people create their own accounts later.</div>
 
@@ -674,21 +705,22 @@ body {
     </div>
 
     <div class="btn-row">
-      <button class="btn btn-secondary" data-go-step="2" data-i18n="wizard.btn.back">Back</button>
+      <button class="btn btn-secondary" data-go-step="3" data-i18n="wizard.btn.back">Back</button>
       <button class="btn btn-primary" id="validateBtn" data-i18n="wizard.btn.next">Next</button>
     </div>
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════════
-       STEP 4 — Network
+       STEP 3 — Network; its button saves the server settings (POST /v1/setup/settings)
        ═══════════════════════════════════════════════════════════════════ -->
-  <div class="step-panel" id="step4">
+  <div class="step-panel" id="step3">
     <div class="step-title" data-i18n="wizard.network.title">Other servers</div>
     <div class="step-desc" data-i18n="wizard.network.desc">Choose whether this server joins an existing AIMEAT network. In a network, people and their AIs can work with the people and the content on the other servers.</div>
 
     <div class="wiz-card">
       <div class="field">
         <label data-i18n="wizard.network.anchorLabel">Connection to other servers</label>
+        <div class="hint hidden" id="genesisLocked" data-i18n="wizard.node.locked">The value comes from the server's configuration file or environment, so this setup does not change it. To change it, change the server's configuration and restart the server.</div>
         <div class="radio-group">
           <label class="radio-card selected">
             <input type="radio" name="anchor" value="standalone" checked>
@@ -715,9 +747,12 @@ body {
       </div>
     </div>
 
-    <div class="btn-row">
-      <button class="btn btn-secondary" data-go-step="3" data-i18n="wizard.btn.back">Back</button>
-      <button class="btn btn-primary" data-go-step="5" data-i18n="wizard.btn.next">Next</button>
+    <div class="status-msg info hidden" id="restartNote" data-i18n="wizard.network.restartNote">The server saves the settings you changed and restarts to use them. This usually takes a minute or two. After that you create your account, and its address ends with the new server name.</div>
+    <div id="settingsResult"></div>
+
+    <div class="btn-row" id="step3Buttons">
+      <button class="btn btn-secondary" data-go-step="2" data-i18n="wizard.btn.back">Back</button>
+      <button class="btn btn-primary" id="saveSettingsBtn" data-i18n="wizard.btn.next">Next</button>
     </div>
   </div>
 
@@ -726,7 +761,7 @@ body {
        ═══════════════════════════════════════════════════════════════════ -->
   <div class="step-panel" id="step5">
     <div class="step-title" data-i18n="wizard.summary.title">Check and create</div>
-    <div class="step-desc" data-i18n="wizard.summary.desc">Check the settings. The button below creates your account and saves the server settings.</div>
+    <div class="step-desc" data-i18n="wizard.summary.desc">Check the details. The button below creates your account on this server.</div>
 
     <div class="wiz-card">
       <table class="summary-table" id="summaryTable">
@@ -765,22 +800,11 @@ body {
       </table>
     </div>
 
-    <!-- Shown when GET /v1/setup/status says setupCodeRequired: a node others can reach asks for the
-         one-time code its start log printed (services/setup-code.ts). -->
-    <div class="wiz-card hidden" id="setupCodeCard">
-      <div class="field">
-        <label for="setupCode" data-i18n="wizard.setupCode.label">Setup code</label>
-        <div class="hint" data-i18n="wizard.setupCode.hint">Other computers can reach this server, so creating its first account needs the one-time code from the server's start log. Copy it from the line that starts with "Setup code".</div>
-        <input type="text" id="setupCode" placeholder="XXXX-XXXX-XXXX" autocomplete="one-time-code" spellcheck="false">
-        <div class="field-error" id="setupCodeError"></div>
-      </div>
-    </div>
-
     <div id="initResult"></div>
 
     <div class="btn-row" id="step5Buttons">
       <button class="btn btn-secondary" data-go-step="4" data-i18n="wizard.btn.back">Back</button>
-      <button class="btn btn-success" id="initBtn" data-i18n="wizard.btn.initialize">Create account and save settings</button>
+      <button class="btn btn-success" id="initBtn" data-i18n="wizard.btn.initialize">Create account</button>
     </div>
   </div>
 
@@ -800,10 +824,12 @@ var T = {
     "wizard.btn.getStarted": "Start",
     "wizard.btn.back": "Back",
     "wizard.btn.next": "Next",
-    "wizard.btn.initialize": "Create account and save settings",
+    "wizard.btn.initialize": "Create account",
+    "wizard.btn.saveRestart": "Save and restart",
 
     "wizard.node.title": "Server settings",
-    "wizard.node.desc": "These settings apply to the whole server and to everyone who uses it. The server saves them in its .env file and uses them after its next restart.",
+    "wizard.node.desc": "These settings apply to the whole server and to everyone who uses it. If you change them, the server saves them and restarts before your account is created, so your account gets the new server name.",
+    "wizard.node.locked": "The value comes from the server's configuration file or environment, so this setup does not change it. To change it, change the server's configuration and restart the server.",
     "wizard.node.nameLabel": "Server name",
     "wizard.node.nameHint": "The name of this server on the AIMEAT network. The addresses of the accounts on the server end with it, for example alice@my-server. Letters, digits, dots, hyphens and underscores.",
     "wizard.node.typeLabel": "Who uses the server",
@@ -842,9 +868,10 @@ var T = {
     "wizard.network.customDesc": "The server joins a network through one of the network's servers. It trusts that server and copies the network's list of servers from it.",
     "wizard.network.genesisLabel": "Address of the network's main server",
     "wizard.network.genesisHint": "The address of the server that started the network, for example https://aimeat.io.",
+    "wizard.network.restartNote": "The server saves the settings you changed and restarts to use them. This usually takes a minute or two. After that you create your account, and its address ends with the new server name.",
 
     "wizard.summary.title": "Check and create",
-    "wizard.summary.desc": "Check the settings. The button below creates your account and saves the server settings.",
+    "wizard.summary.desc": "Check the details. The button below creates your account on this server.",
     "wizard.summary.nodeName": "Server name",
     "wizard.summary.nodeType": "Who uses it",
     "wizard.summary.port": "Port",
@@ -861,23 +888,16 @@ var T = {
     "wizard.summary.identityCreate": "New key",
     "wizard.summary.identityImport": "Existing key",
 
-    "wizard.init.working": "Setting up your server...",
+    "wizard.init.working": "Creating your account...",
     "wizard.init.success": "Your server is ready.",
     "wizard.init.successDetail": "Redirecting to the portal...",
     "wizard.init.error": "Setup failed",
     "wizard.init.tryAgain": "Go back and fix the issue",
-    "wizard.init.accountReady": "Your account is ready, and you are the operator of this server.",
-    "wizard.init.settingsIntro": "The server keeps running with its current settings. This is what happened to the settings you changed:",
-    "wizard.init.settingWritten": "Saved to the .env file and used after the server restarts. Until then the server uses",
-    "wizard.init.settingNotWritten": "Not saved. The server keeps using",
-    "wizard.init.restartNeeded": "Restart the server to use the saved settings.",
-    "wizard.init.toPortal": "Continue to the portal",
-    "wizard.init.settingNodeId": "Server name",
-    "wizard.init.settingNodeType": "Who uses the server",
-    "wizard.init.settingPort": "Port",
-    "wizard.init.settingGenesis": "Network's main server",
+    "wizard.restart.working": "The server is restarting. This page goes on by itself when the server answers again.",
+    "wizard.restart.timeout": "The server did not answer within five minutes. Check that it is running, and start it again if it is not. Then reload this page.",
+    "wizard.restart.notApplied": "The server answered, but it still runs with its earlier settings. Check the server's start log.",
     "wizard.setupCode.label": "Setup code",
-    "wizard.setupCode.hint": "Other computers can reach this server, so creating its first account needs the one-time code from the server's start log. Copy it from the line that starts with \"Setup code\".",
+    "wizard.setupCode.hint": "Other computers can reach this server, so this setup needs the one-time code from the server's start log. Copy it from the line that starts with \"Setup code\".",
     "wizard.validate.setupCodeRequired": "Enter the setup code from the server's start log",
 
     "wizard.validate.usernameRequired": "Username is required",
@@ -889,7 +909,8 @@ var T = {
     "wizard.validate.publicKeyRequired": "Paste the public key of your existing identity",
     "wizard.validate.publicKeyFormat": "Public key must be a valid base64 string",
     "wizard.validate.genesisRequired": "Enter the address of the network's main server",
-    "wizard.validate.genesisFormat": "Must start with http:// or https://"
+    "wizard.validate.genesisFormat": "Must start with http:// or https://",
+    "wizard.validate.nodeIdFormat": "Use letters, digits, dots, hyphens and underscores. The first character is a letter or a digit."
   },
   fi: {
     "wizard.subtitle": "Palvelimen käyttöönotto",
@@ -900,10 +921,12 @@ var T = {
     "wizard.btn.getStarted": "Aloita",
     "wizard.btn.back": "Takaisin",
     "wizard.btn.next": "Seuraava",
-    "wizard.btn.initialize": "Luo tili ja tallenna asetukset",
+    "wizard.btn.initialize": "Luo tili",
+    "wizard.btn.saveRestart": "Tallenna ja käynnistä uudelleen",
 
     "wizard.node.title": "Palvelimen asetukset",
-    "wizard.node.desc": "Nämä asetukset koskevat koko palvelinta ja kaikkia sen käyttäjiä. Palvelin tallentaa ne .env-tiedostoonsa ja ottaa ne käyttöön, kun se käynnistyy seuraavan kerran.",
+    "wizard.node.desc": "Nämä asetukset koskevat koko palvelinta ja kaikkia sen käyttäjiä. Jos muutat niitä, palvelin tallentaa ne ja käynnistyy uudelleen ennen kuin tilisi luodaan. Näin tilisi saa palvelimen uuden nimen.",
+    "wizard.node.locked": "Arvo tulee palvelimen asetustiedostosta tai ympäristöstä, eikä tämä käyttöönotto muuta sitä. Jos haluat muuttaa sitä, muuta palvelimen asetuksia ja käynnistä palvelin uudelleen.",
     "wizard.node.nameLabel": "Palvelimen nimi",
     "wizard.node.nameHint": "Palvelimen nimi AIMEAT-verkossa. Palvelimen tilien osoitteet päättyvät siihen, esimerkiksi liisa@oma-palvelin. Kirjaimia, numeroita, pisteitä, väliviivoja ja alaviivoja.",
     "wizard.node.typeLabel": "Kuka palvelinta käyttää",
@@ -942,9 +965,10 @@ var T = {
     "wizard.network.customDesc": "Palvelin liittyy verkkoon yhden verkon palvelimen kautta. Se luottaa siihen palvelimeen ja kopioi siltä verkon palvelinluettelon.",
     "wizard.network.genesisLabel": "Verkon pääpalvelimen osoite",
     "wizard.network.genesisHint": "Sen palvelimen osoite, joka aloitti verkon, esimerkiksi https://aimeat.io.",
+    "wizard.network.restartNote": "Palvelin tallentaa muuttamasi asetukset ja käynnistyy uudelleen, jotta se ottaa ne käyttöön. Tämä kestää yleensä minuutin tai kaksi. Sen jälkeen luot tilisi, ja tilisi osoitteen lopussa on palvelimen uusi nimi.",
 
     "wizard.summary.title": "Tarkista ja luo",
-    "wizard.summary.desc": "Tarkista asetukset. Alla oleva painike luo tilisi ja tallentaa palvelimen asetukset.",
+    "wizard.summary.desc": "Tarkista tiedot. Alla oleva painike luo tilisi tälle palvelimelle.",
     "wizard.summary.nodeName": "Palvelimen nimi",
     "wizard.summary.nodeType": "Kuka käyttää",
     "wizard.summary.port": "Portti",
@@ -961,23 +985,16 @@ var T = {
     "wizard.summary.identityCreate": "Uusi avain",
     "wizard.summary.identityImport": "Olemassa oleva avain",
 
-    "wizard.init.working": "Palvelinta otetaan käyttöön...",
+    "wizard.init.working": "Tiliäsi luodaan...",
     "wizard.init.success": "Palvelimesi on valmis.",
     "wizard.init.successDetail": "Ohjataan portaaliin...",
     "wizard.init.error": "Alustus epäonnistui",
     "wizard.init.tryAgain": "Palaa taaksepäin ja korjaa ongelma",
-    "wizard.init.accountReady": "Tilisi on valmis, ja sinä ylläpidät tätä palvelinta.",
-    "wizard.init.settingsIntro": "Palvelin toimii edelleen nykyisillä asetuksillaan. Muuttamillesi asetuksille kävi näin:",
-    "wizard.init.settingWritten": "Tallennettu .env-tiedostoon. Palvelin ottaa arvon käyttöön, kun se käynnistyy uudelleen. Siihen asti palvelin käyttää arvoa",
-    "wizard.init.settingNotWritten": "Ei tallennettu. Palvelin käyttää edelleen arvoa",
-    "wizard.init.restartNeeded": "Käynnistä palvelin uudelleen, niin se ottaa tallennetut asetukset käyttöön.",
-    "wizard.init.toPortal": "Jatka portaaliin",
-    "wizard.init.settingNodeId": "Palvelimen nimi",
-    "wizard.init.settingNodeType": "Kuka palvelinta käyttää",
-    "wizard.init.settingPort": "Portti",
-    "wizard.init.settingGenesis": "Verkon pääpalvelin",
+    "wizard.restart.working": "Palvelin käynnistyy uudelleen. Sivu jatkaa itse, kun palvelin vastaa taas.",
+    "wizard.restart.timeout": "Palvelin ei vastannut viidessä minuutissa. Tarkista, että palvelin on käynnissä, ja käynnistä se tarvittaessa. Lataa sitten tämä sivu uudelleen.",
+    "wizard.restart.notApplied": "Palvelin vastasi, mutta se käyttää yhä aiempia asetuksiaan. Tarkista palvelimen käynnistysloki.",
     "wizard.setupCode.label": "Käyttöönottokoodi",
-    "wizard.setupCode.hint": "Tähän palvelimeen pääsee muilta tietokoneilta, joten sen ensimmäisen tilin luominen vaatii kertakäyttöisen koodin. Palvelin kirjoitti koodin käynnistyslokiinsa. Kopioi se riviltä, joka alkaa sanoilla \"Setup code\".",
+    "wizard.setupCode.hint": "Tähän palvelimeen pääsee muilta tietokoneilta, joten käyttöönotto vaatii kertakäyttöisen koodin. Palvelin kirjoitti koodin käynnistyslokiinsa. Kopioi se riviltä, joka alkaa sanoilla \"Setup code\".",
     "wizard.validate.setupCodeRequired": "Kirjoita käyttöönottokoodi palvelimen käynnistyslokista",
 
     "wizard.validate.usernameRequired": "Käyttäjänimi puuttuu",
@@ -989,7 +1006,8 @@ var T = {
     "wizard.validate.publicKeyRequired": "Liitä olemassa olevan identiteettisi julkinen avain",
     "wizard.validate.publicKeyFormat": "Julkisen avaimen pitää olla kelvollinen base64-merkkijono",
     "wizard.validate.genesisRequired": "Kirjoita verkon pääpalvelimen osoite",
-    "wizard.validate.genesisFormat": "Osoitteen pitää alkaa http:// tai https://"
+    "wizard.validate.genesisFormat": "Osoitteen pitää alkaa http:// tai https://",
+    "wizard.validate.nodeIdFormat": "Käytä kirjaimia, numeroita, pisteitä, väliviivoja ja alaviivoja. Ensimmäinen merkki on kirjain tai numero."
   }
 };
 
@@ -1031,6 +1049,8 @@ function goToStep(n) {
 
   // Build summary when entering step 5
   if (n === 5) buildSummary();
+  // On the network step the button says whether going on saves the settings and restarts the server.
+  if (n === 3) updateSaveButton();
 
   var oldPanel = document.getElementById('step' + currentStep);
   var newPanel = document.getElementById('step' + n);
@@ -1038,7 +1058,8 @@ function goToStep(n) {
 
   // Animate out
   oldPanel.classList.remove('visible');
-  oldPanel.classList.add(goingForward ? 'slide-out-left' : '');
+  // add('') throws, which left the page empty on every Back button.
+  if (goingForward) oldPanel.classList.add('slide-out-left');
 
   setTimeout(function() {
     oldPanel.classList.remove('active', 'slide-out-left');
@@ -1106,7 +1127,7 @@ function getIdentityMode() {
 }
 
 // ────────────────────────────────────────────────────────────────────
-// Validation — Step 3
+// Validation — Step 4 (the account)
 // ────────────────────────────────────────────────────────────────────
 function clearErrors() {
   document.querySelectorAll('.field-error').forEach(function(el) { el.textContent = ''; });
@@ -1155,7 +1176,7 @@ function validatePassword(passwordId, passwordErrorId, confirmId, confirmErrorId
   return valid;
 }
 
-function validateAndGoStep4() {
+function validateAccount() {
   clearErrors();
   var valid = true;
   var mode = getIdentityMode();
@@ -1188,16 +1209,17 @@ function validateAndGoStep4() {
     if (!validatePassword('importPassword', 'importPasswordError', 'importPasswordConfirm', 'importConfirmError')) valid = false;
   }
 
-  if (valid) goToStep(4);
+  if (valid) goToStep(5);
 }
 
 // ────────────────────────────────────────────────────────────────────
 // Build Summary
 // ────────────────────────────────────────────────────────────────────
 function buildSummary() {
-  var nodeId = document.getElementById('nodeId').value.trim() || runningNodeId;
-  var nodeType = document.querySelector('input[name="nodeType"]:checked').value;
-  var port = document.getElementById('nodePort').value || '40050';
+  var s = formSettings();
+  var nodeId = s.nodeId;
+  var nodeType = s.nodeType;
+  var port = String(s.port);
   var mode = getIdentityMode();
 
   var username, displayName, email;
@@ -1244,15 +1266,15 @@ function doInit() {
   var setupCode = document.getElementById('setupCode').value.trim();
   document.getElementById('setupCodeError').textContent = '';
   if (setupCodeRequired && !setupCode) {
-    setError('setupCode', 'setupCodeError', t('wizard.validate.setupCodeRequired'));
+    showSetupCodeError(t('wizard.validate.setupCodeRequired'));
     return;
   }
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> ' + t('wizard.init.working');
 
-  var nodeId = document.getElementById('nodeId').value.trim() || runningNodeId;
-  var nodeType = document.querySelector('input[name="nodeType"]:checked').value;
-  var port = parseInt(document.getElementById('nodePort').value) || 40050;
+  // The settings the server runs with by now: POST /v1/setup/settings saved any change and the
+  // server restarted with it, so the account is created on them.
+  var s = formSettings();
   var mode = getIdentityMode();
 
   var username, displayName, email, password, importPublicKey;
@@ -1269,9 +1291,6 @@ function doInit() {
     importPublicKey = document.getElementById('importPublicKey').value.trim();
   }
 
-  var anchor = document.querySelector('input[name="anchor"]:checked').value;
-  var genesisUrl = anchor === 'custom' ? (document.getElementById('genesisUrl').value.trim() || null) : null;
-
   var ownerObj = {
     username: username,
     displayName: displayName,
@@ -1284,11 +1303,11 @@ function doInit() {
 
   var body = {
     locale: currentLang,
-    nodeId: nodeId,
-    nodeType: nodeType,
+    nodeId: s.nodeId,
+    nodeType: s.nodeType,
     owner: ownerObj,
-    genesisUrl: genesisUrl,
-    port: port
+    genesisUrl: s.genesisUrl,
+    port: s.port
   };
   if (setupCodeRequired) body.setupCode = setupCode;
 
@@ -1306,38 +1325,27 @@ function doInit() {
       if (d.agent && d.agent.gaii) localStorage.setItem('aimeat-gaii', d.agent.gaii);
       if (d.owner && d.owner.name) localStorage.setItem('aimeat-owner', d.owner.name);
 
-      // Hide buttons, show success
+      // Hide buttons, show success. The server already runs with the settings the account was made on.
       document.getElementById('step5Buttons').classList.add('hidden');
-      var lines = settingLines(d.settings);
-      if (!lines) {
-        // Every node setting matched the running node: the node really is ready as it runs.
-        document.getElementById('initResult').innerHTML =
-          '<div style="text-align:center; margin-top:1.5rem;">' +
-            '<div class="success-icon"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>' +
-            '<div style="font-size:1.2rem; font-weight:700; color:var(--success); margin-bottom:.5rem;">' + t('wizard.init.success') + '</div>' +
-            '<div style="color:var(--muted);">' + t('wizard.init.successDetail') + '</div>' +
-          '</div>';
-        setTimeout(function() {
-          window.location.href = '/v1/portal';
-        }, 2000);
-      } else {
-        // Some setting was written for the next start or not saved at all: say which, and let the
-        // person read it before going on, instead of "Your node is ready!" and a redirect.
-        var restart = d.restart_required ? '<p>' + escapeHtml(t('wizard.init.restartNeeded')) + '</p>' : '';
-        document.getElementById('initResult').innerHTML =
-          '<div class="status-msg success" style="margin-top:1.5rem;">' +
-            '<div style="font-size:1.1rem; font-weight:700; margin-bottom:.5rem;">' + escapeHtml(t('wizard.init.accountReady')) + '</div>' +
-            '<p>' + escapeHtml(t('wizard.init.settingsIntro')) + '</p>' +
-            '<ul>' + lines + '</ul>' + restart +
-            '<div class="btn-row"><button class="btn btn-primary" id="toPortalBtn">' + escapeHtml(t('wizard.init.toPortal')) + '</button></div>' +
-          '</div>';
-        document.getElementById('toPortalBtn').addEventListener('click', function() {
-          window.location.href = '/v1/portal';
-        });
-      }
+      document.getElementById('initResult').innerHTML =
+        '<div style="text-align:center; margin-top:1.5rem;">' +
+          '<div class="success-icon"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>' +
+          '<div style="font-size:1.2rem; font-weight:700; color:var(--success); margin-bottom:.5rem;">' + t('wizard.init.success') + '</div>' +
+          '<div style="color:var(--muted);">' + t('wizard.init.successDetail') + '</div>' +
+        '</div>';
+      setTimeout(function() {
+        window.location.href = '/v1/portal';
+      }, 2000);
     } else {
       // Error
       var msg = (result.data && result.data.error && result.data.error.message) || t('wizard.init.error');
+      var code = result.data && result.data.error && result.data.error.code;
+      if (code === 'SETUP_CODE_REQUIRED' || code === 'SETUP_CODE_INVALID') {
+        btn.disabled = false;
+        btn.innerHTML = t('wizard.btn.initialize');
+        showSetupCodeError(msg);
+        return;
+      }
       document.getElementById('initResult').innerHTML =
         '<div class="status-msg error">' +
           '<strong>' + t('wizard.init.error') + ':</strong> ' + escapeHtml(msg) +
@@ -1362,24 +1370,34 @@ function escapeHtml(str) {
   return d.innerHTML;
 }
 
-// The running node's values, from GET /v1/setup/status. The node id field falls back to this.
-var runningNodeId = 'aimeat-local-001-dev';
+// The running node's values, from GET /v1/setup/status. The form falls back to them.
+var running = { nodeId: 'aimeat-local-001-dev', nodeType: 'full', port: 40050, genesisUrl: null };
 var setupCodeRequired = false;
 
 function applyRunningDefaults(s) {
   if (typeof s.nodeId === 'string' && s.nodeId) {
-    runningNodeId = s.nodeId;
+    running.nodeId = s.nodeId;
     var idField = document.getElementById('nodeId');
     idField.value = s.nodeId;
     idField.placeholder = s.nodeId;
   }
   if (typeof s.nodeType === 'string') {
+    running.nodeType = s.nodeType;
     var radio = document.querySelector('input[name="nodeType"][value="' + s.nodeType + '"]');
     if (radio) selectRadio(radio.closest('.radio-card'), 'nodeType', s.nodeType);
   }
   if (typeof s.port === 'number') {
+    running.port = s.port;
     document.getElementById('nodePort').value = String(s.port);
   }
+  running.genesisUrl = typeof s.genesisUrl === 'string' && s.genesisUrl ? s.genesisUrl : null;
+  if (running.genesisUrl) {
+    var custom = document.querySelector('input[name="anchor"][value="custom"]');
+    selectRadio(custom.closest('.radio-card'), 'anchor', 'custom');
+    document.getElementById('genesisUrl').value = running.genesisUrl;
+    toggleGenesis();
+  }
+  applyLocks(s.lockedSettings || {});
   // A node others can reach asks for the one-time code from its start log (services/setup-code.ts).
   if (s.setupCodeRequired === true) {
     setupCodeRequired = true;
@@ -1387,29 +1405,205 @@ function applyRunningDefaults(s) {
   }
 }
 
-// What POST /v1/setup/init did with each node setting, as lines a person reads.
-function settingLines(settings) {
-  var names = {
-    node_id: t('wizard.init.settingNodeId'),
-    node_type: t('wizard.init.settingNodeType'),
-    port: t('wizard.init.settingPort'),
-    genesis_url: t('wizard.init.settingGenesis')
+// A setting the server read from its configuration (its .env file, its environment, a start option or
+// a configuration file) is shown and not changed here; the hint under it says where to change it.
+function applyLocks(locked) {
+  var lockCards = function(name) {
+    document.querySelectorAll('input[name="' + name + '"]').forEach(function(r) {
+      r.disabled = true;
+      r.closest('.radio-card').classList.add('locked');
+    });
   };
-  var html = '';
-  (settings || []).forEach(function(s) {
-    if (s.status === 'unchanged') return;
-    var what = s.status === 'written' ? t('wizard.init.settingWritten') : t('wizard.init.settingNotWritten');
-    html += '<li><strong>' + escapeHtml(names[s.setting] || s.setting) + ': ' + escapeHtml(String(s.requested)) + '</strong>. ' +
-      escapeHtml(what) + ' ' + escapeHtml(String(s.running === null ? '-' : s.running)) + '.' +
-      (s.reason ? '<br><span style="color:var(--muted);">' + escapeHtml(s.reason) + '</span>' : '') + '</li>';
+  if (locked.node_id) {
+    document.getElementById('nodeId').disabled = true;
+    document.getElementById('nodeIdLocked').classList.remove('hidden');
+  }
+  if (locked.node_type) {
+    lockCards('nodeType');
+    document.getElementById('nodeTypeLocked').classList.remove('hidden');
+  }
+  if (locked.port) {
+    document.getElementById('nodePort').disabled = true;
+    document.getElementById('nodePortLocked').classList.remove('hidden');
+  }
+  if (locked.genesis_url) {
+    lockCards('anchor');
+    document.getElementById('genesisUrl').disabled = true;
+    document.getElementById('genesisLocked').classList.remove('hidden');
+  }
+}
+
+// The server settings in the form, as POST /v1/setup/settings and POST /v1/setup/init take them.
+function formSettings() {
+  var anchor = document.querySelector('input[name="anchor"]:checked').value;
+  return {
+    nodeId: document.getElementById('nodeId').value.trim() || running.nodeId,
+    nodeType: document.querySelector('input[name="nodeType"]:checked').value,
+    port: parseInt(document.getElementById('nodePort').value, 10) || running.port,
+    genesisUrl: anchor === 'custom' ? (document.getElementById('genesisUrl').value.trim() || null) : null
+  };
+}
+
+// Whether the form asks for settings the server does not run with yet. A network the server already
+// has stays as it is when "On its own" is chosen: the setup adds a network, it does not remove one.
+function settingsChanged() {
+  var s = formSettings();
+  return s.nodeId !== running.nodeId || s.nodeType !== running.nodeType || s.port !== running.port ||
+    (s.genesisUrl !== null && s.genesisUrl !== running.genesisUrl);
+}
+
+function showSetupCodeError(msg) {
+  goToStep(2);
+  setError('setupCode', 'setupCodeError', msg);
+}
+
+// Step 2: the server name as the server takes it (services/setup-env.ts), and the setup code.
+function validateServerStep() {
+  clearErrors();
+  var valid = true;
+  var nodeId = document.getElementById('nodeId').value.trim();
+  if (nodeId && !/^[a-z0-9][a-z0-9._-]{0,99}$/i.test(nodeId)) {
+    setError('nodeId', 'nodeIdError', t('wizard.validate.nodeIdFormat'));
+    valid = false;
+  }
+  if (setupCodeRequired && !document.getElementById('setupCode').value.trim()) {
+    setError('setupCode', 'setupCodeError', t('wizard.validate.setupCodeRequired'));
+    valid = false;
+  }
+  if (valid) goToStep(3);
+}
+
+function updateSaveButton() {
+  var changed = settingsChanged();
+  var btn = document.getElementById('saveSettingsBtn');
+  btn.textContent = changed ? t('wizard.btn.saveRestart') : t('wizard.btn.next');
+  document.getElementById('restartNote').classList.toggle('hidden', !changed);
+}
+
+// Step 3: a changed setting is saved with POST /v1/setup/settings, and the server restarts with it
+// before the account step, so the account is created on the new settings. Nothing changed: go on.
+function saveSettings() {
+  clearErrors();
+  document.getElementById('settingsResult').innerHTML = '';
+  var s = formSettings();
+  var anchor = document.querySelector('input[name="anchor"]:checked').value;
+  if (anchor === 'custom' && !document.getElementById('genesisUrl').disabled) {
+    if (!s.genesisUrl) {
+      setError('genesisUrl', 'genesisError', t('wizard.validate.genesisRequired'));
+      return;
+    }
+    if (!/^https?:\/\//i.test(s.genesisUrl)) {
+      setError('genesisUrl', 'genesisError', t('wizard.validate.genesisFormat'));
+      return;
+    }
+  }
+  if (!settingsChanged()) {
+    goToStep(4);
+    return;
+  }
+  var btn = document.getElementById('saveSettingsBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> ' + escapeHtml(t('wizard.btn.saveRestart'));
+  var body = { nodeId: s.nodeId, nodeType: s.nodeType, port: s.port, genesisUrl: s.genesisUrl };
+  if (setupCodeRequired) body.setupCode = document.getElementById('setupCode').value.trim();
+  var reset = function() {
+    btn.disabled = false;
+    updateSaveButton();
+  };
+  fetch('/v1/setup/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  .then(function(resp) { return resp.json().then(function(d) { return { ok: resp.ok, data: d }; }); })
+  .then(function(result) {
+    var d = result.data && result.data.data;
+    if (result.ok && d && d.restarting === true) {
+      waitForRestart(s);
+    } else if (result.ok) {
+      reset();
+      goToStep(4);
+    } else {
+      reset();
+      var err = (result.data && result.data.error) || {};
+      if (err.code === 'SETUP_CODE_REQUIRED' || err.code === 'SETUP_CODE_INVALID') {
+        showSetupCodeError(err.message || t('wizard.validate.setupCodeRequired'));
+        return;
+      }
+      document.getElementById('settingsResult').innerHTML =
+        '<div class="status-msg error"><strong>' + escapeHtml(t('wizard.init.error')) + ':</strong> ' +
+        escapeHtml(err.message || t('wizard.init.error')) + '</div>';
+    }
+  })
+  .catch(function(e) {
+    reset();
+    document.getElementById('settingsResult').innerHTML =
+      '<div class="status-msg error"><strong>' + escapeHtml(t('wizard.init.error')) + ':</strong> ' +
+      escapeHtml(e.message || 'Network error') + '</div>';
   });
-  return html;
+}
+
+// The server stops, and a new process of it starts with the saved settings. The page waits for the
+// server to answer again, retrying with a growing pause: the server is down in between, so no event
+// stream can tell the page, and this ends when it answers. A new port is a new address, and the
+// page moves there to go on.
+var RESTART_BUDGET_MS = 300000;
+function waitForRestart(s) {
+  document.getElementById('step3Buttons').classList.add('hidden');
+  document.getElementById('restartNote').classList.add('hidden');
+  var result = document.getElementById('settingsResult');
+  result.innerHTML = '<div class="status-msg info"><span class="spinner"></span> ' + escapeHtml(t('wizard.restart.working')) + '</div>';
+  var startedAt = Date.now();
+  var pause = 1000;
+  var oldAnswer = false;
+  var samePort = s.port === running.port;
+  var target = samePort ? '' : location.protocol + '//' + location.hostname + ':' + s.port;
+  var giveUp = function() {
+    result.innerHTML = '<div class="status-msg error">' +
+      escapeHtml(t(oldAnswer ? 'wizard.restart.notApplied' : 'wizard.restart.timeout')) + '</div>';
+  };
+  var again = function() {
+    if (Date.now() - startedAt > RESTART_BUDGET_MS) { giveUp(); return; }
+    setTimeout(attempt, pause);
+    pause = Math.min(pause * 1.5, 4000);
+  };
+  var attempt = function() {
+    if (!samePort) {
+      // Another origin answers only opaquely, which is enough to know it is up.
+      fetch(target + '/v1/setup/status', { mode: 'no-cors', cache: 'no-store' })
+        .then(function() {
+          location.href = target + '/v1/setup/wizard?step=4&lang=' + encodeURIComponent(currentLang);
+        })
+        .catch(again);
+      return;
+    }
+    fetch('/v1/setup/status', { cache: 'no-store' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        var st = (d && d.data) || {};
+        var applied = st.nodeId === s.nodeId && st.nodeType === s.nodeType &&
+          (s.genesisUrl === null || st.genesisUrl === s.genesisUrl);
+        if (!applied) { oldAnswer = true; again(); return; }
+        applyRunningDefaults(st);
+        result.innerHTML = '';
+        document.getElementById('step3Buttons').classList.remove('hidden');
+        document.getElementById('saveSettingsBtn').disabled = false;
+        updateSaveButton();
+        goToStep(4);
+      })
+      .catch(again);
+  };
+  setTimeout(attempt, pause);
 }
 
 // ────────────────────────────────────────────────────────────────────
 // On Load — check setup status
 // ────────────────────────────────────────────────────────────────────
 (function() {
+  // After a restart on a new port the page goes on at the new address: ?step=4&lang=..
+  var params = new URLSearchParams(location.search);
+  var resumeAtAccount = params.get('step') === '4';
+
   // Check if node already configured
   fetch('/v1/setup/status')
     .then(function(r) { return r.json(); })
@@ -1418,20 +1612,24 @@ function settingLines(settings) {
         window.location.href = '/v1/portal';
         return;
       }
-      // The form starts from the values the node runs with, so an untouched form changes nothing.
-      // The running node takes none of these: a changed one waits for a restart (QA audit F1-03).
+      // The form starts from the values the node runs with, so an untouched form changes nothing;
+      // a changed one is saved, and the server restarts with it, before the account step.
       applyRunningDefaults(d.data || {});
       // Show step 1
       document.getElementById('step1').classList.add('visible');
+      if (resumeAtAccount) goToStep(4);
     })
     .catch(function() {
       // On error, show wizard anyway
       document.getElementById('step1').classList.add('visible');
     });
 
-  // Detect browser language for initial suggestion
+  // The language chosen before a restart, or the browser's for the first suggestion
   var browserLang = (navigator.language || '').toLowerCase();
-  if (browserLang.startsWith('fi')) {
+  var langParam = params.get('lang');
+  if (langParam === 'fi' || langParam === 'en') {
+    setLang(langParam);
+  } else if (browserLang.startsWith('fi')) {
     setLang('fi');
   }
 
@@ -1462,8 +1660,12 @@ function settingLines(settings) {
     });
   });
 
-  // Validate step 3 and go to step 4
-  document.getElementById('validateBtn').addEventListener('click', validateAndGoStep4);
+  // Step 2: check the server settings and the setup code; step 3: save them (and restart) or go on
+  document.getElementById('serverNextBtn').addEventListener('click', validateServerStep);
+  document.getElementById('saveSettingsBtn').addEventListener('click', saveSettings);
+
+  // Validate the account (step 4) and go to the summary
+  document.getElementById('validateBtn').addEventListener('click', validateAccount);
 
   // Initialize node
   document.getElementById('initBtn').addEventListener('click', doInit);

@@ -14,8 +14,12 @@
  *   - markReady() — the boot finished (server.ts createServer, after the routes are mounted)
  *   - markDraining() — a stop began; the phase never goes back to ready
  *   - endOnDrain(res) / endDrainableStreams() — the live streams a stop ends at once
+ *   - setRestarter(fn) / canRestart() / requestRestart() — the restart a started node can do to itself
  * @usage if (nodePhase() !== 'ready') res.status(503)...
  * @version-history
+ *   v1.2.0 — 2026-12-16 — setRestarter, canRestart and requestRestart: index-start.ts registers the
+ *     stop that ends in a new process of the node, and the setup route asks for it after it saved
+ *     the server settings, so the first account is created on the settings it asked for.
  *   v1.1.0 — 2026-11-04 — endOnDrain(): the live notification streams the drain ends first, so the
  *     server can close (HA stage 1: drain-first shutdown).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 1: liveness and readiness).
@@ -40,6 +44,26 @@ export function markReady(): void {
 /** A stop began. Readiness answers 503 from here on, and a later markReady() does not undo it. */
 export function markDraining(): void {
   phase = 'draining';
+}
+
+// process-local: only `aimeat start` (index-start.ts) registers it; a server built in a test process has none.
+let restarter: (() => void) | null = null;
+
+/** The stop that ends in a new process of this node with the same command, which reads its configuration again. */
+export function setRestarter(fn: (() => void) | null): void {
+  restarter = fn;
+}
+
+/** Whether this process can restart itself: it was started by `aimeat start` and is not already stopping. */
+export function canRestart(): boolean {
+  return restarter !== null && phase !== 'draining';
+}
+
+/** Start the restart. Answers false, and does nothing, when the process cannot restart itself. */
+export function requestRestart(): boolean {
+  if (!canRestart() || !restarter) return false;
+  restarter();
+  return true;
 }
 
 // process-local: the open live streams of this process, ended when this process drains.

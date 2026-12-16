@@ -6,6 +6,7 @@
  * @description Main AIMEAT CLI entry point, including node management commands and agent connector dispatch.
  * @structure Parses top-level CLI flags, routes subcommands, starts the server, and delegates connector commands.
  * @usage Executed through the published `aimeat` binary.
+ * @version-history 2026-12-16 — The .env search records what it found (config/env-file-at-start.ts), which the setup route reads before it saves the server settings.
  * @version-history 2026-11-21 — `start` names an AIMEAT_* variable that does nothing: a flag name such as AIMEAT_DB used as a variable, or a name nothing in the repository reads (config/unknown-env.ts).
  * @version-history 2026-10-31 — `handover-link`: a one-time sign-in link for the person the node was set up for, as one JSON line (cli/handover-link.ts).
  * @version-history 2026-10-25 — --db-url, --db-path and --admin-password name storage.database_url, storage.sqlite_path and setup.admin_password, the rows' paths on the Config tab.
@@ -28,8 +29,9 @@
  */
 import { parseArgs } from 'node:util';
 import { readFileSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { recordEnvFileAtStart } from './config/env-file-at-start.js';
 import { createServer } from './server.js';
 import { loadConfig } from './config.js';
 import { ConfigStartError } from './config/start-check.js';
@@ -108,6 +110,9 @@ if (values.version) {
 const envPath = existsSync('.env') ? '.env'
   : existsSync(join(__pkgRoot, '.env')) ? join(__pkgRoot, '.env')
     : null;
+// The setup route reads it: a node that read a .env keeps the settings it has there, and a node
+// that read none gets the file the setup wizard writes where this search finds it next time.
+recordEnvFileAtStart({ loaded: envPath ? resolve(envPath) : null, writeTo: join(__pkgRoot, '.env') });
 
 if (envPath) {
   for (const line of readFileSync(envPath, 'utf-8').split('\n')) {

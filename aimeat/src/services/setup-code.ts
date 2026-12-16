@@ -43,6 +43,9 @@
  *   if (!hasOperator) logger.warn(`Setup code: ${setupCodeGateFor(config).issue()} ...`);
  *   const refusal = setupCodeRefusal(config, body.setupCode, isLoopbackAddress(req.socket.remoteAddress));
  * @version-history
+ *   2026-12-16 -- SetupCodeGate.carry() and adopt(): a restart the setup wizard asks for hands the
+ *     waiting code's digest to the new process (server-bootstrap/relaunch.ts), so the code the person
+ *     already entered still works after it, and the start log says so instead of printing a new one.
  *   2026-10-27 -- requestFromThisMachine: the routes' `fromLoopback` also asks a loopback Host header and
  *     no forwarding header, so a request a same-host tunnel or reverse proxy hands on is asked for the
  *     code (secaudit2026oct26, loopback-socket-behind-local-proxy).
@@ -148,6 +151,22 @@ export class SetupCodeGate {
   release(): void {
     if (this.held && !this.hash) this.hash = this.held;
     this.held = null;
+  }
+
+  /** The waiting code's digest as hex, for the process a restart starts; null when no code waits. */
+  carry(): string | null {
+    return this.hash ? this.hash.toString('hex') : null;
+  }
+
+  /**
+   * Wait for the code an earlier process of this node issued, from its carry(), instead of a new
+   * one. Answers false, and changes nothing, for anything that is not a SHA-256 digest in hex.
+   */
+  adopt(hexDigest: string): boolean {
+    if (!/^[0-9a-f]{64}$/.test(hexDigest)) return false;
+    this.hash = Buffer.from(hexDigest, 'hex');
+    this.held = null;
+    return true;
   }
 
   /** No code waits any more (the node has an owner). */

@@ -12,8 +12,18 @@
  *   - setupRouter: builds the Express router, with a checkSetupIp gate and the setup-code refusal
  *   - GET /v1/setup/status: report whether setup is needed (no owners yet) and whether it needs the code
  *   - GET /v1/setup/wizard + POST /v1/setup/init: serve the wizard and provision the first owner
+ *   - POST /v1/setup/settings: save the server settings to a new .env and restart the node
  *
  * @version-history
+ *   2026-12-16 -- POST /v1/setup/settings saves the server settings (node id, node type, port, genesis
+ *     URL) to a new .env and restarts the node (services/node/lifecycle.ts requestRestart), before
+ *     the first account exists; POST /v1/setup/init refuses 409 SETTINGS_NOT_APPLIED when a setting
+ *     it is sent differs from the running one, and no longer writes .env. Created on the running
+ *     node id, the first account kept the old id in its address after the restart applied the new
+ *     one. GET /v1/setup/status adds genesisUrl and, while setup is needed, lockedSettings: the
+ *     settings the node read from a .env, its environment, a start option or a configuration file,
+ *     which the setup does not change. The .env goes where the start looks for one
+ *     (config/env-file-at-start.ts); in a built package it went to dist/.env, which no start read.
  *   2026-12-15 -- POST /v1/setup/init takes the first operator's password by the rule every other route
  *     uses (validatePasswordStrength: eight characters, an upper- and a lower-case letter, a digit, not
  *     a common password), still answering 400 INVALID_INPUT (coherence C5).
@@ -67,7 +77,12 @@ import { validatePasswordStrength } from '../utils/password-validation.js';
 import { logger } from '../utils/logger.js';
 import { errorFields } from '../utils/error-fields.js';
 import { writePrivateFile } from '../utils/private-file.js';
-import { parseSetupNodeSettings, buildSetupEnv, setupSettingOutcomes, setupMessage, type SetupEnvWrite } from '../services/setup-env.js';
+import {
+    parseSetupNodeSettings, buildSetupEnv, setupSettingOutcomes, setupMessage, changedSetupSettings,
+    lockedSetupSettings, SETUP_SETTING_LABEL,
+} from '../services/setup-env.js';
+import { envFileAtStart } from '../config/env-file-at-start.js';
+import { canRestart, requestRestart } from '../services/node/lifecycle.js';
 import { setupCodeGateFor, setupCodeRequired, setupCodeRefusal, SETUP_CODE_USED_MESSAGE } from '../services/setup-code.js';
 import { agentListingTags } from '../services/content-defaults.js';
 import { newAgentClearance } from '../services/agent/clearance.js';
@@ -119,12 +134,16 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             // nodeType and port are the wizard's defaults, so an untouched form matches the running node.
             // setupCodeRequired tells the wizard to ask for the code the start log printed. It is
             // this request's answer: from outside the machine a loopback node asks for it too.
+            // lockedSettings: the settings the wizard shows but cannot change, each with the reason
+            // (services/setup-env.ts lockedSetupSettings).
             res.json(success(config.nodeId, {
                 needsSetup,
                 setupCodeRequired: needsSetup && setupCodeRequired(config, fromNodeMachine(req)),
                 nodeId: config.nodeId,
                 nodeType: config.nodeType,
                 port: config.port,
+                genesisUrl: config.genesisUrl ?? null,
+                ...(needsSetup ? { lockedSettings: lockedSetupSettings(process.env, envFileAtStart(), canRestart()) } : {}),
             }));
         } catch (err) {
             logger.error('Setup status check failed', errorFields(err));
@@ -147,6 +166,69 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             res.type('text/html').send(html);
         } else {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Setup wizard page not found'));
+        }
+    });
+
+    // POST /v1/setup/settings — save the server settings to a new .env and restart the node, before
+    // the first account exists, so the account is created on them. The same checks as the init: no
+    // owner yet, and the one-time code on a node others can reach, which this route checks and does
+    // not use (the restart hands it to the new process, server-bootstrap/relaunch.ts).
+    router.post('/v1/setup/settings', async (req, res) => {
+        if (!checkSetupIp(req, res)) return;
+        try {
+            const existingOwners = (await storage.listOwners()).filter(o => o.name !== 'anonymous');
+            if (existingOwners.length > 0) {
+                res.status(403).json(error(config.nodeId, 'ALREADY_CONFIGURED', 'This node is already configured. Setup can only run once.'));
+                return;
+            }
+            const codeRefusal = setupCodeRefusal(config, req.body?.setupCode, fromNodeMachine(req));
+            if (codeRefusal) {
+                res.status(403).json(error(config.nodeId, codeRefusal.code, codeRefusal.message));
+                return;
+            }
+            const parsed = parseSetupNodeSettings(req.body);
+            if (!parsed.ok) {
+                res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.problem));
+                return;
+            }
+            const changed = changedSetupSettings(parsed.settings, config);
+            if (changed.length === 0) {
+                res.json(success(config.nodeId, {
+                    restarting: false,
+                    settings: setupSettingOutcomes(parsed.settings, config, { written: true }),
+                    message: 'Nothing to save: the server already runs with these settings.',
+                }, [{ description: 'Create the first account', method: 'POST', url: '/v1/setup/init' }]));
+                return;
+            }
+            // Refuse before writing: a setting the restart would not change stays as it is.
+            const locks = lockedSetupSettings(process.env, envFileAtStart(), canRestart());
+            const locked = changed.filter(s => locks[s]);
+            const target = envFileAtStart()?.writeTo;
+            if (locked.length > 0 || !target) {
+                res.status(409).json(error(config.nodeId, 'SETTING_LOCKED',
+                    locked.map(s => `${SETUP_SETTING_LABEL[s]}: ${locks[s]}`).join(' ') || 'This server cannot save its settings.'));
+                return;
+            }
+            if (existsSync(target)) {
+                res.status(409).json(error(config.nodeId, 'SETTING_LOCKED', 'A .env file appeared after the server started, and the setup does not overwrite it. Restart the server to use it.'));
+                return;
+            }
+            writePrivateFile(target, buildSetupEnv(parsed.settings, config, new Date().toISOString()));
+            logger.info('Setup wizard saved the server settings to .env; the node restarts now', {
+                path: target, settings: changed.map(s => SETUP_SETTING_LABEL[s]),
+            });
+            const port = parsed.settings.port ?? config.port;
+            // The answer first, then the restart: the stop drains this request before it closes.
+            res.once('finish', () => { requestRestart(); });
+            res.status(202).json(success(config.nodeId, {
+                restarting: true,
+                settings: setupSettingOutcomes(parsed.settings, config, { written: true }),
+                port,
+                message: `Saved: ${changed.map(s => SETUP_SETTING_LABEL[s]).join(', ')}. The server restarts now and uses them; then create the first account.`,
+            }, [{ description: 'Wait until the server answers with the new settings', method: 'GET', url: '/v1/setup/status' }]));
+        } catch (err) {
+            logger.error('Setup settings failed', errorFields(err));
+            res.status(500).json(error(config.nodeId, 'INTERNAL', 'The settings could not be saved. Please try again.'));
         }
     });
 
@@ -183,6 +265,15 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 return;
             }
             const { locale } = nodeSettings.settings;
+            // The account is created on the settings the node runs with. A setting that differs is
+            // saved first, with POST /v1/setup/settings and the restart it starts; created here, the
+            // account kept the old node id in its address after the restart.
+            const changed = changedSetupSettings(nodeSettings.settings, config);
+            if (changed.length > 0) {
+                res.status(409).json(error(config.nodeId, 'SETTINGS_NOT_APPLIED',
+                    `These server settings differ from the ones the server runs with: ${changed.map(s => SETUP_SETTING_LABEL[s]).join(', ')}. Save them first with POST /v1/setup/settings; the server restarts with them, and then this call creates the account on them.`));
+                return;
+            }
 
             // Validate owner object
             if (!owner || typeof owner !== 'object') {
@@ -303,44 +394,9 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 ...newAgentClearance(config),
             });
 
-            // 5. Write .env file with config values (best effort), at mode 0600: it is the file the
-            //    node reads its secrets from once the operator adds them. What happened is reported
-            //    per setting below, because the running node takes none of them (QA audit F1-03).
-            let envWrite: SetupEnvWrite;
-            try {
-                const envContent = buildSetupEnv(nodeSettings.settings, config, now);
-
-                // Try to find or create .env in the project root
-                const envCandidates = [
-                    join(__dirname_setup, '..', '..', '.env'),      // dev: src/routes/../../.env
-                    join(__dirname_setup, '..', '..', '..', '.env'), // dist: dist/src/routes/../../../.env
-                ];
-                let envPath = envCandidates.find(p => existsSync(p));
-                if (!envPath) {
-                    // Create in the first candidate location (project root)
-                    envPath = envCandidates[0];
-                }
-                // Only write if no .env exists yet (don't overwrite existing config)
-                if (!existsSync(envPath)) {
-                    writePrivateFile(envPath, envContent);
-                    logger.info('Setup wizard wrote .env file', { path: envPath });
-                    envWrite = { written: true };
-                } else {
-                    envWrite = { written: false, reason: 'A .env configuration file already exists, and setup does not overwrite it.' };
-                }
-            } catch (envErr) {
-                // Non-fatal: .env writing is best-effort
-                logger.warn('Setup wizard could not write .env file', errorFields(envErr));
-                envWrite = { written: false, reason: 'The .env file could not be written; the node log says why.' };
-            }
-            const settings = setupSettingOutcomes(nodeSettings.settings, config, envWrite);
-            const dropped = settings.filter(o => o.status === 'not_written');
-            if (dropped.length > 0) {
-                logger.warn('Setup wizard: node settings were not saved; the node keeps its current values', {
-                    settings: dropped.map(o => ({ setting: o.setting, requested: o.requested, running: o.running })),
-                    reason: dropped[0].reason,
-                });
-            }
+            // 5. Every setting sent equals the running one (refused above otherwise), so the answer
+            //    reports each as unchanged and nothing waits for a restart.
+            const settings = setupSettingOutcomes(nodeSettings.settings, config, { written: true });
 
             // 6. An OWNER session for auto-login, which is what the wizard does with it: it stores the
             //    token and sends the browser to the portal.
