@@ -154,12 +154,12 @@ export async function mintLinkInvite(
  * code whose network or role is gone before the code is spent (invariant 14). Null for anything
  * else, the same for every kind of miss.
  */
-export async function peekInviteNetwork(storage: Storage, token: unknown): Promise<{ network: string; role: string } | null> {
+export async function peekInviteNetwork(storage: Storage, token: unknown): Promise<{ network: string; role: string; owner?: string } | null> {
   if (typeof token !== 'string' || !token.trim()) return null;
   try {
     const invite = (await storage.getMemory(LINK_INVITE_GAII, keyFor(token.trim())))?.value as unknown as LinkInviteRecord | undefined;
     if (!invite?.network || invite.consumedAt || new Date(invite.expiresAt).getTime() <= Date.now()) return null;
-    return { network: invite.network, role: invite.role ?? '' };
+    return { network: invite.network, role: invite.role ?? '', ...(invite.owner ? { owner: invite.owner } : {}) };
   } catch (err) {
     logger.warn('peekInviteNetwork: no answer after a failed read', { error: String(err) });
     return null;

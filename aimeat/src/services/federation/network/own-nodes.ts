@@ -25,6 +25,7 @@
  *   const out = await ownNodeCode(deps, caller.owner, { network, kind });   // REST, MCP and CLI
  *   await sweepOwnNodes(deps);   // server-bootstrap/service-init.ts, with the network sync
  * @version-history
+ *   2026-12-16 — The round names an erased person no more on their withdrawn own nodes (forgetOwnNodeOwner; change-prover question on phase C).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.1).
  */
 import type { PeerTier } from '../tiers.js';
@@ -32,7 +33,9 @@ import { coerceTier } from '../tiers.js';
 import { mintLinkInvite, listLinkInvites } from '../../link-invites.js';
 import { logger } from '../../../utils/logger.js';
 import { OWN_NODE_KINDS, type OwnNodeKind, type OwnNodesRule } from './documents.js';
-import { getHubNetwork, listHubNetworks, setHubOwnNodes, isLiveMember, NetworkStoreError, type HubNetwork } from './store.js';
+import { getHubNetwork, listHubNetworks, setHubOwnNodes, isLiveMember, forgetOwnNodeOwner, NetworkStoreError, type HubNetwork } from './store.js';
+import { findMemberAccount } from '../member-account/lookup.js';
+import { localAccountOf, runAsNode } from '../../../utils/gaii.js';
 import { ownNodePerson, ownNodeRuleFor, ownerIsLive, ownedLive } from './own-nodes-rule.js';
 import { ownNodesProblem, revokeOp, type NetworkDeps } from './operations.js';
 
@@ -155,6 +158,16 @@ async function whyNot(deps: NetworkDeps, network: HubNetwork, m: HubNetwork['mem
   return null;
 }
 
+/** True while an account for `person` exists here at all, closed or not (an erased one is gone). */
+async function accountExists(deps: NetworkDeps, person: string): Promise<boolean> {
+  if (person.slice(person.lastIndexOf('@') + 1) === deps.config.nodeId) {
+    // Read as this node, so the answer is the same inside a request and in the hub's round.
+    const name = runAsNode(deps.config.nodeId, () => localAccountOf(person));
+    return !!name && !!(await deps.storage.getOwner(name));
+  }
+  return !!(await findMemberAccount(deps.storage, person));
+}
+
 /**
  * The hub's round: withdraw every own node whose person's account is closed, whose person's home node
  * left the network, or whose kind the rule no longer allows. Never throws; answers how many went.
@@ -167,9 +180,18 @@ export async function sweepOwnNodes(deps: NetworkDeps): Promise<number> {
         const why = await whyNot(deps, network, m);
         if (!why) continue;
         const out = await revokeOp(deps, { network: network.id, nodeId: m.nodeId });
-        if (out.ok) { n++; logger.info('An own node was withdrawn', { network: network.id, node: m.nodeId, owner: m.owner, why }); }
+        if (out.ok) { n++; logger.info('An own node was withdrawn', { network: network.id, node: m.nodeId, why }); }
       } catch (err) {
         logger.warn('An own node could not be checked', { network: network.id, node: m.nodeId, error: (err as Error).message });
+      }
+    }
+    // A person whose account is gone, not only closed, is named no more on their withdrawn own nodes.
+    const named = new Set(network.members.filter(x => x.owner && x.owner !== 'erased' && x.revokedAt).map(x => x.owner as string));
+    for (const person of named) {
+      try {
+        if (!(await accountExists(deps, person))) await forgetOwnNodeOwner(deps.storage, network.id, person);
+      } catch (err) {
+        logger.warn('A withdrawn own node\'s person could not be checked', { network: network.id, error: (err as Error).message });
       }
     }
   }

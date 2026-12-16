@@ -103,6 +103,27 @@ export async function openJoinInvite(
   return { ok: true, tier: coerceTier(role.tier), invite: { network: network.id, role: role.id } };
 }
 
+/**
+ * May `nodeId`, whose link here is parked, come back with this kind of admission? Only when a network
+ * this node runs withdrew it under the same key, and the admission is of the kind it was in: any code
+ * of the network's operator, an own-node code of the same person, or an open role it held. A peer the
+ * operator parked by hand while it was a live member stays parked (OPERATOR_PARKED; change-prover
+ * finding on federation phase C, 2026-12-16).
+ */
+export async function mayRejoinNetwork(
+  storage: Storage, nodeId: string, publicKey: string, admission: { network: string; owner?: string; open?: boolean },
+): Promise<boolean> {
+  const network = await getHubNetwork(storage, admission.network);
+  if (!network) return false;
+  const entries = network.members.filter(m => m.nodeId === nodeId);
+  if (entries.length === 0 || entries.some(m => isLiveMember(m))) return false;
+  const last = entries.reduce((a, b) => (a.issuedAt > b.issuedAt ? a : b));
+  if (!last.revokedAt || last.publicKey !== publicKey) return false;
+  if (admission.open) return network.roles.some(r => r.id === last.role && r.join === 'open');
+  if (admission.owner) return last.owner === admission.owner;
+  return true;
+}
+
 export async function admitToNetwork(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>,
   invite: { network?: string; role?: string; owner?: string; ownKind?: string; tags?: string[] },

@@ -30,7 +30,7 @@ import { sign } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
-import { getMembership } from '../src/services/federation/network/store.js';
+import { getHubNetwork, getMembership } from '../src/services/federation/network/store.js';
 import { sweepOwnNodes } from '../src/services/federation/network/own-nodes.js';
 import { bootNode, setupOperator, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
@@ -195,15 +195,31 @@ try {
         assert(await sweepOwnNodes(deps) === 1, 'the round withdraws one node');
         assert(!(await hubNet()).members.some((m: any) => m.node_id === O2_ID), 'O2 is gone with its person\'s home node');
 
+        // Another person cannot take p1's withdrawn node as their own: the code is made, the node is refused.
         const p3 = await registerOwner(K.baseUrl, `ownp3${stamp}`);
-        const code = await codeFor(p3.token, 'backup');
-        assert(code.status === 201, `p3 code: ${code.status} ${JSON.stringify(code.body)}`);
+        const p3code = await codeFor(p3.token, 'backup');
+        assert(p3code.status === 201, `p3 code: ${p3code.status} ${JSON.stringify(p3code.body)}`);
+        const taken = await join(O1, p3code.body.data.code);
+        assert(taken.status === 409, `O1 is not p3's to take: ${taken.status} ${JSON.stringify(taken.body).slice(0, 300)}`);
+        assert(!(await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'O1 stays out');
+        // p1 attaches O1 again with a code of their own; when p1's account is closed, K's round withdraws it.
+        const code = await codeFor(p1.token, 'backup');
+        assert(code.status === 201, `p1 code: ${code.status} ${JSON.stringify(code.body)}`);
         const again = await join(O1, code.body.data.code);
-        assert(again.status === 201, `O1 joins again as p3's own node: ${again.status} ${JSON.stringify(again.body).slice(0, 400)}`);
-        const off = await K.json(`/v1/admin/owners/${p3.name}/disable`, { method: 'POST', headers: auth(K.ownerToken), body: '{}' });
-        assert(off.status === 200, `close p3: ${off.status} ${JSON.stringify(off.body)}`);
-        assert(await sweepOwnNodes(deps) === 1, 'the round withdraws p3\'s node');
+        assert(again.status === 201, `O1 joins again as p1's own node: ${again.status} ${JSON.stringify(again.body).slice(0, 400)}`);
+        assert((await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'K lists O1 again');
+        const off = await K.json(`/v1/admin/owners/${p1.name}/disable`, { method: 'POST', headers: auth(K.ownerToken), body: '{}' });
+        assert(off.status === 200, `close p1: ${off.status} ${JSON.stringify(off.body)}`);
+        assert(await sweepOwnNodes(deps) === 1, 'the round withdraws p1\'s node');
         assert(!(await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'O1 is gone with its person\'s account');
+        // Once p1's account is erased, not only closed, K names p1 no more on the withdrawn entries.
+        const p1Ghii = `${p1.name}@${K_ID}`;
+        const named = async () => ((await getHubNetwork(K.storage, NET))?.members ?? []).filter(m => m.owner === p1Ghii).length;
+        assert(await named() >= 1, 'the withdrawn entries still name p1 while the account is only closed');
+        const erased = await K.json(`/v1/admin/owners/${p1.name}`, { method: 'DELETE', headers: auth(K.ownerToken) });
+        assert(erased.status === 200, `erase p1: ${erased.status} ${JSON.stringify(erased.body).slice(0, 200)}`);
+        await sweepOwnNodes(deps);
+        assert(await named() === 0, 'the withdrawn entries name p1 no more');
     });
 } finally {
     for (const s of servers) s.close();

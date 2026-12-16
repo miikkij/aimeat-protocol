@@ -29,7 +29,7 @@ import type { OwnNodesRule } from './documents.js';
 import { isLiveMember, type HubMember, type HubNetwork } from './store.js';
 import { homeOfMemberAccount } from '../member-account/lookup.js';
 import { findMemberAccount } from '../member-account/lookup.js';
-import { localAccountOf } from '../../../utils/gaii.js';
+import { localAccountOf, runAsNode } from '../../../utils/gaii.js';
 
 /** The person an own node is for: their home GHII, their home node, and whether they are the hub's own. */
 export interface OwnNodePerson { person: string; homeNode: string; local: boolean }
@@ -56,7 +56,8 @@ export function ownNodeRuleFor(network: HubNetwork, homeNode: string, hubId: str
 /** True while the person an own node names still has a live account here (theirs or a member account). */
 export async function ownerIsLive(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, person: string): Promise<boolean> {
   if (nodeOf(person) === config.nodeId) {
-    const name = localAccountOf(person);
+    // Read as this node, so the answer is the same inside a request and in the hub's round.
+    const name = runAsNode(config.nodeId, () => localAccountOf(person));
     const rec = name ? await storage.getOwner(name) : null;
     return !!rec && !rec.disabledAt;
   }

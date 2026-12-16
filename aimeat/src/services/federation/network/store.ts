@@ -16,7 +16,7 @@
  *   The rules a member works by are the signed text it last fetched, never a copy rebuilt locally,
  *   so a member cannot be made to act on rules the hub did not sign.
  * @structure NETWORK_GAII · HubNetwork · HubMember · Membership · createNetwork() · getHubNetwork() ·
- *   listHubNetworks() · setNetworkDistributionGroup() · setHubOwnNodes() · isLiveMember() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
+ *   listHubNetworks() · setNetworkDistributionGroup() · setHubOwnNodes() · forgetOwnNodeOwner() · isLiveMember() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
  *   saveMembership() · getMembership() · listMemberships() · updateMembershipDocuments() ·
  *   recordConnection() · markConnectionsDropped() · dropMembership()
  * @usage
@@ -258,6 +258,21 @@ export async function setHubOwnNodes(storage: Storage, id: string, rule: OwnNode
     else delete next.hubOwnNodes;
     return next;
   });
+}
+
+/**
+ * Take a person's address off the withdrawn own-node entries that name it, once that person's account
+ * here is erased (own-nodes.ts sweepOwnNodes): the entry stays as the record that the node was admitted
+ * and withdrawn, and names no person any more. Answers how many entries changed.
+ */
+export async function forgetOwnNodeOwner(storage: Storage, id: string, person: string): Promise<number> {
+  let n = 0;
+  await updateHub(storage, id, cur => {
+    n = cur.members.filter(m => m.owner === person && m.revokedAt).length;
+    if (n === 0) return cur;
+    return { ...cur, members: cur.members.map(m => (m.owner === person && m.revokedAt ? { ...m, owner: 'erased' } : m)) };
+  });
+  return n;
 }
 
 /** A live member: not withdrawn, not superseded by a renewal, not expired. */

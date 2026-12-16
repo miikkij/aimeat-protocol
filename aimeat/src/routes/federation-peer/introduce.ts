@@ -85,7 +85,7 @@ import { performKeyExchange } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
 import { deriveTierFlags, type PeerTier } from '../../services/federation/tiers.js';
 import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
-import { admitToNetwork, openJoinInvite } from '../../services/federation/network/admission.js';
+import { admitToNetwork, mayRejoinNetwork, openJoinInvite } from '../../services/federation/network/admission.js';
 import { applyNetworkRelations } from '../../services/federation/network/relations.js';
 import { appliedOf } from '../../services/federation/network/links.js';
 import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
@@ -358,10 +358,14 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             });
         };
         // A member the network withdrew keeps its link here parked (suspended), under the same key: a new
-        // code of a network this node runs brings it back, as a withdrawn member comes back with a new code
-        // (federation phase C.1; network/links.ts parks the row). An active link still refuses.
+        // admission of the kind it held brings it back, as a withdrawn member comes back with a new code
+        // (federation phase C.1; network/links.ts parks the row; admission.ts mayRejoinNetwork). A peer the
+        // operator parked by hand while a live member, and an active link, still refuse.
+        const rejoinCode = existingPeer && existingPeer.status === 'suspended' && existingPeer.publicKey === public_key && !opensNetwork
+            ? await peekInviteNetwork(storage, invite_token) : null;
         const rejoinsNetwork = !!existingPeer && existingPeer.status === 'suspended' && existingPeer.publicKey === public_key
-            && (!!opensNetwork || !!(await peekInviteNetwork(storage, invite_token)));
+            && (opensNetwork ? await mayRejoinNetwork(storage, node_id, public_key, { network: opensNetwork, open: true })
+                : !!rejoinCode && await mayRejoinNetwork(storage, node_id, public_key, { network: rejoinCode.network, owner: rejoinCode.owner }));
         if (existingPeer && existingPeer.status !== 'depeering' && existingPeer.status !== 'offline' && !rejoinsNetwork) {
             reportHeld('introduce');
             res.status(409).json(error(config.nodeId, 'CONFLICT', `Node "${node_id}" is already a peer`));

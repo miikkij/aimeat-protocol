@@ -148,7 +148,8 @@ export function registerCapabilitiesTools(
                 ...args,
                 sourceType: args.source_type,
                 visibility: 'public',
-                ...(words.length ? { alsoVisibilities: words } : { status: 'active' }),
+                status: 'active',
+                ...(words.length ? { alsoVisibilities: words } : {}),
             });
             const summary = result.capabilities.map(c => ({
                 id: c.id, name: c.name, summary: c.summary,
