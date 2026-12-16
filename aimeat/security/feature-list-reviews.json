@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:8bfd1a02631913b6911b89c6"
+      "digest": "sha256:ec7d1380d3ff5e581c39a263"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-16",

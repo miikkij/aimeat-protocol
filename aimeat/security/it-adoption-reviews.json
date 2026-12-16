@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:85a4f9b002a3332af58a26a5"
+      "digest": "sha256:9e441ef888b4e7b60a0f0491"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-16",
@@ -332,7 +332,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:ba73147f9557eabb9e9a3c84"
+      "digest": "sha256:a696955679e85665c79c83d5"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
