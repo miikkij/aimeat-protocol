@@ -46,7 +46,7 @@ import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helper
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
-import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
@@ -419,7 +419,10 @@ try {
     await test('B.3 refusal: a person of another server with no member account here is refused from a group, and no group is made', async () => {
         const stranger = `nobody${stamp}@${H_ID}`;
         const g = await V.json('/v1/messages/groups', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ members: [stranger], subject: `Nobody ${stamp}`, body: 'Hello.' }) });
-        assert(g.status >= 400 && JSON.stringify(g.body).includes('member account'), `refused: ${g.status} ${JSON.stringify(g.body).slice(0, 300)}`);
+        expectRefusal(g, 400, 'NO_MEMBERS');
+        assert(JSON.stringify(g.body).includes('CROSS_NODE_UNSUPPORTED') && JSON.stringify(g.body).includes('member account'), `the reason names the member account: ${JSON.stringify(g.body).slice(0, 300)}`);
+        const list = await V.json('/v1/messages/conversations', { headers: auth(V.ownerToken) });
+        assert(list.status === 200 && !JSON.stringify(list.body).includes(`Nobody ${stamp}`), `no group was made: ${list.status} ${JSON.stringify(list.body).slice(0, 300)}`);
     });
 } finally {
     for (const s of servers) s.close();
