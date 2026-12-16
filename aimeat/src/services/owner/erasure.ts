@@ -30,6 +30,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-16 — step() moved to ./erasure-step.ts (the 800-line limit); the move changed nothing.
+ *   2026-12-16 — The step publications removes the person's publications and the publications they follow
+ *     (services/federation/publications/store.ts, federation phase E).
  *   2026-12-16 — The step external_mark removes the outsider mark (services/account/external.ts), so the
  *     next person who registers the freed name is not an outsider (change-prover run on federation phase D).
  *   2026-12-15 — The step mandate_book removes the person's mandate book (`sys:mandate` book.<ghii>,
@@ -294,31 +297,15 @@ import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
 import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
 import { forgetExternalMark } from '../account/external.js';
+import { erasePublicationsOf } from '../federation/publications/store.js';
 import { forgetPendingErasure, isErasureReservation, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
+import { step } from './erasure-step.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
   deletionLog: string[];
   /** The clean-up steps that failed, when there were some: the name stays reserved (erasure-pending.ts). */
   nameReservedFor?: string[];
-}
-
-/** Run one clean-up step, recording what it cleared and never letting a broken subsystem block the
- *  erasure. A step that throws is logged and skipped; the label stays out of the log so the caller
- *  can see what did NOT happen. */
-async function step(label: string, fn: () => Promise<string | null>, log: string[], storage: Storage, failed: string[]): Promise<void> {
-  try {
-    // A savepoint per step: on PostgreSQL a statement the database rejects would otherwise mark the
-    // whole transaction failed, and deleteOwner at the end would throw, so one broken step blocked
-    // the whole erasure, the opposite of what the header promises (QA audit E6-01).
-    const entry = await inSavepoint(storage, fn);
-    if (entry) log.push(entry);
-  } catch (err) {
-    // Every step removes rows stored under the name or the GHII it gives, so a failed one keeps the
-    // name reserved (erasure-pending.ts; F-2eeac82ed3).
-    failed.push(label);
-    logger.warn('eraseOwner: step failed, continuing', { step: label, error: String(err) });
-  }
 }
 
 /**
@@ -786,6 +773,10 @@ export async function eraseOwner(
     // which the cascade never sees. The Messages threads go with the person's mailbox.
     // The outsider mark is keyed by the account name, which a new person can take (account/external.ts).
     await step('external_mark', async () => (await forgetExternalMark(storage, name)) ? 'external_mark' : null, deletionLog, storage, failed);
+
+    // A person's publications to partners and the ones they follow (federation phase E): kept under the
+    // node's own namespace, keyed by the account name.
+    await step('publications', async () => { const n = await erasePublicationsOf(storage, name); return n ? `publications:${n}` : null; }, deletionLog, storage, failed);
 
     await step('app_feedback_given', async () => {
       const n = await eraseFeedbackGivenBy(storage, ghii);
