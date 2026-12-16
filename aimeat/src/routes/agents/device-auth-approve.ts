@@ -11,6 +11,11 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-16 — The new key of a re-approval clears the ML-DSA-65 pin of the old one in every case
+ *     (services/agent/credential-cut.ts newAgentKey; coherence C2), and `endOtherSessions` is the shared
+ *     cut (endAgentCredentials, remark 1): for a new device taking the agent over it also ends the
+ *     delivery targets the old holder registered (coherence C3). An agent proving its return keeps them.
+ *     The published card follows the key by its read rule (coherence C1). Security review portion 18.
  *   2026-12-16 — A re-approval writes the agent's scope list only over the list it read
  *     (services/scope/list-swap.ts changeScopeList); when another writer changed it meanwhile, the grant
  *     is worked out again from the stored list by the same rules, so a word the owner removed in between
@@ -66,8 +71,9 @@ import { scopeIsCovered, SCOPES_OUTSIDE_WILDCARD, exceedsCeiling } from '../../u
 import { recordAgentScopeRequest } from '../../services/agent/refusals.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance, clearanceBoundByApprover } from '../../services/agent/clearance.js';
-import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { logger } from '../../utils/logger.js';
+import { endAgentCredentials, newAgentKey } from '../../services/agent/credential-cut.js';
+import { patApprovalHooks } from './pat-approval-hooks.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
@@ -242,21 +248,27 @@ export async function approveDeviceAuth(
     if (swapped) grantedScopes = swapped.after;
     const heldClearance = existing.clearance ?? null;
     const clearance = await bound(heldClearance);
-    await storage.updateAgent(gaii, {
-      publicKey: keyPair.publicKey,
+    const fields = {
       lastSeen: now,
       ...(clearance !== heldClearance ? { clearance } : {}),
-      // Every credential issued before now stops, the new one below is issued after (auth/agent-alive.ts).
-      ...(opts.endOtherSessions ? { credentialsValidAfter: now } : {}),
       ...(opts.approvedByPat !== undefined ? { approvedByPat: opts.approvedByPat } : {}),
-    });
+    };
     if (opts.endOtherSessions) {
-      // As a key rotation does (routes/agents/rekey.ts): the sessions, the MCP OAuth refresh tokens,
-      // the open tunnel and the open MCP sessions of the agent end before the new credential exists.
-      await storage.revokeSessionsByGaii(gaii);
-      await storage.deleteOAuthRefreshTokensByGaii(gaii);
-      try { nodeContext().tunnel?.closeForGaii(gaii, 'rekeyed'); } catch (err) { logger.warn('device approve: tunnel close failed', { gaii, error: String(err) }); }
-      closeMcpSessionsForGaii(gaii);
+      // The shared cut a key rotation makes (services/agent/credential-cut.ts endAgentCredentials): the
+      // sessions, every credential issued before now (the new one below is issued after;
+      // auth/agent-alive.ts), the MCP OAuth refresh tokens, the open tunnel and the open MCP sessions
+      // end before the new credential exists. A new device taking the agent over is a new holder, so
+      // the delivery targets the old one registered end too; an agent coming back keeps its own.
+      await endAgentCredentials(storage, gaii, {
+        key: keyPair.publicKey, fields, holderChanged: !!opts.takeover, tunnel: 'rekeyed',
+        closeConnections: patApprovalHooks.closeConnections,
+      });
+    } else {
+      // The owner kept the agent's other sessions. The key still changes, and a new Ed25519 key drops
+      // the ML-DSA-65 pin of the old one (Core 2026-12 PQ-10; services/agent/credential-cut.ts
+      // newAgentKey): a pin left in place held the new holder to a post-quantum key it never had, so its
+      // key exchange was refused PQ_SIGNATURE_REQUIRED (security review portion 18, coherence C2).
+      await storage.updateAgent(gaii, { ...newAgentKey(keyPair.publicKey), ...fields });
     }
     // Re-approval is the other door that changes what an agent may do, and an agent being
     // re-approved is exactly the one likely to have a session open — an open MCP session AND an

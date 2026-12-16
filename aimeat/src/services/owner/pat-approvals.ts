@@ -25,7 +25,8 @@
  *     key (so the agent's private key signs in no more, POST /v1/auth/token), its ML-DSA-65 pin
  *     cleared, credentialsValidAfter set to now (auth/agent-alive.ts refuses every credential issued
  *     before it), its session rows revoked, its MCP OAuth refresh tokens deleted, its connector
- *     tunnel and open MCP sessions closed. The agent record, its permissions and its data stay; the
+ *     tunnel and open MCP sessions closed, its delivery targets (Agent v2 push targets) deleted, through
+ *     the one cut services/agent/credential-cut.ts endAgentCredentials. The agent record, its permissions and its data stay; the
  *     agent connects again through device authorization and the person approves it. DELETE
  *     /v1/agents/:name is not used: it deletes the agent's data.
  *   - App grant: the owner's revoke, DELETE /v1/app-grants/:grantId: `revoked` true and the refresh
@@ -42,12 +43,17 @@
  *
  *   TABLES. Agent / agents (publicKey, pqPublicKey, pqPinnedAt, credentialsValidAfter), Session /
  *   sessions (revoked), OAuthRefreshToken / oauth_refresh_tokens (the agent's rows, and the rows a
- *   token's consent made, deleted: they are credentials), AppGrant / app_grants (revoked,
+ *   token's consent made, deleted: they are credentials), AgentV2PushConfig / agent_v2_push_configs (an
+ *   ended agent's rows, deleted), AppGrant / app_grants (revoked,
  *   refreshTokenHash), EcosystemApp / ecosystem_apps (status).
  * @structure PAT_GONE · approvingPat · patStillLive · endAgentApproval · endAppGrantApproval · endEcosystemAppApproval ·
  *   endApprovalsOfPats
  * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/agents/pat-approval-hooks.ts
  * @version-history
+ *   2026-12-16 — endAgentApproval ends the agent through services/agent/credential-cut.ts
+ *     endAgentCredentials, the cut every key change shares, and its delivery targets end with it: they
+ *     posted the agent's turns to the address the ended holder chose (security review portion 18,
+ *     coherence C3, remark 1).
  *   2026-12-15 — agentApprovalPat asks credentialKind (services/caller-facts.ts) whether the session is
  *     an agent's, not the role list by hand (check:single-entry, agent-role).
  *   2026-12-15 — approvingPat also answers the token behind an agent's own session (the token the agent
@@ -64,6 +70,7 @@ import { generateKeyPair } from '../../auth/keypair.js';
 import { logger } from '../../utils/logger.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { credentialKind } from '../caller-facts.js';
+import { endAgentCredentials } from '../agent/credential-cut.js';
 
 /**
  * What closes a principal's live connections: its connector tunnel and its open MCP sessions, which
@@ -137,12 +144,13 @@ export async function endAgentApproval(storage: Storage, gaii: string, hooks: Pa
   // '' as "nothing pinned"; it stays so, and the enrolment refuses it while the approval's token is
   // gone (routes/agents-v2/enrolment.ts). A pinned key is replaced by one nobody holds.
   const publicKey = agent.publicKey ? (await generateKeyPair()).publicKey : '';
-  await storage.updateAgent(gaii, {
-    publicKey, pqPublicKey: null, pqPinnedAt: null, credentialsValidAfter: new Date().toISOString(),
+  // The shared cut (services/agent/credential-cut.ts): the key, its post-quantum pin cleared, the stamp,
+  // the session rows and MCP OAuth refresh tokens, and the live connections. Nobody holds the agent
+  // now, so its delivery targets end too: they posted its turns to the address the ended holder chose.
+  await endAgentCredentials(storage, gaii, {
+    key: publicKey, holderChanged: true, tunnel: 'rekeyed',
+    ...(hooks.closeConnections ? { closeConnections: (p: string) => closeConnections(hooks, p) } : {}),
   });
-  await storage.revokeSessionsByGaii(gaii);
-  await storage.deleteOAuthRefreshTokensByGaii(gaii);
-  closeConnections(hooks, gaii);
 }
 
 /** Revoke the app grant `grantId`, as the owner's DELETE /v1/app-grants/:grantId does. */

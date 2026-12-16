@@ -30,6 +30,10 @@
  * @structure SWEEP_PATHS · SweepDeps · SweepCounts · endAgent · sweepOperatorServices · operatorServicesAfterSettings
  * @usage await operatorServicesAfterSettings({ storage, config, closeMcpSessions }, appliedPaths);
  * @version-history
+ *   2026-12-16 — endAgent ends the agent's credentials through the shared cut
+ *     (services/agent/credential-cut.ts endAgentCredentials) in place of the same four steps by hand; its
+ *     open MCP sessions and delivery targets now end before the removal too (security review portion 18,
+ *     coherence remark 1).
  *   v1.3.0 — 2026-11-26 — The proof whatever the line's state (S4): a `removed` line whose agent lives is
  *     ended unless the entry is required; the person's off kept as a flag ends the agent once the entry is
  *     not required (S9); a required entry's agent gets back what the approval set (S10, ./required-restore.ts).
@@ -47,6 +51,7 @@ import { recordOperatorNodeAct } from '../operator/access-audit.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { emitToolListChanged } from '../resource-events.js';
 import { nodeContext } from '../node/context.js';
+import { endAgentCredentials } from '../agent/credential-cut.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { entriesNow, inAudience, isRequired, type ServiceEntryNow } from './entries.js';
@@ -75,10 +80,15 @@ export interface SweepCounts { service: string; ended: number; narrowed: number;
 export async function endAgent(deps: SweepDeps, account: string, gaii: string, agentName: string): Promise<void> {
   const { storage } = deps;
   await deps.beforeEnd?.(gaii);
-  await storage.updateAgent(gaii, { credentialsValidAfter: new Date().toISOString() });
-  await storage.revokeSessionsByGaii(gaii);
-  await storage.deleteOAuthRefreshTokensByGaii(gaii);
-  try { nodeContext().tunnel?.closeForGaii(gaii); } catch (err) { logger.warn('operator services: tunnel close failed', { gaii, error: String(err) }); }
+  // The shared cut (services/agent/credential-cut.ts endAgentCredentials), with the key kept: the
+  // agent is removed next. The service's hold ends, so its delivery targets go with it, and its tunnel
+  // is cut as a deleted agent's.
+  await endAgentCredentials(storage, gaii, {
+    holderChanged: true, tunnel: 'deleted',
+    closeConnections: (p) => {
+      try { nodeContext().tunnel?.closeForGaii(p, 'deleted'); } finally { deps.closeMcpSessions?.(p); }
+    },
+  });
   const out = await removeAgent(
     { storage, config: deps.config, closeMcpSessions: deps.closeMcpSessions ?? (() => 0) },
     { owner: account, principal: account, ownerInPerson: true }, agentName, { operatorServiceLine: 'leave' },

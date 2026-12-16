@@ -35,6 +35,12 @@
  * @structure registerAgentCardRoutes(router, config, storage)
  * @usage registerAgentCardRoutes(router, config, storage);
  * @version-history
+ *   2026-12-16 — A stored card that names an earlier key than the agent's record (after a rekey, a
+ *     device taking the agent over, the end of an approval) is not published: the card, the extended
+ *     card, jwks.json and card/info answer 404 NOT_FOUND until the holder of the new key issues the
+ *     card again with POST /v1/agents/:gaii/card (services/agent/card.ts cardFollowsKey). Before, the
+ *     node went on vouching for the old key, and another node pinned it on first sight (security
+ *     review portion 18, coherence C1).
  *   2026-12-16 — POST /v1/agents/:gaii/card refuses with 422 CARD_REJECTED a card whose owner, name,
  *     node, cardUri or jwksUri differ from the agent's record and this node's addresses
  *     (services/agent/card.ts cardIdentityDefects), so the node no longer signs a public card naming
@@ -63,7 +69,7 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isValidGAII, isForeignPrincipal } from '../../utils/gaii.js';
 import {
   readCardJws, verifyCardJws, publicCardProjection, signWithNodeKey, jwkThumbprint, base64KeyToJwkX,
-  cardUri, jwksUri, nodeKeyUri, cardIdentityDefects, type PublicAgentCard,
+  cardUri, jwksUri, nodeKeyUri, cardIdentityDefects, cardFollowsKey, type PublicAgentCard,
 } from '../../services/agent/card.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -104,6 +110,13 @@ export function registerAgentCardRoutes(router: Router, config: AimeatConfig, st
     const read = readCardJws(agent.cardJws);
     if (!read.ok || !read.card) {
       res.status(500).json(error(config.nodeId, 'CARD_UNREADABLE', 'The stored card cannot be read.'));
+      return null;
+    }
+    // The agent's key changed since this card was signed: the card names a key the agent no longer
+    // holds, so it is not published, with the same answer as no card (services/agent/card.ts
+    // cardFollowsKey). The holder of the new key issues it again with POST below.
+    if (!cardFollowsKey(agent, read.card)) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No published card for that agent.'));
       return null;
     }
     return { gaii, agent, card: read.card };

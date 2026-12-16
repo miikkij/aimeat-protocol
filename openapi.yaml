@@ -14922,9 +14922,12 @@ paths:
         waits for it (`waiting_for_connector` true), and the connector it was ordered to before is
         no longer offered it.
 
-        An agent that HOLDS A KEY gets a new one on the named connector. The agent's sessions end,
-        the new key is pinned over the old one, and the old connector's socket identity is detached,
-        so the old machine can no longer act as the agent. The named connector has to be connected
+        An agent that HOLDS A KEY gets a new one on the named connector. Every credential of the old
+        holder ends before the new key is pinned: its sessions, every token issued before the move
+        (an MCP OAuth access token among them), its MCP OAuth refresh tokens, its open MCP sessions,
+        and the delivery targets (push targets) the old machine registered; the old connector's
+        socket identity is detached, so the old machine can no longer act as the agent or hear its
+        turns. An AI connected as the agent over MCP OAuth asks the owner to approve it once more. The named connector has to be connected
         (DAEMON_NOT_CONNECTED otherwise), because the machine that takes an agent makes its key.
 
         The agent's record, definition, permissions, schedules and tasks are on the node and do not
@@ -15160,6 +15163,12 @@ paths:
         `/v1/agents/v2/enrol` answering them. The connector needs no new code. The grant has
         `kind: 'migrate'`, which is what lets the enrol route accept a v1 record and write
         `identityVersion: 2` in the same update that pins the key.
+
+        THE OLD CREDENTIAL ENDS WITH THE MOVE. When the key is pinned, every credential the agent
+        held before ends: its v1 bearer and session rows, every token issued before it (an MCP OAuth
+        access token among them), its MCP OAuth refresh tokens and its open MCP sessions. An AI
+        connected as the agent over MCP OAuth asks the owner to approve it once more. Its delivery
+        targets stay.
 
         A FAILED MIGRATION LEAVES THE AGENT EXACTLY AS IT WAS. Nothing is written before the
         connector answers — no pre-marking, no placeholder, no half-migrated row. With no connector
@@ -16358,6 +16367,12 @@ paths:
         If this node's signing key is unavailable the projection is served as plain JSON instead of a
         JWS. A caller can tell the two apart by content type.
 
+        A CARD FOLLOWS THE KEY. After the agent's key changes (the owner's rekey, a new device taking
+        the agent over, the end of an approval) the stored card names a key the agent no longer
+        holds, and this route, `/card/extended`, `/card/info` and `jwks.json` answer 404 NOT_FOUND,
+        as for an agent with no card, until the holder of the new key issues the card again with
+        POST on this path.
+
         The path segment is a full agent identity (`agent#owner@node`), url-encoded. A bare name is
         ambiguous across owners on a shared node.
       tags: [Identity]
@@ -16470,7 +16485,8 @@ paths:
         Public and unauthenticated, for the same reason as the card. The Ed25519 key, taken
         from the pinned card itself so the key set and the document it verifies cannot drift apart,
         and from 2026-12-03 the agent's ML-DSA-65 key (`kty: AKP`, `alg: ML-DSA-65`) once this node
-        has pinned it from a token exchange with `assertion_pq`.
+        has pinned it from a token exchange with `assertion_pq`. 404 NOT_FOUND while the stored card
+        names an earlier key than the agent holds (see GET /v1/agents/{gaii}/card).
       tags: [Identity]
       parameters:
         - name: gaii
@@ -17928,8 +17944,10 @@ paths:
                   description: >
                     An existing agent only: sign its other sessions out before the new credential is
                     issued, as a key rotation does (sessions, MCP OAuth refresh tokens, the open tunnel
-                    and MCP sessions). The consent surfaces offer it, checked, when a new device is
-                    taking the agent over.
+                    and MCP sessions). For a new device taking the agent over, the delivery targets
+                    (push targets) the old holder registered end too. The consent surfaces offer it,
+                    checked, when a new device is taking the agent over. Without it the old sessions
+                    and targets stay; the new key still drops the old key's ML-DSA-65 pin.
       responses:
         '200':
           description: Authorization decision recorded
@@ -18183,6 +18201,9 @@ paths:
                                         card_valid:
                                           type: boolean
                                           description: 'key-and-card only: the stored card parses and names this agent.'
+                                        card_published:
+                                          type: boolean
+                                          description: 'key-and-card only: the stored card names the key on record, so the node publishes it. False after a key change until the agent issues its card again (POST /v1/agents/{gaii}/card).'
                                         connected:
                                           type: boolean
                                           description: Holding a tunnel socket right now. Not part of the verdict; offline is not unhealthy.
@@ -19086,6 +19107,9 @@ paths:
         A rekey by a session on a personal access token is part of that token: revoking the token
         ends the new key's credentials, and the agent stays. A token revoked while the key is written
         answers 401 and hands out no key.
+        The agent's ML-DSA-65 pin goes with the old key. A key-and-card agent's published card and
+        key set (GET /v1/agents/{gaii}/card, jwks.json) answer 404 until the holder of the new key
+        issues the card again (POST /v1/agents/{gaii}/card). Its delivery targets stay.
       tags: [Identity]
       security:
         - BearerAuth: []

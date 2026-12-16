@@ -23,6 +23,7 @@
  * @structure
  *   - cardUri / jwksUri / nodeKeyUri — where this node serves a card, its key set and the node key
  *   - cardIdentityDefects — the card's identity and addresses held to the owner and this node
+ *   - cardFollowsKey — whether the stored card names the key on the agent's record
  *   - jwkThumbprint / ed25519Jwk / base64KeyToJwkX — key shapes
  *   - readCardJws — parse a compact JWS without trusting it
  *   - verifyCardJws — verify against a NAMED key
@@ -32,6 +33,9 @@
  *   const read = readCardJws(jws);
  *   const ok = await verifyCardJws(jws, read.card.publicKey);
  * @version-history
+ *   2026-12-16 — cardFollowsKey: a stored card whose key is not the record's is not published, so a key
+ *     change stops the node vouching for the old key until the new holder issues the card again
+ *     (security review portion 18, coherence C1).
  *   2026-12-16 — cardIdentityDefects: the owner, node and identity checks the enrolment route makes,
  *     plus cardUri and jwksUri held to this node's own addresses; the card re-issue asks it, so the
  *     node no longer signs a public card naming another owner, name, node or address (security
@@ -91,6 +95,19 @@ export function cardIdentityDefects(card: AgentCard, owner: string, nodeId: stri
     defects.push({ field: 'jwksUri', reason: 'Must be the address this node serves the agent\'s key set at.' });
   }
   return defects;
+}
+
+/**
+ * Does the stored card name the key on the agent's record? A key change (a rekey, a device taking the
+ * agent over, the end of an approval) writes a new key and cannot write a new card: the card is signed
+ * by the agent's own key, which the node does not hold. A card that names an earlier key is not
+ * published (routes/agents-v2/card.ts), because the node would vouch, under its own key, for a key
+ * nobody may use as the agent any more, and another node would pin it on first sight
+ * (services/a2a/foreign.ts). The holder of the new key publishes a card again with POST
+ * /v1/agents/:gaii/card, which takes a card whose key is the record's.
+ */
+export function cardFollowsKey(agent: { publicKey?: string | null }, card: Pick<AgentCard, 'publicKey'>): boolean {
+  return !!agent.publicKey && card.publicKey.x === base64KeyToJwkX(agent.publicKey);
 }
 
 /** The RFC 7638 thumbprint of an Ed25519 public key given as raw base64url. */

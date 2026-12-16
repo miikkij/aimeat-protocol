@@ -32,6 +32,9 @@
  *   const out = await publishAgentOffers({ storage, config }, caller, 'trader', offers);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-16 — PUT /v1/agents/:name/offers (routes/agents/offers.ts) publishes through
+ *     publishAgentOffers, so both surfaces share this sequence and the second copy the v1.0.0 line
+ *     names is gone (security review portion 18, F-7094b52d45).
  *   2026-12-16 — loadAgentOffers answers `recordVersion` and publishAgentOffers takes
  *     `expectedRecordVersion`: a caller that reads, patches one offer and writes the document back
  *     writes on the version it read, so a change another principal of the same owner stored in
@@ -39,8 +42,8 @@
  *   v1.1.0 — 2026-09-13 — The result carries `exchange`, the projection's report for this document,
  *     so the MCP offer tool can say what listed and what was skipped.
  *   v1.0.0 — 2026-08-11 — Extracted from mcp/commerce.ts (August 2026 MCP audit, step 8). The REST
- *     route routes/agents/offers.ts still holds the second copy of the same sequence; pointing it
- *     here is a one-line change that belongs to whoever owns that file.
+ *     route routes/agents/offers.ts then held the second copy of the same sequence, until it was
+ *     pointed here on 2026-12-16 (the line above).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';

@@ -23,6 +23,9 @@
  * @structure CredentialHealth · credentialHealthForOwner(storage, config, agents)
  * @usage const health = await credentialHealthForOwner(storage, config, agents);
  * @version-history
+ *   2026-12-16 — `card_published`: false when a key-and-card agent's stored card names an earlier key
+ *     than its record, which the node then does not publish, and the summary says so; the state is
+ *     unchanged (security review portion 18, coherence C1).
  *   2026-12-05 — An agent its organisation's identity provider connected reads as `ok`: it holds no
  *     session row, and the v1 branch called that a sign-in that ran out.
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -31,7 +34,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { readCardJws } from './card.js';
+import { readCardJws, cardFollowsKey } from './card.js';
 import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 
@@ -68,6 +71,13 @@ export interface CredentialHealth {
   key_pinned: boolean;
   /** v2 only: the stored card parses and names the same agent. */
   card_valid: boolean;
+  /**
+   * v2 only: the stored card names the key on the agent's record, so the node publishes it. False after
+   * a key change (a rekey, a device taking the agent over) until the agent issues its card again with
+   * POST /v1/agents/:gaii/card (services/agent/card.ts cardFollowsKey). Not part of the verdict: the
+   * agent signs in with its key either way.
+   */
+  card_published: boolean;
   /** Holding a tunnel socket at this moment. Not part of the verdict: offline is not unhealthy. */
   connected: boolean;
   /**
@@ -110,6 +120,7 @@ export async function credentialHealthForOwner(
       const keyPinned = !!agent.publicKey;
       const read = agent.cardJws ? readCardJws(agent.cardJws) : null;
       const cardValid = !!read?.ok && read.card?.gaii === agent.gaii;
+      const cardPublished = cardValid && !!read?.card && cardFollowsKey(agent, read.card);
       // A v2 agent that never enrolled is `never`, not `dead`: nothing expired, it was simply never
       // finished. The two want different actions from the person reading the row.
       const state: CredentialHealth['state'] = !agent.enrolledAt
@@ -122,11 +133,12 @@ export async function credentialHealthForOwner(
         // A key-holding agent has no credential expiry to report: it mints one when it needs one.
         expires_at: null, days_left: null,
         live_sessions: live?.count ?? 0,
-        key_pinned: keyPinned, card_valid: cardValid, connected,
+        key_pinned: keyPinned, card_valid: cardValid, card_published: cardPublished, connected,
         summary:
           state === 'never' ? 'Created, and its connector has not accepted it yet.'
             : state === 'dead' ? 'Its key is missing, so it cannot sign in. Create it again.'
               : state === 'unreadable' ? 'Its card cannot be read. Ask whoever runs this for help.'
+                : !cardPublished ? 'Signs itself in with its new key. Its card names its earlier key, so it is not published until the agent issues it again.'
                 : connected ? 'Signs itself in with its own key, and is connected now.'
                   : 'Signs itself in with its own key whenever it needs to.',
       };
@@ -142,7 +154,7 @@ export async function credentialHealthForOwner(
         kind: 'device-token', state: 'ok',
         expires_at: null, days_left: null,
         live_sessions: live?.count ?? 0,
-        key_pinned: false, card_valid: false, connected,
+        key_pinned: false, card_valid: false, card_published: false, connected,
         summary: 'Signs in through its organisation\'s identity provider each time, so it holds no sign-in of its own.',
       };
       continue;
@@ -169,7 +181,7 @@ export async function credentialHealthForOwner(
       expires_at: live ? new Date(live.latest).toISOString() : null,
       days_left: live ? days : null,
       live_sessions: live?.count ?? 0,
-      key_pinned: false, card_valid: false, connected,
+      key_pinned: false, card_valid: false, card_published: false, connected,
       summary:
         state === 'never' ? 'Never connected. Run the connect step to connect it.'
           : state === 'dead' ? 'Its sign-in has run out, so it cannot sign in any more. Connect it again.'

@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-agent-holder-change.ts and e2e-agent-key-change.ts join the list (not the guard tier): a
+ *     move, a migration, a rekey, a device takeover and the end of an approval end the old holder's
+ *     credentials, card and delivery targets, and the new holder works at once (security review portion 18).
  *   2026-12-16 -- e2e-mcp-a1d-twin-shapes.ts joins the list (not the guard tier): data map, beneficiary and
  *     organism repair tools answer as their REST twins (security review portion 17, coherence remarks 8, 18, 19, 21).
  *   2026-12-16 -- e2e-mcp-exchange-twins.ts joins the list (not the guard tier): the EXCHANGE and wallet
@@ -1183,6 +1186,10 @@ const ALL_SUITES = [
     // A move ends the agent's open MCP stream, and the key the connector made connects again
     // (coherence C4). Opens real tunnels.
     'test/e2e-agent-connector-move-stream.ts',
+    // A move, a migration, a rekey, a device takeover and the end of an approval end the old holder's
+    // credentials, published card and delivery targets; the new holder works at once. Opens real tunnels.
+    'test/e2e-agent-holder-change.ts',
+    'test/e2e-agent-key-change.ts',
     'test/e2e-agent-propose-mcp.ts',       // an agent proposed over MCP: refused to the agent and another owner, created by the owner's approval
     // The programs a computer may start for its agents: reported by each agent, asked of the owner,
     // allowed and stopped on REST and MCP, and the decision delivered over the tunnel. Opens real tunnels.

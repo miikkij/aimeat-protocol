@@ -94,6 +94,8 @@
         "aimeat/src/services/operator-services/eligibility.ts",
         "aimeat/src/services/operator-services/person-switch.ts",
         "aimeat/src/services/operator-services/sweep.ts",
+        "aimeat/src/services/agent/credential-cut.ts",
+        "aimeat/src/routes/agents-v2/card.ts",
         "aimeat/src/services/operator-services/write-fence.ts",
         "aimeat/src/services/operator-services/listing.ts",
         "aimeat/src/services/operator-services/required.ts",
@@ -115,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:ce997a37b76a01192ae99ab4"
+      "digest": "sha256:f7bfa2676a01fcaa6a5f3d61"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-16",
@@ -460,7 +462,9 @@
       "aimeat/src/config/operator-services.ts": "c9ea54e2f220d3ab",
       "aimeat/src/services/operator-services/eligibility.ts": "c4b7c0cbbd53f8e1",
       "aimeat/src/services/operator-services/person-switch.ts": "97e549e9fd995443",
-      "aimeat/src/services/operator-services/sweep.ts": "dbd51979b04db101",
+      "aimeat/src/services/operator-services/sweep.ts": "a9b502bfd436d6d4",
+      "aimeat/src/services/agent/credential-cut.ts": "c5b957fda58fe7fa",
+      "aimeat/src/routes/agents-v2/card.ts": "b1bec8da97c31f06",
       "aimeat/src/services/operator-services/write-fence.ts": "72d8330cf4d6c0f9",
       "aimeat/src/services/operator-services/listing.ts": "033af10196721372",
       "aimeat/src/services/operator-services/required.ts": "7b1b11c5ebc18961",

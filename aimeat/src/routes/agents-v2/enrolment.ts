@@ -34,6 +34,13 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-16 — A move and a migration end the agent's old credentials through the shared cut
+ *     (services/agent/credential-cut.ts endAgentCredentials): every credential issued before the new
+ *     key is refused (`credentialsValidAfter`), the MCP OAuth refresh tokens are deleted, and a
+ *     migration ends the session rows and open MCP sessions too; a move also ends the delivery targets
+ *     the old machine registered (security review portion 18, F-86b592ac49, coherence C3). A card's
+ *     owner, node, identity, cardUri and jwksUri are held by cardIdentityDefects (services/agent/card.ts),
+ *     the rule the re-issue asks, so cardUri and jwksUri must be this node's own addresses.
  *   2026-12-15 — A move closes the agent's open MCP sessions and listen streams with the old connector's
  *     socket, as an agent delete does; they verified the old credential once and stayed open (coherence C4).
  *   2026-12-13 — An agent whose approval a session on a now revoked or expired access token gave is
@@ -65,7 +72,8 @@ import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { buildGAII } from '../../utils/gaii.js';
-import { readCardJws, verifyCardJws, cardUri, jwksUri } from '../../services/agent/card.js';
+import { readCardJws, verifyCardJws, cardUri, jwksUri, cardIdentityDefects } from '../../services/agent/card.js';
+import { endAgentCredentials, newAgentKey } from '../../services/agent/credential-cut.js';
 import type { CardDefect } from '../../models/agent-card.js';
 import { issueJWT, generateSessionId, AccountDisabledError } from '../../auth/jwt.js';
 import { nodeContext } from '../../services/node/context.js';
@@ -176,18 +184,12 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       if (seen.has(card.name)) {
         defects.push({ field: 'name', reason: 'Two cards in this submission name the same agent.' });
       }
-      if (card.owner !== grant.owner) {
-        defects.push({ field: 'owner', reason: 'The card names a different owner than the grant.' });
-      }
-      if (card.node !== config.nodeId) {
-        defects.push({ field: 'node', reason: `The card is for node "${card.node}", not this one.` });
-      }
-      // The claimed identity, resolved against what the node itself computes. A card's `gaii` is a
-      // claim like every other field in it.
+      // Who and where: the owner, the node, the identity the node itself computes from the name, and
+      // the card and key set addresses this node serves for it. A card's `gaii` is a claim like every
+      // other field in it. One rule for the enrolment and the re-issue (services/agent/card.ts
+      // cardIdentityDefects), so a card the node would refuse to re-issue is not enrolled either.
+      defects.push(...cardIdentityDefects(card, grant.owner, config.nodeId, config.baseUrl));
       const expectedGaii = buildGAII(card.name, grant.owner, config.nodeId);
-      if (card.gaii !== expectedGaii) {
-        defects.push({ field: 'gaii', reason: 'The card\'s identity does not match its own name, owner and node.' });
-      }
 
       const record = defects.length === 0 ? await storage.getAgent(expectedGaii) : null;
       if (defects.length === 0) {
@@ -280,34 +282,48 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       // `identityVersion` is included only for a migration: the create path's agents are already 2,
       // and writing it there would be a second place deciding what they are.
       //
-      // A MOVE ENDS THE OLD MACHINE'S HOLD FIRST. The owner moved this agent to the connector that
-      // is enrolling it now, so every credential minted from the old key stops here, before the new
-      // key is pinned: there is no moment at which both machines can act as the agent. The old
-      // connector's socket identity is detached after the write, as when an agent is deleted.
-      if (grant.kind === 'move') await storage.revokeSessionsByGaii(gaii);
-      await storage.updateAgent(gaii, {
-        publicKey: item.publicKeyBase64,
-        // A new Ed25519 key drops the ML-DSA-65 pin of the old one: the agent pins its new
-        // post-quantum key on its next token exchange (routes/agents-v2/token.ts).
-        pqPublicKey: null,
-        pqPinnedAt: null,
+      // A new Ed25519 key drops the ML-DSA-65 pin of the old one: the agent pins its new post-quantum
+      // key on its next token exchange (routes/agents-v2/token.ts; services/agent/credential-cut.ts
+      // newAgentKey).
+      const fields: Partial<AgentRecord> = {
         cardJws: item.jws,
         cardIssuedAt: item.issuedAt,
         enrolledAt: now,
         lastSeen: now,
         ...(grant.kind === 'migrate' ? { identityVersion: 2 } : {}),
-      });
-      if (grant.kind === 'move') {
-        // The old connector verified its bearer once, at upgrade, so revoking the sessions does not
-        // reach its open socket. Closing a socket identity is not a storage write and cannot roll
-        // back, so it comes after the key is pinned and a failure is only logged.
-        try { tunnels.closeForGaii(gaii, 'moved'); } catch (err) {
-          logger.warn('Agent move: the old connector\'s socket identity was not detached', { event: 'agent_v2.move_detach_failed', gaii, error: String(err) });
-        }
-        // Its open MCP sessions and listen streams verified their bearer once too, and close here as an
-        // agent delete closes them (mcp/session-registry.ts; coherence C4). A client whose credential
-        // still holds opens a new one.
-        closeMcpSessionsForGaii(gaii);
+      };
+      if (grant.kind === 'move' || grant.kind === 'migrate') {
+        // A MOVE OR A MIGRATION ENDS THE OLD HOLD FIRST, through the cut every key change shares
+        // (services/agent/credential-cut.ts endAgentCredentials). The owner gave this agent a new key on
+        // the connector that is enrolling it now, so its session rows end before the new key is pinned,
+        // and every credential issued before this moment is refused from the same write
+        // (`credentialsValidAfter`, auth/agent-alive.ts): the v1 bearer, a token minted from the old
+        // key and an MCP OAuth access token, which carries no session row. Its MCP OAuth refresh tokens
+        // are deleted, and its open MCP sessions and listen streams, which verified their bearer once,
+        // close (mcp/session-registry.ts). Before, a move ended only the sessions and a migration
+        // nothing, so an AI connected as the agent over MCP OAuth went on acting as it (security review
+        // portion 18, F-86b592ac49). There is no moment at which both holders can act as the agent.
+        //
+        // A MOVE hands the agent to another machine: the old connector's socket identity is detached
+        // with 'moved', so it forgets the agent, and the delivery targets the old machine registered
+        // end. A MIGRATION keeps the agent on the connector enrolling it, which attaches the agent with
+        // the new credential and so replaces the identity wherever it was held
+        // (services/connect-tunnel.ts replaceIdentity); a cut here could detach the very socket this
+        // request's answer travels back on. Its delivery targets stay, as a rekey keeps them.
+        const moved = grant.kind === 'move';
+        await endAgentCredentials(storage, gaii, {
+          key: item.publicKeyBase64, fields, holderChanged: moved, tunnel: moved ? 'moved' : null,
+          closeConnections: (p) => {
+            if (moved) {
+              try { tunnels.closeForGaii(p, 'moved'); } catch (err) {
+                logger.warn('Agent move: the old connector\'s socket identity was not detached', { event: 'agent_v2.move_detach_failed', gaii: p, error: String(err) });
+              }
+            }
+            closeMcpSessionsForGaii(p);
+          },
+        });
+      } else {
+        await storage.updateAgent(gaii, { ...newAgentKey(item.publicKeyBase64), ...fields });
       }
 
       const sessionId = generateSessionId();

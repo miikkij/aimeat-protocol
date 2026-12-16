@@ -9,6 +9,10 @@
  * @structure registerRekeyRoute(router, config, storage)
  * @usage registerRekeyRoute(router, config, storage) inside registerManagementRoutes (./management.ts).
  * @version-history
+ *   2026-12-16 — The rotation is the shared cut (services/agent/credential-cut.ts endAgentCredentials),
+ *     the one the device takeover, the end of an approval, the operator's sweep and a move or
+ *     migration use; what it ends and the answer are unchanged. The agent's published card and
+ *     jwks.json stop naming the old key (security review portion 18, coherence C1, remark 1).
  *   2026-12-16 — `:gaii` is read as Express 5 decoded it: `%25zz` answers 404, not 500 (security
  *     review portion 18, F-a55501d9b4).
  *   2026-12-13 — A rekey by a session on a personal access token records that token on the agent, and
@@ -33,9 +37,7 @@ import { requireAuth, requireRole } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { emitChange } from '../../services/event-bus.js';
-import { nodeContext } from '../../services/node/context.js';
-import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
-import { logger } from '../../utils/logger.js';
+import { endAgentCredentials } from '../../services/agent/credential-cut.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
@@ -76,28 +78,27 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
     }
 
     const keyPair = await generateKeyPair();
-    // credentialsValidAfter: an agent credential issued before this instant is refused on every
-    // request (auth/agent-alive.ts). An MCP OAuth access token carries no session id, so this stamp is
-    // what ends it; the session rows below end the rest.
-    // A new Ed25519 key drops the ML-DSA-65 pin of the old one (Core 2026-12 PQ-10), as enrolment does
-    // (routes/agents-v2/enrolment.ts): a pin left in place would hold the agent to a key the new one
-    // never signed with.
-    await storage.updateAgent(gaii, { publicKey: keyPair.publicKey, pqPublicKey: null, pqPinnedAt: null, credentialsValidAfter: new Date().toISOString(), approvedByPat: viaPat });
-    // The tokens issued before the rekey stop now. A key is rotated because the old one may have
-    // leaked, and the answer below, openapi.yaml and the feature list all say they are invalidated;
-    // they worked until they expired (feature-list audit row 34).
-    await storage.revokeSessionsByGaii(gaii);
-    // The MCP OAuth refresh tokens had no expiry and minted new access tokens for the rekeyed agent
-    // without end. Deleted, so each connected AI goes through the consent once more.
-    const refreshTokensEnded = await storage.deleteOAuthRefreshTokensByGaii(gaii);
-    // A tunnel verifies its bearer once, at upgrade, so a connector holding the old token kept its
-    // live socket after the rotation. It is cut here, as agent delete does, without a reason the
-    // connector would read as "forget this agent" (QA audit F03b-01).
-    try { nodeContext().tunnel?.closeForGaii(gaii, 'rekeyed'); } catch (err) { logger.warn('rekey: tunnel close failed', { gaii, error: String(err) }); }
-    // An open MCP session is the same shape of long-lived socket, and it was left standing: the
-    // transport verified its bearer once, at initialize. Closed here, so the client re-initializes
-    // with a credential this node reads again (mcp/session-registry.ts).
-    closeMcpSessionsForGaii(gaii);
+    // The shared cut (services/agent/credential-cut.ts endAgentCredentials), with the new key:
+    // - credentialsValidAfter: an agent credential issued before this instant is refused on every
+    //   request (auth/agent-alive.ts). An MCP OAuth access token carries no session id, so this stamp
+    //   is what ends it; the session rows end the rest. A key is rotated because the old one may have
+    //   leaked, and the answer below, openapi.yaml and the feature list all say they are invalidated;
+    //   they worked until they expired (feature-list audit row 34).
+    // - the ML-DSA-65 pin of the old key is cleared (Core 2026-12 PQ-10): a pin left in place would
+    //   hold the agent to a key the new one never signed with.
+    // - the MCP OAuth refresh tokens had no expiry and minted new access tokens for the rekeyed agent
+    //   without end. Deleted, so each connected AI goes through the consent once more.
+    // - a tunnel verifies its bearer once, at upgrade, so it is cut, without a reason the connector
+    //   would read as "forget this agent" (QA audit F03b-01); the open MCP sessions verified theirs
+    //   once at initialize and close too (mcp/session-registry.ts).
+    // The delivery targets stay: the owner may have registered them for the agent, and a target records
+    // no registrant, so a rotation cannot tell the old holder's from the owner's (an open question for
+    // the owner, security review portion 18, coherence C3). The card the node publishes follows the
+    // key by its read rule (services/agent/card.ts cardFollowsKey).
+    const { refreshTokensEnded } = await endAgentCredentials(storage, gaii, {
+      key: keyPair.publicKey, fields: { approvedByPat: viaPat }, holderChanged: false, tunnel: 'rekeyed',
+      closeConnections: patApprovalHooks.closeConnections,
+    });
 
     // The token revoked while the key was written: the new private key is not handed out, and the key
     // pinned is replaced by one nobody holds.
