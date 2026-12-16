@@ -25,6 +25,7 @@
  * @structure PACED_TOOLS · forwardSpentToday() · holdForForward() · settleForwardHold() · withLentHold()
  * @usage const hold = await holdForForward(deps, owner, tool, requestId, node);
  * @version-history
+ *   v1.2.0 — 2026-12-16 — A board post and reply pace from home too (federation phase B.1).
  *   v1.1.0 — 2026-12-16 — Every forwarded call of an account waits in its queue, one without a hold too, and the take-back
  *     takes what the account still holds when its first debit fails (change-prover run of phase A.2).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.2).
@@ -39,7 +40,11 @@ import { FORWARD_HOLD_MAX } from './wire.js';
 
 
 /** The forwarded tools whose run can pace the caller. */
-export const PACED_TOOLS: ReadonlySet<string> = new Set(['aimeat_app_tool_invoke', 'aimeat_capabilities_invoke']);
+export const PACED_TOOLS: ReadonlySet<string> = new Set([
+  'aimeat_app_tool_invoke', 'aimeat_capabilities_invoke',
+  // A post or reply on a board paces the writer (federation phase B.1).
+  'aimeat_board_post', 'aimeat_board_reply',
+]);
 
 /** The person's own record that limits use on other servers: agent work and forwarded calls together. */
 export const USE_BUDGET_KEY = 'federation.work.budget';

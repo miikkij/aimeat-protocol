@@ -17,6 +17,7 @@
  *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-16 — paceFreeToolUse notes the use of a member account's forwarded call for the provider's view (federation phase A.4).
  *   2026-12-14 — The owner listings read the manifests in key order (ownPublicManifests): on
  *     PostgreSQL they came in heap order, so a republished manifest moved to the end and was the one
  *     cut at 500, without a word (incident get-v1-commerce-tools-include-own-cuts-an-owner-s-own-app-to).
@@ -72,6 +73,8 @@ import { AppToolsDocSchema, appIdFromToolsKey, isToolOffered, presentToolPacing,
 import { localAccountName } from '../utils/gaii.js';
 import { chargePacing, resolvePacingToll, type PacingCharge } from '../services/metered/settlement.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
+import { noteMemberUse } from '../services/federation/member-act/money.js';
+import { appToolCoordinate } from '../services/exchange/market.js';
 
 /** One sellable app-tool as every discovery surface sees it. */
 export interface PricedAppTool {
@@ -428,7 +431,12 @@ export async function paceFreeToolUse(args: {
 }): Promise<FreeToolPacing> {
   const { config, storage, caller, ownerName, appId, tool } = args;
   const toll = localAccountName(caller) === ownerName ? 0 : toolPacing(config, tool);
-  if (toll <= 0) return { kind: 'run', pass: 'unpriced', charge: null };
+  // A forwarded call's use is noted for the provider's view of where its users came from (federation phase A.4).
+  const noteUse = () => {
+    const c = appToolCoordinate(ownerName, appId, tool.name);
+    noteMemberUse(caller, `${ownerName}@${config.nodeId}`, `${c.ext}/${c.action}`);
+  };
+  if (toll <= 0) { noteUse(); return { kind: 'run', pass: 'unpriced', charge: null }; }
   if (args.anonymous) return { kind: 'anonymous', toll };
   const pass = (await actionSellsForMoney(storage, args.capRef)) ? 'unpriced' : 'settled';
   const charge = await chargePacing({
@@ -436,6 +444,7 @@ export async function paceFreeToolUse(args: {
     label: `apptool:${ownerName}/${appId}:${tool.name}`, feePercent: commerceFeePercent(config),
   });
   if (!charge) return { kind: 'insufficient', toll };
+  noteUse();
   return { kind: 'run', pass, charge };
 }
 

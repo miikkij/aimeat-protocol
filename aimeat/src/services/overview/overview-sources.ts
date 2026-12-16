@@ -20,6 +20,7 @@
  * @structure usageByActor · appUse · providerUse · workspaceActivity · ownOfferings · OwnOffering
  * @usage const calls = await usageByActor(storage, ownerGhii, fromDay, toDay);
  * @version-history
+ *   v1.2.0 — 2026-12-16 — ownOfferings sums the calls from other servers per offering (`fromServers`, federation phase A.4).
  *   v1.1.3 — 2026-12-07 — The offerings lane passes the node's content access (ownPublicManifests).
  *   v1.1.2 — 2026-11-20 — The app file of a data map or a tool manifest comes from htmlFilenameOf.
  *   v1.1.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
@@ -40,6 +41,7 @@ import { listOfferings, appToolCoordinate } from '../exchange/market.js';
 import { listEntitlementsByProvider } from '../metered/entitlements.js';
 import { logger } from '../../utils/logger.js';
 import { appDataMapId, htmlFilenameOf } from '../app/app-ref.js';
+import type { UseFrom } from '../federation/member-act/use-from.js';
 
 /** The most records one organism's activity read returns; a busier organism counts what fits. */
 const ACTIVITY_ROWS_PER_ORGANISM = 5_000;
@@ -201,6 +203,8 @@ export interface OwnOffering {
   contracts: number;
   /** Calls by others in the period, from the metered coordinates. */
   calls: number;
+  /** Of those, the calls that came from other servers, per server with its networks (federation phase A.4). */
+  fromServers?: Array<{ node: string; networks: string[]; calls: number }>;
 }
 
 /**
@@ -210,6 +214,7 @@ export interface OwnOffering {
  */
 export async function ownOfferings(
   deps: { storage: Storage; config: AimeatConfig }, ownerName: string, ownerGhii: string, agents: AgentRecord[], callsByCoordinate: Map<string, number>,
+  fromByCoordinate: Map<string, Map<string, UseFrom>> = new Map(),
 ): Promise<OwnOffering[]> {
   const { storage } = deps;
   const out: OwnOffering[] = [];
@@ -230,9 +235,14 @@ export async function ownOfferings(
     const ext = appToolCoordinate(ownerName, appId, '').ext;
     let priced = 0;
     let calls = 0;
+    const from = new Map<string, UseFrom>();
     for (const t of tools) {
       if (isToolPriced(t)) priced += 1;
       calls += callsByCoordinate.get(`${ext}/${t.name}`) ?? 0;
+      for (const [node, u] of fromByCoordinate.get(`${ext}/${t.name}`) ?? []) {
+        const was = from.get(node) ?? { calls: 0, networks: [] };
+        from.set(node, { calls: was.calls + u.calls, networks: [...new Set([...was.networks, ...u.networks])].sort() });
+      }
     }
     out.push({
       kind: 'app-tools', source: filename, name: appDataMapId(filename),
@@ -240,6 +250,7 @@ export async function ownOfferings(
       capability: true,
       exchange: listedExt.has(ext) || tools.some(t => (t as { exchange?: boolean }).exchange === true && isToolPriced(t)),
       contracts: contractsOn(ext), calls,
+      ...(from.size ? { fromServers: [...from].map(([node, u]) => ({ node, networks: u.networks, calls: u.calls })).sort((a, b) => b.calls - a.calls) } : {}),
     });
   }
 

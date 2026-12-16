@@ -26,10 +26,11 @@
  *   Both servers write each charge as one usage row of the surface `federation` with the unit `money`
  *   and the charge's tracking code, which the money statement of the daily settlement lists
  *   (work/settlement.ts moneyRows).
- * @structure MoneyCharge · MoneyRoom · withMemberMoney() · memberMoneyRefusal() · noteMemberMoney() · unnoteMemberMoney() ·
+ * @structure MoneyCharge · MoneyRoom · withMemberMoney() · memberMoneyRefusal() · noteMemberMoney() · noteMemberUse() · unnoteMemberMoney() ·
  *   reserveMoneyRoom() · settleMoneyRoom()
  * @usage const out = await withMemberMoney(account, home, requestId, room, () => run());
  * @version-history
+ *   v1.2.0 — 2026-12-16 — The collector also notes the offerings the call used (noteMemberUse), for use-from.ts (phase A.4).
  *   v1.1.0 — 2026-12-16 — The collector is the relay agent's, not the account's; a refunded charge leaves it; the home
  *     reserves the room before the call leaves and settles it on the receipt (change-prover run of phase A.3).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.3).
@@ -44,7 +45,11 @@ export interface MoneyCharge { id: string; amount: number; currency: string }
 /** What the person's limit leaves per currency, in micro-units. */
 export type MoneyRoom = Record<string, number>;
 
-interface Collector { home: string; requestId: string; room: MoneyRoom | null; charges: MoneyCharge[] }
+interface Collector {
+  home: string; requestId: string; room: MoneyRoom | null; charges: MoneyCharge[];
+  /** The offerings the call used, for the provider's view of where its users came from (use-from.ts, phase A.4). */
+  uses: Array<{ provider: string; coordinate: string }>;
+}
 
 /**
  * The forwarded call that runs now, by the relay agent it runs as: an agent only a forwarded call
@@ -57,11 +62,11 @@ const open = new Map<string, Collector>();
 /** Run `call` with a collector open for `accountGhii`; answers its result and the charges it booked. */
 export async function withMemberMoney<T>(
   a: { relayGaii: string; home: string; requestId: string; room: MoneyRoom | null }, call: () => Promise<T>,
-): Promise<{ result: T; charges: MoneyCharge[] }> {
-  const c: Collector = { home: a.home, requestId: a.requestId, room: a.room, charges: [] };
+): Promise<{ result: T; charges: MoneyCharge[]; uses: Collector['uses'] }> {
+  const c: Collector = { home: a.home, requestId: a.requestId, room: a.room, charges: [], uses: [] };
   open.set(a.relayGaii, c);
   try {
-    return { result: await call(), charges: c.charges };
+    return { result: await call(), charges: c.charges, uses: c.uses };
   } finally {
     if (open.get(a.relayGaii) === c) open.delete(a.relayGaii);
   }
@@ -81,6 +86,11 @@ export function noteMemberMoney(caller: string, charge: MoneyCharge): string | n
   if (!c) return null;
   c.charges.push(charge);
   return c.home;
+}
+
+/** Note an offering of `provider` the forwarded call of `caller` used (federation phase A.4). */
+export function noteMemberUse(caller: string, provider: string, coordinate: string): void {
+  open.get(caller)?.uses.push({ provider, coordinate });
 }
 
 /** A charge the call refunded leaves the receipt: it is not owed (change-prover run of phase A.3). */

@@ -30,6 +30,7 @@
  * @structure readOverview · trimOverview · OverviewCaller
  * @usage const view = await readOverview({ config, storage }, caller, '7d');
  * @version-history
+ *   v1.1.0 — 2026-12-16 — An offering names the other servers its calls came from (`from_servers`, federation phase A.4).
  *   v1.0.1 — 2026-12-10 — An agent's card, and an offer from an agent, open the page that shows that
  *     agent (agentPageHref): a connected agent's card in Settings & Controls, since the home's agent
  *     page lists only the agents the node runs and said "No such agent" for the rest
@@ -51,6 +52,7 @@ import {
   type OverviewRange, type OverviewItem, type OverviewEdge, type OverviewView, type OverviewLane,
 } from './overview-types.js';
 import { dayOf, usageByActor, appUse, providerUse, workspaceActivity, appPlaces, ownOfferings } from './overview-sources.js';
+import { usesFromIn } from '../federation/member-act/use-from.js';
 
 /** Who reads the overview: always an owner's account, and whether workspace names may be shown. */
 export interface OverviewCaller {
@@ -125,7 +127,8 @@ async function readOverviewNow(
     part('app-places', partial, new Map(), () => appPlaces(storage, ownerGhii, known)),
     part('apps', partial, {} as Record<string, string>, () => resolveAppUrls(config, storage, listed.apps.map(a => ({ owner, filename: a.filename })))),
   ]);
-  const offerings = await part('offerings', partial, [], () => ownOfferings(deps, owner, ownerGhii, agents, provided));
+  const fromServers = await part('offerings-from', partial, new Map(), () => usesFromIn(storage, ownerGhii, dayOf(since), today));
+  const offerings = await part('offerings', partial, [], () => ownOfferings(deps, owner, ownerGhii, agents, provided, fromServers));
 
   const items: OverviewItem[] = [];
   const edges: OverviewEdge[] = [];
@@ -267,6 +270,7 @@ async function readOverviewNow(
       href: o.kind === 'app-tools' ? '/v1/profile?tab=offers' : offerHref(o.source),
       tools: o.tools, free_tools: o.freeTools, priced_tools: o.pricedTools,
       capability: o.capability, exchange: o.exchange, contracts: o.contracts,
+      ...(o.fromServers ? { from_servers: o.fromServers } : {}),
     });
     const from = o.kind === 'app-tools' ? `app:${o.source}` : `agent:${o.source}`;
     if (o.kind === 'agent-offer' || ownApps.has(o.source)) edges.push({ from, to: id, kind: 'offers', weight: o.calls });

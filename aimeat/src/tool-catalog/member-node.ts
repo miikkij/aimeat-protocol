@@ -25,6 +25,7 @@
  * @structure MEMBER_NODE_TOOLS · NODE_FIELD · isMemberNodeTool() · withMemberNodeField()
  * @usage const def = withMemberNodeField(definition);
  * @version-history
+ *   v1.3.0 — 2026-12-16 — The board tools are forwarded: the member account reads, posts and subscribes (federation phase B.1).
  *   v1.2.0 — 2026-12-16 — aimeat_datapackage_export is forwarded: a package shared with the person reads as their member account (federation phase A.5).
  *   v1.1.0 — 2026-12-16 — Capabilities (AI functions among them) and EXCHANGE offerings and contracts are forwarded (federation phase A.1).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3, decisions V3 and V4).
@@ -56,6 +57,9 @@ export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
   'aimeat_exchange_contracts', 'aimeat_exchange_contract_off',
   // A data package shared with the person: its rows, read as the member account (phase A.5).
   'aimeat_datapackage_export',
+  // Boards: read, post, reply, react and subscribe as the member account (federation phase B.1).
+  'aimeat_board_list', 'aimeat_board_read', 'aimeat_board_members', 'aimeat_board_post', 'aimeat_board_reply',
+  'aimeat_board_react', 'aimeat_board_subscribe',
 ]);
 
 /** A node id as nodes name themselves: lowercase letters, digits and hyphens. */

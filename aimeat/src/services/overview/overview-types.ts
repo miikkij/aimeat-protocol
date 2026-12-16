@@ -22,6 +22,7 @@
  *   OverviewEdge · OverviewView · QUIET_DAYS
  * @usage import type { OverviewView } from './overview-types.js';
  * @version-history
+ *   v1.1.0 — 2026-12-16 — An offering names the other servers its calls came from (`from_servers`, federation phase A.4).
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
  */
 
@@ -84,6 +85,11 @@ export interface OverviewItem {
   exchange?: boolean;
   /** Offerings: contracts other people hold on it, lifetime. */
   contracts?: number;
+  /**
+   * Offerings: of the calls in the period, those from people of other servers, per server and the
+   * networks this server shares with it (federation phase A.4, decision P24).
+   */
+  from_servers?: Array<{ node: string; networks: string[]; calls: number }>;
 }
 
 export type OverviewEdgeKind = 'runs' | 'uses' | 'writes' | 'watches' | 'shows' | 'offers';

@@ -31,6 +31,7 @@
  *   const outcome = await authoriseMeteredCall({ config, storage, caller, product });
  *   if (outcome.kind === 'settled') { try { …invoke… } catch { await outcome.refund(); } }
  * @version-history
+ *   v1.6.0 — 2026-12-16 — An allowed use of a forwarded call is noted for the provider's view of where its users came from (federation phase A.4).
  *   v1.5.0 — 2026-12-13 — A sold AI function's coordinate `aifn:<owner>/<name>` names its seller and counts as an exchange sale.
  *   v1.4.2 — 2026-11-04 — The actor kind is usageActorOfRoles (services/caller-facts.ts), the same
  *     answers for every role list (codebase analysis 2026-11-03, item B1).
@@ -82,6 +83,7 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { isPartyRef } from '../parties/contract.js';
 import type { UsageActorKind, UsageOutcome, UsageSurface } from '../../storage/interface.js';
 import { usageActorOfRoles } from '../caller-facts.js';
+import { noteMemberUse } from '../federation/member-act/money.js';
 
 /** The permission a hosted app needs before it may draw on its owner's contracts. */
 export const SPEND_SCOPE = 'contract:spend';
@@ -184,6 +186,8 @@ function recordMeteredDecision(args: {
   entitlementId?: string;
   providerGhii?: string;
 }): void {
+  // A use a forwarded call made: the provider's view says which server it came from (federation phase A.4).
+  if (args.outcome === 'ok' && args.providerGhii) noteMemberUse(args.caller, args.providerGhii, `${args.product.ext}/${args.product.action}`);
   recordUsageCall({
     // The PAYER's account, which for an app grant is the human behind it — the same resolution the
     // charge itself uses, so the report and the money agree on whose call this was.

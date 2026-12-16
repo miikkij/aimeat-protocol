@@ -31,6 +31,8 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-16 — The offerings a call used are recorded under their providers with the home server and its networks
+ *     (use-from.ts, federation phase A.4).
  *   2026-12-16 — Money a call is charged is held to the room the person's limit leaves at home (`money_room`), signed in
  *     the receipt (`money`) and written as usage rows for the money statement (federation phase A.3).
  *   2026-12-16 — A call that holds morsels of the person's home balance runs with them lent to the member account,
@@ -64,6 +66,8 @@ import { actSignedFields, inputHash, signReceipt, type ActBody, type ActReceipt 
 import { ensureRelayAgent } from './relay-agent.js';
 import { withLentHold } from './pacing.js';
 import { withMemberMoney } from './money.js';
+import { recordUsesFrom } from './use-from.js';
+import { networkRelations } from '../network/relations.js';
 import { addMoneyUse, utcDayOf } from './use-counter.js';
 import { memberOrganisms, noticeDepsOf, sendMembershipNotice, type MemberOrganism } from './memberships.js';
 
@@ -204,6 +208,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
     : ran.result.result;
   const paced = ran.refused ? 0 : ran.paced;
   const charges = ran.refused ? [] : ran.result.charges;
+  const uses = ran.refused ? [] : ran.result.uses;
   // A refusal goes back with its code and words; an allow address of THIS node's would send the
   // person to a page that is not theirs to use, so it is left out of what goes home.
   const error = out.ok ? undefined : {
@@ -235,6 +240,15 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
       meta: { tracking_code: c.id, direction: 'in', call: body.request_id },
     });
     await addMoneyUse(storage, { peer: peer.nodeId, day: utcDayOf(), direction: 'in', currency: c.currency, amount: c.amount });
+  }
+  // The providers whose offerings the call used learn which server and networks it came from (phase A.4).
+  if (uses.length) {
+    try {
+      const networks = (await networkRelations(storage, config, peer.nodeId)).map(p => p.ref.network);
+      await recordUsesFrom(storage, peer.nodeId, networks, uses);
+    } catch (err) {
+      logger.warn('Where a forwarded call came from could not be recorded', { home: peer.nodeId, error: (err as Error).message });
+    }
   }
   logger.info('A forwarded call ran for a member account', { home: peer.nodeId, tool: body.tool, ok: out.ok, status });
   const memberships = await memberOrganisms(storage, account.name);

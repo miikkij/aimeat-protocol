@@ -42261,7 +42261,11 @@ paths:
         Every PUBLIC agent offer on the node that has a money price, as an ACP-shaped product
         entry (sku "offer:<agentGaii>:<offerId>"), plus every app-tool with a money price from
         public apps.{appId}.tools manifests (sku "app-tool:<owner>/<appId>:<tool>"; fulfillment
-        'call' = synchronous capability invoke, 'task' = agent TASK for the app owner). Every
+        'call' = synchronous capability invoke, 'task' = agent TASK for the app owner), every
+        money-priced extension action (sku "ext-call:<extension>:<action>", one call bought through
+        the same checkout), and the EXCHANGE offerings priced in money that are bought elsewhere (a
+        data package, agent work an agent with no account may buy over A2A), sku "exchange:<offeringId>"
+        with the address it is bought at in `purchase` (federation phase A.6). Every
         price is money in 6-decimal micro-units ({ amount, currency, unit, scale: 6 }). A free item
         (one with pacing only) is not listed, because a morsel is pacing and not a currency.
         Discovery: /.well-known/acp.json.
@@ -93488,7 +93492,9 @@ paths:
         aimeat connect serve, and AI chat clients that bring agents in over MCP), the agents on
         each, the owner's apps, the organisms and workspaces the owner belongs to, and what the
         owner offers (each app's tool set, every tool a capability on the node; each agent offer,
-        a capability when public; EXCHANGE listings and their contracts). Every item has its
+        a capability when public; EXCHANGE listings and their contracts; an app's tool set names in
+        `from_servers` the calls that came from people of other servers, per server with the networks
+        this node shares with it, federation phase A.4). Every item has its
         use in the period (calls, opens or writes), when it was last used, and quiet_days when it
         has been unused for 30 days or more. Edges say what ties two items and how much happened
         along the tie. An agent's line to an app is the tie the app's data map states, with weight

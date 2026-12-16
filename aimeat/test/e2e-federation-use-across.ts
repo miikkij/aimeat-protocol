@@ -20,6 +20,9 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
  * @version-history
+ *   v1.5.0 — 2026-12-16 — B.1: a post to a public board on V through H, paced from the person's balance at home.
+ *   v1.4.0 — 2026-12-16 — A.6: the money-priced action in V's feed, and a checkout opened by its sku; a free action is not sold.
+ *   v1.3.0 — 2026-12-16 — A.4: the app owner's overview on V names H as the server its tools were used from.
  *   v1.2.0 — 2026-12-16 — A.5: a package shared with the person's home account reads through H as the member account, and
  *     one shared with nobody stays closed.
  *   v1.1.0 — 2026-12-16 — A.3: a money offering accepted through H, its charge signed and recorded on both nodes, V's payable
@@ -131,7 +134,7 @@ try {
         const act = await H.json('/v1/consent', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
         assert(act.status === 201, `act consent: ${act.status} ${JSON.stringify(act.body?.error)}`);
         assert(await balanceOn(V, memberGhii) === 0, 'the member account holds no morsels of its own');
-        agent = await makeAgent(H.baseUrl, person, ['exchange:read', 'exchange:write', 'ext:invoke', 'work:request', 'social:read', 'memory:read', 'storage:read'], `uaagent${stamp}`.slice(0, 30));
+        agent = await makeAgent(H.baseUrl, person, ['exchange:read', 'exchange:write', 'ext:invoke', 'work:request', 'social:read', 'memory:read', 'storage:read', 'social:write'], `uaagent${stamp}`.slice(0, 30));
         session = await openSession(H.baseUrl, agent.token, 'ua-agent');
     });
 
@@ -139,7 +142,9 @@ try {
         const manifest = JSON.stringify({
             metadata: { name: EXT, version: '1.0.0', description: 'Use across servers fixture', author: 'e2e' },
             // `sell` is the action the money-priced tool sells; `echo` stays free to call as a capability.
-            actions: [{ id: 'echo', method: 'POST', path: '/echo', script: 'echo' }, { id: 'sell', method: 'POST', path: '/sell', script: 'echo' }],
+            actions: [{ id: 'echo', method: 'POST', path: '/echo', script: 'echo' }, { id: 'sell', method: 'POST', path: '/sell', script: 'echo' },
+                // A raw call sold for money to anyone who finds it in the feed (phase A.6).
+                { id: 'paid', method: 'POST', path: '/paid', script: 'echo', commercial: { payMoney: { amount: 100_000, currency: 'EUR' } } }],
             config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 },
         });
         const install = await V.json('/v1/extensions', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ manifest, scripts: { echo: 'export default async function(ctx,input){return {input,caller:ctx.caller.gaii,owner:ctx.caller.owner};}' } }) });
@@ -209,6 +214,17 @@ try {
         assert(await balanceOn(H, personGhii) === before - 2 * TOLL, 'H balance falls by two tolls');
         assert(await balanceOn(V, memberGhii) === 0, 'the member account ends at 0 on V');
         await countersMoved(was, 2 * TOLL, 2);
+    });
+
+    await test('A.4: V\'s app owner reads in the overview that the app\'s tools were used from H, with the calls', async () => {
+        const r = await V.json('/v1/overview?range=24h', { headers: auth(V.ownerToken) });
+        assert(r.status === 200, `overview: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        const item = (r.body.data.items as any[]).find(i => i.id === `tools:${FILE}`);
+        const fromH = (item?.from_servers as any[] | undefined)?.find(x => x.node === H_ID);
+        assert(!!fromH && fromH.calls >= 3 && Array.isArray(fromH.networks), `the app's row names H: ${JSON.stringify(item)}`);
+        // The person's own server, which offers nothing of this app, shows no such row.
+        const own = await H.json('/v1/overview?range=24h', { headers: auth(person.token) });
+        assert(own.status === 200 && !(own.body.data.items as any[]).some(i => i.id === `tools:${FILE}`), 'H has no row for V\'s app');
     });
 
     await test('A.2: a tool that does not pace leaves the person\'s balance and the counters as they were', async () => {
@@ -308,6 +324,33 @@ try {
         assert(!read.isError && read.data.node === V_ID && JSON.stringify(read.data.result).includes('Kemi'), `the rows read through H: ${read.text.slice(0, 400)}`);
         const refused = await callTool(session, 'aimeat_datapackage_export', { node: V_ID, ref: `pkg:${V.ownerName}/${closed}`, resource: 'rows', format: 'json' });
         assert(refused.isError && !refused.text.includes('Kemi'), `the package shared with nobody stays closed: ${refused.text.slice(0, 300)}`);
+    });
+
+    await test('A.6: V\'s product feed lists the money-priced action, and a buyer opens a checkout for it by that sku', async () => {
+        const feed = await V.json('/v1/commerce/feed');
+        assert(feed.status === 200, `feed: ${feed.status}`);
+        const sku = `ext-call:${EXT}:paid`;
+        const p = (feed.body.products as any[]).find(x => x.id === sku);
+        assert(!!p && p.price?.amount === 100_000 && p.price?.currency === 'EUR', `the action is in the feed: ${JSON.stringify(p)}`);
+        assert(!(feed.body.products as any[]).some(x => x.id === `ext-call:${EXT}:echo`), 'a free action is not in the feed');
+        const buyer = await registerOwner(V.baseUrl, `uabuyer${stamp}`);
+        const open = await V.json('/acp/v1/checkout_sessions', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ items: [{ id: sku, quantity: 1 }] }) });
+        assert(open.status === 201 && open.body.line_items?.[0]?.id === sku && open.body.line_items[0].unit_price === 100_000, `checkout: ${open.status} ${JSON.stringify(open.body).slice(0, 400)}`);
+        const bad = await V.json('/acp/v1/checkout_sessions', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ items: [{ id: `ext-call:${EXT}:echo`, quantity: 1 }] }) });
+        assert(bad.status === 422, `a free action is not sold: ${bad.status} ${JSON.stringify(bad.body).slice(0, 200)}`);
+    });
+
+    await test('B.1: the agent on H posts to a public board on V through H; V shows the post, and its pacing came from the person\'s balance at home', async () => {
+        const made = await V.json('/v1/boards', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ name: `UA public ${stamp}`, visibility: 'public' }) });
+        assert(made.status === 201, `board: ${made.status} ${JSON.stringify(made.body?.error)}`);
+        const boardId = made.body.data.id;
+        const before = await balanceOn(H, personGhii);
+        const r = await callTool(session, 'aimeat_board_post', { node: V_ID, board_id: boardId, title: `From home ${stamp}`, body: 'Posted through the home.' });
+        assert(!r.isError && r.data.node === V_ID && typeof r.data.paced === 'number' && r.data.paced > 0, `post: ${r.text.slice(0, 400)}`);
+        assert(await balanceOn(H, personGhii) === before - r.data.paced, 'the person paid the pacing at home');
+        assert(await balanceOn(V, memberGhii) === 0, 'the member account ends at 0 on V');
+        const read = await V.json(`/v1/boards/${boardId}/posts`, { headers: auth(V.ownerToken) });
+        assert(read.status === 200 && JSON.stringify(read.body).includes(`From home ${stamp}`), `V shows the post: ${read.status} ${JSON.stringify(read.body).slice(0, 300)}`);
     });
 } finally {
     for (const s of servers) s.close();

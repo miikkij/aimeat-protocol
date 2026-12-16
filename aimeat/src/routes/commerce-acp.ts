@@ -19,6 +19,8 @@
  *   - GET  /acp/v1/checkout_sessions/:id          read (buyer only)
  *   - POST /acp/v1/checkout_sessions/:id/complete ({ payment_data: { provider?, handler?, token? } })
  * @version-history
+ *   2026-12-16 — The feed lists money-priced extension actions (sku "ext-call:<ext>:<action>", sold by the checkout's
+ *     ext-call item) and the EXCHANGE offerings bought elsewhere, with their `purchase` address (federation phase A.6).
  *   2026-12-14 — GET /v1/commerce/tools says when it is cut: `truncated` (either half left tools out)
  *     and, with include=own, `own_total`. The own half stops at OWN_TOOLS_CAP (5000) instead of the
  *     feed's 500, and comes in key order: it was cut at 500 in heap order, without a word, and an
@@ -59,6 +61,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { Offer } from '../models/offer-schemas.js';
 import { listPricedAppTools, listOwnCallableAppTools } from '../commerce/app-tool-catalog.js';
+import { listPricedActions, listMoneyOfferings } from '../commerce/feed-more.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { callerOf } from '../middleware/caller.js';
 import { error } from '../middleware/envelope.js';
@@ -102,6 +105,7 @@ function handlerFor(paymentData?: { provider?: string; handler?: string }): stri
 function parseSku(id: string):
   | { kind: 'offer'; agent: string; offer_id: string }
   | { kind: 'app-tool'; app: string; tool: string }
+  | { kind: 'ext-call'; app: string; tool: string }
   | { kind: 'package'; agent: string; app: string; offer_id: string } {
   const parts = id.split(':');
   if (parts[0] === 'offer' && parts.length >= 3) {
@@ -110,12 +114,16 @@ function parseSku(id: string):
   if (parts[0] === 'app-tool' && parts.length >= 3) {
     return { kind: 'app-tool', app: parts[1] as string, tool: parts.slice(2).join(':') };
   }
+  // One money-priced call of an extension action (federation phase A.6): "ext-call:<ext>:<action>".
+  if (parts[0] === 'ext-call' && parts.length >= 3) {
+    return { kind: 'ext-call', app: parts[1] as string, tool: parts.slice(2).join(':') };
+  }
   // A group id carries "::", so a package sku separates its parts with "|".
   if (id.startsWith('package:')) {
     const [repository, groupId, offerId] = id.slice('package:'.length).split('|');
     if (repository && groupId) return { kind: 'package', agent: repository, app: groupId, offer_id: offerId || 'buy' };
   }
-  throw new CommerceError('INVALID_ITEM', 400, `Unparseable sku: ${id} (use "offer:<agentGaii>:<offerId>", "app-tool:<owner>/<appId>:<tool>" or "package:<repository>|<group id>|buy")`);
+  throw new CommerceError('INVALID_ITEM', 400, `Unparseable sku: ${id} (use "offer:<agentGaii>:<offerId>", "app-tool:<owner>/<appId>:<tool>", "ext-call:<extension>:<action>" or "package:<repository>|<group id>|buy")`);
 }
 
 /** ACP status vocabulary over our lifecycle. */
@@ -139,6 +147,7 @@ function toAcpSession(s: CheckoutSessionRecord) {
     currency: s.currency,
     line_items: s.items.map((i) => ({
       id: i.kind === 'app-tool' ? `app-tool:${i.app ?? i.agent}:${i.offerId}`
+        : i.kind === 'ext-call' ? `ext-call:${i.app ?? i.agent}:${i.offerId}`
         : i.kind === 'package' ? `package:${i.agent}|${i.app ?? ''}|${i.offerId}` : `offer:${i.agent}:${i.offerId}`,
       title: i.title, quantity: i.quantity,
       unit_price: i.unitPrice, total: i.unitPrice * i.quantity,
@@ -247,6 +256,10 @@ export function commerceAcpRouter(config: AimeatConfig, storage: Storage): Route
         });
       }
     }
+    // Money-priced extension actions and the EXCHANGE offerings the checkout does not sell as an app
+    // tool, each with how it is bought (federation phase A.6, commerce/feed-more.ts).
+    if (products.length < FEED_CAP) products.push(...await listPricedActions(storage, config, FEED_CAP - products.length));
+    if (products.length < FEED_CAP) products.push(...await listMoneyOfferings(storage, FEED_CAP - products.length));
     res.json({ version: 'draft', updated_at: new Date().toISOString(), products, total: products.length });
   });
 
