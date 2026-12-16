@@ -18,6 +18,7 @@
  * @structure UseFrom · recordUsesFrom() · usesFromIn()
  * @usage const from = await usesFromIn(storage, ownerGhii, '2026-12-01', '2026-12-16');
  * @version-history
+ *   v1.0.1 — 2026-12-16 — A use is written only under a full identity (change-prover run of phase A.4).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.4).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -43,6 +44,8 @@ export async function recordUsesFrom(
   const byProvider = new Map<string, string[]>();
   for (const u of uses) byProvider.set(u.provider, [...(byProvider.get(u.provider) ?? []), u.coordinate]);
   for (const [provider, coordinates] of byProvider) {
+    // Only under a full identity of an account: a bare name is no account (change-prover run of phase A.4).
+    if (!provider.includes('@')) continue;
     await updateRecord(storage, provider, monthKey(day), parse, cur => {
       const d = { ...(cur.days[day] ?? {}) };
       for (const c of coordinates) {

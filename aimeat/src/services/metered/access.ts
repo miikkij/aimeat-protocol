@@ -187,7 +187,8 @@ function recordMeteredDecision(args: {
   providerGhii?: string;
 }): void {
   // A use a forwarded call made: the provider's view says which server it came from (federation phase A.4).
-  if (args.outcome === 'ok' && args.providerGhii) noteMemberUse(args.caller, args.providerGhii, `${args.product.ext}/${args.product.action}`);
+  // An owner's own call is no use by others (change-prover run of phase A.4).
+  if (args.outcome === 'ok' && args.reason !== 'free_owner' && args.providerGhii) noteMemberUse(args.caller, args.providerGhii, `${args.product.ext}/${args.product.action}`);
   recordUsageCall({
     // The PAYER's account, which for an app grant is the human behind it — the same resolution the
     // charge itself uses, so the report and the money agree on whose call this was.

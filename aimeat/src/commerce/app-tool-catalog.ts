@@ -433,6 +433,7 @@ export async function paceFreeToolUse(args: {
   const toll = localAccountName(caller) === ownerName ? 0 : toolPacing(config, tool);
   // A forwarded call's use is noted for the provider's view of where its users came from (federation phase A.4).
   const noteUse = () => {
+    if (localAccountName(caller) === ownerName) return;
     const c = appToolCoordinate(ownerName, appId, tool.name);
     noteMemberUse(caller, `${ownerName}@${config.nodeId}`, `${c.ext}/${c.action}`);
   };
