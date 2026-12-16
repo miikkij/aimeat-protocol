@@ -19,6 +19,7 @@
  *   the envelope's id, type, sender and receiver, so a sealed inside cannot be moved to another envelope.
  * @structure RELAY_KIND · RelayEnvelope · RelayType · relayFlagOf() · buildEnvelope() · openEnvelope() · envelopeText()
  * @version-history
+ *   2026-12-16 — A relay envelope's signature is remembered for the whole hold time, so a hub cannot hand one over twice (federation phase B.4).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.2.0 — 2026-12-15 — The type `work`: a step of work between two servers, held to the roles' routed work
  *     (allowRouting) instead of messages (relayFlagOf; federation phase 5.3).
@@ -35,6 +36,7 @@ import { signedMessageRefusalOnNode } from '../../signed-node-request.js';
 import { NONCE_WINDOW_MS } from '../../request/nonce.js';
 import { MEMBERSHIP_KIND, checkMembership, readSignedDocument, relationBetween, type MembershipCredential, type SignedDocument } from './documents.js';
 import { getMembership, type Membership } from './store.js';
+import { HOLD_MS } from './relay-hold.js';
 import { hubKeysOf, memberDocuments } from './relations.js';
 import { partnerCredential, usableAgreements } from './agreement-member.js';
 import { cappedForMembership, type UnvouchedSetting } from '../anchor/store.js';
@@ -164,7 +166,9 @@ export async function openEnvelope(
   if (!relation?.flags[flag]) {
     return refuse(403, 'POLICY_DENIED', `The network's rules give no ${flag === 'allowRouting' ? 'routed work' : 'messages'} between the roles ${membership.role} and ${senderRole}.`);
   }
-  const replay = await signedMessageRefusalOnNode(e.from_node, e.sent_at, e.signature, now);
+  // Remembered for as long as a hub may hand the envelope over, live or kept: a hub that saw it cannot
+  // hand it over a second time by claiming it kept it (federation phase B.4, relay-hold.ts).
+  const replay = await signedMessageRefusalOnNode(e.from_node, e.sent_at, e.signature, now, at + HOLD_MS + NONCE_WINDOW_MS);
   if (replay) return replay;
   const key = await deps.storage.getNodeKey();
   if (!key?.privateKey) return refuse(503, 'NODE_KEY_MISSING', 'This node has no key to open the envelope with.');

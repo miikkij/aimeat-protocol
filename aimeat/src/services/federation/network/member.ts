@@ -28,6 +28,7 @@
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
  * @version-history
+ *   2026-12-16 — A sync takes what the hub kept for this node while it was away, runs it and acknowledges it (federation phase B.4).
  *   2026-12-15 — A relation through a network is held to the ceiling the anchors this node trusts give the network (anchor/store.ts; federation phase 5.5).
  *   v1.2.0 — 2026-12-14 — Federation phase 4, findings L1 to L4 (doc-mxmp8be9l8tj): a membership is
  *     named by its hub and network, and a connect names the hub; a one-time code carries the hub's
@@ -65,6 +66,8 @@ import {
 import { appliedOf, type AppliedLink } from './links.js';
 import { applyNetworkRelations, hubKeysOf, memberDocuments, networkMadeRow, recordApplied } from './relations.js';
 import { coerceTier, type TierFlags } from '../tiers.js';
+import { receiveRelayed } from './relay-receive.js';
+import { HOLD_MS } from './relay-hold.js';
 
 export interface MemberDeps {
   storage: Storage;
@@ -375,6 +378,33 @@ async function freshAt(deps: MemberDeps, m: Membership, status: unknown): Promis
   return Number.isFinite(at) && Math.abs(Date.now() - at) <= STATUS_SKEW_MS ? s.at : null;
 }
 
+/**
+ * Run the envelopes the hub kept for this node and acknowledge those that ran or were refused for good;
+ * one that failed on this node's side (5xx) stays with the hub for the next round. Never throws.
+ */
+async function takeHeld(deps: MemberDeps, m: Membership, held: unknown[]): Promise<void> {
+  const done: string[] = [];
+  for (const h of held.slice(0, 50)) {
+    const item = h as { id?: unknown; network?: unknown; held_at?: unknown; envelope?: unknown };
+    if (typeof item.id !== 'string' || item.network !== m.network || typeof item.held_at !== 'string') continue;
+    const at = Date.parse(item.held_at);
+    if (!Number.isFinite(at) || Date.now() - at > HOLD_MS || at > Date.now() + 60_000) continue;
+    try {
+      // syncMemberships is started with the node's whole config (service-init.ts); the narrow type is what the rest of the round reads.
+      const out = await receiveRelayed({ config: deps.config as AimeatConfig, storage: deps.storage, peers: deps.peers }, item.envelope, { heldAt: at });
+      if (out.status < 500) done.push(item.id);
+    } catch (err) {
+      logger.warn('An envelope the hub kept could not be run', { network: m.network, id: item.id, error: (err as Error).message });
+    }
+  }
+  if (!done.length) return;
+  const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
+  const ack = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/held/ack`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ network: m.network, ids: done }),
+  }, { timeoutMs: deps.config.federationTimeoutMs });
+  if (!ack.ok || ack.status >= 400) logger.warn('The hub did not take the acknowledgement of kept envelopes', { network: m.network, status: ack.ok ? ack.status : 0 });
+}
+
 /** One round for one membership: fetch moved documents, drop withdrawn and expired relations, renew. */
 async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
   let rulesMoved = false;
@@ -397,6 +427,9 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
       .filter(a => typeof a?.id === 'string').map(a => ({ id: a.id as string, signed: a.signed, ...(a.end ? { end: a.end } : {}), ...((a as { handover?: unknown }).handover ? { handover: (a as { handover?: unknown }).handover } : {}) }));
     if (update.rules || update.revocations || update.agreements) m = (await updateMembershipDocuments(deps.storage, refOf(m), update)) ?? m;
     rulesMoved = !!update.rules;
+    // What the hub kept for this node while it was away: run each as it would have run when it came,
+    // and acknowledge what ran (federation phase B.4, relay-hold.ts).
+    if (Array.isArray((data as { held?: unknown } | undefined)?.held)) await takeHeld(deps, m, (data as { held: unknown[] }).held);
     const seen = await freshAt(deps, m, data?.status);
     if (seen) m = (await updateMembershipDocuments(deps.storage, refOf(m), { hubSeenAt: seen })) ?? m;
   } else if (answer.ok && answer.status === 403) {

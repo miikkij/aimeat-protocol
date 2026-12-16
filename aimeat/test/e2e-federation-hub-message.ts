@@ -18,7 +18,8 @@
  *     4. A sends B a file: B's node asks A's node for the download as a member of the network, and B
  *        holds its own copy of the bytes.
  *     5. B reads it: the read receipt goes back through K, and A's copy shows it read.
- *     6. Refusals: D's message to A stays queued, because the rules give D no messages and K answers
+ *     6. B is away: K keeps A's message and B's person gets it on B's next sync, and only once.
+ *     7. Refusals: D's message to A stays queued, because the rules give D no messages and K answers
  *        it as no member; an envelope posted to B straight, without the hub's signature, is refused; a
  *        download asked of A with a credential the hub did not sign is refused; when B blocks A's person, A's
  *        next message is undeliverable.
@@ -26,10 +27,11 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-hub-message
  * @version-history
+ *   v1.1.0 — 2026-12-16 — B away: K keeps A's message and hands it over on B's next sync, once (federation phase B.4).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
  */
 import { readFileSync } from 'node:fs';
-import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
+import { restartNodeProcess, startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
@@ -146,6 +148,25 @@ try {
     const read = await B.json(`/v1/messages/${second.id}/read`, { method: 'PATCH', headers: auth(B.operator.token), body: '{}' });
     assert(read.status === 200, `B reads: ${read.status} ${JSON.stringify(read.body).slice(0, 200)}`);
     await until(() => sentCopy(A, second), c => !!(c?.readAt ?? c?.read_at), 'A\'s copy shows it read');
+  });
+
+  await test('B is away: A\'s message waits at K, reaches B on B\'s next sync, and a second sync brings it no second time', async () => {
+    await stopNodeProcess(B);
+    const away = await send(A, B, `while you were away ${SECRET}`);
+    // A seals it with the key it last read from B's card; K keeps it and answers held.
+    await until(() => sentCopy(A, away), c => c?.status === 'delivered', 'A\'s copy counts as delivered once K keeps it');
+    await restartNodeProcess(B);
+    const inboxHas = async () => {
+      const inbox = await B.json(`/v1/messages/conversations/${encodeURIComponent(away.conversationId)}`, { headers: auth(B.operator.token) });
+      return (inbox.body?.data?.messages ?? []).filter((x: { body?: string }) => x.body === `while you were away ${SECRET}`).length as number;
+    };
+    assert(await inboxHas() === 0, 'B holds nothing before it syncs');
+    const synced = await B.json('/v1/federation/network/sync', { method: 'POST', headers: auth(B.operator.token), body: '{}' });
+    assert(synced.status === 200, `B syncs: ${synced.status} ${JSON.stringify(synced.body).slice(0, 200)}`);
+    await until(inboxHas, n => n === 1, 'B\'s person holds the message K kept');
+    const again = await B.json('/v1/federation/network/sync', { method: 'POST', headers: auth(B.operator.token), body: '{}' });
+    assert(again.status === 200, `B syncs again: ${again.status}`);
+    assert(await inboxHas() === 1, 'the second sync brings it no second time');
   });
 
   await test('refusals: D gets no route to A, an envelope without the hub\'s signature is refused, a blocked sender is undeliverable', async () => {

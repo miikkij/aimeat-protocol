@@ -21,6 +21,7 @@
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   2026-12-16 — The documents a member fetches carry what the hub kept for it, and POST .../held/ack takes what it ran (federation phase B.4).
  *   v1.5.0 — 2026-12-15 — A lookup of a node that is not a member here asks the partner hubs of the network's
  *     agreements, and an envelope that names a partner network goes to that partner hub (federation phase 5.2).
  *     The envelope schema is in relay-schemas.ts.
@@ -61,6 +62,7 @@ import { lookupAcross, relayAcross } from '../../services/federation/network/rel
 import { EnvelopeSchema, HubIdSchema, SignedDocumentSchema } from './relay-schemas.js';
 import { receiveRelayed } from '../../services/federation/network/relay-receive.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
+import { heldFor, dropHeld, HAND_OVER_AT_ONCE } from '../../services/federation/network/relay-hold.js';
 
 const RoleSchema = z.object({
   id: z.string().min(2).max(48),
@@ -84,6 +86,11 @@ const ConnectToBody = z.object({ network: z.string().min(2).max(48), hub: HubId.
 const LeaveBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional() }).strict();
 const ConnectBody = z.object({ network: z.string().min(2).max(48), hub: HubId.optional(), credential: SignedDocumentSchema, agreement: AgreementId.optional() }).strict();
 const RenewBody = z.object({ network: z.string().min(2).max(48) }).strict();
+/** POST /v1/federation/networks/:id/held/ack: the ids of the kept envelopes the member took (federation phase B.4). */
+const HeldAckBody = z.object({
+  network: z.string().min(2).max(48),
+  ids: z.array(z.string().min(8).max(64).regex(/^[A-Za-z0-9-]+$/)).max(HAND_OVER_AT_ONCE),
+}).strict();
 const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
 /** An envelope one member sends another through the hub (services/federation/network/relay-envelope.ts). */
 const RelayBody = z.object({ envelope: EnvelopeSchema }).strict();
@@ -195,7 +202,18 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
         ...(network.revocationsVersion > heldRevocations ? { revocations: network.revocations } : {}),
         // The network's agreements with other networks, doubly signed (federation phase 4, 4.4).
         agreements: await agreementsForMembers(storage, network.id),
+        // What this hub kept for the member while it was away (federation phase B.4, relay-hold.ts).
+        held: await heldFor(storage, network.id, member.nodeId),
       }));
+    });
+
+  // Node to node: a member acknowledges the envelopes it took from what the hub kept for it (phase B.4).
+  router.post('/v1/federation/networks/:id/held/ack', nodeRate, validateBody(HeldAckBody, config.nodeId),
+    acceptCredential('network-member', { storage, config, peers }),
+    async (req, res) => {
+      const { network, member } = credentialOf(req, 'network-member');
+      const dropped = await dropHeld(storage, network.id, member.nodeId, (req.body as { ids: string[] }).ids);
+      res.json(success(config.nodeId, { network: network.id, dropped }));
     });
 
   // Anyone: a network's revocations as its hub signed them, for the members of a partner network

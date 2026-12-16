@@ -17,6 +17,7 @@
  *   back refused, per network and day, for the Federation page; the count names no sender and no text.
  * @structure lookupMember() · relayEnvelope() · carriesHeldCredential() · postToMember() · credentialOfMember() · liveMember() · rulesOf() · relayCounts() · RELAY_PATH
  * @version-history
+ *   2026-12-16 — A message, receipt or reaction a member could not take is kept for its next sync, answered 202 held (federation phase B.4).
  *   v1.3.0 — 2026-12-15 — A work step passes on when the two roles' relation gives routed work (allowRouting),
  *     and a lookup answers for a member the asker may message or send work to (federation phase 5.3).
  *   v1.2.0 — 2026-12-15 — An envelope passes on only with a credential the hub holds for its sender now
@@ -37,6 +38,7 @@ import { takeInboundMessage } from '../../message/inbound-limits.js';
 import { MEMBERSHIP_KIND, readSignedDocument, relationBetween, signDocument, type MembershipCredential, type NetworkRules, type SignedDocument } from './documents.js';
 import { NETWORK_GAII, type HubMember, type HubNetwork } from './store.js';
 import { RELAY_KIND, relayFlagOf } from './relay-envelope.js';
+import { holdEnvelope, HOLD_DAYS } from './relay-hold.js';
 
 /** Where a member's node takes a relayed envelope. */
 export const RELAY_PATH = '/v1/federation/relayed';
@@ -171,7 +173,7 @@ export async function relayEnvelope(
 
 /**
  * Post `envelope` to member `target` of `network` with this hub's signed request, and count it. The
- * target's answer comes back as it came; the hub keeps nothing. Also the last hop of a message from a
+ * target's answer comes back as it came; one the member could not take is kept for it (relay-hold.ts). Also the last hop of a message from a
  * partner network (relay-agreement.ts).
  */
 export async function postToMember(
@@ -187,8 +189,15 @@ export async function postToMember(
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ envelope }),
   }, { timeoutMs: deps.config.federationTimeoutMs });
   if (!answer.ok) {
+    // A message, a receipt or a reaction the member could not take now is kept for its next sync
+    // with this hub (relay-hold.ts, federation phase B.4); anything else, or past the member's room,
+    // is answered as before.
+    if (await holdEnvelope(deps.storage, network.id, target.nodeId, envelope)) {
+      await countRelay(deps.storage, network.id, false);
+      return { ok: true, status: 202, json: { ok: true, data: { held: true, network: network.id, until_days: HOLD_DAYS } } };
+    }
     await countRelay(deps.storage, network.id, true);
-    return refuse(502, 'MEMBER_UNREACHABLE', `${target.nodeId} did not answer: ${answer.message}. The hub keeps nothing; send it again later.`);
+    return refuse(502, 'MEMBER_UNREACHABLE', `${target.nodeId} did not answer: ${answer.message}. Send it again later.`);
   }
   await countRelay(deps.storage, network.id, answer.status >= 400);
   return { ok: true, status: answer.status, json: answer.json ?? null };

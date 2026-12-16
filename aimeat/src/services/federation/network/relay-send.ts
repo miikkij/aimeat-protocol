@@ -23,8 +23,9 @@
  *
  *   No route at all (no network knows the target) answers `no_route`, which the caller treats as it
  *   treated a missing peer before: the message stays queued for the retry job.
- * @structure relaySend() · findMember() · RelayOutcome
+ * @structure relaySend() · targetBundle() · keepBundle() · findMember() · RelayOutcome
  * @version-history
+ *   v1.3.0 — 2026-12-16 — A target that is away is sealed for with the bundle last read from its card, so the hub can keep the envelope (federation phase B.4).
  *   v1.2.0 — 2026-12-15 — A sent outcome names the target's key, which a signed work step's answer is read with (federation phase 5.3).
  *   v1.1.0 — 2026-12-15 — A member of a partner network across an agreement (federation phase 5.2).
  *   v1.0.0 — 2026-12-15 — Initial (federation phase 5.1).
@@ -35,10 +36,11 @@ import { signNodeRequest } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { readNodeCard } from '../../node/card.js';
-import { verifyEncryptionBundle } from '../../../auth/node-enc-key.js';
+import { verifyEncryptionBundle, type EncryptionBundle } from '../../../auth/node-enc-key.js';
+import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { MEMBERSHIP_KIND, readSignedDocument, type MembershipCredential } from './documents.js';
-import { listMemberships, type Membership } from './store.js';
+import { listMemberships, NETWORK_GAII, type Membership } from './store.js';
 import { hubKeysOf } from './relations.js';
 import { buildEnvelope, type RelayType } from './relay-envelope.js';
 import { usableAgreements } from './agreement-member.js';
@@ -127,12 +129,8 @@ export async function relaySend(deps: Deps, type: RelayType, targetNode: string,
     if (!found) continue;
     const cred = found.credential;
     const base = { route: true as const, network: m.network, hub: m.hub };
-    const card = await readNodeCard(cred.node_url, deps.config.federationTimeoutMs);
-    if (!card.ok || card.nodeId !== targetNode || card.publicKey !== cred.public_key) {
-      return { ...base, ok: false, message: 'target_card_unreadable' };
-    }
-    const bundle = await verifyEncryptionBundle(card.encryption, targetNode, cred.public_key);
-    if (!bundle) return { ...base, ok: false, message: 'target_encryption_key_unverified' };
+    const bundle = await targetBundle(deps, targetNode, cred);
+    if (typeof bundle === 'string') return { ...base, ok: false, message: bundle };
     const envelope = await buildEnvelope(deps.storage, deps.config.nodeId, { membership: m, type, toNode: targetNode, toBundle: bundle, payload, ...(found.across ? { across: found.across } : {}) });
     if (!envelope) return { ...base, ok: false, message: 'no_node_key' };
     const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
@@ -143,4 +141,39 @@ export async function relaySend(deps: Deps, type: RelayType, targetNode: string,
     return { ...base, ok: true, status: sent.status, json: sent.json ?? null, key: cred.public_key, ...(found.across ? { agreement: found.across.agreement } : {}) };
   }
   return { route: false, reason: 'no_network_knows_the_target' };
+}
+
+/**
+ * The target's encryption bundle: from its card, and when the card cannot be read (the node is away),
+ * the one last read from it. The bundle is signed with the target's node key, so a kept one is checked
+ * against the key the hub's credential names exactly as a fresh one is; an envelope sealed with it
+ * reaches the hub, which keeps it until the node is back (relay-hold.ts, federation phase B.4).
+ */
+async function targetBundle(deps: Deps, targetNode: string, cred: MembershipCredential): Promise<EncryptionBundle | string> {
+  const card = await readNodeCard(cred.node_url, deps.config.federationTimeoutMs);
+  if (card.ok) {
+    if (card.nodeId !== targetNode || card.publicKey !== cred.public_key) return 'target_card_unreadable';
+    const fresh = await verifyEncryptionBundle(card.encryption, targetNode, cred.public_key);
+    if (!fresh) return 'target_encryption_key_unverified';
+    await keepBundle(deps.storage, targetNode, cred.public_key, fresh);
+    return fresh;
+  }
+  const kept = (await deps.storage.getMemory(NETWORK_GAII, bundleKey(targetNode)))?.value as KeptBundle | null | undefined;
+  if (!kept || kept.public_key !== cred.public_key) return 'target_card_unreadable';
+  return await verifyEncryptionBundle(kept.encryption, targetNode, cred.public_key) ?? 'target_card_unreadable';
+}
+
+interface KeptBundle { public_key: string; encryption: EncryptionBundle }
+const bundleKey = (node: string) => `enc.${node}`;
+
+/** Keep the last verified bundle of a node; written only when it changed. Never throws. */
+async function keepBundle(storage: Storage, node: string, publicKey: string, encryption: EncryptionBundle): Promise<void> {
+  try {
+    await updateRecord(storage, NETWORK_GAII, bundleKey(node), v => v as KeptBundle | null,
+      cur => cur && cur.public_key === publicKey && JSON.stringify(cur.encryption) === JSON.stringify(encryption)
+        ? UNCHANGED : { public_key: publicKey, encryption },
+      { tag: 'federation-enc', ttlHours: 24 * 30 });
+  } catch (err) {
+    logger.warn('relay-send: the target\'s encryption key could not be kept', { node, error: (err as Error).message });
+  }
 }

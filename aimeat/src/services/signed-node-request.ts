@@ -32,6 +32,7 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2026-12-16 — signedMessageRefusalOnNode takes rememberUntil, for a message that may come again after its own window (federation phase B.4).
  *   2026-12-14 — checkNodeRequest spends the request's ML-DSA-65 signature once it verified, so the
  *     same post-quantum signature a second time is refused REPLAYED (F-93f1a2fa79).
  *   2026-12-03 — checkNodeRequest: when keyOf answers the peer's pinned ML-DSA-65 key, the request must
@@ -309,10 +310,12 @@ export function signedMessageRefusal(sourceNode: string, timestamp: unknown, sig
  * signedMessageRefusal across every process of the node: the same window, and the single use spent in
  * the node's storage, so a message received by one process is refused by another. What the routes call.
  */
-export async function signedMessageRefusalOnNode(sourceNode: string, timestamp: unknown, signature: string, now = Date.now()): Promise<Refusal | null> {
+export async function signedMessageRefusalOnNode(sourceNode: string, timestamp: unknown, signature: string, now = Date.now(), rememberUntil = 0): Promise<Refusal | null> {
   const once = signedMessageOnce(sourceNode, timestamp, signature, now);
   if ('ok' in once) return once;
-  return await nonceAccepted(once.source, once.nonce, now, once.until) ? null : replayedMessage();
+  // `rememberUntil`: a message that may come again later than its own window (a relay envelope a hub
+  // kept, federation phase B.4) is remembered until then, so it is taken once in all that time.
+  return await nonceAccepted(once.source, once.nonce, now, Math.max(once.until, rememberUntil)) ? null : replayedMessage();
 }
 
 /** A new object each time, as before: a caller may add to the refusal it is given. */

@@ -12,6 +12,7 @@
  *   - startMessageRetryJob(config, storage, peers) — periodic sweep (DECISION #6)
  * @usage import { deliverDirectMessage, startMessageRetryJob } from './delivery.js';
  * @version-history
+ *   v1.12.0 -- 2026-12-16 -- A relayed message the hub keeps for an absent node (202 held) counts as delivered and is logged as held:<network> (federation phase B.4).
  *   v1.11.0 -- 2026-12-15 -- A message or read receipt for a node with no direct link goes through the hub of a network both are in (federation phase 5.1, deliverByRelay); a parked link is not gone round.
  *   v1.10.0 -- 2026-12-14 -- A sender that passes no peers (the welcome message, a help question, a fault report) is delivered through this node's live peer map (services/peer/registry.ts livePeersOf; phase 5, M4).
  *   v1.9.0 -- 2026-12-14 -- A 400 from the receiving node (a message over its limits, services/message/inbound-limits.ts) is undeliverable at once, not retried for a week (federation phase 5, M1).
@@ -217,7 +218,10 @@ async function deliverByRelay(
   }
   if (out.status >= 200 && out.status < 300) {
     await storage.updateMessageDeliveryStatus(record.id, 'delivered', { deliveredAt: new Date().toISOString() });
-    await log('delivered', { httpStatus: out.status, errorMessage: `relayed:${out.network}` });
+    // 202 with `held`: the target is away and the hub keeps the envelope for it (relay-hold.ts). It is
+    // not sent again from here: a new send is a new signature, and the person would get it twice.
+    const held = (out.json as { data?: { held?: unknown } } | undefined)?.data?.held === true;
+    await log('delivered', { httpStatus: out.status, errorMessage: `${held ? 'held' : 'relayed'}:${out.network}` });
     return 'delivered';
   }
   if (out.status === 400 || out.status === 403 || out.status === 410) {

@@ -21,6 +21,7 @@
  *   applyRemoteReaction. Nothing is written before every check of the envelope passed.
  * @structure relayRequestRefusal() · receiveRelayed() · RelayedFrom
  * @version-history
+ *   2026-12-16 — receiveRelayed opens an envelope the hub kept at the time the hub took it (opts.heldAt, federation phase B.4).
  *   v1.3.0 — 2026-12-15 — An envelope of type `work` runs the step of work between two servers it carries
  *     (services/federation/work/receive.ts); a direct link holds it to routed work (federation phase 5.3).
  *   v1.2.0 — 2026-12-15 — An envelope from a partner network comes from the hub of this node's own network,
@@ -78,10 +79,12 @@ export async function relayRequestRefusal(
 /** Open the envelope and run its inside; answers the status and envelope to give the hub. */
 export async function receiveRelayed(
   deps: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }, envelope: unknown,
+  /** `heldAt`: the time the hub kept it for this node, an envelope handed over later (federation phase B.4). */
+  opts: { heldAt?: number } = {},
 ): Promise<{ status: number; body: unknown }> {
   const { config, storage, peers } = deps;
   const answer = (r: Refusal) => ({ status: r.status, body: error(config.nodeId, r.code, r.message) });
-  const opened = await openEnvelope({ storage, nodeId: config.nodeId, config }, envelope);
+  const opened = await openEnvelope({ storage, nodeId: config.nodeId, config, ...(opts.heldAt !== undefined ? { now: opts.heldAt } : {}) }, envelope);
   if (!opened.ok) return answer(opened);
   const from = opened.envelope.from_node;
   // A node this node also holds a direct link with is held to that link: a link the operator parked,
