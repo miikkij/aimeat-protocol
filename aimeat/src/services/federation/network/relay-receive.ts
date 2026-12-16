@@ -77,6 +77,11 @@ export async function relayRequestRefusal(
 }
 
 /** Open the envelope and run its inside; answers the status and envelope to give the hub. */
+/** The receiver a member's sync runs what the hub kept for it with (member.ts MemberDeps.receiveHeld, phase B.4). */
+export function heldReceiver(deps: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }): (envelope: unknown, heldAt: number) => Promise<{ status: number }> {
+  return (envelope, heldAt) => receiveRelayed(deps, envelope, { heldAt });
+}
+
 export async function receiveRelayed(
   deps: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }, envelope: unknown,
   /** `heldAt`: the time the hub kept it for this node, an envelope handed over later (federation phase B.4). */

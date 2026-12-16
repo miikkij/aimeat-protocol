@@ -75688,7 +75688,7 @@ paths:
         messages), counts it per sending member (600 a minute), and posts it to the target's
         POST /v1/federation/relayed with its own signed request. The target's status and answer come
         back as they came. When the target does not answer, a message, a read receipt or a reaction is
-        kept for the target's next sync (at most 500 per member, for seven days) and answered 202 with
+        kept for the target's next sync (at most 500 per member and 100 of those from one sending node, for seven days; a withdrawn member's are deleted) and answered 202 with
         `held: true` (federation phase B.4); the sender counts it delivered and does not send it again.
         The hub cannot read the envelope's sealed inside.
       tags: [Federation]
@@ -75716,7 +75716,7 @@ paths:
         '429':
           description: RATE_LIMITED — the sending member passed 600 envelopes in a minute
         '502':
-          description: MEMBER_UNREACHABLE — the target did not answer, and the envelope is a work step or the target's 500 kept envelopes are full; send it again later
+          description: MEMBER_UNREACHABLE — the target did not answer, and the envelope is a work step, or the target's kept envelopes, or the sender's share of them, are full; send it again later
 
   /v1/federation/network-storage/grant:
     post:

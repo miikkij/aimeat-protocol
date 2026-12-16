@@ -14,6 +14,7 @@
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   2026-12-16 — A withdrawn member, or one that left, loses what the hub kept for it (federation phase B.4).
  *   v1.4.0 — 2026-12-15 — A network the node runs shows `relayed_today`: what its hub passed on between
  *     members and what came back refused (federation phase 5.1).
  *   v1.3.0 — 2026-12-14 — A one-time code carries the hub's key fingerprint; connect and leave take
@@ -38,7 +39,7 @@ import {
   createNetwork, getHubNetwork, listHubNetworks, listMemberships, publishRoles, revokeMember, NetworkStoreError,
   type HubNetwork, type Membership,
 } from './store.js';
-import { connectToMember, joinNetwork, leaveNetwork, syncMemberships } from './member.js';
+import { connectToMember, joinNetwork, leaveNetwork, syncMemberships, type ReceiveHeld } from './member.js';
 import { connectAcrossAgreement, syncAgreementLinks } from './agreement-member.js';
 import { followHandovers } from './agreement-handover.js';
 import { hubSideFlags } from './admission.js';
@@ -49,6 +50,7 @@ import { memberStatusRows } from './member-status.js';
 import { linkDistribution, syncNetworkGroup } from './distribution.js';
 import { getSoftwareVersion } from '../../../utils/version.js';
 import { relayCounts } from './relay-hub.js';
+import { dropAllHeld } from './relay-hold.js';
 
 /**
  * A published rules version reaches the hub's own links to its members: each gets the relation its
@@ -68,6 +70,8 @@ export interface NetworkDeps {
   storage: Storage;
   config: AimeatConfig;
   peers: Map<string, PeerInfo>;
+  /** What a sync runs the envelopes the hub kept for this node with (member.ts ReceiveHeld). */
+  receiveHeld?: ReceiveHeld;
 }
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -282,6 +286,8 @@ export async function revokeOp(
   try {
     const { network, revoked } = await revokeMember(deps.storage, deps.config, input.network, input.nodeId);
     if (revoked === 0) return refuse(404, 'NOT_A_MEMBER', `${input.nodeId} holds no live membership of "${input.network}".`);
+    // What the hub kept for the member while it was away is handed to nobody now (relay-hold.ts, phase B.4).
+    await dropAllHeld(deps.storage, input.network, input.nodeId);
     // The hub's own link to the member: it keeps what another network still gives it, and is parked
     // when none does (relations.ts, finding L4 of federation phase 4).
     const role = network.roles.find(r => r.id === network.members.find(m => m.nodeId === input.nodeId)?.role);

@@ -66,14 +66,22 @@ import {
 import { appliedOf, type AppliedLink } from './links.js';
 import { applyNetworkRelations, hubKeysOf, memberDocuments, networkMadeRow, recordApplied } from './relations.js';
 import { coerceTier, type TierFlags } from '../tiers.js';
-import { receiveRelayed } from './relay-receive.js';
 import { HOLD_MS } from './relay-hold.js';
 
 export interface MemberDeps {
   storage: Storage;
   config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs' | 'federationUnvouchedNetworkTier'>;
   peers: Map<string, PeerInfo>;
+  /**
+   * Runs an envelope the hub kept for this node, at the time the hub kept it (relay-receive.ts
+   * heldReceiver). Given by the caller, because the receiver's imports lead back here; without it a
+   * sync leaves what the hub kept for the next one (federation phase B.4).
+   */
+  receiveHeld?: ReceiveHeld;
 }
+
+/** An envelope the hub kept, run as POST /v1/federation/relayed would have run it at `heldAt`. */
+export type ReceiveHeld = (envelope: unknown, heldAt: number) => Promise<{ status: number }>;
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -383,6 +391,8 @@ async function freshAt(deps: MemberDeps, m: Membership, status: unknown): Promis
  * one that failed on this node's side (5xx) stays with the hub for the next round. Never throws.
  */
 async function takeHeld(deps: MemberDeps, m: Membership, held: unknown[]): Promise<void> {
+  const receive = deps.receiveHeld;
+  if (!receive) return;
   const done: string[] = [];
   for (const h of held.slice(0, 50)) {
     const item = h as { id?: unknown; network?: unknown; held_at?: unknown; envelope?: unknown };
@@ -390,8 +400,7 @@ async function takeHeld(deps: MemberDeps, m: Membership, held: unknown[]): Promi
     const at = Date.parse(item.held_at);
     if (!Number.isFinite(at) || Date.now() - at > HOLD_MS || at > Date.now() + 60_000) continue;
     try {
-      // syncMemberships is started with the node's whole config (service-init.ts); the narrow type is what the rest of the round reads.
-      const out = await receiveRelayed({ config: deps.config as AimeatConfig, storage: deps.storage, peers: deps.peers }, item.envelope, { heldAt: at });
+      const out = await receive(item.envelope, at);
       if (out.status < 500) done.push(item.id);
     } catch (err) {
       logger.warn('An envelope the hub kept could not be run', { network: m.network, id: item.id, error: (err as Error).message });

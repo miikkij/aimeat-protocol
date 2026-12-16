@@ -60,7 +60,7 @@ import { signDocument, STATUS_KIND, type NetworkRole } from '../../services/fede
 import { lookupMember, relayEnvelope } from '../../services/federation/network/relay-hub.js';
 import { lookupAcross, relayAcross } from '../../services/federation/network/relay-agreement.js';
 import { EnvelopeSchema, HubIdSchema, SignedDocumentSchema } from './relay-schemas.js';
-import { receiveRelayed } from '../../services/federation/network/relay-receive.js';
+import { heldReceiver, receiveRelayed } from '../../services/federation/network/relay-receive.js';
 import { grantAttachment } from '../../services/message/attachment-grant.js';
 import { heldFor, dropHeld, HAND_OVER_AT_ONCE } from '../../services/federation/network/relay-hold.js';
 
@@ -104,7 +104,7 @@ const MemberGrantBody = z.object({
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
 
 export function registerNetworkRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
-  const deps: NetworkDeps = { storage, config, peers };
+  const deps: NetworkDeps = { storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) };
   const answer = (res: Response, out: Out, status = 200): void => {
     if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
     const data: Record<string, unknown> = { ...out };

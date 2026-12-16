@@ -26,6 +26,7 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-16 — The sync action runs what the hub kept for this node (federation phase B.4).
  *   2026-12-15 — aimeat_federation_network: anchors, anchor_trust, anchor_untrust, anchor_sync, vouch and vouch_revoke (federation phase 5.5).
  *   v1.7.0 — 2026-12-14 — aimeat_federation_network: "connect" and "leave" take `hub`, the hub whose
  *     network is meant when this node belongs to two networks of one id (federation phase 4, L1).
@@ -67,6 +68,7 @@ import {
 } from '../services/federation/network/operations.js';
 import type { NetworkRole } from '../services/federation/network/documents.js';
 import { anchorStatus, revokeVouch, syncAnchors, trustAnchor, untrustAnchor, vouchForAnchor, vouchForNetwork } from '../services/federation/anchor/operations.js';
+import { heldReceiver } from '../services/federation/network/relay-receive.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -131,7 +133,7 @@ export function registerAdminFederationTools(
     async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group, hub, agreement, anchor_url, tier, days, serial }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
-      const deps: NetworkDeps = { storage, config, peers };
+      const deps: NetworkDeps = { storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) };
       const need = (fields: Record<string, unknown>): ReturnType<typeof toolError> | null => {
         const missing = Object.entries(fields).filter(([, v]) => v === undefined || (typeof v === 'string' && !v.trim())).map(([k]) => k);
         return missing.length ? toolError('VALIDATION_ERROR', `Action "${action}" needs ${missing.join(' and ')}.`) : null;

@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-16 — The network sync runs what the hub kept for this node (federation phase B.4, relay-receive.ts heldReceiver).
  *   2026-12-15 — The node context's mcpSessions closer (mcp/session-registry.ts), so a credential cut made
  *     in a service closes the agent's open MCP sessions (coherence C4).
  *   2026-12-15 — The network sync round also reads the anchors' vouches, at most once an hour (federation phase 5.5).
@@ -224,6 +225,7 @@ import { sealPlaintextTotpSecrets } from '../services/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
+import { heldReceiver } from '../services/federation/network/relay-receive.js';
 import { syncAgreementLinks } from '../services/federation/network/agreement-member.js';
 import { followHandovers } from '../services/federation/network/agreement-handover.js';
 import { syncAnchors } from '../services/federation/anchor/operations.js';
@@ -648,7 +650,7 @@ export async function initializeServices(
     // was withdrawn or expired, and this node's own credential renewed (services/federation/network/member.ts).
     const NETWORK_SYNC_MS = 300_000;
     const networkTick = claimedSweep(storage, config, 'federation-network-sync', NETWORK_SYNC_MS, () => {
-      syncMemberships({ storage, config, peers })
+      syncMemberships({ storage, config, peers, receiveHeld: heldReceiver({ storage, config, peers }) })
         .then(() => syncAgreementLinks({ storage, config, peers }))
         .then(() => followHandovers({ storage, config, peers }))
         // The anchors' vouches, at most once an hour (services/federation/anchor/operations.ts, phase 5.5).

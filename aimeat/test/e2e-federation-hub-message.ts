@@ -163,7 +163,7 @@ try {
     assert(await inboxHas() === 0, 'B holds nothing before it syncs');
     const synced = await B.json('/v1/federation/network/sync', { method: 'POST', headers: auth(B.operator.token), body: '{}' });
     assert(synced.status === 200, `B syncs: ${synced.status} ${JSON.stringify(synced.body).slice(0, 200)}`);
-    await until(inboxHas, n => n === 1, 'B\'s person holds the message K kept');
+    await until(inboxHas, n => n === 1, `B's person holds the message K kept (sync: ${JSON.stringify(synced.body).slice(0, 300)}; inbox: ${JSON.stringify((await B.json('/v1/messages/inbox', { headers: auth(B.operator.token) })).body).slice(0, 600)})`);
     const again = await B.json('/v1/federation/network/sync', { method: 'POST', headers: auth(B.operator.token), body: '{}' });
     assert(again.status === 200, `B syncs again: ${again.status}`);
     assert(await inboxHas() === 1, 'the second sync brings it no second time');
