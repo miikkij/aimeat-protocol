@@ -107,6 +107,7 @@ await test('The CLI handler, run as itself, deletes the second app the same way'
 await test('A missing app answers NOT_FOUND', async () => {
     const r = await callTool(opAgent, 'aimeat_app_delete', { filename: FIRST, owner: alice.name });
     assert(r.isError && /^NOT_FOUND/.test(r.text), `missing: ${r.text.slice(0, 300)}`);
+    assert(!(await ownerHas(alice, FIRST)), 'a refused delete brought the app back');
 });
 
 finish();
