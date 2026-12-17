@@ -72,6 +72,11 @@
  *   cd aimeat && pnpm sandbox --demo all               # up, then every demo (not the by-name ones)
  *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   v1.17.0 -- 2026-12-17 -- AIMEAT_SANDBOX_WEB_HOST: a named sandbox at a loopback address of its own
+ *     (127.0.0.2, 127.0.0.3, ...), so several sandboxes federate with each other on one machine: a
+ *     browser keeps each one's cookies apart (cookies ignore the port), and the node's outbound guard
+ *     lets a loopback literal through where it refuses a `*.localhost` name. Apps and pages are off
+ *     on such a sandbox, since an IP address has no subdomains.
  *   v1.16.0 -- 2026-12-14 -- The node is at aimeat.localhost and its apps at apps.aimeat.localhost
  *     (pages at pages.aimeat.localhost), so an app signs itself in: a browser took localhost and
  *     apps.localhost for two sites and kept the node's cookie from the app's silent sign-in frame.
@@ -235,7 +240,9 @@ interface SandboxState {
  * the sandbox could not sign itself in. Under `aimeat.localhost` the node and its apps are one site,
  * as aimeat.io and `<name>.apps.aimeat.io` are.
  */
-const WEB_HOST = 'aimeat.localhost';
+const WEB_HOST = process.env.AIMEAT_SANDBOX_WEB_HOST || 'aimeat.localhost';
+/** A sandbox at a loopback address (AIMEAT_SANDBOX_WEB_HOST=127.0.0.2): no subdomains, so no app or page host. */
+const WEB_HOST_IS_IP = /^\d+\.\d+\.\d+\.\d+$/.test(WEB_HOST);
 const webUrlOf = (port: number): string => `http://${WEB_HOST}:${port}`;
 
 /** The test mailbox runs beside the node on the node's port plus this. */
@@ -343,10 +350,10 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         // in the way it does on aimeat.io, silently too (WEB_HOST says why not apps.localhost). Off, an
         // app ran in an opaque frame (origin null) whose sign-in the browser refused, and an app could
         // only be checked after it reached production.
-        AIMEAT_APP_ORIGIN_ENABLED: 'true', AIMEAT_APP_HOST: `apps.${WEB_HOST}`,
+        AIMEAT_APP_ORIGIN_ENABLED: WEB_HOST_IS_IP ? 'false' : 'true', AIMEAT_APP_HOST: WEB_HOST_IS_IP ? '' : `apps.${WEB_HOST}`,
         // THE PAGE HOST, at pages.aimeat.localhost: the HTML pages of workspaces run in their frame
         // there, as they do on pages.aimeat.io (routes/page-host.ts).
-        AIMEAT_PAGE_HOST: `pages.${WEB_HOST}`,
+        AIMEAT_PAGE_HOST: WEB_HOST_IS_IP ? '' : `pages.${WEB_HOST}`,
         // THE TEST MAILBOX: outbound connections on, and the test providers pointed at the local
         // server this script starts (fake-mail, a Gmail-shaped mailbox of sample messages). Private
         // egress is allowed because that server is on 127.0.0.1; it reaches nothing else.
