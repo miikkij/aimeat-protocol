@@ -18,6 +18,8 @@
  * @usage const { invitation, acceptUrl, emailSent } = await createEmailInvitation(storage, config, input);
  *   const preview = await previewEmailInvitation(storage, config, input);
  * @version-history
+ *   2026-12-17 — The Google way is refused (400 SIGN_IN_NOT_OFFERED) on a node that offers no Google sign-in, so
+ *     nobody receives an invitation the node cannot keep.
  *   2026-12-16 — An invitation may name the sign-in way (home, google, password), the home address and the outsider's days (federation phase D.1).
  *   v1.1.0 — 2026-12-15 — previewEmailInvitation(): what the email would be, writing and sending nothing.
  *   v1.0.0 — 2026-12-15 — Moved from invitations.ts (pure extraction); that file's history holds the
@@ -37,6 +39,7 @@ import { LOCALES } from '../../i18n.js';
 import { emailTemplateLang, inviteEmailHtml, inviteEmailSubject, type InviteEmailArgs } from '../email/templates.js';
 import { takeInviteEmailOnNode } from '../account/limits.js';
 import { sendMail, type ThirdPartyCount } from '../mail-gate.js';
+import { googleSignInOffered } from '../oidc-providers.js';
 import { readTeamRecord, teamDisplayName } from '../team/record.js';
 import {
   InvitationError, findWorkspaceEntry, hashInviteToken, inviteEmailHash, resolveInvitationReturnTarget,
@@ -122,11 +125,15 @@ interface EmailInvitationPlan {
 }
 
 /** The sign-in way, the home address and the outsider's days of an invitation, checked; null when none is named. */
-function outsiderOf(input: CreateEmailInvitationInput, nodeId: string): EmailInvitationPlan['outsider'] {
+function outsiderOf(input: CreateEmailInvitationInput, config: AimeatConfig): EmailInvitationPlan['outsider'] {
+  const nodeId = config.nodeId;
   const out: NonNullable<EmailInvitationPlan['outsider']> = {};
   if (input.signIn !== undefined && input.signIn !== null && input.signIn !== '') {
     if (!(INVITE_SIGN_INS as readonly unknown[]).includes(input.signIn)) throw new InvitationError(400, 'INVALID_INPUT', `sign_in is one of: ${INVITE_SIGN_INS.join(', ')}.`);
     out.sign_in = String(input.signIn);
+  }
+  if (out.sign_in === 'google' && !googleSignInOffered(config)) {
+    throw new InvitationError(400, 'SIGN_IN_NOT_OFFERED', 'This node offers no Google sign-in. Invite with sign_in home (their own AIMEAT account) or password.');
   }
   if (out.sign_in === 'home') {
     const home = typeof input.home === 'string' ? input.home.trim().toLowerCase() : '';
@@ -190,7 +197,7 @@ async function planEmailInvitation(
   // Allowlist the return target now so an unsafe value is never persisted (re-validated at redirect).
   const returnUrl = input.returnUrl != null ? resolveInvitationReturnTarget(input.returnUrl, config) : null;
   const message = (input.message && input.message.trim()) ? input.message.trim().slice(0, 1000) : null;
-  const outsider = outsiderOf(input, config.nodeId);
+  const outsider = outsiderOf(input, config);
   return { cleanEmail, emailHash, count, existing, locale, inviterName, days, returnUrl, message, outsider };
 }
 

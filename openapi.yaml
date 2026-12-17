@@ -73354,7 +73354,8 @@ paths:
                     How the person signs in to accept, when it must be one way (federation phase D.1):
                     home (their own AIMEAT account on another server, through which they sign in here;
                     give home), google, or password. Staff may sign in otherwise. Accepting another way is
-                    403 SIGN_IN_MISMATCH and leaves the invitation unused.
+                    403 SIGN_IN_MISMATCH and leaves the invitation unused. google on a node that offers no
+                    Google sign-in is 400 SIGN_IN_NOT_OFFERED, and nothing is sent.
                 home:
                   type: string
                   maxLength: 320

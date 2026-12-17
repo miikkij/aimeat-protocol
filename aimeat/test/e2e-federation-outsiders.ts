@@ -18,6 +18,8 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-outsiders
  * @version-history
+ *   2026-12-17 — A Google invitation on a node with no Google sign-in is refused when it is made (SIGN_IN_NOT_OFFERED);
+ *     one kept from before Google was switched off is accepted the ordinary way.
  *   2026-12-17 — An outsider publishes and follows nothing in the node's name (EXTERNAL_ACCOUNT), and nothing is written.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase D).
  */
@@ -30,6 +32,8 @@ import { findMemberAccount } from '../src/services/federation/member-account/loo
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { randomBytes } from 'node:crypto';
+import { hashInviteToken } from '../src/services/invitations.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
 
@@ -131,14 +135,29 @@ try {
         assert(follows.status === 200 && (follows.body.data.following as unknown[]).length === 0, `nothing is followed: ${JSON.stringify(follows.body?.data)}`);
     });
 
-    await test('D.1: a Google invitation is refused to a new password account and stays unused', async () => {
-        const token = await invite({ email: `ext2-${stamp}@example.test`, sign_in: 'google' });
-        const r = await accept(token, { username: `ext2${stamp}`, password: `Pw-${stamp}-strong!A2` });
-        expectRefusal(r, 403, 'SIGN_IN_MISMATCH');
-        const read = await C.json(`/v1/invitations/${encodeURIComponent(token)}`);
-        assert(read.status === 200 && read.body.data.invitation.sign_in === 'google', `the invitation is still there to use: ${read.status}`);
-        assert(!(await C.storage.getOwner(`ext2${stamp}`)), 'no account was made');
+    await test('D.1: a Google invitation on a node with no Google sign-in is refused when it is made, and nothing is sent', async () => {
+        const email = `ext2-${stamp}@example.test`;
+        const r = await C.json(`/v1/organisms/${orgId}/invitations/email`, { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ orgRole: 'member', email, sign_in: 'google' }) });
+        expectRefusal(r, 400, 'SIGN_IN_NOT_OFFERED');
+        const listed = await C.json(`/v1/organisms/${orgId}/invitations/email`, { headers: auth(C.ownerToken) });
+        assert(listed.status === 200 && !JSON.stringify(listed.body).includes(email), `no invitation was stored: ${JSON.stringify(listed.body).slice(0, 300)}`);
     });
+
+    await test('D.1: a Google invitation kept from before Google sign-in was switched off is accepted the ordinary way', async () => {
+        const sent = await invite({ email: `ext2c-${stamp}@example.test`, sign_in: 'password', external_days: 30 });
+        // The invitation as it stays when the operator switches Google sign-in off after sending it: the same
+        // record with the Google way, which the node no longer lets anyone make.
+        const rec = await C.storage.getInvitationByHash(hashInviteToken(sent));
+        const token = randomBytes(32).toString('hex');
+        await C.storage.createInvitation({ ...rec!, id: `${rec!.id}g`, tokenHash: hashInviteToken(token), meta: { ...(rec!.meta ?? {}), sign_in: 'google' } });
+        const read = await C.json(`/v1/invitations/${encodeURIComponent(token)}`);
+        assert(read.status === 200 && read.body.data.invitation.sign_in === null && read.body.data.invitation.external_days === 30, `the page is told no way: ${JSON.stringify(read.body?.data?.invitation).slice(-200)}`);
+        const r = await accept(token, { username: `ext2c${stamp}`, password: `Pw-${stamp}-strong!A3`, display_name: 'Ext Three' });
+        assert(r.status === 200 && r.body.data.status === 'joined', `accepted the ordinary way: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        const members = await C.json(`/v1/organisms/${orgId}/members`, { headers: auth(C.ownerToken) });
+        assert(JSON.stringify(members.body).includes(`ext2c${stamp}`), 'the person is a member');
+    });
+
 
     await test('D.1: a home invitation is taken by that person\'s member account, and refused to another person of the same home', async () => {
         const bob = await registerOwner(H.baseUrl, `outbob${stamp}`);

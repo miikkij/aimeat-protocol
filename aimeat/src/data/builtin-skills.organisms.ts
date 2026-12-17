@@ -181,7 +181,8 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
 - **Inviting** another person happens with \`aimeat_organism_invite\` or by email
   (\`aimeat_organism_invite_email\`); the invited person accepts on their own page. To invite someone
   from outside the company, name how they sign in with \`sign_in\` (\`home\` with their account on their
-  own AIMEAT server in \`home\`, \`google\` or \`password\`) and how long they stay with \`external_days\`:
+  own AIMEAT server in \`home\`, \`google\` where this server offers Google sign-in, or \`password\`) and how
+  long they stay with \`external_days\`:
   they see only the organisms they were invited to, cannot create one or publish or follow a publication
   (\`EXTERNAL_ACCOUNT\`), and their account closes after the last day.
 - **Asking for access**: an app or a page can be opened to one organism's members only. A person it

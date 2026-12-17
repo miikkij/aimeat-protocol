@@ -17,6 +17,8 @@
  *   entraTenantGate/mapGoogleClaims/mapCasdoorClaims/makeEntraMapper/makeEntraValidator/isEntraGuest — pure, exported for tests.
  * @usage const providers = buildOidcProviders(config); app.use(oauthLoginRouter(config, storage, providers));
  * @version-history
+ *   2026-12-17 — googleSignInOffered(config): the one answer to whether this node offers Google sign-in, which an
+ *     email invitation with the Google way asks too (services/invitation/email.ts).
  *   2026-12-15 — An Entra guest account of the tenant (Entra B2B: `acct` = 1, or `#EXT#` in `upn` or
  *     `preferred_username`; isEntraGuest) is not vouched for by address under the empty
  *     auth.entra_link_domains: it links to no existing account and its address does not become a new
@@ -281,12 +283,17 @@ export function entraIssuerUrl(tenant: string): string {
  * a 503 for a disabled provider rather than a 404); `enabled`/`client` reflect configuration.
  * Clients are discovered lazily (fire-and-forget) exactly like the FTN client in routes-loader.
  */
+/** Whether this node offers Google sign-in: switched on and configured, as the provider list builds it. */
+export function googleSignInOffered(config: Pick<AimeatConfig, 'googleOAuthEnabled' | 'googleOAuthClientId' | 'googleOAuthClientSecret'>): boolean {
+  return config.googleOAuthEnabled && !!config.googleOAuthClientId && !!config.googleOAuthClientSecret;
+}
+
 export function buildOidcProviders(config: AimeatConfig): OidcProvider[] {
   const providers: OidcProvider[] = [];
 
   // ── Google ──
   {
-    const enabled = config.googleOAuthEnabled && !!config.googleOAuthClientId && !!config.googleOAuthClientSecret;
+    const enabled = googleSignInOffered(config);
     let client: OidcClient | null = null;
     if (enabled) {
       client = createOidcClient({

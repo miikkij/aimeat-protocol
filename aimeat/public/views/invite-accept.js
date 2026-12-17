@@ -54,7 +54,9 @@
  *   v1.7.0 — 2026-12-17 — An invitation that names how its person signs in (federation phase D.1) offers
  *     only that way: their own AIMEAT (one press to the sign-in there, which comes back here signed in),
  *     Google, or a username and a password. The days an outsider stays are said in the box. A home
- *     invitation is not refused for the invited address, as the server does not bind it to one.
+ *     invitation is not refused for the invited address, as the server does not bind it to one. A Google
+ *     invitation on a node that has since stopped offering Google sign-in shows the ordinary ways, never a
+ *     dead end (the server answers no way for it); a new one is refused when it is made.
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
@@ -332,6 +334,8 @@ export default function InviteAccept() {
   // server refused a POST with EMAIL_MISMATCH. Never let a wrong account absorb an operator-curated
   // invitation: explain, and offer to sign out / switch account rather than showing an accept button.
   // A home invitation is bound to the person's home address, not to the invited email (the server's own rule).
+  // The server answers no way for a Google invitation on a node that no longer offers Google sign-in
+  // (routes/invite-accept.ts inviteWay), so such a page shows the ordinary ways.
   const way = inv.sign_in || null;
   const wrongAccount = authed && (mismatch || (way !== 'home' && viewer && viewer.email_matches === false));
   if (wrongAccount) {
@@ -380,11 +384,12 @@ export default function InviteAccept() {
   // Google: the Google button alone.
   if (way === 'google') {
     const google = providers.find((p) => p.id === 'google');
+    if (!google) return html`<${AskPage} message=${tr('common.loading', 'Loading…')} />`;
     return html`
       <${AskPage} tag=${tag} title=${tr('invite.acceptTitle', "You're invited")}
-        doors=${google ? html`<${Loud} onClick=${() => socialSignIn(google)}>${fill(tr('invite.continueWith', 'Continue with {label}'), { label: google.label || 'Google' })}<//>` : null}>
+        doors=${html`<${Loud} onClick=${() => socialSignIn(google)}>${fill(tr('invite.continueWith', 'Continue with {label}'), { label: google.label || 'Google' })}<//>`}>
         ${summary}
-        <${Note} kind="lead">${google ? tr('invite.googleBody', 'Accept by signing in with Google. The person who invited you chose this way.') : tr('invite.googleMissing', 'This AIMEAT does not offer Google sign-in, so this invitation cannot be accepted here. Ask the person who invited you for a new one.')}<//>
+        <${Note} kind="lead">${tr('invite.googleBody', 'Accept by signing in with Google. The person who invited you chose this way.')}<//>
       <//>`;
   }
   // A password: a username and a password for a new account, or a sign-in with an account that has one.

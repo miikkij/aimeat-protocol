@@ -25,6 +25,8 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-17 — A Google invitation on a node that no longer offers Google sign-in asks no way: the page shows the
+ *     ordinary ways and the accept takes them, the email binding and its code still holding (inviteWay).
  *   2026-12-16 — An invitation's sign-in way is asked on accept (home, google, password; SIGN_IN_MISMATCH), a home invitation is bound to the person's home address, and the outsider's days mark the account (federation phase D.1).
  *   2026-12-14 — Joining the organism adds the accepter's name to its member list as the list is now
  *     (storage addOrganismMemberName), so a member change made at the same moment is not lost.
@@ -114,6 +116,15 @@ import { promotePendingLead } from '../services/team/leads.js';
 import { sendInvitationCode, checkInvitationCode } from '../services/invitation/code.js';
 import { homeOfMemberAccount } from '../services/federation/member-account/lookup.js';
 import { markExternal } from '../services/account/external.js';
+import { googleSignInOffered } from '../services/oidc-providers.js';
+
+/**
+ * The sign-in way an invitation asks, as this node can keep it: a Google invitation on a node that no longer
+ * offers Google sign-in asks none, so its person accepts the ordinary way (the email binding still holds).
+ */
+function inviteWay(way: string | undefined, config: AimeatConfig): string | undefined {
+  return way === 'google' && !googleSignInOffered(config) ? undefined : way;
+}
 
 /** The one organism helper this flow needs: resolve a workspace's registry entry for display. */
 export interface InviteAcceptDeps {
@@ -220,7 +231,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         requested_by: inv.organismId || appInvite ? null : (inv.meta ?? null),
         // How the person signs in to accept, when the inviter named one, and the days they stay as an
         // outsider (federation phase D.1): the page offers only that way.
-        sign_in: inv.organismId ? ((inv.meta as { sign_in?: string } | null)?.sign_in ?? null) : null,
+        sign_in: inv.organismId ? (inviteWay((inv.meta as { sign_in?: string } | null)?.sign_in, config) ?? null) : null,
         home: inv.organismId ? ((inv.meta as { home_ghii?: string } | null)?.home_ghii ?? null) : null,
         external_days: inv.organismId ? ((inv.meta as { external_days?: number } | null)?.external_days ?? null) : null,
       },
@@ -271,7 +282,8 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
 
     // What the inviter decided about the person (federation phase D.1, services/invitation/email.ts):
     // how they sign in to accept, their home address, and their days as an outsider.
-    const outsider = (inv.meta ?? {}) as { sign_in?: string; home_ghii?: string; external_days?: number };
+    const stored = (inv.meta ?? {}) as { sign_in?: string; home_ghii?: string; external_days?: number };
+    const outsider = { ...stored, sign_in: inviteWay(stored.sign_in, config) };
     const signInRefusal = (way: string) => error(config.nodeId, 'SIGN_IN_MISMATCH', way === 'home'
       ? `This invitation is accepted by signing in here with your own AIMEAT account (${outsider.home_ghii ?? 'your home address'}), through your home server.`
       : way === 'google' ? 'This invitation is accepted by signing in with Google.' : 'This invitation is accepted with a password: register with one, or sign in with your password.');
