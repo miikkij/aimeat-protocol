@@ -14,7 +14,9 @@
  *   approveInto
  * @usage const r = await approveMember(storage, config.nodeId, { appId, owner, filename, account, role, approvedBy, by, ownerGhii });
  * @version-history
- *   v1.2.0 — 2026-12-17 — The seat count and the new row are one act under the role's seat lock (a
+ *   v1.2.1 — 2026-12-17 — The seat lock slides: it stands SEAT_LOCK_MS from the bump that takes it, so a
+ *     lock taken late in a window no longer ends with that window (change proof, portion 24).
+ *   v1.2.0 — 2026-12-17 —The seat count and the new row are one act under the role's seat lock (a
  *     window counter every process of the node shares); 409 SEATS_BUSY when the lock stays taken
  *     (security review portion 24, F-f4bbf15b7a).
  *   v1.1.0 — 2026-11-27 — Re-approving a member into the role they hold continues from the end of the
@@ -146,7 +148,10 @@ async function takeSeatLock(appId: string, role: string): Promise<{ release: () 
   const key = `${slugOf(appId)}\n${role}`;
   const until = Date.now() + SEAT_WAIT_MS;
   for (;;) {
-    const c = await counter.bump(key, { windowMs: SEAT_LOCK_MS });
+    // Sliding: the lock stands SEAT_LOCK_MS from the bump that takes it. Counted from the window's
+    // first bump, a lock taken late in a window ended with it and a second approval took the same
+    // last seat (change proof, portion 24).
+    const c = await counter.bump(key, { windowMs: SEAT_LOCK_MS, sliding: true });
     if (c.count === 1) return { release: () => counter.release(key) };
     await counter.release(key);
     if (Date.now() >= until) return false;
