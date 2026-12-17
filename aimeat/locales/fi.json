@@ -40704,6 +40704,7 @@
   "library.party.allShared": "Kaikki sinulle jaettu",
   "sharedData.title": "Jakamasi data: kaikki yhdessä",
   "sharedData.lead": "Jokainen aineisto, jonka annat muiden käyttöön: julkisena, nimetylle ihmiselle, myyntiin tai data-avaruuteen. Näet, kuka sitä lukee ja onko se ajan tasalla, ja lopetat jakamisen samasta paikasta.",
+  "places.kw.settings.publications": "kumppanit, julkaise, käyttöohje, hinnasto, päivitystiedote, käyttöoikeus, alilisensointi, kumppanin palaute, turvallisuustiedote, seuraa julkaisua",
   "places.kw.settings.sharedData": "julkaistu data, jaetut aineistot, kuka lukee dataani, avoin data, datatuotteet, nimetyt jaot, datakatalogi",
   "sharedData.back": "Takaisin: Jakamasi data",
   "sharedData.make": "Tee datatuote",

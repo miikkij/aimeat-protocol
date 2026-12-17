@@ -39780,6 +39780,7 @@
   "library.party.allShared": "Everything shared with you",
   "sharedData.title": "Data you share: all in one place",
   "sharedData.lead": "Every dataset you let others use: public, to a named person, for sale or in a data space. You see who reads it and whether it is up to date, and you stop sharing from the same place.",
+  "places.kw.settings.publications": "partners, publish, manual, price list, update notes, use right, sublicensing, partner feedback, safety notice, follow a publication",
   "places.kw.settings.sharedData": "published data, shared datasets, who reads my data, open data, data products, named shares, data catalogue",
   "sharedData.back": "Back to Data you share",
   "sharedData.make": "Make a data product",

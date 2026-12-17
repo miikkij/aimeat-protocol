@@ -265,6 +265,11 @@
           { "id": "sd-people", "num": "02", "labelKey": "sharedData.people.title" },
           { "id": "sd-readers", "num": "03", "labelKey": "sharedData.readers.title" }
         ] },
+        { "id": "publications", "labelKey": "profile.tabs.publications", "sections": [
+          { "id": "pb-own", "num": "01", "labelKey": "profile.publications.own" },
+          { "id": "pb-feedback", "num": "02", "labelKey": "profile.publications.feedback" },
+          { "id": "pb-following", "num": "03", "labelKey": "profile.publications.following" }
+        ] },
         { "id": "dataWallet", "labelKey": "profile.tabs.dataWallet", "sections": [
           { "id": "dw-targets", "num": "01", "labelKey": "dwpage.secTargets" },
           { "id": "dw-parties", "num": "01.1", "labelKey": "dataout.party.title" },
