@@ -39,6 +39,8 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-17 — uninstallExtension removes the extension's trial records from its holder's memory
+ *     (extension-access/trial.ts forgetTrials; change-prover run of federation phase A.6).
  *   2026-12-14 — activateExtension takes `onRecord`: the switch-on is written only while the stored
  *     extension is the record given, and nothing else runs when it is not. An operator's approval of
  *     held code passes it, so code written after the approval's write is not switched on by it
@@ -100,6 +102,8 @@ import { carryFirstUseKeep } from './first-use-keep.js';
 import { carryOwnerConfig, OWNER_SET_KEY } from './owner-config.js';
 import { releaseBareName, settleReclaimed } from '../component/address.js';
 import { nodePrefixRefusal } from '../component/name-prefix.js';
+import { forgetTrials } from '../extension-access/trial.js';
+import { currentNodeId } from '../../utils/gaii.js';
 
 export interface ExtensionLifecycleDeps {
     storage: Storage;
@@ -362,8 +366,8 @@ export async function deactivateExtension(
 }
 
 /**
- * Remove an extension and everything it accumulated: its scheduled jobs, its `ext:{name}` memory, and
- * the `ext:{name}.{instanceId}` memory of each of its instances.
+ * Remove an extension and everything it accumulated: its scheduled jobs, its `ext:{name}` memory, the
+ * `ext:{name}.{instanceId}` memory of each of its instances, and the trial counts it kept in its holder's memory.
  *
  * The row alone is not the extension. A job left registered fires against a name that no longer
  * resolves, and a namespace left behind is data nobody can reach and nobody can list.
@@ -398,6 +402,13 @@ export async function uninstallExtension(
     }
 
     const holder = (await storage.getExtension(name))?.installedBy;
+    // The free trial's counts live in the holder's memory (extension-access/trial.ts), so they go with it.
+    const nodeId = deps.config?.nodeId ?? currentNodeId();
+    if (holder && nodeId) {
+        // The same principal the paywall writes the counts under (paywall.ts 3.04).
+        await forgetTrials(storage, `${holder}@${nodeId}`, name)
+            .catch(err => logger.warn('uninstallExtension: trial records not removed', { name, error: String(err) }));
+    }
     const deleted = await storage.deleteExtension(name);
     // A bare name stays its holder's: written down so only they install under it again, and an old
     // `/v1/ext/<name>/<instance>/…` address keeps reading as this extension's (services/component/address.ts).

@@ -19,7 +19,8 @@
  * @version-history
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
  *   v1.2.0 — 2026-12-17 — An outsider's account (federation phase D.1) follows nothing, EXTERNAL_ACCOUNT: the node's key
- *     would ask and send feedback in the company's name.
+ *     would ask and send feedback in the company's name. A follow made before the mark neither pulls, asks nor
+ *     narrows (change-prover run); unfollowing stays its own.
  *   v1.1.0 — 2026-12-17 — A follow, an unfollow and a pull fire a `publications` change for the owner, so the Publications page loads again.
  */
 import { randomBytes } from 'node:crypto';
@@ -164,6 +165,7 @@ export async function holderCall(
 
 /** Pull the changes after the local copy's head into it. */
 export async function pullOp(deps: FollowerDeps, owner: string, publisher: string, id: string): Promise<Out & { head?: number }> {
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   const f = await readFollow(deps.storage, owner, publisher, id);
   if (!f) return notFollowing(publisher, id);
   const got = await holderCall(deps, f, 'query', { what: 'changes', since: f.head });
@@ -187,6 +189,7 @@ export async function followerAsk(
   deps: FollowerDeps, owner: string, publisher: string, id: string,
   what: 'feedback' | 'status' | 'known' | 'ack' | 'notify' | 'revoke', body: Record<string, unknown>,
 ): Promise<Out> {
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   const f = await readFollow(deps.storage, owner, publisher, id);
   if (!f) return notFollowing(publisher, id);
   if (what === 'status' || what === 'known') return holderCall(deps, f, 'query', { what });
@@ -198,6 +201,7 @@ export async function narrowOp(
   deps: FollowerDeps, owner: string, publisher: string, id: string,
   input: { holder_key: string; holder_pq_key?: string; holder_node?: string; label?: string; tags?: Tags; days?: number; may_narrow?: boolean; may_send_feedback?: boolean },
 ): Promise<Out> {
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   const f = await readFollow(deps.storage, owner, publisher, id);
   if (!f) return notFollowing(publisher, id);
   const tp = tagsProblem(input.tags);

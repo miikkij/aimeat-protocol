@@ -14,8 +14,9 @@
  *   revokeCredential() · postChange() · feedbackList() · feedbackUpdate() · safetyAcks() · nodeKeys()
  * @usage const out = await issueCredential(deps, owner, { publications: ['manual'], holder_key, tags, days: 365 });
  * @version-history
- *   v1.2.0 — 2026-12-17 — An outsider's account (federation phase D.1) makes no publication, EXTERNAL_ACCOUNT: the
- *     node would sign its use rights with the node key, in the name of the company it is an outsider to.
+ *   v1.2.0 — 2026-12-17 — An outsider's account (federation phase D.1) signs nothing in the node's name, EXTERNAL_ACCOUNT:
+ *     no new publication, and for one it made before the mark no use right, no change and no status notice
+ *     (change-prover run). Reading, settings and revoking stay its own.
  *   v1.1.0 — 2026-12-17 — feedbackList names the partner: `holder_label` is the label of the credential an item came with.
  *   v1.0.1 — 2026-12-17 — Two creates at once: the one that lost the write answers PUBLICATION_EXISTS (change-prover
  *     run on phase E).
@@ -116,6 +117,7 @@ export async function issueCredential(
     tags?: Tags; may_send?: SendKind[]; may_narrow?: boolean; days?: number;
   },
 ): Promise<Out> {
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   const keyProblem = ed25519PublicKeyProblem(input.holder_key);
   if (keyProblem) return refuse(400, 'VALIDATION_ERROR', `holder_key: ${keyProblem}`);
   const tp = tagsProblem(input.tags);
@@ -190,6 +192,7 @@ export async function postChange(
   deps: PublisherDeps, owner: string, id: string,
   input: { kind?: ChangeKind; title: string; text?: string; version?: string; ref?: { section?: string; lang?: string }; audience?: Tags },
 ): Promise<Out> {
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   if (!await readPublication(deps.storage, owner, id)) return notFound(id);
   const kind = input.kind ?? 'update';
   if (!(CHANGE_KINDS as readonly string[]).includes(kind)) return refuse(400, 'VALIDATION_ERROR', `kind is one of ${CHANGE_KINDS.join(', ')}.`);
@@ -219,6 +222,7 @@ export async function feedbackUpdate(
   deps: PublisherDeps, owner: string, id: string, itemId: string,
   input: { status?: string; reply?: string; fixed_version?: string; duplicate_of?: string; known?: { title: string; audience?: Tags } | null; acknowledge?: boolean },
 ): Promise<Out> {
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   if (!await readPublication(deps.storage, owner, id)) return notFound(id);
   if (input.status && !(FEEDBACK_STATUSES as readonly string[]).includes(input.status)) {
     return refuse(400, 'VALIDATION_ERROR', `status is one of ${FEEDBACK_STATUSES.join(', ')}.`);

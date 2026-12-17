@@ -15,7 +15,8 @@
  *   (updateRecord), so two calls at once cannot both take the last trial call. A caller is kept only as
  *   a digest of its key, never an address or an identity. The record keeps at most TRIAL_KEYS_KEPT
  *   callers; past that a new caller gets no trial, and the ones counted keep their count.
- * @structure TRIAL_MAX_CALLS · TRIAL_MAX_PER_DAY · TRIAL_KEYS_KEPT · TrialTerms · takeTrialCall()
+ *   Uninstalling the extension removes its records (forgetTrials, called by extension/lifecycle.ts).
+ * @structure TRIAL_MAX_CALLS · TRIAL_MAX_PER_DAY · TRIAL_KEYS_KEPT · TrialTerms · takeTrialCall() · forgetTrials()
  * @usage const t = await takeTrialCall(storage, `${owner}@${nodeId}`, ext.name, action.id, action.commercial.trial, key);
  * @version-history
  *   v1.0.0 — 2026-12-17 — Initial (federation phase A.6).
@@ -33,7 +34,8 @@ export const TRIAL_KEYS_KEPT = 10_000;
 export interface TrialTerms { calls: number; perDay: number }
 interface TrialRecord { day: string; dayCalls: number; callers: Record<string, number> }
 
-const recordKey = (ext: string, action: string) => `ext.trial.${ext}.${action}`;
+const recordPrefix = (ext: string) => `ext.trial.${ext}.`;
+const recordKey = (ext: string, action: string) => `${recordPrefix(ext)}${action}`;
 const digest = (key: string) => createHash('sha256').update(key).digest('hex').slice(0, 24);
 const parse = (v: unknown): TrialRecord => {
   const r = v as Partial<TrialRecord> | null;
@@ -65,4 +67,11 @@ export async function takeTrialCall(
     return { day: today, dayCalls: dayCalls + 1, callers: { ...cur.callers, [who]: had + 1 } };
   }, { tag: 'extension-trial' });
   return answer;
+}
+
+/** Remove every trial record of extension `ext` from its provider's memory: the extension is uninstalled. */
+export async function forgetTrials(storage: Storage, providerGhii: string, ext: string): Promise<number> {
+  const rows = await storage.listMemory(providerGhii, { prefix: recordPrefix(ext), limit: 1000 });
+  for (const r of rows) await storage.deleteMemory(providerGhii, r.key);
+  return rows.length;
 }
