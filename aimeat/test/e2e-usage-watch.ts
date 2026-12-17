@@ -38,6 +38,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
+import { assert, finish, test } from './helpers/harness.js';
 import {
   accountTakeover, credentialSpraying, crossAccessProbing, exploitPaths, hit, idEnumeration, knownMonitor,
   massRegistration, ownAutomationRefused, passwordGuessing, pathScanning, rateLimitFlood, type Sim,
@@ -51,12 +52,6 @@ const LOG = join(mkdtempSync(join(tmpdir(), 'aimeat-usage-watch-')), 'auth-failu
 const stamp = Date.now().toString(36).slice(-5);
 const sim: Sim = { base: BASE, ua: 'attack-sim/1.0' };
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown) => (JSON.stringify(v) ?? String(v)).slice(0, 500);
 
 async function api(path: string, token: string, opts: { method?: string; body?: unknown } = {}) {
@@ -423,6 +418,8 @@ async function main() {
       const [own] = await findingsOf(operator.token, 'uw-own-automation-refused', x => x.actor === bobAgent.gaii);
       const d = await callTool(s, 'aimeat_admin_usage_watch_decide', { decision: 'dismiss', id: own.id, note: 'the owner fixed the agent' });
       assert(!d.isError && d.data.finding.status === 'dismissed', `dismiss over MCP: ${d.text.slice(0, 300)}`);
+      const back = await callTool(s, 'aimeat_admin_usage_watch', { view: 'finding', id: own.id });
+      assert(!back.isError && back.data.finding.status === 'dismissed', `read back over MCP: ${back.text.slice(0, 200)}`);
       const bad = await callTool(s, 'aimeat_admin_usage_watch', { view: 'finding', id: 'uwf-20000101-nope' });
       assert(bad.isError && /^NOT_FOUND: /.test(bad.text), `unknown id: ${bad.text.slice(0, 200)}`);
     });
@@ -476,8 +473,7 @@ async function main() {
   } finally {
     server.kill('SIGTERM');
   }
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  finish();
 }
 
 await main().catch(err => { console.error(err); process.exit(1); });

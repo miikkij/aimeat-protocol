@@ -2140,6 +2140,36 @@
     "src/services/packages/catalogue/catalogue-pictures.ts :: let :: keptBytes": {
       "count": 1,
       "reason": "The size of this process's picture copies, for the 64 MB ceiling. A second process counts its own copies."
-    }
+    },
+    "src/services/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
+    "src/services/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
+    "src/services/node-admin/siem-export.ts :: set :: failureListeners": { "count": 1, "reason": "This process's listeners on its own transports' failures (the usage watch). A second process tells its own." },
+    "src/services/node-admin/siem-export.ts :: map :: lastFailureTold": { "count": 1, "reason": "When this process last told of a transport's failure, for once in ten minutes. A second process tells of its own failures, so the watch may record one finding per process." },
+    "src/services/node-admin/siem-export.ts :: let :: hookBatch": { "count": 1, "reason": "The webhook events this process sends within a second; a process that stops loses that second, as with the OTLP batch." },
+    "src/services/node-admin/siem-export.ts :: let :: hookTimer": { "count": 1, "reason": "This process's webhook flush timer." },
+    "src/services/usage-watch/findings-store.ts :: let :: bound": { "count": 1, "reason": "The storage this process writes findings to; every process binds the same at boot." },
+    "src/services/usage-watch/findings-store.ts :: map :: pending": { "count": 1, "reason": "The findings this process made in the last two seconds, before they are written; a process that stops writes them first (stopFindingsFlush), one that dies loses them." },
+    "src/services/usage-watch/findings-store.ts :: let :: timer": { "count": 1, "reason": "This process's findings flush timer." },
+    "src/services/usage-watch/findings-store.ts :: interval :: startFindingsFlush": { "count": 1, "reason": "Each process writes the findings it made every two seconds; the day record merges them by id on its version." },
+    "src/services/usage-watch/model-assist.ts :: let :: faults": { "count": 1, "reason": "A count of model faults for this process's log only." },
+    "src/services/usage-watch/rules-engine.ts :: map :: regexCache": { "count": 1, "reason": "A cache of compiled patterns; each process compiles its own." },
+    "src/services/usage-watch/rules-engine.ts :: set :: BUILTIN_IDS": { "count": 1, "reason": "A constant built from the code; every process builds the same." },
+    "src/services/usage-watch/steps-enforce.ts :: let :: bound": { "count": 1, "reason": "The running config whether steps hold is read from; every process binds the same at boot." },
+    "src/services/usage-watch/steps-store.ts :: let :: cache": { "count": 1, "reason": "The steps as this process last read or wrote them, which the request guard reads without a wait. A step another process wrote holds here within five seconds, when the record is read again." },
+    "src/services/usage-watch/steps-store.ts :: let :: timer": { "count": 1, "reason": "This process's steps refresh timer." },
+    "src/services/usage-watch/steps-store.ts :: let :: bound": { "count": 1, "reason": "The storage the steps record is read from; every process binds the same at boot." },
+    "src/services/usage-watch/steps-store.ts :: set :: onRefresh": { "count": 1, "reason": "The expiry sweep this process runs after each read; each end of a step is written on the record's version first, so two processes do not both act on it." },
+    "src/services/usage-watch/steps-store.ts :: interval :: startStepsSync": { "count": 1, "reason": "Each process reads the steps record every five seconds, so a step another process took or lifted holds or ends here too." },
+    "src/services/usage-watch/steps.ts :: let :: deps": { "count": 1, "reason": "The config and storage the steps act with; every process binds the same at boot." },
+    "src/services/usage-watch/watch.ts :: let :: bound": { "count": 1, "reason": "The running config the watch reads on every act; every process binds the same at boot." },
+    "src/services/usage-watch/watch.ts :: let :: full": { "count": 1, "reason": "The whole running config, for the step policy; every process binds the same at boot." },
+    "src/services/usage-watch/watch.ts :: let :: storageRef": { "count": 1, "reason": "The storage the model's view is written to; every process binds the same at boot." },
+    "src/services/usage-watch/watch.ts :: let :: counters": { "count": 1, "reason": "The rules' counters over the acts this process served. With several processes behind one address each counts its own acts, so a threshold is reached per process (10 Logging and monitoring, Limits)." },
+    "src/services/usage-watch/watch.ts :: let :: builtFrom": { "count": 1, "reason": "What this process built its counters from." },
+    "src/services/usage-watch/watch.ts :: let :: problems": { "count": 1, "reason": "The rule settings this process could not use, for its status; every process reads the same settings." },
+    "src/services/usage-watch/watch.ts :: map :: active": { "count": 1, "reason": "The finding each rule's group holds in this process until its window passes; a second process makes its own finding for the acts it served." },
+    "src/services/usage-watch/watch.ts :: let :: offUsage": { "count": 1, "reason": "This process's listener on its own usage stream." },
+    "src/services/usage-watch/watch.ts :: let :: offRefusal": { "count": 1, "reason": "This process's listener on its own refusal log." },
+    "src/services/usage-watch/watch.ts :: let :: offExport": { "count": 1, "reason": "This process's listener on its own export's failures." }
   }
 }

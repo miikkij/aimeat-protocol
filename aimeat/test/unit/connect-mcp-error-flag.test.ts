@@ -94,6 +94,8 @@ const PROBE_SETUP: Record<string, Record<string, unknown>> = {
   aimeat_app_space_delete: { key: 'probe' },
   // The action picks the route; without one the handler builds no address.
   aimeat_app_transfer: { action: 'preview', app_id: 'app_probe' },
+  // A decision on a finding names the finding; demo_profile and import_rule name none.
+  aimeat_admin_usage_watch_decide: { decision: 'dismiss', id: 'uwf-20261217-probe' },
   aimeat_app_organism: { action: 'status', app_id: 'app_probe' },
   // One agent or a reach, never neither: the handler refuses an empty stop before any call.
   aimeat_agent_stop: { target_agent_name: 'probe' },

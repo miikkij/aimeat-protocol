@@ -256,7 +256,7 @@
       "digest": "sha256:d29e7968bd4289b7ca339808"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:f1420bf686f7e546eb821f11"
+      "digest": "sha256:970f5c421349ce37802fa234"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-16",
@@ -330,7 +330,7 @@
       "digest": "sha256:374b6486914e093ac222c12c"
     },
     "17. AI transparency and compliance": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/data/compliance-domains.ts",
         "aimeat/src/services/compliance/domain-floor.ts",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:fe207e9eb5fcf4e2f7a8e610"
+      "digest": "sha256:dadfa940c606549650333e6c"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-16",
@@ -363,7 +363,7 @@
       "digest": "sha256:1791a82171243990a5942d0b"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -379,7 +379,7 @@
         "aimeat/src/services/prometheus.ts",
         "aimeat/src/services/consul-config.ts"
       ],
-      "digest": "sha256:3e59e791b340c214b35f5e1c"
+      "digest": "sha256:1fa42054bd9fe1a99616148e"
     },
     "20. Security": {
       "reviewedOn": "2026-12-16",
@@ -1206,7 +1206,7 @@
       "aimeat/src/services/moderation-flags.ts": "a980133ff2cdb4af",
       "aimeat/src/routes/flags.ts": "2ca2b2eb6fa311b9",
       "aimeat/src/routes/appeals.ts": "7bcd674e560cc7c7",
-      "aimeat/src/services/moderation/review.ts": "121f89ac83374c5c",
+      "aimeat/src/services/moderation/review.ts": "742ddf411924a91e",
       "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
     },
     "14. Economy, marketplace and payments": {
@@ -1285,7 +1285,7 @@
     "17. AI transparency and compliance": {
       "aimeat/src/data/compliance-domains.ts": "1f1085be3ef61f91",
       "aimeat/src/services/compliance/domain-floor.ts": "f8ed5d1f6183ffa0",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "f5d52f2974b27031",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "05fce25d4d407673",
       "aimeat/src/services/owner-export/export-sections.ts": "3e39777ebb37c30f",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
       "aimeat/src/routes/ai-provenance.ts": "38c605b31b6a27b4",
@@ -1362,11 +1362,12 @@
       "aimeat/src/services/node-admin/password.ts": "db5e6071dd8480a4",
       "aimeat/src/services/node-admin/restore.ts": "5f7e914244ba1c78",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
-      "aimeat/src/services/node-admin/siem-export.ts": "676f0dee8355dbad",
+      "aimeat/src/services/node-admin/siem-export.ts": "bf440d7e60e95135",
+      "aimeat/src/services/node-admin/siem-formats.ts": "3dfab2ca08e8f6e1",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
-      "aimeat/src/routes/admin/security.ts": "c7692cb11c0e09c3",
+      "aimeat/src/routes/admin/security.ts": "044280ae1713492a",
       "aimeat/src/routes/health.ts": "446cf4b85eb807bf",
-      "aimeat/src/routes/admin/config.ts": "431c581284872904",
+      "aimeat/src/routes/admin/config.ts": "bd014a1c02eac664",
       "aimeat/src/routes/admin/key-reencrypt.ts": "5076c48c59f86c3b",
       "aimeat/src/routes/admin/node-update.ts": "6fc2fbb2564bf146",
       "aimeat/src/routes/admin/cors.ts": "827ff3c09abd1cd7",

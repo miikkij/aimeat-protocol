@@ -40,6 +40,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { exploitPaths, hit, passwordGuessing, pathScanning, type Sim } from './helpers/attack-sim.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
 const PORT = String(process.env.E2E_USAGE_WATCH_EXPORT_PORT ?? RUNNER_PORT + 7001);
@@ -50,12 +51,6 @@ const LOG = join(mkdtempSync(join(tmpdir(), 'aimeat-usage-watch-export-')), 'aut
 const stamp = Date.now().toString(36).slice(-5);
 const sim: Sim = { base: BASE, ua: 'attack-sim/1.0' };
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown) => (JSON.stringify(v) ?? String(v)).slice(0, 600);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -351,8 +346,7 @@ async function main() {
     udp.close();
     hook.close();
   }
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

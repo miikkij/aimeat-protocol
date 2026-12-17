@@ -18,6 +18,7 @@
  */
 import type { UsageCallRecord } from '../../storage/interface.js';
 import { truncateIp, type IpPrecision } from '../../utils/ip-precision.js';
+import { usageActorOfPrincipal, usageActorOfRoles } from '../caller-facts.js';
 import type { WatchEvent } from './types.js';
 
 export interface WatchContext {
@@ -53,18 +54,18 @@ export function ownerOf(principal: string, nodeId: string): string {
   return rest.includes('@') ? rest : `${rest}@${nodeId}`;
 }
 
-/** The kind of caller, from the roles a token carries. */
+/**
+ * The kind of caller, in the usage stream's words: from the roles a token carries, or, for a signal
+ * that names only the principal, from the identity's shape (services/caller-facts.ts answers both).
+ * A visitor from another node and an operator in person are told apart here, because a rule asks.
+ */
 export function actorKindOf(roles: readonly string[] | undefined, principal: string): string {
   const r = roles ?? [];
   if (!principal) return 'anon';
   if (r.includes('federated')) return 'federated';
-  if (r.includes('agent')) return 'agent';
-  if (r.includes('app')) return 'app';
-  if (principal.startsWith('eco:')) return 'eco';
-  // A signal names the principal without its token's roles: an agent's identity has its name before '#'.
-  if (!r.length && principal.includes('#')) return 'agent';
-  if (r.includes('operator') || r.includes('admin')) return 'operator';
-  return 'owner';
+  if (!r.length) return usageActorOfPrincipal(principal);
+  const kind = usageActorOfRoles(r);
+  return kind === 'owner' && (r.includes('operator') || r.includes('admin')) ? 'operator' : kind;
 }
 
 /**

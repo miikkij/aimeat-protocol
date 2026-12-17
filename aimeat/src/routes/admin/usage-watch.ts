@@ -36,6 +36,8 @@ import {
 } from '../../services/usage-watch/investigate.js';
 import { CLASSES, SEVERITIES, type WatchClass, type WatchSeverity } from '../../services/usage-watch/types.js';
 import { usageWatchStepsRouter } from './usage-watch-steps.js';
+import { validateBody } from '../../models/schemas.js';
+import { FindingDecisionBody, ProfileBody } from '../../models/usage-watch-schemas.js';
 import { usageWatchIntelRouter } from './usage-watch-intel.js';
 
 const STATUS_OF = { NOT_FOUND: 404, INVALID_INPUT: 400, CONFLICT: 409 } as const;
@@ -79,7 +81,7 @@ export function adminUsageWatchRouter(config: AimeatConfig, storage: Storage): R
     ]));
   });
 
-  router.post('/v1/admin/usage-watch/findings/:id/decide', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/usage-watch/findings/:id/decide', requireAuth(), requireOperator(storage), validateBody(FindingDecisionBody, config.nodeId), async (req, res) => {
     const id = req.params.id as string;
     const decision = str(req.body?.decision);
     const note = str(req.body?.note, 500);
@@ -102,7 +104,7 @@ export function adminUsageWatchRouter(config: AimeatConfig, storage: Storage): R
     res.json(success(config.nodeId, await readTimeline(config, storage, by(req), query)));
   });
 
-  router.post('/v1/admin/usage-watch/profile', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/usage-watch/profile', requireAuth(), requireOperator(storage), validateBody(ProfileBody, config.nodeId), async (req, res) => {
     if (str(req.body?.profile) !== 'demo') { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'profile is "demo"')); return; }
     const r = await changeNodeSettings({ config, storage, provenance: provenanceOf(config), closeMcpSessions: closeMcpSessionsForGaii }, req.auth!, demoProfileChanges());
     if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details)); return; }

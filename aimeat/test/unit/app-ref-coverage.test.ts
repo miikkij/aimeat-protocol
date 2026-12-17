@@ -240,6 +240,8 @@ const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
   'aimeat_goal_set.ref': 'A storage key, record key, address or text attached to a goal.',
   'aimeat_goal_answer.ref': 'A storage key, record key, address or text attached to a goal.',
   'aimeat_receiver.target': 'Where a receiver writes: a key, a prefix or a workspace space.',
+  'aimeat_admin_usage_watch.target': 'A usage watch timeline search: part of a path, an account or an id the acts named.',
+  'aimeat_admin_usage_watch_steps.target': 'What a usage watch step holds: a network, an account, an agent and an act.',
   'aimeat_cultivar_get.part': 'A Cultivar part by its name.',
   'aimeat_cultivar_take.part': 'A Cultivar part by its name.',
   'aimeat_cultivar_try.part': 'A Cultivar part by its name.',
@@ -433,6 +435,8 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 
 /** REST inputs that name something that is not a hosted app, with what they name. */
 const REST_NOT_A_HOSTED_APP: Record<string, string> = {
+  'GET /v1/admin/usage-watch/timeline ?target': 'A usage watch timeline search: part of a path, an account or an id the acts named.',
+  'POST /v1/admin/usage-watch/steps target': 'What a usage watch step holds: a network, an account, an agent and an act.',
   'DELETE /v1/owners/{name} apps': 'A map keyed by the file names of the apps of the account, matched against the file names their stable ids carry (services/app/transfer/erasure-plan.ts); a name of no app of theirs is no choice.',
   'GET /v1/me/erasure-plan ?apps': 'The same map as `apps` of the erasure, to try the choices beforehand.',
   'POST /v1/ecosystem-apps/hello app': 'An ecosystem app introducing itself by its registered name.',

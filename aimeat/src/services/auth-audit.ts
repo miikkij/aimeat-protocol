@@ -115,8 +115,9 @@ export function refusalMarkOf(response: object): RefusalMark | undefined {
 let filePath = '';
 let maxBytes = 0;
 let warned = false;
-// process-local: the running config, read on every line for the address precision, which an operator
-// changes without a restart (security.ip_precision_v4 / _v6). Null keeps the whole address.
+// The running config, read on every line for the address precision, which an operator changes
+// without a restart (security.ip_precision_v4 / _v6). Null keeps the whole address.
+// process-local: every process binds the same config at boot.
 let precisionFrom: Pick<AimeatConfig, 'ipPrecisionV4' | 'ipPrecisionV6'> | null = null;
 // process-local: the usage watch's listener (services/usage-watch/watch.ts), told of every refusal.
 const listeners: Array<(fields: RefusalLineFields, ts: string) => void> = [];
@@ -137,9 +138,10 @@ export function onAuthFailureRecorded(listener: (fields: RefusalLineFields, ts: 
   return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
 }
 
-// process-local: the running config the file and its ceiling are read from on every line, so a change
-// of security.auth_log_path or auth_log_max_bytes on the Config page applies at once, as the settings
+// The running config the file and its ceiling are read from on every line, so a change of
+// security.auth_log_path or auth_log_max_bytes on the Config page applies at once, as the settings
 // say. Until 2026-12-17 both were copied at boot and a change waited for the next start.
+// process-local: every process binds the same config at boot and writes its own lines.
 let liveLog: Pick<AimeatConfig, 'authLogPath' | 'authLogMaxBytes'> | null = null;
 
 /** Wire the log at boot. Called once; an unset path disables the log entirely. */

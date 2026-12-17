@@ -28,7 +28,9 @@ import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
-import { requireAuth, requireOperator } from '../../auth/middleware.js';
+import { requireAuth, requireOperator, requireScope } from '../../auth/middleware.js';
+import { validateBody } from '../../models/schemas.js';
+import { ReviewBody, StepDecisionBody, TakeStepBody } from '../../models/usage-watch-schemas.js';
 import { callerOf } from '../../middleware/caller.js';
 import { autoStepsOf } from '../../services/usage-watch/steps-policy.js';
 import { answerReview, decideStep, listSteps, requestReview, stepsOfPerson, takeStep, type StepAnswer } from '../../services/usage-watch/steps.js';
@@ -52,7 +54,7 @@ export function usageWatchStepsRouter(config: AimeatConfig, storage: Storage): R
     res.json(success(config.nodeId, { steps: await listSteps(storage, config.nodeId, status), auto_steps: [...autoStepsOf(config.usageWatchAutoSteps)] }));
   });
 
-  router.post('/v1/admin/usage-watch/steps', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/usage-watch/steps', requireAuth(), requireOperator(storage), validateBody(TakeStepBody, config.nodeId), async (req, res) => {
     const b = req.body ?? {};
     const principal = callerOf(req, config.nodeId, storage).principal;
     const kind = str(b.kind) as StepKind | undefined;
@@ -67,7 +69,7 @@ export function usageWatchStepsRouter(config: AimeatConfig, storage: Storage): R
     }));
   });
 
-  router.post('/v1/admin/usage-watch/steps/:id/decide', requireAuth(), requireOperator(storage), async (req, res) => {
+  router.post('/v1/admin/usage-watch/steps/:id/decide', requireAuth(), requireOperator(storage), validateBody(StepDecisionBody, config.nodeId), async (req, res) => {
     const principal = callerOf(req, config.nodeId, storage).principal;
     const decision = str(req.body?.decision);
     const id = req.params.id as string;
@@ -82,7 +84,8 @@ export function usageWatchStepsRouter(config: AimeatConfig, storage: Storage): R
     return c.ownerGhii;
   };
 
-  router.get('/v1/usage-watch/mine', requireAuth(), async (req, res) => {
+  // memory:read, the word aimeat_usage_watch_mine asks: the person's own record about their account.
+  router.get('/v1/usage-watch/mine', requireAuth(), requireScope('memory:read'), async (req, res) => {
     const ghii = personOf(req);
     if (!ghii) { res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the account holder or their own agent reads the steps on an account.')); return; }
     res.json(success(config.nodeId, {
@@ -91,7 +94,7 @@ export function usageWatchStepsRouter(config: AimeatConfig, storage: Storage): R
     }));
   });
 
-  router.post('/v1/usage-watch/mine/:id/review', requireAuth(), async (req, res) => {
+  router.post('/v1/usage-watch/mine/:id/review', requireAuth(), requireScope('memory:read'), validateBody(ReviewBody, config.nodeId), async (req, res) => {
     const ghii = personOf(req);
     if (!ghii) { res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the account holder or their own agent asks for a review.')); return; }
     send(res, await requestReview(ghii, req.params.id as string, req.body?.note));

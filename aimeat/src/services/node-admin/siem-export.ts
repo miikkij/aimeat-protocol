@@ -95,6 +95,7 @@ export type SiemTransport = 'syslog' | 'otlp' | 'webhook';
 type FailureListener = (f: { transport: SiemTransport; target: string; error: string }) => void;
 // process-local: each process tells its own listeners of its own transports' failures.
 const failureListeners = new Set<FailureListener>();
+// process-local: each process tells of its own transports' failures, once in ten minutes each.
 const lastFailureTold = new Map<SiemTransport, number>();
 const FAILURE_TELL_EVERY_MS = 10 * 60_000;
 

@@ -7,6 +7,18 @@
       },
       "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the seller's order record (commerce.order.*) to stay idempotent and the sealed selling key (commerce.psp) for the seller's own Stripe call. No content."
     },
+    "src/services/usage-watch/findings-store.ts": {
+      "reads": {
+        "getMemory": 3
+      },
+      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the watch's day records of findings and its corrections count (security.watch.*) under the node's security account. No person's content: a finding holds rule names, codes, counts, actors and networks."
+    },
+    "src/services/usage-watch/steps-store.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-17 (usage watch), the node's own read: the steps record (security.watch.steps) under the node's security account. No person's content."
+    },
     "src/commerce/agent-purchase-limit.ts": {
       "reads": {
         "getMemory": 3

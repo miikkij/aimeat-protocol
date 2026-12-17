@@ -36,6 +36,7 @@ import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
 import { crossAccessProbing, hit, passwordGuessing, pathScanning, type Sim } from './helpers/attack-sim.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 
 const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
 const PORT = String(process.env.E2E_USAGE_WATCH_STEPS_PORT ?? RUNNER_PORT + 7002);
@@ -45,12 +46,8 @@ const LOG = join(mkdtempSync(join(tmpdir(), 'aimeat-usage-watch-steps-')), 'auth
 const stamp = Date.now().toString(36).slice(-5);
 const sim: Sim = { base: BASE, ua: 'attack-sim/1.0' };
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+/** Whether a request was turned away by a network block. */
+const blocked = (r: { body: any }) => r.body?.error?.code === 'SOURCE_BLOCKED';
 const short = (v: unknown) => (JSON.stringify(v) ?? String(v)).slice(0, 600);
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -123,11 +120,11 @@ async function main() {
       const mark = (await stepsNow(operator.token)).find(x => x.kind === 'mark' && x.finding === s.finding);
       assert(mark?.status === 'active', 'the finding is marked too');
       const unsigned = await hit(sim, '/v1/catalogue/search?q=x', { ip: '203.0.113.50' });
-      assert(unsigned.status === 403 && unsigned.body?.error?.code === 'SOURCE_BLOCKED', `unsigned from the network: ${unsigned.status} ${short(unsigned.body)}`);
+      expectRefusal(unsigned, 403, 'SOURCE_BLOCKED');
       const signedIn = await api('/v1/memory?limit=1', bob.token, { ip: '203.0.113.50' });
       assert(signedIn.status === 200, `a signed-in person on the same network reads their data: ${signedIn.status}`);
       const other = await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.51.100.77' });
-      assert(other.body?.error?.code !== 'SOURCE_BLOCKED', 'another network passes');
+      assert(!blocked(other), 'another network passes');
       // The finding names the steps it got.
       const f = (await api(`/v1/admin/usage-watch/findings/${s.finding}`, operator.token)).body.data.finding;
       assert(f.steps?.some((p: any) => p.kind === 'block_source' && p.auto && p.step === s.id), `the finding lists its steps: ${short(f.steps)}`);
@@ -138,7 +135,7 @@ async function main() {
       const r = await api(`/v1/admin/usage-watch/steps/${s.id}/decide`, operator.token, { body: { decision: 'lift' } });
       assert(r.status === 200 && r.body.data.step.status === 'lifted', `lift: ${r.status} ${short(r.body)}`);
       const again = await hit(sim, '/v1/catalogue/search?q=x', { ip: '203.0.113.51' });
-      assert(again.body?.error?.code !== 'SOURCE_BLOCKED', `the network passes: ${again.status}`);
+      assert(!blocked(again), `the network passes: ${again.status}`);
       const twice = await api(`/v1/admin/usage-watch/steps/${s.id}/decide`, operator.token, { body: { decision: 'lift' } });
       assert(twice.status === 409, `a lifted step cannot be lifted again: ${twice.status}`);
     });
@@ -172,11 +169,13 @@ async function main() {
       const r = await api(`/v1/admin/usage-watch/steps/${suspendId}/decide`, operator.token, { body: { decision: 'approve' } });
       assert(r.status === 200 && r.body.data.step.status === 'active' && r.body.data.step.until, `approve: ${r.status} ${short(r.body)}`);
       const write = await api('/v1/memory', mallory.token, { body: { key: `after.${stamp}`, value: { n: 2 } } });
-      assert(write.status === 403 && write.body.error.code === 'ACCOUNT_LIMITED', `a write is refused: ${write.status} ${short(write.body)}`);
+      expectRefusal(write, 403, 'ACCOUNT_LIMITED');
       const read = await api(`/v1/memory/before.${stamp}`, mallory.token);
       assert(read.status === 200, `the person reads their data: ${read.status}`);
       const exp = await api(`/v1/owners/${mallory.name}/exports`, mallory.token, { body: {} });
-      assert(exp.body?.error?.code !== 'ACCOUNT_LIMITED', `the export stays open: ${exp.status} ${short(exp.body)}`);
+      // The export route answers its own words (a plan, a job, or a reason it cannot start now), never the limit.
+      const expCode: string | undefined = exp.body?.error?.code;
+      assert(expCode !== 'ACCOUNT_LIMITED', `the export stays open: ${exp.status} ${short(exp.body)}`);
       const s = await openSession(BASE, malloryAgent.token, 'e2e-usage-watch-steps');
       const mcpWrite = await callTool(s, 'aimeat_memory_write', { key: `mcp.${stamp}`, value: { n: 3 } });
       assert(mcpWrite.isError && /^ACCOUNT_LIMITED: /.test(mcpWrite.text), `an MCP write is refused: ${mcpWrite.text.slice(0, 200)}`);
@@ -276,6 +275,30 @@ async function main() {
       assert(!lift.isError && lift.data.step.status === 'lifted', `lift over MCP: ${lift.text.slice(0, 200)}`);
     });
 
+    await test('10b. Every operator endpoint of the watch refuses another account with 403, and a person\'s endpoint refuses no sign-in with 401', async () => {
+      const finding = (await api('/v1/admin/usage-watch/findings?limit=1', operator.token)).body.data.items[0];
+      const step = (await stepsNow(operator.token))[0];
+      const fid = finding.id, sid = step.id;
+      const coll = '4f1c6d2e-9a3b-5c7d-8e1f-a0b2c4d6e8f0';
+      const refusals: Array<[string, number]> = [];
+      refusals.push(['rules', (await api('/v1/admin/usage-watch/rules', carol.token, { method: 'GET' })).status]);
+      refusals.push(['taxii2', (await api('/v1/admin/usage-watch/taxii2', carol.token, { method: 'GET' })).status]);
+      refusals.push(['taxii2/api', (await api('/v1/admin/usage-watch/taxii2/api', carol.token, { method: 'GET' })).status]);
+      refusals.push(['collections', (await api('/v1/admin/usage-watch/taxii2/api/collections', carol.token, { method: 'GET' })).status]);
+      refusals.push(['collection', (await api(`/v1/admin/usage-watch/taxii2/api/collections/${coll}`, carol.token, { method: 'GET' })).status]);
+      refusals.push(['objects', (await api(`/v1/admin/usage-watch/taxii2/api/collections/${coll}/objects`, carol.token, { method: 'GET' })).status]);
+      refusals.push(['finding decide', (await api(`/v1/admin/usage-watch/findings/${fid}/decide`, carol.token, { method: 'POST', body: { decision: 'dismiss' } })).status]);
+      refusals.push(['rules import', (await api('/v1/admin/usage-watch/rules/import', carol.token, { method: 'POST', body: { sigma: 'title: x' } })).status]);
+      refusals.push(['steps', (await api('/v1/admin/usage-watch/steps', carol.token, { method: 'POST', body: { kind: 'mark', target: { source: '192.0.2.0/24' }, reason: 'x' } })).status]);
+      refusals.push(['step decide', (await api(`/v1/admin/usage-watch/steps/${sid}/decide`, carol.token, { method: 'POST', body: { decision: 'lift' } })).status]);
+      assert(refusals.every(([, s]) => s === 403), `every operator endpoint refuses another account: ${short(refusals)}`);
+      const anon = await api(`/v1/usage-watch/mine/${sid}/review`, null, { method: 'POST', body: { note: 'x' } });
+      assert(anon.status === 401, `the review endpoint refuses no sign-in: ${anon.status}`);
+      // Nothing changed: the finding and the step are as they were.
+      const after = (await api(`/v1/admin/usage-watch/findings/${fid}`, operator.token)).body.data.finding;
+      assert(after.status === finding.status && (await stepsNow(operator.token)).find(x => x.id === sid)?.status === step.status, 'nothing changed');
+    });
+
     console.log('\nShadow mode, and a moderator\'s decision');
     await test('11. In shadow mode a finding lists what live mode would do, and no step holds anyone', async () => {
       const held = await api('/v1/admin/usage-watch/steps', operator.token, { body: { kind: 'block_source', target: { source: '198.19.0.0/24' }, reason: 'held before shadow', hours: 1 } });
@@ -283,7 +306,7 @@ async function main() {
       assert((await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.19.0.5' })).body?.error?.code === 'SOURCE_BLOCKED', 'and refuses');
       const set = await setConfig(operator.token, [{ path: 'usage_watch.mode', value: 'shadow' }]);
       assert(set.status === 200, `shadow: ${set.status}`);
-      assert((await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.19.0.6' })).body?.error?.code !== 'SOURCE_BLOCKED', 'in shadow mode nothing holds');
+      assert(!blocked(await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.19.0.6' })), 'in shadow mode nothing holds');
       const before = (await stepsNow(operator.token)).length;
       await passwordGuessing(sim, '192.0.2.9', `ghost2${stamp}`, 9);
       const f = await waitFor(async () => {
@@ -308,8 +331,7 @@ async function main() {
   } finally {
     server.kill('SIGTERM');
   }
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
+  finish();
 }
 
 await main().catch(err => { console.error(err); process.exit(1); });

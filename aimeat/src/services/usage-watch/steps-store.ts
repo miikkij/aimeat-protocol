@@ -34,7 +34,9 @@ const parse = (v: unknown): WatchStep[] => {
 let cache: WatchStep[] = [];
 // process-local: nothing; each process runs its own refresh.
 let timer: ReturnType<typeof setInterval> | null = null;
+// process-local: every process binds the same storage at boot.
 let bound: { storage: Storage; nodeId: string } | null = null;
+// process-local: the expiry sweep this process runs after each read; the record's version decides who acts.
 const onRefresh = new Set<(steps: WatchStep[]) => void>();
 
 async function refresh(): Promise<void> {
@@ -54,6 +56,7 @@ export function startStepsSync(storage: Storage, nodeId: string, each?: (steps: 
   if (each) onRefresh.add(each);
   void refresh();
   if (timer) return;
+  // process-local: each process reads the record again every five seconds, so a step taken in another holds here too.
   timer = setInterval(() => { void refresh(); }, SYNC_MS);
   timer.unref?.();
 }

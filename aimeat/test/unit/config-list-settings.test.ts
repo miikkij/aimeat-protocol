@@ -34,6 +34,8 @@ const LIST_PATHS = [
     'email.company_smtp_private_hosts',
     // The private addresses a person's own file storage may be at (config-schema-file-store.ts).
     'file_store.owner_private_origins',
+    // Known harmless automation of the usage watch: user-agent words and networks (config/usage-watch.ts).
+    'usage_watch.known_sources',
 ];
 
 /** List rows that take account names only: a sample name, and a value that is not one. */

@@ -55,8 +55,9 @@ function fieldOf(e: WatchEvent, field: string): string | number {
   return typeof v === 'number' ? v : typeof v === 'string' ? v : '';
 }
 
-// process-local: a cache of compiled patterns; each process compiles its own. Every rule in force
-// passed validateRule, which refuses a pattern that does not compile, so compiling here does not throw.
+// Every rule in force passed validateRule, which refuses a pattern that does not compile, so
+// compiling here does not throw.
+// process-local: a cache of compiled patterns; each process compiles its own.
 const regexCache = new Map<string, RegExp>();
 function regexOf(pattern: string): RegExp {
   let re = regexCache.get(pattern);
@@ -151,6 +152,7 @@ export function validateRuleSetting(s: unknown, ruleIds: ReadonlySet<string>): s
   return extra.length ? `${r.rule}: unknown field ${extra.join(', ')}` : null;
 }
 
+// process-local: a constant built from the code; every process builds the same.
 export const BUILTIN_IDS: ReadonlySet<string> = new Set(BUILTIN_RULES.map(r => r.id));
 
 /** The rules in force: the built-in ones with the operator's changes, then the operator's own. */

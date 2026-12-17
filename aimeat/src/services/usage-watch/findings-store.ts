@@ -60,6 +60,7 @@ const status = { written: 0, write_errors: 0, last_flush_at: '' as string, last_
 export function startFindingsFlush(storage: Storage, nodeId: string, retentionDays: () => number): void {
   bound = { storage, nodeId, retentionDays };
   if (timer) return;
+  // process-local: each process writes the findings it made; the day record merges them by id.
   timer = setInterval(() => { void flushFindings(); }, FLUSH_MS);
   timer.unref?.();
 }

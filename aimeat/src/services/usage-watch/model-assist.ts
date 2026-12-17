@@ -30,6 +30,7 @@ import { parseJsonAnswer } from '../refinery/message.js';
 import { updateFinding } from './findings-store.js';
 import { CLASSES, SEVERITY_RANK, type WatchClass, type WatchFinding } from './types.js';
 
+// process-local: a count for this process's log only; a second process logs its own first fault.
 let faults = 0;
 
 /** The words the model reads: the shape of the acts, and nobody's name or address. */

@@ -55,17 +55,24 @@ type WatchConfig = Pick<AimeatConfig, 'nodeId' | 'usageWatchMode' | 'usageWatchP
 // process-local: every process binds the same config at boot and judges the acts it sees.
 let bound: WatchConfig | null = null;
 // The whole config, for the step policy; null when a test binds only the watch's own settings.
+// process-local: every process binds the same config at boot.
 let full: AimeatConfig | null = null;
+// process-local: every process binds the same storage at boot.
 let storageRef: Storage | null = null;
 // process-local: the counters of the rules in force, rebuilt when the rule settings change.
 let counters: RuleCounter[] = [];
+// process-local: what this process built its counters from.
 let builtFrom: { settings: unknown; custom: unknown } | null = null;
+// process-local: the rule settings this process could not use, for its status.
 let problems: string[] = [];
 // process-local: the finding each rule's group holds now, until its window passes quietly.
 const active = new Map<string, { finding: WatchFinding; until: number }>();
 const stats = { events: 0, matched: 0, findings: 0, updated: 0, errors: 0, last_event_at: '', last_error: '' };
+// process-local: this process's listeners on its own streams.
 let offUsage: (() => void) | null = null;
+// process-local: this process's listener on its own refusal log.
 let offRefusal: (() => void) | null = null;
+// process-local: this process's listener on its own export's failures.
 let offExport: (() => void) | null = null;
 
 /** The context events are made in: the node, the address precision and the known sources, read now. */

@@ -38,6 +38,8 @@ import { logLook } from '../../services/usage-watch/investigate.js';
 import { fromSigma, rulesToSigma } from '../../services/usage-watch/sigma.js';
 import { STIX_MEDIA, TAXII_COLLECTION_ID, TAXII_MEDIA, stixBundle, taxiiApiRoot, taxiiCollections, taxiiDiscovery } from '../../services/usage-watch/stix.js';
 import { currentRules } from '../../services/usage-watch/watch.js';
+import { validateBody } from '../../models/schemas.js';
+import { RuleImportBody } from '../../models/usage-watch-schemas.js';
 import type { WatchFinding } from '../../services/usage-watch/types.js';
 
 export function usageWatchIntelRouter(config: AimeatConfig, storage: Storage): Router {
@@ -57,7 +59,7 @@ export function usageWatchIntelRouter(config: AimeatConfig, storage: Storage): R
     res.json(success(config.nodeId, { rules, problems }));
   });
 
-  router.post('/v1/admin/usage-watch/rules/import', ...gate, async (req, res) => {
+  router.post('/v1/admin/usage-watch/rules/import', ...gate, validateBody(RuleImportBody, config.nodeId), async (req, res) => {
     const sigma = typeof req.body?.sigma === 'string' ? req.body.sigma : '';
     if (!sigma.trim() || sigma.length > 100_000) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'sigma is the rule\'s YAML, at most 100 000 characters')); return; }
     const out = fromSigma(sigma);
