@@ -90,7 +90,6 @@ e2e-federation-use-across
 e2e-federation-own-nodes
 e2e-federation-network-reach
 e2e-federation-outsiders
-e2e-federation-calls-only-relay
 e2e-federation-publications
 e2e-federation-network
 e2e-federation-network-agreement

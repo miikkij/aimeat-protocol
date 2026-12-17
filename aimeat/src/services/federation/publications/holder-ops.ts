@@ -19,6 +19,9 @@
  *   const ctx = await holderGate(deps, { owner, id, headers: req.headers, method: req.method, path: req.originalUrl, body: req.body });
  *   if (ctx.ok) answer(await changesOp(deps, ctx, since));
  * @version-history
+ *   v1.1.1 — 2026-12-17 — ackOp and notifyOp refuse a holder id or a serial that is an inherited name
+ *     (`__proto__`, `constructor`, `prototype`) before they write it as a key (CodeQL #1894,
+ *     js/prototype-polluting-assignment).
  *   v1.1.0 — 2026-12-17 — A credential older than its publication opens nothing; a holder revokes only a credential
  *     narrowed below its own (change-prover run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
@@ -174,6 +177,11 @@ export async function knownOp(deps: PublisherDeps, ctx: HolderCtx): Promise<Out>
 }
 
 export async function ackOp(deps: PublisherDeps, ctx: HolderCtx, seq: number): Promise<Out> {
+  // The holder id is a key of the stored acknowledgement row: an inherited name would make the write
+  // below land on Object.prototype (CodeQL js/prototype-polluting-assignment). Refused before anything.
+  if (ctx.holder === '__proto__' || ctx.holder === 'constructor' || ctx.holder === 'prototype') {
+    return refuse(400, 'INVALID_HOLDER', 'This holder id cannot be used.');
+  }
   const entry = (await readChanges(deps.storage, ctx.owner, ctx.id)).entries.find(e => e.seq === seq);
   if (!entry || entry.kind !== 'safety' || !audienceMatches(entry.audience, ctx.leaf.tags)) {
     return refuse(404, 'CHANGE_NOT_FOUND', `Change ${seq} is not a safety notice of your audience.`);
@@ -189,6 +197,11 @@ export async function ackOp(deps: PublisherDeps, ctx: HolderCtx, seq: number): P
 
 /** Ask to be told of a change or of a status of the holder's own feedback, or stop it with url null. */
 export async function notifyOp(deps: PublisherDeps, ctx: HolderCtx, url: string | null): Promise<Out> {
+  // The credential's serial is a key of the stored notify map; refused as ackOp refuses an inherited holder id.
+  const serial = ctx.leaf.serial;
+  if (serial === '__proto__' || serial === 'constructor' || serial === 'prototype') {
+    return refuse(400, 'INVALID_CREDENTIAL', 'This credential cannot be used.');
+  }
   if (url) {
     const check = await validateOutboundUrl(url);
     if (!check.valid) return refuse(400, 'URL_NOT_ALLOWED', check.reason ?? 'This node does not send to that address.');
