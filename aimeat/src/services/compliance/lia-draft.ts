@@ -17,14 +17,20 @@
  *   work from: a copy, a cache, a family kept only for an older version. It is a proposal a person
  *   checks, never a finding.
  *
+ *   A TEST OF THE NODE'S OWN REGISTER (nodeLiaFacts) reads that register (purpose, basis, data,
+ *   people, recipients, retention), whether the node serves its privacy notice, and the node's
+ *   safeguards. It has no data map, so no minimisation proposal, no AI use and no reach.
+ *
  *   NO ANSWER OF JUDGEMENT IS PREFILLED. Three questions are facts the node can see; each is answered
  *   "yes" only on positive evidence and marked `evidence`. Every other answer is left out.
- * @structure liaFacts() · liaDraftItem() · liaIdFor()
+ * @structure liaFacts() · nodeLiaFacts() · liaDraftItem() · nodeLiaDraftItem() · liaIdFor()
  * @usage const item = liaDraftItem(config, reading, register, 'fi');
  * @version-history
+ *   v1.1.0 — 2026-12-17 — nodeLiaFacts() and nodeLiaDraftItem(): the test of a register of the node itself.
  *   v1.0.0 — 2026-11-13 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
+import { missingOperatorConfig } from '../../config/operator.js';
 import type { LiaLang } from '../../data/compliance-lia.js';
 import { LIA_SECTIONS } from '../../data/compliance-lia.js';
 import type { DataMapRow } from '../data-map/data-map-types.js';
@@ -130,12 +136,54 @@ export function factAnswers(facts: ComplianceLiaFacts): Record<string, 'yes'> {
   return out;
 }
 
-/** The draft of one register's test: the facts, the fact answers, and nothing a person has to decide. */
-export function liaDraftItem(config: AimeatConfig, reading: AppLiaReading, reg: ComplianceRegister, lang: LiaLang): ComplianceLia {
-  const facts = liaFacts(config, reading, reg, lang);
+const MONTHS: Record<LiaLang, string> = { en: 'months', fi: 'kuukautta', es: 'meses' };
+
+/**
+ * The facts of the test of one of the node's own registers: the register itself (purpose, basis,
+ * data, people, recipients, retention), whether the node serves its privacy notice (/v1/privacy
+ * answers 503 until the operator's details are set, config/operator.ts) and the node's safeguards.
+ * Nothing is read about AI use or who can see the data: the register does not say, so they stay out.
+ */
+export function nodeLiaFacts(config: AimeatConfig, reg: ComplianceRegister, lang: LiaLang): ComplianceLiaFacts {
+  const domains = [...new Set(reg.domains ?? [])];
+  const subjects = reg.subjects?.length ? reg.subjects : [...new Set([
+    ...(reg.purpose && SUBJECTS_BY_PURPOSE[reg.purpose] ? [SUBJECTS_BY_PURPOSE[reg.purpose]![lang]] : []),
+    ...domains.flatMap(d => (SUBJECTS_BY_DOMAIN[d] ? [SUBJECTS_BY_DOMAIN[d]![lang]] : [])),
+  ])];
+  const retention = reg.retentionText?.trim()
+    || (typeof reg.retentionMonths === 'number' ? `${reg.retentionMonths} ${MONTHS[lang]}` : '');
+  return {
+    ...(reg.purposeText ? { purposeText: reg.purposeText.slice(0, 2000) } : {}),
+    legalBasis: reg.legalBasis ?? [],
+    dataCategories: (reg.dataCategories ?? []).slice(0, 50),
+    minimisation: [],
+    domains: domains.slice(0, 20),
+    subjects: subjects.slice(0, 50),
+    aiEvidence: [],
+    ...(reg.recipients?.length ? { recipients: reg.recipients.slice(0, 50) } : {}),
+    ...(retention ? { retention: retention.slice(0, 300) } : {}),
+    privacyNotice: !!config.operator && missingOperatorConfig(config.operator).length === 0,
+    nodeSafeguards: measuresFromConfig(config, lang === 'fi' ? 'fi' : 'en').map(m => ({ area: m.area, text: m.text.slice(0, 1000) })).slice(0, 40),
+    reminders: domains.flatMap(d => (REMINDERS[d] ? [REMINDERS[d]![lang]] : [])),
+    readAt: new Date().toISOString(),
+  };
+}
+
+/** The draft of one test from its facts: the fact answers, and nothing a person has to decide. */
+function draftFromFacts(facts: ComplianceLiaFacts, reg: ComplianceRegister, lang: LiaLang): ComplianceLia {
   const answers = factAnswers(facts);
   return {
     id: liaIdFor(reg.id), registerId: reg.id, status: 'draft', language: lang, facts, answers,
     answerSources: { facts: 'evidence', ...Object.fromEntries(Object.keys(answers).map(q => [`answers.${q}`, 'evidence' as const])) },
   };
+}
+
+/** The draft of the test of one of the node's own registers. */
+export function nodeLiaDraftItem(config: AimeatConfig, reg: ComplianceRegister, lang: LiaLang): ComplianceLia {
+  return draftFromFacts(nodeLiaFacts(config, reg, lang), reg, lang);
+}
+
+/** The draft of one register's test: the facts, the fact answers, and nothing a person has to decide. */
+export function liaDraftItem(config: AimeatConfig, reading: AppLiaReading, reg: ComplianceRegister, lang: LiaLang): ComplianceLia {
+  return draftFromFacts(liaFacts(config, reading, reg, lang), reg, lang);
 }

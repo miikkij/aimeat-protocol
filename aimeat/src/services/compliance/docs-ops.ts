@@ -20,6 +20,8 @@
  * @usage
  *   const out = await writeDocOp(deps, caller, 'registers', { scope: 'organism', organism_id }, body, { dryRun });
  * @version-history
+ *   2026-12-17 — The node's own balancing tests (`lias` at scope node): read with where each stands,
+ *     written through lia-write.ts as an app's are, so a caller's status or facts are never stored.
  *   2026-12-10 — A PATCH's "now" in a date field one level down is the node's clock too, so a DPIA's
  *     fria section can be marked done or notified in place.
  *   2026-11-20 — The app scope's refusal names the app without `.html`, which is now enough.
@@ -53,7 +55,7 @@ import {
 } from './derived.js';
 import { scopeGaps, nodeOnlyGaps } from './scope-gaps.js';
 import { DOC_SCHEMAS, isComplianceDocKind, isSingleDocKind, COMPLIANCE_DOC_KINDS, type ComplianceDocKind, type ComplianceDocs } from './docs-schemas.js';
-import { appLiaReading } from './lia-need.js';
+import { appLiaReading, nodeLiaReading } from './lia-need.js';
 import { amlDocRefusal } from '../aml/gate.js';
 import { balancingTestStep, liasForRead, prepareContactWrite, prepareLiasWrite, prepareTrialWrite, trialForRead } from './lia-write.js';
 
@@ -138,6 +140,15 @@ export async function readDocOp(deps: Deps, caller: OperatorCaller, rawKind: unk
       })),
     };
   }
+  // The node's own balancing tests, each with where it stands against its register as it is now.
+  if (kind === 'lias' && scope.kind === 'node') {
+    return {
+      ...head,
+      items: liasForRead(await nodeLiaReading(deps)).map(l => ({
+        ...l, documents: { pdf: `/v1/compliance/lia/${l.id}/document?scope=node`, xlsx: `/v1/compliance/lia/${l.id}/document?scope=node&format=xlsx` },
+      })),
+    };
+  }
   if (kind === 'trial') return { ...head, ...trialForRead(doc as ComplianceDocs['trial']) };
   return { ...head, ...(doc as object) };
 }
@@ -157,7 +168,8 @@ async function prepared<K extends ComplianceDocKind>(
     throw new ComplianceDocError(400, 'VALIDATION_ERROR', `That ${kind} document was not stored: `
       + parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '));
   }
-  if (kind === 'lias' && scope.kind === 'app') {
+  // A balancing test of an app or of the node's own register: a draft with the facts the node reads.
+  if (kind === 'lias' && (scope.kind === 'app' || scope.kind === 'node')) {
     const lias = await prepareLiasWrite(deps, caller, scope, parsed.data as ComplianceDocs['lias']);
     if (!lias.ok) throw new ComplianceDocError(lias.status, lias.code, lias.message);
     return lias.doc as ComplianceDocs[K];
@@ -195,6 +207,12 @@ export async function writeDocOp(
     return {
       kind, scope, stored: true, items: liasForRead(await appLiaReading(deps, scope)),
       note: 'Each test is saved as a draft. Its owner approves it: send item_id with set { "status": "approved" }. An agent that sends it asks the owner, who allows it in person.',
+    };
+  }
+  if (kind === 'lias' && scope.kind === 'node') {
+    return {
+      kind, scope, stored: true, items: liasForRead(await nodeLiaReading(deps)),
+      note: 'Each test is saved as a draft. The operator approves it: send item_id with set { "status": "approved" } and scope "node". The operator\'s agent with compliance:write approves it too, and the record names it as an agent.',
     };
   }
   if (kind === 'trial') return { kind, scope, stored: true, ...trialForRead(saved as ComplianceDocs['trial']) };

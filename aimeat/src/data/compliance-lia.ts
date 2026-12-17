@@ -21,6 +21,8 @@
  * @structure LiaLang · LiaQuestion · LiaSection · LIA_SECTIONS · LIA_QUESTION_IDS · LIA_LABELS · liaQuestionById()
  * @usage for (const s of LIA_SECTIONS) for (const q of s.questions) print(q.text[lang]);
  * @version-history
+ *   v1.2.0 — 2026-12-17 — LIA_LABELS `node`: the words of a test of the node's own register (the
+ *     server in place of the app, recipients, retention, the operator in place of the owner).
  *   v1.1.0 — 2026-11-14 — byAgent, byApp and requestedBy: the files say when an agent or an app approved.
  *   v1.0.0 — 2026-11-13 — Initial.
  */
@@ -141,6 +143,11 @@ export const LIA_LABELS: Record<LiaLang, {
   bases: Record<string, string>; reaches: Record<'none' | 'self' | 'shared' | 'exposed' | 'unknown', string>;
   /** Beside an approver that is an agent or an app; who asked for an approval the owner gave. */
   byAgent: string; byApp: string; requestedBy: string;
+  /** The words that differ in a test of the node's own register, which has no app and no owner but the operator. */
+  node: {
+    server: string; facts: string; evidence: string; recipients: string; retention: string; ownSafeguards: string;
+    safeguardsAsks: string; byAgent: string; byApp: string; notLegalAdvice: string;
+  };
 }> = {
   en: {
     title: 'Balancing test (legitimate interests)', app: 'App', register: 'Register', status: 'Status', draft: 'Draft', approved: 'Approved', reopened: 'Approved, open again',
@@ -153,6 +160,12 @@ export const LIA_LABELS: Record<LiaLang, {
     bases: { consent: 'Consent', contract: 'Contract', 'legal-obligation': 'Legal obligation', 'vital-interests': 'Vital interests', 'public-task': 'Public task', 'legitimate-interests': 'Legitimate interests' },
     reaches: { none: 'Nobody: the data is not kept on the server', self: 'Only the person who uses the app', shared: 'Named people or an organism', exposed: 'Anyone, the maker or an outside service', unknown: 'The data map does not say' },
     byAgent: "an AI agent acting for the app's owner", byApp: "an app acting for the app's owner", requestedBy: 'Asked for by',
+    node: {
+      server: 'Server', facts: 'What the server reads from its own register', evidence: 'read from the register', recipients: 'Recipients', retention: 'Kept for',
+      ownSafeguards: 'Safeguards of this processing', safeguardsAsks: 'What is done in this processing on top of the general safeguards of the server.',
+      byAgent: "an AI agent acting for the server's operator", byApp: "an app acting for the server's operator",
+      notLegalAdvice: 'The server filled in what it reads from its own register and settings. Each answer says who gave it, and the last rows say who approved the test. This document is not legal advice.',
+    },
   },
   fi: {
     title: 'Tasapainotesti (oikeutettu etu)', app: 'Sovellus', register: 'Rekisteri', status: 'Tila', draft: 'Luonnos', approved: 'Hyväksytty', reopened: 'Hyväksytty, avattu uudelleen',
@@ -165,6 +178,12 @@ export const LIA_LABELS: Record<LiaLang, {
     bases: { consent: 'Suostumus', contract: 'Sopimus', 'legal-obligation': 'Lakisääteinen velvoite', 'vital-interests': 'Elintärkeä etu', 'public-task': 'Yleisen edun mukainen tehtävä', 'legitimate-interests': 'Oikeutettu etu' },
     reaches: { none: 'Ei kukaan: tietoja ei säilytetä palvelimella', self: 'Vain käyttäjä itse', shared: 'Nimetyt ihmiset tai organismi', exposed: 'Kuka tahansa, tekijä tai ulkoinen palvelu', unknown: 'Datakartta ei kerro' },
     byAgent: 'sovelluksen omistajan puolesta toimiva tekoälyagentti', byApp: 'sovelluksen omistajan puolesta toimiva sovellus', requestedBy: 'Hyväksyntää pyysi',
+    node: {
+      server: 'Palvelin', facts: 'Mitä palvelin lukee omasta rekisteristään', evidence: 'luettu rekisteristä', recipients: 'Vastaanottajat', retention: 'Säilytysaika',
+      ownSafeguards: 'Tämän käsittelyn suojatoimet', safeguardsAsks: 'Mitä tässä käsittelyssä tehdään palvelimen yleisten suojatoimien lisäksi.',
+      byAgent: 'palvelimen ylläpitäjän puolesta toimiva tekoälyagentti', byApp: 'palvelimen ylläpitäjän puolesta toimiva sovellus',
+      notLegalAdvice: 'Palvelin täytti sen, minkä se lukee omasta rekisteristään ja asetuksistaan. Jokaisen vastauksen kohdalla lukee, kuka sen antoi, ja viimeisillä riveillä, kuka testin hyväksyi. Tämä asiakirja ei ole oikeudellista neuvontaa.',
+    },
   },
   es: {
     title: 'Prueba de ponderación (interés legítimo)', app: 'Aplicación', register: 'Registro', status: 'Estado', draft: 'Borrador', approved: 'Aprobada', reopened: 'Aprobada, abierta de nuevo',
@@ -177,5 +196,11 @@ export const LIA_LABELS: Record<LiaLang, {
     bases: { consent: 'Consentimiento', contract: 'Contrato', 'legal-obligation': 'Obligación legal', 'vital-interests': 'Intereses vitales', 'public-task': 'Misión de interés público', 'legitimate-interests': 'Interés legítimo' },
     reaches: { none: 'Nadie: los datos no se guardan en el servidor', self: 'Solo la persona que usa la aplicación', shared: 'Personas nombradas o un organismo', exposed: 'Cualquiera, el autor o un servicio externo', unknown: 'El mapa de datos no lo dice' },
     byAgent: 'un agente de IA que actúa por el propietario de la aplicación', byApp: 'una aplicación que actúa por el propietario de la aplicación', requestedBy: 'Lo pidió',
+    node: {
+      server: 'Servidor', facts: 'Lo que el servidor lee de su propio registro', evidence: 'leído del registro', recipients: 'Destinatarios', retention: 'Plazo de conservación',
+      ownSafeguards: 'Garantías de este tratamiento', safeguardsAsks: 'Qué se hace en este tratamiento además de las garantías generales del servidor.',
+      byAgent: 'un agente de IA que actúa por el operador del servidor', byApp: 'una aplicación que actúa por el operador del servidor',
+      notLegalAdvice: 'El servidor completó lo que lee de su propio registro y de su configuración. Cada respuesta dice quién la dio, y las últimas filas dicen quién aprobó la prueba. Este documento no es asesoría legal.',
+    },
   },
 };

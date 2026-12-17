@@ -27,10 +27,17 @@
  *   regulated domain, the test reads as `reopened` until a person approves it again. No code path
  *   that changes a data map has to remember the test.
  *
- *   PURE except appLiaReading(), which reads the scope's documents and the app's map.
- * @structure TrialState · trialState() · LiaNeed · liaNeedOf() · LiaStanding · liaStanding() · AppLiaReading · appLiaReading() · SPECIAL_CATEGORY_DOMAINS
+ *   THE NODE'S OWN REGISTERS (nodeLiaNeedOf, nodeLiaReading). A register of the node is about the
+ *   node's own people, so it needs a test whenever it is personal and names legitimate interests: no
+ *   reach is read and no trial exempts it. Special category data gets the same `not-allowed`.
+ *
+ *   PURE except appLiaReading() and nodeLiaReading(), which read the scope's documents (and the app's map).
+ * @structure TrialState · trialState() · LiaNeed · liaNeedOf() · LiaStanding · liaStanding() · AppLiaReading · appLiaReading() ·
+ *   nodeLiaNeedOf() · NodeLiaReading · nodeLiaReading() · LiaReading · isNodeReading() · SPECIAL_CATEGORY_DOMAINS
  * @usage const r = await appLiaReading(deps, scope); for (const n of r.needs) if (n.need === 'required') ...
  * @version-history
+ *   v1.1.0 — 2026-12-17 — The node's own registers: nodeLiaNeedOf(), nodeLiaReading(); a need and an
+ *     approval of a node test carry no reach, and liaStanding() compares reach only when both have one.
  *   v1.0.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.0.0 — 2026-11-13 — Initial.
@@ -62,7 +69,8 @@ export interface LiaNeed {
   register: { id: string; title: string };
   need: 'required' | 'not-allowed' | 'none';
   reason: 'legitimate-interests' | 'special-category' | 'only-its-user' | 'trial' | 'trial-expired' | 'reach-unknown';
-  reach: AppReach;
+  /** Who can see an app's data. A register of the node has none: it is about the node's own people. */
+  reach?: AppReach;
   /** The regulated data of the register and of the app's data map together. */
   domains: string[];
 }
@@ -101,15 +109,19 @@ export interface LiaStanding {
   changed?: { reachFrom?: AppReach; reachTo?: AppReach; newDomains?: string[] };
 }
 
-/** Where a written test stands against the app as it is now. */
-export function liaStanding(lia: ComplianceLia, now: number, current: { reach: AppReach; domains: string[] }): LiaStanding {
+/**
+ * Where a written test stands against the app, or the node's register, as it is now. A node test has
+ * no reach: only new regulated data in its register opens it again.
+ */
+export function liaStanding(lia: ComplianceLia, now: number, current: { reach?: AppReach; domains: string[] }): LiaStanding {
   if (lia.status !== 'approved') return { state: 'draft' };
   const on = lia.approvedOn;
   if (on) {
-    const wider = REACH_ORDER.indexOf(current.reach) > REACH_ORDER.indexOf(on.reach);
+    const from = on.reach, to = current.reach;
+    const wider = from !== undefined && to !== undefined && REACH_ORDER.indexOf(to) > REACH_ORDER.indexOf(from);
     const newDomains = current.domains.filter(d => !on.domains.includes(d));
     if (wider || newDomains.length) {
-      return { state: 'reopened', changed: { ...(wider ? { reachFrom: on.reach, reachTo: current.reach } : {}), ...(newDomains.length ? { newDomains } : {}) } };
+      return { state: 'reopened', changed: { ...(wider ? { reachFrom: from, reachTo: to } : {}), ...(newDomains.length ? { newDomains } : {}) } };
     }
   }
   if (lia.reviewAt && Date.parse(lia.reviewAt) < now) return { state: 'review-due' };
@@ -156,3 +168,43 @@ export async function appLiaReading(
     .filter((n): n is LiaNeed => n !== null);
   return { registers: regDoc.items, lias: liaDoc.items, trial, trialState: state, map, reach, signals, app, needs, mapDomains };
 }
+
+/**
+ * Whether one of the node's own registers needs a balancing test. The node's registers are about the
+ * node's own people (its account holders, its visitors, the callers it watches), so no reach is read
+ * and no trial exempts one: a personal register on legitimate interests needs a test, and special
+ * category data gets none (art. 9). Null for a register that does not rest on legitimate interests.
+ */
+export function nodeLiaNeedOf(reg: ComplianceRegister): LiaNeed | null {
+  if (!restsOnLegitimateInterests(reg)) return null;
+  const domains = [...new Set(reg.domains ?? [])];
+  const base = { register: { id: reg.id, title: reg.title }, domains };
+  if (domains.some(d => SPECIAL_CATEGORY_DOMAINS.has(d))) return { ...base, need: 'not-allowed', reason: 'special-category' };
+  return { ...base, need: 'required', reason: 'legitimate-interests' };
+}
+
+/** Everything the balancing test of one of the node's own registers is decided from. */
+export interface NodeLiaReading {
+  scope: 'node';
+  registers: ComplianceRegister[];
+  lias: ComplianceLia[];
+  /** One entry per node register that rests on legitimate interests. */
+  needs: LiaNeed[];
+}
+
+/** The node's registers and balancing tests. `regs` saves a read when the caller holds them. */
+export async function nodeLiaReading(deps: Deps, opts: { regs?: ComplianceRegister[] } = {}): Promise<NodeLiaReading> {
+  const { storage, config } = deps;
+  const scope = { kind: 'node' } as const;
+  const [regDoc, liaDoc] = await Promise.all([
+    opts.regs ? Promise.resolve({ items: opts.regs }) : readDoc(storage, config.nodeId, 'registers', scope),
+    readDoc(storage, config.nodeId, 'lias', scope),
+  ]);
+  const needs = regDoc.items.map(nodeLiaNeedOf).filter((n): n is LiaNeed => n !== null);
+  return { scope: 'node', registers: regDoc.items, lias: liaDoc.items, needs };
+}
+
+/** The reading of either scope: an app's, or the node's own. */
+export type LiaReading = AppLiaReading | NodeLiaReading;
+
+export const isNodeReading = (r: LiaReading): r is NodeLiaReading => (r as NodeLiaReading).scope === 'node';

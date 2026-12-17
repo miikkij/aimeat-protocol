@@ -12,6 +12,7 @@
  *     tias, anonymisations                  node, organism, app
  *     frameworks                            node, organism
  *     processors                            node (the node is what sends data to them)
+ *     lias (balancing tests)                node, app
  *
  *   EVERY DOCUMENT IS A RECORD OF `system@<node>`, as the AI use-case register is
  *   (compliance-register.ts): the node's own configuration, outside every owner's key quota and
@@ -33,6 +34,7 @@
  *   const doc = await readDoc(storage, nodeId, 'registers', { kind: 'organism', organismId });
  *   await writeDoc(storage, nodeId, 'registers', scope, { items }, 'alice@node');
  * @version-history
+ *   2026-12-17 — `lias` at the node scope too: the balancing tests of the node's own registers.
  *   2026-12-13 — appDocsOfOwner: what removeAppDocsOfOwner removes, for the owner's data export.
  *   v1.5.0 — 2026-12-10 — The documents `tias` and `anonymisations`, at every scope (assessment-schemas.ts).
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C1.2, C4.3, C5, C6).
@@ -74,8 +76,9 @@ export const SCOPES_OF: Record<ComplianceDocKind, ReadonlyArray<ComplianceScope[
   intermediation: ['node', 'organism'],
   // The operator's own obliged-entity declaration (mode node), or an organism's (services/aml/).
   aml: ['node', 'organism'],
-  // An app's balancing tests and its trial mark (lia-schemas.ts); an organism's privacy contact.
-  lias: ['app'],
+  // The balancing tests of an app's registers or of the node's own (lia-schemas.ts), an app's trial
+  // mark, and an organism's privacy contact.
+  lias: ['node', 'app'],
   trial: ['app'],
   contact: ['organism'],
 };

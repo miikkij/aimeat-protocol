@@ -29753,7 +29753,8 @@ paths:
           `{ id: <the finding's id>, type: review, decision: accepted | dismissed, note? }`. When
           AIMEAT_AML_MODE is `none`, a write that adds a declaration to an organism's document is
           403 AML_NOT_OFFERED before anything is written; a write that keeps the stored ones is
-          accepted. `lias` (app) holds the app's balancing tests, the legitimate interests assessment of GDPR
+          accepted. `lias` (node and app) holds the balancing tests of an app's registers, or at scope node of
+          the node's own registers, the legitimate interests assessment of GDPR
           art. 6(1)(f): an item `{ id, registerId, status: draft | approved, language?, facts,
           answers: { <question id>: yes | no }, notes: { <section or question id>: text },
           outcome?: { result: suitable | not-suitable, summary }, approvedBy?,
@@ -29905,7 +29906,10 @@ paths:
         `approval_request`; nothing is approved until the owner allows it in person
         (POST /v1/publish-requests/{id}/decision), and a test changed after the question is not
         approved by it. `set` { ownerApproves: true | false } is that choice, and only the account
-        holder in person makes it (403 otherwise). 409 LIA_INCOMPLETE while a question is
+        holder in person makes it (403 otherwise). At scope node (a test of the node's own register)
+        the operator approves at once, in person or through an agent or an app holding
+        `compliance:write`, and the record names which; it has no `ownerApproves` (400), and anyone
+        who does not run the server gets 403. 409 LIA_INCOMPLETE while a question is
         unanswered or the outcome or its summary is missing; 409 BALANCING_TEST_OFF when the
         setting compliance.balancing_test is off.
       security:
@@ -29979,10 +29983,17 @@ paths:
         reach-unknown), `not_allowed` a register with special category data, for which no test is
         drafted. `questions` is the question set in `lang`. Stored nowhere. Readers: the app's owner
         and the operator; anyone else gets 404. Something acting for a person needs `compliance:read`.
+        With `scope=node` the tests are those of the node's own registers: every personal register of
+        the node that names legitimate interests needs one (no reach is read and no trial exempts it),
+        and the draft's `facts` come from that register (purpose, basis, data, people, `recipients`,
+        `retention`), whether the node serves its privacy notice, and its safeguards. Only the
+        operator reads it, in person or through something acting for them that holds
+        `compliance:read`; anyone else gets 403.
       security:
         - BearerAuth: []
       parameters:
-        - { name: app, in: query, required: true, schema: { type: string }, description: "The app's filename." }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [app, node], default: app }, description: "app (the default) or node: the node's own registers. Any other value is app." }
+        - { name: app, in: query, required: false, schema: { type: string }, description: "The app's filename. Required unless scope is node." }
         - { name: app_owner, in: query, required: false, schema: { type: string } }
         - { name: lang, in: query, required: false, schema: { type: string, enum: [en, fi, es], default: en } }
       responses:
@@ -30005,12 +30016,15 @@ paths:
       description: >
         The stored test in its five sections and the outcome. Every row says where it came from
         (read from the app, an AI, a person, a proposal of the node), and the last rows who approved
-        it and when. The same readers as GET /v1/compliance/lia/draft.
+        it and when. The same readers as GET /v1/compliance/lia/draft. With `scope=node`, a test of one
+        of the node's own registers: the first row names the server, and an approver that is an agent
+        or an app is named as acting for the operator.
       security:
         - BearerAuth: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string }, description: "The test's id." }
-        - { name: app, in: query, required: true, schema: { type: string } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [app, node], default: app }, description: "app (the default) or node: a test of the node's own register." }
+        - { name: app, in: query, required: false, schema: { type: string }, description: "The app's filename. Required unless scope is node." }
         - { name: app_owner, in: query, required: false, schema: { type: string } }
         - { name: format, in: query, required: false, schema: { type: string, enum: [pdf, xlsx, md], default: pdf } }
         - { name: lang, in: query, required: false, schema: { type: string, enum: [en, fi, es] }, description: "Absent: the test's own language." }
@@ -97715,6 +97729,203 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/steps:
+    get:
+      operationId: adminUsageWatchSteps
+      tags: [Admin]
+      summary: The steps of the usage watch (operator)
+      description: |
+        Operator-only. The steps the usage watch took or proposes, newest first: mark, slow,
+        block_action, block_source, stop_agent or suspend, with what each holds, why, who took it, until
+        when, and a person's review request. `auto_steps` names the steps the watch takes by itself.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [proposed, active, lifted, declined, expired] } }
+      responses:
+        '200':
+          description: The steps
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          steps: { type: array, items: { type: object } }
+                          auto_steps: { type: array, items: { type: string } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: adminUsageWatchTakeStep
+      tags: [Admin]
+      summary: Take a step, or ask for one as an outside tool (operator)
+      description: |
+        Operator-only. Without `external` the step holds at once: the operator's own decision. With
+        `external: true` (a SOC tool's request) it holds at once only when its kind is one of
+        usage_watch.auto_steps, and otherwise waits for the operator's approval. No step deletes
+        anything, `suspend` keeps reading and exporting open, and an operator's account is never a
+        target. The person whose account a step holds is told, unless `defer_hours` (at most 168)
+        holds the notice back.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, target, reason]
+              properties:
+                kind: { type: string, enum: [mark, slow, block_action, block_source, stop_agent, suspend] }
+                target:
+                  type: object
+                  properties:
+                    source: { type: string, description: 'A network, such as 198.51.100.0/24' }
+                    account: { type: string, description: 'A person''s account, alice@node' }
+                    actor: { type: string, description: 'An agent' }
+                    act: { type: string, description: 'For block_action: an MCP tool name or METHOD /path-prefix, comma-separated' }
+                reason: { type: string }
+                hours: { type: integer, minimum: 0, maximum: 720 }
+                delay_ms: { type: integer, minimum: 100, maximum: 30000 }
+                defer_hours: { type: integer, minimum: 0, maximum: 168 }
+                finding: { type: string }
+                external: { type: boolean }
+      responses:
+        '200':
+          description: The step, holding or proposed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, properties: { step: { type: object } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/steps/{id}/decide:
+    post:
+      operationId: adminUsageWatchDecideStep
+      tags: [Admin]
+      summary: Approve, decline or lift a step, or answer a review request (operator)
+      description: |
+        Operator-only. `approve` makes a proposed step hold (its time starts then), `decline` closes a
+        proposal, `lift` ends a step that holds (an agent it stopped starts again), and `answer`
+        writes the operator's answer to the person's review request and tells them.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approve, decline, lift, answer] }
+                defer_hours: { type: integer, minimum: 0, maximum: 168 }
+                answer: { type: string }
+      responses:
+        '200':
+          description: The step after the decision
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, properties: { step: { type: object } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The step is in another state
+  /v1/usage-watch/mine:
+    get:
+      operationId: usageWatchMine
+      tags: [Identity]
+      summary: The usage watch's steps on your own account
+      description: |
+        The account holder, or their own agent: the steps the usage watch took on this account or its
+        agents that the person has been told of, what holds now and what held, why and until when.
+        An app, a visitor from another node and another account are refused.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The steps
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, properties: { steps: { type: array, items: { type: object } } } }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/usage-watch/mine/{id}/review:
+    post:
+      operationId: usageWatchMineReview
+      tags: [Identity]
+      summary: Ask for a step on your account to be looked at again
+      description: |
+        The account holder, or their own agent. Every operator hears of the request; the answer comes
+        as a notification. A step that is not this account's answers 404.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: The step with the request
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, properties: { step: { type: object } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: A review request is already open
   # ── Calibrator ──────────────────────────
   /v1/calibrator/templates:
     get:

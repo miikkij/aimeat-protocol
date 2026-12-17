@@ -18,10 +18,12 @@
  *   - PATCH /v1/compliance/docs/:kind/:id   change the fields of one entry
  *   - GET  /v1/compliance/draft             the node's draft of a scope's registers
  *   - GET  /v1/compliance/gaps              what a scope's documents leave open
- *   - GET  /v1/compliance/lia/draft         whether an app needs a balancing test, and its draft
+ *   - GET  /v1/compliance/lia/draft         whether an app (or with scope=node the node) needs a balancing test, and its draft
  *   - GET  /v1/compliance/lia/:id/document  one balancing test as a PDF, an Excel workbook or Markdown
  * @usage app.use(complianceDocsRouter(config, storage));   // server-bootstrap/routes-loader.ts
  * @version-history
+ *   v1.3.0 — 2026-12-17 — The balancing test's draft and file take scope=node: a test of one of the
+ *     node's own registers (services/compliance/lia-ops.ts). Any other scope is an app, as before.
  *   v1.2.1 — 2026-12-06 — The document download is named through attachmentDisposition, so its Finnish
  *     letters arrive whole (they were replaced by underscores).
  *   v1.2.0 — 2026-11-13 — An app's balancing test: its draft, its file, and its owner's approval as
@@ -105,13 +107,18 @@ export function complianceDocsRouter(config: AimeatConfig, storage: Storage): Ro
     } catch (err) { fail(res, err); }
   });
 
-  // Whether an app needs a balancing test (legitimate interests), and the draft of each one, filled from the app.
+  // A balancing test belongs to an app, or with scope=node to one of the node's own registers (lia-ops.ts);
+  // any other scope, or none, is an app as before.
+  const liaWhere = (req: Request) => ({ scope: req.query.scope === 'node' ? 'node' : 'app', app: req.query.app, app_owner: req.query.app_owner });
+
+  // Whether an app (or the node) needs a balancing test (legitimate interests), and the draft of each one.
   router.get('/v1/compliance/lia/draft', requireAuth(), requireScope(COMPLIANCE_READ_SCOPE), async (req, res) => {
     try {
-      const out = await liaDraftOp(deps, operatorCallerOf(req), { scope: 'app', app: req.query.app, app_owner: req.query.app_owner }, liaLang(req.query.lang));
+      const where = liaWhere(req);
+      const out = await liaDraftOp(deps, operatorCallerOf(req), where, liaLang(req.query.lang));
       res.json(success(config.nodeId, out, [
-        { description: 'Save the tests, once the person has answered', method: 'PUT', url: '/v1/compliance/docs/lias?scope=app' },
-        { description: 'What the app leaves open', method: 'GET', url: '/v1/compliance/gaps?scope=app' },
+        { description: 'Save the tests, once the person has answered', method: 'PUT', url: `/v1/compliance/docs/lias?scope=${where.scope}` },
+        { description: 'What it leaves open', method: 'GET', url: `/v1/compliance/gaps?scope=${where.scope}` },
       ]));
     } catch (err) { fail(res, err); }
   });
@@ -119,7 +126,7 @@ export function complianceDocsRouter(config: AimeatConfig, storage: Storage): Ro
   // One balancing test as a file: a PDF (default), an Excel workbook or Markdown.
   router.get('/v1/compliance/lia/:id/document', requireAuth(), requireScope(COMPLIANCE_READ_SCOPE), async (req, res) => {
     try {
-      const doc = await liaDocumentOp(deps, operatorCallerOf(req), { scope: 'app', app: req.query.app, app_owner: req.query.app_owner },
+      const doc = await liaDocumentOp(deps, operatorCallerOf(req), liaWhere(req),
         req.params.id as string, req.query.format, req.query.lang);
       res.setHeader('Content-Type', doc.contentType);
       res.setHeader('Content-Disposition', attachmentDisposition(doc.filename));

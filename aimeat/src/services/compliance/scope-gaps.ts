@@ -19,6 +19,9 @@
  *   const gaps = await scopeGaps({ storage, config }, { kind: 'organism', organismId });
  *   const all = await nodeWideScopeGaps({ storage, config });
  * @version-history
+ *   v1.6.0 — 2026-12-17 — The node scope names a register of the node on legitimate interests whose
+ *     balancing test is missing, a draft, open again, negative or overdue (nodeBalancingTestGaps), when
+ *     the setting compliance.balancing_test is required.
  *   v1.5.1 — 2026-12-11 — The node scope reads its processors, so a processor's TIA gap is named by
  *     the processor's name, not its id.
  *   v1.5.0 — 2026-12-10 — A transfer on SCC or BCR with no transfer impact assessment, a register typed
@@ -64,7 +67,7 @@ import { UNCLASSIFIED } from './register.js';
 import { appAiSignals } from './app-signals.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import type { ComplianceBreach, ComplianceDpia, ComplianceRegister, ComplianceRequest } from './docs-schemas.js';
-import { appLiaReading, restsOnLegitimateInterests, trialState } from './lia-need.js';
+import { appLiaReading, nodeLiaReading, restsOnLegitimateInterests, trialState } from './lia-need.js';
 import type { ComplianceTrial } from './lia-schemas.js';
 import { liasForRead } from './lia-write.js';
 import { appDataMapId } from '../app/app-ref.js';
@@ -229,6 +232,40 @@ export async function scopeGaps(deps: Deps, scope: ComplianceScope, opts: { now?
     }
   }
   if (scope.kind === 'app') out.push(...await appGaps(deps, scope, regs.items, now));
+  if (scope.kind === 'node') out.push(...await nodeBalancingTestGaps(deps, regs.items, now));
+  return out;
+}
+
+/**
+ * The balancing tests of the node's own registers (lia-need.ts nodeLiaNeedOf): each personal register
+ * of the node that names legitimate interests needs one, and the operator approves it. Only where the
+ * operator requires the test, as for apps.
+ */
+async function nodeBalancingTestGaps(deps: Deps, regs: ComplianceRegister[], now: number): Promise<ScopeGap[]> {
+  if (deps.config.balancingTest !== 'required' || !regs.some(restsOnLegitimateInterests)) return [];
+  const out: ScopeGap[] = [];
+  const reading = await nodeLiaReading(deps, { regs });
+  const lias = liasForRead(reading, now);
+  for (const n of reading.needs) {
+    const ev = { scope: 'node', register: n.register.id, title: n.register.title, domains: n.domains };
+    if (n.need === 'not-allowed') {
+      out.push({ kind: 'legitimate-interests-special-category', detail: `The node's register "${n.register.title}" names legitimate interests for special category data. That basis alone does not cover such data (GDPR art. 9): choose the ground in the register and write the impact assessment.`, evidence: ev });
+      continue;
+    }
+    const lia = lias.find(l => l.registerId === n.register.id);
+    if (!lia) {
+      out.push({ kind: 'lia-missing', detail: `The node's register "${n.register.title}" rests on legitimate interests, and no balancing test is written for it (GDPR art. 6(1)(f)). A draft filled from the register is ready (part "lia_draft", scope "node").`, evidence: ev });
+    } else if (lia.standing.state === 'draft') {
+      out.push({ kind: 'lia-incomplete', detail: `The balancing test of the node's register "${n.register.title}" is a draft: the operator has not approved it.`, evidence: { ...ev, lia: lia.id } });
+    } else if (lia.standing.state === 'reopened') {
+      const c = lia.standing.changed ?? {};
+      out.push({ kind: 'lia-reopened', detail: `The balancing test of the node's register "${n.register.title}" is open again: the register holds new regulated data (${(c.newDomains ?? []).join(', ')}). The operator reads it and approves it again.`, evidence: { ...ev, lia: lia.id, changed: c } });
+    } else if (lia.outcome?.result === 'not-suitable') {
+      out.push({ kind: 'lia-not-suitable', detail: `The balancing test of the node's register "${n.register.title}" concluded that legitimate interests do not fit, and the register still names them. Choose another legal basis or stop the processing.`, evidence: { ...ev, lia: lia.id } });
+    } else if (lia.standing.state === 'review-due') {
+      out.push({ kind: 'lia-review-overdue', detail: `The balancing test of the node's register "${n.register.title}" was due for review on ${lia.reviewAt!.slice(0, 10)}.`, evidence: { ...ev, lia: lia.id, reviewAt: lia.reviewAt } });
+    }
+  }
   return out;
 }
 

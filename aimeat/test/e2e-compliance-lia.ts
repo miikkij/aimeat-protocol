@@ -23,10 +23,15 @@
  *       organism's privacy contact hears of it, and a wider reach opens it again;
  *     - a trial: a shared app with no regulated data is asked no test while the trial runs;
  *     - another owner reads and approves nothing (404), an agent without the words is refused (403),
- *       and a deleted app takes its tests and trial mark.
+ *       and a deleted app takes its tests and trial mark;
+ *     - the node's own register on legitimate interests: a gap at the node, a draft filled from the
+ *       register (REST), saved by the operator's agent (node MCP), approved by it through the CLI
+ *       handler and named as an agent, read back and downloaded; a person who does not run the server
+ *       is refused (403) on all three surfaces and the test is unchanged.
  *   The trial that ended is in test/unit/compliance-lia.test.ts: it needs the clock moved.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-compliance-lia
  * @version-history
+ *   2026-12-17 — The balancing test of the node's own register, on REST, the node MCP and the CLI handler.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.1.0 — 2026-11-14 — An agent with compliance:write approves; the owner keeps the approval in
  *     person; the setting compliance.balancing_test (Jouni, 2026-11-14).
@@ -35,6 +40,8 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
@@ -416,6 +423,110 @@ await test('DELETED: a deleted app takes its balancing tests and its trial mark 
     assert(del.status === 200, `delete the trial app: ${err(del)}`);
     const trials = await call('GET', '/v1/compliance/docs/trial?scope=all', op.token);
     assert(!(trials.body.data.places as Body[]).some(p => String(p.place.app).startsWith(`liatrial${tag}`)), `the deleted app's trial mark is gone: ${JSON.stringify((trials.body.data.places as Body[]).map(p => p.place.app))}`);
+});
+
+// ─── The node's own register ───
+// A register of the node on legitimate interests (a usage watch over callers) needs its balancing test,
+// which the operator, or the operator's agent with compliance:write, drafts, saves and approves.
+const NODE_REG = 'node-usage-watch';
+const nodeRegister = {
+    id: NODE_REG, title: 'Usage watch', type: 'personal', purpose: 'service-operation', purposeText: 'Watch callers for attacks on the server.',
+    legalBasis: ['legitimate-interests'], subjects: ['callers of the server'], dataCategories: ['IP address', 'account name', 'the acts judged harmful'],
+    recipients: ['the operator'], retentionMonths: 6, reviewedAt: new Date().toISOString(),
+};
+const NODE_Q = 'scope=node';
+let nodeLiaId = '';
+let opAgentToken = '', opAgentGaii = '';
+let opMcp!: McpSession;
+/** The CLI dispatch handler of `tool` run as itself against the test node, as `token`. */
+const cli = async (tool: string, token: string, input: Record<string, unknown>): Promise<Body> => {
+    const def = CONNECT_CLI_TOOLS.find(t => t.name === tool);
+    assert(def?.name === tool, `${tool} is not in the CLI dispatch table`);
+    return await def.handler({ client: new AimeatClient(BASE, token), config: { node_url: BASE, agent: 'e2e', owner: '' }, agentPath: 'e2e' }, input) as Body;
+};
+const nodeLias = async () => (await call('GET', `/v1/compliance/docs/lias?${NODE_Q}`, op.token)).body.data.items as Body[];
+const nodeLiaGaps = async () => liaGaps(kindsOf((await call('GET', `/v1/compliance/gaps?${NODE_Q}`, op.token)).body));
+
+await test('NODE DRAFT: a register of the node on legitimate interests is a gap; its draft is filled from the register over REST', async () => {
+    const agent = await makeAgent(BASE, op, ['compliance:read', 'compliance:write'], `liaop${stamp % 100000}`);
+    opAgentToken = agent.token;
+    opAgentGaii = agent.gaii;
+    opMcp = await openSession(BASE, agent.token, 'balancing test of the node');
+    const r = await call('PUT', `/v1/compliance/docs/registers?${NODE_Q}`, op.token, { items: [nodeRegister] });
+    assert(r.status === 200 && r.body.data.stored === true, `the operator writes the node's register: ${err(r)}`);
+    const gaps = await call('GET', `/v1/compliance/gaps?${NODE_Q}`, op.token);
+    const gap = (gaps.body.data.gaps as Body[]).find(x => x.kind === 'lia-missing');
+    assert(gap && gap.evidence.scope === 'node' && gap.evidence.register === NODE_REG, `lia-missing at the node: ${kindsOf(gaps.body)}`);
+    const d = await call('GET', `/v1/compliance/lia/draft?${NODE_Q}&lang=en`, op.token);
+    assert(d.status === 200 && d.body.data.scope.kind === 'node' && d.body.data.needed === true && d.body.data.items.length === 1, `the node's draft: ${err(d)}`);
+    const it = d.body.data.items[0];
+    nodeLiaId = it.id;
+    assert(it.stored === false && it.status === 'draft' && it.registerId === NODE_REG, `a draft of the node's register: ${JSON.stringify({ stored: it.stored, status: it.status, registerId: it.registerId })}`);
+    assert(it.facts.purposeText === nodeRegister.purposeText && sameJson(it.facts.recipients, ['the operator']) && it.facts.retention === '6 months'
+        && sameJson(it.facts.subjects, ['callers of the server']) && it.facts.dataCategories.length === 3, `facts from the register: ${JSON.stringify(it.facts)}`);
+    assert(it.facts.reach === undefined && it.facts.usesAi === undefined && it.facts.nodeSafeguards.length >= 3, `no reach or AI use is claimed, the safeguards are read: ${JSON.stringify({ reach: it.facts.reach, usesAi: it.facts.usesAi })}`);
+    assert(Object.keys(it.answers).every(k => k === 'balance-informed') && it.outcome === undefined, `only evidence is answered: ${JSON.stringify(it.answers)}`);
+    const safeguards = (d.body.data.questions as Body[]).find(s => s.id === 'safeguards');
+    assert(String(safeguards?.reasoning).includes('this processing') && !String(safeguards?.reasoning).includes('app'), `the node's question words: ${safeguards?.reasoning}`);
+    assert((await nodeLias()).length === 0, 'POSITIVE CONTROL, a draft is stored nowhere');
+});
+
+await test('NODE SAVE: the operator\'s agent saves the node\'s test over the node MCP as a draft marked ai; no owner\'s choice is kept', async () => {
+    const save = await callTool(opMcp, 'aimeat_compliance_register_write', {
+        part: 'lias', scope: 'node',
+        value: { items: [{ id: nodeLiaId, registerId: NODE_REG, language: 'en', answers: answersAll(), notes: { basis: 'No contract covers watching callers.' }, outcome: { result: 'suitable', summary: 'Needed to keep the server safe.' }, status: 'approved', approvedBy: 'someone', ownerApproves: true }] },
+    });
+    assert(!save.isError && save.data?.stored === true && save.data?.items?.length === 1, `save: ${save.text.slice(0, 300)}`);
+    const it = save.data.items[0];
+    assert(it.status === 'draft' && it.approvedBy === undefined && it.ownerApproves === undefined, `DENIAL, a write approves nothing and keeps no owner's choice: ${JSON.stringify({ status: it.status, approvedBy: it.approvedBy, ownerApproves: it.ownerApproves })}`);
+    assert(it.answerSources['answers.interest-lawful'] === 'ai' && it.answerSources.outcome === 'ai' && it.answerSources.facts === 'evidence', `marked ai: ${JSON.stringify(it.answerSources)}`);
+    const read = await callTool(opMcp, 'aimeat_compliance_register_read', { part: 'lias', scope: 'node' });
+    assert(!read.isError && read.data.items[0].status === 'draft' && read.data.items[0].standing.state === 'draft' && String(read.data.items[0].documents.pdf).includes('scope=node'), `read back over MCP: ${read.text.slice(0, 300)}`);
+    assert(sameJson(await nodeLiaGaps(), ['lia-incomplete']), `the gap says it waits for approval: ${await nodeLiaGaps()}`);
+    const keep = await call('PATCH', `/v1/compliance/docs/lias/${nodeLiaId}?${NODE_Q}`, op.token, { set: { ownerApproves: true } });
+    assert(keep.status === 400, `DENIAL, a node test has no owner's choice: ${err(keep)}`);
+});
+
+await test('NODE APPROVE: the operator\'s agent approves through the CLI handler, named as an agent; the operator reads it back and downloads its PDF', async () => {
+    const ok = await cli('aimeat_compliance_register_write', opAgentToken, { part: 'lias', scope: 'node', item_id: nodeLiaId, set: { status: 'approved' } });
+    assert(ok.ok === true && ok.data?.item?.status === 'approved', `the agent approves: ${JSON.stringify(ok).slice(0, 400)}`);
+    assert(ok.data.item.approvedBy === opAgentGaii && ok.data.item.approvedByKind === 'agent', `named as an agent: ${ok.data.item.approvedBy} ${ok.data.item.approvedByKind}`);
+    const [it] = await nodeLias();
+    assert(it && it.status === 'approved' && it.standing.state === 'approved' && it.approvedBy === opAgentGaii, `read back over REST: ${JSON.stringify({ status: it?.status, standing: it?.standing })}`);
+    assert(sameJson(it.approvedOn, { domains: [] }) && Date.parse(it.reviewAt) > Date.now() + 300 * 86_400_000, `approved on, with a review date: ${JSON.stringify(it.approvedOn)} ${it.reviewAt}`);
+    assert((await nodeLiaGaps()).length === 0, `no balancing test gap is left at the node: ${await nodeLiaGaps()}`);
+    const viaCli = await cli('aimeat_compliance_register_read', opAgentToken, { part: 'lias', scope: 'node' });
+    assert(viaCli.ok === true && (viaCli.data as Body).items[0].status === 'approved', `read back through the CLI handler: ${JSON.stringify(viaCli).slice(0, 300)}`);
+    const pdf = await call('GET', `/v1/compliance/lia/${nodeLiaId}/document?${NODE_Q}`, op.token);
+    assert(pdf.status === 200 && pdf.bytes.subarray(0, 5).toString('latin1') === '%PDF-' && pdf.bytes.length > 2000, `the PDF: ${pdf.status} ${pdf.type} ${pdf.bytes.length}`);
+    const md = (await call('GET', `/v1/compliance/lia/${nodeLiaId}/document?${NODE_Q}&format=md`, op.token)).bytes.toString('utf8');
+    assert(md.includes('**Server:**') && md.includes('**Recipients:**') && md.includes("an AI agent acting for the server's operator") && !md.includes('**App:**'), `the file is the node's: ${md.slice(0, 300)}`);
+    const again = await call('PATCH', `/v1/compliance/docs/lias/${nodeLiaId}?${NODE_Q}`, op.token, { set: { status: 'approved', review_months: 6 } });
+    assert(again.status === 200 && String(again.body.data.item.approvedBy).startsWith(`${op.name}@`) && again.body.data.item.approvedByKind === 'person', `the operator in person approves it again: ${err(again)}`);
+});
+
+await test('NODE ACCESS: a person who does not run the server is refused (403) on REST, the node MCP and the CLI handler, and nothing changes', async () => {
+    const before = await nodeLias();
+    for (const [what, r] of [
+        ['read', await call('GET', `/v1/compliance/docs/lias?${NODE_Q}`, alice.token)],
+        ['draft', await call('GET', `/v1/compliance/lia/draft?${NODE_Q}`, alice.token)],
+        ['file', await call('GET', `/v1/compliance/lia/${nodeLiaId}/document?${NODE_Q}`, alice.token)],
+        ['write', await call('PUT', `/v1/compliance/docs/lias?${NODE_Q}`, alice.token, { items: [] })],
+        ['approve', await call('PATCH', `/v1/compliance/docs/lias/${nodeLiaId}?${NODE_Q}`, alice.token, { set: { status: 'approved' } })],
+    ] as const) assert(r.status === 403 && r.body.error.code === 'NOT_ALLOWED', `DENIAL, alice ${what}: ${err(r)}`);
+    // Her agent holds both compliance words: the node scope is still the operator's.
+    const mcpDraft = await callTool(aliceMcp, 'aimeat_compliance_register_read', { part: 'lia_draft', scope: 'node' });
+    assert(mcpDraft.isError && mcpDraft.text.includes('NOT_ALLOWED'), `DENIAL, MCP draft: ${mcpDraft.text.slice(0, 200)}`);
+    const mcpWrite = await callTool(aliceMcp, 'aimeat_compliance_register_write', { part: 'lias', scope: 'node', value: { items: [] } });
+    assert(mcpWrite.isError && mcpWrite.text.includes('NOT_ALLOWED'), `DENIAL, MCP write: ${mcpWrite.text.slice(0, 200)}`);
+    const mcpApprove = await callTool(aliceMcp, 'aimeat_compliance_register_write', { part: 'lias', scope: 'node', item_id: nodeLiaId, set: { status: 'approved' } });
+    assert(mcpApprove.isError && mcpApprove.text.includes('NOT_ALLOWED'), `DENIAL, MCP approve: ${mcpApprove.text.slice(0, 200)}`);
+    const cliWrite = await cli('aimeat_compliance_register_write', aliceAgentToken, { part: 'lias', scope: 'node', value: { items: [] } });
+    assert(cliWrite.ok === false && cliWrite.error?.code === 'NOT_ALLOWED', `DENIAL, CLI write: ${JSON.stringify(cliWrite).slice(0, 200)}`);
+    const cliApprove = await cli('aimeat_compliance_register_write', aliceAgentToken, { part: 'lias', scope: 'node', item_id: nodeLiaId, set: { status: 'approved' } });
+    assert(cliApprove.ok === false && cliApprove.error?.code === 'NOT_ALLOWED', `DENIAL, CLI approve: ${JSON.stringify(cliApprove).slice(0, 200)}`);
+    const after = await nodeLias();
+    assert(sameJson(after, before) && after.length === 1 && String(after[0]!.approvedBy).startsWith(`${op.name}@`), 'POSITIVE CONTROL, the node\'s test is as the operator left it');
 });
 
 await test('Teardown: the setting goes back to its default, optional', async () => {

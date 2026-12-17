@@ -10,6 +10,7 @@
  * @structure BALANCING_TEST_SKILL_ENTRY
  * @usage import { BALANCING_TEST_SKILL_ENTRY } from './builtin-skills.balancing-test.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-17 -- The node's own test: a node register on legitimate interests, with the operator (scope "node").
  *   v1.1.1 -- 2026-11-20 -- The examples name the app without `.html` (`app: "<app>"`); the file name works too.
  *   v1.1.0 -- 2026-11-14 -- The server's mode (required, optional, off), and an agent with compliance:write
  *     approves a test unless its owner keeps the approval (Jouni, 2026-11-14).
@@ -20,7 +21,7 @@ export const BALANCING_TEST_SKILL_ENTRY = {
     name: 'balancing-test',
     skillMd: `---
 name: balancing-test
-description: Write the balancing test of an app with its owner (the legitimate interests assessment of GDPR art. 6(1)(f); Finnish tasapainotesti, Spanish prueba de ponderación). Use when an app processes personal data, is going into use with other people, and its register names legitimate interests as the legal basis; when a publish, a data map write or a register write answers with balancing_test; or when the compliance gaps list lia-missing, lia-incomplete or lia-reopened.
+description: Write the balancing test of an app with its owner, or of the node's own register with its operator (the legitimate interests assessment of GDPR art. 6(1)(f); Finnish tasapainotesti, Spanish prueba de ponderación). Use when an app processes personal data, is going into use with other people, and its register names legitimate interests as the legal basis; when a register of the node names legitimate interests, for example before the node switches on its usage watch; when a publish, a data map write or a register write answers with balancing_test; or when the compliance gaps list lia-missing, lia-incomplete or lia-reopened.
 license: MIT
 metadata:
   audience: owner
@@ -168,6 +169,37 @@ days, 60 when you send none). While it runs, a shared app with no regulated data
 trial does not cover an app anyone can open, or regulated data. When the trial ends the owner is
 asked whether the app goes into use. It does not go into use by itself: \`value: { "end": true }\` says
 it does, and the test is asked from then on. To close the app instead, the owner removes it.
+
+## The node's own test
+
+The node keeps registers of its own (\`part: "registers"\`, \`scope: "node"\`): its accounts, its sign-in
+log, and for example a usage watch that watches callers for attacks. A personal node register whose
+\`legalBasis\` includes \`legitimate-interests\` needs a balancing test too, written with the operator of
+the node. A node that switches on its usage watch writes this test before it does. No reach is read and
+no trial exempts it: the register is about the node's own people.
+
+Only the operator works with it, signed in, or through their agent that holds \`compliance:read\` and
+\`compliance:write\`. Anyone else gets 403. The steps are the same as for an app, with \`scope: "node"\` in
+place of \`app\`:
+
+1. \`aimeat_compliance_register_read { part: "lia_draft", scope: "node", lang }\`: one item per such
+   register. The \`facts\` come from the register (purpose, basis, data, people, \`recipients\`,
+   \`retention\`), from whether the node serves its privacy notice, and from the node's safeguards. There
+   is no data map, so no minimisation proposal, no AI use and no reach. If a fact is wrong, fix the node
+   register, where it came from.
+2. Ask the operator the open questions, section by section, as above. \`notes.safeguards\` is what is
+   done in this processing on top of the server's general safeguards.
+3. Save: \`aimeat_compliance_register_write { part: "lias", scope: "node", value: { items: [...] } }\`.
+   \`registerId\` names the node register. A save is a draft, and your answers are marked \`ai\`.
+4. Approve when the operator says the test is right:
+   \`aimeat_compliance_register_write { part: "lias", scope: "node", item_id, set: { "status": "approved" } }\`.
+   It is approved at once, and the record names you as an agent acting for the operator. A node test
+   has no \`ownerApproves\`.
+
+The stored tests are \`part: "lias"\` with \`scope: "node"\`; each has its PDF and Excel addresses with
+\`scope=node\`. Where the operator requires the test, the node's gaps
+(\`part: "gaps"\`, \`scope: "node"\`) list a node register missing its test, a draft, a test open again
+because the register holds new regulated data, a negative test and an overdue review.
 
 ## What you never do
 
