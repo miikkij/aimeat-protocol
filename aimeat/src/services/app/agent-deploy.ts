@@ -22,6 +22,10 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-16 — Deploy, status and instances answer the missing app's 404 to a caller the app's
+ *     audience does not admit (read-gate.ts signInGateOf), so an app opened to signed-in people or to
+ *     one organism gives nobody else its crew definition or a proposal made of it; the three take the
+ *     caller's `auth` (decision 2026-12-17, the listing follows the app's audience).
  *   2026-11-26 — A stop refused as OPERATOR_SERVICE_REQUIRED keeps its 403 (services/agent/stop.ts).
  *   2026-11-11 — The caller's own agent is found by the app link on its proposal
  *     (services/app-agents/app-agent-link.ts), not by a derived name. A deploy that names no runner acts on
@@ -77,6 +81,8 @@ import { withDefaultOffer } from '../agent/default-offer.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { decideTaskStart, resolveAutoActivation, autoStartEvent, taskWakeId, type TaskStartDecision } from '../agent/task-rules.js';
 import { notifyTaskWaiting, waitReason } from '../task/start-notice.js';
+import { signInGateOf, accountAppReader } from './read-gate.js';
+import type { AudienceAuth } from '../audience.js';
 
 /** Default runner-agent name: crewaimeat's crew-forge daemon registers under this name. */
 export const DEFAULT_APP_AGENT_RUNNER = 'crew-forge';
@@ -217,16 +223,24 @@ export async function createAppAgentTask(
 /**
  * Resolve the app and locate the declared crew-def. Foreign apps are reachable only when publicly
  * runnable: parked, operator-hidden and access-coded apps stay invisible to non-owners (404,
- * matching the download routes). `viewer` is the caller's bare owner name, or null when anonymous.
+ * matching the download routes), and so does an app whose audience (signed-in people, one organism,
+ * or the node's own accounts) does not admit the caller, as the app read's gate decides it
+ * (read-gate.ts signInGateOf). `viewer` is the caller's bare owner name, or null when anonymous;
+ * `auth` is the caller's credential, and without it the viewer's own account is asked.
  */
 async function resolveDeclaredAppAgent(
-  storage: Storage,
-  args: { viewer: string | null; appOwner: string; filename: string; agentName: string },
+  storage: Storage, config: AimeatConfig,
+  args: { viewer: string | null; appOwner: string; filename: string; agentName: string; auth?: AudienceAuth | null },
 ): Promise<{ ok: true; app: AppRecord; appId: string; declared: Record<string, unknown> } | AppAgentRefusal> {
   const app = await storage.getAppByOwnerName(
     localAccountName(args.appOwner), args.filename);
-  if (!app || (app.ownerName !== args.viewer && (app.parked || app.operatorHidden || app.accessCode))) {
-    return { ok: false, status: 404, code: 'NOT_FOUND', message: 'App not found' };
+  const notFound: AppAgentRefusal = { ok: false, status: 404, code: 'NOT_FOUND', message: 'App not found' };
+  if (!app || (app.ownerName !== args.viewer && (app.parked || app.operatorHidden || app.accessCode))) return notFound;
+  if (app.ownerName !== args.viewer) {
+    // The crew definition is the app's content: a caller the app's audience does not admit gets
+    // neither it nor a proposal made of it (decision 2026-12-17, the listing follows the audience).
+    const auth = args.auth !== undefined ? args.auth : (args.viewer ? { owner: args.viewer, sub: args.viewer } : null);
+    if (await signInGateOf(storage, config, app, app, accountAppReader(auth, args.viewer ?? ''))) return notFound;
   }
 
   const declared = (app.manifest?.cortex?.agents ?? [])
@@ -410,11 +424,14 @@ export async function deployAppAgent(
      * runner reaches the owner as a proposal too (install-set-apply.ts, feature-list audit #90).
      */
     principal?: ProposerPrincipal;
+    /** The caller's credential, for the app's audience (`req.auth`, the session's `auth`). */
+    auth?: AudienceAuth | null;
   },
 ): Promise<{ ok: true; view: AppAgentDeployView | AppAgentProposalView | AppAgentOwnView; links: AppAgentLink[] } | AppAgentRefusal> {
   const kind = args.undeploy ? 'undeploy-app-agent' as const : 'deploy-app-agent' as const;
-  const ctx = await resolveDeclaredAppAgent(storage, {
+  const ctx = await resolveDeclaredAppAgent(storage, config, {
     viewer: args.callerOwner, appOwner: args.appOwner, filename: args.filename, agentName: args.agentName,
+    ...(args.auth !== undefined ? { auth: args.auth } : {}),
   });
   if (!ctx.ok) return ctx;
 
@@ -548,15 +565,16 @@ export interface AppAgentInstance {
 export async function appAgentInstances(
   storage: Storage,
   _config: AimeatConfig,
-  args: { appOwner: string; filename: string; agentName: string; callerOwner?: string | null },
+  args: { appOwner: string; filename: string; agentName: string; callerOwner?: string | null; auth?: AudienceAuth | null },
 ): Promise<{
   ok: true;
   view: { app_id: string; agent_name: string; deployed_agent_name: string; instances: AppAgentInstance[]; total: number };
 } | AppAgentRefusal> {
   const viewer = args.callerOwner ?? null;
   const agentName = args.agentName;
-  const ctx = await resolveDeclaredAppAgent(storage, {
+  const ctx = await resolveDeclaredAppAgent(storage, _config, {
     viewer, appOwner: args.appOwner, filename: args.filename, agentName,
+    ...(args.auth !== undefined ? { auth: args.auth } : {}),
   });
   if (!ctx.ok) return ctx;
   const { app, appId } = ctx;
@@ -641,10 +659,13 @@ export async function appAgentStatus(
     callerOwner: string; appOwner: string; filename: string; agentName: string; runnerAgent?: string;
     /** Who is asking. With it, `scopes` for an agent that does not exist yet is what THIS caller's proposal would ask for. */
     principal?: ProposerPrincipal;
+    /** The caller's credential, for the app's audience (`req.auth`, the session's `auth`). */
+    auth?: AudienceAuth | null;
   },
 ): Promise<{ ok: true; view: AppAgentStatusView } | AppAgentRefusal> {
-  const ctx = await resolveDeclaredAppAgent(storage, {
+  const ctx = await resolveDeclaredAppAgent(storage, config, {
     viewer: args.callerOwner, appOwner: args.appOwner, filename: args.filename, agentName: args.agentName,
+    ...(args.auth !== undefined ? { auth: args.auth } : {}),
   });
   if (!ctx.ok) return ctx;
   const deps = { storage, config };

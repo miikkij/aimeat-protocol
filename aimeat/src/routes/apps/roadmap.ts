@@ -7,7 +7,8 @@
  *   Registered on the app router rather than mounted on its own, so nothing had to be added to the
  *   boot path for four routes that belong to an app anyway.
  *
- *   WHO SEES WHAT. The done half is public, because it is a changelog and it sells the app. The
+ *   WHO SEES WHAT. The done half is public to everyone the app's audience admits, because it is a
+ *   changelog and it sells the app. The
  *   wanted half goes to the owner and to whoever holds a development right, because what is missing
  *   is a builder's conversation rather than a shop window — until the owner opens it, which is one
  *   field. Anybody signed in who can see the app may LEAVE a wish; only the owner and the builders
@@ -16,6 +17,11 @@
  *   GET /roadmap · POST /roadmap · DELETE /roadmap/:entryId · PATCH /roadmap
  * @usage registerRoadmapRoutes(router, config, storage, appTarget);
  * @version-history
+ *   2026-12-16 — A caller outside the build reaches the roadmap only where the app's audience admits
+ *     them and the operator did not hide the app (services/app/news.ts appAudienceStanding), with the
+ *     missing app's 404; the access code is not asked. An app's token is inside the build only on its
+ *     own app (decisions 2026-12-17: roadmap and feedback follow the hide and the audience; an app
+ *     token reads developer feedback only of its own app).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-10-21 — signedIn asks isAnonymousPrincipal, so the minted anonymous token counts as signed out
  *     (secaudit 2026-10, anonymous-claim-not-signed).
@@ -44,6 +50,7 @@ import {
 } from '../../services/app/roadmap.js';
 import type { AppTargetFor } from './helpers.js';
 import { appNotFoundMessage } from '../../services/app/app-ref.js';
+import { actsForThisApp, appAudienceStanding } from '../../services/app/news.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
@@ -80,6 +87,9 @@ export function registerRoadmapRoutes(
      */
     const insideTheBuild = async (req: import('express').Request): Promise<boolean> => {
         if (!signedIn(req)) return false;
+        // An app's token counts only on its own app, as the news counts it (services/app/news.ts):
+        // another author's app the owner signed into acts in the owner's name but does not build this one.
+        if (!actsForThisApp(req.auth, `${String(req.params.owner ?? '')}/${String(req.params.filename ?? '')}`)) return false;
         return (await appTarget(req, 'draft')).ok;
     };
 
@@ -89,17 +99,27 @@ export function registerRoadmapRoutes(
         return accountOf(resolveIdentity(req.auth!, config.nodeId)) === String(req.params.owner ?? '').toLowerCase();
     };
 
-    /** Resolve the real resource before touching its side records. Builders can see their work. */
+    /**
+     * Resolve the real resource before touching its side records. Builders can see their work. Anyone
+     * else reaches them only on an app that is not parked, that the operator did not hide, and whose
+     * audience admits them (services/app/news.ts appAudienceStanding); the access code is not asked.
+     * Every refusal is the missing app's 404, so it tells nobody the app exists.
+     */
     const existingAppId = async (req: import('express').Request, res: import('express').Response): Promise<string | null> => {
         const requestedId = appIdOf(req);
         if (!requestedId) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Invalid filename.'));
             return null;
         }
-        const app = await storage.getAppByOwnerName(String(req.params.owner), String(req.params.filename));
-        if (!app || ((app.operatorHidden || app.parked) && !(await insideTheBuild(req)))) {
+        const notFound = (): null => {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename))));
             return null;
+        };
+        const app = await storage.getAppByOwnerName(String(req.params.owner), String(req.params.filename));
+        if (!app) return notFound();
+        if (!(await insideTheBuild(req))) {
+            if (app.parked) return notFound();
+            if (!(await appAudienceStanding(storage, config, signedIn(req) ? req.auth : null, app)).follow) return notFound();
         }
         return `${app.ownerName}/${app.filename}`;
     };

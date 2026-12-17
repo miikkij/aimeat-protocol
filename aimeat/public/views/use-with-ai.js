@@ -10,7 +10,8 @@
  *   and skills were findable only by a machine, so nobody knew they were there.
  *
  *   ONE SOURCE. Everything shown comes from the app's public WebMCP listing,
- *   GET /v1/apps/<owner>/<file>/webmcp, which needs no sign-in: the tools with their input fields
+ *   GET /v1/apps/<owner>/<file>/webmcp, which needs no sign-in for an app anyone may open and the
+ *   session of a reader the app's audience admits for any other: the tools with their input fields
  *   and price, and `app_surface` with the app's name and its public bound skills. A skill's text
  *   comes from GET /v1/skills/<name>, which answers a public skill without sign-in. Nothing here is
  *   a second copy of what the node decides.
@@ -24,6 +25,8 @@
  * @structure parseAppPath · exampleInput · prompts · ToolRow · SkillRow · default export UseWithAi
  * @usage routed at /v1/use-with-ai/<owner>/<file> by spa.html; served by routes/portal.ts
  * @version-history
+ *   2026-12-16 -- The listing is read with the session when there is one: the node describes an app
+ *     opened to signed-in people or to one organism only to the readers its audience admits.
  *   v1.3.0 -- 2026-11-28 -- Which AIs connect is said once, in the words every public page uses
  *     (common.aiWorksWith), under the MCP step; the two step texts no longer list names of their
  *     own (one said the free Gemini and Copilot, which the connect page left out). The connect
@@ -174,8 +177,12 @@ export default function UseWithAi({ navigate }) {
 
   useEffect(() => {
     if (!where) { setFailed(true); return; }
-    fetch(`/v1/apps/${encodeURIComponent(where.owner)}/${encodeURIComponent(where.file)}/webmcp`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`listing ${r.status}`))))
+    const path = `/v1/apps/${encodeURIComponent(where.owner)}/${encodeURIComponent(where.file)}/webmcp`;
+    // With the session when there is one: an app opened to signed-in people or to one organism is
+    // described only to the readers its audience admits.
+    let withSession = false;
+    try { withSession = !!getSession(); } catch (err) { swallowed('use-with-ai: session for the listing', err); }
+    (withSession ? apiGet(path) : fetch(path).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`listing ${r.status}`)))))
       .then(setListing)
       .catch((err) => { swallowed('use-with-ai: listing', err); setFailed(true); });
   }, [where && where.owner, where && where.file]); // eslint-disable-line react-hooks/exhaustive-deps

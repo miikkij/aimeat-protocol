@@ -23,6 +23,8 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-16 — Actions agent_deploy, agent_undeploy, agent_status and agent_instances pass the session's
+ *     credential, so an app's audience decides them as on REST (services/app/agent-deploy.ts; decision 2026-12-17).
  *   2026-12-16 — Security review portion 22: action lineage asks the app read's gates for the session
  *     through services/app/lineage.ts appLineageView, as GET .../lineage does, so a hidden app is
  *     NOT_FOUND to another account (C1); config_get passes the access code by read-gate.ts
@@ -188,6 +190,11 @@ export function registerAppManageTool(
         const appOwner = str(args.owner) ?? callerOwner;
         const declared = toDeclaredProvenance(args.ai_provenance as AiProvenanceToolInput | undefined);
         const declaredId = str(args.ai_provenance_id);
+        /** The session's credential for an app's audience; the minted anonymous token reads as signed out. */
+        const sessionAudienceAuth = () => {
+            const session = caller();
+            return { ...session.auth, ...(session.anonymous ? { anonymous: true } : {}) };
+        };
 
         /** Whose app, for an act a development grant may carry; a refusal names why not. */
         const target = async (act: 'draft' | 'presentation' | 'operate') => {
@@ -392,17 +399,19 @@ export function registerAppManageTool(
                     runnerAgent: str(args.runner_agent), organismId: str(args.organism_id), undeploy: action === 'agent_undeploy',
                     // A deploy with no runner becomes a proposal for the owner (services/app/agent-propose.ts).
                     principal: { sub: callerGaii, owner: callerOwner, roles: callerGaii.includes('#') ? ['agent'] : ['owner'], scopes },
+                    auth: sessionAudienceAuth(),
                 });
                 return out.ok ? answer(out.view) : refusalText(out);
             }
             case 'agent_instances': {
-                const out = await appAgentInstances(storage, config, { appOwner, filename, agentName: String(args.bundled_agent), callerOwner });
+                const out = await appAgentInstances(storage, config, { appOwner, filename, agentName: String(args.bundled_agent), callerOwner, auth: sessionAudienceAuth() });
                 return out.ok ? answer(out.view) : refusalText(out);
             }
             case 'agent_status': {
                 const out = await appAgentStatus(storage, config, {
                     callerOwner, appOwner, filename, agentName: String(args.bundled_agent), runnerAgent: str(args.runner_agent),
                     principal: { sub: callerGaii, owner: callerOwner, roles: callerGaii.includes('#') ? ['agent'] : ['owner'], scopes },
+                    auth: sessionAudienceAuth(),
                 });
                 return out.ok ? answer(out.view) : refusalText(out);
             }

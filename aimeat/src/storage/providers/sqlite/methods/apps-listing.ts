@@ -16,6 +16,8 @@
  *     also returns other owners' parked apps marked community.
  *   v1.3.0 — 2026-10-17 — Selects `access` (who may open the app), so a listing row carries it.
  *   v1.4.0 — 2026-11-20 — `access` filters the listing to the apps opened to one organism (the organism's app wall).
+ *   2026-12-16 — `audience` lists an app opened to signed-in people or to one organism only to the
+ *     readers that audience admits, before the count and the page (decision 2026-12-17).
  */
 import type { AppListOptions, AppManifest } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
@@ -98,6 +100,19 @@ export async function runAppListing<T extends { manifest: AppManifest }>(
     } else {
       conditions.push(`a.parked = 0`);
       conditions.push(`a.operatorHidden = 0`);
+    }
+    // An app opened to signed-in people or to one organism is listed to the readers that audience
+    // admits, and always to its owner (AppListOptions.audience; the JS twin is appListedTo).
+    if (opts?.audience) {
+      const audience = opts.audience;
+      const ids = [...new Set(audience.organismIds)].map(id => `organism:${id}`);
+      const closed = [
+        ...(audience.signedIn ? [] : [`COALESCE(a.access, '') = 'signed-in'`]),
+        `(COALESCE(a.access, '') LIKE 'organism:%'${ids.length ? ` AND a.access NOT IN (${ids.map(() => '?').join(', ')})` : ''})`,
+      ];
+      conditions.push(`(${audience.ownerGhii ? 'a.ownerGaii = ? OR ' : ''}NOT (${closed.join(' OR ')}))`);
+      if (audience.ownerGhii) params.push(audience.ownerGhii);
+      params.push(...ids);
     }
   }
 

@@ -17,6 +17,11 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-16 — GET .../webmcp describes an app opened to signed-in people or to one organism only to
+ *     the readers its audience admits, its owner and an operator (read-gate.ts signInGateOf): 401
+ *     SIGN_IN_REQUIRED with no session, so the in-page bridge asks again with one, and 404 APP_NOT_FOUND
+ *     to an account the audience refuses. It described such an app's name, permissions, bundled agents
+ *     and offers to anyone (decision 2026-12-17, the listing follows the app's audience).
  *   2026-12-16 — The metered path (members only, the decision, the binding, the call, the account events,
  *     the beneficiary split) moved as it was to services/app-tools/metered-invoke.ts, which
  *     aimeat_app_tool_invoke runs too (security review portion 17, coherence C5).
@@ -90,7 +95,9 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
-import { requireAuth } from '../auth/middleware.js';
+import { requireAuth, optionalAuth } from '../auth/middleware.js';
+import { callerOf } from '../middleware/caller.js';
+import { signInGateOf, SIGN_IN_REFUSAL } from '../services/app/read-gate.js';
 import { callAuthority } from '../auth/effective-scopes.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -186,7 +193,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
   // crew-defs, live EXCHANGE listings. An app with no tool manifest still answers 200 with an empty
   // `tools` array, because "this app sells nothing yet" and "there is no such app" are different
   // answers and only the second is a 404. A PRIVATE manifest reads exactly like an absent one.
-  router.get('/v1/apps/:owner/:filename/webmcp', async (req, res) => {
+  router.get('/v1/apps/:owner/:filename/webmcp', optionalAuth(), async (req, res) => {
     const ownerName = localAccountName(decodeURIComponent(req.params.owner as string));
     const filename = decodeURIComponent(req.params.filename as string);
     const manifest = await loadPublicManifestRecord(storage, config, ownerName, filename);
@@ -199,6 +206,28 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     if (app && isRestricted(config, app)) {
       res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No public app "${ownerName}/${filename}"`));
       return;
+    }
+    // An app opened to signed-in people or to one organism is described to the readers its audience
+    // admits, its owner and an operator, as the app read decides (read-gate.ts signInGateOf). Nobody
+    // signed in gets the app read's 401 SIGN_IN_REQUIRED, so the in-page bridge (_core/public-fetch.js)
+    // asks again with the person's session; an account the audience refuses gets this route's 404
+    // (decision 2026-12-17, the listing follows the app's audience).
+    if (app) {
+      const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
+      const caller = signedIn ? callerOf(req, config.nodeId, storage) : null;
+      const gate = await signInGateOf(storage, config, app, app, {
+        auth: signedIn ? req.auth : undefined,
+        viewerOwner: async () => caller?.owner ?? '',
+        operatorReads: async () => !!caller && await caller.operator(),
+      });
+      if (gate?.account) {
+        res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No public app "${ownerName}/${filename}"`));
+        return;
+      }
+      if (gate) {
+        res.status(SIGN_IN_REFUSAL.none.status).json(error(config.nodeId, SIGN_IN_REFUSAL.none.code, SIGN_IN_REFUSAL.none.message));
+        return;
+      }
     }
     if (!tools && !app) {
       res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No public app or tool manifest for "${ownerName}/${filename}"`));

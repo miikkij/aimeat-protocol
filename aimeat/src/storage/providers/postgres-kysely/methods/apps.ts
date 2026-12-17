@@ -10,6 +10,8 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-16 — listApps and listAppsWithContent take `audience` (types/apps.ts appListedTo): an app
+ *     opened to signed-in people or to one organism is listed to the readers it admits (decision 2026-12-17).
  *   2026-12-16 — listAppForks takes an optional `limit` (security review portion 22, F-858d178ddc).
  *   2026-12-08 — createApp gives the app its stable id (ensureAppIdentity, AppIdentity).
  *   2026-11-20 — appFilenamesAmong: which candidate filenames an owner has, apps and drafts, no payload.
@@ -46,7 +48,7 @@
  *     (codebase analysis 2026-11-03, item C7).
  */
 import { sql } from 'kysely';
-import { mergeLegal } from '../../../types/apps.js';
+import { mergeLegal, appListedTo } from '../../../types/apps.js';
 import { newAppId } from '../../../../utils/app-id.js';
 import type { Selectable } from 'kysely';
 import type {
@@ -189,6 +191,8 @@ async function finishAppListing<T extends AppSummaryRecord>(
   if (!opts?.ownerGaii && !opts?.adminView) {
     apps = apps.filter(a => !a.parked || (opts?.viewerGhii && (a.ownerGaii === opts.viewerGhii || (opts.includeCommunity && a.community))));
     apps = apps.filter(a => !a.operatorHidden || (opts?.viewerGhii && a.ownerGaii === opts.viewerGhii));
+    // An app opened to signed-in people or to one organism is listed to the readers that audience admits.
+    if (opts?.audience) apps = apps.filter(a => appListedTo(a, opts.audience));
   }
   const total = apps.length;
   // 'popular' was accepted and then ignored here: every caller asking for it got the newest

@@ -162,8 +162,8 @@ Background and the numbers: **MEMORY KEY SHAPE AUDIT** in Platform Development N
 An app whose work continues while nobody has it open brings an agent of its own. The app declares
 it in one `<script type="application/json" id="aimeat-crews">` block in its HTML: what the agent is
 for (`description`), the permissions its job needs (`scopes`), its crew and its tasks. Every publish
-route reads that block, and so does a package made from the app. A person adds the agent from the
-app's page in the App Catalog or through their AI (`aimeat_app_manage`, action `agent_deploy`), and
+route reads that block, and so does a package made from the app. A person who may open the app
+(its audience: anyone, signed-in people or one organism) adds the agent from the app's page in the App Catalog or through their AI (`aimeat_app_manage`, action `agent_deploy`), and
 it exists only after they approve it.
 
 The node skill **`aimeat-app-agents`** (`aimeat_skill_get`) has the shape, a whole example and the

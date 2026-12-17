@@ -16,6 +16,9 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-16 — The public scope leaves out the workspace links of another account's app behind an
+ *     access code (services/app/tools-manifest-reach.ts; decision 2026-12-17): their ids reached anyone
+ *     as an entry's description.
  *   v0.11.0 — 2026-11-01 — A data package's catalogue manifest and resource entries are left to the
  *     `datasets` source, which lists the package once as type `dataset`; they arrived here as two or
  *     more `knowledge` records (plan doc-mvwxcas3dom3, D1.1).
@@ -78,6 +81,7 @@ import { shownMemoryValue } from '../../secret/records.js';
 import { appIdFromToolsKey } from '../../../models/app-tool-schemas.js';
 import type { DiscoveryPlace } from '../types.js';
 import { withoutFlagHiddenMemory } from '../../moderation-flags.js';
+import { withoutHiddenToolManifests } from '../../app/tools-manifest-reach.js';
 
 export const MEMORY_SOURCE_ID = 'memory-fts';
 const MAX_LIMIT = 100;
@@ -386,6 +390,9 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       // The public scope is other accounts' public records: an organism's record among them reaches a
       // caller outside that organism only when its label lets it leave (TARGET-082 review, item 1).
       if (!ownerGaiis) candidates = (await organismKeysCarried({ storage, config }, candidates, ctx.caller.gaii)).kept;
+      // The workspace links of an app behind an access code are another account's only to its owner
+      // and an operator, as GET /v1/memory/:gaii/:key answers them (services/app/tools-manifest-reach.ts).
+      if (!ownerGaiis) candidates = await withoutHiddenToolManifests(storage, candidates, ctx.caller.ownerName || null);
       const kept = await ctx.reader.show(candidates, h => memoryTarget(h.ownerGaii, h.key));
       await attachPlaces(storage, config.nodeId, kept);
       return kept.map(h => ({ sourceId: MEMORY_SOURCE_ID, record: h, score: h.score }));

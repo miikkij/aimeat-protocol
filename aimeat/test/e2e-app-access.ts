@@ -15,6 +15,8 @@
  *   Self-spawns its own node with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-access
  * @version-history
+ *   2026-12-16 — One assertion follows decision 2026-12-17 (the listing follows the app's audience): an
+ *     account outside the organism is shown no row of the organism's app, and a member reads the level.
  *   v1.2.0 — 2026-10-18 — GET /v1/apps carries `open_to` (the owner's value, the level for anyone
  *     else), and /v1/app-open is an SPA address (plan doc-mvcn6c7e4e5q, V2.5).
  *   v1.1.0 — 2026-10-18 — The grant leaves the address: the origin answers the first request with
@@ -160,7 +162,7 @@ async function main() {
             assert(own.status === 200, `the owner always opens it: ${own.status}`);
         });
 
-        await test('the catalogue says who opens it: the owner reads the organism, another account only the level', async () => {
+        await test('the catalogue says who opens it: the owner reads the organism, a member only the level, an outsider no row', async () => {
             const listed = await settings({ listing: 'listed' });
             assert(listed.status === 200, `list it ${listed.status}`);
             const rowOf = async (tok: string) => {
@@ -170,9 +172,12 @@ async function main() {
             };
             const own = await rowOf(ownerTok);
             assert(own?.open_to === `organism:${orgId}`, `the owner's row: ${JSON.stringify(own?.open_to)}`);
-            const seen = await rowOf(outsiderTok);
-            assert(seen?.open_to === 'organism', `another account's row: ${JSON.stringify(seen?.open_to)}`);
-            assert(!JSON.stringify(seen).includes(orgId), 'another account read the organism id');
+            // Changed on 2026-12-16 by decision 2026-12-17 (decision-the-app-listing-follows-the-app-s-audience):
+            // an account outside the organism is shown no row; the level without the id now goes to a member.
+            const seen = await rowOf(memberTok);
+            assert(seen?.open_to === 'organism', `a member's row: ${JSON.stringify(seen?.open_to)}`);
+            assert(!JSON.stringify(seen).includes(orgId), 'a member read the organism id');
+            assert(await rowOf(outsiderTok) === undefined, 'an account outside the organism was shown the app');
             const back = await settings({ listing: 'unlisted' });
             assert(back.status === 200, `unlist it ${back.status}`);
         });

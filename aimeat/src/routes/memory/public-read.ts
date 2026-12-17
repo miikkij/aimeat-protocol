@@ -16,6 +16,8 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   2026-12-16 — The workspace links of an app behind an access code answer as a missing key to anyone
+ *     but the app's account and an operator (services/app/tools-manifest-reach.ts; decision 2026-12-17).
  *   v1.2.0 — 2026-12-11 — A reader the access guard refuses gets 404 NOT_FOUND (or the soft 200), the
  *     answer of a missing key: 403 CONSENT_DENIED and 403 NOT_ORGANISM_MEMBER told anybody that a
  *     private record exists under a known key (f-2026-11-26-public-memory-read-private-record-existence).
@@ -95,8 +97,9 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     const ownForm = signedIn ? await ownExtensionMemoryOwner(storage, gaii, req.auth!.owner as string) : null;
     const stored = await storage.getMemory(gaii, key) ?? (ownForm ? await storage.getMemory(ownForm, key) : null);
     if (!stored) { miss(); return; }
-    // The tool manifest of an app the operator hid answers as absent to anyone but the app's account
-    // and the operator, as the catalogue and the WebMCP listing answer (services/app/tools-manifest-reach.ts).
+    // The tool manifest of an app the operator hid, and the workspace links of an app behind an access
+    // code, answer as absent to anyone but the app's account and the operator, as the catalogue, the
+    // WebMCP listing and the app's config read answer (services/app/tools-manifest-reach.ts).
     if (await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
       { owner: signedIn ? req.auth!.owner as string : null, auth: signedIn ? req.auth : null })) { miss(); return; }
 

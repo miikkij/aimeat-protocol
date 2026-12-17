@@ -13,18 +13,29 @@
  *   WHAT STAYS WITH EACH SURFACE. The list options (each surface's own paging bounds, sort and
  *   filters) and the presentation of a row. The building answer is filtered by the same options and
  *   paged with the route's arithmetic, which gives the tool's own answer for the tool's clamped values.
- * @structure CatalogueViewer · CataloguePage · catalogueAppPage(storage, config, viewer, ask)
+ *
+ *   WHO SEES AN APP WITH AN AUDIENCE. An app opened to signed-in people or to one organism is listed
+ *   only to the readers that audience admits (listingAudienceOf); its owner and an operator see it as
+ *   before. The building answer lists the apps the viewer holds a development right on, so it is not
+ *   filtered.
+ * @structure CatalogueViewer · CataloguePage · listingAudienceOf(storage, auth, ownerGhii) ·
+ *   catalogueAppPage(storage, config, viewer, ask)
  * @usage
  *   const page = await catalogueAppPage(storage, config, viewer, { own, building, list: opts });
  *   if ('refusal' in page) return unauthorized(page.refusal);
  * @version-history
+ *   2026-12-16 — The page follows each app's audience: an app opened to signed-in people or to one
+ *     organism is listed to the readers it admits, its owner and an operator (listingAudienceOf;
+ *     decision 2026-12-17). The viewer carries its credential and the operator answer.
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, phase B, B7).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import type { AppListOptions, AppSummaryRecord } from '../../storage/types/apps.js';
+import type { AppListAudience, AppListOptions, AppSummaryRecord } from '../../storage/types/apps.js';
 import { listAppsBuiltFor } from './dev-grant.js';
 import { appToll } from './pacing.js';
+import { isNodeAccount, type AudienceAuth } from '../audience.js';
+import { barredAgentFor } from '../organism/agent-access.js';
 
 /** Who reads the catalogue. `ownerGhii` is absent for a request with no credential. */
 export interface CatalogueViewer {
@@ -33,6 +44,30 @@ export interface CatalogueViewer {
     ownerGhii: string | undefined;
     /** The node's shared anonymous principal (isAnonymousPrincipal). */
     anonymous: boolean;
+    /** The credential, for the apps opened to signed-in people or to one organism (`req.auth`, the session's `auth`). */
+    auth: AudienceAuth | null | undefined;
+    /** An operator sees every listed app, whatever its audience. */
+    operator: boolean;
+}
+
+/**
+ * Who reads a public app listing, for the apps whose own setting names an audience
+ * (AppListOptions.audience): signed in on this node, and the organisms that admit the caller, as
+ * audienceAllows decides one app (services/audience.ts: an active membership of the caller's account,
+ * and an agent the organism does not bar). The caller's own apps are always listed.
+ */
+export async function listingAudienceOf(
+    storage: Storage, auth: AudienceAuth | null | undefined, ownerGhii?: string,
+): Promise<AppListAudience> {
+    const own = ownerGhii ? { ownerGhii } : {};
+    if (!isNodeAccount(auth)) return { signedIn: false, organismIds: [], ...own };
+    const active = (await storage.listMembershipsByGhii(auth!.owner!)).filter(m => m.status === 'active');
+    const organismIds: string[] = [];
+    for (const m of active) {
+        if (await barredAgentFor(storage, m.organismId, auth!.sub)) continue;
+        organismIds.push(m.organismId);
+    }
+    return { signedIn: true, organismIds, ...own };
 }
 
 export type CataloguePage =
@@ -52,7 +87,14 @@ export async function catalogueAppPage(
     if (ask.own && !signedIn) return { refusal: 'own' };
     if (ask.building && !signedIn) return { refusal: 'building' };
 
-    const list: AppListOptions = { ...ask.list, viewerGhii: viewer.ownerGhii, ...(ask.own ? { ownerGaii: viewer.ownerGhii } : {}) };
+    // An app opened to signed-in people or to one organism is listed only to the readers its audience
+    // admits; the owner and an operator see every app as before (decision 2026-12-17,
+    // decision-the-app-listing-follows-the-app-s-audience). Its manifest, the crew definitions it
+    // bundles included, travels on the row, so the filter keeps those too.
+    const audience = ask.own || viewer.operator ? undefined : await listingAudienceOf(storage, viewer.auth, viewer.ownerGhii);
+    const list: AppListOptions = {
+        ...ask.list, viewerGhii: viewer.ownerGhii, ...(ask.own ? { ownerGaii: viewer.ownerGhii } : {}), ...(audience ? { audience } : {}),
+    };
     let apps: AppSummaryRecord[];
     let total: number;
     if (ask.building) {

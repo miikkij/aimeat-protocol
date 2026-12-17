@@ -23,6 +23,8 @@
  *   - DRAFT_NOTICE_MAX / DRAFT_STALE_DAYS
  *   - draftNoticeFrom(raw, by) — a door's `notice` parameter as the record the slot keeps
  *   - appViewerStanding(storage, config, auth, app) — may this caller follow the app, and does it build it
+ *   - appAudienceStanding(storage, config, auth, app) — the same without the code and the pacing amount:
+ *     the read gate of the roadmap and the feedback; actsForThisApp(auth, appId)
  *   - appStreamTopic(storage, config, auth, "owner/filename") — the topic a live stream ticket carries
  *   - appInfoMarkFor(storage, config, app, locale) — the serve pass's `info` for the app-info mark
  *   - readAppNews(storage, app, builder) — the news itself
@@ -31,6 +33,10 @@
  *   if (!standing.follow) return 404;
  *   const news = await readAppNews(storage, app, standing.builder);
  * @version-history
+ *   2026-12-16 — appAudienceStanding() and actsForThisApp(), taken out of appViewerStanding with the same
+ *     answers for it, so the roadmap and the feedback ask the hide and the audience the news asks
+ *     (decisions 2026-12-17: roadmap and feedback follow the hide and the audience; an app token
+ *     builds only its own app).
  *   v1.2.0 — 2026-12-15 — appInfoMarkFor says `gated` for an app a visitor without an account may not
  *     follow (appViewerStanding with no caller), so the page's script asks no visitor's stream, which
  *     the ticket route answered 404 about three times per page load (seventh chat walk).
@@ -114,18 +120,45 @@ export type AppViewerAuth = AudienceAuth & { sub?: string; roles?: readonly stri
 export async function appViewerStanding(
   storage: Storage, config: AimeatConfig, auth: AppViewerAuth | null | undefined, app: AppFacts,
 ): Promise<AppViewerStanding> {
+  const standing = await appAudienceStanding(storage, config, auth, app);
+  if (standing.builder || !standing.follow) return standing;
+  // The news is the app page's own: an app behind an access code or taken first for its pacing
+  // amount is followed by its builders only.
+  if (appHiddenFromPublicSurfaces(config, app)) return { follow: false, builder: false };
+  return standing;
+}
+
+/**
+ * Does this token act for `appId`? Every principal that is not a role-'app' token does; an app token
+ * only on its OWN app, because another app the owner signed into acts in the owner's name and must
+ * not count as the owner on this one.
+ */
+export function actsForThisApp(auth: { roles?: readonly string[]; app?: string } | null | undefined, appId: string): boolean {
+  const roles = auth?.roles ?? [];
+  return !roles.includes('app') || (typeof auth?.app === 'string' && equalAppId(auth.app, appId));
+}
+
+/**
+ * May this caller read the app's side records (its roadmap and its feedback), and do they build it:
+ * appViewerStanding without the access code and the pacing amount. A builder always may; otherwise
+ * an app the operator hid is shown to nobody, an app anyone may open to anyone, and an app behind a
+ * sign-in to the accounts its audience admits. The access code is not asked: the side records hold no
+ * part of the app, and a code is typed into the page, never carried to these reads (decision
+ * 2026-12-17, decision-an-app-s-roadmap-and-feedback-follow-the-hide-and-the-audien).
+ */
+export async function appAudienceStanding(
+  storage: Storage, config: AimeatConfig, auth: AppViewerAuth | null | undefined, app: AppFacts,
+): Promise<AppViewerStanding> {
   let builder = false;
   const roles = auth?.roles ?? [];
-  const appId = `${app.ownerName}/${app.filename}`;
-  const actsForThisApp = !roles.includes('app') || (typeof auth?.app === 'string' && equalAppId(auth.app, appId));
-  if (isNodeAccount(auth) && actsForThisApp && !roles.includes('ecosystem')) {
+  if (isNodeAccount(auth) && actsForThisApp(auth, `${app.ownerName}/${app.filename}`) && !roles.includes('ecosystem')) {
     const principal = auth!.sub ?? auth!.owner!;
     builder = isSameAccount(localAccountName(principal), app.ownerName)
       || isSameAccount(auth!.owner, app.ownerName)
       || !!(await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal }));
   }
   if (builder) return { follow: true, builder };
-  if (appHiddenFromPublicSurfaces(config, app)) return { follow: false, builder };
+  if (app.operatorHidden) return { follow: false, builder };
   if (!appNeedsSignIn(config, app)) return { follow: true, builder };
   return { follow: isNodeAccount(auth) && await mayOpenApp(storage, config, app, auth), builder };
 }

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Public cross-owner memory discovery; keeps the page-count response contract.
  * @version-history
+ *   2026-12-16 The workspace links of an app behind an access code are named only to that app's account
+ *     and the operator, through the same rule (services/app/tools-manifest-reach.ts; decision 2026-12-17).
  *   1.2.0 2026-11-14 The tool manifest of an app the operator hid is named only to that app's account and
  *     the operator, as GET /v1/memory/:gaii/:key answers the record (unit 2b, B12).
  *   1.1.0 2026-10-05 An organism's public record whose classification keeps it inside the organism is

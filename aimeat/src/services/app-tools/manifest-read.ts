@@ -9,6 +9,8 @@
  * @structure resolveToolManifestId · appToolManifestIds · loadPublicToolManifest
  * @usage const near = await appToolManifestIds(storage, ownerGhii, includePrivate, config);
  * @version-history
+ *   2026-12-16 — The manifest hint hands only the tool manifests to withoutHiddenToolManifests, which now
+ *     reads an app for each workspace-links record too; the hint is the same.
  *   v1.5.0 — 2026-12-08 — loadPublicToolManifest answers state `custody` for an app in operator custody.
  *   v1.4.0 — 2026-12-07 — loadPublicToolManifest takes the node config: on a closed node the manifest
  *     at the signed-in level is the public one, and the hint lists those too.
@@ -86,7 +88,9 @@ export async function appToolManifestIds(
     try {
         const all = await storage.listMemory(ownerGhii, { prefix: 'apps.' });
         // Another account's hint names no manifest of an app the operator hid (services/app/tools-manifest-reach.ts).
-        const recs = includePrivate ? all : await withoutHiddenToolManifests(storage, all, null);
+        // Only the manifests go through it: the hint names nothing else, and the rule reads an app for
+        // each workspace-links record it is handed.
+        const recs = includePrivate ? all : await withoutHiddenToolManifests(storage, all.filter(r => appIdFromToolsKey(r.key) !== null), null);
         // Shown as a caller may send them, without `.html` (services/app/app-ref.ts). The twelve are the
         // ones nearest the name asked, not the first twelve in the alphabet: an owner with more
         // manifests than that never saw the right one named (2026-11-20, `lifecycle-central`).

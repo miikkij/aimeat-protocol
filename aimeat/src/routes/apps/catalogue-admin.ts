@@ -6,6 +6,9 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — GET /v1/apps lists an app opened to signed-in people or to one organism only to the
+ *     readers that audience admits; the owner and an operator see every app as before
+ *     (services/app/catalogue-page.ts; decision 2026-12-17).
  *   2026-12-16 — `access_code` of the viewer's own app goes to a caller read-gate.ts mayPassAppCode
  *     passes, the test the app read asks; the same callers as before (security review portion 22, C5).
  *   2026-12-16 — DELETE /v1/admin/apps/:owner/:filename runs services/app/lifecycle.ts operatorDeleteApp, which
@@ -161,6 +164,8 @@ export function registerCatalogueAdminRoutes(
             principal: req.auth ? resolveIdentity(req.auth, config.nodeId) : '',
             ownerGhii: viewerGhii,
             anonymous: isAnonymousPrincipal(req.auth),
+            // An app opened to signed-in people or to one organism is listed to the readers it admits.
+            auth: req.auth, operator: isOperator,
         }, { own: ownOnly, building: buildingOnly, list: opts });
         if ('refusal' in page) {
             res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', `${page.refusal}=true needs a signed-in caller`));

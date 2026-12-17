@@ -11,6 +11,8 @@
  *   import { registerMemoryExtendedTools } from './memory-extended.js';
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-16 — aimeat_memory_read_public answers the workspace links of an app behind an access code as
+ *     absent to anyone but the app's account and an operator, as the REST read does (decision 2026-12-17).
  *   2026-12-14 — aimeat_memory_search with neither a query nor a single type answers INVALID_INPUT, as
  *     GET /v1/memory/search does, instead of a success holding an error.
  *   2026-12-14 — aimeat_memory_read_public makes the read GET /v1/memory/:gaii/:key makes
@@ -177,8 +179,8 @@ export function registerMemoryExtendedTools(
             if (ownDoor) return toolError(ownDoor.code, ownDoor.message);
 
             const stored = await storage.getMemory(gaii, key);
-            // The tool manifest of an app the operator hid answers as absent, as on GET /v1/memory/:gaii/:key
-            // (services/app/tools-manifest-reach.ts).
+            // The tool manifest of an app the operator hid and the workspace links of an app behind an
+            // access code answer as absent, as on GET /v1/memory/:gaii/:key (services/app/tools-manifest-reach.ts).
             const session = sessionCaller ? sessionCaller() : agentSessionCaller(agentGaii, '', [], config.nodeId, storage);
             const hiddenManifest = stored ? await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
                 { owner: session.owner, auth: session.auth }) : false;

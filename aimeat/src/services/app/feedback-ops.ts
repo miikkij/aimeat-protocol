@@ -10,8 +10,9 @@
  *     - Give feedback: anybody signed in on this node, in person or through their agent, on an app
  *       whose owner turned feedback on (`on` or `hidden`), except the app's owner. Signing in is
  *       required, because without an account no answer can come back (Jouni, 2026-12-12).
- *     - Read: the people inside the build (the owner, the owner's agents and apps, anybody holding a
- *       development right: the draft endpoints' test) read every item; a giver reads their own.
+ *     - Read: the people inside the build (the owner, the owner's agents, the app's own token, anybody
+ *       holding a development right: the draft endpoints' test) read every item; a giver reads their
+ *       own. Nobody else reaches an app the operator hid or one its audience does not admit them to.
  *     - Handle (status, answer, raise into the wish list): the people inside the build, and their
  *       agents (Jouni, 2026-12-12: an agent may raise an item into the wish list).
  *     - Withdraw: the giver their own item, the owner any item.
@@ -24,6 +25,11 @@
  *   myAppsFeedbackFor · stampPendingFixes · feedbackItemView
  * @usage return sendAppOp(res, config.nodeId, await sendFeedbackFor(storage, config, req.auth!, refOf(req), req.body));
  * @version-history
+ *   2026-12-16 — A caller outside the build reaches an app's feedback only where the app's audience
+ *     admits them and the operator did not hide the app (news.ts appAudienceStanding), with the
+ *     missing app's 404; the access code is not asked. An app's token is inside the build only on its
+ *     own app: another author's app the owner signed into read every item and handled them (decisions
+ *     2026-12-17).
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import { randomUUID } from 'node:crypto';
@@ -41,6 +47,7 @@ import { accountOf } from './members.js';
 import { resolveAppTarget } from './dev-grant.js';
 import { appNotFoundMessage, appDisplayName as bareName, appFilenameCandidates } from './app-ref.js';
 import { addRoadmapEntry, removeRoadmapEntry } from './roadmap.js';
+import { actsForThisApp, appAudienceStanding } from './news.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
 import {
   APP_FEEDBACK_OPEN_PER_ACCOUNT, APP_FEEDBACK_PER_DAY, FEEDBACK_KINDS, FEEDBACK_REPLY_MAX, FEEDBACK_STATUSES,
@@ -77,9 +84,11 @@ function ownerOfRef(caller: MaybeCaller | null | undefined, ref: FeedbackRef): s
   return named.toLowerCase();
 }
 
-/** Inside the build: the owner, the owner's agents and apps, or a development right at any rung. */
+/** Inside the build: the owner, the owner's agents, the app's own token, or a development right at any rung. */
 async function insideBuild(storage: Storage, config: AimeatConfig, caller: MaybeCaller | null | undefined, app: AppRecord): Promise<boolean> {
   if (!signedIn(caller) || isForeignPrincipal(caller)) return false;
+  // An app's token counts only on its own app, as the news counts it (news.ts actsForThisApp).
+  if (!actsForThisApp(caller, `${app.ownerName}/${app.filename}`)) return false;
   const t = await resolveAppTarget(storage, config, {
     callerOwner: localAccountName(caller.owner), requestedOwner: app.ownerName, filename: app.filename, act: 'draft',
   });
@@ -122,7 +131,13 @@ async function feedbackApp(
   const app = owner ? await storage.getAppByOwnerName(owner, ref.filename) : null;
   if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
   const inside = await insideBuild(storage, config, caller, app);
-  if ((app.operatorHidden || app.parked) && !inside) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
+  if (!inside) {
+    // Outside the build: not on a parked app, and only where the hide and the app's audience admit the
+    // caller (news.ts appAudienceStanding), with the missing app's 404. The access code is not asked.
+    if (app.parked) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
+    const standing = await appAudienceStanding(storage, config, signedIn(caller) ? caller : null, app);
+    if (!standing.follow) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
+  }
   return { ok: true, app, appId: `${app.ownerName}/${app.filename}`, inside };
 }
 

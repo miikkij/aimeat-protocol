@@ -15,6 +15,8 @@
  *     GET .../instances (hosted instances of the agent + their PUBLIC offers/prices)
  * @usage registered from appsRouter() in src/routes/apps.ts
  * @version-history
+ *   2026-12-16 — The three routes pass the caller's credential, so the service answers 404 to a caller
+ *     the app's audience does not admit (services/app/agent-deploy.ts; decision 2026-12-17).
  *   2026-11-11 — A deploy or undeploy that acted on the agent the caller already has answers 200
  *     (kind present, updated, started or stopped); 201 stays for a new task or proposal. The status
  *     route passes the caller's principal, so `scopes` is what this caller's proposal would ask for.
@@ -133,6 +135,8 @@ export function registerAppAgentRoutes(router: Router, config: AimeatConfig, sto
             undeploy: kind === 'undeploy-app-agent',
             // Lets a deploy with no runner become a proposal for the owner (app-agent-propose.ts).
             principal: principalOf(req, owner),
+            // For the app's audience: a caller it does not admit gets the missing app's 404.
+            auth: req.auth ?? null,
         });
         if (!result.ok) { sendRefusal(res, config, result); return; }
         // 201 when a task or a proposal was made; 200 when the request acted on the agent the caller
@@ -157,6 +161,7 @@ export function registerAppAgentRoutes(router: Router, config: AimeatConfig, sto
             filename: req.params.filename as string,
             agentName: req.params.agentName as string,
             callerOwner: req.auth && !isAnonymousPrincipal(req.auth) ? bareOwner(req) : null,
+            auth: req.auth ?? null,
         });
         if (!result.ok) { sendRefusal(res, config, result); return; }
         res.json(success(config.nodeId, result.view));
@@ -177,6 +182,7 @@ export function registerAppAgentRoutes(router: Router, config: AimeatConfig, sto
             runnerAgent: typeof req.query.runner_agent === 'string' ? req.query.runner_agent : undefined,
             // So the permissions of an agent that does not exist yet are what this caller's proposal would ask for.
             principal: principalOf(req, owner),
+            auth: req.auth ?? null,
         });
         if (!result.ok) { sendRefusal(res, config, result); return; }
         res.json(success(config.nodeId, result.view));

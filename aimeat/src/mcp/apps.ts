@@ -11,6 +11,8 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-16 — aimeat_app_list lists an app opened to signed-in people or to one organism only to the
+ *     readers that audience admits, as GET /v1/apps does (services/app/catalogue-page.ts; decision 2026-12-17).
  *   2026-12-16 — aimeat_app_delete takes `owner`: the operator's agent deletes another account's app whole,
  *     through services/app/lifecycle.ts operatorDeleteApp, the function DELETE /v1/admin/apps/:owner/:filename runs.
  *   2026-12-16 — The answers name where an app is listed with `listing` alone: aimeat_app_list and
@@ -637,6 +639,9 @@ export function registerAppsTools(
             const page = await catalogueAppPage(storage, config, {
                 principal: agentGaii, ownerGhii,
                 anonymous: session.anonymous,
+                // An app opened to signed-in people or to one organism is listed to the readers it admits.
+                auth: { ...session.auth, ...(session.anonymous ? { anonymous: true } : {}) },
+                operator: await session.operator(),
             }, { own: !!own, building: !!building, list: opts });
             if ('refusal' in page) {
                 return {

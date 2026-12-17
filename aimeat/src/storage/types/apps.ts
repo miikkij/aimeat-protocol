@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — AppListOptions.audience and appListedTo(): a public listing shows an app opened to
+ *     signed-in people or to one organism only to readers that audience admits (decision 2026-12-17,
+ *     decision-the-app-listing-follows-the-app-s-audience).
  *   2026-12-12 — AppMarks gains `feedback` ('off' | 'on' | 'hidden'): the app's feedback channel
  *     (services/app/feedback.ts). In the manifest JSON, so no column on either backend.
  *   2026-11-22 — AppManifest.tour (the app's guided tour, parsed at publish) and tourInviteOff (the
@@ -622,6 +625,32 @@ export interface AppListOptions {
    *  organism (services/app/organism-wall.ts). setAppAccess writes it on every version row, so the
    *  filter is applied before the latest version is picked. */
   access?: string;
+  /**
+   * Who reads a public listing, for the apps whose own `access` names an audience
+   * (services/app/catalogue-page.ts listingAudienceOf). When set, an app opened to signed-in people is
+   * listed only when `signedIn` is true, and an app opened to one organism only when that organism's
+   * id is in `organismIds`; the apps of `ownerGhii` are always listed. Left out, `access` filters
+   * nothing, as for every internal scan. Applied with the parked and hidden rules, so an explicit
+   * `ownerGaii` and `adminView` skip it.
+   */
+  audience?: AppListAudience;
+}
+
+/** The reader of a public app listing, as AppListOptions.audience takes it. */
+export interface AppListAudience {
+  signedIn: boolean;
+  organismIds: readonly string[];
+  ownerGhii?: string;
+}
+
+/** True when an app with this `access` is listed to `audience` (both providers' listings ask it). */
+export function appListedTo(app: { access?: string | null; ownerGaii: string }, audience: AppListAudience | undefined): boolean {
+  if (!audience) return true;
+  if (audience.ownerGhii && app.ownerGaii === audience.ownerGhii) return true;
+  const access = app.access ?? '';
+  if (access === 'signed-in') return audience.signedIn;
+  if (access.startsWith('organism:')) return audience.organismIds.includes(access.slice('organism:'.length));
+  return true;
 }
 
 // Subdomain → published-app / redirect mapping (operator-managed).

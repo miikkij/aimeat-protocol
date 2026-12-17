@@ -14,6 +14,9 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-16 — GET /v1/use-with-ai/:owner/:filename names an app opened to signed-in people or to one
+ *     organism by its address alone and is not indexed (decision 2026-12-17, the listing follows the
+ *     app's audience).
  *   2026-12-12 — GET /v1/feedback/:owner/:filename: an app's feedback page (views/app-feedback.js), never indexed.
  *   2026-12-11 — /v1/echat writes the node's chat mode ("anonymous" or "signed-in") into the page's
  *     aimeat-echat-mode meta tag, by the rule the echat upgrade applies.
@@ -139,6 +142,7 @@ import { mcpInstallLink } from '../services/mcp/install.js';
 import { PROCESS_BUILD_ID, serveSpa, resolvePublicFile } from './portal-spa.js';
 import { localAccountName } from '../utils/gaii.js';
 import { appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
+import { appNeedsSignIn } from '../services/app/access.js';
 import { resolvePublishedPortfolio } from './portfolio.js';
 import { livePageMarkdown } from '../services/page/body-live.js';
 import { portfolioSeoIndexable, portfolioPage, type PortfolioSeoConfig } from '../services/portfolio/seo.js';
@@ -580,8 +584,12 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     const owner = localAccountName(String(req.params.owner ?? ''));
     const filename = String(req.params.filename ?? '');
     const app = await storage.getAppByOwnerName(owner, filename);
-    if (!app || appHiddenFromPublicSurfaces(config, app)) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    const name = app?.manifest?.name || filename;
+    // An app opened to signed-in people or to one organism is not described to a reader with no
+    // session either: the head names it by the address alone (decision 2026-12-17, the listing
+    // follows the app's audience).
+    const closed = !app || appHiddenFromPublicSurfaces(config, app) || appNeedsSignIn(config, app);
+    if (closed) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    const name = (!closed && app?.manifest?.name) || filename;
     serveSpa(res, spaPath, config, undefined, {
       path: `/v1/use-with-ai/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}`,
       title: `Use ${name} with your AI`,

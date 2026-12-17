@@ -1158,10 +1158,6 @@
       "public/views/transparency.js": {
         "count": 2,
         "why": "UNREVIEWED"
-      },
-      "public/views/use-with-ai.js": {
-        "count": 1,
-        "why": "UNREVIEWED"
       }
     },
     "sdk-node-fetch": {

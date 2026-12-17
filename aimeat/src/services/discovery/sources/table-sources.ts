@@ -17,6 +17,8 @@
  * @version-history
  *   v0.1.0 — 2026-06-23 — Phase 2: capabilities / apps / agent-task adapters (design doc 2026-06-23).
  *   v0.2.0 — 2026-08-19 — the apps source takes AppSummaryRecord — it reads identity and manifest, never content.
+ *   2026-12-16 — The apps source's public scope lists an app opened to signed-in people or to one organism
+ *     only to the readers that audience admits (catalogue-page.ts listingAudienceOf; decision 2026-12-17).
  *   v0.3.0 — 2026-10-20 — The agent-tasks source asks who the caller is: the owner in person and an
  *     app grant with task:read get the owner-wide list, an agent gets its own tasks only, anything
  *     else gets none — the rule GET /v1/agents/:name/tasks already enforced (secaudit 2026-10).
@@ -27,6 +29,7 @@ import { parseGaiiLoose } from '../../../utils/gaii.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../types.js';
 import { normalizeTags, normalizeVisibility, parkedToVisibility, toFullOwner } from '../normalize.js';
+import { listingAudienceOf } from '../../app/catalogue-page.js';
 
 export const CAPABILITIES_SOURCE_ID = 'capabilities';
 export const APPS_SOURCE_ID = 'apps';
@@ -92,8 +95,10 @@ export function createAppsSource(storage: Storage, config: AimeatConfig): Discov
       if (ctx.scope === 'shared') return [];
       const limit = limitOf(ctx);
       const q = ctx.filters.q?.trim() || undefined; // honor free-text query
+      // The public scope lists an app opened to signed-in people or to one organism only to the readers
+      // that audience admits, as GET /v1/apps does (services/app/catalogue-page.ts listingAudienceOf).
       const opts = ctx.scope === 'public'
-        ? { q, limit }
+        ? { q, limit, audience: await listingAudienceOf(storage, ctx.readerAuth, ctx.caller.ownerName ? ghiiOf(ctx, config) : undefined) }
         : { ownerGaii: ghiiOf(ctx, config), viewerGhii: ghiiOf(ctx, config), q, limit };
       const { apps } = await storage.listApps(opts);
       return latestApps(apps).map(a => ({ sourceId: APPS_SOURCE_ID, record: a, score: 0 }));

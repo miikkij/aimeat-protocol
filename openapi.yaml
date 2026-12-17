@@ -35248,6 +35248,12 @@ paths:
         members and the agents it admits, whether or not the consent layer is on. Any other
         reader, signed in or not, gets the 404 of a missing key.
 
+        Two public records of an app answer as a missing key to anyone but the app's own account and
+        an operator: the tool manifest `apps.<filename>.tools` of an app the operator hid, and the
+        workspace links `apps.<filename>.workspaces` of an app behind an access code (the app reads
+        those through GET /v1/apps/{owner}/{filename}/config with its code). POST /v1/memory/copy
+        and GET /v1/memory/discover answer the same.
+
         A `members` record is read by the accounts of this node and the agents and apps acting for
         one. A visitor signed in on another node gets the same 404 as the anonymous reader, unless a
         key-space share or a consent its owner gave admits it.
@@ -42521,7 +42527,10 @@ paths:
         A published app with no public tool manifest answers 200 with an empty `tools` array (and a
         manifest for an app this node does not host still lists its tools, without `app_surface`).
         404 means neither exists, or the app is access-code gated, priced, or operator-hidden. A
-        PRIVATE manifest reads exactly like an absent one.
+        PRIVATE manifest reads exactly like an absent one. An app opened to signed-in people or to
+        one organism is described only to the readers its audience admits, its owner and an
+        operator: with no session the answer is 401 SIGN_IN_REQUIRED (send it again with a bearer
+        token), and an account the audience refuses gets the 404.
 
         When the node has a statement about how the app's bytes were made, the listing has
         `ai_provenance` (an `aimeat.provenance/v1` document) and `ai_provenance_url`. This is a
@@ -42539,8 +42548,10 @@ paths:
             application/json:
               schema:
                 type: object
+        '401':
+          description: SIGN_IN_REQUIRED, the app opens for signed-in people or one organism and the request carries no session
         '404':
-          description: No such public app (missing, access-code gated, priced, or operator-hidden)
+          description: No such public app (missing, access-code gated, priced, operator-hidden, or its audience does not admit the caller)
 
   /v1/apps/{owner}/{filename}/webmcp/tools/{tool}:
     post:
@@ -47674,7 +47685,10 @@ paths:
         included in the results (every app has a `parked` flag); unlisted apps owned by anyone
         else are hidden. Anonymous callers see only published (listed) apps. A member of this
         node (signed in, not anonymous, not a visitor from another node) also sees the apps other
-        owners listed to the community (`listing: community`).
+        owners listed to the community (`listing: community`). An app opened to signed-in people
+        (`open_to: signed-in`) is listed only to a signed-in account of this node, and an app opened
+        to one organism only to that organism's members; its owner and an operator see every app,
+        and `total` counts what the caller is shown.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -53479,9 +53493,11 @@ paths:
       operationId: appFeedbackGet
       summary: Whether this app takes feedback, and the feedback items the caller may read
       description: >
-        Open to anybody, who learns the owner's feedback switch (`mode`: off, on or hidden) and
-        `takes_feedback`. The people inside the build (the owner, the owner's agents and apps, anybody
-        holding a development right) who hold app:write read every item with `counts`; a signed-in
+        Open to anybody the app's audience admits (404 NOT_FOUND for an app the operator hid, an
+        unlisted app, or an app opened to signed-in people or one organism the caller is not in; the
+        access code is not asked), who learns the owner's feedback switch (`mode`: off, on or hidden) and
+        `takes_feedback`. The people inside the build (the owner, the owner's agents, the app's own
+        token, anybody holding a development right) who hold app:write read every item with `counts`; a signed-in
         person reads only the items they gave. Each item carries its kind, the giver's words, what they
         saw (`context`), its status, `stale` (open and untouched for 60 days) and the Messages thread it
         travels in (`conversation_id`, `thread`). A closed item leaves the record 90 days after it was
@@ -53669,11 +53685,16 @@ paths:
       operationId: appRoadmapGet
       summary: What has been done to this app, and what people wish would be
       description: >
-        Two halves with two audiences. The `done` half is a changelog and is public, because it is
-        what tells somebody whether the app is looked after. The `wanted` half is what is missing,
+        Two halves with two audiences. The `done` half is a changelog and is public to everyone the
+        app's audience admits, because it is what tells somebody whether the app is looked after. The
+        `wanted` half is what is missing,
         which is a builder's conversation rather than a public notice, so it goes to the owner and to
-        whoever holds a development right until the owner opens it (PATCH below). Returns
-        `{ roadmap, inside_the_build, meaning }`.
+        whoever holds a development right until the owner opens it (PATCH below). An app's own token
+        is inside the build of that app only. Returns
+        `{ roadmap, inside_the_build, meaning }`. Every route here answers 404 NOT_FOUND, as for a
+        missing app, to a caller outside the build when the operator hid the app, the app is
+        unlisted, or the app opens for signed-in people or one organism and its audience does not
+        admit the caller; the access code is not asked.
 
 
         It cannot be derived from anything else the node keeps: the version history says a version
@@ -55416,6 +55437,10 @@ paths:
         in person). A stop, a start or a publish that is refused answers with the status and the code
         of that refusal, for example 409 AGENT_OFFLINE. The agent is found by the app link on its
         proposal, never by its name.
+
+        Another owner's app answers 404 NOT_FOUND, as a missing one, when it is unlisted, hidden by
+        the operator, behind an access code, or opened to signed-in people or one organism whose
+        audience does not admit the caller; the status and instances routes below answer the same.
       tags: [Apps]
       security:
         - BearerAuth: []

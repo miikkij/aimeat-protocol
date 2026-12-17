@@ -23,6 +23,8 @@
  * @usage
  *   const aiUse = await appAiUse(storage, config, app);   // → applyServeMarks({ aiUse: … })
  * @version-history
+ *   2026-12-16 -- appHiddenFromPublicSurfaces says that an app with an audience is decided per reader by
+ *     the WebMCP listing (decision 2026-12-17); its answer is the same.
  *   2026-12-07 -- The tools are counted from a manifest at the signed-in level on a closed node.
  *   2026-11-28 --The skills are counted by who the app is offered to (readableByAudience): an
  *     owner-only skill on an app only its owner is offered, and an organism's skill on that
@@ -49,7 +51,12 @@ export type { AppAiUse } from '../../utils/app-ai-use-badge.js';
 /** The fields of an app record the decision reads. */
 type AppFacts = Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename' | 'accessCode' | 'operatorHidden' | 'manifest' | 'access' | 'parked' | 'community'>;
 
-/** True when an app must not be described on a public surface (gated, taken first for its pacing amount, or moderated away). */
+/**
+ * True when an app must not be described on a public surface (gated, taken first for its pacing
+ * amount, or moderated away), whoever asks. An app opened to signed-in people or to one organism is
+ * described to the readers its audience admits: the WebMCP listing asks that of the reader
+ * (routes/webmcp.ts, read-gate.ts signInGateOf), and the mark is drawn on a page served only to them.
+ */
 export function appHiddenFromPublicSurfaces(
   config: Pick<AimeatConfig, 'marketplaceEnabled'>, app: Pick<AppRecord, 'accessCode' | 'operatorHidden' | 'manifest'>,
 ): boolean {

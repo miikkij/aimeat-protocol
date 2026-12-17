@@ -8,6 +8,10 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-16 — A copy reads its source through the rule GET /v1/memory/:gaii/:key asks first
+ *     (services/app/tools-manifest-reach.ts): the tool manifest of an app the operator hid and the
+ *     workspace links of an app behind an access code answer 404 to anyone but the app's account and
+ *     an operator (decision 2026-12-17).
  *   2026-12-13 — A copy that raises a knowledge package manifest's record past what the operator's
  *     standing review allows is refused, 403 OPERATOR_REVIEW_LIMIT (security review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — A copy onto a record of the caller's that is public already, by a caller the publish gate
@@ -78,6 +82,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { organismWriteRefusalFor, routePublishAsk } from './batch-guards.js';
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { type MemoryRouteCtx, isAnonymousGaii } from './shared.js';
+import { toolsManifestHiddenFrom } from '../../services/app/tools-manifest-reach.js';
 
 export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, resolve } = ctx;
@@ -137,8 +142,12 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // A copy is a read first: public only, then the one presentation of a memory value (the
     // classification reader and the credential mask), so a record this caller may not see answers
     // 404 exactly as an absent one (TARGET-082 review).
+    // The tool manifest of an app the operator hid and the workspace links of an app behind an access
+    // code answer as absent, as on GET /v1/memory/:gaii/:key (services/app/tools-manifest-reach.ts).
     const stored = await storage.getMemory(source_gaii, key);
-    const sourceRecord = stored && stored.visibility === 'public'
+    const appRecordClosed = stored ? await toolsManifestHiddenFrom(storage, config, stored.ownerGaii, stored.key,
+      { owner: req.auth!.owner as string, auth: req.auth }) : false;
+    const sourceRecord = stored && !appRecordClosed && stored.visibility === 'public'
       ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
     if (!stored || !sourceRecord) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public memory entry not found'));

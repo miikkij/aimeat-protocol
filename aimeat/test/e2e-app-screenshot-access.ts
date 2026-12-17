@@ -15,6 +15,9 @@
  *       app does not show another app's.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-screenshot-access
  * @version-history
+ *   2026-12-16 — Two assertions follow decision 2026-12-17 (the listing follows the app's audience): the
+ *     public catalogue shows no row of the organism's app to a caller with no account, and the address
+ *     of a screenshot shown to everyone is read from the owner's row.
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10, W2-12).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -108,9 +111,12 @@ await test('an account outside the organism: the organism app\'s screenshot answ
 
 await test('the public catalogue row of the listed organism app carries no screenshot address for an outsider', async () => {
     const anon = await json(`/v1/apps?q=${encodeURIComponent('shot-org-' + stamp)}&limit=50`);
+    // Changed on 2026-12-16 by decision 2026-12-17 (decision-the-app-listing-follows-the-app-s-audience):
+    // the public catalogue shows a caller with no account no row of an app opened to one organism, so
+    // there is no screenshot address to carry.
+    assert(anon.status === 200, `catalogue: ${anon.status}`);
     const row = (anon.body.data?.apps ?? []).find((a: any) => a.filename === ORG);
-    assert(row, `the listed app is in the catalogue: ${short(anon.body.data?.apps?.map((a: any) => a.filename))}`);
-    assert(row.screenshot_url === null, `anonymous row: ${row.screenshot_url}`);
+    assert(row === undefined, `anonymous row: ${short(row)}`);
 });
 
 console.log('\nUsage kept');
@@ -173,9 +179,12 @@ await test('aimeat_app_manage action settings sets screenshot_public through the
     const on = await callTool(s, 'aimeat_app_manage', { action: 'settings', filename: ORG, screenshot_public: true });
     assert(!on.isError && on.data?.screenshot_public === true, `tool on: ${on.text.slice(0, 240)}`);
     assert((await shot(shotPath(ORG), other.token)).status === 200, 'an outsider does not see a screenshot shown to everyone');
-    const anon = await json(`/v1/apps?q=${encodeURIComponent('shot-org-' + stamp)}&limit=50`);
-    const row = (anon.body.data?.apps ?? []).find((a: any) => a.filename === ORG);
-    assert(row?.screenshot_url === shotPath(ORG), `anonymous row after on: ${row?.screenshot_url}`);
+    // Changed on 2026-12-16 by decision 2026-12-17 (the listing follows the app's audience): the
+    // anonymous catalogue no longer lists the organism's app, so the owner's own row shows the plain
+    // address a screenshot shown to everyone gets.
+    const own = await json(`/v1/apps?q=${encodeURIComponent('shot-org-' + stamp)}&limit=50`, { token: owner.token });
+    const row = (own.body.data?.apps ?? []).find((a: any) => a.filename === ORG);
+    assert(row?.screenshot_url === shotPath(ORG), `the owner's row after on: ${row?.screenshot_url}`);
     const off = await callTool(s, 'aimeat_app_manage', { action: 'settings', filename: ORG, screenshot_public: false });
     assert(!off.isError && off.data?.screenshot_public === false, `tool off: ${off.text.slice(0, 240)}`);
 });

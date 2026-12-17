@@ -19,6 +19,8 @@
  * @structure APP_AGENTS_SKILL_ENTRY
  * @usage import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
  * @version-history
+ *   2026-12-16 — Section 4 says that only a person the app's audience admits gets its agent (decision
+ *     2026-12-17, the listing follows the app's audience).
  *   v1.0.0 — 2026-11-11 — Initial (wish-sovelluksen-mukana-tulevat-agentit-k-ytt-notto-hyv-ksynn-ll-).
  */
 // The entry's shape is BuiltinSkill (builtin-skills.ts). It is not imported from there, because
@@ -132,6 +134,10 @@ the previous version.
   \`approval_url\`: nothing exists until they approve there.
 - **With a package.** Installing a package or an install set that contains the app proposes its
   agents in the same way.
+
+Only a person who may open the app gets its agent: on an app opened to signed-in people or to one
+organism, anyone else's \`agent_deploy\`, \`agent_status\` and \`agent_instances\` answer NOT_FOUND,
+as for a missing app.
 
 \`aimeat_app_manage { action: "agent_status", ... }\` answers the caller's own copy:
 
