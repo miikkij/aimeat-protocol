@@ -18,6 +18,7 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-publications
  * @version-history
+ *   2026-12-17 — The publisher reads the partner's name on its feedback (holder_label), the label it gave the credential.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
  */
 import type { Server } from 'node:http';
@@ -150,6 +151,7 @@ try {
         const list = await V.json('/v1/publications/manual/feedback', { headers: auth(V.ownerToken) });
         const item = (list.body.data.items as any[]).find(i => i.id === itemId);
         assert(item?.holder === A_ID && item?.target?.lang === 'pt-PT' && item?.status === 'new', `V reads it: ${JSON.stringify(item)}`);
+        assert(item?.holder_label === 'Partner A', `V reads the partner by the name it gave the credential: ${JSON.stringify(item)}`);
         const upd = await V.json(`/v1/publications/manual/feedback/${itemId}`, { method: 'PATCH', headers: auth(V.ownerToken), body: JSON.stringify({
             status: 'fixed', fixed_version: '3.3', reply: 'Fixed in 3.3', known: { title: 'Torque table wrong in pt-PT 3.2', audience: { lang: ['pt-PT'] } },
         }) });

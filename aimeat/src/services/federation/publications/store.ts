@@ -18,10 +18,12 @@
  * @usage const pub = await readPublication(storage, owner, id);
  * @version-history
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
+ *   v1.1.0 — 2026-12-17 — Every write fires a `publications` change for the owner, so the owner's Publications page loads again when a partner's feedback or a status arrives.
  */
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { emitChange } from '../../event-bus.js';
 import { APP_FEEDBACK_SPEC, FEEDBACK_KINDS, type AppFeedbackItem } from '../../app/feedback.js';
 import type { Tags } from './documents.js';
 
@@ -124,7 +126,7 @@ export async function changePublication(
   storage: Storage, owner: string, id: string,
   change: (cur: PublicationRecord | null) => PublicationRecord | null | typeof UNCHANGED,
 ): Promise<PublicationRecord | null> {
-  return updateRecord<PublicationRecord | null>(storage, PUB_GAII, keys.publication(owner, id),
+  const out = await updateRecord<PublicationRecord | null>(storage, PUB_GAII, keys.publication(owner, id),
     v => asRecord<PublicationRecord>(v), cur => {
       const next = change(cur);
       if (next === UNCHANGED || next === null) return next as PublicationRecord | null | typeof UNCHANGED;
@@ -132,6 +134,8 @@ export async function changePublication(
       next.updated_at = nowIso();
       return next;
     }, { tag: 'publication' });
+  emitChange('publications', owner);
+  return out;
 }
 
 export async function readChanges(storage: Storage, owner: string, id: string): Promise<ChangeStream> {
@@ -152,6 +156,7 @@ export async function appendChange(
       made = { ...body, hash: entryHash(body) };
       return { head: made.seq, head_hash: made.hash, entries: [...cur.entries, made].slice(-CHANGES_KEPT) };
     }, { tag: 'publication' });
+  emitChange('publications', owner);
   return made as unknown as ChangeEntry;
 }
 
@@ -164,7 +169,7 @@ export async function readFeedback(storage: Storage, owner: string, id: string):
 export async function changeFeedback(
   storage: Storage, owner: string, id: string, change: (rec: FeedbackRecord) => void,
 ): Promise<FeedbackRecord> {
-  return updateRecord<FeedbackRecord>(storage, PUB_GAII, keys.feedback(owner, id),
+  const out = await updateRecord<FeedbackRecord>(storage, PUB_GAII, keys.feedback(owner, id),
     v => asRecord<FeedbackRecord>(v) ?? { spec: APP_FEEDBACK_SPEC, appId: `publication:${owner}/${id}`, items: [], updatedAt: nowIso() },
     cur => {
       const rec = structuredClone(cur);
@@ -176,6 +181,8 @@ export async function changeFeedback(
       rec.updatedAt = nowIso();
       return rec;
     }, { tag: 'publication' });
+  emitChange('publications', owner);
+  return out;
 }
 
 export async function readFollowers(storage: Storage, owner: string, id: string): Promise<Followers> {
@@ -184,9 +191,11 @@ export async function readFollowers(storage: Storage, owner: string, id: string)
 }
 
 export async function changeFollowers(storage: Storage, owner: string, id: string, change: (f: Followers) => void): Promise<Followers> {
-  return updateRecord<Followers>(storage, PUB_GAII, keys.followers(owner, id),
+  const out = await updateRecord<Followers>(storage, PUB_GAII, keys.followers(owner, id),
     v => ({ acks: asRecord<Followers>(v)?.acks ?? {}, notify: asRecord<Followers>(v)?.notify ?? {} }),
     cur => { const f = structuredClone(cur); change(f); return f; }, { tag: 'publication' });
+  emitChange('publications', owner);
+  return out;
 }
 
 /** Every publication `owner` keeps on this node. */

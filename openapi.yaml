@@ -75844,7 +75844,7 @@ paths:
         '201': { description: Made., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
         '400': { description: VALIDATION_ERROR }
         '401': { description: UNAUTHORIZED }
-        '403': { description: SCOPE_DENIED }
+        '403': { description: SCOPE_DENIED; EXTERNAL_ACCOUNT }
         '409': { description: PUBLICATION_EXISTS }
 
   /v1/publications/{id}:
@@ -75997,7 +75997,8 @@ paths:
       summary: The feedback holders sent back
       description: |
         Federation phase E, P17. The same items and statuses as app feedback (new, read, working, fixed,
-        declined, duplicate), with the holder, who passed its credential on and the target. memory:read.
+        declined, duplicate), with the holder, who passed its credential on and the target. `holder_label`
+        is the name the owner gave the credential the item came with, when it had one. memory:read.
         aimeat_publication action feedback.
       tags: [Federation]
       security:
@@ -76093,7 +76094,7 @@ paths:
         '201': { description: Following., content: { application/json: { schema: { $ref: '#/components/schemas/AimeatEnvelope' } } } }
         '400': { description: VALIDATION_ERROR; INVALID_CREDENTIAL }
         '401': { description: UNAUTHORIZED; INVALID_CREDENTIAL }
-        '403': { description: SCOPE_DENIED; NOT_THIS_NODE; NOT_COVERED; CREDENTIAL_EXPIRED }
+        '403': { description: SCOPE_DENIED; EXTERNAL_ACCOUNT; NOT_THIS_NODE; NOT_COVERED; CREDENTIAL_EXPIRED }
         '502': { description: PUBLISHER_UNREACHABLE }
 
   /v1/publications/following/{publisher}/{id}:

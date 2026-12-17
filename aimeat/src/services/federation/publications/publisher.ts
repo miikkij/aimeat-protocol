@@ -14,6 +14,9 @@
  *   revokeCredential() · postChange() · feedbackList() · feedbackUpdate() · safetyAcks() · nodeKeys()
  * @usage const out = await issueCredential(deps, owner, { publications: ['manual'], holder_key, tags, days: 365 });
  * @version-history
+ *   v1.2.0 — 2026-12-17 — An outsider's account (federation phase D.1) makes no publication, EXTERNAL_ACCOUNT: the
+ *     node would sign its use rights with the node key, in the name of the company it is an outsider to.
+ *   v1.1.0 — 2026-12-17 — feedbackList names the partner: `holder_label` is the label of the credential an item came with.
  *   v1.0.1 — 2026-12-17 — Two creates at once: the one that lost the write answers PUBLICATION_EXISTS (change-prover
  *     run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
@@ -28,6 +31,7 @@ import { safeFetch } from '../../../utils/url-validator.js';
 import { logger } from '../../../utils/logger.js';
 import { FEEDBACK_STATUSES, type FeedbackStatus } from '../../../utils/app-feedback-words.js';
 import { signDocument, type HubKeys } from '../network/documents.js';
+import { isExternalAccount } from '../../account/external.js';
 import {
   USE_RIGHT_KIND, NOTICE_KIND, SEND_KINDS, audienceMatches, holderIdOf, tagsProblem, type SendKind, type Tags, type UseRight,
 } from './documents.js';
@@ -48,10 +52,14 @@ export async function nodeKeys(storage: Storage): Promise<HubKeys | null> {
   return k ? { publicKey: k.publicKey, pqPublicKey: deriveNodeMlDsaKey(k.privateKey).publicKey } : null;
 }
 
+/** Why an outsider's account is refused: it works only in the organisms it was invited to (account/external.ts). */
+export const OUTSIDER = 'An outsider\'s account works in the organisms it was invited to and publishes or follows nothing in this node\'s name.';
+
 export async function createPublication(
   deps: PublisherDeps, owner: string, input: { id: string; title: string; narrowing?: boolean; feedback_route?: 'direct' | 'chain' },
 ): Promise<Out> {
   if (!PUBLICATION_ID.test(input.id)) return refuse(400, 'VALIDATION_ERROR', 'A publication id is 2 to 48 lower-case letters, digits and -.');
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   let created = false;
   const rec = await changePublication(deps.storage, owner, input.id, cur => {
     // Asked again on every retry of the write: a retry that finds the record was not the one that made it.
@@ -197,9 +205,13 @@ export async function postChange(
 }
 
 export async function feedbackList(deps: PublisherDeps, owner: string, id: string, status?: string): Promise<Out> {
-  if (!await readPublication(deps.storage, owner, id)) return notFound(id);
+  const pub = await readPublication(deps.storage, owner, id);
+  if (!pub) return notFound(id);
   const rec = await readFeedback(deps.storage, owner, id);
-  const items = status ? rec.items.filter(i => i.status === status) : rec.items;
+  // The name the owner gave the credential when issuing it, so a page names the partner rather than a key digest.
+  const labels = new Map(pub.issued.filter(i => i.label).map(i => [i.serial, i.label as string]));
+  const items = (status ? rec.items.filter(i => i.status === status) : rec.items)
+    .map(i => (labels.has(i.serial) ? { ...i, holder_label: labels.get(i.serial) } : i));
   return { ok: true, publication: id, items };
 }
 

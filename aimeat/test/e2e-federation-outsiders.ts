@@ -18,6 +18,7 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-outsiders
  * @version-history
+ *   2026-12-17 — An outsider publishes and follows nothing in the node's name (EXTERNAL_ACCOUNT), and nothing is written.
  *   v1.0.0 — 2026-12-16 — Initial (federation phase D).
  */
 import type { Server } from 'node:http';
@@ -121,6 +122,13 @@ try {
         expectRefusal(made, 403, 'EXTERNAL_ACCOUNT');
         const all = ((await C.json('/v1/organisms?visibility=public', { headers: auth(C.ownerToken) })).body?.data?.organisms ?? []).map((o: any) => o.name);
         assert(!all.includes(`Ext own ${stamp}`), 'no organism was made');
+        // The node signs a publication's use rights with its own key, so an outsider makes none and follows none.
+        expectRefusal(await C.json('/v1/publications', { method: 'POST', headers: auth(ext), body: JSON.stringify({ id: `ext-${stamp}`.toLowerCase().slice(0, 40), title: 'Ext' }) }), 403, 'EXTERNAL_ACCOUNT');
+        const pubs = await C.json('/v1/publications', { headers: auth(ext) });
+        assert(pubs.status === 200 && (pubs.body.data.publications as unknown[]).length === 0, `no publication was made: ${JSON.stringify(pubs.body?.data)}`);
+        expectRefusal(await C.json('/v1/publications/following', { method: 'POST', headers: auth(ext), body: JSON.stringify({ publisher_url: P.baseUrl, publication: 'manual', credential: [{ text: '{}', signature: 'x' }] }) }), 403, 'EXTERNAL_ACCOUNT');
+        const follows = await C.json('/v1/publications/following', { headers: auth(ext) });
+        assert(follows.status === 200 && (follows.body.data.following as unknown[]).length === 0, `nothing is followed: ${JSON.stringify(follows.body?.data)}`);
     });
 
     await test('D.1: a Google invitation is refused to a new password account and stays unused', async () => {

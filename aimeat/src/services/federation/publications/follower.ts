@@ -18,6 +18,9 @@
  * @usage await followOp(deps, owner, { publisher_url, publication, credential });
  * @version-history
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
+ *   v1.2.0 — 2026-12-17 — An outsider's account (federation phase D.1) follows nothing, EXTERNAL_ACCOUNT: the node's key
+ *     would ask and send feedback in the company's name.
+ *   v1.1.0 — 2026-12-17 — A follow, an unfollow and a pull fire a `publications` change for the owner, so the Publications page loads again.
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
@@ -33,8 +36,10 @@ import {
 } from './documents.js';
 import { PUB_GAII, CHANGES_KEPT, keys, type ChangeEntry } from './store.js';
 import { publicationRequestFields } from './holder-ops.js';
-import { nodeKeys, type Out } from './publisher.js';
+import { nodeKeys, OUTSIDER, type Out } from './publisher.js';
+import { isExternalAccount } from '../../account/external.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { emitChange } from '../../event-bus.js';
 
 export interface FollowerDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs'> }
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -80,6 +85,7 @@ function view(f: FollowRecord, withEntries = false) {
 export async function followOp(
   deps: FollowerDeps, owner: string, input: { publisher_url: string; publication: string; credential: unknown },
 ): Promise<Out> {
+  if (await isExternalAccount(deps.storage, owner)) return refuse(403, 'EXTERNAL_ACCOUNT', OUTSIDER);
   const card = await readNodeCard(input.publisher_url, deps.config.federationTimeoutMs ?? 5000);
   if (!card.ok) return refuse(502, 'PUBLISHER_UNREACHABLE', `The publisher's node did not answer with its card: ${card.detail}`);
   const theirKeys: HubKeys = { publicKey: card.publicKey, pqPublicKey: card.pqPublicKey ?? null };
@@ -101,6 +107,7 @@ export async function followOp(
     key: keys.follow(owner, card.nodeId, input.publication), ownerGaii: PUB_GAII, value: rec as never,
     visibility: 'private', tags: ['publication-follow'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
   } as never);
+  emitChange('publications', owner);
   // Ask to be told of changes, at this node's receiver; a publisher that cannot reach it still answers a pull.
   const told = await holderCall(deps, rec, 'notify', { url: `${(deps.config.baseUrl ?? '').replace(/\/+$/, '')}/v1/federation/publication-notice` });
   const pulled = await pullOp(deps, owner, card.nodeId, input.publication);
@@ -123,6 +130,7 @@ export async function unfollowOp(deps: FollowerDeps, owner: string, publisher: s
   if (!f) return notFollowing(publisher, id);
   await holderCall(deps, f, 'notify', { url: null });
   await deps.storage.deleteMemory(PUB_GAII, keys.follow(owner, publisher, id));
+  emitChange('publications', owner);
   return { ok: true, unfollowed: { publisher, publication: id } };
 }
 
@@ -170,6 +178,7 @@ export async function pullOp(deps: FollowerDeps, owner: string, publisher: strin
     const entries = [...cur.entries, ...doc.entries.filter(e => !known.has(e.seq))].sort((a, b) => a.seq - b.seq).slice(-CHANGES_KEPT);
     return { ...cur, entries, head: Math.max(cur.head, doc.head), ...(doc.truncated ? { truncated: true } : {}), pulled_at: new Date().toISOString() };
   }, { tag: 'publication-follow' });
+  emitChange('publications', owner);
   return { ok: true, head: saved?.head ?? f.head, new_entries: doc.entries.length };
 }
 
