@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-17 — The usage watch's four tools are probed on findings, correct, take and review; the other
+ *     branches are measured in usage-watch-dispatch.test.ts.
  *   2026-12-15 — aimeat_federation_network's anchor_url, serial, tier and days ride on the anchor actions, measured in federation-network-dispatch.test.ts.
  *   2026-12-15 — The dispatch checks values against zodShapeFor(name): 28 tools get a PROBE_SETUP value the
  *     schema takes (a word of its set, an object of its form, a pattern), each still tagged zqx.
@@ -280,6 +282,12 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // `decision` is one of three routes, and a value outside them is refused before the wire, so the
     // required-field sentinel a probe of proposal_id would send beside it must be a real decision.
     aimeat_exchange_proposal_decide: { always: { decision: 'accept' } },
+    // The usage watch's tools pick their route by view, decision or action. Each is held at the branch
+    // that carries the most; the others are measured in test/unit/usage-watch-dispatch.test.ts.
+    aimeat_admin_usage_watch: { always: { view: 'findings' } },
+    aimeat_admin_usage_watch_decide: { always: { decision: 'correct', id: 'zqxidzqx' } },
+    aimeat_admin_usage_watch_steps: { always: { action: 'take', kind: 'slow' } },
+    aimeat_usage_watch_mine: { always: { action: 'review', id: 'zqxidzqx', note: 'zqxnotezqx' } },
 
     // ── The dispatch checks VALUES against zodShapeFor(name) since 2026-12-15, as the node MCP does
     //    (withDeclaredInputOnly, src/tool-dispatch/index.ts). A generic zqx sentinel where the schema
@@ -363,6 +371,18 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
  * first; that is the move that would have hidden every defect this file exists to catch.
  */
 const UNREACHABLE: Record<string, Record<string, string>> = {
+    aimeat_admin_usage_watch: {
+        id: "Conditional, not dropped: it names the finding of view='finding', in the path of GET /v1/admin/usage-watch/findings/:id, and the probe holds `view` at 'findings'. Measured in test/unit/usage-watch-dispatch.test.ts.",
+        target: "Conditional, not dropped: it rides only on view='timeline'. The same test.",
+        act: "Conditional, not dropped: it rides only on view='timeline'. The same test.",
+        from: "Conditional, not dropped: it rides only on view='timeline'. The same test.",
+        to: "Conditional, not dropped: it rides only on view='timeline'. The same test.",
+    },
+    aimeat_admin_usage_watch_steps: {
+        id: "Conditional, not dropped: it names the step of approve, decline, lift and answer, in the path of POST /v1/admin/usage-watch/steps/:id/decide, and the probe holds `action` at 'take'. Measured in test/unit/usage-watch-dispatch.test.ts.",
+        status: "Conditional, not dropped: it rides only on action='list'. The same test.",
+        answer: "Conditional, not dropped: it rides only on action='answer'. The same test.",
+    },
     aimeat_account_move: {
         log: "Conditional, not dropped: it rides only on action='with_key', in the body of POST /v1/identity/move/with-key, and the probe holds `action` at 'confirm'. Every action is measured in test/unit/account-move-dispatch.test.ts.",
         agents: "Same condition (action='with_key') and the same test.",

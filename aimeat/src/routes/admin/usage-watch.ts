@@ -14,7 +14,9 @@
  *   - POST /v1/admin/usage-watch/findings/:id/decide   { decision: correct | confirm | dismiss, class?, note? }
  *   - GET  /v1/admin/usage-watch/timeline
  *   - POST /v1/admin/usage-watch/profile               { profile: "demo" }
+ *   - the steps' endpoints, mounted from usage-watch-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-17 — Mounts the steps' endpoints (usage-watch-steps.ts).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import { Router, type Request } from 'express';
@@ -31,6 +33,7 @@ import {
   watchOverview, type WatchActor,
 } from '../../services/usage-watch/investigate.js';
 import { CLASSES, SEVERITIES, type WatchClass, type WatchSeverity } from '../../services/usage-watch/types.js';
+import { usageWatchStepsRouter } from './usage-watch-steps.js';
 
 const STATUS_OF = { NOT_FOUND: 404, INVALID_INPUT: 400, CONFLICT: 409 } as const;
 const str = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
@@ -102,6 +105,9 @@ export function adminUsageWatchRouter(config: AimeatConfig, storage: Storage): R
     if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details)); return; }
     res.json(success(config.nodeId, { applied: r.applied, errors: r.errors }));
   });
+
+  // The steps, the operator's and the person's endpoints (usage-watch-steps.ts).
+  router.use(usageWatchStepsRouter(config, storage));
 
   return router;
 }

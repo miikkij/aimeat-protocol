@@ -21,6 +21,8 @@
  * @structure configureUsageWatch · ingestWatchEvent · watchStatus · currentRules · resetUsageWatchForTest ·
  *   watchContext
  * @version-history
+ *   v1.2.0 — 2026-12-17 — A new finding gets the steps the step policy names (steps.ts): taken or
+ *     proposed in live mode, listed in shadow mode; the steps' sync and enforcement start with the watch.
  *   v1.1.0 — 2026-12-17 — A new finding goes out through the security export (export.ts), and a
  *     transport that stops delivering comes back as the signal export_failed (H2).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
@@ -36,6 +38,13 @@ import { onAuthFailureRecorded } from '../auth-audit.js';
 import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput, type WatchContext } from './events.js';
 import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-store.js';
 import { exportFinding, watchExportFailures } from './export.js';
+import { configureSteps, stepsForFinding } from './steps.js';
+import { configureEnforce } from './steps-enforce.js';
+
+/** Whether the config handed in is the node's whole config (it carries the step policy). */
+function isFullConfig(c: WatchConfig): c is AimeatConfig {
+  return 'usageWatchStepPolicy' in c && 'rateLimits' in c;
+}
 import { describeWindow, effectiveRules, judged, matches as matchesRule, RuleCounter, type Trigger } from './rules-engine.js';
 import type { WatchEvent, WatchFinding, WatchRule } from './types.js';
 
@@ -44,6 +53,8 @@ type WatchConfig = Pick<AimeatConfig, 'nodeId' | 'usageWatchMode' | 'usageWatchP
 
 // process-local: every process binds the same config at boot and judges the acts it sees.
 let bound: WatchConfig | null = null;
+// The whole config, for the step policy; null when a test binds only the watch's own settings.
+let full: AimeatConfig | null = null;
 // process-local: the counters of the rules in force, rebuilt when the rule settings change.
 let counters: RuleCounter[] = [];
 let builtFrom: { settings: unknown; custom: unknown } | null = null;
@@ -146,6 +157,11 @@ function onTrigger(config: WatchConfig, t: Trigger): void {
     tags: t.rule.tags, ...(t.known ? { known: t.known } : {}), ...(t.ownAutomation && t.rule.own_automation ? { own_automation: true as const } : {}),
     status: 'open',
   };
+  // The steps the policy names: taken or proposed in live mode, only listed in shadow mode (slice 5).
+  if (full) {
+    const steps = stepsForFinding(full, finding);
+    if (steps) finding.steps = steps;
+  }
   active.set(key, { finding, until: now + t.rule.correlation.timespan * 1000 });
   if (active.size > 20_000) active.delete(active.keys().next().value as string);
   stats.findings++;
@@ -228,6 +244,11 @@ export function watchResponse(r: Parameters<typeof fromResponse>[1]): void {
  */
 export function configureUsageWatch(config: WatchConfig, storage: Storage): void {
   bound = config;
+  if (isFullConfig(config)) {
+    full = config;
+    configureSteps(config, storage);
+  }
+  configureEnforce(config);
   startFindingsFlush(storage, config.nodeId, () => bound?.usageWatchRetentionDays ?? 14);
   offUsage?.();
   offRefusal?.();

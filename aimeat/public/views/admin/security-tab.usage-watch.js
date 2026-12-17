@@ -11,6 +11,8 @@
  * @structure UsageWatchSection({ number, confirm, onOk, onError })
  * @usage html`<${UsageWatchSection} number="09" confirm=${confirm} onOk=${showOk} onError=${showErr} />`
  * @version-history
+ *   v1.1.0 — 2026-12-17 — The steps (security-tab.usage-watch-steps.js): the list under the findings,
+ *     and on one finding the steps its policy names and a step taken by hand.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import { h } from 'preact';
@@ -31,6 +33,7 @@ import { Select } from '/components/Select.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { Space } from '/components/Layout.js';
 import { List, Row, Name, Who, Cell, Num, When } from '/components/List.js';
+import { StepsBlock, FindingSteps } from './security-tab.usage-watch-steps.js';
 
 const html = htm.bind(h);
 const U = (key, vars) => t('admin.usageWatch.' + key, vars);
@@ -45,7 +48,7 @@ const actLine = (a) => [a.status ? String(a.status) : '', a.code, a.target && !S
 const whoOf = (f) => f.actor || f.source || U('unknown');
 
 /** One finding opened: the reason, what it rests on, what it is linked to, and the decisions. */
-function FindingPanel({ f, busy, decide, openTimeline }) {
+function FindingPanel({ f, busy, decide, openTimeline, run, confirm }) {
   const [cls, setCls] = useState(f.class);
   const open = f.status === 'open';
   return html`
@@ -82,7 +85,8 @@ function FindingPanel({ f, busy, decide, openTimeline }) {
       <${Select} fit ariaLabel=${U('correctLabel')} value=${cls} onChange=${setCls}
         options=${CLASSES.map((c) => [c, U('class.' + c)])} />
       <${Action} disabled=${busy || cls === f.class} onClick=${() => decide(f, 'correct', cls)}>${U('correct')}<//>
-    <//><//>`;
+    <//><//>
+    <${FindingSteps} f=${f} busy=${busy} run=${run} confirm=${confirm} />`;
 }
 
 /** One network's or one caller's acts, newest first, with the findings that name them. */
@@ -170,7 +174,7 @@ export function UsageWatchSection({ number, confirm, onOk, onError }) {
         rows=${found.items} render=${(f) => html`
           <${Row} key=${f.id} open=${openId === f.id} onToggle=${() => setOpenId(openId === f.id ? '' : f.id)}
             faded=${f.status !== 'open'}
-            panel=${openId === f.id ? html`<${FindingPanel} f=${f} busy=${busy} decide=${decide} openTimeline=${openTimeline} />` : null}>
+            panel=${openId === f.id ? html`<${FindingPanel} f=${f} busy=${busy} decide=${decide} openTimeline=${openTimeline} run=${run} confirm=${confirm} />` : null}>
             <${Name} attention=${f.severity === 'high' || f.severity === 'critical'}
               meta=${[U('class.' + f.class), U('mode.' + f.mode), f.status !== 'open' ? U('status.' + f.status) : ''].filter(Boolean).join(' · ')}>${f.title}<//>
             <${Who} sub=${f.actor ? f.source : ''}>${whoOf(f)}<//>
@@ -180,6 +184,7 @@ export function UsageWatchSection({ number, confirm, onOk, onError }) {
           <//>`} />
       ${found.dropped ? html`<${Note} kind="hint">${U('dropped', { n: num(found.dropped) })}<//>` : null}
       ${tl ? html`<${TimelineView} tl=${tl} close=${() => setTl(null)} />` : null}
+      ${on ? html`<${StepsBlock} busy=${busy} run=${run} confirm=${confirm} />` : null}
       <${Note} kind="hint">${U('chat')}<//>
     <//>`;
 }

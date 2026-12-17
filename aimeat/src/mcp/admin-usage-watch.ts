@@ -8,7 +8,10 @@
  *   REST routes call (services/usage-watch/investigate.ts), so both say the same and both are logged.
  * @structure registerAdminUsageWatchTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerAdminUsageWatchTools(mcp, storage, config, () => agentGaii, scopes, caller);
+ *   The steps: aimeat_admin_usage_watch_steps (the operator's) and aimeat_usage_watch_mine (the person's
+ *   own), over services/usage-watch/steps.ts, which the REST routes call too.
  * @version-history
+ *   v1.1.0 — 2026-12-17 — aimeat_admin_usage_watch_steps and aimeat_usage_watch_mine (slice 5).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -25,7 +28,9 @@ import { closeMcpSessionsForGaii } from './session-registry.js';
 import {
   confirmFinding, correctFinding, demoProfileChanges, dismissFinding, readFinding, readFindings, readTimeline, watchOverview,
 } from '../services/usage-watch/investigate.js';
-import type { WatchClass, WatchSeverity } from '../services/usage-watch/types.js';
+import { NEVER_AUTOMATIC, type StepKind, type WatchClass, type WatchSeverity } from '../services/usage-watch/types.js';
+import { autoStepsOf } from '../services/usage-watch/steps-policy.js';
+import { answerReview, decideStep, listSteps, requestReview, stepsOfPerson, takeStep, type StepAnswer } from '../services/usage-watch/steps.js';
 import type { CallerContext } from '../services/caller-context.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
@@ -93,4 +98,49 @@ export function registerAdminUsageWatchTools(
       if (!r.ok) return toolError(r.code, r.message);
       return text({ finding: r.finding, ...('incident' in r && r.incident ? { incident: r.incident } : {}) });
     });
+
+  mcp.registerTool('aimeat_admin_usage_watch_steps', { description: descriptionFor('aimeat_admin_usage_watch_steps'),
+    inputSchema: zodShapeFor('aimeat_admin_usage_watch_steps'), annotations: annotationsFor('aimeat_admin_usage_watch_steps') },
+    async (input: StepsInput) => {
+      if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
+      const action = input.action;
+      if (action === 'list') return text({ steps: await listSteps(storage, config.nodeId, input.status), auto_steps: [...autoStepsOf(config.usageWatchAutoSteps)] });
+      let r: StepAnswer;
+      if (action === 'take' || action === 'request') {
+        const kind = (input.kind ?? '') as StepKind;
+        const external = action === 'request';
+        const hold = !external || (autoStepsOf(config.usageWatchAutoSteps).has(kind) && !NEVER_AUTOMATIC.has(kind));
+        r = await takeStep({
+          kind, target: (input.target && typeof input.target === 'object') ? input.target : {}, reason: input.reason ?? '',
+          hours: input.hours ?? 24, delay_ms: input.delay_ms, defer_hours: input.defer_hours, finding: input.finding,
+          by: agentGaii, via: external ? 'external' : 'operator', hold,
+        });
+      } else if (!input.id) {
+        return toolError('INVALID_INPUT', `action "${action}" takes \`id\`, from action "list".`);
+      } else if (action === 'answer') {
+        r = await answerReview(input.id, input.answer, agentGaii);
+      } else {
+        r = await decideStep(input.id, action, agentGaii, { defer_hours: input.defer_hours });
+      }
+      return r.ok ? text({ step: r.step }) : toolError(r.code, r.message);
+    });
+
+  // The person's own: the steps on their account and a review request. The account holder's own
+  // agent only; the route's rule, asked here of the same caller.
+  mcp.registerTool('aimeat_usage_watch_mine', { description: descriptionFor('aimeat_usage_watch_mine'),
+    inputSchema: zodShapeFor('aimeat_usage_watch_mine'), annotations: annotationsFor('aimeat_usage_watch_mine') },
+    async (input: { action?: string; id?: string; note?: string }) => {
+      const c = caller();
+      if (c.visitor || (c.kind !== 'owner' && c.kind !== 'agent')) return toolError('FORBIDDEN', 'Only the account holder or their own agent reads the steps on an account.');
+      if ((input.action ?? 'list') === 'list') return text({ steps: await stepsOfPerson(storage, config.nodeId, c.ownerGhii) });
+      if (input.action !== 'review') return toolError('INVALID_INPUT', 'action is list or review.');
+      if (!input.id) return toolError('INVALID_INPUT', 'action "review" takes `id`, from action "list".');
+      const r = await requestReview(c.ownerGhii, input.id, input.note);
+      return r.ok ? text({ step: r.step }) : toolError(r.code, r.message);
+    });
+}
+
+interface StepsInput {
+  action: string; id?: string; status?: string; kind?: string; target?: Record<string, unknown>; hours?: number;
+  delay_ms?: number; reason?: string; finding?: string; defer_hours?: number; answer?: string;
 }

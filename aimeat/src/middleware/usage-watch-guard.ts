@@ -1,0 +1,67 @@
+/**
+ * @file src/middleware/usage-watch-guard.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Holds a request to the steps of the usage watch that hold now
+ *   (services/usage-watch/steps-enforce.ts), before any route reads it:
+ *   - a network block refuses a request without a valid sign-in from that network (403
+ *     SOURCE_BLOCKED); a signed-in person from the same network passes, so nobody loses their own
+ *     data to a block on a shared office or mobile network (E5);
+ *   - a slow step makes the request wait first;
+ *   - a limited account (`suspend`) may read and export but not write: a writing request answers 403
+ *     ACCOUNT_LIMITED, and says what stays open and how to ask for a review;
+ *   - a blocked act answers 403 ACTION_BLOCKED for that act alone.
+ *   MCP calls are held in the tool wrapper instead (mcp/tool-usage-wrap.ts), where the tool is known.
+ *
+ *   Nothing here waits for storage: the steps are read from memory. With the watch off, or not in
+ *   live mode, every check answers at once that nothing holds.
+ * @structure usageWatchGuard(nodeId)
+ * @usage app.use(optionalAuth(...)); app.use(usageWatchGuard(config.nodeId));
+ * @version-history
+ *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
+ */
+import type { Request, Response, NextFunction } from 'express';
+import { error } from './envelope.js';
+import { accountHold, actionHold, holdMessage, isReadingRequest, slowFor, sourceBlock } from '../services/usage-watch/steps-enforce.js';
+
+/** The MCP endpoints: their calls are held per tool in the tool wrapper. */
+const MCP_PATHS = ['/v1/mcp', '/mcp'];
+
+export function usageWatchGuard(nodeId: string) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const ip = req.ip ?? req.socket?.remoteAddress ?? '';
+    const auth = req.auth;
+    const signedIn = !!auth && !auth.anonymous;
+    const principal = signedIn ? auth.sub : '';
+    const account = signedIn && auth.owner ? (auth.owner.includes('@') ? auth.owner : `${auth.owner}@${nodeId}`) : '';
+
+    if (!signedIn) {
+      const block = sourceBlock(ip);
+      if (block) {
+        res.status(403).json(error(nodeId, 'SOURCE_BLOCKED', holdMessage(block)));
+        return;
+      }
+    }
+    if (signedIn && !MCP_PATHS.some(p => req.path === p || req.path.startsWith(`${p}/`))) {
+      if (!isReadingRequest(req.method, req.path)) {
+        const hold = accountHold(account);
+        if (hold) {
+          res.status(403).json(error(nodeId, 'ACCOUNT_LIMITED', holdMessage(hold)));
+          return;
+        }
+      }
+      const act = actionHold(account, principal, `${req.method} ${req.path}`);
+      if (act) {
+        res.status(403).json(error(nodeId, 'ACTION_BLOCKED', holdMessage(act)));
+        return;
+      }
+    }
+    const wait = slowFor(ip, account);
+    if (wait > 0) {
+      const t = setTimeout(next, wait);
+      t.unref?.();
+      return;
+    }
+    next();
+  };
+}

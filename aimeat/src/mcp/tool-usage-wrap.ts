@@ -20,6 +20,8 @@
  * @usage
  *   patchable.tool = wrapToolHandler(gatedTool, () => agentGaii);
  * @version-history
+ *   2026-12-17 — A usage watch step that holds the caller refuses the tool before it runs: a limited
+ *     account keeps the read-only tools and its export, a blocked act is refused alone.
  *   2026-12-15 — `answerChars` is counted by answerTextChars (models/answer-budget.ts), the count the
  *     remote tool rows use too; answerCharsOf is gone (coherence R7, R16). Same numbers.
  *   2026-11-24 — Every call records `answerChars`, the characters of text in its result. An answer
@@ -51,6 +53,19 @@ import { ownerGhiiOf } from '../utils/gaii.js';
 import type { UsageActorKind } from '../storage/interface.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
 import { answerTextChars } from '../models/answer-budget.js';
+import { accountHold, actionHold, holdMessage, STAYS_OPEN_TOOLS } from '../services/usage-watch/steps-enforce.js';
+import { getAimeatToolDefinition } from '../tool-catalog/definitions.js';
+
+/** A usage watch step that holds this caller for this tool, as the refusal's code and words. */
+function watchHoldFor(principal: string, tool: string): { code: string; message: string } | null {
+  const account = ownerGhiiOf(principal);
+  const act = actionHold(account, principal, tool);
+  if (act) return { code: 'ACTION_BLOCKED', message: holdMessage(act) };
+  const readOnly = getAimeatToolDefinition(tool)?.annotations?.readOnlyHint === true;
+  if (readOnly || STAYS_OPEN_TOOLS.has(tool)) return null;
+  const hold = accountHold(account);
+  return hold ? { code: 'ACCOUNT_LIMITED', message: holdMessage(hold) } : null;
+}
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -130,6 +145,14 @@ export function wrapToolHandler(register: AnyFn, principal: () => string): AnyFn
       let reason = '';
       let answerChars = 0;
       try {
+        // A step of the usage watch that holds this caller (services/usage-watch/steps-enforce.ts):
+        // a limited account keeps the read-only tools and its export; a blocked act is refused alone.
+        const held = watchHoldFor(gaii, name);
+        if (held) {
+          outcome = 'refused';
+          reason = held.code;
+          return { isError: true, content: [{ type: 'text', text: `${held.code}: ${held.message}` }] };
+        }
         const result = await (handler as AnyFn)(...handlerArgs);
         answerChars = answerTextChars((result as { content?: unknown } | null | undefined)?.content);
         if (isErrorResult(result)) {

@@ -23,6 +23,7 @@
  * @structure UsageWatchMode · UsageWatchConfig · DEFAULT_KNOWN_SOURCES · usageWatchDefaults()
  * @usage interface AimeatConfig extends UsageWatchConfig { … }; return { ...usageWatchDefaults(), … };
  * @version-history
+ *   v1.1.0 — 2026-12-17 — usageWatchAutoSteps and usageWatchStepPolicy (the steps, slice 5).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 
@@ -48,6 +49,10 @@ export interface UsageWatchConfig {
   usageWatchRuleSettings: unknown[];
   /** usage_watch.custom_rules: the operator's own rules, a JSON list in the built-in rules' shape. */
   usageWatchCustomRules: unknown[];
+  /** usage_watch.auto_steps: the steps the watch takes by itself in live mode, comma-separated; empty: none. */
+  usageWatchAutoSteps: string;
+  /** usage_watch.step_policy: which finding gets which step, a JSON list; empty: the built-in rows. */
+  usageWatchStepPolicy: unknown[];
   /** security.ip_precision_v4: leading bits of an IPv4 address kept anywhere (32 keeps it whole). */
   ipPrecisionV4: number;
   /** security.ip_precision_v6: leading bits of an IPv6 address kept anywhere (128 keeps it whole). */
@@ -96,6 +101,8 @@ export function usageWatchDefaults(): UsageWatchConfig {
     usageWatchKnownSources: sources ? sources.split(',').map(s => s.trim()).filter(Boolean) : [...DEFAULT_KNOWN_SOURCES],
     usageWatchRuleSettings: jsonListFrom(process.env.AIMEAT_USAGE_WATCH_RULE_SETTINGS, 'AIMEAT_USAGE_WATCH_RULE_SETTINGS'),
     usageWatchCustomRules: jsonListFrom(process.env.AIMEAT_USAGE_WATCH_CUSTOM_RULES, 'AIMEAT_USAGE_WATCH_CUSTOM_RULES'),
+    usageWatchAutoSteps: (process.env.AIMEAT_USAGE_WATCH_AUTO_STEPS ?? '').trim(),
+    usageWatchStepPolicy: jsonListFrom(process.env.AIMEAT_USAGE_WATCH_STEP_POLICY, 'AIMEAT_USAGE_WATCH_STEP_POLICY'),
     ipPrecisionV4: whole(process.env.AIMEAT_IP_PRECISION_V4, 32, 8, 32),
     ipPrecisionV6: whole(process.env.AIMEAT_IP_PRECISION_V6, 128, 16, 128),
   };

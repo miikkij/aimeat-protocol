@@ -211,5 +211,8 @@ export function demoProfileChanges(): Array<{ path: string; value: unknown }> {
     { path: 'usage_watch.known_sources', value: [...DEFAULT_KNOWN_SOURCES] },
     { path: 'security.ip_precision_v4', value: 24 },
     { path: 'security.ip_precision_v6', value: 48 },
+    // Decision 2 of 2026-12-17: once live, the demo node itself only marks, slows, and blocks for a
+    // day a network with no account behind its acts; every other step waits for a person.
+    { path: 'usage_watch.auto_steps', value: 'mark,slow,block_source' },
   ];
 }

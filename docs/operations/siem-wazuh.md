@@ -47,6 +47,8 @@ Syslog, RFC 5424. The message is one JSON object with the whole event:
 
 A new finding is sent once. When it grows inside its window, it is not sent again; the operator's correction, confirmation and dismissal are sent with the same `id`.
 
+A step of the usage watch goes out as a `finding` event with `act` `step`: `step_act` (`proposed`, `activated`, `lifted`, `declined`, `expired`, `review_requested`, `review_answered`), `step`, `step_kind` (`mark`, `slow`, `block_action`, `block_source`, `stop_agent`, `suspend`), `status`, `by`, `via` (`policy`, `operator`, `external`), the finding's `id` and `rule`, the target (`source`, `account`, `actor`, `target_act`) and `until`. Rule 100410 below raises it at level 5.
+
 Over OTLP the same event is one log record: `severityText` WARN for a refusal, a stop and a finding, ERROR for an incident, INFO for the rest, the event as the body, and each field as an attribute `aimeat.<field>`. The resource has `service.name=aimeat` and `aimeat.node`.
 
 TCP lines are newline-framed. Events that arrive while the TCP connection is being opened are dropped; the first event after a collector comes back opens it again.

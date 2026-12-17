@@ -193,6 +193,8 @@ export async function flushProcessBuffers(): Promise<void> {
   await shutdownUsageBuffer();
   const { stopFindingsFlush } = await import('../services/usage-watch/findings-store.js');
   await stopFindingsFlush();
+  const { stopStepsSync } = await import('../services/usage-watch/steps-store.js');
+  stopStepsSync();
   const { shutdownScopeUse } = await import('../services/scope/use.js');
   await shutdownScopeUse();
   const { shutdownStandingUse } = await import('../services/ai-standing/use.js');

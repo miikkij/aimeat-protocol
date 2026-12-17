@@ -1,0 +1,311 @@
+/**
+ * @file test/e2e-usage-watch-steps.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description E2E of the usage watch's steps (services/usage-watch/steps.ts) on a node of the suite's
+ *   own in live mode, with the demo node's steps taken by itself (mark, slow, block_source; decision 2
+ *   of 2026-12-17). Brief doc-mxrekv1s9tr8, E1 to E7 and F9; acceptance criterion 4. Simulated attacks
+ *   (test/helpers/attack-sim.ts) trigger each step, and each step's effect is read back:
+ *   - Password guessing from a network with no account behind it blocks the network at once: an
+ *     unsigned request from it is refused, a signed-in person on the same network passes (E5), another
+ *     network passes; lifting it lets the network in again (E4).
+ *   - Scanning slows the network: a request from it waits about two seconds.
+ *   - Probing other people's data with an account proposes to limit that account; nothing holds until
+ *     the operator approves. Approved, the account's writes are refused on REST and MCP while its reads
+ *     and its export stay open (E5); the person is told, reads the step and asks for a review; the
+ *     operator hears of it and answers; lifting it restores the writes and the person is told (E6, E4).
+ *   - An agent probing its permissions gets a proposal to stop it; approved, the agent is stopped, and
+ *     lifted it starts again.
+ *   - An outside tool's request (F9) holds at once only for a step the watch may take by itself; the
+ *     same over the node MCP and the CLI handler. An operator's account is never a target, the node's
+ *     own loopback is never blocked, and a person cannot read or ask about another person's step.
+ *   - In shadow mode a finding lists what live mode would do and no step holds anyone.
+ *   - A flag a moderator upholds tells the content's owner why and how to appeal (E6).
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch-steps
+ * @version-history
+ *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { nodeEntryArgs } from './helpers/node-entry.js';
+import { ownNodeDb } from './helpers/own-node-db.js';
+import { waitForServer } from './helpers/wait-for-server.js';
+import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { callToolOnCli } from './helpers/cli-surface.js';
+import { crossAccessProbing, hit, passwordGuessing, pathScanning, type Sim } from './helpers/attack-sim.js';
+
+const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
+const PORT = String(process.env.E2E_USAGE_WATCH_STEPS_PORT ?? RUNNER_PORT + 7002);
+const BASE = `http://localhost:${PORT}`;
+const NODE_ID = 'aimeat-local-001-dev';
+const LOG = join(mkdtempSync(join(tmpdir(), 'aimeat-usage-watch-steps-')), 'auth-failures.log');
+const stamp = Date.now().toString(36).slice(-5);
+const sim: Sim = { base: BASE, ua: 'attack-sim/1.0' };
+
+let passed = 0, failed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
+  catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
+}
+function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
+const short = (v: unknown) => (JSON.stringify(v) ?? String(v)).slice(0, 600);
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+async function api(path: string, token: string | null, opts: { method?: string; body?: unknown; ip?: string } = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    method: opts.method ?? (opts.body === undefined ? 'GET' : 'POST'),
+    headers: {
+      'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(opts.ip ? { 'X-Forwarded-For': opts.ip } : {}),
+    },
+    ...(opts.body === undefined ? {} : { body: JSON.stringify(opts.body) }),
+  });
+  const text = await res.text();
+  let body: any; try { body = JSON.parse(text); } catch { body = { _raw: text }; }
+  return { status: res.status, body };
+}
+const setConfig = (token: string, changes: Array<{ path: string; value: unknown }>) => api('/v1/admin/config', token, { method: 'PUT', body: { changes } });
+
+async function waitFor<T>(read: () => Promise<T | undefined>, ms = 5000): Promise<T | undefined> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await read();
+    if (v !== undefined || Date.now() > end) return v;
+    await sleep(150);
+  }
+}
+const stepsNow = async (token: string, status?: string): Promise<any[]> =>
+  (await api(`/v1/admin/usage-watch/steps${status ? `?status=${status}` : ''}`, token)).body.data?.steps ?? [];
+const stepOf = (token: string, pred: (s: any) => boolean, status?: string) => waitFor(async () => (await stepsNow(token, status)).find(pred));
+const notificationsOf = async (token: string) => JSON.stringify((await api('/v1/notifications?limit=100', token)).body);
+
+async function startNode(): Promise<ChildProcess> {
+  const db = await ownNodeDb(`usage-watch-steps-${PORT}`);
+  const env = {
+    ...process.env, ...db.env, AIMEAT_PORT: PORT, AIMEAT_BASE_URL: BASE, AIMEAT_NODE_ID: NODE_ID,
+    AIMEAT_TRUST_PROXY: 'loopback', AIMEAT_AUTH_LOG_PATH: LOG,
+    AIMEAT_LOGIN_TARPIT_ENABLED: 'true', AIMEAT_LOGIN_TARPIT_STEP_MS: '50', AIMEAT_LOGIN_TARPIT_MAX_DELAY_MS: '200',
+    AIMEAT_LOGIN_TARPIT_BLOCK_AFTER: '40', AIMEAT_LOGIN_RATE_LIMIT_MAX: '30', AIMEAT_REGISTRATION_RATE_LIMIT_MAX: '30',
+    AIMEAT_RL_GLOBAL: '10000', AIMEAT_RL_AUTH: '1000',
+    AIMEAT_USAGE_WATCH: 'live', AIMEAT_USAGE_WATCH_AUTO_STEPS: 'mark,slow,block_source',
+    AIMEAT_IP_PRECISION_V4: '24', AIMEAT_IP_PRECISION_V6: '48', AIMEAT_SIEM_SYSLOG: '', AIMEAT_SIEM_WEBHOOK_URL: '',
+  };
+  const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
+  return waitForServer(child, BASE, { label: 'the usage watch steps node' });
+}
+
+let operator!: RegisteredOwner, mallory!: RegisteredOwner, bob!: RegisteredOwner, carol!: RegisteredOwner;
+let opAgent!: McpAgent, malloryAgent!: McpAgent;
+let suspendId = '';
+
+async function main() {
+  const server = await startNode();
+  console.log('\n=== The usage watch: steps on simulated attacks ===\n');
+  try {
+    await test('Setup: the operator, an attacker with an account, two other people, and agents', async () => {
+      operator = await registerOwner(BASE, `usop${stamp}`);
+      assert(operator.roles.includes('operator'), 'the first account is the operator');
+      mallory = await registerOwner(BASE, `usma${stamp}`);
+      bob = await registerOwner(BASE, `usbo${stamp}`);
+      carol = await registerOwner(BASE, `usca${stamp}`);
+      opAgent = await makeAgent(BASE, operator, ['operator:admin'], `usopa${stamp}`);
+      malloryAgent = await makeAgent(BASE, mallory, ['memory:read', 'memory:write'], `usmaa${stamp}`);
+    });
+
+    console.log('\nA network with no account behind it (taken by itself)');
+    await test('1. Password guessing blocks its network at once: unsigned requests refused, a signed-in person passes, another network passes', async () => {
+      await passwordGuessing(sim, '203.0.113.9', `ghost${stamp}`, 9);
+      const s = await stepOf(operator.token, x => x.kind === 'block_source' && x.target.source === '203.0.113.0/24' && x.status === 'active');
+      assert(s && s.via === 'policy' && s.until, `the block holds: ${short(await stepsNow(operator.token))}`);
+      const mark = (await stepsNow(operator.token)).find(x => x.kind === 'mark' && x.finding === s.finding);
+      assert(mark?.status === 'active', 'the finding is marked too');
+      const unsigned = await hit(sim, '/v1/catalogue/search?q=x', { ip: '203.0.113.50' });
+      assert(unsigned.status === 403 && unsigned.body?.error?.code === 'SOURCE_BLOCKED', `unsigned from the network: ${unsigned.status} ${short(unsigned.body)}`);
+      const signedIn = await api('/v1/memory?limit=1', bob.token, { ip: '203.0.113.50' });
+      assert(signedIn.status === 200, `a signed-in person on the same network reads their data: ${signedIn.status}`);
+      const other = await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.51.100.77' });
+      assert(other.body?.error?.code !== 'SOURCE_BLOCKED', 'another network passes');
+      // The finding names the steps it got.
+      const f = (await api(`/v1/admin/usage-watch/findings/${s.finding}`, operator.token)).body.data.finding;
+      assert(f.steps?.some((p: any) => p.kind === 'block_source' && p.auto && p.step === s.id), `the finding lists its steps: ${short(f.steps)}`);
+    });
+
+    await test('2. Lifting the block lets the network in again (E4)', async () => {
+      const s = (await stepsNow(operator.token, 'active')).find(x => x.kind === 'block_source' && x.target.source === '203.0.113.0/24');
+      const r = await api(`/v1/admin/usage-watch/steps/${s.id}/decide`, operator.token, { body: { decision: 'lift' } });
+      assert(r.status === 200 && r.body.data.step.status === 'lifted', `lift: ${r.status} ${short(r.body)}`);
+      const again = await hit(sim, '/v1/catalogue/search?q=x', { ip: '203.0.113.51' });
+      assert(again.body?.error?.code !== 'SOURCE_BLOCKED', `the network passes: ${again.status}`);
+      const twice = await api(`/v1/admin/usage-watch/steps/${s.id}/decide`, operator.token, { body: { decision: 'lift' } });
+      assert(twice.status === 409, `a lifted step cannot be lifted again: ${twice.status}`);
+    });
+
+    await test('3. Scanning slows its network: a request from it waits about two seconds', async () => {
+      await pathScanning(sim, '45.33.1.9', 25);
+      const s = await stepOf(operator.token, x => x.kind === 'slow' && x.target.source === '45.33.1.0/24' && x.status === 'active');
+      assert(s && s.delay_ms === 2000, `the slow step holds: ${short(s)}`);
+      const t0 = Date.now();
+      await hit(sim, '/v1/catalogue/search?q=x', { ip: '45.33.1.20' });
+      const waited = Date.now() - t0;
+      const t1 = Date.now();
+      await hit(sim, '/v1/catalogue/search?q=x', { ip: '192.0.2.20' });
+      const normal = Date.now() - t1;
+      assert(waited >= 1800 && normal < 1500, `waited ${waited} ms on the network, ${normal} ms elsewhere`);
+      await api(`/v1/admin/usage-watch/steps/${s.id}/decide`, operator.token, { body: { decision: 'lift' } });
+    });
+
+    console.log('\nAn account: proposed, approved by a person, and its reading kept');
+    await test('4. Probing other people\'s data proposes to limit the account; nothing holds before approval', async () => {
+      await crossAccessProbing(sim, mallory.token);
+      const s = await stepOf(operator.token, x => x.kind === 'suspend' && x.target.account === mallory.ghii);
+      assert(s && s.status === 'proposed', `a proposal: ${short(s)}`);
+      suspendId = s.id;
+      const write = await api('/v1/memory', mallory.token, { body: { key: `before.${stamp}`, value: { n: 1 } } });
+      assert(write.status === 201 || write.status === 200, `a proposal holds nothing: ${write.status} ${short(write.body)}`);
+      assert((await notificationsOf(operator.token)).includes('usage_watch_step_proposed'), 'the operator is told of the proposal');
+    });
+
+    await test('5. Approved, the account cannot write on REST or MCP, and keeps reading and its export (E5)', async () => {
+      const r = await api(`/v1/admin/usage-watch/steps/${suspendId}/decide`, operator.token, { body: { decision: 'approve' } });
+      assert(r.status === 200 && r.body.data.step.status === 'active' && r.body.data.step.until, `approve: ${r.status} ${short(r.body)}`);
+      const write = await api('/v1/memory', mallory.token, { body: { key: `after.${stamp}`, value: { n: 2 } } });
+      assert(write.status === 403 && write.body.error.code === 'ACCOUNT_LIMITED', `a write is refused: ${write.status} ${short(write.body)}`);
+      const read = await api(`/v1/memory/before.${stamp}`, mallory.token);
+      assert(read.status === 200, `the person reads their data: ${read.status}`);
+      const exp = await api(`/v1/owners/${mallory.name}/exports`, mallory.token, { body: {} });
+      assert(exp.body?.error?.code !== 'ACCOUNT_LIMITED', `the export stays open: ${exp.status} ${short(exp.body)}`);
+      const s = await openSession(BASE, malloryAgent.token, 'e2e-usage-watch-steps');
+      const mcpWrite = await callTool(s, 'aimeat_memory_write', { key: `mcp.${stamp}`, value: { n: 3 } });
+      assert(mcpWrite.isError && /^ACCOUNT_LIMITED: /.test(mcpWrite.text), `an MCP write is refused: ${mcpWrite.text.slice(0, 200)}`);
+      // A read-only tool stays open (the agent's own list; reading the owner's private record is a
+      // separate permission this agent does not hold).
+      const mcpRead = await callTool(s, 'aimeat_memory_list', {});
+      assert(!mcpRead.isError, `an MCP read works: ${mcpRead.text.slice(0, 200)}`);
+      // Nothing was written by the refused calls.
+      assert((await api(`/v1/memory/after.${stamp}`, mallory.token)).status === 404, 'the refused write left nothing');
+    });
+
+    await test('6. The person is told, reads the step on REST and MCP, and asks for a review; the operator hears and answers (E6)', async () => {
+      assert((await notificationsOf(mallory.token)).includes('usage_watch_step_started'), 'the person is told');
+      const mine = await api('/v1/usage-watch/mine', mallory.token);
+      assert(mine.status === 200 && mine.body.data.steps.some((x: any) => x.id === suspendId && x.kind === 'suspend' && x.status === 'active'), `the person reads the step: ${short(mine.body)}`);
+      const s = await openSession(BASE, malloryAgent.token, 'e2e-usage-watch-steps-mine');
+      const viaMcp = await callTool(s, 'aimeat_usage_watch_mine', {});
+      assert(!viaMcp.isError && viaMcp.data.steps.some((x: any) => x.id === suspendId), `and over MCP: ${viaMcp.text.slice(0, 200)}`);
+      const ask = await callTool(s, 'aimeat_usage_watch_mine', { action: 'review', id: suspendId, note: 'I was testing my own app and hit the wrong paths.' });
+      assert(!ask.isError && ask.data.step.review.note.startsWith('I was testing'), `review over MCP: ${ask.text.slice(0, 200)}`);
+      const twice = await api(`/v1/usage-watch/mine/${suspendId}/review`, mallory.token, { body: { note: 'again' } });
+      assert(twice.status === 409, `one open request at a time: ${twice.status}`);
+      assert((await notificationsOf(operator.token)).includes('usage_watch_review_requested'), 'the operator hears of the request');
+      const ans = await api(`/v1/admin/usage-watch/steps/${suspendId}/decide`, operator.token, { body: { decision: 'answer', answer: 'Thank you; we lift the limit today.' } });
+      assert(ans.status === 200 && ans.body.data.step.review.answer.startsWith('Thank you'), `answer: ${short(ans.body)}`);
+      assert((await notificationsOf(mallory.token)).includes('usage_watch_step_answered'), 'the person reads the answer');
+    });
+
+    await test('7. Another person cannot read or ask about the step, and an operator account is never a target', async () => {
+      const other = await api(`/v1/usage-watch/mine/${suspendId}/review`, carol.token, { body: { note: 'not mine' } });
+      assert(other.status === 404, `another person: ${other.status}`);
+      assert(!JSON.stringify((await api('/v1/usage-watch/mine', carol.token)).body).includes(suspendId), 'and does not see it');
+      const op = await api('/v1/admin/usage-watch/steps', operator.token, { body: { kind: 'suspend', target: { account: operator.ghii }, reason: 'test', hours: 1 } });
+      assert(op.status === 400 && /operator/.test(op.body.error.message), `an operator account: ${op.status} ${short(op.body)}`);
+      const loop = await api('/v1/admin/usage-watch/steps', operator.token, { body: { kind: 'block_source', target: { source: '127.0.0.0/24' }, reason: 'test', hours: 1 } });
+      assert(loop.status === 400 && /loopback/.test(loop.body.error.message), `the node's own loopback is never blocked: ${loop.status} ${short(loop.body)}`);
+      const notOp = await api('/v1/admin/usage-watch/steps', carol.token);
+      assert(notOp.status === 403, `a non-operator lists no steps: ${notOp.status}`);
+      const notOpTake = await api('/v1/admin/usage-watch/steps', carol.token, { body: { kind: 'mark', target: { source: '192.0.2.0/24' }, reason: 'x' } });
+      assert(notOpTake.status === 403, `a non-operator takes no step: ${notOpTake.status}`);
+      assert(!(await stepsNow(operator.token)).some(x => x.target.source === '192.0.2.0/24'), 'and nothing was written');
+    });
+
+    await test('8. Lifting the limit restores the writes, and the person is told (E4)', async () => {
+      const r = await api(`/v1/admin/usage-watch/steps/${suspendId}/decide`, operator.token, { body: { decision: 'lift' } });
+      assert(r.status === 200 && r.body.data.step.status === 'lifted', `lift: ${short(r.body)}`);
+      const write = await api('/v1/memory', mallory.token, { body: { key: `lifted.${stamp}`, value: { n: 4 } } });
+      assert(write.status === 201 || write.status === 200, `writes work again: ${write.status} ${short(write.body)}`);
+      assert((await notificationsOf(mallory.token)).includes('usage_watch_step_ended'), 'the person is told it ended');
+    });
+
+    console.log('\nAn agent, and an outside tool');
+    await test('9. An agent probing its permissions gets a proposal to stop it; approved it stops, lifted it starts again', async () => {
+      const probe = await makeAgent(BASE, bob, ['memory:read'], `usprobe${stamp}`);
+      const calls: Array<[string, string, unknown?]> = [
+        ['POST', '/v1/memory', { key: 'x', value: 1 }], ['POST', '/v1/organisms', { name: 'x', description: 'x', type: 'community' }],
+        ['GET', '/v1/outbound/contacts'], ['POST', '/v1/outbound/contacts', { name: 'x', email: 'x@example.com' }],
+        ['GET', '/v1/contacts'], ['POST', '/v1/agents', { name: 'x', owner: bob.name, scopes: [] }],
+        ['POST', '/v1/messages', { to: carol.ghii, body: 'x' }], ['POST', '/v1/schedules', { name: 'x' }], ['DELETE', `/v1/agents/no-such-agent${stamp}`],
+      ];
+      for (const [method, path, body] of calls) await api(path, probe.token, { method, ...(body ? { body } : {}) });
+      const s = await stepOf(operator.token, x => x.kind === 'stop_agent' && x.target.actor === probe.gaii);
+      assert(s && s.status === 'proposed', `a proposal to stop the agent: ${short(await stepsNow(operator.token))}`);
+      const ok = await api(`/v1/admin/usage-watch/steps/${s.id}/decide`, operator.token, { body: { decision: 'approve' } });
+      assert(ok.status === 200, `approve: ${short(ok.body)}`);
+      // The owner's agent list says whether it is stopped (GET /v1/agents: stopped, stopped_by).
+      const agent = async () => {
+        const body = (await api('/v1/agents', bob.token)).body.data;
+        const list: any[] = Array.isArray(body) ? body : body?.agents ?? body?.items ?? [];
+        return list.find(a => a.gaii === probe.gaii || a.name === probe.name);
+      };
+      const stopped = await agent();
+      assert(stopped?.stopped === true && stopped.stopped_by === operator.ghii, `the agent is stopped, by the operator who approved: ${short({ stopped: stopped?.stopped, by: stopped?.stopped_by })}`);
+      await api(`/v1/admin/usage-watch/steps/${s.id}/decide`, operator.token, { body: { decision: 'lift' } });
+      const started = await agent();
+      assert(started && started.stopped !== true, `the agent runs again: ${short(started)}`);
+    });
+
+    await test('10. An outside tool\'s request holds at once only for a step the watch may take itself (F9), over MCP and the CLI', async () => {
+      const s = await openSession(BASE, opAgent.token, 'e2e-usage-watch-steps-op');
+      const block = await callTool(s, 'aimeat_admin_usage_watch_steps', { action: 'request', kind: 'block_source', target: { source: '198.18.0.0/24' }, reason: 'A SOC tool saw this network attack another service.', hours: 1 });
+      assert(!block.isError && block.data.step.status === 'active' && block.data.step.via === 'external', `an allowed step holds: ${block.text.slice(0, 300)}`);
+      const limit = await callTool(s, 'aimeat_admin_usage_watch_steps', { action: 'request', kind: 'suspend', target: { account: carol.ghii }, reason: 'A SOC tool asks to limit this account.', hours: 1 });
+      assert(!limit.isError && limit.data.step.status === 'proposed', `a limit waits for a person: ${limit.text.slice(0, 300)}`);
+      const carolWrite = await api('/v1/memory', carol.token, { body: { key: `carol.${stamp}`, value: 1 } });
+      assert(carolWrite.status === 201 || carolWrite.status === 200, `the proposal holds nothing: ${carolWrite.status}`);
+      const session = { base: BASE, token: opAgent.token, label: 'e2e-usage-watch-steps-cli' } as unknown as McpSession;
+      const decline = await callToolOnCli(session, 'aimeat_admin_usage_watch_steps', { action: 'decline', id: limit.data.step.id });
+      assert(decline && !decline.isError && decline.data.step.status === 'declined', `decline on the CLI: ${decline?.text.slice(0, 300)}`);
+      const list = await callToolOnCli(session, 'aimeat_admin_usage_watch_steps', { action: 'list', status: 'declined' });
+      assert(list && !list.isError && list.data.steps.some((x: any) => x.id === limit.data.step.id), 'the CLI lists it');
+      const lift = await callTool(s, 'aimeat_admin_usage_watch_steps', { action: 'lift', id: block.data.step.id });
+      assert(!lift.isError && lift.data.step.status === 'lifted', `lift over MCP: ${lift.text.slice(0, 200)}`);
+    });
+
+    console.log('\nShadow mode, and a moderator\'s decision');
+    await test('11. In shadow mode a finding lists what live mode would do, and no step holds anyone', async () => {
+      const held = await api('/v1/admin/usage-watch/steps', operator.token, { body: { kind: 'block_source', target: { source: '198.19.0.0/24' }, reason: 'held before shadow', hours: 1 } });
+      assert(held.status === 200 && held.body.data.step.status === 'active', 'a block holds in live mode');
+      assert((await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.19.0.5' })).body?.error?.code === 'SOURCE_BLOCKED', 'and refuses');
+      const set = await setConfig(operator.token, [{ path: 'usage_watch.mode', value: 'shadow' }]);
+      assert(set.status === 200, `shadow: ${set.status}`);
+      assert((await hit(sim, '/v1/catalogue/search?q=x', { ip: '198.19.0.6' })).body?.error?.code !== 'SOURCE_BLOCKED', 'in shadow mode nothing holds');
+      const before = (await stepsNow(operator.token)).length;
+      await passwordGuessing(sim, '192.0.2.9', `ghost2${stamp}`, 9);
+      const f = await waitFor(async () => {
+        const items = (await api('/v1/admin/usage-watch/findings?rule=uw-password-guessing&limit=50', operator.token)).body.data.items;
+        return items.find((x: any) => x.source === '192.0.2.0/24');
+      });
+      assert(f && f.mode === 'shadow' && f.steps?.some((p: any) => p.kind === 'block_source' && !p.step), `the finding lists what would be done: ${short(f)}`);
+      assert((await stepsNow(operator.token)).length === before, 'and no step was taken');
+    });
+
+    await test('12. A flag a moderator upholds tells the content\'s owner why and how to appeal (E6)', async () => {
+      const w = await api('/v1/memory', bob.token, { body: { key: `note.${stamp}`, value: { text: 'x' }, visibility: 'public' } });
+      assert(w.status === 201 || w.status === 200, `bob's record: ${w.status}`);
+      const flag = await api('/v1/flags', carol.token, { body: { targetType: 'memory', targetId: `${bob.ghii}::note.${stamp}`, reason: 'spam', description: 'the steps suite' } });
+      assert(flag.status === 201, `flag: ${flag.status} ${short(flag.body)}`);
+      assert(!(await notificationsOf(bob.token)).includes('flag_actioned'), 'nothing before a decision');
+      const d = await api(`/v1/flags/${flag.body.data.id}`, operator.token, { method: 'PUT', body: { status: 'actioned' } });
+      assert(d.status === 200, `uphold: ${d.status} ${short(d.body)}`);
+      const n = await waitFor(async () => { const all = await notificationsOf(bob.token); return all.includes('flag_actioned') ? all : undefined; });
+      assert(n && n.includes(flag.body.data.id), 'the owner is told, with the flag to appeal');
+    });
+  } finally {
+    server.kill('SIGTERM');
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+
+await main().catch(err => { console.error(err); process.exit(1); });

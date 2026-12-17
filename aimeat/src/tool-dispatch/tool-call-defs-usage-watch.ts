@@ -7,10 +7,11 @@
  * @structure usageWatchCliTools[]
  * @usage import { usageWatchCliTools } from './tool-call-defs-usage-watch.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-17 -- aimeat_admin_usage_watch_steps and aimeat_usage_watch_mine (slice 5).
  *   v1.0.0 -- 2026-12-17 -- Initial: aimeat_admin_usage_watch and aimeat_admin_usage_watch_decide.
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalNumber, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalNumber, optionalRecord, query } from './tool-call-helpers.js';
 
 export const usageWatchCliTools: ConnectCliToolDefinition[] = [
     {
@@ -47,6 +48,38 @@ export const usageWatchCliTools: ConnectCliToolDefinition[] = [
             const cls = optionalString(input, 'class'); if (cls !== undefined) body.class = cls;
             const note = optionalString(input, 'note'); if (note !== undefined) body.note = note;
             return client.post(`/v1/admin/usage-watch/findings/${encodeURIComponent(requiredString(input, 'id'))}/decide`, body);
+        },
+    },
+    {
+        // → GET /v1/admin/usage-watch/steps, POST /v1/admin/usage-watch/steps, or POST .../steps/:id/decide
+        name: 'aimeat_admin_usage_watch_steps',
+        handler: ({ client }, input) => {
+            const action = requiredString(input, 'action');
+            if (action === 'list') return client.get(`/v1/admin/usage-watch/steps${query({ status: optionalString(input, 'status') })}`);
+            if (action === 'take' || action === 'request') {
+                const body: JsonObject = { kind: requiredString(input, 'kind'), target: optionalRecord(input, 'target') ?? {}, external: action === 'request' };
+                const reason = optionalString(input, 'reason'); if (reason !== undefined) body.reason = reason;
+                const hours = optionalNumber(input, 'hours'); if (hours !== undefined) body.hours = hours;
+                const delay = optionalNumber(input, 'delay_ms'); if (delay !== undefined) body.delay_ms = delay;
+                const defer = optionalNumber(input, 'defer_hours'); if (defer !== undefined) body.defer_hours = defer;
+                const finding = optionalString(input, 'finding'); if (finding !== undefined) body.finding = finding;
+                return client.post('/v1/admin/usage-watch/steps', body);
+            }
+            const body: JsonObject = { decision: action === 'answer' ? 'answer' : action };
+            const defer = optionalNumber(input, 'defer_hours'); if (defer !== undefined) body.defer_hours = defer;
+            const answer = optionalString(input, 'answer'); if (answer !== undefined) body.answer = answer;
+            return client.post(`/v1/admin/usage-watch/steps/${encodeURIComponent(requiredString(input, 'id'))}/decide`, body);
+        },
+    },
+    {
+        // → GET /v1/usage-watch/mine, or POST /v1/usage-watch/mine/:id/review
+        name: 'aimeat_usage_watch_mine',
+        handler: ({ client }, input) => {
+            const action = optionalString(input, 'action') ?? 'list';
+            if (action === 'review') {
+                return client.post(`/v1/usage-watch/mine/${encodeURIComponent(requiredString(input, 'id'))}/review`, { note: requiredString(input, 'note') });
+            }
+            return client.get('/v1/usage-watch/mine');
         },
     },
 ];

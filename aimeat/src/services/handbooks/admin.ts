@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-17 -- Typical uses: the usage watch's findings and steps (aimeat_admin_usage_watch, _decide, _steps).
  *   2026-12-15 -- SSO: an agent changes the mcp_ fields while the grant is on; create's restore and the
  *     organism owners' notice (the developer's decisions of 2026-12-15).
  *   2026-12-15 -- The incidents with entries name the usernames an erasure keeps reserved
@@ -635,6 +636,12 @@ the operator says. The incident is resolved with the last entry.
   lead with whose money each figure is rather than with the largest number in the payload.
 - Answer "is anything happening to us": \`aimeat_admin_statistics\` for the period and the week before
   it, then \`aimeat_admin_security_overview\` if the refusals are flat across a weekend.
+- Answer "is someone attacking or misusing the node": \`aimeat_admin_usage_watch\` (the open findings,
+  most severe first; one finding, or one caller's or network's timeline), and say what each finding rests
+  on in plain words before \`aimeat_admin_usage_watch_decide\` confirms, dismisses or corrects it. The
+  steps that follow a finding (mark, slow, block one act or a network, stop an agent, limit an account to
+  reading) are \`aimeat_admin_usage_watch_steps\`: approve, decline or lift only on the operator's word,
+  and say whose account a step holds. Off by default: the operator switches it on, in shadow mode first.
 - Answer "what knowledge is on this node, and what has nobody looked at": \`aimeat_admin_knowledge\`,
   leading with the total and the shape rather than with the first page of names.
 - Answer "is our federation healthy, does anything need me": \`aimeat_admin_federation\`, reading

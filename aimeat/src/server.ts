@@ -13,6 +13,7 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-17 — usageWatchGuard() after the trail recorder: the usage watch's steps that hold now.
  *   2026-12-17 — usageWatchRecorder() after the refusal recorder: the 404 and 429 answers to the usage
  *     watch, nothing while it is off (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-15 — httpsSignInOnly(): on a node whose base URL is https, a sign-in over plain http is
@@ -100,6 +101,7 @@ import { requestIdMiddleware } from './middleware/request-id.js';
 import { trailRecorder } from './middleware/trail-recorder.js';
 import { refusalRecorder } from './middleware/refusal-recorder.js';
 import { usageWatchRecorder } from './middleware/usage-watch-recorder.js';
+import { usageWatchGuard } from './middleware/usage-watch-guard.js';
 import { httpsSignInOnly } from './middleware/https-sign-in.js';
 import { subdomainMiddleware } from './middleware/subdomain.js';
 import { appDomainRedirect } from './middleware/app-domain-redirect.js';
@@ -341,6 +343,11 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // Every authenticated REST change is a line in the place's trail (middleware/trail-recorder.ts).
   // After optionalAuth, so the line names the caller; it is written when the response finishes.
   app.use(trailRecorder(config, () => storageForCors));
+
+  // The usage watch's steps that hold now (middleware/usage-watch-guard.ts): a blocked network, a
+  // slowed caller, an account limited to reading. After optionalAuth, so a signed-in person is told
+  // apart from an unsigned request; after the trail recorder, so a refused write is in the trail.
+  app.use(usageWatchGuard(config.nodeId));
 
   // Rewrite /v1/agents/me/... to /v1/agents/{agentName}/... when the caller is an
   // agent. The handbook tells agents to use "/me/" everywhere; this middleware

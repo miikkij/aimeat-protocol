@@ -21,6 +21,8 @@
  *   const out = await reviewAppeal({ storage, config }, req.auth!, id, { decision, note });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A flag decided as actioned tells the content's owner why and how to appeal,
+ *     as the privacy notice's section 13 promises.
  *   v1.0.1 — 2026-11-19 — getContentOwner finds a bare key by key (listMemoryKeysByPrefix), not by
  *     reading every agent and asking each one.
  *   v1.0.0 — 2026-11-19 — Initial: moved out of routes/flags.ts and routes/appeals.ts for the MCP
@@ -29,7 +31,9 @@
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { resolveIdentity, isForeignPrincipal, isValidGAII } from '../../utils/gaii.js';
+import { resolveIdentity, isForeignPrincipal, isValidGAII, ownerGhiiOf } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
+import { notify } from '../notify.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { archiveRoleOf } from '../archive.js';
@@ -105,7 +109,33 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
 
     const now = new Date().toISOString();
     const updated = await storage.updateFlag(id, { status: newStatus as typeof VALID_REVIEW_STATUSES[number], reviewedBy: auth.sub, reviewedAt: now });
+    // A decision against the content tells its owner why and how to appeal, as the privacy notice
+    // promises (section 13). Before 2026-12-17 the owner heard nothing (usage watch brief, E6).
+    if (newStatus === 'actioned' && existing.status !== 'actioned') await tellContentOwner(deps, existing);
     return { ok: true as const, flag: updated, existing };
+}
+
+const FLAG_REASON_WORDS: Record<string, string> = {
+    unreliable: 'it was judged unreliable', inappropriate: 'it was judged inappropriate', illegal: 'it was judged illegal',
+    spam: 'it was judged spam', other: 'of a report the moderator upheld',
+};
+
+/** Tell the owner of flagged content that a moderator acted on it: why, and how to appeal. Never throws. */
+async function tellContentOwner(deps: Deps, flag: { id: string; targetType: string; targetId: string; reason: string }): Promise<void> {
+    try {
+        const owner = await getContentOwner(deps.storage, flag.targetType, flag.targetId);
+        if (!owner) return;
+        const ghii = ownerGhiiOf(owner);
+        const why = FLAG_REASON_WORDS[flag.reason] ?? FLAG_REASON_WORDS.other;
+        await notify(deps.storage, ghii, {
+            type: 'flag_actioned',
+            title: 'A moderator acted on your content',
+            body: `Your ${flag.targetType.replace('_', ' ')} was hidden because ${why}. You can appeal once, in your own words: ask your AI to appeal flag ${flag.id}, or POST /v1/flags/${flag.id}/appeal.`,
+            i18n: { key: 'flag_actioned', vars: { target: flag.targetType, reason: flag.reason, flag: flag.id } },
+        });
+    } catch (err) {
+        logger.warn('moderation: the content owner could not be told of a decision', { flag: flag.id, error: String(err) });
+    }
 }
 
 /**

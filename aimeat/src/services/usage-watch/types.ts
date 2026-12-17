@@ -16,8 +16,10 @@
  *   shape, so a new kind of use takes a setting and no release (B7), and a rule reads as a Sigma rule
  *   to anyone who knows one (F4). Every rule names its ATT&CK, ATLAS and OWASP tags (F3).
  * @structure WatchStream · WatchEvent · WatchClass · WatchSeverity · Matcher · WatchRule · WatchRuleSetting ·
- *   EvidenceLine · WatchFinding · SEVERITY_RANK · CLASSES · SEVERITIES
+ *   EvidenceLine · WatchFinding · SEVERITY_RANK · CLASSES · SEVERITIES · StepKind · STEP_KINDS ·
+ *   NEVER_AUTOMATIC · StepPolicyItem · WatchStep
  * @version-history
+ *   v1.1.0 — 2026-12-17 — The steps (E1): StepKind, StepPolicyItem, WatchStep, and a finding's steps.
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 
@@ -170,4 +172,75 @@ export interface WatchFinding {
   corrected?: { class: WatchClass; by: string; at: string; note?: string };
   /** The incident a confirmed finding opened (D4). */
   incident?: string;
+  /**
+   * The steps the step policy names for this finding. In live mode each is a step taken or proposed
+   * (its id in `step`); in shadow mode only what would have been done, so a week in shadow mode shows
+   * what live mode would do (A6).
+   */
+  steps?: Array<{ kind: StepKind; auto: boolean; hours: number; step?: string }>;
+}
+
+/**
+ * The steps the watch can take (E1), lightest first. None deletes anything or keeps a person from
+ * reading and exporting their own data (E3, E5):
+ * - mark: the caller is marked on the operator's page; nothing changes for them.
+ * - slow: each request from the network or the account waits a moment first.
+ * - block_action: one act (a REST route prefix or an MCP tool) is refused to the account or agent.
+ * - block_source: a network's requests without a valid sign-in are refused; a signed-in person passes.
+ * - stop_agent: one agent is stopped, as its owner stops it; its owner can start it again.
+ * - suspend: the account and its agents may read and export but not write, send or publish.
+ */
+export type StepKind = 'mark' | 'slow' | 'block_action' | 'block_source' | 'stop_agent' | 'suspend';
+export const STEP_KINDS: readonly StepKind[] = ['mark', 'slow', 'block_action', 'block_source', 'stop_agent', 'suspend'];
+/** A step no setting lets the watch take by itself: it limits a person's whole account (E3). */
+export const NEVER_AUTOMATIC: ReadonlySet<StepKind> = new Set(['suspend']);
+
+/** One row of usage_watch.step_policy: which findings get which step. */
+export interface StepPolicyItem {
+  step: StepKind;
+  when: {
+    rule?: string[];
+    class?: WatchClass[];
+    /** The finding's severity is at least this. */
+    severity_gte?: WatchSeverity;
+    /** true: only when no account is among the acts; false: only when one is. */
+    no_account?: boolean;
+    /** true: only when the caller is an agent. */
+    agent?: boolean;
+  };
+  /** How long the step holds; 0 for a mark or a stop that holds until lifted. */
+  hours: number;
+  /** For slow: how long each request waits, in milliseconds. */
+  delay_ms?: number;
+  /** For block_action: the acts refused, comma-separated: an MCP tool name, or `METHOD /path-prefix`. */
+  act?: string;
+}
+
+/** A step: proposed, holding, or over (E1, E2, E4, E7). */
+export interface WatchStep {
+  id: string;
+  kind: StepKind;
+  status: 'proposed' | 'active' | 'lifted' | 'declined' | 'expired';
+  /** What it holds: a network, an account (GHII), an agent (GAII), and for block_action the act. */
+  target: { source?: string; account?: string; actor?: string; act?: string };
+  finding?: string;
+  rule?: string;
+  reason: string;
+  /** Who took or proposed it: `watch` for the step policy, or the principal, and how. */
+  by: string;
+  via: 'policy' | 'operator' | 'external';
+  created_at: string;
+  activated_at?: string;
+  activated_by?: string;
+  /** When it ends by itself; absent for one that holds until lifted. */
+  until?: string;
+  hours: number;
+  delay_ms?: number;
+  ended_at?: string;
+  ended_by?: string;
+  /** The person is told at once, or no earlier than this (a deferral the operator set, E6). */
+  notify_after?: string;
+  notified_at?: string;
+  /** The person asked for the step to be looked at again (E6). */
+  review?: { at: string; by: string; note: string; answered_at?: string; answer?: string };
 }

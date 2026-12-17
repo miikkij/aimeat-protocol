@@ -2792,6 +2792,9 @@ const ALL_SUITES = [
     // The usage watch's findings out through the security export: the four formats on syslog, the
     // signed webhook, the part export off, and a broken receiver recorded as a finding.
     'test/e2e-usage-watch-export.ts',
+    // The usage watch's steps on simulated attacks: a network blocked and slowed, an account limited
+    // to reading after approval, an agent stopped, an outside tool's request, and every one lifted.
+    'test/e2e-usage-watch-steps.ts',
     // A leaving person's handover: topics, the decision in person, the team's documents, the
     // operator's counts and the topics it cannot open (NextGen 2026-12 #18).
     'test/e2e-handover.ts',
