@@ -8,7 +8,7 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
- *   2026-12-17 — Both validators compile a schema's patterns with schemaRegExp (services/schema-pattern.ts):
+ *   2026-12-17 — Both validators compile a schema's patterns with schemaRegExp (utils/schema-pattern.ts):
  *     a short input runs natively and a longer one, or any input of a pattern stored with an unsafe
  *     shape, under a time limit; validateSchemaItself refuses such a shape with SCHEMA_PATTERN_UNSAFE
  *     (secaudit 2026-12, portion 25, F-266b9b6454).
@@ -52,7 +52,7 @@ import { logger } from '../utils/logger.js';
 import { registerInputFormats } from './input-formats.js';
 import type { AudienceAuth } from './audience.js';
 import { csmLockHiddenFromWriter } from './csm/readers.js';
-import { schemaPatternRefusal, schemaRegExp, withPatternBudget } from './schema-pattern.js';
+import { schemaPatternRefusal, schemaRegExp, withPatternBudget } from '../utils/schema-pattern.js';
 
 // CJS-ESM interop: ajv and ajv-formats are CJS packages
 const require = createRequire(import.meta.url);
@@ -66,7 +66,7 @@ const addFormats = formatsPkg.default ?? formatsPkg;
 
 
 // Every `pattern`, `patternProperties` key and `propertyNames` pattern a schema holds is compiled by
-// schemaRegExp (services/schema-pattern.ts), not by a native RegExp: a schema is written by one account
+// schemaRegExp (utils/schema-pattern.ts), not by a native RegExp: a schema is written by one account
 // and run against what another sends, and a pattern with a nested repeat held the main thread for
 // seconds on 30 characters (F-266b9b6454). Both validators below take it.
 const ajv = new AjvClass({ allErrors: true, verbose: true, code: { regExp: schemaRegExp } }) as {
@@ -213,7 +213,7 @@ export function validateValueAgainstSchema(
   if (exceedsMaxDepth(value, 64)) {
     return { ok: false, errors: ['/ value is nested too deeply (max 64 levels)'] };
   }
-  // One share of timed pattern matching for both passes over this value (services/schema-pattern.ts).
+  // One share of timed pattern matching for both passes over this value (utils/schema-pattern.ts).
   return withPatternBudget(() => {
     if (first(value) as boolean) return { ok: true };
 
@@ -415,7 +415,7 @@ export function exceedsMaxDepth(value: unknown, max: number): boolean {
 
 /**
  * Why a schema may not be stored, or null: it does not compile, or it holds a pattern whose shape can
- * take exponential time (SCHEMA_PATTERN_UNSAFE, services/schema-pattern.ts). Asked where a schema is
+ * take exponential time (SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts). Asked where a schema is
  * written (a lock on a key, an app's workspace schemas and config, an AI function), never where a
  * stored one runs: a stored pattern keeps compiling and runs under a time limit.
  */

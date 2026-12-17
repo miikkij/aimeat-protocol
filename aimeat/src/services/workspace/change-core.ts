@@ -78,7 +78,7 @@ import { attachedAsParticipant } from '../organism/agent-access.js';
 import { fenceChangeRefusal } from '../fenced-space.js';
 import { workspaceHolder } from '../organism/own-namespace.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
-import { schemaPatternRefusal } from '../schema-pattern.js';
+import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 
 /**
  * Who is asking, in the terms the rules decide on. `principal` is the full identity (GHII or GAII).
@@ -211,7 +211,7 @@ export function validateSpaceRequest(rawSpaces: unknown, rawSchemas: unknown): S
             if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return { error: `The schema for "${ns}" must be a JSON Schema object.` };
             if (JSON.stringify(schema).length > MAX_SCHEMA_CHARS) return { error: `The schema for "${ns}" is larger than ${MAX_SCHEMA_CHARS} characters.` };
             // Every member's write runs the schema's patterns (F-266b9b6454): a shape that can take
-            // exponential time is refused here, with its reason (services/schema-pattern.ts).
+            // exponential time is refused here, with its reason (utils/schema-pattern.ts).
             const unsafe = schemaPatternRefusal(schema, `The schema for "${ns}"`);
             if (unsafe) return { error: `${unsafe.code}: ${unsafe.message}` };
             schemas[ns] = schema as Record<string, unknown>;

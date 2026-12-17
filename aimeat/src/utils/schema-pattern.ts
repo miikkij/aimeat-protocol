@@ -1,5 +1,5 @@
 /**
- * @file src/services/schema-pattern.ts
+ * @file src/utils/schema-pattern.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The one way a JSON schema's `pattern` (and a `patternProperties` or `propertyNames`
@@ -12,7 +12,7 @@
  *   pattern into a native RegExp and ran it on the node's main thread with no limit, so `^(a+)+$`
  *   against 30 characters held every request on the node for seconds, and 40 characters for hours.
  *   The node already had the two defences for an account's regular expression
- *   (services/classification/regex-safety.ts); a schema's pattern did not go through them.
+ *   (utils/regex-safety.ts); a schema's pattern did not go through them.
  *
  *   WHERE A SCHEMA IS WRITTEN: schemaPatternReason() and unsafeSchemaPatterns() refuse a pattern with
  *   a shape that can take exponential time (a repeat inside a repeat, overlapping alternatives under a
@@ -45,11 +45,13 @@
  *   new Ajv({ code: { regExp: schemaRegExp } });
  *   const refused = schemaPatternRefusal(schema, 'The schema'); if (refused) return fail(refused.status, refused.code, refused.message);
  * @version-history
+ *   v1.0.1 — 2026-12-17 — Moved from services/ to utils/ with regex-safety.ts, so the classification
+ *     family's index reaches it without an import cycle; the budget is charged with the thread's CPU
+ *     time.
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 25, F-266b9b6454).
  */
-import { performance } from 'node:perf_hooks';
-import { logger } from '../utils/logger.js';
-import { regexBackReferences, regexDegree, testWithin, unsafeRegexReason } from './classification/regex-safety.js';
+import { logger } from './logger.js';
+import { regexBackReferences, regexDegree, testWithin, unsafeRegexReason } from './regex-safety.js';
 
 /** The code a refused pattern is named with, in every message that refuses one. */
 export const SCHEMA_PATTERN_UNSAFE = 'SCHEMA_PATTERN_UNSAFE' as const;
@@ -234,13 +236,16 @@ export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
         }
         return false;
       }
-      const started = performance.now();
+      // The budget is charged with this thread's CPU time, not the wall clock: a busy machine must
+      // not spend a caller's budget on time the thread did not run (check:load-dependent-timing).
+      const started = process.threadCpuUsage();
       try {
         const hit = testWithin(re, s, Math.min(MATCH_LIMIT_MS, left));
         if (hit === null) noteOnce(pattern, 'a match reached its time limit and answers "does not match"', { length: s.length, limitMs: MATCH_LIMIT_MS });
         return hit === true;
       } finally {
-        charge(performance.now() - started);
+        const used = process.threadCpuUsage(started);
+        charge((used.user + used.system) / 1000);
       }
     },
   };

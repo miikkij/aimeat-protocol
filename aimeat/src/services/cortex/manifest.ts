@@ -20,7 +20,7 @@
  */
 import { parse as parseYaml } from 'yaml';
 import { createRequire } from 'node:module';
-import { schemaPatternRefusal } from '../schema-pattern.js';
+import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 import type {
   CortexExtensionRecord,
   CortexComponent,
@@ -267,7 +267,7 @@ function validateSchemaComponent(
     warnings.push(`components[${index}]: embedded JSON Schema has issues: ${(err as Error).message}`);
   }
   // The schema becomes a lock that every write under its key runs (F-266b9b6454): a pattern with a
-  // shape that can take exponential time is an error, with its reason (services/schema-pattern.ts).
+  // shape that can take exponential time is an error, with its reason (utils/schema-pattern.ts).
   const unsafe = schemaPatternRefusal(comp.schema, `components[${index}]: the schema`);
   if (unsafe) {
     errors.push(`${unsafe.code}: ${unsafe.message}`);

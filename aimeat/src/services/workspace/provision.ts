@@ -60,7 +60,7 @@ import { validateMemoryWrite } from '../schema-validator.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
 import { workspaceTarget } from '../classification/containers.js';
 import { updateRecord } from '../record-cas.js';
-import { schemaPatternRefusal } from '../schema-pattern.js';
+import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 
 /** An organism's workspace registry record, as stored. */
 const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
@@ -166,7 +166,7 @@ export async function provisionWorkspace(
 
   const schemaMap = input.schemas ?? {};
   // Every member's write runs the schemas' patterns (F-266b9b6454): a shape that can take exponential
-  // time is refused before anything is written (services/schema-pattern.ts).
+  // time is refused before anything is written (utils/schema-pattern.ts).
   for (const [namespace, schema] of Object.entries(schemaMap)) {
     const unsafe = schema && typeof schema === 'object' ? schemaPatternRefusal(schema, `The schema for "${namespace}"`) : null;
     if (unsafe) throw new WorkspaceProvisionError(`${unsafe.code}: ${unsafe.message}`);

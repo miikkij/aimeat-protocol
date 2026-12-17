@@ -1135,7 +1135,6 @@
     "src/services/app/delete-sweep.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 2,
-        "getMemory": 1,
         "listStorageFiles": 1,
         "listAllMemoryByKeyShape": 1
       },
@@ -1232,12 +1231,19 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Template proposal manifests, listed to and read by their owner."
     },
+    "src/services/app/platform-records.ts": {
+      "reads": {
+        "listMemoryKeysByPrefix": 1,
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-17 (security review portion 25). The one list of an app's per-app platform record namespaces, which the transfer and the app delete share: it lists the keys of one app's records (current and older key format) and reads a legacy record's appId to decide whether it is this app's, in order to move or delete them. No value is shown to anyone or sent to a model."
+    },
     "src/services/app/tool-interfaces.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 4,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tool interface schema snapshots and the latest pointer."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tool interface schema snapshots and the latest pointer. 2026-12-17 (security review portion 25): one more read of the same records, the slot a frozen version is created in only when free, in the provider's own namespace."
     },
     "src/services/app/tool-invoke-keep.ts": {
       "reads": {
@@ -1268,16 +1274,16 @@
     "src/services/app/transfer/offers.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemoryKeysByPrefix": 1
+        "listAllMemoryByKeyShape": 1
       },
-      "why": "Written 2026-12-08 (app space phase 3). The offers to move an app, held under the platform namespace app-transfer: records about apps, not content, answered only to the offer's two parties and an operator by service.ts."
+      "why": "Written 2026-12-08 (app space phase 3). The offers to move an app, held under the platform namespace app-transfer: records about apps, not content, answered only to the offer's two parties and an operator by service.ts. Since 2026-12-17 (security review portion 25) the listing reads only the offers whose key names the account."
     },
     "src/services/app/transfer/steps.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 6,
-        "getMemory": 4
+        "getMemory": 5
       },
-      "why": "Written 2026-12-08 (app space phase 3). An accepted move reads the app's own records (platform records, checkpoints, the data map, compliance documents) only to write them again under the new owner; nothing is shown to a reader, and the content keeps its labels."
+      "why": "Written 2026-12-08 (app space phase 3). An accepted move reads the app's own records (platform records, checkpoints, the data map, compliance documents) only to write them again under the new owner; nothing is shown to a reader, and the content keeps its labels. Since 2026-12-17 (security review portion 25) it also reads the roster records stored under the older key format, to move them too."
     },
     "src/services/app/transfer/sweeps.ts": {
       "reads": {
@@ -1288,7 +1294,7 @@
     },
     "src/services/app/workspaces.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-10-02 (package sale design, phase 4), the node's own read: the record of which organism and workspace ids an install made for an installed app's declared contracts. Ids only, served to the app beside its public config; no content of the workspace."
     },

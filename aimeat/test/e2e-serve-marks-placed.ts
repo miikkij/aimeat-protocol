@@ -75,6 +75,15 @@ try {
     assert(raw.status === 200 && !stored.includes('id="aimeat-app-badge"'), `the stored source has no node marks (${raw.status})`);
   });
 
+  await test('bob, another account, may not publish over alice\'s app; her served page stays as it was', async () => {
+    const bob = await registerOwner(BASE, `smpb${stamp}`); owners.push(bob);
+    const before = await served(MARKER_FILE);
+    const r = await json('/v1/apps', { method: 'POST', headers: auth(bob.token),
+      body: JSON.stringify({ owner: alice.name, filename: MARKER_FILE, mime_type: 'text/html', content: b64(PLAIN_HTML), name: MARKER_FILE, description: 'Not bob\'s.' }) });
+    assert(r.status === 403, `bob publishes over alice's app: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert(await served(MARKER_FILE) === before, 'alice\'s served page did not change');
+  });
+
   await test('an app whose script holds a malformed cortex library address is published, and reads back', async () => {
     const r = await publish(CORTEX_FILE, CORTEX_HTML);
     assert(r.status === 201, `publish ${r.status} ${JSON.stringify(r.body?.error)}`);

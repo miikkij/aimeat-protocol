@@ -90,7 +90,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
-import { schemaRegExp, type SchemaRegExp } from '../../services/schema-pattern.js';
+import { schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
 import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader } from '../../services/workspace/meta.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/fenced-space.js';
@@ -204,7 +204,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
     const listed = new Set(Object.keys((schema.properties as Record<string, unknown> | undefined) ?? {}));
     const patterns: SchemaRegExp[] = [];
     for (const p of Object.keys((schema.patternProperties as Record<string, unknown> | undefined) ?? {})) {
-      // The validator's own engine (services/schema-pattern.ts), so this answer is the one the submit
+      // The validator's own engine (utils/schema-pattern.ts), so this answer is the one the submit
       // gets, and a pattern with a shape that can take exponential time runs under a time limit here too.
       // A pattern this engine cannot compile cannot admit a name at submit time either, so it admits none here.
       try { patterns.push(schemaRegExp(p, 'u')); } catch (err) { logger.warn('intake form: uncompilable patternProperties key admits nothing', { namespace, pattern: p, error: String(err) }); }

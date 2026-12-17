@@ -23,7 +23,7 @@
  *   mismatch or from MORSEL_PRICE_NAMES_REMOVED_IN; services/toll-morsels-names.ts).
  *
  *   An app tool manifest is also refused when a tool's inputSchema holds a pattern with a shape that
- *   can take exponential time (400 SCHEMA_PATTERN_UNSAFE, services/schema-pattern.ts), on every node
+ *   can take exponential time (400 SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts), on every node
  *   version: the doors that write the manifest are the ones listed above.
  * @version-history
  *   2026-12-17 — A tool manifest whose inputSchema holds an unsafe pattern is refused with
@@ -36,7 +36,7 @@
 import { MORSEL_PRICE_FIELDS_REMOVED_IN, legacyMorselFieldsLive } from '../config/pacing.js';
 import { legacyToolPriceRefusal } from '../models/app-tool-schemas.js';
 import { normalizeKnowledgeSharing, type TollNameRefusal } from './toll-morsels-names.js';
-import { schemaPatternRefusal, type SCHEMA_PATTERN_UNSAFE } from './schema-pattern.js';
+import { schemaPatternRefusal, type SCHEMA_PATTERN_UNSAFE } from '../utils/schema-pattern.js';
 
 export interface LegacyPacingWriteRefusal {
   ok: false;
@@ -47,7 +47,7 @@ export interface LegacyPacingWriteRefusal {
 
 /**
  * An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take
- * exponential time (services/schema-pattern.ts). The node checks every call's input against that
+ * exponential time (utils/schema-pattern.ts). The node checks every call's input against that
  * schema, so such a pattern let one publisher hold the node with one call (F-266b9b6454). Every door
  * that writes `apps.{app}.tools` asks this function, aimeat_app_tools_publish and its REST and CLI
  * twins through the shared memory write, so the refusal is the same on each. Only the inputSchema is

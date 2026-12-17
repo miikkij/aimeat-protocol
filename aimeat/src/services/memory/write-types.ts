@@ -198,7 +198,7 @@ export type MemoryWriteResult =
             // The same source carrying the old morsel price on a node at 4.0.0 or later.
             | 'MORSEL_PRICE_REMOVED'
             // An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take
-            // exponential time (services/schema-pattern.ts, legacy-pacing-write.ts).
+            // exponential time (utils/schema-pattern.ts, legacy-pacing-write.ts).
             | 'SCHEMA_PATTERN_UNSAFE'
             // A knowledge package manifest whose sharing.toll_morsels and deprecated
             // sharing.morsel_price disagree, or whose amount is not a number of at least 0.

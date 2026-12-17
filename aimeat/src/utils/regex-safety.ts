@@ -1,5 +1,5 @@
 /**
- * @file src/services/classification/regex-safety.ts
+ * @file src/utils/regex-safety.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Keeps a detection rule's regular expression from stopping the node (TARGET-082, the
@@ -31,13 +31,15 @@
  *
  *   3. regexDegree(pattern, flags): the power of the input length that bounds one match of a pattern
  *      the static check passes, so a caller can run a short input natively and a longer one under
- *      testWithin (services/schema-pattern.ts, for a JSON schema's `pattern`).
+ *      testWithin (utils/schema-pattern.ts, for a JSON schema's `pattern`).
  * @structure unsafeRegexReason() · testWithin() · regexDegree() · regexBackReferences() · internal: Ranges, Atom, parser, checks
  * @usage
  *   const why = unsafeRegexReason(rule.pattern, rule.flags); if (why) problems.push(why);
  *   const hit = testWithin(re, text, 25);   // true, false, or null when the limit was reached
  * @version-history
- *   2026-12-17 — regexDegree() and regexBackReferences(), read by services/schema-pattern.ts, which runs
+ *   2026-12-17 — Moved from services/classification/ to utils/ unchanged; classification/regex-safety.ts
+ *     re-exports it, so the classification family and utils/schema-pattern.ts share it without a cycle.
+ *   2026-12-17 — regexDegree() and regexBackReferences(), read by utils/schema-pattern.ts, which runs
  *     a JSON schema's `pattern` (secaudit 2026-12, portion 25, F-266b9b6454).
  *   v1.0.2 — 2026-10-27 — The parser throws when a closing character it moves to is missing (\k<, \p{,
  *     \u{, (?< and (? without a closer) and when a pass of alts() or klass() reads nothing, so the check
@@ -49,7 +51,7 @@
  *   v1.0.0 — 2026-09-29 — Initial (TARGET-082 review, ReDoS).
  */
 import vm from 'node:vm';
-import { logger } from '../../utils/logger.js';
+import { logger } from './logger.js';
 
 // ─── Character sets as code point ranges ────────────────────────────────────────────────────────
 
