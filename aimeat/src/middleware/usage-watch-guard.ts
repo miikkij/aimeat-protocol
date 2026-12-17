@@ -19,11 +19,13 @@
  * @usage app.use(optionalAuth(...)); app.use(usageWatchGuard(config.nodeId));
  * @version-history
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
+ *   v1.0.2 — 2026-12-17 — The caller is named by resolveIdentity, so an owner session is its GHII, not the bare name.
  *   v1.0.1 — 2026-12-17 — The purpose surfaces /v2/mcp/<role> are held in the tool wrapper like /v1/mcp; paths are read as the router folds them.
  */
 import type { Request, Response, NextFunction } from 'express';
 import { error } from './envelope.js';
 import { routePathKey } from './route-path-key.js';
+import { resolveIdentity } from '../utils/gaii.js';
 import { accountHold, actionHold, holdMessage, isReadingRequest, slowFor, sourceBlock } from '../services/usage-watch/steps-enforce.js';
 
 /** The MCP endpoints, the purpose surfaces /v2/mcp/<role> included: their calls are held per tool in the tool wrapper. */
@@ -34,7 +36,7 @@ export function usageWatchGuard(nodeId: string) {
     const ip = req.ip ?? req.socket?.remoteAddress ?? '';
     const auth = req.auth;
     const signedIn = !!auth && !auth.anonymous;
-    const principal = signedIn ? auth.sub : '';
+    const principal = signedIn ? resolveIdentity(auth, nodeId) : '';
     const account = signedIn && auth.owner ? (auth.owner.includes('@') ? auth.owner : `${auth.owner}@${nodeId}`) : '';
 
     if (!signedIn) {

@@ -327,7 +327,7 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // The 404 and 429 answers to the usage watch (services/usage-watch/watch.ts), which no other record
   // keeps. Before optionalAuth and every limiter, so a 429 any of them answers is seen; the caller is
   // read when the response finishes, after optionalAuth set it. Nothing while the watch is off.
-  app.use(usageWatchRecorder());
+  app.use(usageWatchRecorder(config.nodeId));
 
   // On an https node a sign-in that arrives over plain http is refused before its route reads
   // anything (middleware/https-sign-in.ts). After the refusal recorder, so the refusal is logged.
