@@ -18,7 +18,7 @@
       "digest": "sha256:1e62cc30c80366e010b8ac42"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:f502310d94663d37823ea01c"
+      "digest": "sha256:562125da9451d10a518e39ef"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-16",
@@ -107,7 +107,7 @@
       "digest": "sha256:a912aa397b717c8872d8a738"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:97abceff77a2c07a98a408c7"
+      "digest": "sha256:09030e3f33076c5c00f2ecba"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-16",
@@ -855,7 +855,7 @@
     "2. Accounts and sign-in": {
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
       "aimeat/src/services/external-login.ts": "4f71d0808941a7ee",
-      "aimeat/src/services/oidc-providers.ts": "3c5b35a7e91692e0",
+      "aimeat/src/services/oidc-providers.ts": "edeb36484413fd7c",
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/services/login-link.ts": "43257f552e081713",
@@ -972,7 +972,7 @@
       "aimeat/src/services/open-items.ts": "7f41fc9dab8fd03a"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "dcf7594f9cd6bfb9",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "94526570911db7bf",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "29d68da95f09792c",
