@@ -24,6 +24,9 @@ import type { AimeatConfig } from '../../src/config.js';
 import { registerSessionAuth } from '../../src/auth/node-auth.js';
 import { writePrivateRecord, listMembers, NS_PLAN, planKey } from '../../src/services/app/members.js';
 import { approveMember } from '../../src/services/app/member-approve.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('app-seat-lock-window-edge');
 
 const PROVIDERS = ['sqlite', 'postgres-kysely'].filter(n => n === 'sqlite' || !!process.env.DATABASE_URL);
 
