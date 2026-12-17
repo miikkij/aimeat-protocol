@@ -18,6 +18,7 @@
  *   - mutation routes: validate + persist mutable config, emit change events
  *
  * @version-history
+ *   2026-12-17 -- A reset of a usage watch setting is signalled to the usage watch (services/usage-watch/config-signal.ts).
  *   2026-11-26 -- DELETE /v1/admin/config/agents.operator_services refuses an entry's credential agent
  *     (services/operator-services/config-write.ts; operator services review, S6).
  *   2026-11-26 -- PUT /v1/admin/config and the Consul import run the operator-services sweep with the MCP
@@ -96,6 +97,7 @@ import { operatorServicesAfterSettings } from '../../services/operator-services/
 import { credentialSettingRefusal } from '../../services/operator-services/config-write.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
+import { watchConfigChanges } from '../../services/usage-watch/config-signal.js';
 
 export function adminConfigRouter(
     config: AimeatConfig,
@@ -169,6 +171,8 @@ export function adminConfigRouter(
 
         const actorGaii = resolveIdentity(req.auth!, config.nodeId);
         recordOperatorNodeAct({ operatorGhii: ownerGhiiOf(actorGaii), actorGaii, area: 'config', action: 'reset', meta: { paths: path, count: 1 } });
+        // A reset of one of the watch's own settings is a change the usage watch judges (kind 12).
+        watchConfigChanges(actorGaii, [{ path, old_value: undefined, new_value: undefined }]);
 
         // Recalculate provenance for this field
         if (provenance) {

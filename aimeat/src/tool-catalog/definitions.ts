@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-17 -- usageWatchTools: aimeat_admin_usage_watch and aimeat_admin_usage_watch_decide (definitions/usage-watch.ts).
  *   v1.x -- 2026-12-15 -- organismDeleteTools: aimeat_organism_delete and aimeat_workspace_delete (definitions/organism-delete.ts).
  *   v1.x -- 2026-12-13 -- The tools a home node forwards to a member-account node take `node`
  *     (member-node.ts withMemberNodeField; federation phase 3).
@@ -169,6 +170,7 @@ import { teamTools } from './definitions/teams.js';
 import { organismJoinRequestTools } from './definitions/organism-join-requests.js';
 import { ecosystemAppTools } from './definitions/ecosystem-apps.js';
 import { moderationTools } from './definitions/moderation.js';
+import { usageWatchTools } from './definitions/usage-watch.js';
 import { organismApprovalTools } from './definitions/organism-approvals.js';
 import { organismGroupTools } from './definitions/organism-groups.js';
 import { organismDeleteTools } from './definitions/organism-delete.js';
@@ -291,6 +293,7 @@ const CATALOG: CatalogTool[] = [
     ...csmTools,
     ...ecosystemAppTools,
     ...moderationTools,
+    ...usageWatchTools,
     ...broadcastSummaryTools,
     ...siteTemplateTools,
     ...livingTools,
@@ -332,7 +335,7 @@ export type CatalogTool =
     | (typeof dataProductTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
     | (typeof keyReencryptTools)[number] | (typeof disputeTools)[number] | (typeof csmTools)[number]
-    | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof broadcastSummaryTools)[number]
+    | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof usageWatchTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
     | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number]
     | (typeof financeTools)[number] | (typeof federationNetworkTools)[number];

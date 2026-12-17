@@ -18,6 +18,7 @@
  *   const { webhookDispatcher, stats } = await initProcessBuffers(config, storage);
  *   await flushProcessBuffers(); // at shutdown
  * @version-history
+ *   2026-12-17 — configureUsageWatch, and the findings queue written at shutdown (services/usage-watch/).
  *   2026-12-13 — flushProcessBuffers merges the visibility and behaviour counts still waiting for their
  *     ten-second timer, which a stop lost before (review in portions, unit M3, item M3-14).
  *   2026-12-05 — watchAgentLifecycle: agent writes become security events of the kind `agent`.
@@ -65,6 +66,7 @@ import { runAsNode } from '../utils/gaii.js';
 import { initStats } from '../services/stats.js';
 import { configureAuthAudit } from '../services/auth-audit.js';
 import { configureSiem } from '../services/node-admin/siem-export.js';
+import { configureUsageWatch } from '../services/usage-watch/watch.js';
 import { watchAgentLifecycle } from '../services/agent/lifecycle-events.js';
 import { initTelemetryBuffer } from '../services/telemetry-buffer.js';
 import { initUsageBuffer } from '../services/usage/usage-buffer.js';
@@ -101,6 +103,9 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   // The same refusals, and the other security events, to the organisation's monitoring when the
   // operator named a syslog or OTLP target (services/node-admin/siem-export.ts).
   configureSiem(config);
+  // The usage watch: it reads the usage stream and the refusal log above and judges each act; while
+  // usage_watch.mode is off it reads nothing (services/usage-watch/watch.ts).
+  configureUsageWatch(config, storage);
   // The life of an agent as events of the kind `agent`, read where every agent write ends
   // (services/agent/lifecycle-events.ts).
   watchAgentLifecycle(storage);
@@ -186,6 +191,8 @@ export async function flushProcessBuffers(): Promise<void> {
   await shutdownTelemetryBuffer();
   const { shutdownUsageBuffer } = await import('../services/usage/usage-buffer.js');
   await shutdownUsageBuffer();
+  const { stopFindingsFlush } = await import('../services/usage-watch/findings-store.js');
+  await stopFindingsFlush();
   const { shutdownScopeUse } = await import('../services/scope/use.js');
   await shutdownScopeUse();
   const { shutdownStandingUse } = await import('../services/ai-standing/use.js');

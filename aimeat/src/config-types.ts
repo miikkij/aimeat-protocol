@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-17 — UsageWatchConfig mixed in (config/usage-watch.ts).
  *   2026-12-13 — The federation role, sign-in, member account, open join, book, audience and
  *     availability fields moved verbatim to FederationPeeringConfig (config/types-federation.ts; max-file-lines).
  *   2026-12-11 — SupportUpstreamConfig: the node that answers this node's support (config/support-upstream.ts).
@@ -180,8 +181,9 @@ import type { FileStoreConfig } from './config/file-store.js';
 import type { DataspaceConfig } from './config/dataspace.js';
 import type { SupportUpstreamConfig } from './config/support-upstream.js';
 import type { FederationPeeringConfig } from './config/types-federation.js';
+import type { UsageWatchConfig } from './config/usage-watch.js';
 
-export interface AimeatConfig extends SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**

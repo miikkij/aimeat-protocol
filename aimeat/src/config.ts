@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-17 — usageWatchDefaults(): the usage watch and the address precision (config/usage-watch.ts).
  *   2026-12-15 — federationUnvouchedNetworkTier from AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER (federation phase 5.5).
  *   2026-12-10 — Thirteen AIMEAT_RL_* usage limits (config/usage-limits.ts): emailed invitations, email
  *     lookups, mail and message sends, invitation codes, contact handles, company routes, invitation
@@ -128,6 +129,7 @@ import { parseOperatorServicesEnv } from './config/operator-services.js';
 import { loadConnectionsConfig } from './config/load-connections.js';
 import { loadCompanyPublicConfig } from './config/types-company-public.js';
 import { securityDoorDefaults } from './config/security.js';
+import { usageWatchDefaults } from './config/usage-watch.js';
 import { aiJobDefaults } from './config/ai-jobs.js';
 import { aiModelDefaults } from './config-ai-models.js';
 import { decideDefaults } from './config/decide.js';
@@ -589,6 +591,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     outboundDailyLimit: parseInt(process.env.AIMEAT_OUTBOUND_DAILY_LIMIT ?? '200', 10),
     // The refusal log and the credential-door tarpit (src/config/security.ts).
     ...securityDoorDefaults(),
+    // The usage watch and the address precision (src/config/usage-watch.ts).
+    ...usageWatchDefaults(),
     finvoiceOperator: process.env.AIMEAT_FINVOICE_OPERATOR ?? '',
     finvoiceOperatorUrl: process.env.AIMEAT_FINVOICE_OPERATOR_URL ?? null,
     finvoiceOperatorApiKey: process.env.AIMEAT_FINVOICE_OPERATOR_KEY ?? null,

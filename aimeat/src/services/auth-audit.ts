@@ -33,6 +33,9 @@
  *   configureAuthAudit(config);                       // once, at boot
  *   recordAuthFailure(ctx, { status: 401, code: 'AUTH_REQUIRED', reason: 'no credential' });
  * @version-history
+ *   2026-12-17 — The address is cut to security.ip_precision_v4 / _v6 before the line is written or
+ *     sent, and onAuthFailureRecorded tells the usage watch of every refusal
+ *     (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-11-15 — recordAuthFailure sends the same fields to the organisation's monitoring
  *     (services/node-admin/siem-export.ts, team setup T10), also when the file is off.
  *   2026-10-16 — markRefusalRecorded/refusalMarkOf: a writer marks the response it recorded, so the
@@ -50,6 +53,7 @@ import { dirname } from 'node:path';
 import type { AimeatConfig } from '../config-types.js';
 import { logger } from '../utils/logger.js';
 import { siemEmit } from './node-admin/siem-export.js';
+import { truncateIp } from '../utils/ip-precision.js';
 
 /**
  * Everything about the refused request this log needs, as PLAIN DATA.
@@ -109,11 +113,33 @@ export function refusalMarkOf(response: object): RefusalMark | undefined {
 let filePath = '';
 let maxBytes = 0;
 let warned = false;
+// process-local: the running config, read on every line for the address precision, which an operator
+// changes without a restart (security.ip_precision_v4 / _v6). Null keeps the whole address.
+let precisionFrom: Pick<AimeatConfig, 'ipPrecisionV4' | 'ipPrecisionV6'> | null = null;
+// process-local: the usage watch's listener (services/usage-watch/watch.ts), told of every refusal.
+const listeners: Array<(fields: RefusalLineFields, ts: string) => void> = [];
+
+/** The fields of one refusal line, as the file, the SIEM export and the usage watch get them. */
+export interface RefusalLineFields {
+  status: number; code: string; reason: string; method: string; path: string; ip: string; host: string; ua: string;
+  credential: string; credential_digest: string;
+  principal?: { sub: string; owner: string; roles: string[]; app?: string; anonymous?: boolean };
+}
+
+/**
+ * Be told of every refusal as it is recorded, whether or not the file is kept. A listener must be
+ * cheap and must not throw; a throw is caught. Returns the unsubscribe.
+ */
+export function onAuthFailureRecorded(listener: (fields: RefusalLineFields, ts: string) => void): () => void {
+  listeners.push(listener);
+  return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+}
 
 /** Wire the log at boot. Called once; an unset path disables the log entirely. */
-export function configureAuthAudit(config: Pick<AimeatConfig, 'authLogPath' | 'authLogMaxBytes'>): void {
+export function configureAuthAudit(config: Pick<AimeatConfig, 'authLogPath' | 'authLogMaxBytes' | 'ipPrecisionV4' | 'ipPrecisionV6'>): void {
   filePath = config.authLogPath ?? '';
   maxBytes = config.authLogMaxBytes ?? 0;
+  precisionFrom = config;
   warned = false;
 }
 
@@ -169,8 +195,10 @@ function rotateIfNeeded(): void {
  */
 export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRecord): void {
   try {
+    // One time for the line and for the usage watch, so a finding's evidence names the line it is.
+    const ts = new Date().toISOString();
     const cred = credentialOf(ctx);
-    const fields = {
+    const fields: RefusalLineFields = {
       status: record.status,
       code: record.code,
       reason: record.reason,
@@ -178,7 +206,8 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
       // The path only. A query string on a refused request is caller-controlled text, and copying
       // it into a file an operator later opens is how a log becomes an injection surface.
       path: ctx.path,
-      ip: ctx.ip,
+      // Cut to the operator's precision before it is kept or sent anywhere (utils/ip-precision.ts).
+      ip: precisionFrom ? truncateIp(ctx.ip, { v4: precisionFrom.ipPrecisionV4, v6: precisionFrom.ipPrecisionV6 }) : ctx.ip,
       host: ctx.host,
       ua: ctx.userAgent.slice(0, 200),
       credential: cred.kind,
@@ -187,13 +216,17 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
     };
     // The same line to the organisation's monitoring when the operator named one (services/node-admin/siem-export.ts),
     // whether or not the file is kept.
-    siemEmit('refusal', fields);
-    if (!filePath) return;
-    const line = JSON.stringify({ ts: new Date().toISOString(), ...fields });
-    const dir = dirname(filePath);
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    rotateIfNeeded();
-    appendFileSync(filePath, line + '\n', 'utf-8');
+    siemEmit('refusal', fields as unknown as Record<string, unknown>);
+    if (filePath) {
+      const line = JSON.stringify({ ts, ...fields });
+      const dir = dirname(filePath);
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+      rotateIfNeeded();
+      appendFileSync(filePath, line + '\n', 'utf-8');
+    }
+    // The usage watch judges the refusal (services/usage-watch/watch.ts) after the line is written; it
+    // catches and counts its own faults, and ignores the refusal while it is off.
+    for (const l of listeners) l(fields, ts);
   } catch (err) {
     // Warned once per boot. A node that cannot write this file must still be able to refuse people,
     // and a warning per refusal would turn a full disk into a second flood.

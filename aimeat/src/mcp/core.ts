@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-17 — registerAdminUsageWatchTools: aimeat_admin_usage_watch and aimeat_admin_usage_watch_decide.
  *   2026-12-16 — aimeat_agents_list maps its rows with services/agent/list-view.ts agentListRows, the one
  *     mapping GET /v1/agents uses (security review portion 18, remark 11). Its fields and values are
  *     unchanged.
@@ -238,6 +239,7 @@ import { writeProvenanceEcho, readProvenance } from '../services/ai/provenance-r
 import { registerCoreAdminTools } from './core-admin.js';
 import { registerAdminSsoTools } from './admin-sso.js';
 import { registerAdminSecurityTools } from './admin-security.js';
+import { registerAdminUsageWatchTools } from './admin-usage-watch.js';
 import { registerAdminCorsTools } from './admin-cors.js';
 import { registerAdminHooksTools } from './admin-hooks.js';
 import { registerAdminStatisticsTools } from './admin-statistics.js';
@@ -849,6 +851,8 @@ export function registerCoreTools(
     registerAdminSsoTools(mcp, storage, config, getAgentGaii, sessionScopes);
     // The Security page in one read, and the incident action a chat could not do before.
     registerAdminSecurityTools(mcp, storage, config, getAgentGaii, sessionScopes);
+    // The usage watch: what it found, a timeline, and a decision on a finding (mcp/admin-usage-watch.ts).
+    registerAdminUsageWatchTools(mcp, storage, config, getAgentGaii, sessionScopes, caller);
     // The CORS page in one read, and the write that sets a person's or an agent's list.
     registerAdminCorsTools(mcp, storage, config, getAgentGaii, sessionScopes);
     // The Hooks page in one read, and the write that binds a moment to an address.

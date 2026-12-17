@@ -97459,6 +97459,262 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  # ── Usage watch (services/usage-watch/) ──
+  /v1/admin/usage-watch:
+    get:
+      operationId: adminUsageWatchOverview
+      tags: [Admin]
+      summary: Where the usage watch stands (operator)
+      description: |
+        Operator-only. The usage watch judges what the node's callers do as attacking, malicious,
+        suspicious or harmless use, from the usage stream, the refusal log, the 404 and 429 answers and
+        the signals a few services send. The answer: `status` (the mode, the parts that run, how many
+        acts were counted and matched, findings made and updated, errors, and the findings store),
+        `settings` (mode, parts, retention days, address precision, known sources), `rules` (every rule
+        in force with its kind 1 to 12, class, severity, threshold, window and ATT&CK, ATLAS, OWASP and
+        AppSensor tags), `rule_problems` (settings that could not be used), `open` (open findings by
+        severity, and how many a full day dropped) and `corrections` (the operator's class corrections
+        per rule). The read is written to the operator's log. The same as `aimeat_admin_usage_watch`.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The usage watch
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          status: { type: object }
+                          settings: { type: object }
+                          rules: { type: array, items: { type: object } }
+                          rule_problems: { type: array, items: { type: string } }
+                          open: { type: object }
+                          corrections: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/findings:
+    get:
+      operationId: adminUsageWatchFindings
+      tags: [Admin]
+      summary: Findings of the usage watch, most severe first (operator)
+      description: |
+        Operator-only. The findings of the retention period, most severe first and newest first within
+        a severity. Each finding names its rule and kind, class and severity (and the rule's own, when a
+        known source, a person's own automation or a correction changed them), whether it was made in
+        shadow or live mode, the group it counted by (a network, a caller, a target), the caller and the
+        network, a reason in plain words with its count, window and threshold, up to twenty acts it rests
+        on (each with `ref`, the usage call id or the refusal log line's time), the other callers and
+        networks the acts came from and why they are linked, its tags, and its state (open, confirmed,
+        dismissed). The read is written to the operator's log.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, confirmed, dismissed] } }
+        - { name: class, in: query, schema: { type: string, enum: [attack, malicious, suspicious, harmless] } }
+        - { name: min_severity, in: query, schema: { type: string, enum: [info, low, medium, high, critical] } }
+        - { name: rule, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: integer, minimum: 0, maximum: 12 } }
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: source, in: query, schema: { type: string }, description: 'A network as the node keeps it, such as 198.51.100.0/24' }
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000 } }
+      responses:
+        '200':
+          description: The findings
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items: { type: array, items: { type: object } }
+                          total: { type: integer }
+                          dropped: { type: integer }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/findings/{id}:
+    get:
+      operationId: adminUsageWatchFinding
+      tags: [Admin]
+      summary: One finding of the usage watch, with its evidence (operator)
+      description: Operator-only. One finding by its id (uwf-YYYYMMDD-...). The read is written to the operator's log.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The finding
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          finding: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/usage-watch/findings/{id}/decide:
+    post:
+      operationId: adminUsageWatchDecide
+      tags: [Admin]
+      summary: Correct, confirm or dismiss a finding of the usage watch (operator)
+      description: |
+        Operator-only. `correct` sets the finding's class as the operator judged it and counts the
+        correction for its rule; `confirm` opens an incident of the type usage_watch in the node's
+        incident list, carrying the finding and its evidence until the incident is deleted (409 when it
+        is confirmed already); `dismiss` closes it. Written to the operator's log.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [correct, confirm, dismiss] }
+                class: { type: string, enum: [attack, malicious, suspicious, harmless] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The finding as decided, and the incident a confirmation opened
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          finding: { type: object }
+                          incident: { type: string }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/admin/usage-watch/timeline:
+    get:
+      operationId: adminUsageWatchTimeline
+      tags: [Admin]
+      summary: One caller's or one network's acts through time, or a search (operator)
+      description: |
+        Operator-only. The calls of the usage stream (for a caller; the stream keeps no address), the
+        lines of the refusal log and the findings that name them, newest first, with the other callers
+        and networks the findings linked. Name at least one of `actor`, `source`, `target` or `act`. A
+        whole address is read as its network at the node's precision. Written to the operator's log.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: source, in: query, schema: { type: string } }
+        - { name: target, in: query, schema: { type: string } }
+        - { name: act, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 1000 } }
+      responses:
+        '200':
+          description: The timeline
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          query: { type: object }
+                          lines: { type: array, items: { type: object } }
+                          total: { type: integer }
+                          findings: { type: array, items: { type: object } }
+                          related: { type: object }
+                          refusal_log: { type: object }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/profile:
+    post:
+      operationId: adminUsageWatchProfile
+      tags: [Admin]
+      summary: Apply the demo profile of the usage watch (operator)
+      description: |
+        Operator-only. Shadow mode with every part on, 14 days of retention, the known harmless sources,
+        and addresses kept at /24 and /48 everywhere the node writes one. Applied through the same
+        settings change as PUT /v1/admin/config, so each setting is written to the operator's log with
+        its old and new value.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile]
+              properties:
+                profile: { type: string, enum: [demo] }
+      responses:
+        '200':
+          description: The settings applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          applied: { type: array, items: { type: object } }
+                          errors: { type: array, items: { type: object } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   # ── Calibrator ──────────────────────────
   /v1/calibrator/templates:
     get:

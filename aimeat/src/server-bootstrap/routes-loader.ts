@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-17 — adminUsageWatchRouter: the usage watch's operator endpoints (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-14 — The app.use('/v1/memory', workspaceAccessMiddleware) mount is removed: a path mount
  *     carries no `:key`, so it called next() on every request. The memory routes that take an
  *     organism key run the check on their own route (routes/memory/key.ts, patch.ts) (R12).
@@ -209,6 +210,7 @@ import { valueRouter } from '../routes/organisms/value.js';
 import { notificationsRouter } from '../routes/notifications.js';
 import { shellRouter } from '../routes/shell/shell.js';
 import { adminSecurityRouter } from '../routes/admin/security.js';
+import { adminUsageWatchRouter } from '../routes/admin/usage-watch.js';
 import { adminCorsRouter } from '../routes/admin/cors.js';
 import { sharingGroupsRouter } from '../routes/sharing-groups.js';
 import { mountOutboundRouters } from './routes-loader-outbound.js';
@@ -680,6 +682,7 @@ export async function mountRoutes(
   // The shell's reads in one answer; each part is the answer its own route registered (routes/shell/shell.ts).
   app.use(shellRouter(config, storage));
   app.use(adminSecurityRouter(config, storage));
+  app.use(adminUsageWatchRouter(config, storage));
   app.use(adminCorsRouter(config, storage));
   app.use(sharingGroupsRouter(config, storage));
   mountOutboundRouters(app, config, storage);    // connections, refinery, mcp-servers (routes-loader-outbound.ts)

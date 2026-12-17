@@ -1,0 +1,256 @@
+/**
+ * @file src/services/usage-watch/watch.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The usage watch: it reads what the node already records about every act (the usage
+ *   stream, the refusal log, the answers no other record keeps, the signals a few services send),
+ *   judges each against the rules in force, and records what it finds. A node operator switches it
+ *   on as a setting (usage_watch.mode); everything it decides from is a setting too.
+ *
+ *   OFF MEANS OFF (I4). With the mode off, or the part `track` off, an act is dropped before anything
+ *   is computed or kept, and no record is written. The listeners stay attached because the setting is
+ *   read on every act, so a change takes effect without a restart (A1).
+ *
+ *   SHADOW FIRST (A6). In shadow mode, and for every rule set to shadow, a finding is recorded and
+ *   nothing is done about it. This slice takes no action in any mode: a finding records `mode` so the
+ *   operator can see which would have acted.
+ *
+ *   NEVER IN THE WAY (I1, I2). Ingesting is synchronous counting in memory; storing is queued and
+ *   written in the background (findings-store.ts); every failure is caught, counted and shown on the
+ *   status, never thrown into the request that caused the act.
+ * @structure configureUsageWatch · ingestWatchEvent · watchStatus · currentRules · resetUsageWatchForTest ·
+ *   watchContext
+ * @version-history
+ *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
+ */
+import { randomBytes } from 'node:crypto';
+import type { AimeatConfig } from '../../config-types.js';
+import { usageWatchPartsOn } from '../../config/usage-watch.js';
+import type { Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
+import { requestContext } from '../../utils/request-context.js';
+import { onUsageRecorded } from '../usage/usage-buffer.js';
+import { onAuthFailureRecorded } from '../auth-audit.js';
+import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput, type WatchContext } from './events.js';
+import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-store.js';
+import { describeWindow, effectiveRules, judged, matches as matchesRule, RuleCounter, type Trigger } from './rules-engine.js';
+import type { WatchEvent, WatchFinding, WatchRule } from './types.js';
+
+type WatchConfig = Pick<AimeatConfig, 'nodeId' | 'usageWatchMode' | 'usageWatchParts' | 'usageWatchRetentionDays' |
+  'usageWatchKnownSources' | 'usageWatchRuleSettings' | 'usageWatchCustomRules' | 'ipPrecisionV4' | 'ipPrecisionV6'>;
+
+// process-local: every process binds the same config at boot and judges the acts it sees.
+let bound: WatchConfig | null = null;
+// process-local: the counters of the rules in force, rebuilt when the rule settings change.
+let counters: RuleCounter[] = [];
+let builtFrom: { settings: unknown; custom: unknown } | null = null;
+let problems: string[] = [];
+// process-local: the finding each rule's group holds now, until its window passes quietly.
+const active = new Map<string, { finding: WatchFinding; until: number }>();
+const stats = { events: 0, matched: 0, findings: 0, updated: 0, errors: 0, last_event_at: '', last_error: '' };
+let offUsage: (() => void) | null = null;
+let offRefusal: (() => void) | null = null;
+
+/** The context events are made in: the node, the address precision and the known sources, read now. */
+export function watchContext(config: WatchConfig): WatchContext {
+  return {
+    nodeId: config.nodeId,
+    precision: { v4: config.ipPrecisionV4, v6: config.ipPrecisionV6 },
+    knownSources: config.usageWatchKnownSources ?? [],
+  };
+}
+
+function rebuildIfChanged(config: WatchConfig): void {
+  const settings = config.usageWatchRuleSettings;
+  const custom = config.usageWatchCustomRules;
+  if (builtFrom && builtFrom.settings === settings && builtFrom.custom === custom) return;
+  const eff = effectiveRules(Array.isArray(settings) ? settings : [], Array.isArray(custom) ? custom : []);
+  // A rule whose definition did not change keeps its windows, so changing one threshold does not
+  // forget what the other rules were counting.
+  const old = new Map(counters.map(c => [c.rule.id, c]));
+  counters = eff.rules.map(r => {
+    const keep = old.get(r.id);
+    return keep && JSON.stringify(keep.rule) === JSON.stringify(r) ? keep : new RuleCounter(r);
+  });
+  problems = eff.problems;
+  if (problems.length) logger.warn('usage-watch: some rule settings could not be used and are left out', { problems });
+  builtFrom = { settings, custom };
+}
+
+/** The rules in force now and the settings that could not be used. */
+export function currentRules(config: WatchConfig): { rules: WatchRule[]; problems: string[] } {
+  rebuildIfChanged(config);
+  return { rules: counters.map(c => c.rule), problems: [...problems] };
+}
+
+function newId(at: number): string {
+  const d = new Date(at).toISOString().slice(0, 10).replace(/-/g, '');
+  return `uwf-${d}-${randomBytes(5).toString('hex')}`;
+}
+
+function relatedBasis(t: Trigger): string {
+  const by = Object.keys(t.group);
+  if (by.includes('source')) return 'the same network';
+  if (by.includes('actor') || by.includes('who')) return 'the same caller';
+  if (by.includes('owner')) return 'the same person';
+  if (by.includes('target')) return 'the same target';
+  return by.join(', ');
+}
+
+function reasonOf(rule: WatchRule, count: number, threshold: number): string {
+  return rule.reason
+    .replace(/\{count\}/g, String(count))
+    .replace(/\{window\}/g, describeWindow(rule.correlation.timespan))
+    .replace(/\{threshold\}/g, String(threshold));
+}
+
+function onTrigger(config: WatchConfig, t: Trigger): void {
+  const key = `${t.rule.id}\u0001${t.groupKey}`;
+  const now = t.last.at;
+  const held = active.get(key);
+  const { class: cls, severity } = judged(t);
+  const mode = t.rule.mode ?? (config.usageWatchMode === 'live' ? 'live' : 'shadow');
+  const last = new Date(now).toISOString();
+  if (held && held.until > now) {
+    // The same group crossed the threshold again inside its window: the one finding grows.
+    const f = held.finding;
+    const evidence = [...f.evidence, ...t.evidence.filter(e => !f.evidence.some(x => x.ref === e.ref && x.at === e.at))].slice(-20);
+    const next: WatchFinding = {
+      ...f, count: Math.max(f.count + 1, t.count), last_at: last, evidence,
+      params: { ...f.params, count: Math.max(f.params.count, t.count) },
+      reason: reasonOf(t.rule, Math.max(f.params.count, t.count), t.threshold),
+      related: {
+        actors: [...new Set([...f.related.actors, ...t.actors])].slice(0, 10),
+        sources: [...new Set([...f.related.sources, ...t.sources])].slice(0, 10), basis: f.related.basis,
+      },
+    };
+    held.finding = next;
+    held.until = now + t.rule.correlation.timespan * 1000;
+    stats.updated++;
+    queueFinding(next);
+    return;
+  }
+  const finding: WatchFinding = {
+    id: newId(now), rule: t.rule.id, kind: t.rule.kind, title: t.rule.title,
+    class: cls, severity, rule_class: t.rule.class, rule_severity: t.rule.severity, mode,
+    group: t.group, actor: t.last.actor || t.actors[0] || '', actor_kind: t.last.actor_kind, owner: t.last.owner,
+    source: t.last.source || t.sources[0] || '',
+    reason: reasonOf(t.rule, t.count, t.threshold),
+    params: { count: t.count, window_s: t.rule.correlation.timespan, threshold: t.threshold },
+    count: t.count, first_at: t.evidence[0]?.at ?? last, last_at: last, evidence: t.evidence,
+    related: { actors: t.actors, sources: t.sources, basis: relatedBasis(t) },
+    tags: t.rule.tags, ...(t.known ? { known: t.known } : {}), ...(t.ownAutomation && t.rule.own_automation ? { own_automation: true as const } : {}),
+    status: 'open',
+  };
+  active.set(key, { finding, until: now + t.rule.correlation.timespan * 1000 });
+  if (active.size > 20_000) active.delete(active.keys().next().value as string);
+  stats.findings++;
+  queueFinding(finding);
+}
+
+/**
+ * Judge one act. Synchronous and cheap; never throws. Does nothing unless the watch is on and its
+ * part `track` runs; counts without judging when `assess` is off.
+ */
+export function ingestWatchEvent(e: WatchEvent): void {
+  const config = bound;
+  if (!config) return;
+  try {
+    const parts = usageWatchPartsOn(config);
+    if (!parts.has('track')) return;
+    stats.events++;
+    stats.last_event_at = new Date(e.at).toISOString();
+    if (!parts.has('assess')) return;
+    rebuildIfChanged(config);
+    for (const c of counters) {
+      if (!matchesRule(c.rule, e)) continue;
+      stats.matched++;
+      const t = c.add(e);
+      if (t) onTrigger(config, t);
+    }
+  } catch (err) {
+    countError(err);
+  }
+}
+
+/** A fault of the watch: counted on the status, logged once and then every thousandth time (H2). */
+function countError(err: unknown): void {
+  stats.errors++;
+  stats.last_error = String(err).slice(0, 300);
+  if (stats.errors === 1 || stats.errors % 1000 === 0) logger.warn('usage-watch: an act could not be judged', { error: String(err), errors: stats.errors });
+}
+
+/** Build an act and judge it; a fault in building it is counted like any other, never thrown. */
+function ingest(build: () => WatchEvent): void {
+  let e: WatchEvent;
+  try { e = build(); } catch (err) { countError(err); return; }
+  ingestWatchEvent(e);
+}
+
+/** Whether anything at all runs: the listeners ask this before building an event. */
+export function watchTracking(): boolean {
+  return !!bound && usageWatchPartsOn(bound).has('track');
+}
+
+/** The client of the request an act was recorded in, when there is one. */
+function currentClient(): { ip: string; ua: string } | undefined {
+  return requestContext.getStore()?.client;
+}
+
+/**
+ * A service tells the watch of an act no other record keeps in a form a rule can count: an account
+ * registered, a message sent or bounced, an app published, a mark of text that steers an AI, a
+ * payment failed, a shared place exported, a change to the watch itself. Fire and forget; does
+ * nothing while the watch is off.
+ */
+export function watchSignal(s: SignalInput): void {
+  const config = bound;
+  if (!config || !watchTracking()) return;
+  ingest(() => fromSignal(watchContext(config), s, currentClient()));
+}
+
+/** An answer the node gave that only the watch keeps (middleware/usage-watch-recorder.ts). */
+export function watchResponse(r: Parameters<typeof fromResponse>[1]): void {
+  const config = bound;
+  if (!config || !watchTracking()) return;
+  ingest(() => fromResponse(watchContext(config), r));
+}
+
+/**
+ * Bind the node's settings and attach to the usage stream and the refusal log. Called once at boot;
+ * the settings are read on every act after that.
+ */
+export function configureUsageWatch(config: WatchConfig, storage: Storage): void {
+  bound = config;
+  startFindingsFlush(storage, config.nodeId, () => bound?.usageWatchRetentionDays ?? 14);
+  offUsage?.();
+  offRefusal?.();
+  offUsage = onUsageRecorded(call => {
+    if (!watchTracking()) return;
+    ingest(() => fromUsageCall(watchContext(config), call, currentClient()));
+  });
+  offRefusal = onAuthFailureRecorded((fields, ts) => {
+    if (!watchTracking()) return;
+    ingest(() => fromRefusal(watchContext(config), fields, Date.parse(ts) || Date.now()));
+  });
+}
+
+/** What the watch is doing now: for the Security page, the MCP tool and a test (H2). */
+export function watchStatus(): {
+  mode: string; parts: string[]; rules: number; problems: string[]; groups: number; active_findings: number;
+} & typeof stats {
+  const config = bound;
+  if (config) rebuildIfChanged(config);
+  return {
+    mode: config?.usageWatchMode ?? 'off', parts: config ? [...usageWatchPartsOn(config)] : [],
+    rules: counters.length, problems: [...problems], groups: counters.reduce((n, c) => n + c.size(), 0),
+    active_findings: active.size, ...stats,
+  };
+}
+
+/** Test seam: forget every window, finding and counter, and write what is queued. */
+export async function resetUsageWatchForTest(): Promise<void> {
+  counters = []; builtFrom = null; problems = []; active.clear();
+  Object.assign(stats, { events: 0, matched: 0, findings: 0, updated: 0, errors: 0, last_event_at: '', last_error: '' });
+  await stopFindingsFlush();
+}

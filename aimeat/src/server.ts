@@ -13,6 +13,8 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-17 — usageWatchRecorder() after the refusal recorder: the 404 and 429 answers to the usage
+ *     watch, nothing while it is off (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-15 — httpsSignInOnly(): on a node whose base URL is https, a sign-in over plain http is
  *     refused with 403 HTTPS_REQUIRED (middleware/https-sign-in.ts; security audit lead u008).
  *   2026-12-14 — The memory, work, boards, flags, appeals and catalogue limiters are built with their
@@ -97,6 +99,7 @@ import { cookieConsentMiddleware } from './middleware/cookie-consent.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
 import { trailRecorder } from './middleware/trail-recorder.js';
 import { refusalRecorder } from './middleware/refusal-recorder.js';
+import { usageWatchRecorder } from './middleware/usage-watch-recorder.js';
 import { httpsSignInOnly } from './middleware/https-sign-in.js';
 import { subdomainMiddleware } from './middleware/subdomain.js';
 import { appDomainRedirect } from './middleware/app-domain-redirect.js';
@@ -318,6 +321,11 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
   // Every 401 and 403 reaches the refusal log, whichever code path answered it (QA audit S1-02,
   // E2-07). Before optionalAuth, so a refusal that middleware answers is seen as well.
   app.use(refusalRecorder());
+
+  // The 404 and 429 answers to the usage watch (services/usage-watch/watch.ts), which no other record
+  // keeps. Before optionalAuth and every limiter, so a 429 any of them answers is seen; the caller is
+  // read when the response finishes, after optionalAuth set it. Nothing while the watch is off.
+  app.use(usageWatchRecorder());
 
   // On an https node a sign-in that arrives over plain http is refused before its route reads
   // anything (middleware/https-sign-in.ts). After the refusal recorder, so the refusal is logged.

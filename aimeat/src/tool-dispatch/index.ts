@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-17 -- usageWatchCliTools: the usage watch tools (tool-call-defs-usage-watch.ts).
  *   2026-12-16 -- The value check names each issue's code as the node's validation does (nul_byte,
  *     too_long, …; models/validation-issues.ts), in `issues` and in the message.
  *   2026-12-15 -- organismDeleteCliTools: aimeat_organism_delete and aimeat_workspace_delete.
@@ -149,6 +150,7 @@ import { dataspaceCliTools } from './tool-call-defs-dataspace.js';
 import { csmCliTools } from './tool-call-defs-csm.js';
 import { ecosystemCliTools } from './tool-call-defs-ecosystem.js';
 import { moderationCliTools } from './tool-call-defs-moderation.js';
+import { usageWatchCliTools } from './tool-call-defs-usage-watch.js';
 import { organismApprovalCliTools } from './tool-call-defs-organism-approvals.js';
 import { organismGroupCliTools } from './tool-call-defs-organism-groups.js';
 import { organismDeleteCliTools } from './tool-call-defs-organism-delete.js';
@@ -240,6 +242,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...csmCliTools,
     ...ecosystemCliTools,
     ...moderationCliTools,
+    ...usageWatchCliTools,
     ...organismApprovalCliTools,
     ...organismGroupCliTools,
     ...organismDeleteCliTools,

@@ -31,6 +31,7 @@
  *     operatorGhii, actorGaii: operatorGhii, ownerOf: rec.ownerGaii, action: 'read', key: rec.key,
  *   });
  * @version-history
+ *   2026-12-17 — OperatorNodeAct.meta may carry a settings change's old and new values (services/config/admin-view.ts).
  *   2026-11-15 — Each of the three acts also goes to the organisation's monitoring as an `operator`
  *     event (services/node-admin/siem-export.ts, team setup T10).
  *   2026-10-25 — secaudit2026oct22: action 'export', written by GET /v1/admin/backup once per person
@@ -184,7 +185,8 @@ export interface OperatorNodeAct {
   area: string;
   /** What was done: 'set', 'reset'. */
   action: string;
-  /** Short facts for the row and the line: the setting paths changed. Never a value: one may be a secret. */
+  /** Short facts for the row and the line: the setting paths changed, and for a setting its old and new
+   *  value as the config write answered them (a secret only as whether it is configured, never its value). */
   meta?: Record<string, string | number>;
 }
 

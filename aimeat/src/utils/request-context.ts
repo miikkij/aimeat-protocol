@@ -10,6 +10,8 @@
  *   onRequestPath() · currentCredentialIds() · noteHeldNotOnToken() · heldNotOnTokenFor()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-17 — RequestContext.client: the address and user agent, for the usage watch
+ *     (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-15 — CredentialIds.mcp_grant: the MCP OAuth grant an access token was minted under, so a
  *     presigned upload URL minted with it ends when the grant ends (F-fedea8f2e4).
  *   2026-12-14 — RequestContext.heldNotOnToken: the permissions the request's agent holds and its token
@@ -81,6 +83,13 @@ export interface RequestContext {
    * does not renew. Absent outside an HTTP request and when the token carries everything.
    */
   heldNotOnToken?: HeldNotOnToken;
+  /**
+   * The client as the network shows it: the address (after the node's trust_proxy rule) and the user
+   * agent. Read by the usage watch when a call is recorded inside the request (services/usage-watch/),
+   * which cuts the address to the operator's precision before anything keeps it. Absent outside an
+   * HTTP request.
+   */
+  readonly client?: { ip: string; ua: string };
 }
 
 /** See RequestContext.heldNotOnToken. */

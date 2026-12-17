@@ -15,6 +15,7 @@
  *   - POST   /v1/admin/security/incidents/:id/resolve   (with { name, resolution }: decide one case)
  *   - DELETE /v1/admin/security/incidents/:id
  * @version-history
+ *   2026-12-17 -- Deleting an incident is signalled to the usage watch (services/usage-watch/watch.ts).
  *   2026-12-15 -- An entry's action can be "retry" (a username an erasure keeps reserved,
  *     services/owner/erasure-retry.ts); the refusal of a malformed decision names it (F-2eeac82ed3).
  *   v1.11.1 -- 2026-12-06 -- The quarantine download is named through attachmentDisposition.
@@ -64,6 +65,7 @@ import { decideIncidentCase } from '../../services/incident-decisions.js';
 import { callerOf } from '../../middleware/caller.js';
 import { capByOf } from '../../services/classification/audience-cap.js';
 import { findLostWorkspaces, reportLostWorkspaces } from '../../services/workspace/lost-workspaces.js';
+import { watchSignal } from '../../services/usage-watch/watch.js';
 
 /** The HTTP status of each refusal a decision on one case can give. */
 const STATUS_OF = { NOT_FOUND: 404, INVALID_INPUT: 400, CONFLICT: 409 } as const;
@@ -168,6 +170,8 @@ export function adminSecurityRouter(config: AimeatConfig, storage: Storage): Rou
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Incident not found'));
       return;
     }
+    // Deleting an incident deletes the evidence kept with it: the usage watch judges it (kind 12).
+    watchSignal({ name: 'incident_deleted', actor: callerOf(req, config.nodeId, storage).principal, actorKind: 'operator', target: id, entry: 'http' });
     res.json(success(config.nodeId, { deleted: true, id }));
   });
 

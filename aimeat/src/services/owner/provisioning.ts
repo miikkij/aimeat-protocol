@@ -10,6 +10,8 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-17 — createAccountRows tells the usage watch of every account it creates, with the way it
+ *     came (services/usage-watch/watch.ts watchSignal; wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-16 — claimOperatorSetupCode holds the setup gate's first-account mark for every first
  *     operator, the loopback one included, until commit() or release(), and refuses SETTINGS_NOT_APPLIED
  *     while a restart for new server settings is pending (services/setup-code.ts beginFirstAccount), so
@@ -76,6 +78,7 @@ import { executeHooks } from '../hooks.js';
 import { fireHook } from '../../utils/fire-hook.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { setupCodeGateFor, setupCodeRefusal, setupCodeRequired, SETUP_CODE_USED_MESSAGE, RESTART_PENDING_MESSAGE } from '../setup-code.js';
+import { watchSignal } from '../usage-watch/watch.js';
 
 /** SHA-256 hex of a normalized email — matches GHII.emailHash hashing everywhere else. */
 export function emailHashOf(email: string): string {
@@ -281,7 +284,7 @@ export async function createAccountRows(
   config: AimeatConfig,
   ownerRow: OwnerRecord,
   profileRow: Omit<GHIIRecord, 'ownerName'>,
-  opts: { setupCode?: unknown; fromLoopback?: boolean; noWelcomeBonus?: boolean } = {},
+  opts: { setupCode?: unknown; fromLoopback?: boolean; noWelcomeBonus?: boolean; via?: RegistrationVia } = {},
 ): Promise<ProvisionedOwner> {
   const claim = await claimOperatorSetupCode(storage, config, ownerRow.roles, opts.setupCode, opts.fromLoopback === true);
   try {
@@ -298,6 +301,13 @@ export async function createAccountRows(
       return { owner, ghii };
     });
     claim.commit();
+    // Every account is born here, so the usage watch counts the accounts made per network here (kind
+    // 2 of the brief: accounts made in bulk). The way it came is the signal's code, so an identity
+    // provider's directory sync and a member account of another node are told apart.
+    watchSignal({
+      name: 'account_registered', actor: rows.ghii.ghii, actorKind: 'owner', owner: rows.ghii.ghii, target: rows.owner.name,
+      code: opts.via ?? (ownerRow.managedBy ? 'member' : 'direct'), entry: 'registration',
+    });
     return rows;
   } catch (err) {
     claim.release();
@@ -429,7 +439,7 @@ export async function provisionOwner(
     loginCount: 0,
     createdAt: now,
     updatedAt: now,
-  }, { setupCode: opts.setupCode, fromLoopback: opts.fromLoopback, noWelcomeBonus: opts.noWelcomeBonus });
+  }, { setupCode: opts.setupCode, fromLoopback: opts.fromLoopback, noWelcomeBonus: opts.noWelcomeBonus, via: opts.via });
 
   // An account created with an ALREADY-proven address is the third way a verified binding comes
   // into being, so it links address-book entries exactly as the two verification routes do

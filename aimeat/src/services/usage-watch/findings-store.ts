@@ -1,0 +1,224 @@
+/**
+ * @file src/services/usage-watch/findings-store.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Where the usage watch keeps what it found: one record per day under the node's
+ *   security account (`security.watch.findings.<YYYY-MM-DD>`), written on its version
+ *   (services/record-cas.ts), with a time to live of the retention the operator set, so a day's
+ *   findings go by themselves (G5). A finding the operator confirms becomes an incident in the
+ *   node's one incident list, carrying its evidence, so what an open case rests on stays until the
+ *   incident is closed and deleted (D4, G5).
+ *
+ *   ONE RECORD PER DAY, NOT ONE PER FINDING. A key per finding would put hundreds of keys a day under
+ *   one account, which the memory budget forbids (keys_per_day × 365). A day holds at most
+ *   MAX_PER_DAY findings; past it the day counts what it dropped, because the number of findings is
+ *   chosen by whoever is attacking.
+ *
+ *   WRITTEN IN THE BACKGROUND. A finding is queued and written within a couple of seconds, never on
+ *   a request: a slow store must not slow a caller (I1, I2). A read merges what is still queued, so
+ *   a finding is never invisible because it waits.
+ * @structure FINDINGS_PREFIX · MAX_PER_DAY · queueFinding · flushFindings · listFindings · getFinding ·
+ *   updateFinding · recordCorrection · readCorrections · startFindingsFlush · stopFindingsFlush ·
+ *   storeStatus · resetFindingsStoreForTest
+ * @version-history
+ *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
+ */
+import type { Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { securityOwner } from '../security-incident.js';
+import { SEVERITY_RANK, type WatchClass, type WatchFinding, type WatchSeverity } from './types.js';
+
+export const FINDINGS_PREFIX = 'security.watch.findings.';
+const CORRECTIONS_KEY = 'security.watch.corrections';
+export const MAX_PER_DAY = 300;
+const FLUSH_MS = 2000;
+
+interface DayRecord { findings: WatchFinding[]; dropped: number }
+
+const parseDay = (v: unknown): DayRecord => {
+  const d = v as Partial<DayRecord> | null;
+  return { findings: Array.isArray(d?.findings) ? d.findings : [], dropped: typeof d?.dropped === 'number' ? d.dropped : 0 };
+};
+
+/** The day a finding belongs to: the day it was first seen, from its id (uwf-YYYYMMDD-...). */
+export function dayOf(id: string): string | null {
+  const m = /^uwf-(\d{4})(\d{2})(\d{2})-[a-z0-9]+$/.exec(id);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+interface Bound { storage: Storage; nodeId: string; retentionDays: () => number }
+// process-local: each process writes what it found; the day record merges them by finding id.
+let bound: Bound | null = null;
+// process-local: the findings waiting to be written, newest version of each by id.
+const pending = new Map<string, WatchFinding>();
+// process-local: nothing; each process runs its own flush.
+let timer: ReturnType<typeof setInterval> | null = null;
+const status = { written: 0, write_errors: 0, last_flush_at: '' as string, last_error: '' as string };
+
+export function startFindingsFlush(storage: Storage, nodeId: string, retentionDays: () => number): void {
+  bound = { storage, nodeId, retentionDays };
+  if (timer) return;
+  timer = setInterval(() => { void flushFindings(); }, FLUSH_MS);
+  timer.unref?.();
+}
+
+export async function stopFindingsFlush(): Promise<void> {
+  if (timer) { clearInterval(timer); timer = null; }
+  await flushFindings();
+}
+
+/** Queue a new or changed finding; it is written within FLUSH_MS. */
+export function queueFinding(f: WatchFinding): void {
+  pending.set(f.id, f);
+}
+
+/** Write every queued finding to its day. Never throws: a failure is counted and retried next time. */
+export async function flushFindings(): Promise<void> {
+  if (!bound || !pending.size) return;
+  const { storage, nodeId, retentionDays } = bound;
+  const batch = [...pending.values()];
+  pending.clear();
+  const byDay = new Map<string, WatchFinding[]>();
+  for (const f of batch) {
+    const day = dayOf(f.id);
+    if (!day) continue;
+    byDay.set(day, [...(byDay.get(day) ?? []), f]);
+  }
+  for (const [day, items] of byDay) {
+    try {
+      await updateRecord(storage, securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`, parseDay, cur => {
+        const findings = [...cur.findings];
+        let dropped = cur.dropped;
+        for (const f of items) {
+          const i = findings.findIndex(x => x.id === f.id);
+          // A finding an operator decided keeps the decision when the watch updates its count.
+          if (i >= 0) findings[i] = { ...f, status: findings[i].status, corrected: findings[i].corrected ?? f.corrected, incident: findings[i].incident ?? f.incident };
+          else if (findings.length < MAX_PER_DAY) findings.push(f);
+          else dropped++;
+        }
+        return { findings, dropped };
+      }, { tag: 'security', ttlHours: (retentionDays() + 1) * 24 });
+      status.written += items.length;
+    } catch (err) {
+      status.write_errors++;
+      status.last_error = String(err).slice(0, 300);
+      // Put them back unless a newer version arrived meanwhile; the next flush tries again.
+      for (const f of items) if (!pending.has(f.id)) pending.set(f.id, f);
+      logger.warn('usage-watch: findings could not be written; kept for the next try', { day, error: String(err) });
+    }
+  }
+  status.last_flush_at = new Date().toISOString();
+}
+
+/** The days from today backwards, `days` of them. */
+function lastDays(days: number): string[] {
+  const out: string[] = [];
+  const now = Date.now();
+  for (let i = 0; i < days; i++) out.push(new Date(now - i * 86_400_000).toISOString().slice(0, 10));
+  return out;
+}
+
+export interface FindingFilter {
+  days?: number;
+  status?: WatchFinding['status'];
+  class?: WatchClass;
+  min_severity?: WatchSeverity;
+  rule?: string;
+  kind?: number;
+  actor?: string;
+  source?: string;
+  limit?: number;
+}
+
+function wanted(f: WatchFinding, q: FindingFilter): boolean {
+  if (q.status && f.status !== q.status) return false;
+  if (q.class && f.class !== q.class) return false;
+  if (q.min_severity && SEVERITY_RANK[f.severity] < SEVERITY_RANK[q.min_severity]) return false;
+  if (q.rule && f.rule !== q.rule) return false;
+  if (q.kind !== undefined && f.kind !== q.kind) return false;
+  if (q.actor && f.actor !== q.actor && !f.related.actors.includes(q.actor)) return false;
+  if (q.source && f.source !== q.source && !f.related.sources.includes(q.source)) return false;
+  return true;
+}
+
+/**
+ * Findings of the last `days` days (the retention by default), most severe first and newest first
+ * within a severity (D1), with what is still queued, and how many each day dropped.
+ */
+export async function listFindings(storage: Storage, nodeId: string, retentionDays: number, q: FindingFilter = {}): Promise<{ items: WatchFinding[]; total: number; dropped: number }> {
+  const days = Math.max(1, Math.min(q.days ?? retentionDays, retentionDays, 365));
+  const byId = new Map<string, WatchFinding>();
+  let dropped = 0;
+  for (const day of lastDays(days)) {
+    const rec = await storage.getMemory(securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`);
+    const d = parseDay(rec?.value);
+    dropped += d.dropped;
+    for (const f of d.findings) byId.set(f.id, f);
+  }
+  for (const f of pending.values()) {
+    const old = byId.get(f.id);
+    byId.set(f.id, old ? { ...f, status: old.status, corrected: old.corrected ?? f.corrected, incident: old.incident ?? f.incident } : f);
+  }
+  const all = [...byId.values()].filter(f => wanted(f, q))
+    .sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.last_at.localeCompare(a.last_at));
+  return { items: all.slice(0, Math.max(1, Math.min(q.limit ?? 200, 1000))), total: all.length, dropped };
+}
+
+/** One finding by its id, with what is still queued for it. */
+export async function getFinding(storage: Storage, nodeId: string, id: string): Promise<WatchFinding | null> {
+  const day = dayOf(id);
+  if (!day) return null;
+  const rec = await storage.getMemory(securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`);
+  const stored = parseDay(rec?.value).findings.find(f => f.id === id) ?? null;
+  const queued = pending.get(id);
+  if (!queued) return stored;
+  return stored ? { ...queued, status: stored.status, corrected: stored.corrected ?? queued.corrected, incident: stored.incident ?? queued.incident } : queued;
+}
+
+/**
+ * Change one finding on its version: an operator's correction, confirmation or dismissal. Writes what
+ * is queued first, so the change lands on the newest count. Answers the finding as written, or null.
+ */
+export async function updateFinding(storage: Storage, nodeId: string, retentionDays: number, id: string,
+  change: (f: WatchFinding) => WatchFinding): Promise<WatchFinding | null> {
+  const day = dayOf(id);
+  if (!day) return null;
+  if (pending.has(id)) await flushFindings();
+  let out: WatchFinding | null = null;
+  await updateRecord(storage, securityOwner(nodeId), `${FINDINGS_PREFIX}${day}`, parseDay, cur => {
+    const i = cur.findings.findIndex(f => f.id === id);
+    if (i < 0) return UNCHANGED;
+    const findings = [...cur.findings];
+    findings[i] = change(findings[i]);
+    out = findings[i];
+    return { ...cur, findings };
+  }, { tag: 'security', ttlHours: (retentionDays + 1) * 24 });
+  return out;
+}
+
+export interface Corrections { rules: Record<string, Record<string, number>>; total: number }
+
+/** Count an operator's correction per rule and class, for improving the rule (C5). Kept without a time limit. */
+export async function recordCorrection(storage: Storage, nodeId: string, rule: string, to: WatchClass): Promise<void> {
+  await updateRecord<Corrections>(storage, securityOwner(nodeId), CORRECTIONS_KEY,
+    v => { const c = v as Partial<Corrections> | null; return { rules: c?.rules ?? {}, total: c?.total ?? 0 }; },
+    cur => ({ total: cur.total + 1, rules: { ...cur.rules, [rule]: { ...(cur.rules[rule] ?? {}), [to]: ((cur.rules[rule] ?? {})[to] ?? 0) + 1 } } }),
+    { tag: 'security' });
+}
+
+export async function readCorrections(storage: Storage, nodeId: string): Promise<Corrections> {
+  const rec = await storage.getMemory(securityOwner(nodeId), CORRECTIONS_KEY);
+  const c = rec?.value as Partial<Corrections> | undefined;
+  return { rules: c?.rules ?? {}, total: c?.total ?? 0 };
+}
+
+export function storeStatus(): typeof status & { queued: number } {
+  return { ...status, queued: pending.size };
+}
+
+/** Test seam: forget the queue and the counters. */
+export function resetFindingsStoreForTest(): void {
+  pending.clear();
+  status.written = 0; status.write_errors = 0; status.last_flush_at = ''; status.last_error = '';
+}

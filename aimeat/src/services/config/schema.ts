@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-17 — usage_watch.* and security.ip_precision_v4 / _v6 (schema-usage-watch.ts;
+ *     wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-12-15 — federation.unvouched_network_tier (federation phase 5.5, anchors).
  *   2026-12-15 — auth.entra_link_domains says that the empty setting does not vouch for a guest
  *     account of the tenant (F-8112d3c165).
@@ -199,6 +201,7 @@ import { ENTERPRISE_MANAGED_AUTH_FIELD } from './schema-enterprise-managed-auth.
 import { APPROVED_CLIENTS_CONFIG_FIELDS } from './schema-approved-clients.js';
 import { DATA_ACCESS_CONFIG_FIELDS } from './schema-data-access.js';
 import { CONTENT_CLASS_CONFIG_FIELDS } from './schema-content-class.js';
+import { USAGE_WATCH_CONFIG_FIELDS } from './schema-usage-watch.js';
 import { EMAIL_CONFIG_FIELDS } from './schema-email.js';
 import { RUNTIME_CONFIG_FIELDS } from './schema-runtime.js';
 import { ACCESS_CONFIG_FIELDS } from './schema-access.js';
@@ -312,6 +315,9 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
 
   // ── Content classes (wish-sis-ll-n-purku-luokittelu-ja-owl), mutable ──
   ...CONTENT_CLASS_CONFIG_FIELDS,
+
+  // ── The usage watch and the address precision of every log (schema-usage-watch.ts), mutable ──
+  ...USAGE_WATCH_CONFIG_FIELDS,
 
   // ── TOTP (Phase 0.5, mutable) ──
   { key: 'totpEnabled', dotPath: 'totp.enabled', envVar: 'AIMEAT_TOTP_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'TOTP two-factor authentication enabled' },

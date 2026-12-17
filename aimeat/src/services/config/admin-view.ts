@@ -18,6 +18,9 @@
  * @usage const view = buildConfigView({ config, storage, provenance });
  *        const r = await changeNodeSettings({ config, storage, provenance }, req.auth!, changes);
  * @version-history
+ *   2026-12-17 — The operator's log line of a settings change names each setting's old and new value
+ *     (a secret as whether it is configured), and the usage watch judges a change to itself, the
+ *     refusal log or the security export (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  *   2026-11-26 — changeNodeSettings refuses an operator service's credential agent a write of
  *     agents.operator_services (services/operator-services/config-write.ts; operator services review, S6).
  *   2026-11-26 — A row of a list of JSON objects carries `json: true` (field-def.ts jsonList).
@@ -60,6 +63,7 @@ import { credentialSettingRefusal } from '../operator-services/config-write.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
 import { TWO_STEP_REQUIRED_PATH, PASSWORD_SIGN_IN_PATH, TOTP_ENABLED_PATH, passwordOffLockoutRefusal, twoStepWithoutTotpRefusal } from '../sign-in-policy.js';
 import { requestLooseningRefusal, resetRefusal, tightenOnlyRank, type TightenRefusal } from './strictness.js';
+import { watchConfigChanges } from '../usage-watch/config-signal.js';
 
 /**
  * The refusal an AI credential gets for removing the saved value of a setting it may only make stricter
@@ -291,12 +295,21 @@ export async function changeNodeSettings(deps: ConfigViewDeps, caller: SwitchCal
     }
 
     if (applied.length > 0) {
-        // Who changed which setting, and when (QA audit E2-04). The paths only: a value can be a key.
+        // Who changed which setting, when, from what and to what (QA audit E2-04; usage watch brief A5).
+        // A secret is written as whether it was and is configured, as applyConfigChanges answers it, and
+        // never as its value; a long value is cut, because the line is for reading, not for restoring.
         const actorGaii = resolveIdentity(caller, config.nodeId);
+        const shown = (v: unknown) => { const s = typeof v === 'string' ? v : JSON.stringify(v ?? null); return s.length > 200 ? `${s.slice(0, 200)}…` : s; };
         recordOperatorNodeAct({
             operatorGhii: ownerGhiiOf(actorGaii), actorGaii, area: 'config', action: 'set',
-            meta: { paths: applied.map(a => a.path).join(', '), count: applied.length },
+            meta: {
+                paths: applied.map(a => a.path).join(', '), count: applied.length,
+                changes: JSON.stringify(applied.map(a => ({ path: a.path, old: shown(a.old_value), new: shown(a.new_value) }))),
+            },
         });
+        // The usage watch judges a change to itself, to the refusal log and to the security export
+        // (services/usage-watch/config-signal.ts): switching one of them off is how monitoring is evaded.
+        watchConfigChanges(actorGaii, applied);
     }
 
     if (applied.length === 0 && errors.length > 0) {
