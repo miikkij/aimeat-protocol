@@ -15,6 +15,12 @@
  *   app that needs a sign-in answers 401 or 403. GET .../forks, GET .../lineage and the MCP action
  *   lineage call appForksView and appLineageView, so the two surfaces answer alike.
  *
+ *   EACH NODE ANSWERS AS ITS OWN READ. A fork or an ancestor the reader may not open (the operator hid
+ *   it, or its audience does not admit the reader: appReadRefusal) is a placeholder `{ visible: false }`
+ *   with no owner, file, status or date, except to that app's owner and the operator. The tree keeps
+ *   its shape (a placeholder keeps its edges under an id of its own) and the counts stay the whole
+ *   number. A deleted fork keeps its name, as before.
+ *
  *   BOUNDED. One request reads at most FORKS_MAX fork events per app and LINEAGE_MAX_NODES nodes;
  *   the fork events are an append-only log that grows with every fork ever made, deleted ones too.
  * @structure
@@ -25,6 +31,10 @@
  *   import { collectAppLineage, resolveAppStatus } from './lineage.js';
  *   const out = await appLineageView(storage, config, owner, filename, reader);
  * @version-history
+ *   2026-12-16 — A node of the forks list and of the lineage the reader may not open is a placeholder
+ *     that names nothing: a visitor read the name of a fork open only to signed-in people, and the name
+ *     and `status: hidden` of a fork the operator hid, in a public app's lineage (security review
+ *     portion 22, the rest of F-8436852617).
  *   2026-12-16 — appForksView and appLineageView: the app read's gates for the forks list and the
  *     lineage (REST and the MCP action), and a bound on the fork events one request reads; the lineage
  *     walk listed every child of a node however many (security review portion 22, C1, F-8436852617,
@@ -48,9 +58,12 @@ export interface LineageNode {
 }
 export interface LineageEdge { from: string; to: string }   // parent id → child id
 
+/** A node of the tree the reader may not open: it keeps its place and its edges, and names nothing. */
+export interface RestrictedLineageNode { id: string; visible: false; relation: 'ancestor' | 'descendant' }
+
 export interface AppLineage {
   self: string;               // id of the queried app
-  nodes: LineageNode[];
+  nodes: Array<LineageNode | RestrictedLineageNode>;
   edges: LineageEdge[];
   descendantCount: number;    // total distinct forks below this app (whole subtree)
   directForkCount: number;    // immediate children only
@@ -90,8 +103,11 @@ export async function collectAppLineage(storage: Storage, owner: string, filenam
   return lineageOf(storage, app);
 }
 
-/** The lineage of an app already read. */
-async function lineageOf(storage: Storage, app: AppRecord): Promise<AppLineage> {
+/**
+ * The lineage of an app already read. `records`, when given, receives each node's app record (null
+ * for a deleted one), so a view can ask the read gates of each node without reading it again.
+ */
+async function lineageOf(storage: Storage, app: AppRecord, records?: Map<string, AppRecord | null>): Promise<AppLineage> {
   const filename = app.filename;
   const selfId = idOf(app.ownerName, filename);
   const nodes = new Map<string, LineageNode>();
@@ -113,6 +129,7 @@ async function lineageOf(storage: Storage, app: AppRecord): Promise<AppLineage> 
     const pid = idOf(p.owner, p.filename);
     addEdge(pid, curId);
     const parentApp = await storage.getAppByOwnerName(p.owner, p.filename);
+    records?.set(pid, parentApp);
     if (!nodes.has(pid)) {
       nodes.set(pid, {
         id: pid, owner: p.owner, filename: p.filename,
@@ -144,9 +161,11 @@ async function lineageOf(storage: Storage, app: AppRecord): Promise<AppLineage> 
       addEdge(node.id, cid);
       if (!nodes.has(cid)) {
         descendantCount++;
+        const child = await storage.getAppByOwnerName(f.childOwnerName, f.childFilename);
+        records?.set(cid, child);
         nodes.set(cid, {
           id: cid, owner: f.childOwnerName, filename: f.childFilename,
-          status: await resolveAppStatus(storage, f.childOwnerName, f.childFilename),
+          status: child ? appRecordStatus(child) : 'deleted',
           forkedAt: f.forkedAt, relation: 'descendant',
         });
         queue.push({ ownerGaii: f.childOwnerGaii, filename: f.childFilename, id: cid, depth: node.depth + 1 });
@@ -168,6 +187,12 @@ export interface AppForkView {
   forked_by: string;
   status: AppStatus;
   download_url: string;
+}
+
+/** A direct fork the reader may not open: it is counted and listed, and says nothing of the app. */
+export interface RestrictedForkView {
+  visible: false;
+  owner?: never; filename?: never; forked_at?: never; forked_by?: never; status?: never; download_url?: never;
 }
 
 /**
@@ -193,20 +218,25 @@ async function gatedApp(
  */
 export async function appForksView(
   storage: Storage, config: AimeatConfig, owner: string, filename: string, reader: (appOwnerName: string) => AppReader,
-): Promise<{ ok: true; data: { owner: string; filename: string; count: number; truncated: boolean; forks: AppForkView[] } } | LineageRefusal> {
+): Promise<{ ok: true; data: { owner: string; filename: string; count: number; truncated: boolean; forks: Array<AppForkView | RestrictedForkView> } } | LineageRefusal> {
   const gated = await gatedApp(storage, config, owner, filename, reader);
   if (!gated.ok) return gated;
   const { app } = gated;
   const events = await storage.listAppForks(app.ownerGaii, filename, FORKS_MAX);
   const count = events.length < FORKS_MAX ? events.length : await storage.countAppForks(app.ownerGaii, filename);
-  const forks = await Promise.all(events.map(async (f) => ({
-    owner: f.childOwnerName,
-    filename: f.childFilename,
-    forked_at: f.forkedAt,
-    forked_by: f.forkedByGaii,
-    status: await resolveAppStatus(storage, f.childOwnerName, f.childFilename),
-    download_url: `/v1/apps/${encodeURIComponent(f.childOwnerName)}/${encodeURIComponent(f.childFilename)}`,
-  })));
+  const opens = opensFor(storage, config, reader);
+  const forks = await Promise.all(events.map(async (f): Promise<AppForkView | RestrictedForkView> => {
+    const child = await storage.getAppByOwnerName(f.childOwnerName, f.childFilename);
+    if (!(await opens(child))) return { visible: false };
+    return {
+      owner: f.childOwnerName,
+      filename: f.childFilename,
+      forked_at: f.forkedAt,
+      forked_by: f.forkedByGaii,
+      status: child ? appRecordStatus(child) : 'deleted',
+      download_url: `/v1/apps/${encodeURIComponent(f.childOwnerName)}/${encodeURIComponent(f.childFilename)}`,
+    };
+  }));
   return { ok: true, data: { owner: app.ownerName, filename, count, truncated: count > forks.length, forks } };
 }
 
@@ -216,5 +246,37 @@ export async function appLineageView(
 ): Promise<{ ok: true; data: AppLineage } | LineageRefusal> {
   const gated = await gatedApp(storage, config, owner, filename, reader);
   if (!gated.ok) return gated;
-  return { ok: true, data: await lineageOf(storage, gated.app) };
+  const records = new Map<string, AppRecord | null>();
+  const lineage = await lineageOf(storage, gated.app, records);
+  // Each node the reader may not open becomes a placeholder with an id of its own; the edges follow
+  // it, so the tree keeps its shape. The app asked for is the reader's already (gatedApp).
+  const opens = opensFor(storage, config, reader);
+  const renamed = new Map<string, string>();
+  const nodes: Array<LineageNode | RestrictedLineageNode> = [];
+  for (const n of lineage.nodes) {
+    if (n.relation === 'self' || 'visible' in n || await opens(records.get(n.id))) { nodes.push(n); continue; }
+    const id = `restricted-${renamed.size + 1}`;
+    renamed.set(n.id, id);
+    nodes.push({ id, visible: false, relation: n.relation });
+  }
+  const edges = lineage.edges.map(e => ({ from: renamed.get(e.from) ?? e.from, to: renamed.get(e.to) ?? e.to }));
+  return { ok: true, data: { ...lineage, nodes, edges } };
+}
+
+/**
+ * Whether the reader may open an app of the tree: what the app read answers them (a hidden app opens
+ * for its owner and the operator, an app behind a sign-in for the people its audience admits). A
+ * deleted app keeps its name, as before: there is nothing left to keep from anyone. One reader per
+ * owner, so the operator's pass is asked, and its trail written, once per owner.
+ */
+function opensFor(
+  storage: Storage, config: AimeatConfig, reader: (appOwnerName: string) => AppReader,
+): (app: AppRecord | null | undefined) => Promise<boolean> {
+  const readers = new Map<string, AppReader>();
+  return async (app) => {
+    if (!app) return true;
+    let r = readers.get(app.ownerName);
+    if (!r) { r = reader(app.ownerName); readers.set(app.ownerName, r); }
+    return !(await appReadRefusal(storage, config, app, app, r, ''));
+  };
 }

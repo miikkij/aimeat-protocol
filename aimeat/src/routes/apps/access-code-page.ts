@@ -9,6 +9,8 @@
  * @structure accessCodeUnlockPage(req, wrongCode, nonce?)
  * @usage res.type('html').send(accessCodeUnlockPage(req, wrongCode, res.locals.cspNonce));
  * @version-history
+ *   2026-12-16 — The page also says when the caller sent too many wrong codes and must wait (security
+ *     review portion 22, F-b23b94a075).
  *   v1.0.1 — 2026-11-22 — Comment only: the old catalogue's secret-field.js is removed; the page
  *     carries its own copy of the eye and read nothing from that file.
  *   v1.0.0 — 2026-10-25 — Moved unchanged from routes/apps/read.ts (max-file-lines). Its history up to
@@ -21,7 +23,8 @@ import { escapeHtml } from '../../utils/html-escape.js';
  * The unlock page a BROWSER gets for a protected app instead of raw JSON: a code field that
  * resubmits the same URL as a plain GET, every non-code query param preserved as hidden inputs.
  * Minimal inline style (the global CSP allows 'unsafe-inline' styles). Bilingual by
- * Accept-Language; `wrongCode` distinguishes a bad code from a missing one.
+ * Accept-Language; `wrongCode` distinguishes a bad code from a missing one, and `'too-many'` says the
+ * caller sent too many wrong codes and must wait (services/app/access-code.ts).
  *
  * The code is typed hidden, and an eye inside the field shows and hides it (Jouni, 2026-09-26),
  * the same control the old App Catalog used for the code. The eye needs
@@ -30,7 +33,7 @@ import { escapeHtml } from '../../utils/html-escape.js';
  */
 export function accessCodeUnlockPage(
     req: { path: string; query: Record<string, unknown>; headers: Record<string, unknown> },
-    wrongCode: boolean,
+    wrongCode: boolean | 'too-many',
     nonce?: string,
 ): string {
     const fi = String(req.headers['accept-language'] ?? '').toLowerCase().startsWith('fi');
@@ -44,12 +47,14 @@ export function accessCodeUnlockPage(
             title: 'Tämä sovellus on suojattu koodilla',
             lead: 'Sovelluksen omistaja on asettanut pääsykoodin. Syötä koodi, niin sovellus aukeaa.',
             wrong: 'Koodi ei täsmännyt. Tarkista se ja yritä uudelleen.',
+            tooMany: 'Liian monta väärää koodia. Odota 15 minuuttia ja yritä sitten uudelleen.',
             label: 'Pääsykoodi', submit: 'Avaa sovellus', show: 'Näytä pääsykoodi', hide: 'Piilota pääsykoodi',
         }
         : {
             title: 'This app is protected by a code',
             lead: 'The app\'s owner set an access code. Enter it to open the app.',
             wrong: 'That code did not match. Check it and try again.',
+            tooMany: 'Too many wrong codes. Wait 15 minutes and try again.',
             label: 'Access code', submit: 'Open the app', show: 'Show the access code', hide: 'Hide the access code',
         };
     const svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" '
@@ -77,7 +82,7 @@ button[type=submit]{width:100%;padding:.7rem;border:0;border-radius:8px;backgrou
 .eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:34px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:#555;cursor:pointer;border-radius:6px}
 .eye:hover,.eye[aria-pressed=true]{color:#1c1c1e}.eye:focus-visible{outline:2px solid #E8564A;outline-offset:2px}
 .eye .off{display:none}.eye[aria-pressed=true] .off{display:inline}</style></head>
-<body><div class="card"><h1>${esc(t.title)}</h1><p>${esc(t.lead)}</p>${wrongCode ? `<p class="err">${esc(t.wrong)}</p>` : ''}
+<body><div class="card"><h1>${esc(t.title)}</h1><p>${esc(t.lead)}</p>${wrongCode ? `<p class="err">${esc(wrongCode === 'too-many' ? t.tooMany : t.wrong)}</p>` : ''}
 <form method="GET" action="${esc(req.path)}">${hidden}<label for="code">${esc(t.label)}</label>
 <div class="field"><input type="password" id="code" name="code" autocomplete="off" spellcheck="false" autofocus required>${eye}</div>
 <button type="submit">${esc(t.submit)}</button></form></div>${script}</body></html>`;

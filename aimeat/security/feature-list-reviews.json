@@ -68,7 +68,7 @@
       "digest": "sha256:fdb2d2c09dfbd2c3fa01daf3"
     },
     "4. Access, consent and sharing": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:5f2c186df4758c21f4f8c183"
+      "digest": "sha256:2fe0fb9337ac1574e8d8aa33"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-16",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:ec39e704352591c47955255d"
+      "digest": "sha256:45a4f81690ecafab507621b3"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-16",
@@ -946,7 +946,7 @@
       "aimeat/src/services/secret-shares/device-keys.ts": "714382e3799ae9a8",
       "aimeat/src/services/secret-shares/events.ts": "bcbba764e85621a4",
       "aimeat/src/services/secret-shares/notices.ts": "720278cd5cb0e668",
-      "aimeat/src/services/secret-shares/pickup.ts": "b380716dd7cb0585",
+      "aimeat/src/services/secret-shares/pickup.ts": "c06c85d0b2d480ae",
       "aimeat/src/services/secret-shares/rules.ts": "d0302095c95ec1fe",
       "aimeat/src/services/secret-shares/service.ts": "9425bcdf218e36cf",
       "aimeat/src/services/secret-shares/view.ts": "3ea341cd6da1c1c5",
@@ -1103,13 +1103,13 @@
       "aimeat/src/tool-catalog/definitions/decide.ts": "597e5c74f1e42574"
     },
     "10. Apps": {
-      "aimeat/src/services/app/config.ts": "e63a3b8f5eca38bf",
-      "aimeat/src/routes/apps/read.ts": "195ae2dad83d4558",
+      "aimeat/src/services/app/config.ts": "0d500a70e533fd10",
+      "aimeat/src/routes/apps/read.ts": "7f3802e15b9e6392",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "0dbb7345c86a03ae",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "72b0b6cd64abce44",
-      "aimeat/src/services/app/fork-gate.ts": "e2fa52dfd85108c1",
+      "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
-      "aimeat/src/services/app/lineage.ts": "e3468b116f998581",
+      "aimeat/src/services/app/lineage.ts": "bbbe00fea06b2c91",
       "aimeat/src/services/app/publish-gate.ts": "5599761335d61220",
       "aimeat/src/services/app/read-gate.ts": "c6818c6e74502520",
       "aimeat/src/services/app/members.ts": "6acf9e7ce720250a",
@@ -1118,7 +1118,7 @@
       "aimeat/src/services/app/dev-grant.ts": "260a8224681bfbfb",
       "aimeat/src/services/app/visitors.ts": "05abcbde702aa99c",
       "aimeat/src/routes/apps-backup.ts": "5e4d1733898781b1",
-      "aimeat/src/routes/app-store.ts": "8294ed84f24cd5e7",
+      "aimeat/src/routes/app-store.ts": "f488878b23581694",
       "aimeat/src/services/dependency-map.ts": "419f34663f94930c",
       "aimeat/src/services/app/rollback-ops.ts": "28a9a08c2d3dd15b"
     },

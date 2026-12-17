@@ -40,6 +40,9 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-16 — A purchase of a product of an app the operator hid is refused 404 APP_NOT_FOUND
+ *     (services/app/purchase-gate.ts appSaleRefused); a purchase opened before the hide is completed as
+ *     before (security review portion 22, C2, F-8caf6a103a).
  *   2026-12-13 — productPurchasesOf: what eraseProductPurchasesOf deletes, for the account's data export.
  *   2026-12-08 — An app in operator custody opens no purchase: 423 APP_IN_CUSTODY.
  *   2026-12-08 — A purchase is read under the app's former names too, when the app moved to another
@@ -65,6 +68,7 @@ import { appKeySegment, equalAppId, canonicalAppId } from '../services/app/recor
 import { formerRefsOf } from '../services/app/transfer/former-names.js';
 import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
+import { appSaleRefused } from '../services/app/purchase-gate.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { localAccountName } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
@@ -148,7 +152,9 @@ async function readSoldProduct(storage: Storage, config: AimeatConfig, appRef: s
   const filename = slash > 0 ? resolved.slice(slash + 1) : '';
   if (!OWNER_RE.test(owner) || !FILENAME_RE.test(filename)) throw new CommerceError('APP_NOT_FOUND', 404, appNotFoundMessage(String(appRef ?? '')));
   const sellerGhii = await resolveGhii(storage, owner, config);
-  if (!(await storage.getApp(sellerGhii, filename))) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${owner}/${filename} on this node.`);
+  // An app the operator hid opens no new sale, and answers as a missing one (services/app/purchase-gate.ts).
+  const app = await storage.getApp(sellerGhii, filename);
+  if (!app || appSaleRefused(app)) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${owner}/${filename} on this node.`);
   const appId = `${owner}/${filename}`;
   const declared = await readAppProducts(storage, appId);
   const product = declared?.products.find(p => p.id === productId);

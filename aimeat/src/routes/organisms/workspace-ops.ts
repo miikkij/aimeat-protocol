@@ -7,6 +7,9 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The share password is checked by utils/guess-delay.ts checkGuessedSecret, the one check
+ *     every guessed secret asks; the count, its limit and the answers are the same (security review
+ *     portion 22, Q2).
  *   2026-12-15 — DELETE /v1/organisms/:id/workspace runs deleteWorkspaceOp (services/organism/delete-op.ts),
  *     the code aimeat_workspace_delete runs; the answers are unchanged.
  *   2026-12-13 — GET /agents/activity asks an ecosystem app the read decision for every workspace: the
@@ -125,8 +128,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
-import { windowCounter } from '../../services/ephemeral-claims.js';
-import { waitOutGuesses } from '../../utils/guess-delay.js';
+import { checkGuessedSecret } from '../../utils/guess-delay.js';
 import { resolveIdentity, parseGaiiLoose, isSameOwner, localAccountName, buildGAII, isGEAI } from '../../utils/gaii.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { authorizeRead } from '../../services/access-guard.js';
@@ -718,7 +720,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
   const SHARE_UNLOCK_DUMMY_HASH = 'v2:' + '0'.repeat(32) + ':' + '0'.repeat(128);
   const SHARE_UNLOCK_FAILURES = 50;
   const SHARE_UNLOCK_WINDOW_MS = 60 * 60_000;
-  const shareUnlockFailures = windowCounter('workspace-share-unlock');
+  const SHARE_UNLOCK_KIND = 'workspace-share-unlock';
   router.post('/v1/organisms/:id/workspace/share/unlock',
     rateLimit({ windowMs: 15 * 60_000, max: 10, keyBy: 'ip' }),
     async (req, res) => {
@@ -732,11 +734,13 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
       const usable = !!share && share.access === 'password' && !!share.passwordHash;
       // The share's own count: wrong passwords from any number of addresses slow every check on this
       // share, before the comparison, and the right password still opens it (F-02eef408e1).
-      const shareKey = `${id}:${ws}`;
-      await waitOutGuesses(await shareUnlockFailures.read(shareKey), SHARE_UNLOCK_FAILURES);
-      const ok = await verifyPassword(password, usable ? share!.passwordHash! : SHARE_UNLOCK_DUMMY_HASH);
-      if (!usable || !ok) {
-        if (usable) await shareUnlockFailures.bump(shareKey, { windowMs: SHARE_UNLOCK_WINDOW_MS });
+      // The per-address limit is the route's rateLimit above, so the check counts no caller
+      // (utils/guess-delay.ts checkGuessedSecret); a share with no password counts no miss.
+      const outcome = await checkGuessedSecret({
+        kind: SHARE_UNLOCK_KIND, windowMs: SHARE_UNLOCK_WINDOW_MS,
+        item: { key: `${id}:${ws}`, limit: SHARE_UNLOCK_FAILURES, countMiss: usable }, caller: null,
+      }, async () => (await verifyPassword(password, usable ? share!.passwordHash! : SHARE_UNLOCK_DUMMY_HASH)) && usable);
+      if (outcome !== 'match') {
         res.status(401).json(error(config.nodeId, 'INVALID_PASSWORD', 'Invalid password'));
         return;
       }

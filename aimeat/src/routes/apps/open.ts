@@ -18,6 +18,9 @@
  * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-16 — Security review portion 22, F-b23b94a075: POST .../open counts a wrong access code per
+ *     caller and per app (services/app/access-code.ts); past ten in fifteen minutes the caller gets 429
+ *     TOO_MANY_TRIES.
  *   2026-12-16 — Security review portion 22: the screenshot of an app the operator hid follows the
  *     app's access too (screenshotFollowsAccess), so it answers the missing app's 404 except with a
  *     listing's grant, to its owner or to an operator, and a listing hands that grant to the owner and
@@ -51,6 +54,7 @@ import { isNodeAccount } from '../../services/audience.js';
 import { appIsPaced } from '../../services/app/pacing.js';
 import { appAccessGranted, appShotGranted, generateAppAccessToken, generateAppShotToken } from '../../services/app/access-token.js';
 import { operatorOverride } from '../../services/operator/override.js';
+import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
 import { appAccessTarget } from '../../services/organism-join-requests/access-targets.js';
 import { validateBody } from '../../models/schemas.js';
 import { AccessRequestBody } from '../../models/write-body-schemas.js';
@@ -186,8 +190,14 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
       return;
     }
     if (app.accessCode && !isOwner && !(await operatorReads())) {
-      const code = (req.body as { code?: unknown } | undefined)?.code;
-      if (code !== app.accessCode) {
+      // Counted per caller and per app, as every route that compares the code counts it
+      // (services/app/access-code.ts; security review portion 22, F-b23b94a075).
+      const answer = await appCodeMatches(app, (req.body as { code?: unknown } | undefined)?.code, { address: req.ip });
+      if (answer === 'too-many') {
+        res.status(429).json(error(config.nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY));
+        return;
+      }
+      if (answer !== 'match') {
         res.status(403).json(error(config.nodeId, 'ACCESS_CODE_REQUIRED', 'This app also asks for its access code. Send it as { "code": "…" }.'));
         return;
       }

@@ -35101,6 +35101,7 @@
     "lineage.status.parked": "ei listalla",
     "lineage.status.hidden": "piilotettu",
     "lineage.status.deleted": "poistettu",
+    "lineage.restricted": "Kopio, jota et voi avata",
     "card.protectHint": "Kopiosuojauksen asetukset (koodin sekoitus, osoitelukko, vesileima, ei lähdekoodin latausta)",
     "card.protect": "Suojaus",
     "card.consents": "Antamasi oikeudet",

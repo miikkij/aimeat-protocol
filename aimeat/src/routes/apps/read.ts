@@ -9,6 +9,11 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-16 — Security review portion 22, F-b23b94a075 and remark 7: the app's audience is asked
+ *     before its access code, so a caller the audience refuses learns nothing about the code; a wrong
+ *     code is counted per caller and per app (services/app/access-code.ts), and past ten in fifteen
+ *     minutes the caller gets 429 TOO_MANY_TRIES (a browser: the code page saying so); an opening
+ *     grant (?access=) passes the code, as it does on the config read.
  *   2026-12-16 — Security review portion 22: the forks list and the lineage ask the app read's gates
  *     (services/app/lineage.ts; a hidden app 404, a sign-in-gated app 401 or 403) and the forks list
  *     is bounded (F-8436852617, F-858d178ddc); the screenshot of an app the operator hid answers as a
@@ -150,7 +155,8 @@ import { captureAppScreenshot } from '../../services/screenshot-capture.js';
 import { storeAppScreenshot, clearAppScreenshot, type AppScreenshotGate } from '../../services/app/screenshot-store.js';
 import { listAppVersionsView } from '../../services/app/versions.js';
 import { verifyDraftToken, DraftTokenError } from '../../services/draft-token.js';
-import { generateAppAccessToken } from '../../services/app/access-token.js';
+import { generateAppAccessToken, appAccessGranted } from '../../services/app/access-token.js';
+import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
 import { setStoredImageHeaders, attachmentDisposition } from '../../utils/file-download-headers.js';
 import { ownerCoordinate, localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
@@ -517,7 +523,13 @@ export function registerReadRoutes(
             return;
         }
 
-        if (current.accessCode && current.accessCode !== code) {
+        // Who may open it: the app's open_to setting, or the node's signed-in content access
+        // (routes/apps/open.ts). The owner, an operator and a grant from POST .../open pass. Asked
+        // BEFORE the code, as the opening route, the fork and the purchase ask it: a caller the
+        // audience refuses learns nothing about the code here (security review portion 22, remark 7).
+        if (await signInGateRefused(req, res, config, storage, app, current, canonicalOwner, operatorReads)) return;
+
+        if (current.accessCode) {
             // The code gates OTHER people, never the app's own owner or an operator: an
             // authenticated owner request (the catalog's Details/version/fork fetches carry a
             // Bearer) used to 403 here silently, dead-ending the owner on their own app
@@ -527,29 +539,28 @@ export function registerReadRoutes(
             // person's app the owner signed into, read protected apps here (secrets audit 2026-10-09, 1.5).
             // The test is services/app/read-gate.ts mayPassAppCode, shared with the raw download, the
             // catalogue's code column and the config read (security review portion 22, C5).
-            let codeExempt = false;
-            if (req.auth) {
-                const { owner: viewerOwner } = await canonicalOwner(req);
-                // The anonymous identity is nobody's owner, and callerOf refuses to build it.
-                codeExempt = (!isAnonymousPrincipal(req.auth) && mayPassAppCode(callerOf(req, config.nodeId, storage), viewerOwner, app, req.auth.app))
-                    || await operatorReads();
-            }
-            if (!codeExempt) {
+            // The anonymous identity is nobody's owner, and callerOf refuses to build it.
+            const ownerPass = !!req.auth && !isAnonymousPrincipal(req.auth)
+                && mayPassAppCode(callerOf(req, config.nodeId, storage), (await canonicalOwner(req)).owner, app, req.auth.app);
+            // A grant from POST .../open or from this route's own redirect was minted after the code
+            // was given, as the config read takes it (services/app/config.ts).
+            const granted = ownerPass || await appAccessGranted(req.query.access, app.ownerName, app.filename);
+            // Counted per caller and per app (services/app/access-code.ts), after the owner's pass.
+            const answer = granted ? 'match' : await appCodeMatches(current, code, { address: req.ip });
+            if (answer !== 'match' && !(req.auth && await operatorReads())) {
+                const tooMany = answer === 'too-many';
                 // A browser NAVIGATION gets a human page with a code field instead of raw JSON
                 // (the other half of the same measured dead end). API callers keep the JSON.
                 if ((req.headers.accept ?? '').includes('text/html')) {
-                    res.status(403).type('html').send(accessCodeUnlockPage(req, !!code, res.locals.cspNonce as string | undefined));
+                    res.status(tooMany ? 429 : 403).type('html').send(accessCodeUnlockPage(req, tooMany ? 'too-many' : !!code, res.locals.cspNonce as string | undefined));
                     return;
                 }
+                if (tooMany) { res.status(429).json(error(config.nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY)); return; }
                 res.status(403).json(error(config.nodeId, 'ACCESS_DENIED',
                     'This app is protected. Provide the access code via ?code= query parameter or X-Access-Code header.'));
                 return;
             }
         }
-
-        // Who may open it: the app's open_to setting, or the node's signed-in content access
-        // (routes/apps/open.ts). The owner, an operator and a grant from POST .../open pass.
-        if (await signInGateRefused(req, res, config, storage, app, current, canonicalOwner, operatorReads)) return;
 
         // Paced app check: if the app store is on and the app has a pacing amount, require a valid
         // licence (the app taken once through POST /v1/app-store/purchase).

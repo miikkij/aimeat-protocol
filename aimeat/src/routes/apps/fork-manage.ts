@@ -6,6 +6,8 @@
  *   PATCH /v1/apps/:filename (rename/access-code/parked/forkable/protection/cortex), DELETE /v1/apps/:filename.
  *   Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — The fork's access code is counted against the request's address; past ten wrong codes
+ *     in fifteen minutes the answer is 429 TOO_MANY_TRIES (security review portion 22, F-b23b94a075).
  *   2026-11-20 — PATCH and DELETE /v1/apps/:filename take the app's name without `.html`
  *     (services/app/app-ref.ts); the caller is the owner, so the path middleware cannot.
  *   2026-11-19 — DELETE /v1/apps/:filename passes the config to deleteOwnedApp, which now removes what the app leaves.
@@ -105,6 +107,7 @@ import { recordAppAudit, type AppAuditAction } from '../../services/app/audit.js
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
 import { appTargetOr, type AppTargetFor, type CanonicalOwner } from './helpers.js';
 import { forkSourceFor } from '../../services/app/fork-gate.js';
+import { APP_CODE_TOO_MANY } from '../../services/app/access-code.js';
 import { SIGN_IN_REFUSAL } from '../../services/app/read-gate.js';
 import { callerOf } from '../../middleware/caller.js';
 import { fileAppPublishAsk, appAskedNote, publishAskedFields, askedStatus } from '../../services/app/publish-gate.js';
@@ -220,7 +223,7 @@ export function registerForkManageRoutes(
         // stored (audit AI-triage 2026-08-23, invariant 1). The source's owner passes all three, and the
         // operator passes them through operatorOverride, which writes the trail only for a fork that
         // needed it. aimeat_app_fork asks the same function (services/app/fork-gate.ts).
-        const gate = await forkSourceFor(storage, config, { owner: callerOwner, gaii: callerGaii, auth: req.auth, accessCode },
+        const gate = await forkSourceFor(storage, config, { owner: callerOwner, gaii: callerGaii, auth: req.auth, accessCode, address: req.ip },
             { owner: sourceOwner, filename: sourceFilename, version });
         if (!gate.ok) {
             const { refusal } = gate;
@@ -234,6 +237,8 @@ export function registerForkManageRoutes(
                 res.status(r.status).json(error(config.nodeId, r.code, r.message));
             } else if (refusal.gate === 'not-forkable') {
                 res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'This app is not open for forking by others. Ask the owner to enable forking.'));
+            } else if (refusal.gate === 'too-many-tries') {
+                res.status(429).json(error(config.nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY));
             } else if (refusal.gate === 'access-code') {
                 res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'This app is protected by an access code. Send the code as access_code in the body to fork it; the app\'s owner can give it to you.'));
             } else {

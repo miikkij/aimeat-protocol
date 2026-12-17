@@ -16,6 +16,9 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-16 — An app-tool line item of an app the operator hid is refused 404 APP_NOT_FOUND for
+ *     another owner (services/app/purchase-gate.ts appSaleRefused), as the catalog and the shopping
+ *     feed leave the tool out (security review portion 22, C2).
  *   2026-12-07 — An app-tool line item reads the manifest at the signed-in level on a closed node.
  *   2026-11-20 — An app-tool line item's `app` takes the app named without `.html`
  *     (services/app-tools/manifest-read.ts resolveToolManifestId).
@@ -79,6 +82,7 @@ import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { membersOnlyRefusal, membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../services/members-only.js';
 import { findBackingCapability, addressSegment } from '../services/component/address.js';
 import { resolveToolManifestId } from '../services/app-tools/manifest-read.js';
+import { appSaleRefused } from '../services/app/purchase-gate.js';
 
 /** Core 'pacing-pack' kind (pacing-pack.ts), re-exported so the route loader registers every core kind from one module. */
 export { pacingPackSellableResolver } from './pacing-pack.js';
@@ -265,6 +269,13 @@ export function appToolSellableResolver(): SellableResolver {
       const carriedByProvider = granted?.state === 'active';
 
       const isSelf = sellerOwner === buyerOwner || carriedByProvider;
+      // An app the operator hid opens no new sale of its tools, as the catalog and the shopping feed
+      // already leave them out (services/app/purchase-gate.ts appSaleRefused). Asked at the session's
+      // opening and at the completion re-resolve. The owner's own call is no sale and goes on.
+      if (!isSelf) {
+        const hidden = (await storage.findOperatorHiddenApps([{ ownerName: sellerOwner, filename: appId }])).length > 0;
+        if (appSaleRefused({ operatorHidden: hidden })) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${appRef} on this node.`);
+      }
       const currency = sessionCurrency(ref.currency);
       // The pacing amount reads an old morsel price (`price.morsels`) as pacing.
       const toll = isSelf ? 0 : resolvePacingToll(config, tool.tollMorsels, tool.price?.morsels);

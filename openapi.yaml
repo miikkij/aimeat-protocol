@@ -50601,6 +50601,7 @@ paths:
         '403': { description: ACCESS_DENIED or ACCESS_CODE_REQUIRED. }
         '404': { description: "No such app, or an operator hid it." }
         '409': { description: PACED_APP. }
+        '429': { description: "TOO_MANY_TRIES: ten wrong access codes from this address in 15 minutes; it is refused, the right code included, until the 15 minutes end." }
   /v1/apps/{owner}/{filename}/access-request:
     get:
       operationId: getAppAccessRequestState
@@ -50771,7 +50772,12 @@ paths:
             browser navigation without it, or with the wrong one, gets an HTML unlock page with a
             code field rather than JSON; an API caller gets `403 ACCESS_DENIED`. The app's own owner
             and node operators never need it. With the app origin enabled, a correct code produces a
-            302 to the app origin with a grant, and the code itself is not forwarded.
+            302 to the app origin with a grant, and the code itself is not forwarded. The app's
+            audience (`open_to`, the node's signed-in content access) is asked before the code. A
+            wrong code is counted per address and per app: after ten in 15 minutes the address gets
+            `429 TOO_MANY_TRIES` (a browser: the code page saying so), the right code included, until
+            the 15 minutes end; ten on one app make each check on it wait up to 2 s and refuse none.
+            An `access` grant from POST .../open passes the code.
         - in: query
           name: unlock
           required: false
@@ -50801,6 +50807,7 @@ paths:
         '402': { description: The app has a price and the caller holds no licence }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { description: "TOO_MANY_TRIES: ten wrong access codes from this address in 15 minutes." }
 
   /v1/apps/ui/catalogue:
     get:
@@ -50854,7 +50861,9 @@ paths:
         The app's own gates apply: an app an operator hid answers 404 except to its owner, their
         agents and operators, and an app behind an access code answers `workspaces` only to its owner,
         their agents, an operator, or a caller with the code (`code` or `X-Access-Code`) or the unlock
-        token the app was served with (`access`).
+        token the app was served with (`access`). A wrong code is counted per address and per app as
+        on the app read: after ten in 15 minutes the address gets the config without `workspaces`, the
+        right code included, until the 15 minutes end.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
@@ -52852,7 +52861,8 @@ paths:
         whether a buyer without an account may buy (`guest.open`; false in registration mode
         closed). For a signed-in caller `me` holds their membership (`role`, `expires_at`,
         `paid_until`, `renews`) and their subscriptions to it. The owner's Stripe Price ids are
-        never in the answer.
+        never in the answer. An app the operator hid answers 404 as a missing app, to everyone: it
+        sells nothing new (its existing memberships still renew).
       tags: [Apps]
       security:
         - {}
@@ -52876,7 +52886,8 @@ paths:
         `role`, with `email` filled in, and answers its `url` and the purchase id (`gm_...`). The
         person comes back to `return_url` with `stripe_session`. A purchase is an invitation, so it
         is refused in registration mode closed (403 REGISTRATION_CLOSED). On a node that runs the
-        test money rail the answer is `test_money: true` and no card page. Limited per address.
+        test money rail the answer is `test_money: true` and no card page. Limited per address. An
+        app the operator hid answers 404; a purchase opened before the hide is still completed.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
@@ -52949,7 +52960,8 @@ paths:
         (how many things one payment covers) and `valid_days` (null: no end). `open` says whether
         they can be bought now. `mode` is the seller's: `live`, `test` (the card page takes test
         cards only and no money moves, and a purchase made now is a test purchase) or `none` (no
-        payment account). Cached for a minute.
+        payment account). Cached for a minute. An app the operator hid answers 404 as a missing app:
+        it sells nothing new.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
@@ -53133,7 +53145,8 @@ paths:
         only fills in the card page and is not kept. The buyer comes back to `return_url` with
         `aimeat_checkout` (the purchase id) and `stripe_session`, or `cancelled=1`. 409 SALE_NOT_OPEN
         until the owner opens the sale. On a node that runs the test money rail for a seller with no
-        Stripe key the answer is `test_money: true` and no card page. Limited per address.
+        Stripe key the answer is `test_money: true` and no card page. Limited per address. An app the
+        operator hid answers 404; a purchase opened before the hide is still completed.
       tags: [Apps]
       parameters:
         - { name: owner, in: path, required: true, schema: { type: string } }
@@ -55257,7 +55270,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: The caller already has an app with the requested new_filename }
-        '429': { description: The caller has reached their published-app quota }
+        '429': { description: "The caller has reached their published-app quota, or TOO_MANY_TRIES: ten wrong access codes from this address in 15 minutes (refused until they end, the right code included)." }
 
   /v1/apps/{owner}/{filename}/forks:
     get:
@@ -55271,7 +55284,9 @@ paths:
         organism answers 401 or 403 as the app read does. Rows come from the append-only fork log, so
         a fork that was later deleted still appears (as `status: deleted`). At most 250 forks are
         listed; `count` is every fork recorded, and `truncated` says whether the list stops short of
-        it. For the full multi-level tree use `/lineage`.
+        it. A fork the caller may not open itself (the operator hid it, or its audience does not admit
+        the caller) is listed as `{ visible: false }` with nothing else, except to that fork's owner and
+        an operator. For the full multi-level tree use `/lineage`.
       tags: [Apps]
       parameters:
         - { in: path, name: owner, required: true, schema: { type: string } }
@@ -55298,6 +55313,7 @@ paths:
                             items:
                               type: object
                               properties:
+                                visible: { type: boolean, enum: [false], description: Present only on a fork the caller may not open; such a row carries no other field. }
                                 owner: { type: string }
                                 filename: { type: string }
                                 forked_at: { type: string, format: date-time }
@@ -55318,7 +55334,10 @@ paths:
         a fork being deleted). Every node has its live `status`. It answers whoever may read the app
         itself, as `/forks` does (404 for an app an operator hid, except to its owner and an operator;
         401 or 403 for an app that needs a sign-in), and the MCP tool aimeat_app_manage action lineage
-        answers the same. At most 250 nodes. Intended for a client to render the lineage as a tree/graph.
+        answers the same. A node the caller may not open itself (the operator hid it, or its audience
+        does not admit the caller) is `{ id, visible: false, relation }` with an id of its own that the
+        edges use, so the tree keeps its shape; its owner and an operator see it named. The counts are
+        the whole number. At most 250 nodes. Intended for a client to render the lineage as a tree/graph.
       tags: [Apps]
       parameters:
         - { in: path, name: owner, required: true, schema: { type: string } }
@@ -55345,6 +55364,7 @@ paths:
                               type: object
                               properties:
                                 id: { type: string }
+                                visible: { type: boolean, enum: [false], description: Present only on a node the caller may not open; such a node carries only id and relation. }
                                 owner: { type: string }
                                 filename: { type: string }
                                 status: { type: string, enum: [public, parked, hidden, deleted] }

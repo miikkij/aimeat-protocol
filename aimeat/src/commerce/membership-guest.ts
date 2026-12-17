@@ -29,6 +29,8 @@
  * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · openGuestPurchase ·
  *   completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-16 — A purchase of a membership of an app the operator hid is refused 404 APP_NOT_FOUND
+ *     (readSoldRole); one opened before the hide is completed (security review portion 22, C2).
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  */
 import { randomUUID } from 'node:crypto';
@@ -146,7 +148,8 @@ export async function completeGuestPurchase(
   if (opts.appId && !equalAppId(opts.appId, p.appId)) throw new CommerceError('NOT_FOUND', 404, 'No such purchase.');
   if (p.status === 'delivered') return { status: 'delivered', already: true };
   if (Date.now() > Date.parse(p.expiresAt)) throw new CommerceError('PURCHASE_EXPIRED', 409, 'This purchase was opened more than a day ago. Start it again.');
-  const sold = await readSoldRole(storage, config, p.appId, p.role);
+  // A purchase opened before the operator hid the app is a sale already made: it is completed.
+  const sold = await readSoldRole(storage, config, p.appId, p.role, { madeSale: true });
   if (opts.sellerGhii && opts.sellerGhii !== sold.sellerGhii) throw new CommerceError('NOT_FOUND', 404, 'No such purchase.');
   if (sold.sale.amount !== p.amount || sold.sale.currency !== p.currency) {
     throw new CommerceError('PRICE_CHANGED', 409, 'The price changed after this purchase was opened. Start it again.');

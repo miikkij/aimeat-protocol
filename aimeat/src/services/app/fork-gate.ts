@@ -25,6 +25,9 @@
  *   const gate = await forkSourceFor(storage, config, { owner, gaii, auth: req.auth }, { owner: srcOwner, filename, version });
  *   if (!gate.ok) return refuse(gate.refusal);
  * @version-history
+ *   2026-12-16 — A wrong access code is counted per caller and per app (services/app/access-code.ts);
+ *     past ten in fifteen minutes the gate is `too-many-tries`. The operator is asked for the code only
+ *     after a code that does not match (security review portion 22, F-b23b94a075).
  *   v1.2.1 — 2026-12-08 — A licence is read under the app's former names too, when it moved to another owner.
  *   v1.2.0 — 2026-11-19 — Gate `audience`: a forkable app opened only to one organism gave its whole
  *     source to any signed-in account of the node, while the read gate refused them the page. The fork
@@ -42,6 +45,7 @@ import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { appIsPaced, appToll } from './pacing.js';
 import { currentAppRow } from './served-protection.js';
 import { signInGateOf, accountAppReader } from './read-gate.js';
+import { appCodeMatches } from './access-code.js';
 import { hasLicenseUnderAnyName } from './transfer/former-names.js';
 
 export type ForkRefusal =
@@ -51,6 +55,8 @@ export type ForkRefusal =
     | { gate: 'audience'; account: boolean }
     | { gate: 'not-forkable' }
     | { gate: 'access-code' }
+    /** The caller sent too many wrong access codes in the window (services/app/access-code.ts): 429. */
+    | { gate: 'too-many-tries' }
     | { gate: 'purchase-required'; toll: number };
 
 export type ForkGate = { ok: true; source: AppRecord } | { ok: false; refusal: ForkRefusal };
@@ -58,11 +64,12 @@ export type ForkGate = { ok: true; source: AppRecord } | { ok: false; refusal: F
 /**
  * The source app when `caller` may fork it. `caller.owner` is the caller's account name, `gaii` its
  * identity (the licence is asked of ownerGhiiOf(gaii)), `auth` the session for the operator's pass,
- * `accessCode` the code the caller sent for an app behind one.
+ * `accessCode` the code the caller sent for an app behind one, `address` the request's address (a
+ * wrong code is counted against it, or against the caller's account when there is none).
  */
 export async function forkSourceFor(
     storage: Storage, config: AimeatConfig,
-    caller: { owner: string; gaii: string; auth: OperatorAuth | null | undefined; accessCode?: string | undefined },
+    caller: { owner: string; gaii: string; auth: OperatorAuth | null | undefined; accessCode?: string | undefined; address?: string | undefined },
     src: { owner: string; filename: string; version?: number | undefined },
 ): Promise<ForkGate> {
     const source = await storage.getAppByOwnerName(src.owner, src.filename, src.version);
@@ -73,17 +80,15 @@ export async function forkSourceFor(
     // writes it on its new row only (QA audit F10a-01).
     const current = await currentAppRow(storage, source, src.version);
     const paced = appIsPaced(config, current.manifest);
-    // The access code is the latest version's, as the read gate takes it (routes/apps/read.ts): a
-    // publish writes it on its new row only.
-    const codeLocked = !!current.accessCode && current.accessCode !== caller.accessCode;
     // Who may open the app (its `access` setting, or the node's signed-in content access) is the read
     // gate's own question, asked here with no operator pass: the operator is asked once, below.
     const audience = sameOwner ? null
         : await signInGateOf(storage, config, source, current, accountAppReader(caller.auth, caller.owner));
-    const isOperator = !sameOwner && (!!source.operatorHidden || !source.forkable || codeLocked || paced || !!audience)
-        && await operatorOverride(storage, config, caller.auth, {
-            ownerOf: source.ownerName, area: 'app', action: 'fork', subject: src.filename,
-        });
+    let operatorAsked: boolean | undefined;
+    const operatorPass = async (): Promise<boolean> => (operatorAsked ??= await operatorOverride(storage, config, caller.auth, {
+        ownerOf: source.ownerName, area: 'app', action: 'fork', subject: src.filename,
+    }));
+    let isOperator = !sameOwner && (!!source.operatorHidden || !source.forkable || paced || !!audience) && await operatorPass();
 
     // Mirrors the read gate's 404, so moderation status is not leaked through a fork.
     if (source.operatorHidden && !isOperator && !sameOwner) return { ok: false, refusal: { gate: 'hidden' } };
@@ -92,8 +97,17 @@ export async function forkSourceFor(
     if (audience && !isOperator) return { ok: false, refusal: { gate: 'audience', account: audience.account } };
     if (!isOperator && !sameOwner && !source.forkable) return { ok: false, refusal: { gate: 'not-forkable' } };
     // A fork copies the bytes the access code keeps from other people, so it asks the code the read
-    // gate asks; the owner and the operator fork without it, as they open the app without it.
-    if (codeLocked && !isOperator && !sameOwner) return { ok: false, refusal: { gate: 'access-code' } };
+    // gate asks; the owner and the operator fork without it, as they open the app without it. The
+    // code is the latest version's, as the read gate takes it (a publish writes it on its new row
+    // only), and a wrong one is counted per caller and per app (services/app/access-code.ts): the
+    // request's address, or the caller's account on MCP.
+    if (current.accessCode && !isOperator && !sameOwner) {
+        const answer = await appCodeMatches(current, caller.accessCode, { address: caller.address, account: ownerGhiiOf(caller.gaii) });
+        if (answer !== 'match') {
+            isOperator = await operatorPass();
+            if (!isOperator) return { ok: false, refusal: { gate: answer === 'too-many' ? 'too-many-tries' : 'access-code' } };
+        }
+    }
     if (paced && !sameOwner && !isOperator) {
         // The version copied: a single licence covers the version bought (feature-list audit #110).
         const licensed = await hasLicenseUnderAnyName(storage, ownerGhiiOf(caller.gaii), source.ownerGaii, src.filename, undefined, source.versionNumber);

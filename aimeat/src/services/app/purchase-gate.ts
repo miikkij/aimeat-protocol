@@ -15,17 +15,26 @@
  *     after they gave it, and buys as before. Without the right code the receipt carries no copy of the
  *     app, and the app opens on the apex with the code and the licence, as it always did.
  *   An operator passes all three, with the operator trail the read writes.
- * @structure PurchaseGate · appPurchaseGate(deps, auth, app, code)
+ *
+ *   appSaleRefused is the hide's question for every other sale of the app: its products, its
+ *   memberships and its tools (security review portion 22, C2).
+ * @structure PurchaseGate · appPurchaseGate(deps, auth, app, code, guesser) · appSaleRefused(app)
  * @usage
- *   const gate = await appPurchaseGate({ storage, config }, req.auth, app, codeOf(req));
+ *   const gate = await appPurchaseGate({ storage, config }, req.auth, app, codeOf(req), { address: req.ip });
  *   if (gate.kind === 'refused') return res.status(gate.status).json(error(nodeId, gate.code, gate.message));
+ *   if (appSaleRefused(app)) throw new CommerceError('APP_NOT_FOUND', 404, …);
  * @version-history
+ *   2026-12-16 — appSaleRefused: an app the operator hid opens no new sale of its products, memberships
+ *     or tools; renewals and purchases opened before the hide go on (C2, F-8caf6a103a). A wrong access
+ *     code is counted per buyer and per app (services/app/access-code.ts, F-b23b94a075). Security
+ *     review portion 22.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { appNeedsSignIn, mayOpenApp } from './access.js';
 import { operatorOverride } from '../operator/override.js';
+import { appCodeMatches, type AppCodeGuesser } from './access-code.js';
 
 export type PurchaseGate =
   | { kind: 'ok'; withholdContent: boolean }
@@ -33,9 +42,13 @@ export type PurchaseGate =
 
 type GateAuth = Parameters<typeof operatorOverride>[2] & Parameters<typeof mayOpenApp>[3];
 
-/** What the app's own gates say to this buyer. `code` is the access code the buyer sent, if any. */
+/**
+ * What the app's own gates say to this buyer. `code` is the access code the buyer sent, if any;
+ * `guesser` whom a wrong one is counted against (the request's address).
+ */
 export async function appPurchaseGate(
   deps: { storage: Storage; config: AimeatConfig }, auth: GateAuth, app: AppRecord, code: string | undefined,
+  guesser: AppCodeGuesser = {},
 ): Promise<PurchaseGate> {
   const { storage, config } = deps;
   let operatorRead: boolean | undefined;
@@ -48,6 +61,20 @@ export async function appPurchaseGate(
   if (appNeedsSignIn(config, app) && !(await mayOpenApp(storage, config, app, auth)) && !(await operatorReads())) {
     return { kind: 'refused', status: 403, code: 'ACCESS_DENIED', message: 'This app opens for the people its owner chose, and you are not among them.' };
   }
-  const withholdContent = !!app.accessCode && app.accessCode !== code && !(await operatorReads());
+  // The code is counted per buyer and per app (services/app/access-code.ts): past the limit the
+  // receipt carries no copy, as for a wrong code.
+  const withholdContent = !!app.accessCode && (await appCodeMatches(app, code, guesser)) !== 'match' && !(await operatorReads());
   return { kind: 'ok', withholdContent };
+}
+
+/**
+ * Whether the app may open a new sale of anything it sells (a product, a membership, a tool): not when
+ * the operator hid it. Asked by every path that opens a sale (the product purchase, the membership
+ * bought with or without an account, the checkout's membership and app-tool lines, the routes that
+ * list what the app sells, and the owner's shopping feed). Nothing passes it: a sale has no owner or
+ * operator caller to exempt. A sale already made (a renewal, a purchase opened before the hide and
+ * completed after it) does not ask it. Each path answers with its own missing-app refusal.
+ */
+export function appSaleRefused(app: Pick<AppRecord, 'operatorHidden'> | null | undefined): boolean {
+  return !!app?.operatorHidden;
 }

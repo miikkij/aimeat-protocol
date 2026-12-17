@@ -34178,6 +34178,7 @@
     "lineage.status.parked": "unlisted",
     "lineage.status.hidden": "hidden",
     "lineage.status.deleted": "deleted",
+    "lineage.restricted": "A fork you cannot open",
     "card.protectHint": "Copy protection options (obfuscate, domain lock, watermark, no source download)",
     "card.protect": "Protection",
     "card.consents": "Permissions you granted",

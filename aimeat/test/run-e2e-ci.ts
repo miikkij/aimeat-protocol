@@ -12,6 +12,10 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-app-code-guesses.ts, e2e-app-hidden-sale.ts and e2e-app-lineage-nodes.ts join the list
+ *     (not the guard tier): an app's access code is counted per caller and per app on every route that
+ *     compares it, an app the operator hid opens no new sale, and a lineage names only the forks the
+ *     reader may open (security review portion 22).
  *   2026-12-16 -- e2e-app-side-read-gates.ts joins the list (not the guard tier): the routes that describe
  *     one app (screenshot, icon, forks, lineage, roadmap, feedback, config, raw download) answer what
  *     the app's own read answers for the caller (security review portion 22).
@@ -2838,6 +2842,12 @@ const ALL_SUITES = [
     // The routes that describe one app answer what the app's read answers for that caller
     // (security review portion 22).
     'test/e2e-app-side-read-gates.ts',
+    // An app's access code cannot be guessed, and a hidden app sells nothing new (security review
+    // portion 22, F-b23b94a075, F-8caf6a103a).
+    'test/e2e-app-code-guesses.ts',
+    'test/e2e-app-hidden-sale.ts',
+    // A lineage tree and a forks list name only the forks the reader may open (portion 22, F-8436852617).
+    'test/e2e-app-lineage-nodes.ts',
     'test/e2e-maintenance-access.ts',
     // A maintenance stop made by the CLI (another process) reaches the running node (codebase analysis 2026-11-03, A8).
     'test/e2e-maintenance-cli.ts',

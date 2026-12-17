@@ -19,6 +19,8 @@
  *   - Apps (apps.ts): app storage, versioning, manifest, search
  *
  * @version-history
+ *   2026-12-16 — The purchase's access code is counted against the request's address
+ *     (services/app/access-code.ts; security review portion 22, F-b23b94a075).
  *   v1.5.2 — 2026-12-08 — A licence is read under the app's former names too (services/app/transfer/former-names.ts).
  *   v1.5.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-20 — /purchase and /license-check take the app named without `.html` (services/app/app-ref.ts).
@@ -139,7 +141,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         // secaudit2026oct26). The code is read where the apex read reads it, or from the body.
         const sentCode = [req.headers['x-access-code'], req.query.code, req.body?.code, req.body?.access_code]
             .find((c): c is string => typeof c === 'string' && c.length > 0);
-        const gate = await appPurchaseGate({ storage, config }, req.auth ?? null, app, sentCode);
+        const gate = await appPurchaseGate({ storage, config }, req.auth ?? null, app, sentCode, { address: req.ip });
         if (gate.kind === 'refused') {
             res.status(gate.status).json(error(config.nodeId, gate.code, gate.message));
             return;

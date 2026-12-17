@@ -35098,6 +35098,7 @@
     "lineage.status.parked": "no listada",
     "lineage.status.hidden": "oculta",
     "lineage.status.deleted": "eliminada",
+    "lineage.restricted": "Una copia que no puedes abrir",
     "card.protectHint": "Opciones de protección contra copia (ofuscar, bloqueo de dominio, marca de agua, sin descarga del código fuente)",
     "card.protect": "Protección",
     "card.consents": "Permisos que diste",

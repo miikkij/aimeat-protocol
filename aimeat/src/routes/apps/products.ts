@@ -23,6 +23,9 @@
  * @structure appProductsRouter
  * @usage app.use(appProductsRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history
+ *   2026-12-16 — The app is looked up by routes/apps/sale-app.ts, shared with membership.ts; the product
+ *     list and a new purchase of an app the operator hid answer 404 NOT_FOUND, and a purchase opened
+ *     before the hide is completed, read and used as before (security review portion 22, C2, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.1 — 2026-12-03 — The products' `mode` comes from sellerMoneyMode, the one rule an EXCHANGE
  *     offering's detail uses too.
@@ -37,17 +40,15 @@ import { validateBody } from '../../models/schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { requireAuth } from '../../auth/middleware.js';
 import { requireScopeOrOwnApp } from '../../auth/app-own-gate.js';
-import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { CommerceError } from '../../commerce/errors.js';
 import { PaymentError } from '../../commerce/payment-handlers.js';
 import { sellerMoneyMode } from '../../commerce/seller-money-mode.js';
-import { appDisplayName, appNotFoundMessage, resolveAppFilename } from '../../services/app/app-ref.js';
+import { appDisplayName } from '../../services/app/app-ref.js';
 import { readAppProducts } from '../../services/app/products.js';
+import { saleAppOf } from './sale-app.js';
 import { shownProduct, setProductsOp, readSalesOp, readSaleCheckOp } from '../../services/app/product-ops.js';
 import { sendAppOp } from '../app-op-answer.js';
 import { openProductPurchase, completeProductPurchase, readProductPurchase, useProductPurchase } from '../../commerce/product-sale.js';
-
-const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
 
 const BuySchema = z.object({
   product: z.string().min(1).max(40),
@@ -83,15 +84,12 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
   // Reads and completions by the purchase id, which is 96 random bits: a limit against guessing.
   const holderLimit = rateLimit({ windowMs: 600_000, max: 300, keyBy: 'ip' });
 
-  /** The app the route names, resolved (`club` → `club.html`), or the answer already sent. */
-  async function appOf(req: Request, res: Response): Promise<{ owner: string; filename: string; appId: string; ownerGhii: string } | null> {
-    const owner = String(req.params.owner ?? '');
-    if (!OWNER_RE.test(owner)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename ?? '')))); return null; }
-    const ownerGhii = await resolveGhii(storage, owner, config);
-    const filename = await resolveAppFilename(storage, { ownerGaii: ownerGhii }, String(req.params.filename ?? ''));
-    if (!(await storage.getApp(ownerGhii, filename))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename ?? '')))); return null; }
-    return { owner, filename, appId: `${owner}/${filename}`, ownerGhii };
-  }
+  /**
+   * The app the route names, resolved (`club` → `club.html`), or the answer already sent. `newSale`:
+   * the route lists the products or opens a purchase, so an app the operator hid is not found
+   * (routes/apps/sale-app.ts).
+   */
+  const appOf = (req: Request, res: Response, newSale = false) => saleAppOf(config, storage, req, res, { newSale });
 
   // A refusal of the purchase or of the payment provider keeps its code and status.
   const fail = (res: Response, err: unknown): void => {
@@ -102,7 +100,7 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
     res.status(400).json(error(config.nodeId, 'INVALID_INPUT', issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')));
   };
   router.get('/v1/apps/:owner/:filename/products', async (req, res) => {
-    const app = await appOf(req, res);
+    const app = await appOf(req, res, true);
     if (!app) return;
     const declared = await readAppProducts(storage, app.appId);
     const psp = (await storage.getMemory(app.ownerGhii, 'commerce.psp'))?.value ?? undefined;
@@ -134,7 +132,7 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
       { limit: req.query.limit, offset: req.query.offset, status: req.query.status })));
 
   router.post('/v1/apps/:owner/:filename/purchases', buyLimit, async (req, res) => {
-    const app = await appOf(req, res);
+    const app = await appOf(req, res, true);
     if (!app) return;
     const parsed = BuySchema.safeParse(req.body ?? {});
     if (!parsed.success) { invalid(res, parsed.error.issues); return; }

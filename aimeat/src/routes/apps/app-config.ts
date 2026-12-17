@@ -12,6 +12,8 @@
  * @structure registerAppConfigRoutes(router, config, storage)
  *   GET /v1/apps/:owner/:filename/config · PUT /v1/apps/:owner/:filename/config
  * @version-history
+ *   2026-12-16 — A wrong ?code= counts against the request's address (services/app/access-code.ts;
+ *     security review portion 22, F-b23b94a075).
  *   2026-12-16 — The access code is passed by read-gate.ts mayPassAppCode or an operator, the test the
  *     app read asks, and no longer by every token in the owner's name: an access-coded app's workspace
  *     ids stay with a caller who could set the code (security review portion 22, C5, F-8ab61269ac).
@@ -58,6 +60,8 @@ export function registerAppConfigRoutes(router: Router, config: AimeatConfig, st
             passesCode,
             code: typeof req.query.code === 'string' ? req.query.code : header('x-access-code'),
             accessToken: typeof req.query.access === 'string' ? req.query.access : undefined,
+            // A wrong code counts against this address (services/app/access-code.ts).
+            guesser: { address: req.ip },
         });
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));

@@ -18,6 +18,10 @@
  * @structure appMembershipRouter
  * @usage app.use(appMembershipRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history
+ *   2026-12-16 — The app is looked up by routes/apps/sale-app.ts, shared with products.ts; the
+ *     membership page and a new purchase without an account answer 404 NOT_FOUND for an app the
+ *     operator hid, and a purchase opened before the hide is completed (security review portion 22, C2,
+ *     remark 2). A member reads their own standing in GET /v1/commerce/subscriptions.
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  */
@@ -30,17 +34,15 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { optionalAuth } from '../../auth/middleware.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { CommerceError } from '../../commerce/errors.js';
 import { PaymentError } from '../../commerce/payment-handlers.js';
 import { getCarryPlan, getMember, seatsTaken, accountOf } from '../../services/app/members.js';
-import { appDisplayName, appNotFoundMessage, resolveAppFilename } from '../../services/app/app-ref.js';
+import { appDisplayName } from '../../services/app/app-ref.js';
 import { registrationRefusal } from '../../services/owner/provisioning.js';
 import { listSubscriptions } from '../../commerce/subscriptions.js';
 import { membershipExt } from '../../commerce/membership-sale.js';
 import { openGuestPurchase, completeGuestPurchase } from '../../commerce/membership-guest.js';
-
-const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
+import { saleAppOf } from './sale-app.js';
 
 const GuestSchema = z.object({
   role: z.string().min(1).max(40),
@@ -62,15 +64,12 @@ export function appMembershipRouter(config: AimeatConfig, storage: Storage): Rou
   // Unauthenticated money paths: keyed by address, so one visitor cannot open card pages without end.
   const guestLimit = rateLimit({ windowMs: 3_600_000, max: 20, keyBy: 'ip' });
 
-  /** The app the route names, resolved (`club` → `club.html`), or the answer already sent. */
-  async function appOf(req: Request, res: Response): Promise<{ owner: string; filename: string; appId: string; ownerGhii: string } | null> {
-    const owner = String(req.params.owner ?? '');
-    if (!OWNER_RE.test(owner)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename ?? '')))); return null; }
-    const ownerGhii = await resolveGhii(storage, owner, config);
-    const filename = await resolveAppFilename(storage, { ownerGaii: ownerGhii }, String(req.params.filename ?? ''));
-    if (!(await storage.getApp(ownerGhii, filename))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', appNotFoundMessage(String(req.params.filename ?? '')))); return null; }
-    return { owner, filename, appId: `${owner}/${filename}`, ownerGhii };
-  }
+  /**
+   * The app the route names, resolved (`club` → `club.html`), or the answer already sent. `newSale`:
+   * the route shows the roles for sale or opens a purchase, so an app the operator hid is not found
+   * (routes/apps/sale-app.ts).
+   */
+  const appOf = (req: Request, res: Response, newSale = false) => saleAppOf(config, storage, req, res, { newSale });
 
   // A refusal of the checkout or of the payment provider (CommerceError, PaymentError) keeps its code and status.
   const fail = (res: Response, err: unknown): void => {
@@ -79,7 +78,7 @@ export function appMembershipRouter(config: AimeatConfig, storage: Storage): Rou
   };
 
   router.get('/v1/apps/:owner/:filename/membership', optionalAuth(), async (req, res) => {
-    const app = await appOf(req, res);
+    const app = await appOf(req, res, true);
     if (!app) return;
     const plan = await getCarryPlan(storage, app.appId);
     const forSale = [];
@@ -124,7 +123,7 @@ export function appMembershipRouter(config: AimeatConfig, storage: Storage): Rou
   });
 
   router.post('/v1/apps/:owner/:filename/membership/guest', guestLimit, async (req, res) => {
-    const app = await appOf(req, res);
+    const app = await appOf(req, res, true);
     if (!app) return;
     const parsed = GuestSchema.safeParse(req.body ?? {});
     if (!parsed.success) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; '))); return; }

@@ -30,6 +30,9 @@
  *   const parsed = parseAppConfigSchema(html);   // null | { schema } | { error }
  *   const out = await setAppConfig(storage, { callerOwnerGhii, ownerName, filename, values: { currency: 'EUR' } });
  * @version-history
+ *   2026-12-16 — A wrong access code is counted per caller (`reader.guesser`) and per app
+ *     (services/app/access-code.ts); past ten in fifteen minutes the caller reads the config without
+ *     the workspace ids, the right code included (security review portion 22, F-b23b94a075).
  *   2026-12-16 — The reader's `passesCode` decides the access code apart from the hide: the REST
  *     route and the MCP action ask read-gate.ts mayPassAppCode, so a token that only acts in the
  *     owner's name no longer reads an access-coded app's workspace ids (security review portion 22,
@@ -48,6 +51,7 @@ import { validateValueAgainstSchema, validateSchemaItself } from '../schema-vali
 import { emitChange } from '../event-bus.js';
 import { readAppWorkspaceLinks, type AppWorkspaceLink } from './workspaces.js';
 import { appAccessGranted } from './access-token.js';
+import { appCodeMatches, type AppCodeGuesser } from './access-code.js';
 import { scriptBlockById } from '../../utils/html-blocks.js';
 
 /** The declaration an app makes: a flat JSON Schema object of scalar fields. */
@@ -243,6 +247,8 @@ export interface AppConfigReader {
     /** The access code the caller sent, or the unlock token the apex minted (app-access-token.ts). */
     code?: string;
     accessToken?: string;
+    /** Whom a wrong code is counted against: the request's address, or the account of an MCP call. */
+    guesser?: AppCodeGuesser;
 }
 
 /**
@@ -258,8 +264,11 @@ export async function getAppConfig(storage: Storage, ownerName: string, filename
     if (!app || (app.operatorHidden && !reader.ownerOrOperator)) return notFound;
     const schema = (app.manifest.configSchema as AppConfigSchema | undefined) ?? null;
     const { values, updatedAt } = await readAppConfigValues(storage, app.ownerGaii, filename);
-    const unlocked = !app.accessCode || (reader.passesCode ?? reader.ownerOrOperator) || reader.code === app.accessCode
-        || (!!reader.accessToken && await appAccessGranted(reader.accessToken, app.ownerName, filename));
+    // The code itself is asked last and counted per caller and per app (services/app/access-code.ts):
+    // a caller past its limit gets the config without the workspace ids, as for a wrong code.
+    const unlocked = !app.accessCode || (reader.passesCode ?? reader.ownerOrOperator)
+        || (!!reader.accessToken && await appAccessGranted(reader.accessToken, app.ownerName, filename))
+        || (await appCodeMatches(app, reader.code, reader.guesser ?? {})) === 'match';
     // The workspace ids an install made for this copy travel with the config, on the one read an app
     // already makes; an app that declares none gets no field.
     const workspaces = unlocked && app.manifest.workspaces?.length ? await readAppWorkspaceLinks(storage, app.ownerGaii, filename) : {};

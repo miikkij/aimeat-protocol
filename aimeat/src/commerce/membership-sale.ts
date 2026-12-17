@@ -31,6 +31,10 @@
  *   registerSellableResolver(membershipSellableResolver());
  *   registerSubscriptionSource('membership', membershipSource);
  * @version-history
+ *   2026-12-16 — An app the operator hid sells no new membership: readSoldRole answers APP_NOT_FOUND to
+ *     the checkout line and the purchase without an account; the renewal (membershipSource.offer) and
+ *     the completion of a guest purchase opened before the hide read it with `madeSale` and go on
+ *     (security review portion 22, C2, F-8caf6a103a).
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  */
 import type { AimeatConfig } from '../config.js';
@@ -54,6 +58,7 @@ import { appDisplayName, resolveOwnerAppRef } from '../services/app/app-ref.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { emitChange } from '../services/event-bus.js';
 import { UNCHANGED } from '../services/record-cas.js';
+import { appSaleRefused } from '../services/app/purchase-gate.js';
 
 const DAY_MS = 86_400_000;
 const OWNER_RE = /^[A-Za-z0-9_-]{1,60}$/;
@@ -84,8 +89,13 @@ export interface SoldRole {
 /**
  * The role `role` of the app `appRef` (`owner/file.html`, or `owner/file`) as its owner sells it now,
  * or the refusal: 404 APP_NOT_FOUND, 404 ROLE_NOT_FOR_SALE (no price on this node's checkout, or no period).
+ * An app the operator hid answers APP_NOT_FOUND to a new sale (services/app/purchase-gate.ts
+ * appSaleRefused); `opts.madeSale` reads it for a sale already made, the renewal of a membership and the
+ * completion of a purchase opened before the hide, which go on.
  */
-export async function readSoldRole(storage: Storage, config: AimeatConfig, appRef: string, role: string): Promise<SoldRole> {
+export async function readSoldRole(
+  storage: Storage, config: AimeatConfig, appRef: string, role: string, opts: { madeSale?: boolean } = {},
+): Promise<SoldRole> {
   const resolved = await resolveOwnerAppRef(storage, String(appRef ?? ''));
   const slash = resolved.indexOf('/');
   const owner = slash > 0 ? resolved.slice(0, slash) : '';
@@ -94,7 +104,8 @@ export async function readSoldRole(storage: Storage, config: AimeatConfig, appRe
     throw new CommerceError('INVALID_ITEM', 400, 'membership items need app: "<owner>/<app file>" and tool: "<role>"');
   }
   const ownerGhii = await resolveGhii(storage, owner, config);
-  if (!(await storage.getApp(ownerGhii, filename))) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${owner}/${filename} on this node.`);
+  const app = await storage.getApp(ownerGhii, filename);
+  if (!app || (!opts.madeSale && appSaleRefused(app))) throw new CommerceError('APP_NOT_FOUND', 404, `No app ${owner}/${filename} on this node.`);
   const appId = `${owner}/${filename}`;
   const plan = await getCarryPlan(storage, appId);
   const sale = plan?.sale?.[role];
@@ -248,7 +259,8 @@ export const membershipSource: SubscriptionSource = {
     const row = await getMemberRow(storage, sub.app, sub.buyer_ghii);
     if (!row || row.role !== sub.role) return null;
     try {
-      const sold = await readSoldRole(storage, config, sub.app, sub.role);
+      // A renewal is a sale already made: it goes on after an operator hid the app.
+      const sold = await readSoldRole(storage, config, sub.app, sub.role, { madeSale: true });
       return { plan: sold.plan, sellerOwner: sold.owner };
     } catch (err) {
       // The role is no longer sold, or the app is gone: nothing to renew. Anything else is a fault.

@@ -37,6 +37,8 @@
  *   secrets:manage holder replace a secret and set its address as the vault route lets them.
  * @structure PickupResult · WRONG_CODE_EVENTS · verifyShareCode · pickupShare
  * @version-history
+ *   2026-12-16 — The code is checked by utils/guess-delay.ts checkGuessedSecret, the one check every
+ *     guessed secret asks; the counts, keys, limits and answers are the same (security review portion 22, Q2).
  *   v1.2.1 — 2026-12-14 — That vault copy is written only if the name is still free, in one storage
  *     step: a secret the owner stored between the check and the write was overwritten (change-prover).
  *   v1.2.0 — 2026-12-14 — A vault copy by a caller without secrets:manage takes a new name and no
@@ -53,7 +55,7 @@ import type { CallerContext } from '../caller-context.js';
 import { decrypt, getEncryptionKey } from '../encryption.js';
 import { emitChange } from '../event-bus.js';
 import { windowCounter } from '../ephemeral-claims.js';
-import { waitOutGuesses } from '../../utils/guess-delay.js';
+import { checkGuessedSecret } from '../../utils/guess-delay.js';
 import { ipRateKey } from '../../middleware/rate-limit.js';
 import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
 import { normalizeSecretHost, putOwnerSecret, SECRET_MAX_BYTES, SECRET_NAME_RE, type SecretSummary } from '../owner/secrets.js';
@@ -67,7 +69,7 @@ import type { ShareDeps, ShareResult } from './rules.js';
 
 const CODE_WINDOW_MS = 15 * 60 * 1000;
 const CODE_TRIES = 10;
-const codeTries = windowCounter('secret-share-code');
+const CODE_KIND = 'secret-share-code';
 /** The most refused-code events one share keeps in WRONG_CODE_EVENTS_WINDOW_MS. */
 export const WRONG_CODE_EVENTS = 20;
 const WRONG_CODE_EVENTS_WINDOW_MS = 366 * 24 * 60 * 60 * 1000;
@@ -103,18 +105,18 @@ export async function verifyShareCode(
   const share = await deps.storage.getSecretShare(id);
   const key = getEncryptionKey(deps.config);
   if (!share || !key || !share.recipients.code || !share.codeHash) return notFound();
-  const now = Date.now();
   const callerKey = address ? `addr:${ipRateKey(address)}` : caller ? `acct:${caller.ownerGhii}` : null;
-  const perCaller = callerKey ? await codeTries.read(callerKey) : null;
-  const over = (c: { count: number; expiresAt: number } | null) => !!c && c.expiresAt > now && c.count >= CODE_TRIES;
-  if (over(perCaller)) return refuse(429, 'TOO_MANY_TRIES', 'Too many wrong codes. Wait 15 minutes and try again.');
   // The share's own count slows every check on it and refuses none: someone who knows only the link
   // could otherwise keep its rightful recipient out with ten wrong codes a quarter (X-407c1294ba).
-  await waitOutGuesses(await codeTries.read(`share:${id}`), CODE_TRIES, now);
+  // The caller's count refuses that caller (utils/guess-delay.ts checkGuessedSecret).
   const value = share.protectionLevel === 'e2e' ? offered.toLowerCase() : normalizeCode(offered);
-  if (!hmacMatches(key, 'code', id, value, share.codeHash)) {
-    await codeTries.bump(`share:${id}`, { windowMs: CODE_WINDOW_MS });
-    if (callerKey) await codeTries.bump(callerKey, { windowMs: CODE_WINDOW_MS });
+  const outcome = await checkGuessedSecret({
+    kind: CODE_KIND, windowMs: CODE_WINDOW_MS,
+    item: { key: `share:${id}`, limit: CODE_TRIES },
+    caller: callerKey ? { key: callerKey, limit: CODE_TRIES } : null,
+  }, () => hmacMatches(key, 'code', id, value, share.codeHash!));
+  if (outcome === 'too-many') return refuse(429, 'TOO_MANY_TRIES', 'Too many wrong codes. Wait 15 minutes and try again.');
+  if (outcome === 'wrong') {
     // One row per wrong code up to WRONG_CODE_EVENTS a year; the last says later ones are not
     // recorded, so the maker sees the guessing without the table growing with it.
     const kept = await wrongCodeEvents.bump(id, { windowMs: WRONG_CODE_EVENTS_WINDOW_MS });

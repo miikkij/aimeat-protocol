@@ -37,6 +37,8 @@
  *   feedCurrencies · feedIdOf · oneLine · moneyString · listOwnerProducts · resolveFeedId
  * @usage const { products, skipped } = await listOwnerProducts(storage, config, ownerGhii, settings, 'EUR');
  * @version-history
+ *   2026-12-16 — The products of an app the operator hid are left out, as its tools already were
+ *     (services/app/purchase-gate.ts appSaleRefused; security review portion 22, C2).
  *   2026-12-13 — The offers are read per agent of this owner and the app tools from this owner's own
  *     manifests. Both were read from a node-wide window (2000 records, 2000 tools) and kept the owner's
  *     afterwards, so other accounts' records could push the owner's products out of every feed and
@@ -62,6 +64,7 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { appDisplayName } from '../app/app-ref.js';
 import { listProductAppsOf, readAppProducts } from '../app/products.js';
+import { appSaleRefused } from '../app/purchase-gate.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 
 /** A currency a feed can show: one the money core prices in. */
@@ -299,11 +302,13 @@ export async function listOwnerProducts(
     }
   }
 
-  // The products the owner's apps sell once (services/app/products.ts).
+  // The products the owner's apps sell once (services/app/products.ts). An app the operator hid sells
+  // nothing new, so its products are left out as its tools are (services/app/purchase-gate.ts).
   for (const appRef of await listProductAppsOf(storage, owner)) {
     const declared = await readAppProducts(storage, appRef);
     const filename = appRef.slice(appRef.indexOf('/') + 1);
-    if (!declared || !(await storage.getApp(ownerGhii, filename))) continue;
+    const app = declared ? await storage.getApp(ownerGhii, filename) : null;
+    if (!declared || !app || appSaleRefused(app)) continue;
     for (const p of declared.products) {
       const sku = `app-product:${owner}/${filename}:${p.id}`;
       found.push({
