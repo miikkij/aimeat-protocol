@@ -119,6 +119,12 @@ await test('F-018c85ad76: the wall names the author\'s team the reader shares, n
   assert((own!.teams as string[]).includes(SECRET_TEAM) && (own!.teams as string[]).includes(SHARED_TEAM), `alice's teams: ${JSON.stringify(own!.teams)}`);
 });
 
+await test('F-018c85ad76: carol, outside the private organism, is refused its wall and reads no team', async () => {
+  const r = await json<Body>(`/v1/organisms/${privateOrg}/apps?lang=en`, { headers: auth(carol.token) });
+  assert(r.status === 403, `carol reads the wall: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+  assert(!JSON.stringify(r.body).includes(SECRET_TEAM) && !JSON.stringify(r.body).includes(SHARED_TEAM), `the refusal names a team: ${JSON.stringify(r.body).slice(0, 300)}`);
+});
+
 await test('F-018c85ad76: bob\'s agent reads the same wall over MCP, without the team he is not in', async () => {
   const agent = await makeAgent(BASE, bob, ['*'], `ordag${STAMP.slice(-5)}`);
   const s = await openSession(BASE, agent.token, 'organism reads');

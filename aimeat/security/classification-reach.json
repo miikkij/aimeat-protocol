@@ -1176,16 +1176,17 @@
     "src/services/app/members.ts": {
       "reads": {
         "listAllMemory": 1,
-        "getMemory": 1
+        "getMemory": 4
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership and seen-visit records in system namespaces."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership and seen-visit records in system namespaces. 2026-12-17 (security review portion 24): three more reads of the same member rows and carry plan, each for the version a conditional write or delete needs; nothing read is shown to the caller."
     },
     "src/services/app/organism-binding/records.ts": {
       "reads": {
-        "getMemory": 2,
-        "listMemoryKeysByPrefix": 2
+        "getMemory": 4,
+        "listAllMemory": 1,
+        "listMemoryKeysByPrefix": 1
       },
-      "why": "Written 2026-12-08 (app space phase 3b). The requests to bind an app to an organism and the binding's builders, held under the platform namespace app-organism-binding: records about apps, not content, answered by service.ts only to the app's owner and the organism's members."
+      "why": "Written 2026-12-08 (app space phase 3b). The requests to bind an app to an organism and the binding's builders, held under the platform namespace app-organism-binding: records about apps, not content, answered by service.ts only to the app's owner and the organism's members. 2026-12-17 (security review portion 24): the per-organism and per-owner request indexes in the same namespace, and one bounded listing that indexes requests stored before them."
     },
     "src/services/app/record-keys.ts": {
       "reads": {
