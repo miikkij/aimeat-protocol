@@ -6,6 +6,7 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-16 — listAppForks takes an optional `limit` (security review portion 22, F-858d178ddc).
  *   2026-12-08 — createApp gives the app its stable id (ensureAppIdentity, app_identity).
  *   2026-11-20 — appFilenamesAmong: which candidate filenames an owner has, apps and drafts, no payload.
  *   v1.0.0 — 2026-07-13 — Extracted from providers/sqlite/index.ts (max-file-lines)
@@ -392,7 +393,11 @@ export const appMethods = {
     return out;
   },
 
-  async listAppForks(this: SqliteStorage, sourceOwnerGaii: string, sourceFilename: string): Promise<AppForkRecord[]> {
+  async listAppForks(this: SqliteStorage, sourceOwnerGaii: string, sourceFilename: string, limit?: number): Promise<AppForkRecord[]> {
+    if (limit !== undefined) {
+      return this.db.prepare('SELECT * FROM app_forks WHERE sourceOwnerGaii = ? AND sourceFilename = ? ORDER BY forkedAt DESC LIMIT ?')
+        .all(sourceOwnerGaii, sourceFilename, Math.max(0, Math.floor(limit))) as AppForkRecord[];
+    }
     const rows = this.db.prepare('SELECT * FROM app_forks WHERE sourceOwnerGaii = ? AND sourceFilename = ? ORDER BY forkedAt DESC')
       .all(sourceOwnerGaii, sourceFilename) as AppForkRecord[];
     return rows;

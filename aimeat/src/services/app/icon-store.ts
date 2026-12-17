@@ -34,6 +34,8 @@
  *   v1.1.0 — 2026-12-14 — `storageKey` may name a file of the caller's own account by reference
  *     (`<owner@node>/<key>`), read with the guard aimeat_storage_download uses, so an agent sets an
  *     icon from a picture its owner's extension made (wish-icon-upload-omistajan-agentti-asettaa-ikonin-omistajan-tiedo).
+ *   2026-12-16 — The filename test is utils/unsafe-app-filename.ts, shared with the app read routes; a
+ *     name that does not decode answers 400 INVALID_FILENAME instead of 500 (security review portion 22).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -44,6 +46,7 @@ import { resolveFileRef, fileRefFor, parseFileRef } from '../file-refs.js';
 import { emitChange } from '../event-bus.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
 import { appIconKey } from './seo.js';
 
 /** A square icon, 512 pixels at the very most, so a megabyte is already generous. */
@@ -71,15 +74,6 @@ export interface AppIconStored {
 }
 
 const refuse = (status: number, code: string, message: string): AppIconRefusal => ({ ok: false, status, code, message });
-
-/** Path traversal protection (defense in depth): the filename is one path segment. */
-function unsafeFilename(filename: string): boolean {
-  const decoded = decodeURIComponent(filename);
-  return decoded.includes('..') || decoded.includes('/') || decoded.includes('\\')
-    || decoded.includes('%2f') || decoded.includes('%2F')
-    || decoded.includes('%5c') || decoded.includes('%5C')
-    || decoded.includes('\0');
-}
 
 /** PNG, CHECKED RATHER THAN BELIEVED: the magic number is the test, never a caller's mime type. */
 function isPng(data: Buffer): boolean {
@@ -140,7 +134,7 @@ export async function storeAppIcon(
   const { storage } = deps;
   const { filename } = input;
   const owner = localAccountName(input.owner);
-  if (unsafeFilename(filename)) return refuse(400, 'INVALID_FILENAME', 'Filename contains invalid characters');
+  if (unsafeAppFilename(filename)) return refuse(400, 'INVALID_FILENAME', 'Filename contains invalid characters');
 
   const app = await storage.getAppByOwnerName(owner, filename);
   if (!app) return refuse(404, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`);

@@ -30,6 +30,10 @@
  *   const parsed = parseAppConfigSchema(html);   // null | { schema } | { error }
  *   const out = await setAppConfig(storage, { callerOwnerGhii, ownerName, filename, values: { currency: 'EUR' } });
  * @version-history
+ *   2026-12-16 — The reader's `passesCode` decides the access code apart from the hide: the REST
+ *     route and the MCP action ask read-gate.ts mayPassAppCode, so a token that only acts in the
+ *     owner's name no longer reads an access-coded app's workspace ids (security review portion 22,
+ *     C5, F-8ab61269ac).
  *   v1.2.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
  *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.2.0 — 2026-10-05 — getAppConfig takes the reader: an operator-hidden app is not found except
@@ -226,8 +230,16 @@ export type AppConfigResult =
 
 /** Who reads an app's config, as far as the app's own gates care (secaudit 2026-10, APP-6). */
 export interface AppConfigReader {
-    /** The app's owner, an agent of theirs, or an operator. */
+    /** The app's owner, anything acting in their name, or an operator: sees an app the operator hid, as the app read's hide gate decides. */
     ownerOrOperator: boolean;
+    /**
+     * Passes the access code: a caller who could set it (services/app/read-gate.ts mayPassAppCode, the
+     * app read's own test), or an operator. Asked apart from `ownerOrOperator`, because a token that
+     * only acts in the owner's name, such as another author's app the owner signed into, sees the app
+     * but brings the code like anybody else (security review portion 22, F-8ab61269ac). Left out, it is
+     * `ownerOrOperator`, the rule before 2026-12-16; the REST route and the MCP action always give it.
+     */
+    passesCode?: boolean;
     /** The access code the caller sent, or the unlock token the apex minted (app-access-token.ts). */
     code?: string;
     accessToken?: string;
@@ -246,7 +258,7 @@ export async function getAppConfig(storage: Storage, ownerName: string, filename
     if (!app || (app.operatorHidden && !reader.ownerOrOperator)) return notFound;
     const schema = (app.manifest.configSchema as AppConfigSchema | undefined) ?? null;
     const { values, updatedAt } = await readAppConfigValues(storage, app.ownerGaii, filename);
-    const unlocked = !app.accessCode || reader.ownerOrOperator || reader.code === app.accessCode
+    const unlocked = !app.accessCode || (reader.passesCode ?? reader.ownerOrOperator) || reader.code === app.accessCode
         || (!!reader.accessToken && await appAccessGranted(reader.accessToken, app.ownerName, filename));
     // The workspace ids an install made for this copy travel with the config, on the one read an app
     // already makes; an app that declares none gets no field.

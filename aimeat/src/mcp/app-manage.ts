@@ -23,6 +23,10 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-16 — Security review portion 22: action lineage asks the app read's gates for the session
+ *     through services/app/lineage.ts appLineageView, as GET .../lineage does, so a hidden app is
+ *     NOT_FOUND to another account (C1); config_get passes the access code by read-gate.ts
+ *     mayPassAppCode, as the REST read does (C5).
  *   2026-12-12 — The marks action passes `feedback` too.
  *   2026-12-03 — face_set writes the face in the app owner's namespace, the record the app's address
  *     serves, and answers `served` (services/app/agent-face-write.ts faceSetAnswer).
@@ -98,8 +102,8 @@ import { ownerAppLegal } from '../services/app/legal.js';
 import { ownerAppAudit } from '../services/app/audit.js';
 import { ownerAppSettings, SETTINGS_FIELDS, SETTINGS_OFFERING_FIELDS } from '../services/app/settings.js';
 import { listAppVersionsView } from '../services/app/versions.js';
-import { callerAppReader } from '../services/app/read-gate.js';
-import { collectAppLineage } from '../services/app/lineage.js';
+import { callerAppReader, mayPassAppCode } from '../services/app/read-gate.js';
+import { appLineageView } from '../services/app/lineage.js';
 import { captureAppScreenshot } from '../services/screenshot-capture.js';
 import { storeAppScreenshot, clearAppScreenshot } from '../services/app/screenshot-store.js';
 import { storeAppIcon } from '../services/app/icon-store.js';
@@ -250,9 +254,10 @@ export function registerAppManageTool(
                 return answer({ ...out.data, ...(out.provenance ? { provenance: out.provenance } : {}) });
             }
             case 'lineage': {
-                const out = await collectAppLineage(storage, localAccountName(appOwner), filename);
-                if (!out) return toolError('NOT_FOUND', `App "${filename}" not found for owner "${localAccountName(appOwner)}".`);
-                return answer(out);
+                // The app read's gates for this session, as GET .../lineage asks them (services/app/lineage.ts).
+                const out = await appLineageView(storage, config, appOwner, filename, callerAppReader(storage, config, caller(), filename));
+                if (!out.ok) return refusalText(out);
+                return answer(out.data);
             }
             case 'screenshot': {
                 const scope = await target('presentation');
@@ -362,10 +367,13 @@ export function registerAppManageTool(
                 return answer(faceSetAnswer(out));
             }
             case 'config_get': {
-                // The same gates as the REST read: this session's owner, or an operator, passes them.
+                // The same gates as the REST read: this session's owner, or an operator, sees a hidden
+                // app; the access code is passed as the app read passes it (read-gate.ts mayPassAppCode:
+                // an agent holding app:write) or by an operator (security review portion 22, C5).
+                const isOperator = !!(await resolveOperatorAgentName(storage, callerGaii, scopes));
                 const out = await getAppConfig(storage, appOwner, filename, {
-                    ownerOrOperator: isSameAccount(appOwner, callerOwner)
-                        || !!(await resolveOperatorAgentName(storage, callerGaii, scopes)),
+                    ownerOrOperator: isSameAccount(appOwner, callerOwner) || isOperator,
+                    passesCode: isOperator || mayPassAppCode(caller(), callerOwner, { ownerName: localAccountName(appOwner), filename }),
                 });
                 return out.ok ? answer(out.view) : toolError(out.code, out.message);
             }

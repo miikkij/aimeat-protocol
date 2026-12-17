@@ -10,6 +10,9 @@
  * @structure default LineageDialog({ owner, filename }) · Level({ ids, depth, tree })
  * @usage openDialog('lineage', { owner, filename })  — props: owner, filename (the app whose forks show).
  * @version-history
+ *   2026-12-16 — The lineage is read with the session, as the version list is: the route now answers
+ *     what the app read answers, so the owner's hidden app and an app behind a sign-in need it
+ *     (security review portion 22, F-8436852617). No visible change.
  *   v1.1.0 — 2026-09-27 — Parity: the filename after the title (titleRef), the help, summary and
  *     status lines in the old sizes, the tree the old plain indented lines (List tone 'tree'; the app
  *     itself bold).
@@ -28,6 +31,7 @@ import { x } from '/views/appcat/i18n.js';
 import { Dialog } from '/views/appcat/dialogs/host.js';
 import { Status } from '/views/appcat/dialogs/parts.js';
 import { appUrl } from '/views/appcat/dialogs/app-io.js';
+import { authHeaders } from '/js/services/auth.js';
 
 const html = htm.bind(h);
 
@@ -61,7 +65,7 @@ export default function LineageDialog({ owner, filename, close }) {
 
   useEffect(() => {
     let live = true;
-    fetch(appUrl(owner, filename, 'lineage'))
+    fetch(appUrl(owner, filename, 'lineage'), { headers: authHeaders() })
       .then((resp) => { if (!resp.ok) throw new Error(x('io.serverReturned', { status: resp.status })); return resp.json(); })
       .then((json) => { if (!live) return; setData(json.data || {}); setStatus(null); })
       .catch((e) => { if (live) setStatus({ text: '✘ ' + (e.message || x('lineage.failed')), tone: 'refused' }); });

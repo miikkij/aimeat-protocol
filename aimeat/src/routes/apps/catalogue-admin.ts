@@ -6,6 +6,8 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-16 — `access_code` of the viewer's own app goes to a caller read-gate.ts mayPassAppCode
+ *     passes, the test the app read asks; the same callers as before (security review portion 22, C5).
  *   2026-12-16 — DELETE /v1/admin/apps/:owner/:filename runs services/app/lifecycle.ts operatorDeleteApp, which
  *     aimeat_app_delete with `owner` calls too.
  *   2026-12-08 — A GET /v1/apps row carries `stable_id`, the `organism` the app belongs to (with whether
@@ -98,6 +100,7 @@ import { isOperatorCaller } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
 import { operatorDeleteApp } from '../../services/app/lifecycle.js';
 import { listedScreenshotUrl } from './open.js';
+import { mayPassAppCode } from '../../services/app/read-gate.js';
 import { listingFactsOf } from '../../services/app/organism-binding/listing.js';
 
 export function registerCatalogueAdminRoutes(
@@ -167,9 +170,13 @@ export function registerCatalogueAdminRoutes(
 
         // The third batch query beside the page's two (was getStorageFile PER app).
         const filesByOwner = await storage.listStorageFilesForOwners([...new Set(apps.map(a => a.ownerGaii))]);
-        // Whether this caller may read the access codes of the viewer's own protected apps: whoever
-        // could set one (publishing with access_code asks app:write).
-        const mayReadCodes = !!req.auth && !isAnonymousPrincipal(req.auth) && callerOf(req, config.nodeId, storage).has('app:write');
+        // Whether this caller may read the access code of one of the viewer's own protected apps:
+        // whoever could set one (publishing with access_code asks app:write), the test the app read
+        // asks (read-gate.ts mayPassAppCode). No token app is passed, so an app's own token keeps the
+        // boolean here, as before (security review portion 22, C5).
+        const codeCaller = req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
+        const mayReadCodes = (app: { ownerName: string; filename: string }): boolean =>
+            !!codeCaller && !!viewerGhii && mayPassAppCode(codeCaller, localAccountName(viewerGhii), app);
         // Which of the VIEWER's own apps have a pending staging draft — one query, owner-only.
         // Others' apps never expose draft state (a draft is owner-private).
         const viewerDraftFilenames = viewerGhii
@@ -247,7 +254,7 @@ export function registerCatalogueAdminRoutes(
                 // (catalog Open/Details, profile Launch) can append ?code= instead of dead-ending
                 // the owner on their own protected app. Everyone else, the owner's other agents and
                 // apps included, keeps the boolean only.
-                ...(isOwn && mayReadCodes && app.accessCode ? { access_code: app.accessCode } : {}),
+                ...(isOwn && app.accessCode && mayReadCodes(app) ? { access_code: app.accessCode } : {}),
                 // listed | community | unlisted. `parked` stays for older clients: true for both
                 // community and unlisted, since neither is on a public surface.
                 listing: appListingOf(app),

@@ -18,6 +18,11 @@
  * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-16 — Security review portion 22: the screenshot of an app the operator hid follows the
+ *     app's access too (screenshotFollowsAccess), so it answers the missing app's 404 except with a
+ *     listing's grant, to its owner or to an operator, and a listing hands that grant to the owner and
+ *     the operator only (C1); POST .../open asks hiddenFromReader() and signInGateOf() instead of its
+ *     own copies of the two tests, with the same answers (remark 6).
  *   2026-11-12 — GET and POST /v1/apps/:owner/:filename/access-request: a person the app refuses
  *     because it is opened to one organism's members asks that organism's owners for access
  *     (routes/access-request.ts).
@@ -40,7 +45,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget } from '../access-request.js';
 import { appNeedsSignIn, mayOpenApp } from '../../services/app/access.js';
-import { signInGateOf, SIGN_IN_REFUSAL, type AppReader } from '../../services/app/read-gate.js';
+import { hiddenFromReader, signInGateOf, SIGN_IN_REFUSAL, type AppReader } from '../../services/app/read-gate.js';
+import { sendNotFound } from '../../middleware/not-found-page.js';
 import { isNodeAccount } from '../../services/audience.js';
 import { appIsPaced } from '../../services/app/pacing.js';
 import { appAccessGranted, appShotGranted, generateAppAccessToken, generateAppShotToken } from '../../services/app/access-token.js';
@@ -96,25 +102,34 @@ export function appReaderOf(
 }
 
 /** The app fields the screenshot decisions read; a listing row (AppSummaryRecord) carries them. */
-type ListedApp = Pick<AppRecord, 'access' | 'manifest' | 'ownerName' | 'filename'>;
+type ListedApp = Pick<AppRecord, 'access' | 'manifest' | 'ownerName' | 'filename'> & Partial<Pick<AppRecord, 'operatorHidden'>>;
 
-/**
- * Whether the screenshot of `app` follows who may open it: the app needs a sign-in (its own setting or
- * the node's) and its owner has not chosen to show the screenshot to everyone. An app anyone may open
- * answers false, so its screenshot stays public (secaudit2026oct31w2 round 10, W2-12).
- */
-export function screenshotFollowsAccess(config: AimeatConfig, app: ListedApp): boolean {
+/** Whether the app's sign-in decides who sees its screenshot: it needs one, and its owner did not show the screenshot to everyone. */
+function screenshotFollowsSignIn(config: AimeatConfig, app: ListedApp): boolean {
   return appNeedsSignIn(config, app) && app.manifest?.screenshotPublic !== true;
 }
 
 /**
+ * Whether the screenshot of `app` follows who may open it: the operator hid the app, or the app needs
+ * a sign-in (its own setting or the node's) and its owner has not chosen to show the screenshot to
+ * everyone. An app anyone may open answers false, so its screenshot stays public (secaudit2026oct31w2
+ * round 10, W2-12). A hidden app's screenshot is a picture of what the operator took down, so it goes
+ * only where the app itself goes: its owner and the operator (security review portion 22, C1).
+ */
+export function screenshotFollowsAccess(config: AimeatConfig, app: ListedApp): boolean {
+  return !!app.operatorHidden || screenshotFollowsSignIn(config, app);
+}
+
+/**
  * The gate of GET /v1/apps/:owner/:filename/screenshot. Answers true when it has already answered the
- * request, with the app's own refusal (signInGateRefused). Passes a screenshot grant from a listing
- * (appShotGranted), and everyone signInGateRefused passes. Where the screenshot follows the app's
+ * request: a hidden app's 404 with `notFoundMessage` (the missing app's, so moderation is not
+ * revealed), or the app's own sign-in refusal (signInGateRefused). Passes a screenshot grant from a
+ * listing (appShotGranted), and everyone the two gates pass. Where the screenshot follows the app's
  * access, the answer is sent `private`, so no shared cache keeps it for somebody else.
  */
 export async function screenshotGateRefused(
   req: Request, res: Response, config: AimeatConfig, storage: Storage, app: AppRecord, canonicalOwner: CanonicalOwner,
+  notFoundMessage: string,
 ): Promise<boolean> {
   if (!screenshotFollowsAccess(config, app)) return false;
   res.setHeader('Cache-Control', 'private, max-age=3600');
@@ -122,22 +137,28 @@ export async function screenshotGateRefused(
   let operatorRead: boolean | undefined;
   const operatorReads = async (): Promise<boolean> => (operatorRead ??= await operatorOverride(
     storage, config, req.auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: app.filename }));
+  if (await hiddenFromReader(app, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))) {
+    sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', notFoundMessage));
+    return true;
+  }
+  if (!screenshotFollowsSignIn(config, app)) return false;
   return signInGateRefused(req, res, config, storage, app, app, canonicalOwner, operatorReads);
 }
 
 /**
  * The screenshot address a listing hands this caller, for an app that has a screenshot. An app whose
  * screenshot is public gets the plain address, as before. Where the screenshot follows the app's
- * access, a caller who may open the app (its owner, an operator, an account the app's setting admits)
- * gets the address with a screenshot grant, because an <img> carries no session; anybody else gets
- * null, so the card shows no picture.
+ * access, a caller who may open the app (its owner, an operator, an account the app's setting admits;
+ * for an app the operator hid, its owner and an operator only) gets the address with a screenshot
+ * grant, because an <img> carries no session; anybody else gets null, so the card shows no picture.
  */
 export async function listedScreenshotUrl(
   config: AimeatConfig, storage: Storage, app: ListedApp, auth: Request['auth'], viewer: { isOwn: boolean; isOperator: boolean },
 ): Promise<string | null> {
   const base = `/v1/apps/${encodeURIComponent(app.ownerName)}/${encodeURIComponent(app.filename)}/screenshot`;
   if (!screenshotFollowsAccess(config, app)) return base;
-  const may = viewer.isOwn || viewer.isOperator || (isNodeAccount(auth) && await mayOpenApp(storage, config, app, auth));
+  const may = viewer.isOwn || viewer.isOperator
+    || (!app.operatorHidden && isNodeAccount(auth) && await mayOpenApp(storage, config, app, auth));
   return may ? `${base}?shot=${encodeURIComponent(await generateAppShotToken(app.ownerName, app.filename))}` : null;
 }
 
@@ -155,10 +176,13 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
     const operatorReads = async (): Promise<boolean> => (operatorRead ??= await operatorOverride(
       storage, config, req.auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: app.filename }));
 
-    // A hidden app answers like a missing one, as the apex read does.
-    if (app.operatorHidden && !isOwner && !(await operatorReads())) { notFound(); return; }
-    if (!isOwner && !(await mayOpenApp(storage, config, app, req.auth)) && !(await operatorReads())) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'This app opens for the people its owner chose, and you are not among them.'));
+    // A hidden app answers like a missing one, and a person the app's audience does not admit gets its
+    // 403, both asked of the apex read's own gates (services/app/read-gate.ts). The caller holds no
+    // opening grant here: this route is where one is made.
+    const reader = appReaderOf(req, canonicalOwner, operatorReads);
+    if (await hiddenFromReader(app, app.ownerName, reader)) { notFound(); return; }
+    if (await signInGateOf(storage, config, app, app, reader)) {
+      res.status(SIGN_IN_REFUSAL.account.status).json(error(config.nodeId, SIGN_IN_REFUSAL.account.code, SIGN_IN_REFUSAL.account.message));
       return;
     }
     if (app.accessCode && !isOwner && !(await operatorReads())) {

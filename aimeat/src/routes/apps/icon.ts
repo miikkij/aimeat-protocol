@@ -18,8 +18,12 @@
  *   this refuses anything but a PNG, by reading the bytes rather than believing the caller's mime
  *   type, because an SVG stored here would silently do nothing on the one surface it exists for.
  * @structure registerAppIconRoutes() — GET and POST /v1/apps/:owner/:filename/icon
- * @usage registerAppIconRoutes(router, config, storage, appTarget); // from appsRouter
+ * @usage registerAppIconRoutes(router, config, storage, appTarget, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-16 — GET answers an app the operator hid as a missing one, except to its owner and an
+ *     operator (hiddenFromReader, as the app read and the app origin decide it), sent `private` to
+ *     them (security review portion 22, C1); the filename test is utils/unsafe-app-filename.ts, and a
+ *     name that does not decode answers 400 instead of 500.
  *   v1.4.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.4.0 — 2026-11-15 — POST stores through services/app/icon-store.ts, shared with the
@@ -41,7 +45,10 @@
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { requireAuth, requireScope, optionalAuth } from '../../auth/middleware.js';
+import { hiddenFromReader } from '../../services/app/read-gate.js';
+import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
+import { appReaderOf } from './open.js';
 import { success, error } from '../../middleware/envelope.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -51,17 +58,8 @@ import { storeAppIcon } from '../../services/app/icon-store.js';
 import { appDisplayName } from '../../services/app/app-ref.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { localAccountName } from '../../utils/gaii.js';
-import type { AppTargetFor } from './helpers.js';
+import type { AppTargetFor, CanonicalOwner } from './helpers.js';
 import { operatorOverride } from '../../services/operator/override.js';
-
-/** Defence in depth against a traversal in the filename segment, as every app route applies it. */
-function badFilename(filename: string): boolean {
-    const decoded = decodeURIComponent(filename);
-    return decoded.includes('..') || decoded.includes('/') || decoded.includes('\\')
-        || decoded.includes('%2f') || decoded.includes('%2F')
-        || decoded.includes('%5c') || decoded.includes('%5C')
-        || decoded.includes('\0');
-}
 
 /** Tolerate the legacy full-GHII owner segment (owner@node) in old links. */
 const bareOwner = (segment: string): string => localAccountName(segment);
@@ -74,14 +72,16 @@ export function registerAppIconRoutes(
     config: AimeatConfig,
     storage: Storage,
     appTarget: AppTargetFor,
+    canonicalOwner: CanonicalOwner,
 ): void {
-    // GET /v1/apps/:owner/:filename/icon — the app's own icon image. No auth: it is the icon of a
-    // page anyone with the link can open, and the app origin serves the same bytes at
-    // /apple-touch-icon.png.
-    router.get('/v1/apps/:owner/:filename/icon', async (req, res) => {
+    // GET /v1/apps/:owner/:filename/icon — the app's own icon image. No sign-in needed: it is the
+    // icon of a page anyone with the link can open, and the app origin serves the same bytes at
+    // /apple-touch-icon.png. An app the operator hid answers as a missing one, except to its owner
+    // and an operator, as the app read and the app origin do (security review portion 22, C1).
+    router.get('/v1/apps/:owner/:filename/icon', optionalAuth(), async (req, res) => {
         const filename = req.params.filename as string;
         const owner = bareOwner(req.params.owner as string);
-        if (badFilename(filename)) {
+        if (unsafeAppFilename(filename)) {
             res.status(400).json(error(config.nodeId, 'INVALID_FILENAME', 'Filename contains invalid characters'));
             return;
         }
@@ -89,8 +89,15 @@ export function registerAppIconRoutes(
         // Each 404 here answers a browser's navigation with the not-found page; an <img> asks for an
         // image and keeps the JSON, as does every other caller (middleware/not-found-page.ts).
         const app = await storage.getAppByOwnerName(owner, filename);
+        const notFound = `App "${filename}" not found for owner "${owner}"`;
         if (!app) {
-            sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
+            sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', notFound));
+            return;
+        }
+        const operatorReads = async (): Promise<boolean> => operatorOverride(
+            storage, config, req.auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: filename });
+        if (await hiddenFromReader(app, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))) {
+            sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', notFound));
             return;
         }
 
@@ -108,7 +115,8 @@ export function registerAppIconRoutes(
             return;
         }
         res.setHeader('Content-Length', file.size.toString());
-        res.setHeader('Cache-Control', 'public, max-age=3600');
+        // A hidden app's icon reached its owner or an operator: no shared cache keeps it for anybody else.
+        res.setHeader('Cache-Control', app.operatorHidden ? 'private, max-age=3600' : 'public, max-age=3600');
         res.send(file.data);
     });
 

@@ -14,6 +14,8 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-16 — listAppForks takes an optional `limit`, so a request reads a bounded page of an
+ *     app's fork events (security review portion 22, F-858d178ddc).
  *   2026-11-22 — updateAppMeta takes `tourInviteOff`, the owner's switch for the tour's invitation.
  *   2026-11-20 — appFilenamesAmong(): which candidate filenames an owner has, apps and drafts, without
  *     the payload, for the app reference resolver (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
@@ -276,7 +278,8 @@ export interface AppRepository {
      * Keyed `${sourceOwnerGaii} ${sourceFilename}` — every input ref present (0 if none).
      */
     countAppForksForApps(refs: Array<{ ownerGaii: string; filename: string }>): Promise<Record<string, number>>;
-    listAppForks(sourceOwnerGaii: string, sourceFilename: string): Promise<AppForkRecord[]>;
+    /** `limit`: at most this many events, newest first; without it, every event (a caller that answers a request passes one). */
+    listAppForks(sourceOwnerGaii: string, sourceFilename: string, limit?: number): Promise<AppForkRecord[]>;
     /**
      * Data hygiene: legacy publish paths stored `ownerName` as the full GHII
      * (`owner@node`) instead of the bare owner name. The catalog "my apps"

@@ -22,6 +22,7 @@
  * @structure MachinePrograms({ c, onChanged }) · programsPrompt()
  * @usage html`<${MachinePrograms} c=${connector} onChanged=${load} />`
  * @version-history
+ *   v1.1.1 — 2026-12-17 — A shared row's allow, deny and stop lines take the plural verb (…Many keys).
  *   v1.1.0 — 2026-12-17 — One row per hash: agents that report the same program are shown together, each
  *     named above its own command text, with the agent that asked (decision 2026-12-17, F-9a22ea9dc4).
  *     A hash one agent reports looks as before.
@@ -113,13 +114,19 @@ export function MachinePrograms({ c, onChanged }) {
     const shared = agents.length > 1;
     // Each choice is its button with what it does under it, one choice per line.
     const allow = html`
-      <${FactLine} sub=${p('allowDoes', 'The computer takes the program into use at its next connection, usually within a minute. {agent} starts working with it.').replace('{agent}', agent)}>
+      <${FactLine} sub=${(shared
+        ? p('allowDoesMany', 'The computer takes the program into use at its next connection, usually within a minute. {agent} start working with it.')
+        : p('allowDoes', 'The computer takes the program into use at its next connection, usually within a minute. {agent} starts working with it.')).replace('{agent}', agent)}>
         <${Loud} small control disabled=${!!busy} onClick=${() => decide(hash, 'allow')}>${p('allow', 'Allow')}<//>
       <//>`;
     const deny = html`
-      <${FactLine} sub=${first.status === 'allowed'
-        ? p('stopDoes', 'The computer stops using the program at its next connection. {agent} does no work that needs it until you allow it here again.').replace('{agent}', agent)
-        : p('denyDoes', 'The program does not start. {agent} waits until you allow it later.').replace('{agent}', agent)}>
+      <${FactLine} sub=${(first.status === 'allowed'
+        ? (shared
+          ? p('stopDoesMany', 'The computer stops using the program at its next connection. {agent} do no work that needs it until you allow it here again.')
+          : p('stopDoes', 'The computer stops using the program at its next connection. {agent} does no work that needs it until you allow it here again.'))
+        : (shared
+          ? p('denyDoesMany', 'The program does not start. {agent} wait until you allow it later.')
+          : p('denyDoes', 'The program does not start. {agent} waits until you allow it later.'))).replace('{agent}', agent)}>
         <${Action} small control disabled=${!!busy} onClick=${() => decide(hash, 'deny')}>${first.status === 'allowed' ? p('stop', 'Stop allowing it') : p('deny', "Don't allow")}<//>
       <//>`;
     return {

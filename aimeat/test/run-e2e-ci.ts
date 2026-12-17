@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-app-side-read-gates.ts joins the list (not the guard tier): the routes that describe
+ *     one app (screenshot, icon, forks, lineage, roadmap, feedback, config, raw download) answer what
+ *     the app's own read answers for the caller (security review portion 22).
  *   2026-12-16 -- e2e-app-move.ts joins the list (not the guard tier): an app moved to another of its
  *     owner's apps forwards its address, on a self-spawned node with the app origin on.
  *   2026-12-16 -- e2e-operator-app-delete-mcp.ts joins the list (not the guard tier): the operator's agent
@@ -2832,6 +2835,9 @@ const ALL_SUITES = [
     // An app's version list answers what the app's read answers for that caller, and carries no
     // content (codebase analysis 2026-11-03, item A1).
     'test/e2e-app-versions-access.ts',
+    // The routes that describe one app answer what the app's read answers for that caller
+    // (security review portion 22).
+    'test/e2e-app-side-read-gates.ts',
     'test/e2e-maintenance-access.ts',
     // A maintenance stop made by the CLI (another process) reaches the running node (codebase analysis 2026-11-03, A8).
     'test/e2e-maintenance-cli.ts',

@@ -9,6 +9,14 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-16 — Security review portion 22: the forks list and the lineage ask the app read's gates
+ *     (services/app/lineage.ts; a hidden app 404, a sign-in-gated app 401 or 403) and the forks list
+ *     is bounded (F-8436852617, F-858d178ddc); the screenshot of an app the operator hid answers as a
+ *     missing app's except with a listing's grant, to its owner or to an operator (C1); the owner's
+ *     pass past the access code and the raw-download protection is read-gate.ts mayPassAppCode, so
+ *     another author's app in the owner's name no longer downloads protected source (C5,
+ *     F-b0e022052a); the filename test is utils/unsafe-app-filename.ts, and a name that does not
+ *     decode answers 400 instead of 500 (remark 1).
  *   2026-12-14 — An app whose tool listing answers 404 to everyone is served without the WebMCP bridge.
  *   2026-12-12 — The inline version carries the feedback mark when the owner set feedback `on`.
  *   2026-12-08 — A licence is read under the app's former names too, when it moved to another owner.
@@ -158,7 +166,8 @@ import { appOfRequestOrigin } from '../../services/app/origin-target.js';
 import { appCsp } from '../../utils/app-csp.js';
 import { appContentType } from '../../utils/app-content-type.js';
 import { servedPageLocale } from '../../i18n.js';
-import { collectAppLineage, resolveAppStatus } from '../../services/app/lineage.js';
+import { appForksView, appLineageView } from '../../services/app/lineage.js';
+import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
 import { applyAppProtection, hasAnyProtection } from '../../utils/app-protect.js';
 import { currentAppRow } from '../../services/app/served-protection.js';
 import { prefersMarkdown } from '../../services/markdown-negotiation.js';
@@ -179,7 +188,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { appIsPaced, appToll } from '../../services/app/pacing.js';
 import { appNeedsSignIn } from '../../services/app/access.js';
 import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appReaderOf } from './open.js';
-import { hiddenFromReader } from '../../services/app/read-gate.js';
+import { hiddenFromReader, mayPassAppCode } from '../../services/app/read-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';
 import { appDisplayName } from '../../services/app/app-ref.js';
 import { stableIdOfApp } from '../../services/app-space/identity.js';
@@ -222,49 +231,41 @@ export function registerReadRoutes(
         res.json(success(config.nodeId, out.data, undefined, envelopeMeta(out.provenance)));
     });
 
-    // GET /v1/apps/:owner/:filename/forks — the direct forks of this app, each with
-    // its CURRENT live status (public / parked / hidden / deleted). Public read; the
-    // fork chain is public provenance. Answers "who forked this, when, and is it still
-    // around?". Rows come from the append-only app_forks log, so a fork that was later
-    // deleted still shows (as status: deleted).
-    router.get('/v1/apps/:owner/:filename/forks', async (req, res) => {
-        const ownerParam = req.params.owner as string;
+    // The caller of the forks list and the lineage, for the app read's gates (services/app/lineage.ts).
+    const sideReader = (req: Request) => (ownerOf: string) => {
         const filename = req.params.filename as string;
-        const owner = localAccountName(ownerParam);
+        let operatorRead: boolean | undefined;
+        return appReaderOf(req, canonicalOwner, async () => (operatorRead ??= await operatorOverride(
+            storage, config, req.auth, { ownerOf, area: 'app', action: 'read', subject: filename })), { ownerName: ownerOf, filename });
+    };
 
-        const app = await storage.getAppByOwnerName(owner, filename);
-        if (!app) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
+    // GET /v1/apps/:owner/:filename/forks — the direct forks of this app, each with
+    // its CURRENT live status (public / parked / hidden / deleted), for whoever may read
+    // the app itself: a hidden app answers as a missing one, an app that needs a sign-in
+    // 401 or 403. Answers "who forked this, when, and is it still around?". Rows come
+    // from the append-only app_forks log, so a fork that was later deleted still shows
+    // (as status: deleted); at most FORKS_MAX are listed, newest first.
+    router.get('/v1/apps/:owner/:filename/forks', optionalAuth(), async (req, res) => {
+        const out = await appForksView(storage, config, req.params.owner as string, req.params.filename as string, sideReader(req));
+        if (!out.ok) {
+            res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;
         }
-
-        const events = await storage.listAppForks(app.ownerGaii, filename);
-        const forks = await Promise.all(events.map(async (f) => ({
-            owner: f.childOwnerName,
-            filename: f.childFilename,
-            forked_at: f.forkedAt,
-            forked_by: f.forkedByGaii,
-            status: await resolveAppStatus(storage, f.childOwnerName, f.childFilename),
-            download_url: `/v1/apps/${encodeURIComponent(f.childOwnerName)}/${encodeURIComponent(f.childFilename)}`,
-        })));
-        res.json(success(config.nodeId, { owner: app.ownerName, filename, count: forks.length, forks }));
+        res.json(success(config.nodeId, out.data));
     });
 
     // GET /v1/apps/:owner/:filename/lineage — the full cross-owner fork tree: ancestry
     // (walking manifest.forkedFrom up) + descendants (walking app_forks down, which
-    // survives deletions), every node carrying its live status. Public read. Feeds the
-    // catalog's lineage view — "the chain of how different versions evolved from this".
-    router.get('/v1/apps/:owner/:filename/lineage', async (req, res) => {
-        const ownerParam = req.params.owner as string;
-        const filename = req.params.filename as string;
-        const owner = localAccountName(ownerParam);
-
-        const lineage = await collectAppLineage(storage, owner, filename);
-        if (!lineage) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"`));
+    // survives deletions), every node carrying its live status. The same gates as the
+    // forks list. Feeds the catalog's lineage view — "the chain of how different versions
+    // evolved from this".
+    router.get('/v1/apps/:owner/:filename/lineage', optionalAuth(), async (req, res) => {
+        const out = await appLineageView(storage, config, req.params.owner as string, req.params.filename as string, sideReader(req));
+        if (!out.ok) {
+            res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;
         }
-        res.json(success(config.nodeId, lineage));
+        res.json(success(config.nodeId, out.data));
     });
 
     // GET /v1/apps/:owner/:filename/screenshot — Serve app screenshot (no auth)
@@ -275,11 +276,7 @@ export function registerReadRoutes(
         const owner = localAccountName(ownerParam);
 
         // SECURITY: Defense-in-depth path traversal protection
-        const decodedFn = decodeURIComponent(filename);
-        if (decodedFn.includes('..') || decodedFn.includes('/') || decodedFn.includes('\\')
-            || decodedFn.includes('%2f') || decodedFn.includes('%2F')
-            || decodedFn.includes('%5c') || decodedFn.includes('%5C')
-            || decodedFn.includes('\0')) {
+        if (unsafeAppFilename(filename)) {
             res.status(400).json(error(config.nodeId, 'INVALID_FILENAME', 'Filename contains invalid characters'));
             return;
         }
@@ -293,8 +290,11 @@ export function registerReadRoutes(
         }
 
         // The screenshot of an app that needs a sign-in follows who may open the app, unless its
-        // owner shows it to everyone (routes/apps/open.ts, W2-12). The icon stays public.
-        if (await screenshotGateRefused(req, res, config, storage, app, canonicalOwner)) return;
+        // owner shows it to everyone (routes/apps/open.ts, W2-12); the screenshot of an app the
+        // operator hid answers as a missing app's, except with a listing's grant or to its owner
+        // and an operator (security review portion 22, C1).
+        if (await screenshotGateRefused(req, res, config, storage, app, canonicalOwner,
+            `App "${filename}" not found for owner "${owner}"`)) return;
         const followsAccess = screenshotFollowsAccess(config, app);
 
         const screenshotKey = `apps/screenshots/${filename}`;
@@ -404,11 +404,7 @@ export function registerReadRoutes(
         const version = versionParam ? parseInt(versionParam, 10) : undefined;
 
         // SECURITY: Defense-in-depth path traversal protection
-        const decodedFilename = decodeURIComponent(filename);
-        if (decodedFilename.includes('..') || decodedFilename.includes('/') || decodedFilename.includes('\\')
-            || decodedFilename.includes('%2f') || decodedFilename.includes('%2F')
-            || decodedFilename.includes('%5c') || decodedFilename.includes('%5C')
-            || decodedFilename.includes('\0')) {
+        if (unsafeAppFilename(filename)) {
             res.status(400).json(error(config.nodeId, 'INVALID_FILENAME', 'Filename contains invalid characters'));
             return;
         }
@@ -529,10 +525,13 @@ export function registerReadRoutes(
             // The owner's exemption belongs to a caller who could set the code (app:write, or the
             // owner in person): a token that merely acts in the owner's name, such as another
             // person's app the owner signed into, read protected apps here (secrets audit 2026-10-09, 1.5).
+            // The test is services/app/read-gate.ts mayPassAppCode, shared with the raw download, the
+            // catalogue's code column and the config read (security review portion 22, C5).
             let codeExempt = false;
             if (req.auth) {
                 const { owner: viewerOwner } = await canonicalOwner(req);
-                codeExempt = (viewerOwner === app.ownerName && !isAnonymousPrincipal(req.auth) && callerOf(req, config.nodeId, storage).has('app:write'))
+                // The anonymous identity is nobody's owner, and callerOf refuses to build it.
+                codeExempt = (!isAnonymousPrincipal(req.auth) && mayPassAppCode(callerOf(req, config.nodeId, storage), viewerOwner, app, req.auth.app))
                     || await operatorReads();
             }
             if (!codeExempt) {
@@ -679,10 +678,16 @@ export function registerReadRoutes(
 
         // Copy-protection `noRawDownload`: the owner can block the raw (attachment)
         // source download so the app is only delivered in runnable inline form. The
-        // owner + operators may still download their own source (backup/management).
+        // owner + operators may still download their own source (backup/management). The owner is a
+        // caller who could set the protection (mayPassAppCode), not any token in the owner's name:
+        // another author's app the owner signed into downloaded the source (security review portion
+        // 22, F-b0e022052a).
         if (!runnable && protection?.noRawDownload) {
             let isOwner = false;
-            if (req.auth) { const { owner: viewerOwner } = await canonicalOwner(req); isOwner = isSameAccount(viewerOwner, app.ownerName); }
+            if (req.auth && !isAnonymousPrincipal(req.auth)) {
+                const { owner: viewerOwner } = await canonicalOwner(req);
+                isOwner = mayPassAppCode(callerOf(req, config.nodeId, storage), viewerOwner, app, req.auth.app);
+            }
             if (!isOwner && !(await operatorReads())) {
                 res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'This app is not available as a raw download. Open it inline (runnable) instead.'));
                 return;

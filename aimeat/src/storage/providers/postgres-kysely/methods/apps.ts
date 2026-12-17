@@ -10,6 +10,7 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-16 — listAppForks takes an optional `limit` (security review portion 22, F-858d178ddc).
  *   2026-12-08 — createApp gives the app its stable id (ensureAppIdentity, AppIdentity).
  *   2026-11-20 — appFilenamesAmong: which candidate filenames an owner has, apps and drafts, no payload.
  *   v1.0.0 — 2026-07-15 — Phase 5: app catalog on Postgres+Kysely.
@@ -574,8 +575,10 @@ export const appMethods = {
     return out;
   },
 
-  async listAppForks(this: PostgresKyselyStorage, sourceOwnerGaii: string, sourceFilename: string): Promise<AppForkRecord[]> {
-    const rows = await this.db.selectFrom('AppFork').selectAll().where('sourceOwnerGaii', '=', sourceOwnerGaii).where('sourceFilename', '=', sourceFilename).orderBy('forkedAt', 'desc').execute();
+  async listAppForks(this: PostgresKyselyStorage, sourceOwnerGaii: string, sourceFilename: string, limit?: number): Promise<AppForkRecord[]> {
+    let q = this.db.selectFrom('AppFork').selectAll().where('sourceOwnerGaii', '=', sourceOwnerGaii).where('sourceFilename', '=', sourceFilename).orderBy('forkedAt', 'desc');
+    if (limit !== undefined) q = q.limit(Math.max(0, Math.floor(limit)));
+    const rows = await q.execute();
     return rows.map(toFork);
   },
 

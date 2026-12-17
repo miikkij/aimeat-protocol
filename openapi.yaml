@@ -55265,9 +55265,13 @@ paths:
       summary: List the direct forks of an app
       description: |
         Returns the apps that were forked directly from this one, each with its CURRENT live status
-        (`public`, `parked`, `hidden`, or `deleted`), who forked it, and when. Public read — the fork
-        chain is public provenance. Rows come from the append-only fork log, so a fork that was later
-        deleted still appears (as `status: deleted`). For the full multi-level tree use `/lineage`.
+        (`public`, `parked`, `hidden`, or `deleted`), who forked it, and when, newest first. It answers
+        whoever may read the app itself: an app an operator hid answers 404 as a missing app does
+        (except to its owner and an operator), and an app that opens for signed-in people or one
+        organism answers 401 or 403 as the app read does. Rows come from the append-only fork log, so
+        a fork that was later deleted still appears (as `status: deleted`). At most 250 forks are
+        listed; `count` is every fork recorded, and `truncated` says whether the list stops short of
+        it. For the full multi-level tree use `/lineage`.
       tags: [Apps]
       parameters:
         - { in: path, name: owner, required: true, schema: { type: string } }
@@ -55287,7 +55291,8 @@ paths:
                         properties:
                           owner: { type: string }
                           filename: { type: string }
-                          count: { type: integer }
+                          count: { type: integer, description: Every fork recorded for this app. }
+                          truncated: { type: boolean, description: True when `forks` lists fewer than `count` (at most 250 are listed). }
                           forks:
                             type: array
                             items:
@@ -55299,6 +55304,8 @@ paths:
                                 forked_by: { type: string }
                                 status: { type: string, enum: [public, parked, hidden, deleted] }
                                 download_url: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/apps/{owner}/{filename}/lineage:
@@ -55308,8 +55315,10 @@ paths:
       description: |
         Returns the whole fork tree around this app as `nodes` + `edges`: ancestry (walking
         `manifest.forkedFrom` upward) and descendants (walking the fork log downward, which survives
-        a fork being deleted). Every node has its live `status`. Public read. Intended for a
-        client to render the lineage as a tree/graph.
+        a fork being deleted). Every node has its live `status`. It answers whoever may read the app
+        itself, as `/forks` does (404 for an app an operator hid, except to its owner and an operator;
+        401 or 403 for an app that needs a sign-in), and the MCP tool aimeat_app_manage action lineage
+        answers the same. At most 250 nodes. Intended for a client to render the lineage as a tree/graph.
       tags: [Apps]
       parameters:
         - { in: path, name: owner, required: true, schema: { type: string } }
@@ -55348,6 +55357,8 @@ paths:
                               properties:
                                 from: { type: string }
                                 to: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/apps/{owner}/{filename}/agents/{agentName}/deploy:
@@ -55654,7 +55665,9 @@ paths:
         Returns the icon image the app's author uploaded, or 404 when it has none. No auth: it is
         the icon of a page anyone with the link can open. The app's own origin serves the same
         bytes at /apple-touch-icon.png. Only a PNG, JPEG, WebP, GIF or AVIF image is served, with the type its
-        bytes are rather than the type it was stored with; any other stored file answers 404.
+        bytes are rather than the type it was stored with; any other stored file answers 404. An app an
+        operator hid answers 404 as a missing app does, except to its owner and an operator, who get
+        it sent `Cache-Control: private`. A filename that does not decode answers 400.
       tags: [App Store]
       responses:
         '200':
@@ -55675,7 +55688,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: The app has no icon image, or the stored file is not a PNG, JPEG, WebP, GIF or AVIF image
+          description: The app has no icon image, the stored file is not a PNG, JPEG, WebP, GIF or AVIF image, or the app is not found (an app an operator hid answers so to anyone but its owner and an operator)
     post:
       operationId: setAppIcon
       summary: Set or replace an app's icon image without re-publishing
@@ -55757,9 +55770,12 @@ paths:
         `screenshot_public`: the caller the app opens for gets it (the owner, an operator, an account
         the app's setting admits, a grant from POST .../open in `access`, or the screenshot grant a
         listing puts in `shot`), cached `private`; anybody else gets the app's own refusal, 401
-        SIGN_IN_REQUIRED or 403 ACCESS_DENIED. The icon stays public. Only a PNG, JPEG, WebP, GIF or AVIF
-        image is served, with the type its bytes are rather than the type it was stored with; any
-        other stored file answers 404.
+        SIGN_IN_REQUIRED or 403 ACCESS_DENIED. The screenshot of an app an operator hid goes only to
+        its owner and an operator (or with the screenshot grant their listings carry), cached
+        `private`; anybody else gets the 404 a missing app gets. The icon of an app anyone may open
+        stays public. Only a PNG, JPEG, WebP, GIF or AVIF image is served, with the type its bytes are
+        rather than the type it was stored with; any other stored file answers 404. A filename that
+        does not decode answers 400.
       tags: [App Store]
       parameters:
         - name: shot

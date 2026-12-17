@@ -12,6 +12,10 @@
  * @structure registerAppConfigRoutes(router, config, storage)
  *   GET /v1/apps/:owner/:filename/config · PUT /v1/apps/:owner/:filename/config
  * @version-history
+ *   2026-12-16 — The access code is passed by read-gate.ts mayPassAppCode or an operator, the test the
+ *     app read asks, and no longer by every token in the owner's name: an access-coded app's workspace
+ *     ids stay with a caller who could set the code (security review portion 22, C5, F-8ab61269ac).
+ *     The hide is decided as before.
  *   2026-10-21 — The owner test asks isAnonymousPrincipal, so the minted anonymous token is nobody's
  *     owner here (secaudit 2026-10, anonymous-claim-not-signed).
  *   v1.2.1 — 2026-10-05 — The owner test is isSameAccount (utils/same-account.ts; secaudit 2026-10, C8).
@@ -31,18 +35,27 @@ import { resolveIdentity, ownerGhiiOf, localAccountName } from '../../utils/gaii
 import { isSameAccount } from '../../utils/same-account.js';
 import { getAppConfig, setAppConfig } from '../../services/app/config.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
+import { mayPassAppCode } from '../../services/app/read-gate.js';
+import { callerOf } from '../../middleware/caller.js';
 
 export function registerAppConfigRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
     router.get('/v1/apps/:owner/:filename/config', optionalAuth(), async (req, res) => {
         const ownerName = localAccountName(req.params.owner as string);
-        // The app's own gates (secaudit 2026-10, APP-6): the owner, an agent of theirs and an operator
-        // pass them; anyone else brings the access code or the unlock token, as for the app itself.
+        // The app's own gates (secaudit 2026-10, APP-6): the owner, anything acting in their name and
+        // an operator see a hidden app. The access code is passed as the app read passes it
+        // (read-gate.ts mayPassAppCode: the owner in person, a token in their name holding app:write,
+        // the app's own token) or by an operator; anyone else brings the code or the unlock token
+        // (security review portion 22, C5, F-8ab61269ac).
         const auth = req.auth && !isAnonymousPrincipal(req.auth) ? req.auth : null;
-        const ownerOrOperator = !!auth && (isSameAccount(ownerGhiiOf(resolveIdentity(auth, config.nodeId)), ownerName)
-            || await isOperatorCaller(storage, auth));
+        const filename = req.params.filename as string;
+        const isOperator = !!auth && await isOperatorCaller(storage, auth);
+        const ownerOrOperator = !!auth && (isSameAccount(ownerGhiiOf(resolveIdentity(auth, config.nodeId)), ownerName) || isOperator);
+        const passesCode = !!auth && (isOperator
+            || mayPassAppCode(callerOf(req, config.nodeId, storage), localAccountName(auth.owner), { ownerName, filename }, auth.app));
         const header = (name: string) => (typeof req.headers[name] === 'string' ? req.headers[name] as string : undefined);
-        const out = await getAppConfig(storage, ownerName, req.params.filename as string, {
+        const out = await getAppConfig(storage, ownerName, filename, {
             ownerOrOperator,
+            passesCode,
             code: typeof req.query.code === 'string' ? req.query.code : header('x-access-code'),
             accessToken: typeof req.query.access === 'string' ? req.query.access : undefined,
         });

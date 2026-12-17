@@ -17,6 +17,8 @@
  *   - apps/fork-manage.ts -- fork, PATCH, DELETE
  *   - apps/helpers.ts -- appOriginUrl + CanonicalOwner type
  * @version-history
+ *   2026-12-16 -- registerAppIconRoutes takes canonicalOwner, so the icon read asks the app read's hide
+ *     gate (security review portion 22, C1).
  *   v1.0.0 -- pre-2026-05 -- Initial app catalog with versions, manifest, search
  *   v1.1.0 -- 2026-05-29 -- Add strict base64 validation to POST /v1/apps inline
  *     content path. Buffer.from(str, 'base64') silently dropped non-base64 chars
@@ -208,7 +210,7 @@ export function appsRouter(config: AimeatConfig, storage: Storage, peers: Map<st
 
     registerCatalogueAdminRoutes(router, config, storage, peers, canonicalOwner);
     registerReadRoutes(router, config, storage, canonicalOwner, appTarget);
-    registerAppIconRoutes(router, config, storage, appTarget);
+    registerAppIconRoutes(router, config, storage, appTarget, canonicalOwner);
     registerPublishRoutes(router, config, storage, appTarget);
     registerDraftRoutes(router, config, storage, appTarget);
     registerForkManageRoutes(router, config, storage, canonicalOwner, appTarget);

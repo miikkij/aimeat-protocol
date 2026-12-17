@@ -10,11 +10,19 @@
  *   hiddenFromReader() where it asked the operator-hidden question inline, and routes/apps/open.ts
  *   signInGateRefused() asks signInGateOf(). The access code and the pacing licence stay in the read
  *   route: they guard the app's content, and a version list carries none.
- * @structure AppReader · hiddenFromReader() · signInGateOf() · callerAppReader() · accountAppReader() · appReadRefusal() · SIGN_IN_REFUSAL
+ *
+ *   mayPassAppCode() is the owner's pass past the app's access code and its raw-download protection,
+ *   written once for the app read, the raw download, the catalogue's code column and the config read
+ *   (REST and MCP).
+ * @structure AppReader · hiddenFromReader() · signInGateOf() · callerAppReader() · accountAppReader() · appReadRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
  * @usage
  *   const refusal = await appReadRefusal(storage, config, app, current, reader, notFoundMessage);
  *   if (refusal) return refuse(refusal.status, refusal.code, refusal.message);
+ *   const exempt = mayPassAppCode(callerOf(req, nodeId, storage), viewerOwner, app, req.auth?.app) || await operatorReads();
  * @version-history
+ *   2026-12-16 — mayPassAppCode(): the owner's pass past the access code and the raw-download
+ *     protection was written five times with three tests; the raw download and the config read let any
+ *     token in the owner's name past them (security review portion 22, C5, F-b0e022052a, F-8ab61269ac).
  *   2026-11-28 — callerAppReader marks the reader anonymous from caller.anonymous, so the minted anonymous token reads an app's versions as nobody (secaudit2026nov26).
  *   2026-11-19 — accountAppReader(): the fork gate and the grown-genre offer ask signInGateOf() too, so
  *     an app opened to one organism gives its source only to the people the read gate admits (feature
@@ -29,6 +37,7 @@ import { appNeedsSignIn, mayOpenApp } from './access.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { operatorOverride } from '../operator/override.js';
 import type { CallerContext } from '../caller-context.js';
+import { tokenOfThisApp } from './record-keys.js';
 
 /** The caller of an app read, in the form both the REST routes and the MCP tool can give. */
 export interface AppReader {
@@ -121,4 +130,26 @@ export async function appReadRefusal(
   const gate = await signInGateOf(storage, config, app, current, reader);
   if (gate) return gate.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;
   return null;
+}
+
+/**
+ * The owner's pass past the app's access code and its raw-download protection: a caller who could set
+ * them. That is the owner in person, or a token in the owner's name holding app:write (publishing with
+ * an access code or a protection asks it), never the anonymous identity. The app's own token passes on
+ * its own app too: it runs that app's bytes already, and it is how the app reads its own config in the
+ * browser of the owner who opened it (AIMEAT.data.appWorkspace()). Every other token that only acts in
+ * the owner's name, such as another author's app the owner signed into, brings the code like anybody
+ * else (secrets audit 2026-10-09, finding 1.5). The operator's pass is the caller's own question
+ * (operatorOverride writes the operator trail), asked after this one.
+ *
+ * `viewerOwner` is the caller's account name as the asking surface resolves it (canonicalOwner on
+ * REST, the session's owner on MCP); `tokenApp` is a role-'app' token's own app (`req.auth.app`).
+ */
+export function mayPassAppCode(
+  caller: Pick<CallerContext, 'anonymous' | 'roles' | 'has'>, viewerOwner: string,
+  app: Pick<AppRecord, 'ownerName' | 'filename'>, tokenApp?: string,
+): boolean {
+  if (caller.anonymous || !isSameAccount(viewerOwner, app.ownerName)) return false;
+  if (caller.has('app:write')) return true;
+  return tokenOfThisApp({ roles: [...caller.roles], ...(tokenApp ? { app: tokenApp } : {}) }, `${app.ownerName}/${app.filename}`);
 }
