@@ -9,6 +9,9 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=intake
  * @version-history
+ *   2026-12-17 — A field name a strict schema's patternProperties cannot be checked against in time is
+ *     named as refused at definition (422), never a 500; nothing is stored (security review portion 25,
+ *     fix FY4).
  *   2026-12-16 — A submit with fields the form does not take answers ignored_fields naming them; the
  *     stored record is read back with the rest, and an empty honeypot is not named.
  *   2026-12-15 — Rule 2b: the owner's crm.leads list is read around the two refused submissions and
@@ -269,6 +272,33 @@ async function main() {
         assert(v.nimi === 'BELbyte', `stored nimi: ${JSON.stringify(v.nimi)}`);
         assert(v.email === 'keeps\ttab@ex.fi', `stored email: ${JSON.stringify(v.email)}`);
     });
+    await test('a field name the schema\'s patternProperties cannot be checked against in time is named as refused → 422, never a 500', async () => {
+        const w = await json(`/v1/organisms/${orgId}/workspaces`, {
+            method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+            body: JSON.stringify({
+                name: 'Pattern Leads', manifest: LEADS_MANIFEST,
+                schemas: { 'crm.leads': { type: 'object', additionalProperties: false, properties: { id: { type: 'string' }, nimi: { type: 'string' } }, patternProperties: { '.*a.*a.*b': { type: 'string' } } } },
+            }),
+        });
+        assert(w.status === 201, `create ws: ${w.status} ${JSON.stringify(w.body.error)}`);
+        const patternWs = (w.body.data as { ws: string }).ws;
+        const longName = 'a'.repeat(1500);
+        const r = await json('/v1/intake/forms', {
+            method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+            body: JSON.stringify({ organism_id: orgId, ws: patternWs, namespace: 'crm.leads', form_id: 'long-name', allowed_fields: ['nimi', longName] }),
+        });
+        assert(r.status === 422, `expected 422, got ${r.status} ${JSON.stringify(r.body.error)?.slice(0, 300)}`);
+        assert(r.body.error?.code === 'INTAKE_SCHEMA_MISMATCH', `code: ${r.body.error?.code}`);
+        const missing = ((r.body.error as { details?: { missing_properties?: string[] } })?.details?.missing_properties) ?? [];
+        assert(missing.length === 1 && missing[0] === longName, `names only the long name, got ${missing.length} names`);
+        const stored = await json(`/v1/intake/${orgId}/${patternWs}/long-name`);
+        assert(stored.status === 404, `a refused definition must not be stored, got ${stored.status}`);
+        const listed = await json(`/v1/intake/forms?organism_id=${orgId}&ws=${patternWs}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        assert(listed.status === 200, `list: ${listed.status}`);
+        const forms = (listed.body.data as { forms: Array<{ form_id: string }> }).forms;
+        assert(!forms.some(f => f.form_id === 'long-name'), `the owner's list has no refused form (${forms.map(f => f.form_id).join(',')})`);
+    });
+
     // ── A form whose destination schema cannot hold its records is refused when it is DEFINED ──
     //
     // The submit path adds `id` to every record and writes the form's allowed fields and defaults

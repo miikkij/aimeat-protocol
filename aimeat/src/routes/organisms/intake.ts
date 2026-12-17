@@ -19,6 +19,9 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-17 — namesTheSchemaRefuses counts a field name the pattern engine cannot match in time
+ *     (SchemaPatternUndecided) as refused, as the submit's validation refuses it; the engine throws
+ *     instead of answering "does not match" (security review portion 25, fix FY4).
  *   2026-12-17 — namesTheSchemaRefuses compiles the lock's patternProperties keys with the validator's
  *     engine, schemaRegExp (secaudit 2026-12, portion 25, coherence review C1).
  *   2026-12-16 — A stored submission's answer names the fields the form did not take
@@ -90,7 +93,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
-import { schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
+import { SchemaPatternUndecided, schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
 import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader } from '../../services/workspace/meta.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/fenced-space.js';
@@ -209,7 +212,12 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       // A pattern this engine cannot compile cannot admit a name at submit time either, so it admits none here.
       try { patterns.push(schemaRegExp(p, 'u')); } catch (err) { logger.warn('intake form: uncompilable patternProperties key admits nothing', { namespace, pattern: p, error: String(err) }); }
     }
-    return [...new Set(names)].filter(n => !listed.has(n) && !patterns.some(re => re.test(n)));
+    // A name the engine cannot match in time (SchemaPatternUndecided) is one the submit's validation
+    // would refuse, so it counts as refused here too; anything else thrown keeps its handling.
+    const admits = (re: SchemaRegExp, n: string): boolean => {
+      try { return re.test(n); } catch (err) { if (err instanceof SchemaPatternUndecided) return false; throw err; }
+    };
+    return [...new Set(names)].filter(n => !listed.has(n) && !patterns.some(re => admits(re, n)));
   }
 
   /* ── POST /v1/intake/forms — define/update a public intake form (ws creator / org admin). ── */

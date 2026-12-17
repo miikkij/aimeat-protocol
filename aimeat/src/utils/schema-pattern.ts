@@ -32,19 +32,30 @@
  *     every match runs under testWithin, and the owner's log hears of the pattern once. Its ordinary
  *     inputs match in microseconds, so the tool, the lock or the receiver keeps working; only the input
  *     that would have held the node is cut off. The next write of that schema is refused with the reason.
- *   - A match that reaches its limit answers "does not match", so the value is refused with the
- *     schema's own violation. One validation (withPatternBudget, which schema-validator.ts wraps
+ *   - A match that reaches its limit has no answer, so it gives none: it throws SchemaPatternUndecided,
+ *     and the caller that ran the validator refuses the whole value, saying which text could not be
+ *     checked against which pattern in time (undecidedPatternRefusal). A boolean would be wrong in one
+ *     direction or the other: "does not match" under `not`, `anyOf`, `oneOf` or `if` lets through a
+ *     value the schema forbids. One validation (withPatternBudget, which schema-validator.ts wraps
  *     around every run) has VALUE_BUDGET_MS of timed matching, and one turn of the event loop
  *     TURN_BUDGET_MS whatever it validates; past either, a match that would need the time limit
- *     answers "does not match" at once, so a value or a batch with thousands of hostile strings
- *     cannot multiply the limit. A native match on a short input is not counted: its length already
- *     bounds it, and an ordinary batch of five hundred rows is never cut short.
+ *     throws at once, so a value or a batch with thousands of hostile strings cannot multiply the
+ *     limit. A native match on a short input is not counted: its length already bounds it, and an
+ *     ordinary batch of five hundred rows is never cut short. A timed match decided within its limit
+ *     keeps its true answer.
  * @structure SCHEMA_PATTERN_UNSAFE · schemaPatternReason() · unsafeSchemaPatterns() · schemaPatternRefusal() ·
- *   schemaRegExp() (Ajv's code.regExp engine) · withPatternBudget() · SchemaRegExp
+ *   schemaRegExp() (Ajv's code.regExp engine) · withPatternBudget() · SchemaRegExp ·
+ *   SchemaPatternUndecided · undecidedPatternRefusal()
  * @usage
  *   new Ajv({ code: { regExp: schemaRegExp } });
  *   const refused = schemaPatternRefusal(schema, 'The schema'); if (refused) return fail(refused.status, refused.code, refused.message);
+ *   try { ok = withPatternBudget(() => validate(value)); }
+ *   catch (err) { if (!(err instanceof SchemaPatternUndecided)) throw err; const { path, message } = undecidedPatternRefusal(err, value); … }
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A match past its time limit or past the budget throws SchemaPatternUndecided
+ *     instead of answering "does not match": under `not`, `anyOf`, `oneOf` or `if` that answer let a
+ *     forbidden value through once a few long strings had spent the budget (security review portion 25,
+ *     fix FY4). undecidedPatternRefusal() gives the caller the path and the words of the refusal.
  *   v1.0.1 — 2026-12-17 — Moved from services/ to utils/ with regex-safety.ts, so the classification
  *     family's index reaches it without an import cycle; the budget is charged with the thread's CPU
  *     time.
@@ -205,6 +216,65 @@ function noteOnce(pattern: string, what: string, extra: Record<string, unknown> 
   logger.warn(`schema pattern: ${what}`, { pattern: pattern.slice(0, QUOTE_MAX), ...extra });
 }
 
+/**
+ * Thrown by a compiled schema pattern (schemaRegExp) whose match could not be decided in time: the
+ * match reached MATCH_LIMIT_MS, or the validation's or the turn's budget was spent before it could run.
+ * Every caller of an Ajv validator built with this engine catches exactly this class and refuses the
+ * value (undecidedPatternRefusal); anything else thrown keeps its own handling.
+ */
+export class SchemaPatternUndecided extends Error {
+  /** The schema's pattern. */
+  readonly pattern: string;
+  /** The text the pattern was matched against: a string in the value, or a property name. */
+  readonly input: string;
+  /** 'limit': the match ran out of its own time; 'budget': the value's or the turn's time was spent. */
+  readonly why: 'limit' | 'budget';
+  constructor(pattern: string, input: string, why: 'limit' | 'budget') {
+    super(`schema pattern ${quote(pattern)} could not be checked in time (${why})`);
+    this.name = 'SchemaPatternUndecided';
+    this.pattern = pattern;
+    this.input = input;
+    this.why = why;
+  }
+}
+
+const pointerPart = (key: string | number): string => String(key).replace(/~/g, '~0').replace(/\//g, '~1');
+
+/**
+ * Where in `value` the undecided text is, as a JSON pointer: the first string equal to it, or the
+ * first property name equal to it. '/' when the walk does not find it (the walk reads at most
+ * WALK_MAX nodes, as unsafeSchemaPatterns does).
+ */
+function pathOfText(value: unknown, text: string): string {
+  if (value === text) return '/';
+  // Breadth first, so the shallowest place is named; `next` reads the queue without shifting it.
+  const queue: Array<{ v: unknown; at: string }> = [{ v: value, at: '' }];
+  for (let next = 0; next < queue.length && next < WALK_MAX; next++) {
+    const { v, at } = queue[next] as { v: unknown; at: string };
+    if (!v || typeof v !== 'object') continue;
+    const entries: Array<[string | number, unknown]> = Array.isArray(v) ? v.map((c, i) => [i, c]) : Object.entries(v as Record<string, unknown>);
+    for (const [key, child] of entries) {
+      const here = `${at}/${pointerPart(key)}`;
+      if (key === text || child === text) return here;
+      if (child && typeof child === 'object') queue.push({ v: child, at: here });
+    }
+  }
+  return '/';
+}
+
+/**
+ * The refusal for a value whose check met SchemaPatternUndecided: the path of the text in `value`
+ * and a message that says what happened and what to do. Never "must match pattern": the pattern's
+ * answer is not known, and the value is refused because it could not be checked.
+ */
+export function undecidedPatternRefusal(err: SchemaPatternUndecided, value: unknown): { path: string; message: string } {
+  return {
+    path: pathOfText(value, err.input),
+    message: `could not be checked against the schema's pattern ${quote(err.pattern)} in time, so the value is refused`
+      + ' (the text is long, or the value holds many long texts to check). Send shorter texts, or ask whoever wrote the schema for a simpler pattern.',
+  };
+}
+
 /** The input length a pattern of this degree may run natively on. */
 function plainMaxFor(degree: number | null): number {
   if (degree === null) return 0;
@@ -215,7 +285,8 @@ function plainMaxFor(degree: number | null): number {
  * Ajv's `code.regExp` engine: a schema pattern compiled once, matched natively on a short input and
  * under a time limit on a longer one, and always under the limit when the pattern fails the check
  * (a pattern stored before it existed). An invalid pattern throws, as Ajv's default engine does, so a
- * schema that did not compile still does not.
+ * schema that did not compile still does not. A match that cannot be decided in time throws
+ * SchemaPatternUndecided: it never answers a boolean it does not know.
  */
 export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
   const re = new RegExp(pattern, flags);
@@ -232,21 +303,25 @@ export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
       if (left < 1) {
         if (!overBudgetNoted) {
           overBudgetNoted = true;
-          logger.warn('schema pattern: this turn spent its time on pattern matches; the rest answer "does not match"', { pattern: pattern.slice(0, QUOTE_MAX), budgetMs: TURN_BUDGET_MS });
+          logger.warn('schema pattern: the time for pattern matches is spent; a value that needs one more is refused', { pattern: pattern.slice(0, QUOTE_MAX), budgetMs: TURN_BUDGET_MS });
         }
-        return false;
+        throw new SchemaPatternUndecided(pattern, s, 'budget');
       }
       // The budget is charged with this thread's CPU time, not the wall clock: a busy machine must
       // not spend a caller's budget on time the thread did not run (check:load-dependent-timing).
       const started = process.threadCpuUsage();
+      let hit: boolean | null;
       try {
-        const hit = testWithin(re, s, Math.min(MATCH_LIMIT_MS, left));
-        if (hit === null) noteOnce(pattern, 'a match reached its time limit and answers "does not match"', { length: s.length, limitMs: MATCH_LIMIT_MS });
-        return hit === true;
+        hit = testWithin(re, s, Math.min(MATCH_LIMIT_MS, left));
       } finally {
         const used = process.threadCpuUsage(started);
         charge((used.user + used.system) / 1000);
       }
+      if (hit === null) {
+        noteOnce(pattern, 'a match reached its time limit; the value is refused', { length: s.length, limitMs: MATCH_LIMIT_MS });
+        throw new SchemaPatternUndecided(pattern, s, 'limit');
+      }
+      return hit;
     },
   };
 }

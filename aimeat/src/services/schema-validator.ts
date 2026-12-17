@@ -8,6 +8,11 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-17 — A pattern match that cannot be decided in time (SchemaPatternUndecided,
+ *     utils/schema-pattern.ts) refuses the value on both doors, validateValueAgainstSchema and
+ *     validateMemoryWrite, with a violation (rule `pattern_undecided`) that names the path and the
+ *     pattern; it answered "does not match", which under `not`, `anyOf`, `oneOf` or `if` let a forbidden
+ *     value through (security review portion 25, fix FY4).
  *   2026-12-17 — Both validators compile a schema's patterns with schemaRegExp (utils/schema-pattern.ts):
  *     a short input runs natively and a longer one, or any input of a pattern stored with an unsafe
  *     shape, under a time limit; validateSchemaItself refuses such a shape with SCHEMA_PATTERN_UNSAFE
@@ -52,7 +57,7 @@ import { logger } from '../utils/logger.js';
 import { registerInputFormats } from './input-formats.js';
 import type { AudienceAuth } from './audience.js';
 import { csmLockHiddenFromWriter } from './csm/readers.js';
-import { schemaPatternRefusal, schemaRegExp, withPatternBudget } from '../utils/schema-pattern.js';
+import { SchemaPatternUndecided, schemaPatternRefusal, schemaRegExp, undecidedPatternRefusal, withPatternBudget } from '../utils/schema-pattern.js';
 
 // CJS-ESM interop: ajv and ajv-formats are CJS packages
 const require = createRequire(import.meta.url);
@@ -183,6 +188,17 @@ function namedMessage(err: AjvError): string {
   return base;
 }
 
+/**
+ * The violation for a value whose check met a pattern match that could not be decided in time
+ * (utils/schema-pattern.ts): the value is refused, naming the path and the pattern. Anything else
+ * thrown is thrown again, so it keeps the handling it had.
+ */
+function undecidedViolation(err: unknown, value: unknown): SchemaViolation {
+  if (!(err instanceof SchemaPatternUndecided)) throw err;
+  const { path, message } = undecidedPatternRefusal(err, value);
+  return { path, message, schema_rule: 'pattern_undecided', params: { pattern: err.pattern } };
+}
+
 function toViolations(errors: ValidateFunction['errors']): SchemaViolation[] {
   return (errors ?? []).map(err => ({
     path: err.instancePath || '/',
@@ -214,8 +230,15 @@ export function validateValueAgainstSchema(
     return { ok: false, errors: ['/ value is nested too deeply (max 64 levels)'] };
   }
   // One share of timed pattern matching for both passes over this value (utils/schema-pattern.ts).
+  // A pattern match that cannot be decided in time refuses the value (undecidedViolation).
   return withPatternBudget(() => {
-    if (first(value) as boolean) return { ok: true };
+    let firstOk: boolean;
+    try { firstOk = first(value) as boolean; }
+    catch (err) {
+      const undecided = undecidedViolation(err, value);
+      return { ok: false, errors: [`${undecided.path} ${undecided.message}`], violations: [undecided] };
+    }
+    if (firstOk) return { ok: true };
 
     // It is wrong, so the caller wants to know everything that is wrong with it — but only for a
     // value small enough that the answer cannot be turned into a denial of service. Above the
@@ -230,7 +253,13 @@ export function validateValueAgainstSchema(
       };
     }
     const validate = getValidator(schema);
-    const ok = validate(value) as boolean;
+    let ok: boolean;
+    try { ok = validate(value) as boolean; }
+    catch (err) {
+      // The first pass found a real violation; the full list could not be finished in time.
+      const violations = [...firstViolations, undecidedViolation(err, value)];
+      return { ok: false, errors: violations.map(v => `${v.path} ${v.message}`), violations };
+    }
     if (ok) return { ok: true };
     const violations = toViolations(validate.errors);
     return { ok: false, errors: violations.map(v => `${v.path} ${v.message}`), violations };
@@ -376,7 +405,15 @@ export async function validateMemoryWrite(
   }
 
   const validate = getValidator(schemaToValidate);
-  const isValid = withPatternBudget(() => validate(value));
+  let isValid: boolean;
+  try { isValid = withPatternBudget(() => validate(value)) as boolean; }
+  catch (err) {
+    // A pattern match that cannot be decided in time refuses the write (undecidedViolation).
+    const undecided = undecidedViolation(err, value);
+    getStats()?.increment('schema_validations');
+    getStats()?.increment('schema_validation_failures');
+    return { valid: false, errors: [undecided], schemaKey: schemaRecord.keyPattern };
+  }
 
   getStats()?.increment('schema_validations');
   if (!isValid) getStats()?.increment('schema_validation_failures');

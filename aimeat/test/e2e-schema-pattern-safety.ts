@@ -18,6 +18,9 @@
  *     bad one refused naming the pattern; a lock with it takes a good write and refuses a bad one.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=schema-pattern-safety
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A lock that forbids a word (`not: { pattern }`) keeps refusing it after long
+ *     texts spent the time for pattern matches, on REST and MCP, and says the value could not be checked
+ *     in time (security review portion 25, fix FY4).
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 25, F-266b9b6454).
  */
 import { randomBytes } from 'node:crypto';
@@ -158,6 +161,26 @@ try {
     const kept = await json(`/v1/memory/${encodeURIComponent(`${lockKey}.1`)}`, { headers: auth(seller!.token) });
     assert(kept.status === 200 && kept.body.data.value.email === 'alice@example.com', `read back ${kept.status}`);
     for (const k of ['2', '3']) expectRefusal(await json(`/v1/memory/${encodeURIComponent(`${lockKey}.${k}`)}`, { headers: auth(seller!.token) }), 404);
+  });
+
+  await test('a lock that forbids a word keeps refusing it after long texts spent the time for pattern matches, on REST and MCP', async () => {
+    const denyKey = `notes.${stamp}`;
+    const schema = { type: 'object', properties: { pad: { type: 'array', items: { type: 'string', not: { pattern: SLOW } } }, text: { type: 'string', not: { pattern: 'secret' } } } };
+    const set = await json(`/v1/memory/${encodeURIComponent(denyKey)}/schema`, { method: 'PUT', headers: auth(seller!.token), body: JSON.stringify({ apply_to: 'prefix', schema }) });
+    assert(set.status === 200, `lock ${set.status} ${JSON.stringify(set.body?.error)}`);
+    const value = { pad: Array.from({ length: 6 }, () => 'a'.repeat(1500)), text: `${'x'.repeat(5000)} secret` };
+    const rest = await json('/v1/memory', { method: 'POST', headers: auth(seller!.token), body: JSON.stringify({ key: `${denyKey}.1`, value }) });
+    expectRefusal(rest, 422, 'SCHEMA_VALIDATION_FAILED');
+    const said = JSON.stringify(rest.body.error);
+    assert(said.includes('could not be checked against') && said.includes('/pad/0') && !said.includes('must match pattern'), `REST says what happened: ${said.slice(0, 400)}`);
+    const mcp = await callTool(publishSession, 'aimeat_memory_write', { key: `${denyKey}.2`, value });
+    assert(mcp.isError && mcp.text.includes('SCHEMA_VALIDATION_FAILED'), `MCP: ${mcp.text.slice(0, 300)}`);
+    const ordinary = await json('/v1/memory', { method: 'POST', headers: auth(seller!.token), body: JSON.stringify({ key: `${denyKey}.3`, value: { text: 'an ordinary note' } }) });
+    assert(ordinary.status === 201, `ordinary write ${ordinary.status} ${JSON.stringify(ordinary.body?.error)}`);
+    const kept = await json(`/v1/memory/${encodeURIComponent(`${denyKey}.3`)}`, { headers: auth(seller!.token) });
+    assert(kept.status === 200 && kept.body.data.value.text === 'an ordinary note', `read back ${kept.status}`);
+    expectRefusal(await json(`/v1/memory/${encodeURIComponent(`${denyKey}.1`)}`, { headers: auth(seller!.token) }), 404);
+    expectRefusal(await json(`/v1/memory/${encodeURIComponent(`${denyKey}.2`)}`, { headers: auth(publisher.token) }), 404);
   });
 } catch (err) {
   await test('fixture', () => { throw err; });
