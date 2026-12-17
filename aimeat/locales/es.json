@@ -25272,6 +25272,8 @@
     "codePlaceholder": "6 dígitos",
     "passwordRule": "Mínimo 8 caracteres.",
     "registerNoEmailNote": "Agrega un correo después en tu configuración. Sin él, no puedes restablecer una contraseña olvidada.",
+    "usageWatchNote": "Este servidor supervisa cómo se usa, para detectar ataques y usos dañinos.",
+    "usageWatchLink": "Qué registra y por qué",
     "codeLabel": "Código de restablecimiento",
     "newPasswordLabel": "Nueva contraseña",
     "newPasswordPlaceholder": "Nueva contraseña (mínimo 8 caracteres)",

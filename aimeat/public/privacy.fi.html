@@ -131,6 +131,7 @@
         <tr><td>Morsel-talouden ja tilikirjan ylläpito</td><td>6(1)(b) Sopimus</td></tr>
         <tr><td>Transaktionaaliset sähköpostit (tilin palautus, turvallisuusilmoitukset)</td><td>6(1)(b) Sopimus / 6(1)(f) Oikeutettu etu</td></tr>
         <tr><td>Väärinkäytösten, petosten ja tietoturvaloukkausten torjunta</td><td>6(1)(f) Oikeutettu etu</td></tr>
+        <tr><td>Hyökkäysten ja haitallisen käytön valvonta, kun ylläpitäjä käyttää sitä (<a href="#usage-watch">kohta 10.1</a>)</td><td>6(1)(f) Oikeutettu etu</td></tr>
         <tr><td>Lakisääteisten velvoitteiden noudattaminen (lailliset pyynnöt, kirjanpito)</td><td>6(1)(c) Lakisääteinen velvoite</td></tr>
         <tr><td>Push-ilmoitukset, joihin olet antanut suostumuksen</td><td>6(1)(a) Suostumus</td></tr>
         <tr><td>Liittämäsi ulkoisen tilin lukeminen ja lähettäminen</td><td>6(1)(b) Sopimus, sinun ohjeestasi. Postilaatikon muiden ihmisten tietojen osalta rekisterinpitäjä olet sinä</td></tr>
@@ -205,7 +206,8 @@
         <tr><td>Liitetyt ulkoiset tilit</td><td>Kunnes katkaiset yhteyden tai poistat tilisi; säilytetty tunniste lähtee mukana, ja ylläpitäjä peruuttaa sen tarjoajan päässä siellä missä tarjoaja sen sallii</td></tr>
         <tr><td>Jaetut työtilat ja niiden versiohistoria</td><td>Kunnes ryhmä poistaa asiakirjan; vanhemmat versiot karsitaan palvelimen rajaan asti. Ryhmälle antamasi sisältö ei poistu oman tilisi poistolla, koska se on ryhmän tallenne</td></tr>
         <tr><td>Moderointi-ilmoitukset, valitukset ja riitojen tietueet</td><td>Säilytetään tallenteena päätöksestä joka kohdistui johonkuhun, myös sen jälkeen kun ilmoituksen tehnyt tili on poistettu</td></tr>
-        <tr><td>Kirjautumisten epäonnistumisloki</td><td>Tiedosto hylätyistä kirjautumisyrityksistä, IP-osoitteineen. Se kiertää koon mukaan eikä iän, koska sen määrän valitsee hyökkääjä eikä tämä palvelin</td></tr>
+        <tr><td>Käytön valvonnan havainnot</td><td>{{usageWatchRetentionDays}} vrk. Jos ylläpitäjä vahvistaa havainnon tietoturvahäiriöksi, havainto säilyy häiriön mukana tallenteena tästä päätöksestä</td></tr>
+        <tr><td>Kirjautumisten epäonnistumisloki</td><td>Tiedosto hylätyistä kirjautumisyrityksistä. IP-osoitteet säilytetään <a href="#usage-watch">kohdan 10.1</a> mukaisesti. Se kiertää koon mukaan eikä iän, koska sen määrän valitsee hyökkääjä eikä tämä palvelin</td></tr>
         <tr><td>Tiliin yhdistetyt käyntitiedot</td><td>13 kuukautta. Sen jälkeen niistä jää jäljelle vain lukumääriä ilman nimiä, joten sovellusten omistajilla säilyvät pitkän aikavälin luvut</td></tr>
         <tr><td>Kirjautunut kävijä sovelluksen jäsenlistalla</td><td>Kunnes hänestä tulee jäsen tai omistaja poistaa hänet listalta, ja enintään 13 kuukautta viimeisen käynnin jälkeen</td></tr>
         <tr><td>Palvelimen pääsylokit</td><td>30 vrk</td></tr>
@@ -229,7 +231,7 @@
     <p><strong>{{nodeName}}:n omilla sivuilla ei ole kolmansien osapuolten analytiikkaa, kolmansien osapuolten seurantaa, mainosevästeitä eikä fingerprinttausta.</strong> Jos haluat varmistaa tämän, lähdekoodi on avoin osoitteessa <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>.</p>
     {{ownerAnalyticsNotice}}
 
-    <h2>9. Oikeutesi (GDPR)</h2>
+    <h2><span id="rights">9. Oikeutesi (GDPR)</span></h2>
     <p>Jos olet Euroopan talousalueella, Yhdistyneessä kuningaskunnassa tai muulla vastaavalla suoja-alueella, sinulla on seuraavat oikeudet:</p>
     <ul>
       <li><strong>Tarkastusoikeus:</strong> saada kopio ylläpitäjän sinusta säilyttämistä henkilötiedoista.</li>
@@ -247,6 +249,12 @@
 
     <h2>10. Tietoturva</h2>
     <p>Henkilötietoja suojataan teknisillä ja organisatorisilla toimenpiteillä, mukaan lukien: TLS 1.2+ kaikessa liikenteessä, alan vakiintuneet salasana-algoritmit, valinnainen TOTP-kaksivaiheinen tunnistus, OAuth 2.1 + PKCE tekoälyagenttien liitännöissä, Ed25519-kryptografiset tunnisteet agenteille, käyttöoikeusalueiden hallinta access-tokeneilla, käyttörajoitukset, audit-loki, salatut varmuuskopiot ja pienimmän oikeuden periaate. Mikään järjestelmä ei ole täysin turvallinen; jos havaitaan tietoturvaloukkaus, joka koskee tietojasi, ylläpitäjä ilmoittaa siitä sinulle ja viranomaisille GDPR 33–34 art. mukaisesti.</p>
+
+    <h3><span id="usage-watch">10.1 Hyökkäysten ja haitallisen käytön valvonta</span></h3>
+    <p><strong>{{usageWatchState}}</strong></p>
+    <p>Kun valvonta on käytössä, palvelin vertaa jokaisen käyttäjän tekoja sääntöihin ja kirjaa havainnon, kun sääntö täyttyy. Säännöt etsivät näitä: monta väärää salasanaa samasta verkosta, monta tiliä kerralla, yrityksiä lukea muiden tietoja, heikkojen kohtien etsimistä, palvelimen kuormittamista, palvelimen käyttöä roskapostiin tai salasanoja kysyvän sivun julkaisuun, tekstiä, jolla yritetään ohjata toisen ihmisen tekoälyä, maksujen väärinkäyttöä, tekoälyagenttia, joka yrittää tehdä jotain, mihin sillä ei ole lupaa, jaetun tilan tietojen joukkolukua sekä yrityksiä kytkeä valvonta pois.</p>
+    <p>Havaintoon kirjataan sääntö, tili tai agentti ja verkko, josta teot tulivat, ajat, määrä sekä viittaukset tietoihin, jotka palvelin jo säilyttää (kohdat 2.2 ja 2.3). Havainto ei kopioi sisältöäsi. Säännöt toimivat tällä palvelimella, eikä mikään palvelimen ulkopuolinen tekoäly lue niiden aineistoa. Jos oma agenttisi toistaa saman virheen, havainto kertoo, että kyse on omasta automaatiostasi eikä hyökkäyksestä. {{usageWatchPrecision}} Havainto säilyy {{usageWatchRetentionDays}} vrk.</p>
+    <p>Havainnot näkee vain ylläpitäjä, ja jokainen katsomiskerta kirjataan ylläpitäjän omaan lokiin. Ylläpitäjä voi lähettää havainnot omaan tietoturvaseurantaansa. Valvonta ei itse sulje tiliä, poista tietoja eikä estä ketään pääsemästä omiin tietoihinsa: sellaisen päätöksen tekee ihminen. Käsittelyperuste on ylläpitäjän oikeutettu etu pitää tämä palvelin ja sen käyttäjät turvassa (GDPR 6(1)(f) art.). Ylläpitäjä on punninnut sitä sinun etujasi vastaan tasapainotestillä, jonka voit pyytää ylläpitäjältä. Voit vastustaa käsittelyä ja kysyä, mitä palvelin sinusta säilyttää, kuten <a href="#rights">kohta 9</a> kertoo.</p>
 
     <h2>11. Lapset</h2>
     <p>{{nodeName}} ei ole suunnattu alle 16-vuotiaille (EU:n yleisen tietosuoja-asetuksen 8 art. ikäraja verkkopalveluiden suostumukselle). Ylläpitäjä ei tietoisesti kerää tietoja tätä nuoremmilta lapsilta. Jos uskot, että lapsi on antanut henkilötietoja, otathan yhteyttä ylläpitäjään jotta tiedot voidaan poistaa.</p>

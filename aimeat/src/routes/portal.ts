@@ -14,6 +14,8 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-17 — The privacy pages fill in the usage watch's state, retention and address precision
+ *     (services/usage-watch/privacy-words.ts).
  *   2026-12-16 — GET /v1/use-with-ai/:owner/:filename names an app opened to signed-in people or to one
  *     organism by its address alone and is not indexed (decision 2026-12-17, the listing follows the
  *     app's audience).
@@ -151,6 +153,7 @@ import { datasetPageOf } from '../services/datapackage/landing-page.js';
 import { logger } from '../utils/logger.js';
 export { serveSpa, resolvePublicFile } from './portal-spa.js';
 import { LOCALES, type Locale } from '../i18n.js';
+import { usageWatchPrivacyVars } from '../services/usage-watch/privacy-words.js';
 import { prefersMarkdown, sendMarkdown, htmlToMarkdown, buildLandingMarkdown } from '../services/markdown-negotiation.js';
 import { tagsInUseOnNode } from '../services/visibility/visibility-settings.js';
 import { ownerAnalyticsNotice } from '../services/visibility/privacy-notice.js';
@@ -193,6 +196,9 @@ function templateVars(config: AimeatConfig, locale: Locale): Record<string, stri
     nodeName,
     nodeUrl: config.baseUrl,
     nodeId: config.nodeId,
+    // The usage watch, as it runs now: the privacy notice's section 10.1 states it from the settings,
+    // so the page a person reads before signing up is never behind the switch (G1).
+    ...usageWatchPrivacyVars(config, locale),
     mcpUrl,
     cursorInstallHref,
     vscodeInstallHref,

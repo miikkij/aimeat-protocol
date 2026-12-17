@@ -24358,6 +24358,8 @@
     "codePlaceholder": "6 digits",
     "passwordRule": "At least 8 characters.",
     "registerNoEmailNote": "Add an email later in your settings: without one, a forgotten password cannot be reset.",
+    "usageWatchNote": "This server watches how it is used, to find attacks and harmful use.",
+    "usageWatchLink": "What it records and why",
     "codeLabel": "Reset code",
     "newPasswordLabel": "New password",
     "newPasswordPlaceholder": "New password (min 8 chars)",

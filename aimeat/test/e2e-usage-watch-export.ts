@@ -15,6 +15,9 @@
  *   - A receiver that refuses becomes a finding of uw-export-broken, which still reaches syslog (H2).
  *   - A webhook address over plain http to another machine is refused, and the secret is never shown.
  *   - With the watch off, an attack sends no finding.
+ *   - The privacy notice (en, fi) states the watch's mode, retention and address precision from the
+ *     settings, and the sign-in dialog's prelude says whether to show its line (G1); both follow the
+ *     switch at once.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch-export
  * @version-history
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 4).
@@ -105,6 +108,13 @@ async function startNode(udpPort: number, hookPort: number): Promise<ChildProces
     AIMEAT_USAGE_WATCH: 'shadow', AIMEAT_IP_PRECISION_V4: '24', AIMEAT_IP_PRECISION_V6: '48',
     AIMEAT_SIEM_SYSLOG: `udp://127.0.0.1:${udpPort}`, AIMEAT_SIEM_EVENTS: '',
     AIMEAT_SIEM_WEBHOOK_URL: `http://127.0.0.1:${hookPort}/hook`, AIMEAT_SIEM_WEBHOOK_SECRET: SECRET, AIMEAT_SIEM_FORMAT: 'aimeat',
+    // A fictional operator, so the privacy notice renders (it answers 503 while one is missing).
+    AIMEAT_OPERATOR_NAME: 'AIMEAT E2E Operator', AIMEAT_OPERATOR_TYPE: 'natural_person', AIMEAT_OPERATOR_BUSINESS_ID: '',
+    AIMEAT_OPERATOR_ADDRESS: 'Testikatu 1, Localhost', AIMEAT_OPERATOR_COUNTRY: 'Finland', AIMEAT_OPERATOR_EMAIL: 'operator@localhost',
+    AIMEAT_OPERATOR_SECURITY_EMAIL: 'security@localhost', AIMEAT_OPERATOR_HOSTING_NAME: 'E2E Hosting',
+    AIMEAT_OPERATOR_HOSTING_URL: 'http://localhost', AIMEAT_OPERATOR_HOSTING_LOCATION: 'Finland',
+    AIMEAT_OPERATOR_SUPERVISORY_NAME: 'E2E Data Protection Authority', AIMEAT_OPERATOR_SUPERVISORY_URL: 'http://dpa.localhost',
+    AIMEAT_OPERATOR_EFFECTIVE_DATE: '2026-01-01', AIMEAT_OPERATOR_POLICY_VERSION: '1.0',
   };
   const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });
   return waitForServer(child, BASE, { label: 'the usage watch export node' });
@@ -124,6 +134,17 @@ async function main() {
     await test('Setup: the operator', async () => {
       operator = await registerOwner(BASE, `uxop${stamp}`);
       assert(operator.roles.includes('operator'), `the first account is the operator: ${short(operator.roles)}`);
+    });
+
+    console.log('\nWhat a person reads before signing up (G1)');
+    await test('0. The privacy notice says the watch runs in test mode, keeps /24 and /48 for 14 days, and the sign-in dialog shows its line', async () => {
+      const en = await (await fetch(`${BASE}/v1/privacy`)).text();
+      assert(en.includes('id="usage-watch"') && en.includes('runs the usage watch now in test mode'), `the English notice: ${en.slice(en.indexOf('usage-watch'), en.indexOf('usage-watch') + 300)}`);
+      assert(en.includes('the first 24 bits of an IPv4 address and the first 48 bits') && en.includes('A finding is kept 14 days') && !en.includes('{{usageWatch'), 'precision and retention are filled in');
+      const fi = await (await fetch(`${BASE}/v1/privacy/fi`)).text();
+      assert(fi.includes('käyttää nyt käytön valvontaa kokeilutilassa') && fi.includes('Havainto säilyy 14 vrk'), 'the Finnish notice says the same');
+      const lib = await (await fetch(`${BASE}/v1/libs/aimeat-auth.js`)).text();
+      assert(lib.includes('"usageWatch":true') && lib.includes('#usage-watch'), 'the dialog knows the watch runs and links to the section');
     });
 
     console.log('\nThe node\'s own shape');
@@ -250,6 +271,11 @@ async function main() {
       await sleep(1500);
       assert(findingLines(from).length === 0, `no finding line: ${short(findingLines(from))}`);
       assert(syslogLines.slice(from).some(l => / aimeat - refusal - /.test(l)), 'the refusals themselves still go out');
+      // Off, the notice says nothing is recorded and the dialog has no line.
+      const en = await (await fetch(`${BASE}/v1/privacy`)).text();
+      assert(en.includes('does not run the usage watch now'), 'the notice follows the switch at once');
+      const lib = await (await fetch(`${BASE}/v1/libs/aimeat-auth.js`)).text();
+      assert(lib.includes('"usageWatch":false'), 'the dialog shows no line while it is off');
     });
   } finally {
     server.kill();

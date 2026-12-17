@@ -14,6 +14,9 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.35.0 — 2026-12-17 — While the node runs the usage watch, a line where an account is made says so
+ *     and links to the privacy notice's section about it (under the providers' buttons, or in the
+ *     register tab when there are none).
  *   v1.34.0 — 2026-12-14 — The configured sign-in providers' buttons (Microsoft Entra, Google, SSO) open
  *     the dialog's body, above the passkey and the password form, with the "or" line under them
  *     (providerButtonsHtml). At the bottom under "or", the provider an organisation node uses was the
@@ -150,7 +153,7 @@ import { passkeyButtonHtml, wirePasskeyButton } from './modal-passkey.js';
 import { loginLinkAskHtml, loginLinkViewHtml, wireLoginLinkStep } from './modal-login-link.js';
 import { showAuthErrorIn } from './auth-error.js';
 import { signupInProgress } from './signup-state.js';
-import { EMAIL_RE, OWNER_NAME_RE, passwordRefusalText, foreignAddressText, operatorsOnlyNoteHtml } from './modal-constants.js';
+import { EMAIL_RE, OWNER_NAME_RE, passwordRefusalText, foreignAddressText, operatorsOnlyNoteHtml, usageWatchNoteHtml } from './modal-constants.js';
 import { captureInputs, restoreInputs, wireUsernameRules, wireEnterSubmits } from './modal-fields.js';
 import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
 import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
@@ -170,7 +173,7 @@ const NODE_HOST = (function () {
  *  organisation's SSO), baked from config, then the "or" line. They open the body, above both tabs:
  *  on a node that configured one, it is the sign-in its people are meant to use, and the same button
  *  both creates an account and signs an existing one in. Empty when the node configured none. */
-function providerButtonsHtml(i) {
+function providerButtonsHtml(i, lang) {
   if (!AUTH_PROVIDERS.length) return '';
   return '<div class="aimeat-providers">'
     + AUTH_PROVIDERS.map(function (p) {
@@ -178,6 +181,8 @@ function providerButtonsHtml(i) {
         + (PROVIDER_ICONS[p.id] || '')
         + escHtml((i[p.i18nKey]) || p.label) + '</button>';
     }).join('')
+    // A provider's button makes an account too, so the usage watch's line stands under the buttons.
+    + usageWatchNoteHtml(i, lang)
     + '<div class="aimeat-or"><span></span><b>' + escHtml(i.orLabel || 'OR') + '</b><span></span></div>'
     + '</div>';
 }
@@ -371,7 +376,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + '</div>'
       // Body
       + '<div id="aimeat-modal-body" class="aimeat-body">'
-      + providerButtonsHtml(i)
+      + providerButtonsHtml(i, lang)
       // ── Sign-in tab: an identifier the person actually remembers, and a password.
       + '<div id="aimeat-tab-signin"' + (isReg ? ' style="display:none"' : '') + '>'
       // The passkey offer sits FIRST, because it is the shortest way in and needs nothing typed.
@@ -435,6 +440,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       // No email is asked here, so a forgotten password cannot be reset by email: one line says so,
       // and where the person adds an address later. The optional field above says it where it shows.
       + (EMAIL_REQUIRED || EMAIL_LOGIN ? '' : '<p class="aimeat-hint">' + escHtml(i.registerNoEmailNote || 'Add an email later in your settings: without one, a forgotten password cannot be reset.') + '</p>')
+      // The usage watch's line, once: under the providers' buttons when there are any, else here.
+      + (AUTH_PROVIDERS.length ? '' : usageWatchNoteHtml(i, lang))
       + '<div class="aimeat-actions">'
       + '<button type="submit" id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i.createAccountBtn || 'Create account') + '</button>'
       + '<button type="button" id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i.cancelBtn || 'Cancel') + '</button>'

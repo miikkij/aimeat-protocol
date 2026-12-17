@@ -10,6 +10,7 @@
  *   AUTH_PROVIDERS · PROVIDER_ICONS.
  * @usage import { NODE_URL, APEX_URL, AUTH_PROVIDERS, appDeclaredScopes } from './config.js';
  * @version-history
+ *   v1.7.0 — 2026-12-17 — USAGE_WATCH: whether the node runs the usage watch, from the auth prelude.
  *   v1.6.0 — 2026-12-02 — SIGN_IN_BAND: the band beside the sign-in dialog that names the server (a word in
  *     two colours, or a picture on the node), from the auth prelude.
  *   v1.4.0 — 2026-11-11 — signInText(kind, lang): the operator's sign-in headline and line per language, from the auth prelude.
@@ -64,6 +65,10 @@ export const EMAIL_LOGIN = !!(window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH
 // node bought from the store that sends mail: its buyer was promised no passwords (v28 #7). A caller
 // that passes opts.linkFirst decides for itself.
 export const LINK_FIRST = EMAIL_LOGIN && !!(window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.linkFirst);
+
+// Does this node run the usage watch (usage_watch.mode shadow or live)? The dialog then says so where
+// an account is made, with a link to the privacy notice's section about it (G1).
+export const USAGE_WATCH = !!(window.__AIMEAT_AUTH_CFG__ && window.__AIMEAT_AUTH_CFG__.usageWatch);
 
 // Who may sign in with a password on this node (auth.password_sign_in, services/sign-in-policy.ts):
 // 'on' (everyone), 'operators' (the operators' way in) or 'off' (nobody). The dialog shows no password

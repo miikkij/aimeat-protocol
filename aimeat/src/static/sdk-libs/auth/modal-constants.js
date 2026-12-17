@@ -6,15 +6,17 @@
  *   passed 800 lines (max-file-lines), a pure extraction; its two marks live in modal-styles.js.
  *   Since 2026-11-02 also the two pieces of the password sign-in policy the dialog shows: the refusal
  *   text and the operators-only line (auth.password_sign_in).
- * @structure EMAIL_RE · OWNER_NAME_RE · passwordRefusalText(i, fallback) · foreignAddressText(i, address, e) · operatorsOnlyNoteHtml(i, passkeyShown)
+ * @structure EMAIL_RE · OWNER_NAME_RE · passwordRefusalText(i, fallback) · foreignAddressText(i, address, e) · operatorsOnlyNoteHtml(i, passkeyShown) · usageWatchNoteHtml(i, lang)
  * @usage import { EMAIL_RE, OWNER_NAME_RE } from './modal-constants.js';
  * @version-history
+ *   v1.3.0 — 2026-12-17 — usageWatchNoteHtml: the line where an account is made while the node runs the
+ *     usage watch, with the link to the privacy notice's section 10.1.
  *   v1.2.0 — 2026-11-10 — foreignAddressText: another node's full address gets a sentence that says
  *     what to type instead of "Cannot reach home node".
  *   v1.1.0 — 2026-11-02 — passwordRefusalText and operatorsOnlyNoteHtml (the operator's sign-in policy).
  *   v1.0.0 — 2026-10-31 — Moved out of modal.js unchanged (max-file-lines).
  */
-import { PASSWORD_SIGN_IN } from './config.js';
+import { NODE_URL, PASSWORD_SIGN_IN, USAGE_WATCH } from './config.js';
 import { escHtml } from './theme.js';
 
 /** An identifier is an email when it carries a dot-bearing domain. A GHII (`alice@node-id`) never
@@ -61,6 +63,17 @@ export function foreignAddressText(i, address, e) {
   var name = address.substring(0, address.indexOf('@'));
   return String(i.errForeignAddress || '{address} is an account on another AIMEAT. This server has its own accounts, so you cannot sign in here with it. Write your username on this server (perhaps {name}) or your email address.')
     .replace('{address}', address).replace('{name}', name);
+}
+
+/**
+ * The line the dialog shows where an account is made while the node runs the usage watch: what it
+ * does, in one sentence, and the link to the privacy notice's section about it (G1). Empty otherwise.
+ */
+export function usageWatchNoteHtml(i, lang) {
+  if (!USAGE_WATCH) return '';
+  const page = NODE_URL + '/v1/privacy' + (lang === 'fi' ? '/fi' : '') + '#usage-watch';
+  return '<p class="aimeat-hint">' + escHtml(i.usageWatchNote || 'This server watches how it is used, to find attacks and harmful use.') + ' '
+    + '<a href="' + escHtml(page) + '" target="_blank" rel="noopener">' + escHtml(i.usageWatchLink || 'What it records and why') + '</a></p>';
 }
 
 export function operatorsOnlyNoteHtml(i, passkeyShown) {

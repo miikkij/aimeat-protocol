@@ -55,6 +55,8 @@ interface Window {
     signInBand?: { text: string; background?: string; color?: string; image?: string } | null;
     /** The node's public contact address (the first site.contacts email), or '' when it publishes none. */
     operatorContact?: string;
+    /** Whether the node runs the usage watch (usage_watch.mode shadow or live). */
+    usageWatch?: boolean;
   };
   /** aimeat-header's idempotency guard (mounts the canonical nav at most once). */
   __AIMEAT_HEADER_MOUNTED__?: boolean;

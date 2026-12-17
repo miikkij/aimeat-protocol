@@ -341,6 +341,9 @@ export function libsRouter(config: AimeatConfig, _storage: Storage): Router {
       // with an email (site.contacts), the same one every "talk to us" control on the public pages
       // mails. Already printed to every anonymous visitor there; '' when the node publishes none.
       operatorContact: config.siteLinks.contacts.find((c) => c && typeof c.email === 'string' && c.email !== '')?.email ?? '',
+      // Whether the usage watch runs (usage_watch.mode). The dialog then says so where an account is
+      // made, with a link to the privacy notice's section about it, before anyone signs up (G1).
+      usageWatch: config.usageWatchMode === 'shadow' || config.usageWatchMode === 'live',
     })};
 `;
     sendJavascriptLibrary(res, configPrelude(config) + authCfg + readSdkBundle('auth'));

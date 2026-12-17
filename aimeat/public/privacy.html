@@ -131,6 +131,7 @@
         <tr><td>Operate morsel pacing and its ledger</td><td>Art. 6(1)(b) Contract</td></tr>
         <tr><td>Send transactional emails (account recovery, security alerts)</td><td>Art. 6(1)(b) Contract / Art. 6(1)(f) Legitimate interest</td></tr>
         <tr><td>Detect and prevent abuse, fraud, and security incidents</td><td>Art. 6(1)(f) Legitimate interest</td></tr>
+        <tr><td>Watching for attacks and harmful use, when the operator runs it (<a href="#usage-watch">section 10.1</a>)</td><td>Art. 6(1)(f) Legitimate interest</td></tr>
         <tr><td>Comply with legal obligations (lawful requests, accounting)</td><td>Art. 6(1)(c) Legal obligation</td></tr>
         <tr><td>Push notifications you opted in to</td><td>Art. 6(1)(a) Consent</td></tr>
         <tr><td>Reading and sending through an outside account you connected</td><td>Art. 6(1)(b) Contract, on your instruction. For other people's data in that mailbox, you are the controller</td></tr>
@@ -205,7 +206,8 @@
         <tr><td>Connected outside accounts</td><td>Until you disconnect one or delete your account; the stored credential goes with it, and the operator revokes it at the provider where the provider supports that</td></tr>
         <tr><td>Shared workspaces and their version history</td><td>Until the group deletes the document; older versions are pruned to a per-server limit. Content you contributed to a group is not removed by deleting your own account, because it is the group's record</td></tr>
         <tr><td>Moderation reports, appeals and dispute records</td><td>Kept as the record of a decision that affected someone, including after the account that filed it is gone</td></tr>
-        <tr><td>Authentication-failure log</td><td>A file of refused sign-in attempts, with IP addresses. It rotates by size rather than by age, because its volume is chosen by whoever is attacking rather than by this server</td></tr>
+        <tr><td>Authentication-failure log</td><td>A file of refused sign-in attempts, with IP addresses kept as <a href="#usage-watch">section 10.1</a> says. It rotates by size rather than by age, because its volume is chosen by whoever is attacking rather than by this server</td></tr>
+        <tr><td>Findings of the usage watch</td><td>{{usageWatchRetentionDays}} days. A finding the operator confirms as a security incident stays with the incident as the record of that decision</td></tr>
         <tr><td>Visit records that name an account</td><td>13 months. After that only counts without names remain, so app owners keep their long-term figures</td></tr>
         <tr><td>A signed-in visitor on an app's member list</td><td>Until they become a member or the owner removes them, and at most 13 months after their last visit</td></tr>
         <tr><td>Server access logs</td><td>30 days</td></tr>
@@ -229,7 +231,7 @@
     <p><strong>{{nodeName}}'s own pages use no third-party analytics, no third-party trackers, no advertising cookies and no fingerprinting.</strong> If you want to verify this, the source code is open at <a href="https://github.com/miikkij/aimeat-protocol">github.com/miikkij/aimeat-protocol</a>.</p>
     {{ownerAnalyticsNotice}}
 
-    <h2>9. Your rights (GDPR)</h2>
+    <h2><span id="rights">9. Your rights (GDPR)</span></h2>
     <p>If you are in the European Economic Area, the United Kingdom, or another jurisdiction with similar protections, you have the following rights:</p>
     <ul>
       <li><strong>Access:</strong> get a copy of the personal data the operator holds about you.</li>
@@ -247,6 +249,12 @@
 
     <h2>10. Security</h2>
     <p>Personal data is protected with technical and organizational measures including: TLS 1.2+ for all traffic, password hashing with industry-standard algorithms, optional TOTP two-factor authentication, OAuth 2.1 + PKCE for AI agent connections, Ed25519 cryptographic identities for agents, scoped access tokens, rate limiting, audit logging, encrypted backups, and least-privilege access. No system is perfectly secure; if a breach affecting your data is discovered, the operator will notify you and the relevant authorities as required by GDPR Art. 33–34.</p>
+
+    <h3><span id="usage-watch">10.1 Watching for attacks and harmful use</span></h3>
+    <p><strong>{{usageWatchState}}</strong></p>
+    <p>When it runs, the server compares what each caller does with a set of rules, and records a finding when the rules match. The rules look for: many wrong passwords from one network, many accounts made at once, trying other people's data, scanning for weak points, flooding the server, using it to send spam or to host a page that asks for passwords, text written to steer another person's AI, payment abuse, an AI agent trying what it was not given, bulk reads of a shared place, and attempts to switch the watching off.</p>
+    <p>A finding records the rule, the account or agent and the network the acts came from, the times, a count, and pointers to the records the server already keeps (sections 2.2 and 2.3). It copies none of your content. The rules run on this server, and no AI outside it reads what they read. When your own agent keeps making the same mistake, the finding says it is your own automation and harmless, not an attack. {{usageWatchPrecision}} A finding is kept {{usageWatchRetentionDays}} days.</p>
+    <p>Only the operator sees findings, and each look is recorded in the operator's own log. The operator can send findings to the operator's own security monitoring. The watching itself does not close an account, delete data or block anyone's own data from them: a decision like that is a person's. The lawful basis is the operator's legitimate interest in keeping this server and the people on it safe (Art. 6(1)(f)), weighed against your interests in a balancing test you can ask the operator for. You can object to it, and ask what the server holds about you, as <a href="#rights">section 9</a> says.</p>
 
     <h2>11. Children</h2>
     <p>{{nodeName}} is not directed at children under 16 (the EU GDPR age-of-consent default for online services per Art. 8). The operator does not knowingly collect data from children below that age. If you believe a child has provided personal data, please contact the operator so it can be deleted.</p>

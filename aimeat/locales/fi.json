@@ -25275,6 +25275,8 @@
     "codePlaceholder": "6 numeroa",
     "passwordRule": "Vähintään 8 merkkiä.",
     "registerNoEmailNote": "Lisää sähköposti myöhemmin asetuksissasi. Ilman sitä et voi palauttaa unohtunutta salasanaa.",
+    "usageWatchNote": "Tämä palvelin valvoo käyttöään löytääkseen hyökkäykset ja haitallisen käytön.",
+    "usageWatchLink": "Mitä se kirjaa ja miksi",
     "codeLabel": "Palautuskoodi",
     "newPasswordLabel": "Uusi salasana",
     "newPasswordPlaceholder": "Uusi salasana (vähintään 8 merkkiä)",
