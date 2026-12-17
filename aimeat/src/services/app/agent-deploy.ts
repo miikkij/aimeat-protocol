@@ -22,6 +22,8 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-16 — appAgentInstances lists at most 500 deployed instances (APP_AGENT_INSTANCES_MAX) and
+ *     reads the author's agents through loadOwnerAgents (check:unbounded-lists, check:owner-agent-reads).
  *   2026-12-16 — appAgentInstances reads the agents of the two derived names, the author's agents and
  *     the viewer's own, not the node's whole agent table (security review portion 23, F-7a0def8bfe).
  *   2026-12-16 — Deploy, status and instances answer the missing app's 404 to a caller the app's
@@ -85,6 +87,10 @@ import { decideTaskStart, resolveAutoActivation, autoStartEvent, taskWakeId, typ
 import { notifyTaskWaiting, waitReason } from '../task/start-notice.js';
 import { signInGateOf, accountAppReader } from './read-gate.js';
 import type { AudienceAuth } from '../audience.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
+
+/** The most deployed instances of one bundled agent the instances read lists (storage's own ceiling). */
+const APP_AGENT_INSTANCES_MAX = 500;
 
 /** Default runner-agent name: crewaimeat's crew-forge daemon registers under this name. */
 export const DEFAULT_APP_AGENT_RUNNER = 'crew-forge';
@@ -591,8 +597,8 @@ export async function appAgentInstances(
   // of the plain name, and the viewer's own. The whole agent table was read here on every request,
   // signed in or not (security review portion 23, F-7a0def8bfe).
   const [named, authors, ownAgent] = await Promise.all([
-    storage.listAgentsNamed([...new Set([deployedName, proposedName])]),
-    storage.getAgentsByOwner(app.ownerName),
+    storage.listAgentsNamed([...new Set([deployedName, proposedName])], APP_AGENT_INSTANCES_MAX),
+    loadOwnerAgents(storage, app.ownerName),
     ownGaii ? storage.getAgent(ownGaii) : Promise.resolve(null),
   ]);
   const byGaii = new Map<string, AgentRecord>();

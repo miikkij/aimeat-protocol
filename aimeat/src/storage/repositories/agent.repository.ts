@@ -11,6 +11,7 @@
  *   - balance ops: debitBalance, creditBalance, creditBalanceCapped (atomic)
  *
  * @version-history
+ *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), so the list is bounded (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed(names): the agents of given names, for the bundled-agent instances read
  *     (security review portion 23, F-7a0def8bfe).
  *   2026-12-15 — listAgentsManagedBy(connectionId, page): a keyset page of one SSO connection's agents.
@@ -66,9 +67,10 @@ export interface AgentRepository {
   /**
    * The agents whose name is one of `names`, whoever their owner is, in byte order of their GAII. One
    * filtered query, not the node's whole agent table (the bundled-agent instances read,
-   * services/app/agent-deploy.ts). An empty list selects nothing.
+   * services/app/agent-deploy.ts). An empty list selects nothing. At most `limit` (1 to 500) rows: a
+   * derived name is held by one agent per owner who deployed it, so the list grows with the node.
    */
-  listAgentsNamed(names: readonly string[]): Promise<AgentRecord[]>;
+  listAgentsNamed(names: readonly string[], limit: number): Promise<AgentRecord[]>;
   /**
    * One keyset page of agents in byte order of their GAII, after `after` (exclusive), at most `limit`
    * (1 to 500). A caller that must reach every agent walks the pages instead of reading the table.

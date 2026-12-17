@@ -1110,7 +1110,7 @@
     },
     "src/services/app/config.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The app configuration values record."
     },
@@ -1124,15 +1124,17 @@
       "reads": {
         "listMemoryKeysByPrefix": 2,
         "getMemory": 1,
-        "listStorageFiles": 1
+        "listStorageFiles": 1,
+        "listAllMemoryByKeyShape": 1
       },
-      "why": "Written 2026-11-19, the node's own read: the app delete finds the keys of the records only the deleted app used, and reads a legacy record's appId to decide whether it is this app's, in order to delete them. Since 2026-11-28 it also lists the app owner's files to delete the pictures the removed playtest left under playtest/<app file>/. No value is shown to anyone or sent to a model."
+      "why": "Written 2026-11-19, the node's own read: the app delete finds the keys of the records only the deleted app used, and reads a legacy record's appId to decide whether it is this app's, in order to delete them. Since 2026-11-28 it also lists the app owner's files to delete the pictures the removed playtest left under playtest/<app file>/. Since 2026-12-16 (security review portion 23, F-824f202dd5) the AI settings step lists only the AI settings records (the role bindings and the model provider settings) whose value names the app's filename, to drop their entries for the deleted app. No value is shown to anyone or sent to a model."
     },
     "src/services/app/dev-grant.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 2,
+        "listAllMemoryByKeyShape": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App-dev grant records in a system namespace."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App-dev grant records in a system namespace. Since 2026-12-16 (security review portion 23, F-96b2ac347a) listRightsHeldBy lists the caller's own app roster rows (appmember.*.<account>) and blanket build grants (appdevall.*.<account>), filtered in storage to the caller, to list the rights the caller holds; grant rows only, no content, shown only to the caller."
     },
     "src/services/app/legal.ts": {
       "reads": {

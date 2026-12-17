@@ -200,9 +200,6 @@
     "src/services/ai/catalog/refresh.ts": {
       "listOwners": 1
     },
-    "src/services/app/agent-deploy.ts": {
-      "listAgents": 1
-    },
     "src/services/app/isolation.ts": {
       "listOwners": 1
     },

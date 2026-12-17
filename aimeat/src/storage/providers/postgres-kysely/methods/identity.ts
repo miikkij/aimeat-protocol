@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), LIMIT in the query (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed: the agents of given names in one filtered query (security review
  *     portion 23, F-7a0def8bfe).
  *   2026-12-15 — listOwnersManagedBy and listAgentsManagedBy: keyset pages of one SSO connection's
@@ -275,10 +276,11 @@ export const identityMethods = {
   async listAgents(this: PostgresKyselyStorage): Promise<AgentRecord[]> {
     return (await this.db.selectFrom('Agent').selectAll().execute()).map(toAgentRecord);
   },
-  async listAgentsNamed(this: PostgresKyselyStorage, names: readonly string[]): Promise<AgentRecord[]> {
+  async listAgentsNamed(this: PostgresKyselyStorage, names: readonly string[], limit: number): Promise<AgentRecord[]> {
     if (names.length === 0) return [];
+    const max = Math.min(Math.max(Math.floor(limit) || 1, 1), 500);
     return (await this.db.selectFrom('Agent').selectAll().where('name', 'in', [...names])
-      .orderBy(sql`"gaii" COLLATE "C"`).execute()).map(toAgentRecord);
+      .orderBy(sql`"gaii" COLLATE "C"`).limit(max).execute()).map(toAgentRecord);
   },
   async listAgentsPage(this: PostgresKyselyStorage, query: { after?: string; limit: number }): Promise<AgentRecord[]> {
     const limit = Math.min(Math.max(Math.floor(query.limit) || 1, 1), 500);

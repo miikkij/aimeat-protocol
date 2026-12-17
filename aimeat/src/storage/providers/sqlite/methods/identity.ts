@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listAgentsNamed takes `limit` (1 to 500), LIMIT in the query (check:unbounded-lists).
  *   2026-12-16 — listAgentsNamed: the agents of given names in one filtered query (security review
  *     portion 23, F-7a0def8bfe).
  *   v1.17.0 — 2026-12-15 — listOwnersManagedBy and listAgentsManagedBy: keyset pages of one SSO
@@ -498,10 +499,11 @@ export const identityMethods = {
     return rows.map(r => this.deserializeAgent(r));
   },
 
-  async listAgentsNamed(this: SqliteStorage, names: readonly string[]): Promise<AgentRecord[]> {
+  async listAgentsNamed(this: SqliteStorage, names: readonly string[], limit: number): Promise<AgentRecord[]> {
     if (names.length === 0) return [];
+    const max = Math.min(Math.max(Math.floor(limit) || 1, 1), 500);
     const p = names.map(() => '?').join(',');
-    const rows = this.db.prepare(`SELECT * FROM agents WHERE name IN (${p}) ORDER BY gaii`).all(...names) as Record<string, unknown>[];
+    const rows = this.db.prepare(`SELECT * FROM agents WHERE name IN (${p}) ORDER BY gaii LIMIT ?`).all(...names, max) as Record<string, unknown>[];
     return rows.map(r => this.deserializeAgent(r));
   },
 
