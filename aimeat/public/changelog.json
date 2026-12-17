@@ -4,6 +4,72 @@
     {
       "date": "2026-12-17",
       "kind": "feature",
+      "id": "2026-12-17-publications-to-partners",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Publications to partners",
+        "fi": "Julkaisut kumppaneille"
+      },
+      "body": {
+        "en": "Keep a manual, update notes or a price list up to date for many partner companies. Each partner reads it with a signed use right you give, its server gets every change, and its AI can send feedback, a correction or a safety observation. You answer on the Publications page or in chat.",
+        "fi": "Pidä käyttöohje, päivitystiedote tai hinnasto ajan tasalla monelle kumppaniyritykselle. Kumppani lukee sitä allekirjoitetulla käyttöoikeudella, jonka annat, sen palvelin saa jokaisen muutoksen, ja sen tekoäly voi lähettää palautetta, korjausehdotuksen tai turvallisuushavainnon. Vastaat Julkaisut-sivulla tai keskustelussa."
+      },
+      "summary": {
+        "en": "Publish a manual or a price list to partners and get their feedback back.",
+        "fi": "Julkaise käyttöohje tai hinnasto kumppaneille ja saa niiden palaute takaisin."
+      }
+    },
+    {
+      "date": "2026-12-17",
+      "kind": "feature",
+      "id": "2026-12-17-outsiders-on-a-company-node",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Outsiders on a company node",
+        "fi": "Ulkopuoliset yrityksen palvelimella"
+      },
+      "body": {
+        "en": "Invite a person from outside the company to one organism for a set number of days, and choose how they sign in: with their own AIMEAT account on their own server, with Google, or with a password. They see only what they were invited to, and their account closes after the last day. A colleague who already has an account joins as before.",
+        "fi": "Kutsu yrityksen ulkopuolinen ihminen yhteen organismiin määräpäiviksi ja valitse, miten hän kirjautuu: omalla AIMEAT-tunnuksellaan omalla palvelimellaan, Googlella tai salasanalla. Hän näkee vain sen, mihin hänet kutsuttiin, ja hänen tilinsä suljetaan viimeisen päivän jälkeen. Kollega, jolla on jo tili, liittyy kuten ennenkin."
+      },
+      "summary": {
+        "en": "Invite an outsider for set days; they see only what they were invited to.",
+        "fi": "Kutsu ulkopuolinen määräpäiviksi; hän näkee vain sen, mihin hänet kutsuttiin."
+      }
+    },
+    {
+      "date": "2026-12-17",
+      "kind": "feature",
+      "id": "2026-12-17-try-before-you-buy",
+      "highlight": false,
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "Try before you buy",
+        "fi": "Kokeile ennen ostoa"
+      },
+      "body": {
+        "en": "A provider may give a paid action a few free calls for each caller, under a daily limit for all callers together. The product feed says so, and an agent tries the action before it buys.",
+        "fi": "Tarjoaja voi antaa maksulliselle toiminnolle muutaman ilmaisen kutsun jokaiselle kutsujalle, ja päiväraja koskee kaikkia kutsujia yhteensä. Tuotesyöte kertoo kokeilusta, ja agentti voi kokeilla toimintoa ennen ostoa."
+      },
+      "summary": {
+        "en": "A paid action can give a few free calls, and the product feed says so.",
+        "fi": "Maksullinen toiminto voi antaa muutaman ilmaisen kutsun, ja tuotesyöte kertoo sen."
+      }
+    },
+    {
+      "date": "2026-12-17",
+      "kind": "feature",
       "id": "2026-12-17-move-an-app-to-a-new-address",
       "highlight": false,
       "audience": ["user", "agent"],
