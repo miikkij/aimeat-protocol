@@ -12,6 +12,9 @@
  *   finding with its curated pitfall
  * @usage import { lintAppHtmlForMobile } from '../utils/app-mobile-lint.js';
  * @version-history
+ *   2026-12-16 — The viewport meta is found with tagAttributes (utils/html-tag-scan.ts), one pass, not
+ *     `/<meta\b[^>]*>/g`, which was quadratic on a page of openers with no `>` (secaudit 2026-12,
+ *     portion 23). Same hints.
  *   v1.1.0 — 2026-11-21 — gridTrackFindings: the grid hint as a publish finding carrying
  *     grid-track-blowout and its address, for app_hints. The string hints are unchanged.
  *   v1.0.0 — 2026-07-19 — initial: viewport-meta presence + width=device-width, and the CSS-grid
@@ -20,6 +23,7 @@
  *     unbounded run either side of `name="viewport"`, which cost quadratic time on a page carrying
  *     many `<meta` starts (CodeQL js/polynomial-redos, alert 1611). Same hints, same wording.
  */
+import { tagAttributes } from './html-tag-scan.js';
 
 /** High-confidence, non-blocking mobile hints for a published app's HTML. Empty = looks fine. */
 export function lintAppHtmlForMobile(html: string): string[] {
@@ -31,9 +35,11 @@ export function lintAppHtmlForMobile(html: string): string[] {
   // 1) Viewport meta — without it, phones render at desktop width and every font looks tiny.
   //    Listed first, read second: one regex with an unbounded run on BOTH sides of the attribute it
   //    looks for (`<meta[^>]*name=…[^>]*>`) makes the engine rescan the same bytes once per `<meta`
-  //    in the page, so a stranger's upload full of them costs quadratic time. `<meta\b[^>]*>` stops
-  //    at the first `>` from wherever it starts, and each tag is then read on its own.
-  const viewport = (lower.match(/<meta\b[^>]*>/g) ?? [])
+  //    in the page, so a stranger's upload full of them costs quadratic time. The tags are found in
+  //    one pass (tagAttributes), each ending at its first `>`, and each tag is then read on its own.
+  //    `<meta\b[^>]*>` did the same per tag but still ran to the end of a page that closed no
+  //    opener, 40 s for 1 MB of them (secaudit 2026-12, portion 23).
+  const viewport = tagAttributes(lower, 'meta')
     .find(tag => /\bname\s*=\s*["']viewport["']/.test(tag));
   if (!viewport) {
     hints.push('No viewport meta tag — the app renders at desktop width on phones. Add: <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">');

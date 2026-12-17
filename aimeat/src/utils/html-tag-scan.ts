@@ -13,10 +13,16 @@
  *   (routes/unfurl.ts) and the welcome-mat reader (services/welcome/mat-parse.ts). Their patterns ran
  *   `[^>]+` or `[^>]*?` from each `<meta`, so a page of many openers cost the square of its size per
  *   pattern (secaudit2026oct31w2 round 10, f-2026aug-dos-ratelimit-1).
- * @structure tagAttributes(html, name) · metaTags(html) · tagSpans(html, name) · metaContentOf(tags, attrs, key) · titleText(html)
+ * @structure replaceTags(html, name, replace) · tagAttributes(html, name) · metaTagsNamed(html, name) · metaMatchAfterName(html, name, content) ·
+ *   metaTags(html) · tagSpans(html, name) · metaContentOf(tags, attrs, key) · titleText(html)
  * @usage for (const attrs of tagAttributes(html, 'link')) { ... }
  *   const title = metaContentOf(metaTags(head), ['property', 'name'], 'og:title');
+ *   const track = metaMatchAfterName(head, 'aimeat-track', /content\s*=\s*["'](classic|atelier)["']/i)?.[1];
  * @version-history
+ *   2026-12-16 — tagAttributes reads `<meta>` tags too, and metaTagsNamed / metaMatchAfterName read a
+ *     named declaration from them, for the publish-time and serve-time readers of a page's head that
+ *     ran `<meta\b[^>]*name…[^>]*content…`; replaceTags rewrites tags in the same pass (secaudit
+ *     2026-12, portion 23, C1 and F-9677857453).
  *   2026-11-12 — tagSpans: a `<meta>` or `<link>` tag with its place in the text, for the head stamp of
  *     an operator template (utils/page-head.ts), which rewrites a tag where it stands.
  *   2026-10-31 — metaTags, metaContentOf and titleText: one linear pass over a page's `<meta>` tags and
@@ -24,15 +30,44 @@
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 
+/** The tags the pass reads by their first `>`. */
+export type ScannedTag = 'script' | 'link' | 'meta';
+
+/** A fresh global, case-insensitive pattern for the tag's opener, `\b` after its name. */
+function openerOf(name: ScannedTag): RegExp {
+  return name === 'script' ? /<script\b/gi : name === 'link' ? /<link\b/gi : /<meta\b/gi;
+}
+
+/**
+ * The text with every `<name ...>` tag, from the opener to the next `>`, put through `replace`: what
+ * `html.replace(/<name\b[^>]*>/gi, replace)` gives, in one pass. That pattern ran to the end of a page
+ * from every opener with no `>` after it, and the serve path of every app ran it on the page a
+ * publisher wrote (routes/subdomain-app-html.ts relaxAppCspMeta; secaudit 2026-12, portion 23).
+ */
+export function replaceTags(html: string, name: ScannedTag, replace: (tag: string) => string): string {
+  const opener = openerOf(name);
+  let out = '';
+  let at = 0;
+  let m: RegExpExecArray | null;
+  while ((m = opener.exec(html)) !== null) {
+    const end = html.indexOf('>', m.index + m[0].length);
+    if (end < 0) break;
+    out += html.slice(at, m.index) + replace(html.slice(m.index, end + 1));
+    at = end + 1;
+    opener.lastIndex = at;
+  }
+  return out + html.slice(at);
+}
+
 /**
  * The attribute text of every `<name ...>` tag, in order: from the opener to the next `>`. Found with
  * one opener pattern and indexOf, so the whole HTML is read once. A scan resumes after the `>` it
  * found, as the global patterns it replaces did. When no `>` follows an opener, none follows a later
  * one either, so the scan stops there.
  */
-export function tagAttributes(html: string, name: 'script' | 'link'): string[] {
+export function tagAttributes(html: string, name: ScannedTag): string[] {
   const out: string[] = [];
-  const opener = name === 'script' ? /<script\b/gi : /<link\b/gi;
+  const opener = openerOf(name);
   let m: RegExpExecArray | null;
   while ((m = opener.exec(html)) !== null) {
     const start = m.index + m[0].length;
@@ -42,6 +77,43 @@ export function tagAttributes(html: string, name: 'script' | 'link'): string[] {
     opener.lastIndex = end + 1;
   }
   return out;
+}
+
+/** One `<meta>` tag that names a declaration: its whole attribute text, and the text after the name. */
+export interface NamedMetaTag { attrs: string; afterName: string }
+
+/**
+ * Every `<meta ...>` tag whose text holds `name="<name>"` (either quote, any case), in document
+ * order, with the attribute text after the first such name. This is what the publish-time readers
+ * read with one pattern per declaration, `<meta\b[^>]*name\s*=\s*["']<name>["'][^>]*content…`: a
+ * caller tests its `content` pattern on `afterName` (the content follows the name, as the pattern
+ * required) or on `attrs` (anywhere in the tag). The pattern ran `[^>]*` from every `<meta` and
+ * again from every name inside the tag, so a head of many openers with no `>` cost the square of its
+ * size, and the cube when each opener carried the name (secaudit 2026-12, portion 23). Here the tags
+ * are found in one pass (tagAttributes) and each tag is searched once.
+ */
+export function metaTagsNamed(html: string, name: string): NamedMetaTag[] {
+  const nameRe = new RegExp(`name\\s*=\\s*["']${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`, 'i');
+  const out: NamedMetaTag[] = [];
+  for (const attrs of tagAttributes(html, 'meta')) {
+    const m = nameRe.exec(attrs);
+    if (m) out.push({ attrs, afterName: attrs.slice(m.index + m[0].length) });
+  }
+  return out;
+}
+
+/**
+ * The first match of `content` in the text after the name of a `<meta name="<name>">` tag, trying
+ * the tags in document order; null when no such tag carries a match. The linear form of
+ * `/<meta\b[^>]*name\s*=\s*["']<name>["'][^>]*<content>/i.exec(html)`, with the capture groups of
+ * `content` (which must not carry the `g` or `y` flag).
+ */
+export function metaMatchAfterName(html: string, name: string, content: RegExp): RegExpExecArray | null {
+  for (const tag of metaTagsNamed(html, name)) {
+    const m = content.exec(tag.afterName);
+    if (m) return m;
+  }
+  return null;
 }
 
 /** The quoted attributes of one `<meta>` tag: lower-case names, values as written. */

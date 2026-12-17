@@ -17,9 +17,11 @@
  *   The read is a text match on the page source, like the scope and register reads beside it
  *   (artifact-lint.ts). A page that builds its `needs` list at run time declares nothing here and
  *   is offered nothing, which is the honest answer.
- * @structure declaredNeedsOf(html) · needsProof(owner, filename, html, criteria)
+ * @structure needsLists(html) · declaredNeedsOf(html) · needsProof(owner, filename, html, criteria)
  * @usage import { needsProof } from './declared-needs.js';
  * @version-history
+ *   2026-12-16 — The `needs` lists are read in linear time (needsLists): the pattern took 3.5 s on
+ *     1 MB of `requires({needs:[` at publish (secaudit 2026-12, F-b0cdee167c). Same answers.
  *   v1.1.0 — 2026-11-28 — The ready-made proof is the two criteria and the element to look for; the
  *     scenarios went with the node's playtest (Jouni, 2026-11-28).
  *   v1.0.0 — 2026-11-27 — Initial (wish-atelier-contextual-templates-pyynt-lohko-ask).
@@ -33,15 +35,51 @@ const KNOWN = new Set(['session', 'ai', 'online']);
 export const NEEDS_SIGNED_OUT = 'needs-signed-out';
 export const NEEDS_SIGNED_IN = 'needs-signed-in';
 
+/** How far after `requires({` its `needs: [` may start, and how long the list may be. */
+const CALL_WINDOW = 2000;
+const LIST_MAX = 400;
+
+/**
+ * The text of each `needs: [ … ]` list a `requires({` call holds, in order: the captures of
+ * `/\brequires\s*\(\s*\{[\s\S]{0,2000}?\bneeds\s*:\s*\[([^\]]{0,400})\]/g`, read in linear time.
+ * That pattern tried 2000 places after every `requires({` and up to 400 characters at every
+ * `needs: [` among them, so 1 MB of `requires({needs:[` took 3.5 s at publish (secaudit 2026-12,
+ * F-b0cdee167c). Here every list that closes within 400 characters is found once, and each call
+ * takes the first one starting within 2000 characters of its `{`, as the pattern did.
+ */
+function needsLists(html: string): string[] {
+  const lists: Array<{ at: number; end: number; body: string }> = [];
+  const open = /\bneeds\s*:\s*\[/g;
+  let close = -2; // the first `]` after the last list opened; -1 when there is none
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const from = m.index + m[0].length;
+    if (close < from) close = html.indexOf(']', from);
+    if (close === -1) break;
+    if (close - from <= LIST_MAX) lists.push({ at: m.index, end: close + 1, body: html.slice(from, close) });
+  }
+  const out: string[] = [];
+  const call = /\brequires\s*\(\s*\{/g;
+  let next = 0;
+  for (let m = call.exec(html); m; m = call.exec(html)) {
+    const from = m.index + m[0].length;
+    while (next < lists.length && lists[next].at < from) next++;
+    const list = lists[next];
+    if (!list) break;
+    if (list.at - from > CALL_WINDOW) continue;
+    out.push(list.body);
+    call.lastIndex = list.end;
+  }
+  return out;
+}
+
 /**
  * The needs a page declares in literal `requires({ … needs: [ … ] … })` calls, in the order first
  * seen, without repeats. Unknown words are left out: the kit says those on the page itself.
  */
 export function declaredNeedsOf(html: string): string[] {
   const found: string[] = [];
-  const call = /\brequires\s*\(\s*\{[\s\S]{0,2000}?\bneeds\s*:\s*\[([^\]]{0,400})\]/g;
-  for (let m = call.exec(html); m; m = call.exec(html)) {
-    for (const item of m[1].split(',')) {
+  for (const list of needsLists(html)) {
+    for (const item of list.split(',')) {
       const word = item.trim().replace(/^['"`]|['"`]$/g, '');
       const ok = KNOWN.has(word) || /^member:[A-Za-z0-9_.-]{1,40}$/.test(word);
       if (ok && !found.includes(word)) found.push(word);

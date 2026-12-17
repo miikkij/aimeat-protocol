@@ -31,30 +31,38 @@
  * @structure gameFrameFindings(html) → AppArtifactFinding[]
  * @usage const hints = gameFrameFindings(html);   // services/app/publish.ts, with the other hints
  * @version-history
+ *   2026-12-16 — The script and meta tags are read in one pass (utils/html-tag-scan.ts): the
+ *     `<script\b[^>]*…` patterns were quadratic on a page of unclosed openers (secaudit 2026-12,
+ *     portion 23, C1).
  *   v1.1.0 — 2026-12-08 — A page that loads the bare Phaser engine without the base is a game too
  *     (the stage-frame warning reads it), and it is told that the base exists (pitfall
  *     game-without-phaser-base; wish-julkaisu-varoittaa-phaser-pelist-ilman-aimeat-phaseria).
  *   v1.0.0 — 2026-11-28 — Initial (wish-atelier-peliss-pelin-kym-on-koko-sivu-ei-verkkosivu-jonka-si).
  */
 import type { AppArtifactFinding } from './artifact-lint.js';
+import { metaMatchAfterName, tagAttributes } from '../../utils/html-tag-scan.js';
 
 const PITFALL = 'game-in-a-page';
 const BARE_ENGINE_PITFALL = 'game-without-phaser-base';
 
-/** The page loads the Phaser base the node serves. */
-const LOADS_PHASER = /<script\b[^>]*\bsrc\s*=\s*["'][^"']*\/v1\/libs\/aimeat-phaser\.js/i;
-/** The page loads the vendored engine itself (/lib/phaser@4.min.js, the deprecated @3 file). */
-const LOADS_ENGINE = /<script\b[^>]*\bsrc\s*=\s*["'][^"']*\/lib\/phaser@\d+(?:\.min)?\.js/i;
+/** A `<script>` tag's attribute text loads the Phaser base the node serves. */
+const LOADS_PHASER = /\bsrc\s*=\s*["'][^"']*\/v1\/libs\/aimeat-phaser\.js/i;
+/** A `<script>` tag's attribute text loads the vendored engine itself (/lib/phaser@4.min.js, the deprecated @3 file). */
+const LOADS_ENGINE = /\bsrc\s*=\s*["'][^"']*\/lib\/phaser@\d+(?:\.min)?\.js/i;
 /** The page names the kit's stage frame in an app() spec. */
 const STAGE_FRAME = /\bframe\s*:\s*["']stage["']/;
-/** The register a page declares in its head. */
-const REGISTER = /<meta\b[^>]*name\s*=\s*["']aimeat-register["'][^>]*content\s*=\s*["']([^"']*)["']/i;
+/** The register's value, read after the name in its meta tag. */
+const REGISTER_CONTENT = /content\s*=\s*["']([^"']*)["']/i;
 
 export function gameFrameFindings(html: string): AppArtifactFinding[] {
-  const base = LOADS_PHASER.test(html);
-  const engine = !base && LOADS_ENGINE.test(html);
+  // The script tags are read in one pass (utils/html-tag-scan.ts) and each tag is tested on its own:
+  // `<script\b[^>]*…` over the whole page ran from every `<script` to the end of a page that closed
+  // none of them, which a 1 MB page took 43 s to answer (secaudit 2026-12, portion 23, C1).
+  const scripts = tagAttributes(html, 'script');
+  const base = scripts.some(attrs => LOADS_PHASER.test(attrs));
+  const engine = !base && scripts.some(attrs => LOADS_ENGINE.test(attrs));
   if (!base && !engine) return [];
-  if (/^genre-/.test(REGISTER.exec(html.slice(0, 8192))?.[1]?.trim() ?? '')) return [];
+  if (/^genre-/.test(metaMatchAfterName(html.slice(0, 8192), 'aimeat-register', REGISTER_CONTENT)?.[1]?.trim() ?? '')) return [];
   const out: AppArtifactFinding[] = [];
   if (engine) out.push(bareEngineFinding());
   if (!STAGE_FRAME.test(html)) out.push(pageFrameFinding());

@@ -21,6 +21,8 @@
  * @structure genreKeptShare(html, genreId) · genreForkFindings(html)
  * @usage const hints = genreForkFindings(html);
  * @version-history
+ *   2026-12-16 — The register meta is read with metaMatchAfterName (genreRegisterOf), one pass over the
+ *     head, not a pattern that was cubic on a head of repeated names (secaudit 2026-12, portion 23).
  *   v1.1.1 — 2026-11-08 — The hand-rolled finding names 390×844 and 1280×900, the skill's size matrix.
  *   v1.1.0 — 2026-09-20 — designBookStep asks for the REASON now (the `made` list of the page's
  *     build notes) and no longer for a proposal. Ruled the same day: a finished build is not the
@@ -35,8 +37,18 @@ import { GENRE_BODIES } from '../../data/app-templates/genres.js';
 import type { AppArtifactFinding } from './artifact-lint.js';
 import { regexLiteral } from '../../utils/regex-literal.js';
 import { elementBodies } from '../../utils/html-blocks.js';
+import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 
 const PITFALL = 'genre-not-forked';
+
+/**
+ * The genre id of `<meta name="aimeat-register" content="genre-<id>">` in the first 8 kB, or
+ * undefined. Read tag by tag (utils/html-tag-scan.ts): the pattern this replaces ran `[^>]*` twice
+ * per tag and was cubic on a head of repeated names (secaudit 2026-12, portion 23).
+ */
+function genreRegisterOf(html: string): string | undefined {
+  return metaMatchAfterName(html.slice(0, 8192), 'aimeat-register', /content\s*=\s*["']genre-([a-z0-9-]+)["']/i)?.[1];
+}
 /** Below this share of the genre's own class names, the page is not a fork of it. */
 export const GENRE_KEPT_MIN = 0.2;
 
@@ -68,7 +80,7 @@ export const OWN_PARTS_MIN = 20;
  * subtract, so everything but the kit counts.
  */
 export function ownClassNames(html: string): string[] {
-  const register = /<meta\b[^>]*name\s*=\s*["']aimeat-register["'][^>]*content\s*=\s*["']genre-([a-z0-9-]+)["']/i.exec(html.slice(0, 8192))?.[1];
+  const register = genreRegisterOf(html);
   const genre = new Set(register ? genreClassNames(register) : []);
   const styles = elementBodies(html, 'style').join('\n');
   const own = new Set<string>();
@@ -108,7 +120,7 @@ export function genreKeptShare(html: string, genreId: string): number | null {
 }
 
 export function genreForkFindings(html: string): AppArtifactFinding[] {
-  const register = /<meta\b[^>]*name\s*=\s*["']aimeat-register["'][^>]*content\s*=\s*["']genre-([a-z0-9-]+)["']/i.exec(html.slice(0, 8192))?.[1];
+  const register = genreRegisterOf(html);
   if (!register) return [];
   const share = genreKeptShare(html, register);
   if (share === null || share >= GENRE_KEPT_MIN) return [];

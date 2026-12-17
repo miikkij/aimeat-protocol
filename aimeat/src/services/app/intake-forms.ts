@@ -21,6 +21,8 @@
  *   const declared = parseDeclaredIntakeForms(html);
  *   const refusal = await checkDeclaredIntakeForms(storage, ownerName, declared);
  * @version-history
+ *   2026-12-16 — parseDeclaredIntakeForms reads the meta tags in one pass (metaTagsNamed), not with a
+ *     pattern that was quadratic on a head of openers with no `>` (secaudit 2026-12, portion 23, C1).
  *   v1.1.0 — 2026-10-27 — managedIntakeForms: a fork into another account and a backup restore keep
  *     only the forms the new owner manages (secaudit2026oct26, forkApp/manifest-spread-carries-intake-forms
  *     and apps-backup-import.ts:restoredManifest:archive-intake-declaration-kept).
@@ -31,6 +33,7 @@ import type { AppArtifactFinding } from './artifact-lint.js';
 import { findWorkspaceEntry } from '../invitations.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { IntakeFormRef } from '../internet-opening/opening-types.js';
+import { metaTagsNamed } from '../../utils/html-tag-scan.js';
 
 export type { IntakeFormRef };
 
@@ -57,9 +60,10 @@ export function parseDeclaredIntakeForms(html: string): { forms: IntakeFormRef[]
   const head = html.slice(0, 65536);
   const forms: IntakeFormRef[] = [];
   const invalid: string[] = [];
-  const metaRe = /<meta\b[^>]*name\s*=\s*["']aimeat-intake["'][^>]*>/gi;
-  for (const tag of head.match(metaRe) ?? []) {
-    const content = /content\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? '';
+  // One pass over the head's tags (utils/html-tag-scan.ts): the `<meta\b[^>]*…[^>]*>` pattern this
+  // replaces was quadratic on a head of openers with no `>` (secaudit 2026-12, portion 23, C1).
+  for (const tag of metaTagsNamed(head, 'aimeat-intake')) {
+    const content = /content\s*=\s*["']([^"']*)["']/i.exec(tag.attrs)?.[1] ?? '';
     for (const token of content.split(/[\s,]+/).filter(Boolean)) {
       const m = REF_RE.exec(token);
       if (m) forms.push({ org: m[1], ws: m[2], formId: m[3] });

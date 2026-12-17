@@ -26,6 +26,9 @@
  * @structure bookPartsDeclared(html) · layoutDeclared(html) · recordBookParts(...)
  * @usage const book = await recordBookParts(storage, config, { ownerName, callerGaii, filename, html, provenance });
  * @version-history
+ *   2026-12-16 — The register and book-parts metas are read with metaMatchAfterName, one pass over the
+ *     head: the patterns ran `[^>]*` twice per tag and were cubic on a head of repeated names
+ *     (secaudit 2026-12, portion 23). Same answers.
  *   v1.1.1 — 2026-12-11 — The layout block is found by utils/html-blocks.ts scriptBlockById, in linear
  *     time: the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.1.0 — 2026-09-20 — The builder's REASONS ride the same publish (#aimeat-build-notes,
@@ -42,17 +45,20 @@ import { buildNotesDeclared } from './build-notes.js';
 import { declaredLevel } from './build-level-meta.js';
 import { logger } from '../../utils/logger.js';
 import { scriptBlockById } from '../../utils/html-blocks.js';
+import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 
 const HEAD_BYTES = 8192;
 const MAX_PARTS = 12;
 
+/** A meta tag's quoted `content`, read after its name (metaMatchAfterName, one pass over the head). */
+const CONTENT = /content\s*=\s*["']([^"']*)["']/i;
+
 const registerOf = (html: string): string | null =>
-  /<meta\b[^>]*name\s*=\s*["']aimeat-register["'][^>]*content\s*=\s*["']([^"']*)["']/i.exec(html.slice(0, HEAD_BYTES))?.[1]?.trim() || null;
+  metaMatchAfterName(html.slice(0, HEAD_BYTES), 'aimeat-register', CONTENT)?.[1]?.trim() || null;
 
 /** The part ids the page names, in order, without repeats. */
 export function bookPartsDeclared(html: string): string[] {
-  const content = /<meta\b[^>]*name\s*=\s*["']aimeat-book-parts["'][^>]*content\s*=\s*["']([^"']*)["']/i
-    .exec(html.slice(0, HEAD_BYTES))?.[1] ?? '';
+  const content = metaMatchAfterName(html.slice(0, HEAD_BYTES), 'aimeat-book-parts', CONTENT)?.[1] ?? '';
   return [...new Set(content.split(/[\s,]+/).map(s => s.trim()).filter(s => /^[a-z0-9][a-z0-9-]{1,79}$/.test(s)))].slice(0, MAX_PARTS);
 }
 

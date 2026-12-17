@@ -22,6 +22,9 @@
  *   goes and whether the document can take it is decided once, in services/app/serve-marks.ts.
  * @usage import { agentDiscoverySnippet, appRefSnippet } from '../utils/app-agent-discovery.js';
  * @version-history
+ *   2026-12-16 — wantsWebmcpBridge reads the opt-out meta with metaMatchAfterName (utils/html-tag-scan.ts):
+ *     the pattern was cubic on a head of repeated names, 5.5 s for 32 kB, on every serve of the app
+ *     (secaudit 2026-12, portion 23). Same answer.
  *   v3.2.0 — 2026-12-08 — #aimeat-app-ref carries `stable_id`, the app's stable id the app space keys on.
  *   v3.1.0 — 2026-11-22 — #aimeat-app-ref carries `tour_invite: false` when the owner switched the
  *     guided tour's invitation off (AppDiscoverySpec.tourInvite); otherwise the block is unchanged.
@@ -51,6 +54,7 @@
  *     agent-face markdown rendering.
  */
 import { escapeHtml } from './html-escape.js';
+import { metaMatchAfterName } from './html-tag-scan.js';
 
 /**
  * Should the node load the WebMCP bridge into this app? Yes by default — a served app is where a
@@ -62,7 +66,10 @@ export function wantsWebmcpBridge(data: Buffer | Uint8Array | string): boolean {
   const raw = typeof data === 'string' ? data : Buffer.from(data).toString('utf-8');
   const head = raw.slice(0, 64 * 1024);
   if (/aimeat-webmcp\.js/i.test(raw)) return false;
-  return !/<meta\b[^>]*name\s*=\s*["']aimeat-webmcp["'][^>]*content\s*=\s*["']off["']/i.test(head);
+  // Tag by tag (metaMatchAfterName): the one pattern ran `[^>]*` from every `<meta` and again from
+  // every name in it, 5.5 s for a 32 kB head of `<meta name="aimeat-webmcp" `, on every serve
+  // (secaudit 2026-12, portion 23).
+  return !metaMatchAfterName(head, 'aimeat-webmcp', /content\s*=\s*["']off["']/i);
 }
 
 /** What the serving route knows about the app being sent. */

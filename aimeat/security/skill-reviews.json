@@ -283,7 +283,7 @@
       "digest": "sha256:a1d97905ba6ccb7c7de85021"
     },
     "node:aimeat-app-space": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/services/app-space/adopt.ts",
         "aimeat/src/services/app-space/adopt-sources.ts",
@@ -292,7 +292,7 @@
         "aimeat/src/tool-catalog/definitions/app-space.ts",
         "aimeat/src/static/sdk-libs/app-space/index.js"
       ],
-      "digest": "sha256:7b81d553b3afc4141c293281"
+      "digest": "sha256:2f8a4f526a6dd0a7efa67c2f"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-12-09",
@@ -608,7 +608,7 @@
       "note": "The skill says bookkeeping has no MCP tool; a finance tool family means this skill is rewritten."
     },
     "node:aimeat-ai-capabilities": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/services/ai/capabilities.ts",
         "aimeat/src/services/ai/embed.ts",
@@ -616,7 +616,7 @@
         "aimeat/src/static/sdk-libs/ai/index.js",
         "aimeat/src/services/ai-jobs/ext-capability.ts"
       ],
-      "digest": "sha256:d211a72d42a975ec371f42f4"
+      "digest": "sha256:6d91fd87f95dfadcb52063f0"
     },
     "node:use-app-bound-skills": {
       "reviewedOn": "2026-12-14",
@@ -666,7 +666,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:50f07ce820b6ba32efa87381",
+      "digest": "sha256:2f6b2f3194fde76d43f185be",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -983,7 +983,7 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13",
-      "aimeat/src/services/app/publish.ts": "040ff5217e061d76",
+      "aimeat/src/services/app/publish.ts": "81b63c48a1b96de7",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "c7ebd657e52e26bb",
@@ -1052,7 +1052,7 @@
     "node:aimeat-ai-capabilities": {
       "aimeat/src/services/ai/capabilities.ts": "abc82ce13a947243",
       "aimeat/src/services/ai/embed.ts": "c0558e625ad1e0ae",
-      "aimeat/src/services/app/ai-capability-hints.ts": "aa0f2394b2b3d4e2",
+      "aimeat/src/services/app/ai-capability-hints.ts": "0bede38db1d29fa8",
       "aimeat/src/static/sdk-libs/ai/index.js": "1f2f80b1094f530c",
       "aimeat/src/services/ai-jobs/ext-capability.ts": "0787d7e1517a6537"
     },
@@ -1288,7 +1288,7 @@
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
     },
     "node:aimeat-app-space": {
-      "aimeat/src/services/app-space/adopt.ts": "02a2007b13b342c7",
+      "aimeat/src/services/app-space/adopt.ts": "4d5b64e2f680354b",
       "aimeat/src/services/app-space/adopt-sources.ts": "db3e82d921af8708",
       "aimeat/src/services/app-space/access.ts": "da2ca632ecd11b9f",
       "aimeat/src/services/app-space/quota.ts": "ed75804b7a1e85fd",

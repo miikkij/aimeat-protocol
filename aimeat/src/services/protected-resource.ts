@@ -28,6 +28,9 @@
  *   import { buildProtectedResourceMetadata } from '../services/protected-resource.js';
  *   res.json(await buildProtectedResourceMetadata(req, config, storage));
  * @version-history
+ *   2026-12-16 — parseAppScopes finds the meta tags in one pass (tagAttributes), not with
+ *     `/<meta\b[^>]*>/g`, which was quadratic on a head of openers with no `>` (secaudit 2026-12,
+ *     portion 23). Same answers.
  *   2026-12-15 — mcpResourceMetadataUrl(config): the one place the MCP 401 hint's address is built,
  *     where mcp/index.ts and mcp/unauthenticated-answer.ts wrote it out three times (coherence R6).
  *   v1.3.0 — 2026-12-01 — requestOrigin on an app's own address is that address (services/app-domains/),
@@ -48,6 +51,7 @@ import type { Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
+import { tagAttributes } from '../utils/html-tag-scan.js';
 import { cached, TTL } from './cache.js';
 
 /** The document served at `/.well-known/oauth-protected-resource` (RFC 9728 + AIMEAT extension). */
@@ -133,8 +137,10 @@ export function mcpResourceMetadata(config: AimeatConfig): ProtectedResourceMeta
  * "what scopes can a token for this resource carry". Returns [] when the app declares none.
  */
 export function parseAppScopes(html: string): string[] {
-  const metas = html.slice(0, 64 * 1024).match(/<meta\b[^>]*>/gi) ?? [];
-  for (const tag of metas) {
+  // The tags in one pass (utils/html-tag-scan.ts): `/<meta\b[^>]*>/g` ran from every `<meta` to the
+  // end of a head that closed none, 0.15 s per call on 64 kB, and every publish, grant and data-map
+  // read asks this (secaudit 2026-12, portion 23).
+  for (const tag of tagAttributes(html.slice(0, 64 * 1024), 'meta')) {
     if (!/name\s*=\s*["']aimeat-scopes["']/i.test(tag)) continue;
     const m = /content\s*=\s*["']([^"']*)["']/i.exec(tag);
     if (!m) continue;

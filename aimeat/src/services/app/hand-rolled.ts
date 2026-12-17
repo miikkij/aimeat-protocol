@@ -23,6 +23,9 @@
  * @structure HAND_ROLLED_RULES · handRolledFindings(html)
  * @usage const hints = handRolledFindings(html);
  * @version-history
+ *   2026-12-16 — The chart rule's `createElementNS(` test and the register read are linear
+ *     (drawsInCode, metaMatchAfterName): both patterns were quadratic on a page an uploader chose
+ *     (secaudit 2026-12, portion 23, C1). Same answers.
  *   v1.2.1 — 2026-12-08 — The audio rule also matches a constructor taken through `window`
  *     (`var AC = window.AudioContext || window.webkitAudioContext; new AC()`), which a published
  *     game used while the rule stayed quiet (appdev pitfall games/phaser-game-without-aimeat-phaser).
@@ -43,6 +46,7 @@
 import type { AppArtifactFinding } from './artifact-lint.js';
 import { GENRE_BODIES } from '../../data/app-templates/genres.js';
 import { elementBodies, withoutBlockComments } from '../../utils/html-blocks.js';
+import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 
 const PITFALL = 'hand-rolled';
 
@@ -98,6 +102,19 @@ function withoutStrings(code: string): string {
   return code.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
 }
 
+/**
+ * The code calls `createElementNS(` with a `)` somewhere after it, or `.getContext(`: the answer
+ * `/createElementNS\s*\([^)]*\)|\.getContext\s*\(/` gave. That pattern ran `[^)]*` from every
+ * `createElementNS(` to the end of code that closed none of them, which 1 MB of them took 16 s to
+ * answer (secaudit 2026-12, portion 23, C1). The first call decides: when no `)` follows it, none
+ * follows a later one either.
+ */
+function drawsInCode(bare: string): boolean {
+  const call = /createElementNS\s*\(/.exec(bare);
+  if (call && bare.indexOf(')', call.index + call[0].length) !== -1) return true;
+  return /\.getContext\s*\(/.test(bare);
+}
+
 const loaded = (html: string, lib: string): boolean => html.includes(`/v1/libs/${lib}.js`) || html.includes(`/v1/libs/${lib}?`)
   // A cortex pack loads from its own address.
   || html.includes(`/v1/cortex/${lib}/`);
@@ -116,10 +133,10 @@ export function handRolledFindings(html: string): AppArtifactFinding[] {
   // A chart built in code, on a page that loads the kit and never calls its chart or its gauge.
   // Quiet when the forked genre draws in SVG or canvas itself: keeping the genre's own figures
   // is the point of a fork.
-  if (loaded(html, 'aimeat-atelier') && /createElementNS\s*\([^)]*\)|\.getContext\s*\(/.test(bare)
+  if (loaded(html, 'aimeat-atelier') && drawsInCode(bare)
     && /createElementNS\s*\([^)]{0,80}["'](?:rect|polyline|path|circle|line)["']|getContext\s*\(\s*["']2d["']/.test(code)
     && !/\.(?:chart|gauge|radar)\s*\(/.test(bare)) {
-    const genre = /<meta\b[^>]*name\s*=\s*["']aimeat-register["'][^>]*content\s*=\s*["']genre-([a-z0-9-]+)["']/i.exec(html.slice(0, 8192))?.[1];
+    const genre = metaMatchAfterName(html.slice(0, 8192), 'aimeat-register', /content\s*=\s*["']genre-([a-z0-9-]+)["']/i)?.[1];
     const genreDraws = genre ? /<svg|createElementNS|getContext\(/.test((GENRE_BODIES as Record<string, string>)[genre] ?? '') : false;
     if (!genreDraws) {
       found.push('a chart drawn in code (SVG shapes or a 2d canvas) while the kit is loaded: `AIMEAT.atelier.chart` draws bars, lines, areas, donuts, scatter and sparklines in the page\'s own tokens and follows the theme (`kind: "radar"` draws a radar), and `AIMEAT.atelier.gauge` is beside it');

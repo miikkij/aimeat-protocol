@@ -25,10 +25,14 @@
  *   string is taken too). Anything else, a refusal, a timeout or a result past the 256 KB face cap,
  *   is logged and answers null, and the node serves what it served before: the stored face or the
  *   converted HTML. The caller's per-version cache bounds how often an anonymous GET starts a sandbox.
- * @structure withoutComments(text) · parseFormatMdMeta(html) · formatMdRefusal(storage, ownerName, decl) ·
+ * @structure parseFormatMdMeta(html) · formatMdRefusal(storage, ownerName, decl) ·
  *   formatMdDelegateRefusal(opts) · formatMdLang(raw) · renderAppMarkdown(deps, app, opts)
  * @usage const md = await renderAppMarkdown({ storage, config }, app, { lang: formatMdLang(req.query.lang) }); // string or null
  * @version-history
+ *   2026-12-16 — parseFormatMdMeta reads the meta with metaTagsNamed (utils/html-tag-scan.ts), one pass
+ *     over the head, not a `<meta\b[^>]*…[^>]*>` pattern, which a head of openers with no `>` made
+ *     quadratic on every publish (secaudit 2026-12, F-9677857453). withoutComments moved to
+ *     utils/html-blocks.ts, where the copy scan uses it too.
  *   v1.3.0 — 2026-10-27 — A run takes a slot of the request-driven run pool on the app owner's share
  *     (extension-run-slots.ts), as a POST /v1/ext call does; with none free it answers FORMAT_MD_BUSY
  *     and the reader gets the stored face or the converted page (secaudit2026oct26,
@@ -55,6 +59,8 @@ import { runExtensionActionAsSystem } from '../extension/system-run.js';
 import { takeExtensionRunSlot } from '../extension/run-slots.js';
 import { findExtension } from '../component/address.js';
 import { logger } from '../../utils/logger.js';
+import { withoutComments } from '../../utils/html-blocks.js';
+import { metaTagsNamed } from '../../utils/html-tag-scan.js';
 
 export interface FormatMdDeclaration { extension: string; action: string }
 
@@ -65,26 +71,6 @@ const NAME = /^(?:[a-z0-9][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z0-9][a-z0-9-]{1,126}[a-
 const ACTION = /^[A-Za-z0-9_-]{1,100}$/;
 
 /**
- * The text with its HTML comments taken out, read the way a browser reads them: a comment runs from
- * `<!--` to the next `-->`, and one that never closes runs to the end. A regex strip
- * (`/<!--[\s\S]*?-->/g`) left a `<!--` behind in two ways (CodeQL alert 1696): a comment that never
- * closes stayed whole, and removing one joined the text around it, `<!` and `--`, into a new one.
- * A space stands where each comment was, so nothing joins.
- */
-function withoutComments(text: string): string {
-  let out = '';
-  let at = 0;
-  for (;;) {
-    const open = text.indexOf('<!--', at);
-    if (open === -1) return out + text.slice(at);
-    out += text.slice(at, open) + ' ';
-    const close = text.indexOf('-->', open + 4);
-    if (close === -1) return out;
-    at = close + 3;
-  }
-}
-
-/**
  * The declaration in the app's head, or null when there is none. A meta that is present and does not
  * read as an extension action is `{ error }`, so the publish can refuse it with the reason.
  */
@@ -92,9 +78,11 @@ export function parseFormatMdMeta(html: string): FormatMdDeclaration | { error: 
   // Comments out first: an app's header comment that MENTIONS the tag (the Experience Center's
   // version history does) is not a declaration, and matched first it read as an empty one.
   const head = withoutComments(html.slice(0, 65536));
-  const m = /<meta\b[^>]*name\s*=\s*["']aimeat-format-md["'][^>]*>/i.exec(head);
-  if (!m) return null;
-  const content = /content\s*=\s*["']([^"']*)["']/i.exec(m[0])?.[1]?.trim() ?? '';
+  // The first tag naming the declaration, read in one pass: the pattern this replaces ran `[^>]*`
+  // from every `<meta`, which a head of openers with no `>` made quadratic (F-9677857453).
+  const tag = metaTagsNamed(head, 'aimeat-format-md')[0];
+  if (!tag) return null;
+  const content = /content\s*=\s*["']([^"']*)["']/i.exec(tag.attrs)?.[1]?.trim() ?? '';
   const parts = /^\/v1\/ext\/([^/\s]+)\/([^/\s?#]+)$/.exec(content) ?? /^ext:([^:\s]+):([^:\s]+)$/.exec(content);
   // A namespaced name in a path is one encoded segment (`alice%2Fweather`).
   const extension = parts ? parts[1]!.replace(/%2F/gi, '/') : '';

@@ -18,12 +18,16 @@
  *   - elementBodies(html, tag, keep?) — the bodies of one element, in document order
  *   - scriptElements(html, { unclosed? }) — every `<script>` with its attributes, body and position
  *   - scriptBlockById(html, id, { json? }) — the body of an app's declaration block
+ *   - withoutComments(text) — HTML with its `<!-- … -->` comments blanked
  *   - withoutBlockComments(code) — JavaScript with its `/* … *\/` comments blanked
  * @usage
  *   import { elementBodies } from '../utils/html-blocks.js';
  *   const css = elementBodies(html, 'style').join('\n');
  *   const js = elementBodies(html, 'script', attrs => !/\bsrc\s*=/i.test(attrs)).join('\n');
  * @version-history
+ *   v1.2.0 — 2026-12-16 — withoutComments moved here from services/app/format-md.ts, for the operator's
+ *     copy scan (services/app/similarity.ts), whose regex strips were quadratic on a page of unclosed
+ *     comments (secaudit 2026-12, portion 23, C1).
  *   v1.1.0 — 2026-12-11 — scriptElements and scriptBlockById, shared by the eight `<script>` readers
  *     that were quadratic on a page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-09-20 — Initial. Three copies of the same quadratic pattern in two services,
@@ -126,6 +130,27 @@ export function scriptBlockById(html: string, id: string, opts: { json?: boolean
         return el.body;
     }
     return undefined;
+}
+
+/**
+ * The text with its HTML comments taken out, read the way a browser reads them: a comment runs from
+ * `<!--` to the next `-->`, and one that never closes runs to the end. A regex strip
+ * (`/<!--[\s\S]*?-->/g`) left a `<!--` behind in two ways (CodeQL alert 1696): a comment that never
+ * closes stayed whole, and removing one joined the text around it, `<!` and `--`, into a new one.
+ * It was also quadratic on a page of `<!--` with no `-->`. A space stands where each comment was, so
+ * nothing joins. Moved here from services/app/format-md.ts (2026-12-16).
+ */
+export function withoutComments(text: string): string {
+    let out = '';
+    let at = 0;
+    for (;;) {
+        const open = text.indexOf('<!--', at);
+        if (open === -1) return out + text.slice(at);
+        out += text.slice(at, open) + ' ';
+        const close = text.indexOf('-->', open + 4);
+        if (close === -1) return out;
+        at = close + 3;
+    }
 }
 
 /**

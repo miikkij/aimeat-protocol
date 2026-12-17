@@ -47,6 +47,11 @@
  *   const { blocking, warnings } = await lintAppArtifact(html, config);
  *   if (blocking.length) return refusal;
  * @version-history
+ *   2026-12-16 — Every read of the page is linear in its size (secaudit 2026-12, F-a421ae1501 and
+ *     portion 23, C1): the `<style>` bodies through elementBodies, the head's declarations through
+ *     metaTagsNamed / metaMatchAfterName and tagAttributes, and the daisyUI link per stretch between
+ *     quotes. The patterns they replace cost 18 s for 1 MB of unclosed `<style>`, and 1.8 s per
+ *     publish on a 64 kB head of `<meta` openers. Same answers.
  *   (2026-11-26) Two checks for the faults of generated code (services/app/generated-code-lint.ts): an
  *     API key, token or private key in the page refuses the publish (key-in-page-source), on the proof
  *     ground, because the page is public once published; values written into HTML with nothing
@@ -129,7 +134,8 @@ import { APP_GRANTABLE_SCOPES } from './grant-vocabulary.js';
 import { registerIsOwed } from './build-level-meta.js';
 import { undeclaredScopeFindings } from './scope-needs.js';
 import { readTextCapped } from '../../utils/read-capped.js';
-import { tagAttributes } from '../../utils/html-tag-scan.js';
+import { metaMatchAfterName, metaTagsNamed, tagAttributes } from '../../utils/html-tag-scan.js';
+import { elementBodies } from '../../utils/html-blocks.js';
 import { kitCalledButNotLoaded, KIT_NOT_LOADED_MESSAGE } from './lint-kit-loaded.js';
 import { pageCodeFindings } from './page-code-lint.js';
 import { generatedCodeFindings } from './generated-code-lint.js';
@@ -238,7 +244,9 @@ function undefinedDaisyClasses(html: string): string[] {
     for (const c of m[1].split(/\s+/)) if (DAISY.test(c)) used.add(c.toLowerCase());
   }
   if (used.size === 0) return [];
-  const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n');
+  // One pass (utils/html-blocks.ts): the lazy `<style…>([\s\S]*?)<\/style>` ran to the end of the
+  // page from every `<style` that never closed, 18 s for 1 MB of them (secaudit 2026-12, F-a421ae1501).
+  const styles = elementBodies(html, 'style').join('\n');
   return [...used].filter(c => !new RegExp('\\.' + c + '(?![\\w-])', 'i').test(styles));
 }
 
@@ -358,7 +366,7 @@ function checkDeclaredButUnused(html: string): AppArtifactFinding[] {
 
   // 2. Languages declared, nothing that switches them. The declaration is what draws the switcher in
   // the pill, so this is usually case 1 wearing a different hat — but an app can also roll its own.
-  const declaresLocales = /<meta\b[^>]*name\s*=\s*["']aimeat-locales["']/i.test(head);
+  const declaresLocales = metaTagsNamed(head, 'aimeat-locales').length > 0;
   const hasSwitcher = mountsPill || /setLocale|changeLanguage|data-locale|i18n\.(set|use)|lang-switch/i.test(html);
   if (declaresLocales && !hasSwitcher) {
     out.push(finding('app-declared-unused', 'warn',
@@ -369,7 +377,7 @@ function checkDeclaredButUnused(html: string): AppArtifactFinding[] {
 
   // 3. A stylesheet linked and never used. daisyUI classes are distinctive enough to detect, and the
   // failure is visible: the page renders unstyled while carrying the weight of the framework.
-  const linksDaisy = /daisyui[^"']*\.css/i.test(head);
+  const linksDaisy = linksDaisyCss(head);
   const usesDaisy = /class\s*=\s*["'][^"']*\b(btn|card|navbar|modal|drawer|badge|alert|menu|tabs|table|input|select|toggle|stat)\b/i.test(html);
   if (linksDaisy && !usesDaisy) {
     out.push(finding('app-declared-unused', 'warn',
@@ -381,10 +389,25 @@ function checkDeclaredButUnused(html: string): AppArtifactFinding[] {
   return out;
 }
 
+/**
+ * The answer of `/daisyui[^"']*\.css/i`: a `daisyui` with `.css` after it before the next quote.
+ * Read per stretch between quotes, since the pattern's run stopped at one; the pattern itself ran
+ * from every `daisyui` to the next quote, the end of a head that has none (secaudit 2026-12, portion 23).
+ */
+function linksDaisyCss(head: string): boolean {
+  for (const stretch of head.toLowerCase().split(/["']/)) {
+    const at = stretch.indexOf('daisyui');
+    if (at !== -1 && stretch.indexOf('.css', at + 7) !== -1) return true;
+  }
+  return false;
+}
+
 /** The build track the head declares, or undefined when it declares none. */
 function declaredTrack(head: string): 'classic' | 'atelier' | undefined {
-  const value = /<meta\b[^>]*name\s*=\s*["']aimeat-track["'][^>]*content\s*=\s*["'](classic|atelier)["']/i
-    .exec(head)?.[1]?.toLowerCase();
+  // Read tag by tag (utils/html-tag-scan.ts): the one `<meta\b[^>]*name…[^>]*content…` pattern per
+  // declaration in this file cost 0.15-0.19 s each on a 64 kB head of openers with no `>`, 1.8 s
+  // per publish together (secaudit 2026-12, portion 23, C1).
+  const value = metaMatchAfterName(head, 'aimeat-track', /content\s*=\s*["'](classic|atelier)["']/i)?.[1]?.toLowerCase();
   return value === 'classic' || value === 'atelier' ? value : undefined;
 }
 
@@ -431,8 +454,7 @@ function checkRegister(html: string): AppArtifactFinding[] {
   // no register. A page that states no level is held to the finest, as every page was before.
   if (!registerIsOwed(html)) return [];
 
-  const declared = /<meta\b[^>]*name\s*=\s*["']aimeat-register["'][^>]*content\s*=\s*["']([^"']*)["']/i
-    .exec(head)?.[1]?.trim() ?? '';
+  const declared = metaMatchAfterName(head, 'aimeat-register', /content\s*=\s*["']([^"']*)["']/i)?.[1]?.trim() ?? '';
   const placeholder = REGISTER_PLACEHOLDER.test(declared);
   const unnamedCustom = /^custom:\s*(default)?$/i.test(declared);
   if (declared && !placeholder && !unnamedCustom) return [];
@@ -745,7 +767,7 @@ function checkTheme(html: string): AppArtifactFinding[] {
   // so with `<meta name="aimeat-light" content="fixed">`, where the pill's light/dark control stands
   // down on purpose. Both are the track's own design; a straight genre fork was told to load the
   // Classic theme stylesheet (a real build on aimeat.io, 2026-11-08).
-  if (atelier && (/var\(\s*--ak-/i.test(html) || /<meta\b[^>]*name\s*=\s*["']aimeat-light["'][^>]*content\s*=\s*["'](fixed|follows)["']/i.test(head))) return [];
+  if (atelier && (/var\(\s*--ak-/i.test(html) || metaMatchAfterName(head, 'aimeat-light', /content\s*=\s*["'](fixed|follows)["']/i))) return [];
   if (!ownColorScheme && ownHexes < 6) return [];
 
   return [finding('hardcoded-theme-colors', 'warn',
@@ -770,7 +792,7 @@ function checkTheme(html: string): AppArtifactFinding[] {
  */
 function checkMetas(html: string): AppArtifactFinding[] {
   const head = html.slice(0, SCAN_BYTES);
-  const has = (name: string) => new RegExp(`<meta\\b[^>]*name\\s*=\\s*["']${name}["']`, 'i').test(head);
+  const has = (name: string) => metaTagsNamed(head, name).length > 0;
   const out: AppArtifactFinding[] = [];
   const missing: string[] = [];
   // The words, read the way the SDK reads them (auth/config.js appDeclaredScopes: the first tag,
@@ -788,7 +810,7 @@ function checkMetas(html: string): AppArtifactFinding[] {
   // The shells carry `aimeat-app` with a placeholder since 2026-09-19, so that a first publish is
   // clean. A placeholder left in is worse than no tag: the page then claims a filename that is
   // not its own.
-  if (/<meta\b[^>]*name\s*=\s*["']aimeat-app["'][^>]*content\s*=\s*["']\s*REPLACE/i.test(head)) {
+  if (metaMatchAfterName(head, 'aimeat-app', /content\s*=\s*["']\s*REPLACE/i)) {
     out.push(finding('app-meta-declarations', 'warn',
       '`<meta name="aimeat-app">` still holds the shell\'s placeholder. Put your published filename in it, exactly as you publish it (for example `my-app.html`).'));
   }
@@ -818,19 +840,14 @@ function checkScopeVocabulary(html: string): AppArtifactFinding[] {
 
 /** The words of the first `<meta name="aimeat-scopes">`, or none when it is absent or empty. */
 function declaredScopeWords(head: string): string[] {
-  // Walked with indexOf, each tag ending at its own `>` and the next search starting after it, so
-  // the cost stays linear in the head a stranger uploaded (a `<meta\b[^>]*>` scan restarts its run
-  // at every `<meta`).
-  const lower = head.toLowerCase();
-  for (let at = lower.indexOf('<meta'); at !== -1;) {
-    const end = lower.indexOf('>', at);
-    if (end === -1) break;
-    const tag = head.slice(at, end + 1);
-    if (/^<meta[\s/]/i.test(tag) && /\bname\s*=\s*["']aimeat-scopes["']/i.test(tag)) {
-      const content = /\bcontent\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] ?? '';
+  // Each tag ends at its own `>` and the next search starts after it (tagAttributes), so the cost
+  // stays linear in the head a stranger uploaded (a `<meta\b[^>]*>` scan restarts its run at every
+  // `<meta`).
+  for (const attrs of tagAttributes(head, 'meta')) {
+    if (/^[\s/]/.test(attrs) && /\bname\s*=\s*["']aimeat-scopes["']/i.test(attrs)) {
+      const content = /\bcontent\s*=\s*["']([^"']*)["']/i.exec(attrs)?.[1] ?? '';
       return content.split(/[\s,]+/).map(w => w.trim()).filter(Boolean);
     }
-    at = lower.indexOf('<meta', end + 1);
   }
   return [];
 }

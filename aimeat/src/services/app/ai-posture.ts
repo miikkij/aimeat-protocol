@@ -34,6 +34,8 @@
  *   const { posture, hints } = lintAppAiDisclosure(html, previous?.manifest.aiPosture);
  *   if (posture) manifest.aiPosture = posture;
  * @version-history
+ *   2026-12-16 — parseAiPosture finds the meta tags in one pass (tagAttributes), not with a pattern
+ *     that was quadratic on a head of openers with no `>` (secaudit 2026-12, portion 23). Same answers.
  *   v1.6.0 — 2026-10-02 — DISCLOSURE_CALL also reads the Atelier components that call disclose() or
  *     chatNotice() on the app's behalf: aide, aiChat and aiTask, called directly, through an alias or
  *     as a mosaic block. happydude500001/design-book.html, whose only model use is `K.aide({...})`,
@@ -59,6 +61,7 @@ import { isModelRef } from '../ai/policy.js';
 import type { AiCapability } from '../ai/types.js';
 import { lintAppAiCapabilityUse } from './ai-capability-hints.js';
 import { parseAppAiRoles, type AppAiRole } from './ai-roles.js';
+import { tagAttributes } from '../../utils/html-tag-scan.js';
 
 type DeclaredPart = 'generates' | 'discloses' | 'publicInterest' | 'models' | 'prefer' | 'local' | 'roles';
 
@@ -157,8 +160,9 @@ export function appUsesAi(html: string): boolean {
  * malformed declaration must not be able to stop a publish or delist an offering.
  */
 export function parseAiPosture(html: string): (Pick<AppAiPosture, DeclaredPart> & { invalidModels?: string[]; invalidRoles?: string[] }) | null {
-  const metas = html.slice(0, SCAN_BYTES).match(/<meta\b[^>]*>/gi) ?? [];
-  for (const tag of metas) {
+  // One pass over the tags (utils/html-tag-scan.ts): `/<meta\b[^>]*>/g` was quadratic on a head of
+  // openers with no `>` (secaudit 2026-12, portion 23).
+  for (const tag of tagAttributes(html.slice(0, SCAN_BYTES), 'meta')) {
     if (!/name\s*=\s*["']aimeat-ai["']/i.test(tag)) continue;
     const m = /content\s*=\s*["']([^"']*)["']/i.exec(tag);
     if (!m) continue;

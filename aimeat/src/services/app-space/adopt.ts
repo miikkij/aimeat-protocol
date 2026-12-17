@@ -25,9 +25,11 @@
  *   storeSpaceKey. The copy reads each file's bytes and writes a new object (never a shared blobRef).
  *   A file whose copy is already in place with the same size is skipped, so a copy run again after a
  *   refusal or past COPY_MAX goes on where it stopped.
- * @structure adoptPlan · adoptCopy · adoptRelease · COPY_MAX
+ * @structure adoptPlan · adoptCopy · adoptRelease · COPY_MAX · assetsScriptAt
  * @usage const out = await adoptCopy({ storage, config }, { caller, appId });
  * @version-history
+ *   2026-12-16 — loadsAssetsLib reads the page's script elements in one pass (scriptElements), not with
+ *     a pattern that was quadratic on a page of unclosed `<script` openers (secaudit 2026-12, portion 23).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -47,6 +49,7 @@ import { readAppDataMap } from '../data-map/data-map-store.js';
 import { stateProgramMap } from '../data-map/data-map-access.js';
 import { DATA_MAP_SPEC } from '../data-map/data-map-types.js';
 import { writeAppDraft } from '../app/draft-edit.js';
+import { scriptElements } from '../../utils/html-blocks.js';
 
 /** The most files one copy call writes; `more: true` past it, and the next call goes on. */
 export const COPY_MAX = 500;
@@ -256,8 +259,14 @@ async function declareParts(
   return { ok: true };
 }
 
-const ASSETS_SCRIPT = /<script\b[^>]*\bsrc=["'][^"']*\/v1\/libs\/aimeat-assets\.js[^"']*["'][^>]*>\s*<\/script>/i;
-const loadsAssetsLib = (html: string): boolean => ASSETS_SCRIPT.test(html);
+/** An empty `<script>` whose src is the assets library. Read element by element (utils/html-blocks.ts):
+ *  the one pattern `<script\b[^>]*\bsrc=…[^>]*>\s*<\/script>` ran from every `<script` to the end of
+ *  a page that closed none, 6 s for 256 kB of them (secaudit 2026-12, portion 23). */
+const ASSETS_SRC = /\bsrc=["'][^"']*\/v1\/libs\/aimeat-assets\.js[^"']*["']/i;
+/** Where the assets library's script starts, or -1. Exported for its unit test (published-page-scan-linear). */
+export const assetsScriptAt = (html: string): number =>
+  scriptElements(html).find(el => ASSETS_SRC.test(el.attrs) && /^\s*$/.test(el.body))?.start ?? -1;
+const loadsAssetsLib = (html: string): boolean => assetsScriptAt(html) !== -1;
 const loadsSpaceLib = (html: string): boolean => /\/v1\/libs\/aimeat-app-space\.js/i.test(html);
 
 /** The page with the old addresses replaced, as a draft; an app that has a draft keeps it. */
@@ -277,8 +286,9 @@ async function writePageDraft(
   }
   // aimeat-assets reads the space's manifest only through AIMEAT.appSpace: a page that loads the
   // assets library and not the space library gets it, before the assets script.
-  if (withSpaceManifest && loadsAssetsLib(next) && !loadsSpaceLib(next)) {
-    next = next.replace(ASSETS_SCRIPT, (tag) => `<script src="/v1/libs/aimeat-app-space.js"></script>\n${tag}`);
+  const assetsAt = withSpaceManifest && !loadsSpaceLib(next) ? assetsScriptAt(next) : -1;
+  if (assetsAt !== -1) {
+    next = `${next.slice(0, assetsAt)}<script src="/v1/libs/aimeat-app-space.js"></script>\n${next.slice(assetsAt)}`;
     count++;
   }
   const out = await writeAppDraft(deps.storage, deps.config, {

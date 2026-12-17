@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-16 — The register meta is read with metaMatchAfterName (utils/html-tag-scan.ts), not a
+ *     pattern that ran `[^>]*` twice per tag (secaudit 2026-12, portion 23). Same answer.
  *   2026-12-16 — The result carries `listing` (listed, community, unlisted) beside `parked`, so every
  *     publish answer can say where the app is listed without the older two-state flag.
  *   2026-12-12 — After the version is stored, feedback marked fixed for the next version learns it,
@@ -195,6 +197,7 @@ import { parseAppScopes } from '../protected-resource.js';
 import type { DataMapStamp } from '../data-map/data-map-types.js';
 import { gridTrackFindings, lintAppHtmlForMobile } from '../../utils/app-mobile-lint.js';
 import { invalidateProtectionCache } from '../../utils/app-protect.js';
+import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 import { ensureAppSubdomain } from '../subdomain/names.js';
 import { appSeoListable } from './seo.js';
 import { announceApp } from '../indexnow.js';
@@ -501,8 +504,8 @@ export async function publishApp(
   // The register the app committed to. The lint has already refused an Atelier app that names
   // none, so by here it is a genre id or a `custom:<name>`; the publish response uses it to name
   // the exact genre this app has to stand beside.
-  const declaredRegister = /<meta\b[^>]*name\s*=\s*["']aimeat-register["'][^>]*content\s*=\s*["']([^"']*)["']/i
-    .exec(html.slice(0, 4096))?.[1];
+  const declaredRegister = metaMatchAfterName(html.slice(0, 4096), 'aimeat-register', /content\s*=\s*["']([^"']*)["']/i)
+    ?.[1];
   const icon = requested.icon ?? prev?.icon;
   if (icon) manifest.icon = icon;
   // An explicit `cortexAgents` replaces the section (send `[]` to clear it). Without one, the page's

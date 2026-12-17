@@ -16,15 +16,18 @@
  * @structure oneLanguageFindings(input) → AppArtifactFinding[]
  * @usage const hints = oneLanguageFindings({ isUpdate, html });
  * @version-history
+ *   2026-12-16 — The locales meta is read with metaMatchAfterName, one pass over the head: the pattern
+ *     ran `[^>]*` twice per tag and was cubic on a head of repeated names (secaudit 2026-12, portion 23).
  *   v1.0.0 — 2026-09-19 — Initial.
  */
 import type { AppArtifactFinding } from './artifact-lint.js';
+import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
 
 const PITFALL = 'one-language';
 
 export function oneLanguageFindings(input: { isUpdate: boolean; html: string }): AppArtifactFinding[] {
   if (input.isUpdate) return [];
-  const declared = /<meta\b[^>]*name\s*=\s*["']aimeat-locales["'][^>]*content\s*=\s*["']([^"']*)["']/i.exec(input.html.slice(0, 8192))?.[1];
+  const declared = metaMatchAfterName(input.html.slice(0, 8192), 'aimeat-locales', /content\s*=\s*["']([^"']*)["']/i)?.[1];
   if (declared === undefined) return [];
   const langs = declared.trim().split(/\s+/).filter(Boolean);
   if (langs.length !== 1) return [];

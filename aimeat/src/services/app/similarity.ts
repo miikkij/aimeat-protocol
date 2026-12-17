@@ -18,11 +18,14 @@
  *   - scanCatalogForCopies(apps, config, opts) — suspicious pairs + watermark hits
  * @usage routes/apps.ts — GET /v1/admin/apps/similar (operator)
  * @version-history
+ *   2026-12-16 — normalize strips comments with the linear scans of utils/html-blocks.ts, not with
+ *     lazy patterns that were quadratic on unclosed comments (secaudit 2026-12, portion 23, C1).
  *   v1.0.0 — 2026-07-07 — Initial (Phase 4 unattributed-copy detection).
  */
 import type { AppRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { decodeWatermark } from '../../utils/app-protect.js';
+import { withoutBlockComments, withoutComments } from '../../utils/html-blocks.js';
 
 const K = 30;   // k-gram length (characters)
 const W = 12;   // winnowing window (hashes)
@@ -50,11 +53,15 @@ export interface CopyScanResult {
 
 const idOf = (a: AppRecord) => `${a.ownerName}/${a.filename}`;
 
-/** Strip comments + collapse whitespace so reformatting/renaming does not defeat the match. */
+/**
+ * Strip comments + collapse whitespace so reformatting/renaming does not defeat the match. The two
+ * comment strips are the linear scans of utils/html-blocks.ts: the lazy patterns they replace ran
+ * to the end of the bytes from every `<!--` or `/*` that never closes, 32 s for 1 MB of them, on
+ * every app the operator's scan reads (secaudit 2026-12, portion 23, C1). A comment that never
+ * closes now takes the rest of the text, as a browser and a parser read it.
+ */
 function normalize(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, ' ')     // HTML comments (incl. any pasted watermark comment)
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')    // block comments
+  return withoutBlockComments(withoutComments(html))   // HTML comments (incl. any pasted watermark comment), then block comments
     .replace(/\/\/[^\n\r]*/g, ' ')        // line comments
     .replace(/\s+/g, ' ')
     .toLowerCase()
