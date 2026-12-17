@@ -67,7 +67,7 @@
         "aimeat/src/services/app-agents/app-agent-link.ts",
         "aimeat/src/data/crew-runtime-scopes.ts"
       ],
-      "digest": "sha256:48c4f3bdbc2497b431e002f6"
+      "digest": "sha256:2ade2ed6ca3d22ee08bf97a9"
     },
     "node:agent-avatar": {
       "reviewedOn": "2026-11-22",
@@ -666,7 +666,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:a1eea52bf7e5c91c4327d195",
+      "digest": "sha256:c52c666900c8865983c582d9",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -986,7 +986,7 @@
       "aimeat/src/services/app/publish.ts": "81b63c48a1b96de7",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "4b81d49caa8b9d5d",
+      "aimeat/src/services/app/agent-deploy.ts": "4d793546689d58e3",
       "aimeat/src/services/builder/data-map-step.ts": "481b3d008d189fcd"
     },
     "project:aimeat-design-language": {
@@ -1177,7 +1177,7 @@
       "aimeat/src/models/crew-def-schemas.ts": "d0eb1d777a146bf8",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "4b81d49caa8b9d5d",
+      "aimeat/src/services/app/agent-deploy.ts": "4d793546689d58e3",
       "aimeat/src/services/app-agents/app-agent-link.ts": "94ca2ec0bc9457d7",
       "aimeat/src/data/crew-runtime-scopes.ts": "d902c274174d0005"
     },
