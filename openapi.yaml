@@ -42395,7 +42395,9 @@ paths:
         money-priced extension action (sku "ext-call:<extension>:<action>", one call bought through
         the same checkout), and the EXCHANGE offerings priced in money that are bought elsewhere (a
         data package, agent work an agent with no account may buy over A2A), sku "exchange:<offeringId>"
-        with the address it is bought at in `purchase` (federation phase A.6). Every
+        with the address it is bought at in `purchase` (federation phase A.6). An extension action
+        with a free trial carries `trial` { calls, per_day, method, url, account }: each signed-in caller
+        runs `calls` calls at that address with no pay token, all callers together `per_day` a day. Every
         price is money in 6-decimal micro-units ({ amount, currency, unit, scale: 6 }). A free item
         (one with pacing only) is not listed, because a morsel is pacing and not a currency.
         Discovery: /.well-known/acp.json.

@@ -5,6 +5,8 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — An action's commercial block may hold `trial: { calls, perDay }`, the free calls of a money-priced
+ *     action (federation phase A.6); it needs payMoney.
  *   2026-12-14 — `workspace.structure`: the scripts may create a workspace and add a space, as the
  *     caller (services/extension/workspace.ts).
  *   2026-11-21 — A refused manifest names every shape problem at once, and the missing identity
@@ -84,6 +86,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { PERSON_DECISION, actionDecisionRefusal } from './decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
+import { TRIAL_MAX_CALLS, TRIAL_MAX_PER_DAY } from '../extension-access/trial.js';
 import {
   AI_PROVIDER_DECLARATION_KEY, AI_OP_ACTION_PREFIX, EXTENSION_AI_OPS,
   type ExtensionAiOp, type ExtensionAiProviderDeclaration,
@@ -407,6 +410,16 @@ export function validateActionPricing(action: Record<string, unknown>, actionId:
       return fail(`Action "${actionId}": commercial.payMoney.currency must be one of ${MONEY_CURRENCIES.join(', ')}`);
     }
   }
+  // A free trial of a money-priced call (federation phase A.6): calls per caller, and a daily ceiling for
+  // all callers, because a new caller costs nothing to make.
+  const trial = commercial.trial as Record<string, unknown> | undefined;
+  if (trial !== undefined) {
+    const within = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max;
+    if (payMoney === undefined) return fail(`Action "${actionId}": commercial.trial needs a money price (payMoney) to be a trial of`);
+    if (typeof trial !== 'object' || trial === null || !within(trial.calls, TRIAL_MAX_CALLS) || !within(trial.perDay, TRIAL_MAX_PER_DAY)) {
+      return fail(`Action "${actionId}": commercial.trial is { calls: 1-${TRIAL_MAX_CALLS}, perDay: 1-${TRIAL_MAX_PER_DAY} }`);
+    }
+  }
   // C1: the block states a money price or a pacing amount; an empty one says nothing.
   if (Number(payMorsels) <= 0 && payMoney === undefined && !(isNonNegInt(action.tollMorsels) && action.tollMorsels > 0)) {
     return fail(`Action "${actionId}": commercial must set a money price (payMoney), or the action a pacing amount (tollMorsels>0) for a free, paced call`);
@@ -719,7 +732,7 @@ export function buildExtensionRecordFromManifest(
       const commercial = a.commercial as {
         payMorsels?: unknown; payMoney?: unknown; plans?: unknown;
         pricesMoney?: unknown; exchange?: unknown; usageTerms?: unknown; deliversData?: unknown;
-        provenance?: unknown; odps?: unknown;
+        provenance?: unknown; odps?: unknown; trial?: { calls: number; perDay: number };
       } | undefined;
       type ActionCommercial = NonNullable<ExtensionRecord['actions'][number]['commercial']>;
       return {
@@ -747,6 +760,7 @@ export function buildExtensionRecordFromManifest(
               ? { pricesMoney: commercial.pricesMoney as ActionCommercial['pricesMoney'] }
               : {}),
             ...(commercial.exchange !== undefined ? { exchange: commercial.exchange === true } : {}), ...(typeof commercial.deliversData === 'boolean' ? { deliversData: commercial.deliversData } : {}),
+            ...(commercial.trial ? { trial: { calls: commercial.trial.calls, perDay: commercial.trial.perDay } } : {}),
             ...(commercial.usageTerms !== undefined
               ? { usageTerms: commercial.usageTerms as ActionCommercial['usageTerms'] }
               : {}),

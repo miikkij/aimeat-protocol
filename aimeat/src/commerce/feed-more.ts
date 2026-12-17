@@ -15,6 +15,8 @@
  * @structure listPricedActions() · listMoneyOfferings()
  * @usage products.push(...await listPricedActions(storage, config, cap));
  * @version-history
+ *   v1.1.0 — 2026-12-17 — An action with a free trial says so in `trial`: the free calls per caller and how
+ *     they are run (POST /v1/ext/<ext>/<action> signed in, with no pay token).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase A.6).
  */
 import type { AimeatConfig } from '../config.js';
@@ -45,6 +47,8 @@ export async function listPricedActions(storage: Storage, config: Pick<AimeatCon
           availability: 'in_stock',
           fulfillment: 'call',
           seller: { owner: `${ext.installedBy}@${config.nodeId}`, extension: ext.name },
+          // The provider's free trial (services/extension-access/trial.ts): run it signed in, with no pay token.
+          ...(a.commercial?.trial ? { trial: { calls: a.commercial.trial.calls, per_day: a.commercial.trial.perDay, method: 'POST', url: `/v1/ext/${encodeURIComponent(ext.name)}/${encodeURIComponent(a.id)}`, account: 'required' } } : {}),
         });
         if (out.length >= cap) return out;
       }

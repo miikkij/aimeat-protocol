@@ -20,6 +20,8 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
  * @version-history
+ *   v1.8.0 — 2026-12-17 — A.6 trial: V's action gives each caller one free call and all callers two a day, through H
+ *     and on V; the feed names the trial, and the third caller is told the day's trial calls are used.
  *   v1.7.0 — 2026-12-16 — B.3: a group on V with the person's member account: the invitation and the messages reach home, the
  *     answer through H lands in the group, and a person with no member account is refused.
  *   v1.6.0 — 2026-12-16 — B.2: a subscription to V's board made through H brings each new post to the person at home.
@@ -149,7 +151,9 @@ try {
             // `sell` is the action the money-priced tool sells; `echo` stays free to call as a capability.
             actions: [{ id: 'echo', method: 'POST', path: '/echo', script: 'echo' }, { id: 'sell', method: 'POST', path: '/sell', script: 'echo' },
                 // A raw call sold for money to anyone who finds it in the feed (phase A.6).
-                { id: 'paid', method: 'POST', path: '/paid', script: 'echo', commercial: { payMoney: { amount: 100_000, currency: 'EUR' } } }],
+                { id: 'paid', method: 'POST', path: '/paid', script: 'echo', commercial: { payMoney: { amount: 100_000, currency: 'EUR' } } },
+                // The same with a free trial: one call per caller, two a day for all callers (phase A.6).
+                { id: 'tried', method: 'POST', path: '/tried', script: 'echo', commercial: { payMoney: { amount: 100_000, currency: 'EUR' }, trial: { calls: 1, perDay: 2 } } }],
             config: { public_access: { default: true } }, limits: { timeout_ms: 5000, max_api_calls: 1 },
         });
         const install = await V.json('/v1/extensions', { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ manifest, scripts: { echo: 'export default async function(ctx,input){return {input,caller:ctx.caller.gaii,owner:ctx.caller.owner};}' } }) });
@@ -343,6 +347,28 @@ try {
         assert(open.status === 201 && open.body.line_items?.[0]?.id === sku && open.body.line_items[0].unit_price === 100_000, `checkout: ${open.status} ${JSON.stringify(open.body).slice(0, 400)}`);
         const bad = await V.json('/acp/v1/checkout_sessions', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ items: [{ id: `ext-call:${EXT}:echo`, quantity: 1 }] }) });
         assert(bad.status === 422, `a free action is not sold: ${bad.status} ${JSON.stringify(bad.body).slice(0, 200)}`);
+    });
+
+    await test('A.6 trial: each caller runs V\'s priced action once free, all callers twice a day; the feed names the trial', async () => {
+        const sku = `ext-call:${EXT}:tried`;
+        const p = ((await V.json('/v1/commerce/feed')).body.products as any[]).find(x => x.id === sku);
+        assert(p?.trial?.calls === 1 && p.trial.per_day === 2 && p.trial.account === 'required', `the feed names the trial: ${JSON.stringify(p)}`);
+        const before = await balanceOn(H, personGhii);
+        const first = await callTool(session, 'aimeat_capabilities_invoke', { node: V_ID, id: `ext:${EXT}:tried`, input: { query: 'first try' } });
+        assert(!first.isError && JSON.stringify(first.data?.result).includes('first try'), `the person's first call through H runs free: ${first.text.slice(0, 300)}`);
+        assert(await balanceOn(H, personGhii) === before, 'the trial call paced nothing at home');
+        const again = await callTool(session, 'aimeat_capabilities_invoke', { node: V_ID, id: `ext:${EXT}:tried`, input: { query: 'again' } });
+        assert(again.isError && again.text.includes('PAYMENT_REQUIRED') && again.text.includes('free trial calls are used'), `the second asks for payment: ${again.text.slice(0, 300)}`);
+        const run = (token: string, query: string) => V.json(`/v1/ext/${EXT}/tried`, { method: 'POST', headers: auth(token), body: JSON.stringify({ query }) });
+        const second = await registerOwner(V.baseUrl, `uatry${stamp}`);
+        const ok = await run(second.token, 'second caller');
+        assert(ok.status === 200 && JSON.stringify(ok.body).includes('second caller'), `another caller on V runs free: ${ok.status} ${JSON.stringify(ok.body).slice(0, 200)}`);
+        const third = await registerOwner(V.baseUrl, `uatryb${stamp}`);
+        const late = await run(third.token, 'third caller');
+        assert(late.status === 402 && String(late.body?.error?.message).includes('used for today'), `the third is past the day's trial calls: ${late.status} ${JSON.stringify(late.body?.error)}`);
+        const rec = await V.json(`/v1/memory/${encodeURIComponent(`ext.trial.${EXT}.tried`)}`, { headers: auth(V.ownerToken) });
+        const v = rec.body?.data?.value;
+        assert(v?.dayCalls === 2 && Object.keys(v.callers).length === 2 && !JSON.stringify(v).includes(third.name), `V's owner reads two trial calls of two callers, kept as digests: ${JSON.stringify(v)}`);
     });
 
     await test('B.1: the agent on H posts to a public board on V through H; V shows the post, and its pacing came from the person\'s balance at home', async () => {

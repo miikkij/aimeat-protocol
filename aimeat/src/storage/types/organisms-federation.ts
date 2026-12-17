@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-17 — An action's commercial block may hold `trial`: free calls of a money-priced action per caller, under a
+ *     daily ceiling for all callers (federation phase A.6).
  *   2026-12-13 — OperatorReviewRecord.subjectGaii: the namespace of the package copy a review was made on
  *     (migration 0164; security review 2026-12-13, F-cb6e888508).
  *   2026-12-12 — ScheduledJobRecord.type and ExecutionLogEntry.type take `function` (AI functions phase 2).
@@ -514,6 +516,11 @@ export interface ExtensionRecord {
       provenance?: Provenance;
       /** ODPS fields the node cannot derive (value proposition, SLA/quality commitments, data holder…). */
       odps?: OdpsExtras;
+      /**
+       * A free trial of a money-priced call (federation phase A.6): each calling identity runs `calls`
+       * calls without paying, and all callers together at most `perDay` a UTC day. Counted in services/extension-access/trial.ts.
+       */
+      trial?: { calls: number; perDay: number };
     };
   }>;
   config: Record<string, unknown>;

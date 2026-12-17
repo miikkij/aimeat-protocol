@@ -15,6 +15,9 @@
  *   one-time token, and retries with `x-aimeat-pay-token`; the paywall verifies + consumes it (D1/D3).
  * @structure enforcePaywall · PaywallOutcome
  * @version-history
+ *   2026-12-17 — 3.04: a money-priced action that declares `commercial.trial` runs free for a caller with no pay
+ *     token while its trial lasts, counted per calling identity (services/extension-access/trial.ts, federation
+ *     phase A.6). A trial call is not paced and moves no money. The 402 after it says the trial is used.
  *   2026-12-16 — A call settled on an app-tool contract at 3.5 answers the product's `lockedInput`,
  *     which the invoke handler lays over the caller's input; of the held products, one whose fixed
  *     fields the input already matches is settled first. The raw route ran the caller's input
@@ -109,6 +112,7 @@ import { membersOnlyRefusal, MEMBERS_ONLY_MESSAGE } from '../members-only.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { findBackingCapability } from '../component/address.js';
+import { takeTrialCall } from './trial.js';
 
 type ExtAction = ExtensionRecord['actions'][number];
 
@@ -439,15 +443,28 @@ export async function enforcePaywall(args: {
   //      for, so they do not pay money for a call the pacing then refuses.
   const payMoney = action.commercial?.payMoney;
   const pacingToll = resolvePacingToll(config, toll, action.commercial?.payMorsels);
+  let trialNote = '';
   const paymentRequired = (m: NonNullable<typeof payMoney>, reason?: string) => {
     res.status(402).json({ ...error(config.nodeId, 'PAYMENT_REQUIRED',
-      `This call costs ${m.amount / 1_000_000} ${m.currency}. Settle it with a checkout `
+      `${trialNote}This call costs ${m.amount / 1_000_000} ${m.currency}. Settle it with a checkout `
       + `{ kind:'ext-call', app:'${ext.name}', tool:'${action.id}', currency:'${m.currency}' }, then retry `
       + `this call with header 'x-aimeat-pay-token: <token>'.${payToken && reason ? ` (token ${reason})` : ''}`),
       ...paymentChallenge(config) });
   };
   const tokenFor = { buyerOwner: callerOwner, ext: ext.name, action: action.id };
   if (payMoney) {
+    // 3.04 The provider's free trial (federation phase A.6): a caller with no pay token runs the call free
+    //      while its trial calls and the day's trial calls last. Nothing is paced and no money moves.
+    const trial = action.commercial?.trial;
+    if (trial && !payToken) {
+      const t = await takeTrialCall(storage, `${ownerName}@${config.nodeId}`, ext.name, action.id, trial, callerGaii);
+      if (t.ok) {
+        logger.debug('paywall: free trial call', { ext: ext.name, action: action.id, left: t.left });
+        return { ok: true };
+      }
+      trialNote = t.reason === 'used' ? `Your ${trial.calls} free trial calls are used. `
+        : 'The free trial calls of this action are used for today. ';
+    }
     const spendRefusal = await appSpendRefusal(storage, session);
     if (spendRefusal) {
       respondMeteredRefusal(config, res, spendRefusal, `${ext.name}/${action.id}`);

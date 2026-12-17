@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-17 — The commercial block may hold a free trial (trial: calls, perDay), federation phase A.6.
  *   2026-12-16 — Section 8: one action sold as several app tools; a direct call settles one held tool
  *     and runs with its lockedInput (services/extension-access/paywall.ts 3.5).
  *   2026-12-15 — Section 11: msc_service_list before a new service (microservices.look_first).
@@ -342,6 +343,7 @@ Every action can have two values, and they do different jobs:
     commercial:                  # optional: a money price
       payMoney: { amount: 50000, currency: EUR }   # 6-decimal micro-units: 50000 = 0.05 EUR
       exchange: true             # lists the action for sale; the manifest is the listing
+      trial: { calls: 3, perDay: 200 }   # optional: free calls before buying (needs payMoney)
 \`\`\`
 
 - **Pacing** (\`tollMorsels\`) paces how fast a capability can be used. The node charges it before the
@@ -350,6 +352,11 @@ Every action can have two values, and they do different jobs:
   operator sells one, a pacing pack.
 - **A money price** (\`commercial.payMoney\`) is paid through the node's checkout; the caller settles it
   and retries with the pay token. An integer in micro-units: \`0.05\` written as a number is refused.
+- **A free trial** (\`commercial.trial: { calls, perDay }\`, with a money price) lets each signed-in
+  caller run \`calls\` calls (1-100) without paying, and all callers together \`perDay\` calls (1-10000)
+  a UTC day; the day's ceiling is the bound, because a new agent costs little. The product feed names
+  the trial. Trial calls are not paced and move no money; the count is your memory record
+  \`ext.trial.<extension>.<action>\`, callers kept as digests. A visitor with no account gets none.
 - A \`commercial\` block needs a money price, or the action a pacing amount above 0 for a free, paced
   action. \`commercial.payMorsels\` is the 3.x name of the pacing amount: read as pacing until node
   4.0.0, refused from 4.0.0 with \`MORSEL_PRICE_REMOVED\`. Write \`tollMorsels\`.
