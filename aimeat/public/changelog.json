@@ -4,6 +4,49 @@
     {
       "date": "2026-12-17",
       "kind": "feature",
+      "id": "2026-12-17-usage-watch-the-server-notices-attacks-and-harmful-use",
+      "highlight": false,
+      "audience": [
+        "operator",
+        "user"
+      ],
+      "title": {
+        "en": "Usage watch: the server notices attacks and harmful use",
+        "fi": "Käytön valvonta: palvelin huomaa hyökkäykset ja haitallisen käytön"
+      },
+      "body": {
+        "en": "An operator can switch on a watch that recognises password guessing, scanning, probing of other people's data and other harmful use. Findings show on the Security page. The watch can slow or block the source, tells the person concerned and sends findings to your SIEM. It is off until the operator switches it on, and in trial mode it only records.",
+        "fi": "Ylläpitäjä voi kytkeä päälle valvonnan, joka tunnistaa salasanojen arvailun, skannauksen, muiden ihmisten tietojen urkinnan ja muun haitallisen käytön. Havainnot näkyvät Tietoturva-sivulla. Valvonta voi hidastaa tai estää lähteen, kertoo asianomaiselle ihmiselle ja lähettää havainnot SIEM-järjestelmään. Valvonta on pois päältä, kunnes ylläpitäjä kytkee sen päälle, ja kokeilutilassa se vain kirjaa."
+      },
+      "summary": {
+        "en": "The server notices attacks and harmful use, and can slow or block them.",
+        "fi": "Palvelin huomaa hyökkäykset ja haitallisen käytön, ja voi hidastaa tai estää ne."
+      }
+    },
+    {
+      "date": "2026-12-17",
+      "kind": "feature",
+      "id": "2026-12-17-balancing-test-for-the-server-s-own-registers",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Balancing test for the server's own registers",
+        "fi": "Tasapainotesti palvelimen omille rekistereille"
+      },
+      "body": {
+        "en": "The operator writes the balancing test for the server's own registers the same way as for an app: the server drafts it from what the registers state, and the operator answers the questions of judgement and approves it.",
+        "fi": "Ylläpitäjä kirjoittaa palvelimen omien rekisterien tasapainotestin samalla tavalla kuin sovelluksen tasapainotestin: palvelin laatii luonnoksen rekisterien tiedoista, ja ylläpitäjä vastaa harkintakysymyksiin ja hyväksyy testin."
+      },
+      "summary": {
+        "en": "Write the balancing test for the server's own registers, as for an app.",
+        "fi": "Tee tasapainotesti palvelimen omille rekistereille samoin kuin sovellukselle."
+      }
+    },
+    {
+      "date": "2026-12-17",
+      "kind": "feature",
       "id": "2026-12-17-publications-to-partners",
       "highlight": true,
       "audience": [
