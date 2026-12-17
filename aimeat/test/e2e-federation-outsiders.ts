@@ -18,6 +18,7 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-outsiders
  * @version-history
+ *   2026-12-17 — Outsider days mark only an account made for the invitation; a member account that was here before is not marked.
  *   2026-12-17 — A Google invitation on a node with no Google sign-in is refused when it is made (SIGN_IN_NOT_OFFERED);
  *     one kept from before Google was switched off is accepted the ordinary way.
  *   2026-12-17 — An outsider publishes and follows nothing in the node's name (EXTERNAL_ACCOUNT), and nothing is written.
@@ -34,6 +35,7 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { randomBytes } from 'node:crypto';
 import { hashInviteToken } from '../src/services/invitations.js';
+import { isExternalAccount } from '../src/services/account/external.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
 
@@ -174,6 +176,20 @@ try {
         const account = await findMemberAccount(C.storage, `${bob.name}@${H_ID}`);
         const members = await C.json(`/v1/organisms/${orgId}/members`, { headers: auth(C.ownerToken) });
         assert(!!account && JSON.stringify(members.body).includes(account.ownerName), `bob's member account is in the organism: ${JSON.stringify(members.body).slice(0, 300)}`);
+    });
+
+    await test('D.1: outsider days mark only an account made for the invitation; one that was here before joins as before', async () => {
+        // Eve's member account on C exists before the invitation is sent.
+        const eve = await registerOwner(H.baseUrl, `outeve${stamp}`);
+        const eveIn = await signInThrough(H, C, eve.token);
+        assert(eveIn.status === 200 && eveIn.body.data.member_account === true, `eve signs in on C first: ${eveIn.status}`);
+        await new Promise(r => setTimeout(r, 20));
+        const token = await invite({ email: `eve-${stamp}@example.test`, sign_in: 'home', home: `${eve.name}@${H_ID}`, external_days: 30 });
+        const ok = await accept(token, {}, eveIn.body.data.token);
+        assert(ok.status === 200 && ok.body.data.status === 'joined', `eve joins: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+        const account = await findMemberAccount(C.storage, `${eve.name}@${H_ID}`);
+        assert(!!account && !(await isExternalAccount(C.storage, account.ownerName)), 'the account that was here before is not made an outsider');
+        // An account made for an invitation with days is one (the password case of the first D.1 test).
     });
 
     await test('D.2: a person of P gets a member account on C but no session; their forwarded call of the named tool reaches C, another tool is refused', async () => {

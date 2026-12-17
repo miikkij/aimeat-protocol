@@ -25,6 +25,8 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-17 — The outsider's days mark only an account made for this invitation (created after it was sent): an
+ *     account that already existed here, a colleague's, joins as before and is never closed by the round.
  *   2026-12-17 — A Google invitation on a node that no longer offers Google sign-in asks no way: the page shows the
  *     ordinary ways and the accept takes them, the email binding and its code still holding (inviteWay).
  *   2026-12-16 — An invitation's sign-in way is asked on accept (home, google, password; SIGN_IN_MISMATCH), a home invitation is bound to the person's home address, and the outsider's days mark the account (federation phase D.1).
@@ -540,8 +542,14 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     await promotePendingLead(storage, config, organismId, ownerName, `email:${inv.id}`);
 
     // An outsider for some days (federation phase D.1): sees only the organisms they are in, and their
-    // account closes after the last day (services/account/external.ts).
-    if (typeof outsider.external_days === 'number') await markExternal(storage, ownerName, { days: outsider.external_days, organismId });
+    // account closes after the last day (services/account/external.ts). Only an account made for this
+    // invitation becomes one: an account that was here before it was sent (a colleague's) joins as before,
+    // and the hourly round never closes it.
+    if (typeof outsider.external_days === 'number') {
+      const account = createdAccount ? null : await storage.getGHII(`${ownerName}@${config.nodeId}`);
+      const madeForThis = createdAccount || (!!account?.createdAt && account.createdAt >= inv.createdAt);
+      if (madeForThis) await markExternal(storage, ownerName, { days: outsider.external_days, organismId });
+    }
 
     // Consume the invite (single-use) + tell the inviter.
     await storage.updateInvitation(inv.id, { status: 'accepted', acceptedAt: nowIso, acceptedBy: ownerName });

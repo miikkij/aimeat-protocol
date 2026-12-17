@@ -184,7 +184,8 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   own AIMEAT server in \`home\`, \`google\` where this server offers Google sign-in, or \`password\`) and how
   long they stay with \`external_days\`:
   they see only the organisms they were invited to, cannot create one or publish or follow a publication
-  (\`EXTERNAL_ACCOUNT\`), and their account closes after the last day.
+  (\`EXTERNAL_ACCOUNT\`), and their account closes after the last day. Only an account made for the
+  invitation becomes an outsider; a colleague who already has an account here joins as before.
 - **Asking for access**: an app or a page can be opened to one organism's members only. A person it
   refuses asks from that page, or their AI asks with \`aimeat_access_request\`. The organism's owners
   and admins read the requests with \`aimeat_organism_join_requests\` (each says which app or page it

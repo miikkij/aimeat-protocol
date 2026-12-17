@@ -5,6 +5,7 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-17 — aimeat_organism_invite_email: external_days marks only an account made for the invitation.
  *   2026-12-17 — aimeat_organism_invite_email: sign_in google only where the server offers Google sign-in (SIGN_IN_NOT_OFFERED).
  *   2026-12-15 — aimeat_organism_invite_email sends in one call when the owner already named the address
  *     and the role, and previews first only otherwise: a human check is the person's choice, never forced.
@@ -379,7 +380,7 @@ export const organismsWorkspacesAppsTools = [
             locale: { type: 'string', description: 'Language of the invitation email: en, fi or es. Without it the email uses the recipient\'s account language when the address already has an account here, else yours. email_locale in the result says which one went out.' },
             sign_in: { type: 'string', description: 'How the person signs in to accept, when it must be one way: home (their own AIMEAT account on another server, through which they sign in here; give `home`), google (only where this server offers Google sign-in, else SIGN_IN_NOT_OFFERED), or password. Staff may sign in otherwise, such as with Entra. Left out: any way this server offers.', zod: z.enum(['home', 'google', 'password']) },
             home: { type: 'string', description: 'For sign_in home: the person\'s address on their own server, such as alice@their-server.', zod: z.string().min(3).max(320) },
-            external_days: { type: 'number', description: 'Make the person an outsider for this many days (1 to 365): they see only the organisms they are invited to, make none of their own, and their account closes after the last day; what they wrote stays.', zod: z.number().int().min(1).max(365) },
+            external_days: { type: 'number', description: 'Make the person an outsider for this many days (1 to 365): they see only the organisms they are invited to, make none of their own, and their account closes after the last day; what they wrote stays. Only an account made for this invitation becomes an outsider; one already here joins as before.', zod: z.number().int().min(1).max(365) },
             dry_run: { type: 'boolean', description: 'True: answer what would be sent (`preview`), with the same checks, and write, send and count nothing. Left out or false: send it.' },
         },
     },

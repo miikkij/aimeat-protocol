@@ -73456,7 +73456,9 @@ paths:
                   description: >-
                     The person is an outsider for this many days (federation phase D.1): they list only
                     the organisms they are a member of, make none of their own (403 EXTERNAL_ACCOUNT), and
-                    their account closes after the last day; what they wrote stays.
+                    their account closes after the last day; what they wrote stays. Only an account made for
+                    this invitation becomes an outsider: an account that was here before it was sent joins as
+                    before.
                 dry_run:
                   type: boolean
                   description: >-
