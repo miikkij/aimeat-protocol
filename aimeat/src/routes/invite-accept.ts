@@ -25,8 +25,9 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
- *   2026-12-17 — The outsider's days mark only an account made for this invitation (created after it was sent): an
- *     account that already existed here, a colleague's, joins as before and is never closed by the round.
+ *   2026-12-17 — The outsider's days mark only an account made for this invitation (created after it was sent) or one
+ *     that is an outsider already, whose days a later invitation lengthens: an account that already existed here, a
+ *     colleague's, joins as before and is never closed by the round (change-prover run).
  *   2026-12-17 — A Google invitation on a node that no longer offers Google sign-in asks no way: the page shows the
  *     ordinary ways and the accept takes them, the email binding and its code still holding (inviteWay).
  *   2026-12-16 — An invitation's sign-in way is asked on accept (home, google, password; SIGN_IN_MISMATCH), a home invitation is bound to the person's home address, and the outsider's days mark the account (federation phase D.1).
@@ -117,7 +118,7 @@ import { logger } from '../utils/logger.js';
 import { promotePendingLead } from '../services/team/leads.js';
 import { sendInvitationCode, checkInvitationCode } from '../services/invitation/code.js';
 import { homeOfMemberAccount } from '../services/federation/member-account/lookup.js';
-import { markExternal } from '../services/account/external.js';
+import { markExternal, isExternalAccount } from '../services/account/external.js';
 import { googleSignInOffered } from '../services/oidc-providers.js';
 
 /**
@@ -548,7 +549,8 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
     if (typeof outsider.external_days === 'number') {
       const account = createdAccount ? null : await storage.getGHII(`${ownerName}@${config.nodeId}`);
       const madeForThis = createdAccount || (!!account?.createdAt && account.createdAt >= inv.createdAt);
-      if (madeForThis) await markExternal(storage, ownerName, { days: outsider.external_days, organismId });
+      // An outsider already: a later invitation lengthens the days and adds its organism (account/external.ts).
+      if (madeForThis || await isExternalAccount(storage, ownerName)) await markExternal(storage, ownerName, { days: outsider.external_days, organismId });
     }
 
     // Consume the invite (single-use) + tell the inviter.

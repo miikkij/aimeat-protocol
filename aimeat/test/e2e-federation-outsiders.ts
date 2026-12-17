@@ -18,7 +18,8 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-outsiders
  * @version-history
- *   2026-12-17 — Outsider days mark only an account made for the invitation; a member account that was here before is not marked.
+ *   2026-12-17 — Outsider days mark only an account made for the invitation; a member account that was here before is not
+ *     marked, and a later invitation lengthens an outsider's days.
  *   2026-12-17 — A Google invitation on a node with no Google sign-in is refused when it is made (SIGN_IN_NOT_OFFERED);
  *     one kept from before Google was switched off is accepted the ordinary way.
  *   2026-12-17 — An outsider publishes and follows nothing in the node's name (EXTERNAL_ACCOUNT), and nothing is written.
@@ -35,7 +36,7 @@ import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { randomBytes } from 'node:crypto';
 import { hashInviteToken } from '../src/services/invitations.js';
-import { isExternalAccount } from '../src/services/account/external.js';
+import { isExternalAccount, externalMarkOf } from '../src/services/account/external.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
 
@@ -190,6 +191,24 @@ try {
         const account = await findMemberAccount(C.storage, `${eve.name}@${H_ID}`);
         assert(!!account && !(await isExternalAccount(C.storage, account.ownerName)), 'the account that was here before is not made an outsider');
         // An account made for an invitation with days is one (the password case of the first D.1 test).
+    });
+
+    await test('D.1: a later invitation lengthens an outsider\'s days and adds its organism', async () => {
+        const frank = await registerOwner(H.baseUrl, `outfrank${stamp}`);
+        const home = { sign_in: 'home', home: `${frank.name}@${H_ID}` };
+        const first = await invite({ email: `frank-${stamp}@example.test`, ...home, external_days: 7 });
+        const frankIn = await signInThrough(H, C, frank.token);
+        assert(frankIn.status === 200, `frank signs in on C: ${frankIn.status}`);
+        assert((await accept(first, {}, frankIn.body.data.token)).status === 200, 'frank joins for 7 days');
+        const account = await findMemberAccount(C.storage, `${frank.name}@${H_ID}`);
+        const week = await externalMarkOf(C.storage, account!.ownerName);
+        assert(!!week && Date.parse(week.until) < Date.now() + 8 * 86_400_000, `an outsider for 7 days: ${JSON.stringify(week)}`);
+        const second = await C.json(`/v1/organisms/${otherOrg}/invitations/email`, { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ orgRole: 'member', email: `frank-${stamp}@example.test`, ...home, external_days: 90 }) });
+        assert(second.status === 201, `the second invitation: ${second.status} ${JSON.stringify(second.body?.error)}`);
+        const token = new URL(second.body.data.accept_url).searchParams.get('token') as string;
+        assert((await accept(token, {}, frankIn.body.data.token)).status === 200, 'frank joins the second organism');
+        const longer = await externalMarkOf(C.storage, account!.ownerName);
+        assert(!!longer && Date.parse(longer.until) > Date.now() + 80 * 86_400_000 && longer.organisms.includes(otherOrg), `the days are 90 and the second organism is on the mark: ${JSON.stringify(longer)}`);
     });
 
     await test('D.2: a person of P gets a member account on C but no session; their forwarded call of the named tool reaches C, another tool is refused', async () => {
