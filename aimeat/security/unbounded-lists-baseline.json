@@ -9,7 +9,6 @@
     "listAgents": "DEBT: AgentRepository.listAgents() reads the whole table, with no limit or cursor",
     "listAgentV2PushConfigs": "DEBT: AgentV2MessagingRepository.listAgentV2PushConfigs(owner, principal) returns every match for its scope, with no limit or cursor",
     "listAppDraftFilenames": "DEBT: AppRepository.listAppDraftFilenames(ownerGaii) returns every match for its scope, with no limit or cursor",
-    "listAppForks": "DEBT: AppRepository.listAppForks(sourceOwnerGaii, sourceFilename) returns every match for its scope, with no limit or cursor",
     "listAppGrants": "DEBT: AppGrantRepository.listAppGrants() reads the whole table, with no limit or cursor",
     "listAppGrantsByOwner": "DEBT: AppGrantRepository.listAppGrantsByOwner(owner) returns every match for its scope, with no limit or cursor",
     "listAppPurchasesByBuyer": "DEBT: AppMarketplaceRepository.listAppPurchasesByBuyer(buyerGaii) returns every match for its scope, with no limit or cursor",

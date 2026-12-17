@@ -8,12 +8,14 @@
  *   status, and the tree keeps its shape and its counts.
  *     - Attack: a visitor with no account reads the public root's lineage and forks list and learns
  *       neither the name of a fork open only to signed-in people nor that of a fork the operator hid;
- *       another owner's agent over MCP (aimeat_app_manage action lineage) does not learn the hidden one.
+ *       another owner's agent over MCP (aimeat_app_manage action lineage) does not learn the hidden one;
+ *       the hidden fork's owner, who is not the operator, cannot lift the hide.
  *     - Usage kept: each fork's owner sees their own fork named, a signed-in account sees the fork for
  *       signed-in people named, the operator sees every fork named, and a public grandchild under a
  *       restricted fork is still named, under its placeholder parent.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-lineage-nodes
  * @version-history
+ *   2026-12-16 — The hidden fork's owner's attempt to lift the hide is refused, then read back.
  *   2026-12-16 — Initial (security review portion 22).
  */
 import { BASE, assert, finish, json as harnessJson, test, type JsonResponse } from './helpers/harness.js';
@@ -107,6 +109,16 @@ await test('ATTACK: another owner\'s agent over MCP does not learn the hidden fo
     assert(!r.isError, `lineage over MCP: ${r.text.slice(0, 200)}`);
     assert(!r.text.includes(HIDDEN) && !r.text.includes(carol.name), `the hidden fork is not named: ${r.text.slice(0, 300)}`);
     assert(r.text.includes(SIGNED), `the fork for signed-in people is named for a signed-in account: ${r.text.slice(0, 300)}`);
+});
+
+await test('ATTACK: the hidden fork\'s owner, who is not the operator, cannot lift the hide, and the visitor still does not learn it', async () => {
+    const lift = await json(`/v1/admin/apps/${carol.name}/${HIDDEN}/moderate`, { method: 'POST', token: carol.token, body: JSON.stringify({ hidden: false }) });
+    assert(lift.status === 403 && lift.body?.error?.code === 'ACCESS_DENIED', `carol lifted the hide: ${lift.status} ${short(lift.body)}`);
+    // Read-back: the fork is still hidden from a visitor, and still hidden for its owner.
+    const l = await lineage();
+    assert(!named(l.body.data, HIDDEN) && !named(l.body.data, carol.name), `the hidden fork is still not named: ${short(l.body.data?.nodes)}`);
+    const own = ((await lineage(carol.token)).body.data.nodes as any[]).find(n => n.filename === HIDDEN);
+    assert(own?.status === 'hidden', `the fork is still hidden: ${short(own)}`);
 });
 
 console.log('\nUsage kept');

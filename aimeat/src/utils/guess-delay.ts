@@ -19,6 +19,9 @@
  *   await waitOutGuesses(wrong, 10);            // 0 ms under the limit, then 250 ms per guess over, 2 s at most
  *   const out = await checkGuessedSecret({ kind, windowMs, item: { key, limit: 10 }, caller: { key: callerKey, limit: 10 } }, () => same(a, b));
  * @version-history
+ *   v1.1.1 — 2026-12-16 — checkGuessedSecret takes the caller's and the secret's count before the
+ *     comparison and gives both back on a match; read first and counted after, wrong guesses sent at
+ *     the same moment were all compared and none waited (security review portion 22, change-prover).
  *   v1.1.0 — 2026-12-16 — checkGuessedSecret: the one check the share unlock, the pickup code and the
  *     app access code ask; the app access code had no count at all (security review portion 22,
  *     F-b23b94a075, Q2).
@@ -71,21 +74,34 @@ export type GuessOutcome = 'match' | 'wrong' | 'too-many';
 
 /**
  * The one check of a secret a caller guesses (a share password, a pickup code, an app's access code):
- * a caller past its limit is refused before anything is compared; otherwise the secret's own count
- * decides the wait (waitOutGuesses), `matches` compares, and a miss is counted against both. A delay
- * alone does not slow guesses sent in parallel, so the caller's hard limit is what bounds them; the
- * secret's count never refuses, so the right secret always opens for a caller under its limit.
+ * the check is counted against the caller first, and a caller past its limit is refused before
+ * anything is compared; then it is counted against the secret, whose earlier misses decide the wait
+ * (waitOutGuesses), and `matches` compares. A match gives both counts back, so only misses stay
+ * counted. A delay alone does not slow guesses sent in parallel, so the caller's hard limit is what
+ * bounds them; the secret's count never refuses, so the right secret always opens for a caller under
+ * its limit.
  */
 export async function checkGuessedSecret(check: GuessedSecret, matches: () => boolean | Promise<boolean>): Promise<GuessOutcome> {
   const counter = windowCounter(check.kind);
-  const now = Date.now();
+  // Each count is taken BEFORE the comparison and given back on a match. Read first and counted
+  // after, checks sent at the same moment all passed the read before any count landed: forty wrong
+  // codes from one caller were all compared, and none of them waited (security review portion 22,
+  // change-prover). The counter's bump is one atomic statement, so each check sees its own place.
   if (check.caller) {
-    const mine = await counter.read(check.caller.key);
-    if (mine && mine.expiresAt > now && mine.count >= check.caller.limit) return 'too-many';
+    const mine = await counter.bump(check.caller.key, { windowMs: check.windowMs });
+    if (mine.count > check.caller.limit) {
+      await counter.release(check.caller.key);
+      return 'too-many';
+    }
   }
-  await waitOutGuesses(await counter.read(check.item.key), check.item.limit, now);
-  if (await matches()) return 'match';
-  if (check.item.countMiss !== false) await counter.bump(check.item.key, { windowMs: check.windowMs });
-  if (check.caller) await counter.bump(check.caller.key, { windowMs: check.windowMs });
+  const countsItem = check.item.countMiss !== false;
+  const item = countsItem ? await counter.bump(check.item.key, { windowMs: check.windowMs }) : await counter.read(check.item.key);
+  // The wait is that of the wrong guesses before this one, as when the count was read.
+  await waitOutGuesses(item && countsItem ? { count: item.count - 1, expiresAt: item.expiresAt } : item, check.item.limit);
+  if (await matches()) {
+    if (countsItem) await counter.release(check.item.key);
+    if (check.caller) await counter.release(check.caller.key);
+    return 'match';
+  }
   return 'wrong';
 }

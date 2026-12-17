@@ -9,12 +9,14 @@
  *
  *   Attack: after the hide, the app's product list and membership page answer 404, a product purchase,
  *   a membership bought without an account, a checkout membership line and a checkout app-tool line
- *   are refused before anything is kept, and the owner's shopping feed leaves the app's products out.
+ *   are refused before anything is kept, the owner's shopping feed leaves the app's products out, and
+ *   the seller, who is not the operator, cannot lift the hide.
  *   Usage kept: a membership bought before the hide renews; a product purchase and a membership
  *   purchase opened before the hide are completed; the owner's other app, not hidden, sells its
  *   products, its membership and its tool as before, and the feed lists its product.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-hidden-sale
  * @version-history
+ *   2026-12-16 — 1f: the seller's own attempt to lift the hide is refused, then read back.
  *   2026-12-16 — Initial (security review portion 22).
  */
 import { runSubscriptionRenewals } from '../src/commerce/subscriptions.js';
@@ -156,6 +158,15 @@ try {
   await test('1e. ATTACK: the owner\'s shopping feed leaves the hidden app\'s product out', async () => {
     const skus = await feedSkus();
     assert(!skus.includes(productSku(CLUB)), `the hidden app's product is not in the feed: ${short(skus)}`);
+  });
+
+  await test('1f. ATTACK: the seller, who is not the operator, cannot lift the hide, and the club still sells nothing', async () => {
+    const lift = await json(`/v1/admin/apps/${seller.name}/${CLUB}/moderate`, { method: 'POST', headers: auth(seller.token),
+      body: JSON.stringify({ hidden: false }) });
+    expectRefusal(lift, 403, 'ACCESS_DENIED');
+    // Read-back: the club is still hidden.
+    expectRefusal(await json(`${appBase(CLUB)}/products`), 404, 'NOT_FOUND');
+    assert(!(await feedSkus()).includes(productSku(CLUB)), 'the hidden app\'s product is still out of the feed');
   });
 
   console.log('\n2. What was bought before the hide, and the owner\'s other app');
