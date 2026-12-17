@@ -7,8 +7,10 @@
  *   (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava; the design Jouni approved
  *   on 2026-10-30 at https://claude.ai/artifact/AXHWuhXrXGvi3oHg1QVNCt).
  *
- *   ONE DECISION PER AGENT. An agent's runner and its wake command are held under one hash on the
- *   computer, so they are allowed or stopped together, and the page shows them in one row.
+ *   ONE DECISION PER HASH. An agent's runner and its wake command are held under one hash on the
+ *   computer, so they are allowed or stopped together, and the page shows them in one row. Several
+ *   agents can report the same hash, each with its own command text; the row then names each agent
+ *   above its own commands, says that one decision covers all of them, and which agent asked.
  *
  *   EVERY CHOICE SAYS WHAT IT DOES, on its own line, because a button that starts a program on a
  *   computer is not a button to guess about.
@@ -20,6 +22,9 @@
  * @structure MachinePrograms({ c, onChanged }) · programsPrompt()
  * @usage html`<${MachinePrograms} c=${connector} onChanged=${load} />`
  * @version-history
+ *   v1.1.0 — 2026-12-17 — One row per hash: agents that report the same program are shown together, each
+ *     named above its own command text, with the agent that asked (decision 2026-12-17, F-9a22ea9dc4).
+ *     A hash one agent reports looks as before.
  *   v1.0.1 — 2026-12-12 — An agent's name opens it on the Agents page (/v1/home?agents=1&a=<name>).
  *   v1.0.0 — 2026-10-31 — Initial (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
  */
@@ -90,15 +95,22 @@ export function MachinePrograms({ c, onChanged }) {
     finally { setBusy(''); }
   };
 
-  // One row per agent: its runner and wake command share one hash and one decision.
+  // One row per hash: an agent's runner and wake command share one hash, and so may several agents,
+  // each with the command text it reported. One decision covers every agent under the hash, so the
+  // row names each agent above its own commands (decision 2026-12-17, F-9a22ea9dc4).
   const groups = [];
   for (const row of c.programs) {
-    const g = groups.find((x) => x.agent === row.agent && x.hash === row.hash);
-    if (g) g.rows.push(row); else groups.push({ agent: row.agent, hash: row.hash, rows: [row] });
+    const g = groups.find((x) => x.hash === row.hash);
+    if (g) g.rows.push(row); else groups.push({ hash: row.hash, rows: [row] });
   }
+  const agentLink = (agent) => html`<a href=${`${HOME}?agents=1&a=${encodeURIComponent(agent)}`}>${agent}</a>`;
+  const commandLines = (list) => list.map((row) => html`<${FactLine} key=${`${row.agent}:${row.use}`} sub=${purposeWords(row.use)}><code class="code-inline">${row.command}</code><//>`);
 
-  const rows = groups.map(({ agent, hash, rows: list }) => {
+  const rows = groups.map(({ hash, rows: list }) => {
     const first = list[0];
+    const agents = [...new Set(list.map((row) => row.agent))];
+    const agent = agents.join(', ');
+    const shared = agents.length > 1;
     // Each choice is its button with what it does under it, one choice per line.
     const allow = html`
       <${FactLine} sub=${p('allowDoes', 'The computer takes the program into use at its next connection, usually within a minute. {agent} starts working with it.').replace('{agent}', agent)}>
@@ -111,12 +123,16 @@ export function MachinePrograms({ c, onChanged }) {
         <${Action} small control disabled=${!!busy} onClick=${() => decide(hash, 'deny')}>${first.status === 'allowed' ? p('stop', 'Stop allowing it') : p('deny', "Don't allow")}<//>
       <//>`;
     return {
-      key: `${agent}:${hash}`,
-      k: html`<a href=${`${HOME}?agents=1&a=${encodeURIComponent(agent)}`}>${agent}</a>`,
+      key: hash,
+      k: shared ? agents.map((a, i) => html`${i ? ', ' : ''}${agentLink(a)}`) : agentLink(agents[0]),
       state: first.status === 'waiting' ? 'attention' : undefined,
       v: html`
         <${Stack} gap="small">
-          ${list.map((row) => html`<${FactLine} key=${row.use} sub=${purposeWords(row.use)}><code class="code-inline">${row.command}</code><//>`)}
+          ${shared
+            ? agents.map((a) => html`<div key=${a}>${agentLink(a)}</div>${commandLines(list.filter((row) => row.agent === a))}`)
+            : commandLines(list)}
+          ${shared && html`<span>${p('shared', 'These agents have the same program on this computer. The command of each agent shows under its name. One decision applies to all of them.')}</span>`}
+          ${shared && first.status === 'waiting' && first.asked_by && html`<span>${p('askedBy', '{agent} asked for your approval.').replace('{agent}', first.asked_by)}</span>`}
           <div>${statusMark(first)}</div>
           <span>${originWords(first)}${first.applied ? '' : ' ' + p('notYet', 'The computer takes your decision into use at its next connection.')}</span>
           ${first.status === 'waiting' && html`${allow}${deny}`}

@@ -23325,6 +23325,8 @@
         "fromYou": "Sallit ohjelman täällä {when}.",
         "allowedPlain": "Tietokone käynnistää ohjelman.",
         "notYet": "Tietokone ottaa päätöksesi käyttöön, kun se on seuraavan kerran yhteydessä.",
+        "shared": "Näillä agenteilla on sama ohjelma tällä tietokoneella. Kunkin agentin komento näkyy sen nimen alla. Yksi päätös koskee niitä kaikkia.",
+        "askedBy": "Agentti {agent} pyysi hyväksyntääsi.",
         "allow": "Salli",
         "allowDoes": "Tietokone ottaa ohjelman käyttöön, kun se on seuraavan kerran yhteydessä, yleensä minuutin sisällä. Agentti {agent} alkaa tehdä työtä sen avulla.",
         "deny": "Älä salli",

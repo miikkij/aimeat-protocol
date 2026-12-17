@@ -26,6 +26,10 @@
  *   const out = await reportAgentPrograms(ctx, caller, req.body);            // PUT /v1/agents/:name/programs
  *   const out = await setProgramDecision(ctx, { caller }, id, hash, 'allow'); // PUT /v1/agents/v2/connectors/:id/programs/:hash
  * @version-history
+ *   v1.2.0 — 2026-12-17 — The question about a program records the agent whose report filed it
+ *     (ProgramAsk.agent); the owner reads every agent's text under the hash, each named, on the
+ *     computer's rows and in the question (programs-view.ts programTextsOf). The decision stays per hash
+ *     (decision-a-connector-program-question-records-the-agent-that-asked, F-9a22ea9dc4).
  *   v1.1.0 — 2026-12-16 — A report keeps the connector's decisions and questions within PROGRAM_ASKS_MAX
  *     (programs-view.ts boundProgramAsks; security review portion 21, F-9fedb13a90).
  *   v1.0.0 — 2026-10-31 — Initial (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
@@ -151,7 +155,8 @@ export async function reportAgentPrograms(ctx: Ctx, caller: CallerContext, body:
     if (!open || effectiveState(open) !== 'awaiting_owner') {
       const requestId = await askOwner(ctx, caller, installId, agent, stored.p);
       if (requestId) {
-        ask = { decision: null, decided_at: null, request_id: requestId };
+        // The question records the agent whose report filed it (decision 2026-12-17, F-9a22ea9dc4).
+        ask = { decision: null, decided_at: null, request_id: requestId, agent };
         await mutateConnector(ctx, caller.owner, installId, (rec) => {
           rec.program_asks = boundProgramAsks({ ...(rec.program_asks ?? {}), [stored.p.hash]: rec.program_asks?.[stored.p.hash]?.decision ? rec.program_asks[stored.p.hash] : ask! }, rec.programs ?? {});
           return { write: true, result: null };

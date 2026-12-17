@@ -8,9 +8,11 @@
  *   connect-tunnel/cross-process.ts:tunnel-control-lost-event-unbounded). The manager here is process
  *   B on a node with several processes: no event reaches it, the credential check answers what the
  *   storage now says, and the timer is what applies it. A valid connector keeps its socket and its
- *   deliveries across the rounds; with one process per node (the default) no round runs.
+ *   deliveries across the rounds; with one process per node (the default) the round runs too
+ *   (decision 2026-12-17).
  * @usage cd aimeat && pnpm exec vitest run test/unit/connect-tunnel-recheck.test.ts
  * @version-history
+ *   2026-12-17 -- The one-process test asserts the decided behaviour: a round runs there too (F-16a2f031d7).
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08b round 15).
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
@@ -130,11 +132,14 @@ describe('the uses that stay as they were', () => {
     expect(b.frames(b.ws, 'deliver').map(f => f.id)).toEqual([id]);
   });
 
-  it('one process per node, the default: no round runs', async () => {
+  // Decision 2026-12-17 (F-16a2f031d7): the round runs on a node with one process too. This test
+  // asserted that no round ran there; it now asserts the decided behaviour.
+  it('one process per node, the default: a round runs, and an ended credential is detached', async () => {
     const b = await processB();
     revoked.add(RAW);
-    await vi.advanceTimersByTimeAsync(HELD_IDENTITY_RECHECK_MS * 3);
-    expect(checked).toHaveLength(0);
-    expect(b.mgr.isConnected(AGENT)).toBe(true);
+    await vi.advanceTimersByTimeAsync(HELD_IDENTITY_RECHECK_MS);
+    expect(checked.filter(t => t === RAW)).toHaveLength(1);
+    expect(b.mgr.isConnected(AGENT)).toBe(false);
+    expect(b.mgr.isConnected(OTHER)).toBe(true);
   });
 });

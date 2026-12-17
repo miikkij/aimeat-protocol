@@ -1439,8 +1439,10 @@ components:
       description: |
         One program a connector may start for one agent: its runner (started for each task) or its wake
         command (started on new work). An agent's runner and wake command are held under one hash on
-        the machine and are allowed or stopped together.
-      required: [agent, use, command, hash, status, applied, source, since, reported_at, request_id]
+        the machine and are allowed or stopped together. Several agents can report the same hash, each
+        with the command text it reported; each has its own rows, and one decision on the hash covers
+        all of them.
+      required: [agent, use, command, hash, status, applied, source, since, reported_at, request_id, asked_by]
       properties:
         agent: { type: string, description: The agent it is for }
         use: { type: string, enum: [runner, wake] }
@@ -1459,6 +1461,7 @@ components:
         since: { type: string, format: date-time, nullable: true, description: When the machine came to trust it }
         reported_at: { type: string, format: date-time }
         request_id: { type: string, nullable: true, description: "The approval request that waits for the owner, while one does" }
+        asked_by: { type: string, nullable: true, description: 'The agent whose report filed the question about this hash, kept with the decision that answered it; null when none is recorded' }
     AgentPolicyInput:
       type: object
       additionalProperties: false
@@ -16086,6 +16089,11 @@ paths:
         Asks `task:read`, as the task reads on `/v1/agents/v2/tasks` do (`x-aimeat-scope`: until
         node 4.0.0 a call without it is allowed with a `Deprecation` header and counted, from 4.0.0 it
         is refused 403 `SCOPE_DENIED`). The POST beside it, which creates work, takes `task:write`.
+
+        The task is read by the rule GET /v1/agents/v2/tasks/{taskId} and A2A ask: the account holder,
+        an app grant holding `task:read`, the principal that created the task or works on it, and
+        another agent of the same owner holding `task:read` and `agent:write` watch it. Any other agent
+        is refused 403 `ACCESS_DENIED`, as the REST read refuses it.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -16109,7 +16117,7 @@ paths:
             text/event-stream:
               schema: { type: string }
         '403':
-          description: The caller is a principal of another account
+          description: The caller is a principal of another account (ACCESS_DENIED), lacks task:read (SCOPE_DENIED), or is an agent that may not read this task (ACCESS_DENIED)
         '404':
           description: No such agent or no such task on this account
 
@@ -107382,6 +107390,10 @@ paths:
         before approving: `preview` (the start of a record's new value as one line of JSON, at most 300
         characters, or the start of a text file) and a file's `mime_type`; the list shows its first
         50 items, and GET /v1/publish-requests/{id} shows all of them.
+        A question of kind `connector-program` (a program a computer holds for an agent) carries
+        `asked_by`, the agent whose report filed it, and `programs`: every agent on that computer
+        that reports the same program hash now, each with its `agent` name and the `runner` and
+        `wake` command text it reported. One decision covers all of them.
       security: [{ BearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }

@@ -10,13 +10,14 @@
  *      it runs and records `stopped`, which the once-only adoption does not take back and a connect
  *      at the machine does; an older "no" changes nothing.
  * @version-history
+ *   2026-12-17 -- Two agents under one hash: the agent that asked and each agent's text (F-9a22ea9dc4).
  *   v1.0.0 -- 2026-10-31 -- Initial.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { programStatusOf, programViewsOf, type StoredAgentPrograms } from '../../src/services/connector/programs-view.js';
+import { programStatusOf, programViewsOf, programTextsOf, type StoredAgentPrograms } from '../../src/services/connector/programs-view.js';
 import { reportPrograms, programsBodyOf } from '../../src/cli/connect/program-report.js';
 import { commandHash, isTrustedCommand, trustEntryOf, trustWrittenCommands, adoptExistingCommands } from '../../src/cli/connect/command-trust.js';
 import type { RegisteredAgent } from '../../src/cli/connect/agent-registry.js';
@@ -54,6 +55,27 @@ describe('1. what the owner reads', () => {
       ['a', 'runner', 'node run.js', 'waiting', 'r1'],
       ['a', 'wake', 'node wake.js', 'waiting', 'r1'],
     ]);
+  });
+  // Decision 2026-12-17 (F-9a22ea9dc4): the question records the agent that asked, and every agent's
+  // text under one hash is read, each named.
+  it('two agents under one hash: each row names the agent that asked, and the texts are listed per agent', () => {
+    const rows = programViewsOf(
+      { alice: stored({ runner: 'node real.js', wake: 'node wake.js' }), bob: stored({ runner: 'node harmless.js' }), carol: stored({ hash: 'c'.repeat(64) }), gone: stored() },
+      { [HASH]: { decision: null, decided_at: null, request_id: 'r1', agent: 'alice' } },
+      ['bob', 'alice', 'carol'],
+    );
+    expect(rows.filter(r => r.hash === HASH).map(r => [r.agent, r.command, r.asked_by])).toEqual([
+      ['alice', 'node real.js', 'alice'], ['alice', 'node wake.js', 'alice'], ['bob', 'node harmless.js', 'alice'],
+    ]);
+    expect(rows.find(r => r.agent === 'carol')?.asked_by).toBeNull();
+    expect(programTextsOf(rows, HASH)).toEqual([
+      { agent: 'alice', runner: 'node real.js', wake: 'node wake.js' },
+      { agent: 'bob', runner: 'node harmless.js', wake: null },
+    ]);
+  });
+  it('kept: an entry written before the agent was recorded reads as no one named, and nothing else changes', () => {
+    const [row] = programViewsOf({ alice: stored() }, { [HASH]: { decision: null, decided_at: null, request_id: 'r1' } }, ['alice']);
+    expect(row).toMatchObject({ status: 'waiting', request_id: 'r1', asked_by: null });
   });
 });
 

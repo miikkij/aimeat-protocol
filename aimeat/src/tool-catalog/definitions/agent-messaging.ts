@@ -5,6 +5,8 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-17 — aimeat_connector_program_set's description: agents that report one hash are decided
+ *     together, and the person is told every agent and command under it (decision 2026-12-17, F-9a22ea9dc4).
  *   2026-12-13 — aimeat_handbook_get's `tier` names "tours" and "tours/<id>", the guided tours of the
  *     node's own pages (services/handbooks/page-tours.ts).
  *   2026-12-13 — aimeat_agent_identities: the agent's identities in other systems (list, report, verify by
@@ -489,7 +491,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_connector_program_set',
-        description: "Allow or stop a program one of the account's computers may start for an agent. aimeat_connector_list shows each computer's `programs`: the agent, the command, whether it is the runner (started for each task) or the wake command (started on new work), its `hash`, and its `status`: allowed, waiting (the person has not decided) or declined. A computer starts only programs that are allowed; one that came with the settings on that computer waits for the person. Use it when the person tells you to allow or stop a program, or when work they ask for needs a program that waits: then ask them first, in plain words, naming the command and the computer. `decision` 'allow' lets the computer start it from its next connection; 'deny' stops it there, and the computer keeps it until it is allowed again. The runner and the wake command of one agent share one hash and are decided together. Say \"computer\" and its name to the person, never its id or the hash.",
+        description: "Allow or stop a program one of the account's computers may start for an agent. aimeat_connector_list shows each computer's `programs`: the agent, the command, whether it is the runner (started for each task) or the wake command (started on new work), its `hash`, and its `status`: allowed, waiting (the person has not decided) or declined. A computer starts only programs that are allowed; one that came with the settings on that computer waits for the person. Use it when the person tells you to allow or stop a program, or when work they ask for needs a program that waits: then ask them first, in plain words, naming the command and the computer. `decision` 'allow' lets the computer start it from its next connection; 'deny' stops it there, and the computer keeps it until it is allowed again. The runner and the wake command of one agent share one hash and are decided together. Several agents on one computer can report the same hash, each with its own command text, and one decision covers all of them: before asking the person, name every agent under that hash and the command each one reported (`asked_by` names the agent whose report asked). Say \"computer\" and its name to the person, never its id or the hash.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Allow or Stop a Program on a Computer', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

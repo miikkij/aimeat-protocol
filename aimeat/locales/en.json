@@ -22408,6 +22408,8 @@
         "fromYou": "You allowed it here {when}.",
         "allowedPlain": "The computer starts it.",
         "notYet": "The computer takes your decision into use at its next connection.",
+        "shared": "These agents have the same program on this computer. The command of each agent shows under its name. One decision applies to all of them.",
+        "askedBy": "{agent} asked for your approval.",
         "allow": "Allow",
         "allowDoes": "The computer takes the program into use at its next connection, usually within a minute. {agent} starts working with it.",
         "deny": "Don't allow",

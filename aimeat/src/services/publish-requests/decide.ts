@@ -19,6 +19,9 @@
  * @structure PublishViewer · listPublishRequestsFor · readPublishRequestFor · decidePublishRequest
  * @usage const out = await decidePublishRequest({ storage, config }, viewer, id, 'approve');
  * @version-history
+ *   v1.10.0 — 2026-12-17 — A question about a program on a computer is read with every agent's text under
+ *     its hash, each named (`programs`), and the agent that asked (`asked_by`), in the list and read alone
+ *     (apply-connector-program.ts connectorProgramDetail; decision 2026-12-17, F-9a22ea9dc4).
  *   v1.9.0 — 2026-12-14 — An approval of a grouped request (`public-update`) that names the revision of
  *     the list it was shown is refused with 409 REQUEST_CHANGED when an item joined or got new content
  *     since; nothing is applied, the request keeps waiting and its notice shows the list as it is now.
@@ -60,8 +63,20 @@ import { accountGhii } from './ask.js';
 import { requestCapRefusal } from './cap-recheck.js';
 import { publicUpdateRevision } from './public-update-types.js';
 import { refreshPublicUpdateNotice } from './public-update-notice.js';
+import { connectorProgramDetail } from './apply-connector-program.js';
 
-const fail = (status: number, code: string, message: string): PublishRequestFail => ({ ok: false, status, code, message });
+/**
+ * A request as it is read: summarizePublishRequest, and for a question about a program on a computer,
+ * every agent's text under its hash, each named, and the agent that asked (connectorProgramDetail).
+ */
+async function requestAsRead(ctx: PublishStoreCtx, ownerGhii: string, r: PublishRequest, now = Date.now(), opts: { allItems?: boolean } = {}) {
+  const summary = summarizePublishRequest(r, now, opts);
+  if (r.kind !== 'connector-program') return summary;
+  const detail = await connectorProgramDetail(ctx, ownerGhii, r);
+  return detail ? { ...summary, ...detail } : summary;
+}
+
+const fail =(status: number, code: string, message: string): PublishRequestFail => ({ ok: false, status, code, message });
 
 /** Who is reading or deciding: the session's caller object, and an app grant's `owner/filename`. */
 export interface PublishViewer {
@@ -81,12 +96,13 @@ function visibleTo(ctx: PublishStoreCtx, v: PublishViewer, r: PublishRequest): b
 
 export async function listPublishRequestsFor(ctx: PublishStoreCtx, viewer: PublishViewer) {
   if (outside(viewer)) return fail(403, 'ACCESS_DENIED', NO_REQUESTS_HERE);
-  const all = await listPublishRequests(ctx.storage, accountGhii(viewer.caller.owner, ctx.config.nodeId));
+  const ownerGhii = accountGhii(viewer.caller.owner, ctx.config.nodeId);
+  const all = await listPublishRequests(ctx.storage, ownerGhii);
   const mine = all.filter(r => visibleTo(ctx, viewer, r));
   const now = Date.now();
   return {
     ok: true as const,
-    requests: mine.map(r => summarizePublishRequest(r, now)),
+    requests: await Promise.all(mine.map(r => requestAsRead(ctx, ownerGhii, r, now))),
     waiting: mine.filter(r => effectiveState(r, now) === 'awaiting_owner').length,
   };
 }
@@ -126,14 +142,14 @@ export async function readPublishRequestFor(ctx: PublishStoreCtx, viewer: Publis
   if (!where) {
     // The one who asked reads its own question in the account it asked, as pending until it is
     // answered (the approval standard, rule 3; secaudit2026oct26 round 8c, a cortex's new holder).
-    const asked = typeof account === 'string' && account.trim()
-      ? await readPublishRequest(ctx.storage, accountGhii(account.trim(), ctx.config.nodeId), id) : null;
-    if (asked && askedBy(viewer, asked)) return { ok: true as const, request: summarizePublishRequest(asked) };
+    const askedIn = typeof account === 'string' && account.trim() ? accountGhii(account.trim(), ctx.config.nodeId) : null;
+    const asked = askedIn ? await readPublishRequest(ctx.storage, askedIn, id) : null;
+    if (asked && askedIn && askedBy(viewer, asked)) return { ok: true as const, request: await requestAsRead(ctx, askedIn, asked) };
     return fail(404, 'NOT_FOUND', 'No such request on this account.');
   }
   const r = await readPublishRequest(ctx.storage, where.ghii, id);
   if (!r || (where.foreign ? !operatorsQuestion(r) : !visibleTo(ctx, viewer, r))) return fail(404, 'NOT_FOUND', 'No such request on this account.');
-  return { ok: true as const, request: summarizePublishRequest(r, Date.now(), { allItems: true }) };
+  return { ok: true as const, request: await requestAsRead(ctx, where.ghii, r, Date.now(), { allItems: true }) };
 }
 
 /**

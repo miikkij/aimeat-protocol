@@ -25,6 +25,9 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-17 -- The held identities are checked again every HELD_IDENTITY_RECHECK_MS on a node with one process
+ *     too, so a session ended by its id, a deleted or re-keyed ecosystem app and an ended MCP OAuth grant close
+ *     the tunnel socket; these ends call no tunnel hook (decision 2026-12-17, F-16a2f031d7).
  *   2026-12-17 -- The subscription limit is asked again after the access read, so subscribe frames sent
  *     together cannot pass it side by side (change-prover run of security review portion 21).
  *   2026-12-16 -- A dm.inbound push and the backlog's messages carry the content risk marks the inbox read
@@ -156,7 +159,6 @@ import { spaceKeyOf, coerceSpaceRef, spaceRefWithinLimit, SPACE_SUBSCRIPTIONS_MA
 import { revokeByTokenId, revokeByGaii, revokeByOwner, type GaiiCutReason, type OwnerCutWhy } from './connect-tunnel/revocation.js';
 import { tellOtherProcesses, listenToOtherProcesses, type TunnelControlTarget } from './connect-tunnel/cross-process.js';
 import { recheckHeldIdentities, HELD_IDENTITY_RECHECK_MS } from './connect-tunnel/recheck.js';
-import { singleProcess } from './process-lease.js';
 // One identity's entry in the connection map: a pure extraction (max-file-lines, 2026-10-02).
 import { tunnelHolderRefusal, type ConnectConnection } from './connect-tunnel/connection.js';
 import { emitTunnelSocketOpened, emitTunnelSocketClosed } from './connect-tunnel/hooks.js';
@@ -186,7 +188,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
   /** Per-identity in-flight cap and response-size cap — a shared wire needs what a private one did not. */
   private fairness: Fairness;
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
-  /** Several processes: the timer that checks the held identities again (./connect-tunnel/recheck.ts). */
+  /** Every node: the timer that checks the held identities again (./connect-tunnel/recheck.ts). */
   private recheckInterval: ReturnType<typeof setInterval> | null = null;
   private rechecking = false;
   private readonly loopbackBase: string;
@@ -828,9 +830,11 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       this.stats.activeConnections = this.connections.size;
     }, checkInterval);
     logger.info('Connect tunnel heartbeat monitor started', { checkInterval, offlineThreshold });
-    // Several processes per node: a revocation or a stop told by a tunnelControl event that was lost
-    // is applied here within HELD_IDENTITY_RECHECK_MS (./connect-tunnel/recheck.ts). One process: no timer.
-    if (!singleProcess(this.config) && !this.recheckInterval) {
+    // Every node, one process or several: a credential that ended without telling this manager (a
+    // session ended by id, an ecosystem app deleted or connected again, an MCP OAuth grant ended), or a
+    // revocation or a stop whose tunnelControl event was lost, is applied here within
+    // HELD_IDENTITY_RECHECK_MS (./connect-tunnel/recheck.ts; decision 2026-12-17).
+    if (!this.recheckInterval) {
       // process-local: each process checks the sockets it holds itself; the decisions are read from storage.
       this.recheckInterval = setInterval(() => { void this.recheckHeld(); }, HELD_IDENTITY_RECHECK_MS);
       this.recheckInterval.unref?.();

@@ -22,10 +22,12 @@
  * @structure aguiRouter(config, storage)
  * @usage app.use(aguiRouter(config, storage));
  * @version-history
+ *   v1.3.0 — 2026-12-17 — The watch (GET) asks readV2Task, the read rule REST and A2A ask: an agent holding
+ *     task:read alone is refused another principal's task 403 ACCESS_DENIED; the worker on the task, the
+ *     task's creator, the account holder and an agent with task:read and agent:write watch it as before
+ *     (decision-the-ag-ui-task-watch-asks-the-same-read-rule-as-rest-and-a2a, 2026-12-17).
  *   v1.2.0 — 2026-12-16 — SECURITY: a run ends when the request's credential ends; it went on for up to
- *     ten minutes after a revoke (the AG-UI twin of F-2f84610792, security review portion 21). Who may
- *     watch which task is unchanged: e2e-agent-v2-agui asserts that an agent holding task:read watches
- *     another principal's task, which the A2A and REST reads refuse (a question for the developer).
+ *     ten minutes after a revoke (the AG-UI twin of F-2f84610792, security review portion 21).
  *   v1.1.2 — 2026-11-21 — A client that leaves aborts the run: the abort listens on the response's close.
  *   v1.1.1 — 2026-10-20 — The GET comment no longer says "No scope" above a route that asks task:read.
  *   v1.1.0 — 2026-10-12 — requireRestScope (auth/rest-scope-gate.ts): task:read on GET /v1/agui/:owner/:agent/:taskId. Allowed with the Deprecation headers before 4.0.0, refused from it (wish-rest-reitit-ilman-scope-tarkistusta-agentti-p-see-kaikkeen).
@@ -38,7 +40,7 @@ import type { Storage, AgentRecord } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { error } from '../middleware/envelope.js';
 import { buildGAII } from '../utils/gaii.js';
-import { createTask } from '../services/agent/v2-tasks-ops.js';
+import { createTask, readV2Task } from '../services/agent/v2-tasks-ops.js';
 import { streamTaskAsAgui } from '../services/agui-run.js';
 import { credentialHoldsFor, bearerOf } from '../auth/stream-credential.js';
 import type { Principal } from '../services/agent/v2-messaging-ops.js';
@@ -155,7 +157,7 @@ export function aguiRouter(config: AimeatConfig, storage: Storage): Router {
   //
   // A browser that reloaded, or a second screen. A read, so the word is task:read
   // (requireRestScope); the agent must belong to the caller's own account, and the task is read
-  // under that account.
+  // under that account by the classic task rule (readV2Task).
   router.get('/v1/agui/:owner/:agent/:taskId', requireAuth(), requireRestScope('task:read'), async (req, res) => {
     const agent = await findAgent(req);
     if (!agent) {
@@ -169,14 +171,17 @@ export function aguiRouter(config: AimeatConfig, storage: Storage): Router {
     }
     const auth: Principal = { sub: req.auth!.sub, owner: req.auth!.owner, roles: req.auth!.roles ?? [] };
     const taskId = req.params.taskId as string;
-    const task = await storage.getAgentV2Task(auth.owner, taskId);
-    if (!task) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such task on this account.'));
+    // The read rule GET /v1/agents/v2/tasks/:taskId and A2A ask (readV2Task, mayReadV2Task): an agent
+    // watches the tasks it created or works on, another agent's with task:read and agent:write
+    // (decision 2026-12-17). Its status, code and reason are passed through.
+    const read = await readV2Task(storage, config.nodeId, req.auth!, taskId);
+    if (!read.ok) {
+      res.status(read.status).json(error(config.nodeId, read.code, read.message));
       return;
     }
 
     openStream(res);
-    await pump(res, req, auth, taskId, task.contextId, randomUUID());
+    await pump(res, req, auth, taskId, read.value.contextId, randomUUID());
   });
 
   return router;

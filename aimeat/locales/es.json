@@ -23322,6 +23322,8 @@
         "fromYou": "Permitiste el programa aquí {when}.",
         "allowedPlain": "La computadora inicia el programa.",
         "notYet": "La computadora aplica tu decisión la próxima vez que se conecte.",
+        "shared": "Estos agentes tienen el mismo programa en esta computadora. El comando de cada agente aparece bajo su nombre. Una sola decisión vale para todos.",
+        "askedBy": "{agent} pidió tu aprobación.",
         "allow": "Permitir",
         "allowDoes": "La computadora pone el programa en uso la próxima vez que se conecte, por lo general en menos de un minuto. {agent} empieza a trabajar con él.",
         "deny": "No permitir",

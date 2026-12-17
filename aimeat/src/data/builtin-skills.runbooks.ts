@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-17 -- manage-my-agents: agents that report one program hash share one decision, so
+ *     the person is told every agent and command under it (decision 2026-12-17, F-9a22ea9dc4).
  *   2026-12-16 -- node-operations: aimeat_admin_agents answers the permissions each agent's owner approved,
  *     and an agent's own morsel balance is 0 (portion 17, coherence C7).
  *   2026-12-15 -- manage-my-agents: a private record read without memory:read-as-owner answers
@@ -333,7 +335,9 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
     a computer the name they use for it. Each computer's \`programs\` says which programs it may
     start for its agents (status \`allowed\`) and which wait for them (\`waiting\`): before planning
     work that needs one that waits or was stopped, ask them in plain words, naming the command and
-    the computer, and decide with \`aimeat_connector_program_set\` only on their answer. When \`aimeat_connector_list\` answers
+    the computer, and decide with \`aimeat_connector_program_set\` only on their answer. Several agents
+    can report the same program \`hash\`, each with its own command, and one decision covers all of
+    them: name every agent and its command under that hash when you ask. When \`aimeat_connector_list\` answers
     \`tunnel_enabled: false\`, this AIMEAT takes no computers yet and theirs is not at fault: say that
     the people who run it must turn on computer connections and restart it, and offer to ask them at
     \`support@operators\`. With its model choice set to this node (\`aimeat_crew_llm_set\` with

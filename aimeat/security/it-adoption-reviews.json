@@ -173,7 +173,7 @@
       "digest": "sha256:2fc4b3dc16cf3dfd1f4003ed"
     },
     "08-threat-model.md": {
-      "reviewedOn": "2026-12-15",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "docs/security/threat-model.md",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -181,9 +181,10 @@
         "aimeat/src/services/content/risk-read.ts",
         "aimeat/src/utils/app-csp.ts",
         "aimeat/src/services/html-page.ts",
-        "aimeat/src/services/visibility/analytics-tags.ts"
+        "aimeat/src/services/visibility/analytics-tags.ts",
+        "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:df6937fc5c54c1220b4d4c62"
+      "digest": "sha256:e6539e6fe9f96c353d7c79a8"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-15",
@@ -544,7 +545,8 @@
       "aimeat/src/services/content/risk-read.ts": "a54497e0a2a57e61",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
-      "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7"
+      "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
+      "aimeat/src/services/connect-tunnel/recheck.ts": "9a3d123222bbb3a0"
     },
     "09-hardening-guide.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",

@@ -15,6 +15,8 @@
  * @structure PROGRAMS_DECIDED · recordProgramDecision · tellConnector
  * @usage await recordProgramDecision(ctx, owner, installId, hash, 'allowed');
  * @version-history
+ *   v1.2.0 — 2026-12-17 — A decision keeps the agent whose report filed the question (ProgramAsk.agent;
+ *     decision 2026-12-17, F-9a22ea9dc4).
  *   v1.1.0 — 2026-12-16 — The decisions are kept within PROGRAM_ASKS_MAX (programs-view.ts
  *     boundProgramAsks; security review portion 21, F-9fedb13a90).
  *   v1.0.0 — 2026-10-31 — Initial (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
@@ -48,7 +50,9 @@ export async function recordProgramDecision(
 ): Promise<boolean> {
   const done = await mutateConnector(ctx, owner, installId, (rec) => {
     if (!Object.values(rec.programs ?? {}).some(p => p.hash === hash)) return { write: false, result: false };
-    rec.program_asks = boundProgramAsks({ ...(rec.program_asks ?? {}), [hash]: { decision, decided_at: new Date().toISOString(), request_id: null } }, rec.programs ?? {});
+    // The agent whose report filed the question stays with the decision that answers it (F-9a22ea9dc4).
+    const agent = rec.program_asks?.[hash]?.agent ?? null;
+    rec.program_asks = boundProgramAsks({ ...(rec.program_asks ?? {}), [hash]: { decision, decided_at: new Date().toISOString(), request_id: null, agent } }, rec.programs ?? {});
     return { write: true, result: true };
   });
   if (!done) return false;

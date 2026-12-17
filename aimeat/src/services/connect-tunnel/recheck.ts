@@ -2,9 +2,10 @@
  * @file src/services/connect-tunnel/recheck.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description On a node with several processes, the tunnel identities this process holds are checked
- *   again on a timer, so a revocation or a stop another process decided is in force here within
- *   HELD_IDENTITY_RECHECK_MS even when its tunnelControl event was lost.
+ * @description On every node, the tunnel identities this process holds are checked again on a timer, so
+ *   a credential that ended without telling the tunnel (a session ended by its id, an ecosystem app
+ *   deleted or connected again, an MCP OAuth grant ended), and a revocation or a stop another process
+ *   decided whose tunnelControl event was lost, are in force here within HELD_IDENTITY_RECHECK_MS.
  *
  *   WHY. Round 14 applies each decision on the process that made it and tells the others with one
  *   tunnelControl event (./cross-process.ts). The bus delivers at most once: a send that fails is
@@ -24,12 +25,20 @@
  *   deleted or rekeyed agent and an erased or deactivated account are read from storage each round.
  *   For an agent, its record's stop flag; a change is applied as a stop or start
  *   event would apply it. A credential that still holds is left as it is, so a valid connector sees
- *   no difference. With one process per node (the default) no timer runs.
+ *   no difference.
+ *
+ *   ONE PROCESS TOO. Only a revocation that calls the manager (a raw token revoked, an agent deleted,
+ *   moved or rekeyed, an account deactivated) closes a socket at once. A session ended by its id
+ *   (DELETE /v1/auth/sessions/:id), an ecosystem app deleted or re-keyed and an MCP OAuth grant ended
+ *   call no tunnel hook, so on a node with one process the socket kept receiving the agent's task
+ *   payloads, message envelopes and record wakes until the connector disconnected (F-16a2f031d7;
+ *   decision 2026-12-17). The round runs on every node: one credential check per held identity.
  * @structure HELD_IDENTITY_RECHECK_MS · HeldIdentity · RecheckTarget · recheckHeldIdentities(storage, held, target)
  * @usage
- *   // in ConnectTunnelManager, on a node with several processes
+ *   // in ConnectTunnelManager, on every node
  *   await recheckHeldIdentities(this.storage, [...this.connections.values()], this);
  * @version-history
+ *   2026-12-17 -- The round runs on a node with one process too (decision 2026-12-17, F-16a2f031d7).
  *   v1.0.0 -- 2026-11-08 -- Initial (secaudit2026nov08b round 15).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -38,7 +47,7 @@ import { isStopped } from '../agent/stop-rules.js';
 import { REGISTRY_RESYNC_MS } from '../bus-relay.js';
 import { logger } from '../../utils/logger.js';
 
-/** How often a process of a node with several processes checks the identities it holds: the registries' bound. */
+/** How often a process checks the identities it holds: the registries' bound. */
 export const HELD_IDENTITY_RECHECK_MS = REGISTRY_RESYNC_MS;
 
 /** What the check reads of one held identity. */

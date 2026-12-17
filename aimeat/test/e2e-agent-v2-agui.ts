@@ -14,6 +14,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-agui
  * @version-history
+ *   2026-12-17 — The watch asks the read rule REST and A2A ask (decision 2026-12-17): an agent holding
+ *     task:read alone is refused another principal's task 403 ACCESS_DENIED, where this suite asserted
+ *     200; kept: the worker on the task and an agent with task:read and agent:write watch it.
  *   v1.0.0 — 2026-09-01 — Initial, with the feature.
  *   v1.1.0 — 2026-10-12 — The narrow-agent test asks the node which release it runs
  *     (helpers/node-release.ts). "A read needs no scope" is the 3.x statement and stays as it was;
@@ -298,7 +301,7 @@ async function run(): Promise<void> {
         assert(anon.status === 401, `and no credential is 401, got ${anon.status}`);
     });
 
-    await test('an agent whose scopes do not carry task:write cannot start a run, but may watch (3.x: a read needs no scope; 4.0.0: a read needs task:read, 403 SCOPE_DENIED without it)', async () => {
+    await test('an agent whose scopes do not carry task:write cannot start a run (3.x: a read needs no scope; 4.0.0: a read needs task:read, 403 SCOPE_DENIED without it, and task:read alone does not watch another principal\'s task)', async () => {
         const start = await json(`/v1/agui/${a.owner}/${worker.name}`, {
             method: 'POST', headers: { Authorization: `Bearer ${reader.token}` },
             body: JSON.stringify({ messages: [{ id: 'z', role: 'user', content: 'start something' }] }),
@@ -319,17 +322,45 @@ async function run(): Promise<void> {
             `4.0.0: a read without task:read must be 403 SCOPE_DENIED, got ${refused.status} ${JSON.stringify(refused.body?.error)}`);
         assert(/task:read/.test(String(refused.body?.error?.message)), `the refusal names the word: ${refused.body?.error?.message}`);
 
-        // ... and an agent holding task:read and not task:write still cannot start a run, but may watch.
+        // ... and an agent holding task:read and not task:write still cannot start a run.
         const watcher = await addAgent(a.owner, a.ownerToken, 'agui-watcher', ['task:read']);
         const watcherStart = await json(`/v1/agui/${a.owner}/${worker.name}`, {
             method: 'POST', headers: { Authorization: `Bearer ${watcher.token}` },
             body: JSON.stringify({ messages: [{ id: 'z2', role: 'user', content: 'start something' }] }),
         });
         assert(watcherStart.status === 403, `task:read alone starts no run, got ${watcherStart.status}`);
+        // Decision 2026-12-17 (decision-the-ag-ui-task-watch-asks-the-same-read-rule-as-rest-and-a2a): the
+        // watch asks the read rule REST and A2A ask (readV2Task). This task is between the owner and the
+        // worker, so an agent with task:read alone is refused it, as the REST read refuses it. This
+        // assertion said "may watch, 200" before the decision.
         const watching = await openAgui(`/v1/agui/${a.owner}/${worker.name}/${taskId}`, watcher.token);
-        assert(watching.status === 200, `an agent with task:read may watch, got ${watching.status} ${JSON.stringify(watching.body)}`);
+        assert(watching.status === 403 && watching.body?.error?.code === 'ACCESS_DENIED',
+            `task:read alone may not watch another principal's task, got ${watching.status} ${JSON.stringify(watching.body?.error)}`);
         watching.stream?.close();
-        await watching.stream?.done;
+        const restRead = await json(`/v1/agents/v2/tasks/${taskId}`, { headers: { Authorization: `Bearer ${watcher.token}` } });
+        assert(restRead.status === 403 && restRead.body?.error?.code === 'ACCESS_DENIED',
+            `and the REST read gives the same answer, got ${restRead.status} ${JSON.stringify(restRead.body?.error)}`);
+        // Read back: the refusal changed nothing, the owner still reads the task as completed.
+        const ownerRead = await json(`/v1/agents/v2/tasks/${taskId}`, { headers: authA });
+        assert(ownerRead.status === 200 && ownerRead.body?.data?.task?.status === 'completed',
+            `the owner still reads the task, got ${ownerRead.status} ${ownerRead.body?.data?.task?.status}`);
+    });
+
+    await test('kept: the worker on the task, and an agent with task:read and agent:write, may watch it', async () => {
+        const asWorker = await openAgui(`/v1/agui/${a.owner}/${worker.name}/${taskId}`, worker.token);
+        assert(asWorker.status === 200, `the worker watches its own task, got ${asWorker.status} ${JSON.stringify(asWorker.body)}`);
+        const workerDone = await asWorker.stream!.waitFor('RUN_FINISHED');
+        assert(!!workerDone, 'and hears it finish');
+        asWorker.stream!.close();
+        await asWorker.stream!.done;
+
+        const manager = await addAgent(a.owner, a.ownerToken, 'agui-manager', ['task:read', 'agent:write']);
+        const asManager = await openAgui(`/v1/agui/${a.owner}/${worker.name}/${taskId}`, manager.token);
+        assert(asManager.status === 200, `an agent with task:read and agent:write watches a sibling's task, got ${asManager.status} ${JSON.stringify(asManager.body)}`);
+        const managerDone = await asManager.stream!.waitFor('RUN_FINISHED');
+        assert(!!managerDone, 'and hears it finish');
+        asManager.stream!.close();
+        await asManager.stream!.done;
     });
 
     await test('the same work reads over A2A, which is what makes this a projection', async () => {

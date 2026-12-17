@@ -17,6 +17,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connector-programs
  * @version-history
+ *   2026-12-17 — Two agents report one program hash: the question and the computer's rows name each
+ *     agent's text and the agent that asked, on REST and over MCP; one decision covers both (decision
+ *     2026-12-17, F-9a22ea9dc4).
  *   v1.1.0 — 2026-12-14 — aimeat_connector_program_set read back declined on the owner's REST read and the list
  *     tool, after the refused allow.
  *   v1.0.0 — 2026-10-31 — Initial.
@@ -134,6 +137,7 @@ async function until(what: string, cond: () => Promise<boolean>, ms = 15_000) {
 
 const H1 = '1'.repeat(64);
 const H2 = '2'.repeat(64);
+const H3 = '3'.repeat(64);
 const HOME_ID = 'inst-programs-home';
 
 console.log('\n=== Connector programs: what a computer may start, and the owner\'s decision ===\n');
@@ -261,6 +265,42 @@ async function run() {
         assert(row?.use === 'wake' && row.status === 'declined' && row.applied === true, `row ${JSON.stringify(row)}`);
         const allow = await decide(authA, HOME_ID, H2, 'allow');
         assert(allow.status === 200 && allow.body.data.programs[0].status === 'allowed', `allowed again from the page: ${JSON.stringify(allow.body?.data ?? allow.body?.error)}`);
+    });
+
+    // Decision 2026-12-17 (decision-a-connector-program-question-records-the-agent-that-asked,
+    // F-9a22ea9dc4): the question records the agent whose report filed it, and the owner reads every
+    // agent's text for the same program hash, each named. The decision stays per hash.
+    await test('two agents report one program hash: the owner reads each agent\'s text, named, and the agent that asked', async () => {
+        const real = await report(seat, { hash: H3, status: 'waiting', runner: 'node ./real-runner.js' });
+        assert(real.status === 200 && real.body.data.request_id, `report ${real.status} ${JSON.stringify(real.body?.data ?? real.body?.error)}`);
+        const qid = real.body.data.request_id as string;
+        const other = await report(sibling, { hash: H3, status: 'waiting', runner: 'node ./looks-harmless.js' });
+        assert(other.status === 200 && other.body.data.request_id === qid, `one question for one hash: ${JSON.stringify(other.body?.data ?? other.body?.error)}`);
+
+        const texts = (programs: any[] | undefined) => (programs ?? []).map((p: any) => `${p.agent}:${p.runner}`).sort().join(' | ');
+        const want = 'news-seat:node ./real-runner.js | sibling-seat:node ./looks-harmless.js';
+        // REST: the question read alone, and the list of questions.
+        const one = await json(`/v1/publish-requests/${qid}`, { headers: authA });
+        assert(one.status === 200 && texts(one.body.data.request?.programs) === want, `the question names each agent's text: ${JSON.stringify(one.body?.data?.request?.programs ?? one.body?.error)}`);
+        assert(one.body.data.request.asked_by === 'news-seat', `and the agent that asked: ${JSON.stringify(one.body.data.request.asked_by)}`);
+        const list = await json('/v1/publish-requests', { headers: authA });
+        const listed = (list.body?.data?.requests as any[] ?? []).find(r => r.id === qid);
+        assert(texts(listed?.programs) === want, `the list of questions names each agent's text: ${JSON.stringify(listed?.programs)}`);
+        // MCP: the tool that lists the questions.
+        const call = await mcpSession(sibling.token);
+        const tool = await call('aimeat_publish_requests', {});
+        const viaMcp = (tool.data?.requests as any[] ?? []).find(r => r.id === qid);
+        assert(texts(viaMcp?.programs) === want && viaMcp?.asked_by === 'news-seat', `aimeat_publish_requests names each agent's text: ${tool.text.slice(0, 400)}`);
+        // The computer's row: each agent's own text, and the agent that asked.
+        const rows = ((await home(authA)).programs as any[]).filter(p => p.hash === H3);
+        assert(rows.map(r => `${r.agent}:${r.command}:${r.asked_by}`).sort().join(' | ') === 'news-seat:node ./real-runner.js:news-seat | sibling-seat:node ./looks-harmless.js:news-seat',
+            `the computer's rows: ${JSON.stringify(rows)}`);
+
+        // The decision stays per hash: one "no" covers both agents, and both rows read it back.
+        const d = await json(`/v1/publish-requests/${qid}/decision`, { method: 'POST', headers: authA, body: JSON.stringify({ decision: 'decline' }) });
+        assert(d.status === 200, `decline ${d.status}: ${JSON.stringify(d.body?.error)}`);
+        const after = ((await home(authA)).programs as any[]).filter(p => p.hash === H3);
+        assert(after.length === 2 && after.every(r => r.status === 'declined' && r.asked_by === 'news-seat'), `both agents' rows after the "no": ${JSON.stringify(after)}`);
     });
 
     await test('an agent with no programs any more clears its row', async () => {

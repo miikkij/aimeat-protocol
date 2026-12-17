@@ -237,7 +237,7 @@
       "digest": "sha256:11cf63f6056b921424b45f1d"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:dbe508e244f746b4be70e333"
+      "digest": "sha256:d29e7968bd4289b7ca339808"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-16",
@@ -396,7 +396,7 @@
       "digest": "sha256:05b3760355d7e1bcfa05292f"
     },
     "21. Standards the node speaks": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/security/protocol-versions.json",
         "aimeat/src/routes/wellknown.ts",
@@ -407,7 +407,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:a4d96f3e04c45e184992e4c5"
+      "digest": "sha256:65dc8d0177286d56875a0a12"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-12-13",
@@ -1157,7 +1157,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "c1d16834d23b1cdd",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "9da8f295e44f65e0",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "abb2efa534fe1126",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",
@@ -1393,7 +1393,7 @@
       "aimeat/security/protocol-versions.json": "674a0bab946fce8c",
       "aimeat/src/routes/wellknown.ts": "7afad90f324116d4",
       "aimeat/src/routes/a2a.ts": "ce206968a754afa0",
-      "aimeat/src/routes/agui.ts": "59d31c56363b7308",
+      "aimeat/src/routes/agui.ts": "2ac032b5f2a216d1",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",
       "aimeat/src/services/oasf-projection.ts": "6fc5ca010c15aac5",
       "aimeat/src/mcp/oauth-metadata.ts": "3879e08b584ee474",

@@ -19,11 +19,21 @@
  *   when it is newer than the machine's own trust of it (`since`): a person who runs `aimeat connect`
  *   at the machine after saying no on the node has changed their mind there.
  *
+ *   WHO ASKED. Several agents on one connector can report the same hash, each with the command text it
+ *   chose, and one decision covers all of them. So a question records the agent whose report filed it
+ *   (ProgramAsk.agent), every row names that agent (ProgramView.asked_by), and the question as the
+ *   owner reads it lists every agent's text under the hash, each named (programTextsOf). A report of
+ *   another agent's hash with harmless-looking text no longer stands alone in front of the owner
+ *   (decision 2026-12-17, F-9a22ea9dc4).
+ *
  *   Pure: no storage, no request. connector-registry.ts stores the fields and calls programViewsOf.
  * @structure PROGRAM_ASKS_MAX · boundProgramAsks · StoredAgentPrograms · ProgramAsk · ProgramView ·
- *   programStatusOf · programViewsOf
+ *   programStatusOf · programViewsOf · ProgramText · programTextsOf
  * @usage const views = programViewsOf(rec.programs, rec.program_asks, liveAgents, approveUrl);
  * @version-history
+ *   v1.2.0 — 2026-12-17 — ProgramAsk.agent, ProgramView.asked_by and programTextsOf: a question records the
+ *     agent that asked, and the owner reads every agent's text under one hash, each named (decision
+ *     2026-12-17, F-9a22ea9dc4).
  *   v1.1.0 — 2026-12-16 — PROGRAM_ASKS_MAX and boundProgramAsks: the connector's decisions and
  *     questions are kept within a number, the ones no agent reports any more dropped first (security
  *     review portion 21, F-9fedb13a90).
@@ -84,6 +94,11 @@ export interface ProgramAsk {
   decided_at: string | null;
   /** The approval request that asked the owner, while one is filed. */
   request_id: string | null;
+  /**
+   * The agent whose report filed the question about this hash, by name. Kept with the decision that
+   * answers it. Absent on an entry written before 2026-12-17, and on a decision made with no question.
+   */
+  agent?: string | null;
 }
 
 /** One program as the owner and their agents read it. */
@@ -101,6 +116,8 @@ export interface ProgramView {
   reported_at: string;
   /** The approval request that waits for the owner, when one does. */
   request_id: string | null;
+  /** The agent whose report filed the question about this hash, or null when none is recorded. */
+  asked_by: string | null;
 }
 
 /** The status of one agent's programs, and whether the machine already acts on it. */
@@ -131,9 +148,32 @@ export function programViewsOf(
     if (!p) continue;
     const ask = asks?.[p.hash];
     const { status, applied } = programStatusOf(p, ask);
-    const base = { agent, hash: p.hash, status, applied, source: p.source, since: p.since, reported_at: p.reported_at, request_id: status === 'waiting' ? ask?.request_id ?? null : null };
+    const base = { agent, hash: p.hash, status, applied, source: p.source, since: p.since, reported_at: p.reported_at, request_id: status === 'waiting' ? ask?.request_id ?? null : null, asked_by: ask?.agent ?? null };
     if (p.runner) out.push({ ...base, use: 'runner', command: p.runner });
     if (p.wake) out.push({ ...base, use: 'wake', command: p.wake });
+  }
+  return out;
+}
+
+/** One agent's command text under a hash, as the owner reads it in the question. */
+export interface ProgramText {
+  agent: string;
+  runner: string | null;
+  wake: string | null;
+}
+
+/**
+ * Every agent of a connector's program rows (programViewsOf: the agents that live on it now) that
+ * reports `hash`, by name, with the command text each reported. One decision on the hash covers all
+ * of them, so the question about it shows all of them. In the rows' order, which is by agent name.
+ */
+export function programTextsOf(rows: readonly ProgramView[], hash: string): ProgramText[] {
+  const out: ProgramText[] = [];
+  for (const row of rows) {
+    if (row.hash !== hash) continue;
+    let text = out.find(x => x.agent === row.agent);
+    if (!text) { text = { agent: row.agent, runner: null, wake: null }; out.push(text); }
+    text[row.use] = row.command;
   }
   return out;
 }
