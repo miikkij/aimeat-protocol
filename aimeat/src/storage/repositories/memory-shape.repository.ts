@@ -22,6 +22,9 @@
  * @structure InboxCounts · InboxRowOpts · KeyShapeOpts · MemoryShapeRepository
  * @usage implemented by both storage providers (methods/memory-shape.ts); called through Storage.
  * @version-history
+ *   2026-12-16 — KeyShapeOpts.valueContains and .includeArchived: the app delete's AI settings step reads
+ *     only the records that name the app's filename, archived ones included (security review portion 23,
+ *     F-824f202dd5).
  *   v1.1.0 — 2026-12-03 — KeyShapeOpts.infix and .valueEquals: the skills registry reads only the
  *     manifests it answers with (an app's bound skills, an organism's workspace skills) instead of a
  *     2000-row window of every row under the prefix, which cut late-sorting skills without a word.
@@ -67,6 +70,18 @@ export interface KeyShapeOpts {
    * such field, never matches.
    */
   valueEquals?: { field: string; value: string };
+  /**
+   * Only rows whose value, as its JSON text, holds this literal text (case-sensitive), compared in
+   * SQL. A coarse filter that may select more rows than the caller wants, never fewer, for a literal
+   * that JSON writes unescaped (letters, digits, `.`, `_`, `-`): an app's filename that a record names
+   * as a key or a value (services/app/delete-sweep.ts). An empty string selects every row.
+   */
+  valueContains?: string;
+  /**
+   * Archived rows too. An archived row is still resolvable by its key (getMemory), so a sweep that
+   * cleans what names a removed thing reaches it as well; rows in the bin stay out.
+   */
+  includeArchived?: boolean;
 }
 
 export interface MemoryShapeRepository {

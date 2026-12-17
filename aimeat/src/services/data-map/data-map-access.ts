@@ -12,6 +12,8 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-16 — Another person's read of an app's map asks services/app/visibility.ts mayViewApp, which
+ *     asks the app's audience too; the copy here did not (security review portion 23, C3).
  *   2026-12-15 — readMap refuses machinery, leaves, held or elsewhere sent as anything but a list,
  *     naming the row it holds; it stored an empty list with no word (ninth walk, 15.12).
  *   2026-12-08 — readMap keeps `space.rows`, the row spaces the app's users append to, with their
@@ -60,8 +62,9 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryWriteCaller } from '../memory/write.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { operatorOverride, type OperatorAuth } from '../operator/override.js';
-import { appListingOf, type AppRecord } from '../../storage/types/apps.js';
+import type { OperatorAuth } from '../operator/override.js';
+import type { AppRecord } from '../../storage/types/apps.js';
+import { mayViewApp } from '../app/visibility.js';
 import { readAppDataMap, writeAppDataMap } from './data-map-store.js';
 import { checkMap, stampFor, type MapCheck } from './data-map-check.js';
 import { DATA_MAP_SPEC, type AiActStatement, type DataMap, type DataMapStamp, type InvitesStatement, type RegistersStatement } from './data-map-types.js';
@@ -259,23 +262,18 @@ async function aiActQuestions(
 }
 
 /**
- * Whether somebody other than the app's owner may read this app's map. The gates are the app's own,
- * as the app read routes apply them (routes/apps/read.ts, routes/apps/legal.ts,
- * services/app/config.ts): an app an operator hid, an app behind an access code and an unlisted app
- * are the owner's and an operator's; an app listed to the community is also every signed-in member's
- * of this node; a listed app is everyone's. The operator's read of another person's private map
- * writes the operator trail, as the app read does.
+ * Whether somebody other than the app's owner may read this app's map: whoever may see the app's
+ * detail (services/app/visibility.ts mayViewApp, the rule aimeat_app_get asks), which applies the
+ * app's own gates as the app read routes do: the hide, the access code, the listing and the app's
+ * audience. The operator's read of another person's private map writes the operator trail. This
+ * was a copy of that rule without the audience, so an app opened to one organism gave its map to a
+ * request with no token (security review portion 23, C3).
  */
 async function mayReadMap(
   storage: Storage, config: AimeatConfig, caller: DataMapCaller | null, record: AppRecord,
 ): Promise<boolean> {
-  const listing = appListingOf(record);
-  const open = !record.operatorHidden && !record.accessCode;
-  if (open && listing === 'listed') return true;
-  if (open && listing === 'community' && caller?.member === true) return true;
-  return operatorOverride(storage, config, caller?.auth ?? null, {
-    ownerOf: record.ownerName, area: 'app', action: 'read', subject: `${record.filename} data map`,
-  });
+  const viewer = caller ? { ownerName: caller.ownerName, member: caller.member === true, ...(caller.auth ? { auth: caller.auth } : {}) } : null;
+  return mayViewApp(storage, config, viewer, record, 'data map');
 }
 
 /**

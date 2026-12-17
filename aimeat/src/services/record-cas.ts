@@ -13,6 +13,8 @@
  * @usage await updateRecord(storage, 'package-entitlements', key, parse, cur => ({ ...cur, n: 1 }), { tag: 'x' });
  *   await updateMemoryRecord(storage, owner, key, rec => rec ? { tags: [...rec.tags, 't'] } : UNCHANGED);
  * @version-history
+ *   2026-12-16 — A change of updateMemoryRecord may set `trackable`, for a record that keeps its
+ *     history (an app's config values; security review portion 23, F-b9802553ae).
  *   2026-11-04 — No plain setMemory when the storage lacks setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on the Storage interface now (codebase analysis 2026-11-03, item D-e).
  *   v1.3.0 — 2026-10-19 — `opts.visibility` also takes a function of the stored record, for a caller
@@ -70,7 +72,7 @@ export async function updateRecord<T>(
 }
 
 /** What a `change` of updateMemoryRecord answers: the fields this write sets. */
-export type MemoryRecordChange = Partial<Pick<MemoryRecord, 'value' | 'visibility' | 'tags' | 'ttlHours' | 'groupId' | 'workspaceRef'>>;
+export type MemoryRecordChange = Partial<Pick<MemoryRecord, 'value' | 'visibility' | 'tags' | 'ttlHours' | 'groupId' | 'workspaceRef' | 'trackable'>>;
 
 /**
  * updateRecord for a caller that decides more than the value: `change` gets the stored record (null

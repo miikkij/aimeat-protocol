@@ -10,6 +10,8 @@
  * @structure ShapeHost · truthy · inboxWhere · keyShapeWhere · memoryShapeMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryShapeMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listAllMemoryByKeyShape takes `valueContains` and `includeArchived` (security review
+ *     portion 23, F-824f202dd5).
  *   v1.1.0 — 2026-12-03 — listAllMemoryByKeyShape takes `infix` and `valueEquals` (the skills
  *     registry's manifest reads; repositories/memory-shape.repository.ts).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item C7).
@@ -55,7 +57,9 @@ function inboxWhere(q: any, ownerGaii: string, prefix: string) {
 /** The filters of listAllMemory, for a key shape. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function keyShapeWhere(q: any, prefix: string, suffix: string, opts?: KeyShapeOpts) {
-  q = q.where('key', 'like', likeShape(prefix, suffix, opts?.infix)).where('archived', '=', false).where('deletedAt', 'is', null).where(live(new Date()));
+  q = q.where('key', 'like', likeShape(prefix, suffix, opts?.infix));
+  if (!opts?.includeArchived) q = q.where('archived', '=', false);
+  q = q.where('deletedAt', 'is', null).where(live(new Date()));
   if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
   const field = valueField(opts?.valueEquals?.field);
   if (field !== undefined) {
@@ -63,6 +67,8 @@ function keyShapeWhere(q: any, prefix: string, suffix: string, opts?: KeyShapeOp
     // The field is a literal (checked to be a plain identifier), as in truthy() above.
     q = q.where(sql<boolean>`("value" ->> ${sql.lit(field)}) = ${opts!.valueEquals!.value}`);
   }
+  // The value's JSON text; strpos is case-sensitive, as SQLite's instr.
+  if (opts?.valueContains) q = q.where(sql<boolean>`strpos("value"::text, ${opts.valueContains}) > 0`);
   q = q.orderBy('key').orderBy('ownerGaii');
   return opts?.limit !== undefined ? q.limit(opts.limit) : q;
 }

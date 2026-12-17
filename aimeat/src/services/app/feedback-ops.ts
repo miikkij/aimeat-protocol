@@ -25,6 +25,10 @@
  *   myAppsFeedbackFor · stampPendingFixes · feedbackItemView
  * @usage return sendAppOp(res, config.nodeId, await sendFeedbackFor(storage, config, req.auth!, refOf(req), req.body));
  * @version-history
+ *   2026-12-16 — An answer to feedback names a writer from another account in the line the giver
+ *     receives, and takes a send turn of the writer's account before anything is written (429
+ *     RATE_LIMITED past the limit); status lines without an answer stay exempt (security review
+ *     portion 23, F-8e29d26495, F-a7e64ca550). The filename rule is app-ref.ts APP_FILENAME_RE (remark 2).
  *   2026-12-16 — A caller outside the build reaches an app's feedback only where the app's audience
  *     admits them and the operator did not hide the app (news.ts appAudienceStanding), with the
  *     missing app's 404; the access code is not asked. An app's token is inside the build only on its
@@ -41,11 +45,11 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { emitChange } from '../event-bus.js';
 import { windowCounter } from '../ephemeral-claims.js';
-import { takeSendTurn } from '../message/send-limit.js';
+import { takeSendTurn, type SendTurn } from '../message/send-limit.js';
 import { conversationPath } from '../message/address.js';
 import { accountOf } from './members.js';
 import { resolveAppTarget } from './dev-grant.js';
-import { appNotFoundMessage, appDisplayName as bareName, appFilenameCandidates } from './app-ref.js';
+import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, appDisplayName as bareName, appFilenameCandidates } from './app-ref.js';
 import { addRoadmapEntry, removeRoadmapEntry } from './roadmap.js';
 import { actsForThisApp, appAudienceStanding } from './news.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
@@ -55,7 +59,7 @@ import {
   readAppFeedback, type AppFeedbackContext, type AppFeedbackItem, type FeedbackKind, type FeedbackStatus,
 } from './feedback.js';
 import {
-  feedbackPageUrl, feedbackSectionUrl, openingMessage, sendFeedbackOpening, sendFeedbackStatus, statusMessage,
+  feedbackPageUrl, feedbackSectionUrl, openingMessage, sendFeedbackOpening, sendFeedbackStatus, statusLineGoesOut, statusMessage,
   type FeedbackStatusLine, type SendingAgent,
 } from './feedback-notice.js';
 import { mintMessageProvenance } from '../message/provenance.js';
@@ -63,7 +67,6 @@ import { ProvenanceScopeError } from '../ai/provenance.js';
 import { parseDeclaredProvenanceInput } from '../ai/provenance-input.js';
 import type { DeclaredProvenance } from '../ai/provenance.js';
 
-const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dailyTurns = windowCounter('app-feedback');
 
@@ -385,7 +388,11 @@ export async function updateFeedbackFor(
     if (!duplicateOf || duplicateOf === id) return refuse(400, 'INVALID_INPUT', 'duplicate_of names the other item this one repeats.');
   }
 
-  const by = accountOf(resolveIdentity(caller, config.nodeId));
+  const principal = resolveIdentity(caller, config.nodeId);
+  const by = accountOf(principal);
+  // A builder of another account answers in the owner's name, so the line names them (F-8e29d26495).
+  const writerAccount = ownerGhiiOf(principal);
+  const writer = writerAccount !== app.ownerGaii ? writerAccount : undefined;
   /** The change, applied to one item: the same function for the line composed ahead and the write. */
   const applyTo = (i: AppFeedbackItem): void => {
     if (status !== undefined) {
@@ -406,11 +413,21 @@ export async function updateFeedbackFor(
   const ahead = { ...found.item };
   applyTo(ahead);
   const plannedLine = lineFor(found.item, ahead, !!reply);
-  const lineBody = plannedLine ? await statusMessage({ storage, config }, { app, item: ahead, line: plannedLine, ...(reply ? { reply } : {}) }) : undefined;
+  const lineBody = plannedLine
+    ? await statusMessage({ storage, config }, { app, item: ahead, line: plannedLine, ...(reply ? { reply } : {}), ...(writer ? { writer } : {}) })
+    : undefined;
   let prov: { id: string | undefined; store: () => Promise<void> } | undefined;
+  let turn: SendTurn | undefined;
   if (lineBody && reply) {
     const declared = parseDeclaredProvenanceInput(body.ai_provenance);
     if (!declared.ok) return refuse(400, 'INVALID_INPUT', `ai_provenance: ${declared.violations.map(v => `${v.path} ${v.message}`).join('; ')}`);
+    // An answer is words a person or their agent writes, so it takes a send turn of the writer's
+    // account, the owner's included, before anything is written (feedback-notice.ts; F-a7e64ca550).
+    if (statusLineGoesOut(found.item, app.ownerGaii)) {
+      const taken = takeSendTurn(writerAccount);
+      if (!taken.ok) return refuse(429, taken.code, taken.message, { retry_after_sec: taken.retryAfterSec });
+      turn = taken;
+    }
     const minted = await mintFor(storage, config, caller, lineBody, declared.declared, body.ai_provenance_id, 'app.feedback.reply');
     if (!minted.ok) return minted.refusal;
     prov = minted;
@@ -441,9 +458,10 @@ export async function updateFeedbackFor(
   if (line) {
     // The line composed ahead, unless another write in between changed which line this is.
     const delivered = await sendFeedbackStatus({ storage, config }, {
-      app, item: after!, ownerGhii: app.ownerGaii, line, ...(reply ? { reply } : {}),
+      app, item: after!, ownerGhii: app.ownerGaii, line, ...(reply ? { reply } : {}), ...(writer ? { writer } : {}),
       ...(line === plannedLine && lineBody ? { body: lineBody, ...(prov?.id ? { aiProvenanceId: prov.id } : {}) } : {}),
       ...(agent ? { agent } : {}),
+      ...(turn && reply ? { turn } : {}),
     });
     if (delivered && line === plannedLine) await prov?.store();
   }

@@ -31,6 +31,7 @@ e2e-app-prefix-owner-scope
 e2e-app-ref-bare-name
 e2e-app-roadmap
 e2e-app-screenshot-access
+e2e-app-services-gates
 e2e-app-side-read-gates
 e2e-app-space
 e2e-app-space-adopt

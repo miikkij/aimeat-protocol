@@ -22,6 +22,8 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-16 — appAgentInstances reads the agents of the two derived names, the author's agents and
+ *     the viewer's own, not the node's whole agent table (security review portion 23, F-7a0def8bfe).
  *   2026-12-16 — Deploy, status and instances answer the missing app's 404 to a caller the app's
  *     audience does not admit (read-gate.ts signInGateOf), so an app opened to signed-in people or to
  *     one organism gives nobody else its crew definition or a proposal made of it; the three take the
@@ -585,7 +587,17 @@ export async function appAgentInstances(
   const proposedName = proposedAgentName(agentName, appId);
   const own = viewer ? await findOwnBundledAgent({ storage, config: _config }, viewer, appId, agentName) : null;
   const ownGaii = own && (own.state === 'running' || own.state === 'stopped') ? own.agent.gaii : null;
-  const all = await storage.listAgents();
+  // Only the agents this read can answer with: the two derived names (any owner), the author's agent
+  // of the plain name, and the viewer's own. The whole agent table was read here on every request,
+  // signed in or not (security review portion 23, F-7a0def8bfe).
+  const [named, authors, ownAgent] = await Promise.all([
+    storage.listAgentsNamed([...new Set([deployedName, proposedName])]),
+    storage.getAgentsByOwner(app.ownerName),
+    ownGaii ? storage.getAgent(ownGaii) : Promise.resolve(null),
+  ]);
+  const byGaii = new Map<string, AgentRecord>();
+  for (const a of [...named, ...authors.filter(x => x.name === agentName), ...(ownAgent ? [ownAgent] : [])]) byGaii.set(a.gaii, a);
+  const all = [...byGaii.values()];
   const now = Date.now();
   const tunnels = nodeContext().tunnel;
   const derived = (a: AgentRecord) => a.name === deployedName || a.name === proposedName;

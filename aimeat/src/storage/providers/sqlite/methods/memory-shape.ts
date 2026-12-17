@@ -12,6 +12,8 @@
  * @structure ShapeHost · truthy · INBOX_WHERE · memoryShapeMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryShapeMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listAllMemoryByKeyShape takes `valueContains` and `includeArchived` (security review
+ *     portion 23, F-824f202dd5).
  *   v1.1.0 — 2026-12-03 — listAllMemoryByKeyShape takes `infix` and `valueEquals` (the skills
  *     registry's manifest reads; repositories/memory-shape.repository.ts).
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item C7).
@@ -77,7 +79,7 @@ export const memoryShapeMethods = {
 
   async listAllMemoryByKeyShape(this: ShapeHost, prefix: string, suffix: string, opts?: KeyShapeOpts): Promise<MemoryRecord[]> {
     // The filters, the order and the window of listAllMemory, for a key shape.
-    let sql = `SELECT * FROM memory WHERE key GLOB ? AND archived = 0 AND deletedAt IS NULL${LIVE_SQL}`;
+    let sql = `SELECT * FROM memory WHERE key GLOB ?${opts?.includeArchived ? '' : ' AND archived = 0'} AND deletedAt IS NULL${LIVE_SQL}`;
     const params: unknown[] = [globShape(prefix, suffix, opts?.infix), new Date().toISOString()];
     if (opts?.visibility) { sql += ' AND visibility = ?'; params.push(opts.visibility); }
     const field = valueField(opts?.valueEquals?.field);
@@ -88,6 +90,8 @@ export const memoryShapeMethods = {
       sql += ` AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.${field}') END) = ?`;
       params.push(opts!.valueEquals!.value);
     }
+    // The value column holds the JSON text; instr is case-sensitive.
+    if (opts?.valueContains) { sql += ' AND instr(value, ?) > 0'; params.push(opts.valueContains); }
     sql += ' ORDER BY key, ownerGaii';
     if (opts?.limit !== undefined) { sql += ' LIMIT ?'; params.push(opts.limit); }
     return (this.db.prepare(sql).all(...params) as Record<string, unknown>[]).map(r => this.deserializeMemory(r));

@@ -24,6 +24,8 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   2026-12-16 — The app grant is checked against the app as served (access-token.ts code mark;
+ *     security review portion 23, F-a87dd6fd14).
  *   v1.9.0 — 2026-12-12 — An app with its own icon image puts that picture in its manifest for
  *     purpose any and maskable, with the pixel size read from its header, in place of the emoji SVG
  *     and the apex PNGs, and serves it at /favicon.ico; Chrome installed such an app with the emoji.
@@ -134,7 +136,7 @@ export function registerAppOriginDocs(
     if (!deps.isRestricted(app)) return { app, restricted: false };
     // moveToCookie false: these are subresource requests, never a navigation to redirect.
     const grant = await originGrant(req, res, config, {
-      cookie: APP_ACCESS_COOKIE, path: '/', verify: t => appAccessGranted(t, app.ownerName, app.filename),
+      cookie: APP_ACCESS_COOKIE, path: '/', verify: t => appAccessGranted(t, app.ownerName, app.filename, app),
     }, { moveToCookie: false });
     return grant === 'granted' ? { app, restricted: true } : null;
   }

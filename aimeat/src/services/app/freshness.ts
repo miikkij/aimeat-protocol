@@ -25,6 +25,8 @@
  *   publish that changed the tools is when a skill breaks.
  * @structure appFreshnessFor(storage, config, caller, ref) · boundSkillIssues(storage, config, ownerName, filename)
  * @version-history
+ *   2026-12-16 — The target is dev-grant.ts buildTargetFor, the preamble three services repeated
+ *     (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
  *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-11-28 — The answer carries `acceptance_state`: accepted or not accepted at the live
@@ -35,18 +37,16 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { listSkillsByBinding, resolveSkillRef } from '../skills.js';
 import { skillToolFieldIssues } from '../skill/tool-fields.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
-import { resolveAppTarget } from './dev-grant.js';
+import { buildTargetFor } from './dev-grant.js';
 import { readAppDesignSpec, isDesignSpecStale } from './design-spec.js';
 import { acceptanceOf, criteriaCounts } from './acceptance-criteria.js';
 import { appDataMapId, appNotFoundMessage } from './app-ref.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 
-const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
 export interface BoundSkillFreshness {
   ref: string;
@@ -85,13 +85,7 @@ export async function boundSkillIssues(
 export async function appFreshnessFor(
   storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: { owner: string; filename: string },
 ): Promise<AppOpOutcome> {
-  if (!FILENAME_RE.test(ref.filename)) return refuse(400, 'INVALID_INPUT', 'Invalid filename.');
-  const t = await resolveAppTarget(storage, config, {
-    callerOwner: localAccountName(caller.owner),
-    requestedOwner: ref.owner === 'me' ? '' : ref.owner,
-    filename: ref.filename,
-    act: 'draft',
-  });
+  const t = await buildTargetFor(storage, config, caller, ref);
   if (!t.ok) return refuse(t.status, t.code, t.message);
   const app = await storage.getAppByOwnerName(t.ownerName, ref.filename);
   if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));

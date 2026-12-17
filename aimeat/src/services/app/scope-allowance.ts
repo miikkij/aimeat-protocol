@@ -35,6 +35,8 @@
  *   const words = await appAllowanceWords(storage, 'alice/notes.html');
  *   const asked = withAllowance(requested, words);
  * @version-history
+ *   2026-12-16 — The target asks dev-grant.ts buildTargetFor, the same preamble the design spec, the
+ *     freshness read and the structure plan ask (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
  *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-20 — Whether a file is an HTML app is isHtmlAppFile (services/app/app-ref.ts); no change in behaviour.
@@ -53,10 +55,10 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
+import { resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { equalAppId } from './record-keys.js';
-import { resolveAppTarget } from './dev-grant.js';
+import { buildTargetFor } from './dev-grant.js';
 import { changeScopeList } from '../scope/list-swap.js';
 import { recordAppAudit } from './audit.js';
 import { resolveCortexLib } from '../component/versions.js';
@@ -173,15 +175,9 @@ export async function keepWorkingAppsOnce(
   return kept;
 }
 
-const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
-
 /** The app this call names, in a bucket the caller may build in, or the refusal. */
 async function allowanceTarget(storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: { owner: string; filename: string }) {
-  if (!FILENAME_RE.test(ref.filename)) return refuse(400, 'INVALID_INPUT', 'Invalid filename.');
-  const t = await resolveAppTarget(storage, config, {
-    callerOwner: localAccountName(caller.owner), requestedOwner: ref.owner === 'me' ? '' : ref.owner,
-    filename: ref.filename, act: 'draft',
-  });
+  const t = await buildTargetFor(storage, config, caller, ref);
   if (!t.ok) return refuse(t.status, t.code, t.message);
   const app = await storage.getAppByOwnerName(t.ownerName, ref.filename);
   if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));

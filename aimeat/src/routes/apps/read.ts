@@ -9,6 +9,9 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-16 — The grant the redirect mints names the app's access code, and a grant is checked
+ *     against the code the app has now, so a changed or removed code ends it at once (security review
+ *     portion 23, F-a87dd6fd14).
  *   2026-12-16 — Security review portion 22, F-b23b94a075 and remark 7: the app's audience is asked
  *     before its access code, so a caller the audience refuses learns nothing about the code; a wrong
  *     code is counted per caller and per app (services/app/access-code.ts), and past ten in fifteen
@@ -544,7 +547,7 @@ export function registerReadRoutes(
                 && mayPassAppCode(callerOf(req, config.nodeId, storage), (await canonicalOwner(req)).owner, app, req.auth.app);
             // A grant from POST .../open or from this route's own redirect was minted after the code
             // was given, as the config read takes it (services/app/config.ts).
-            const granted = ownerPass || await appAccessGranted(req.query.access, app.ownerName, app.filename);
+            const granted = ownerPass || await appAccessGranted(req.query.access, app.ownerName, app.filename, current);
             // Counted per caller and per app (services/app/access-code.ts), after the owner's pass.
             const answer = granted ? 'match' : await appCodeMatches(current, code, { address: req.ip });
             if (answer !== 'match' && !(req.auth && await operatorReads())) {
@@ -659,7 +662,8 @@ export function registerReadRoutes(
                 res.redirect(301, target);
                 return;
             }
-            const grant = await generateAppAccessToken({ sub: app.ownerGaii, filename: app.filename });
+            // The grant names the code it was minted under, so a changed code ends it (access-token.ts).
+            const grant = await generateAppAccessToken({ sub: app.ownerGaii, filename: app.filename, accessCode: current.accessCode ?? null });
             const sep = target.includes('?') ? '&' : '?';
             // The app origin sends a browser here when it holds no usable grant, marking the hop
             // with ?unlock=1 (subdomains.ts unlockRedirect). Carrying the mark back onto the grant

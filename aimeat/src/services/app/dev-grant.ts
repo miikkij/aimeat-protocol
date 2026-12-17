@@ -37,10 +37,15 @@
  *   - isSharedApp — whether more than one person builds it, which is what the roadmap gate asks
  *   - listRightsHeldBy / listAppsBuiltFor — what somebody may build that is not theirs
  *   - resolveAppTarget — the seam: which owner's bucket this act lands in, or a refusal
+ *   - buildTargetFor — the filename rule and the 'draft' seam, for the services beside the code
  * @usage
  *   const t = await resolveAppTarget(storage, config, { callerOwner, requestedOwner, filename, act: 'publish' });
  *   if (!t.ok) return res.status(t.status).json(error(config.nodeId, t.code, t.message));
  * @version-history
+ *   2026-12-16 — listRightsHeldBy reads only the caller's roster rows and blanket grants
+ *     (listAllMemoryByKeyShape), not every row on the node; listAppsBuiltFor lists an app bound to an
+ *     organism only with the level effectiveDevLevel gives (security review portion 23, F-96b2ac347a,
+ *     F-393f7c3c8c). buildTargetFor: the target preamble three services repeated (remark 2).
  *   v1.3.0 — 2026-12-08 — effectiveDevLevel reads the level an app's organism gives (organism owners and
  *     admins full, the named group its level); a roster row never narrows it (app space phase 3b).
  *   v1.2.0 — 2026-10-18 — putDevGrant, removeDevGrant and putBlanketGrant read and write their record
@@ -67,6 +72,7 @@ import {
 } from './members.js';
 import { UNCHANGED } from '../record-cas.js';
 import { organismDevLevel } from './organism-binding/level.js';
+import { APP_FILENAME_RE } from './app-ref.js';
 
 /** The roster's own namespace, because the per-app right lives on the roster row. */
 const NS_MEMBER = 'app-member';
@@ -406,16 +412,26 @@ export async function listRightsHeldBy(
   storage: Storage, principal: string, now: Date = new Date(),
 ): Promise<{ apps: Array<{ appId: string; level: number }>; owners: Array<{ owner: string; level: number }> }> {
   const me = accountOf(principal);
+  // Only this person's rows leave storage: a roster row's key ends with `.<account>` and its `owner`
+  // is the account, a blanket grant's key ends with `.<grantee>` and its `grantee` is the person. The
+  // whole roster of every app on the node was read here for one listing (F-96b2ac347a).
   const [memberRows, blanketRows] = await Promise.all([
-    listAppRecords(storage, NS_MEMBER, 'appmember.'),
-    listAppRecords(storage, NS_BLANKET, 'appdevall.'),
+    storage.listAllMemoryByKeyShape('appmember.', `.${me}`, { valueEquals: { field: 'owner', value: me } }),
+    storage.listAllMemoryByKeyShape('appdevall.', `.${me}`, { valueEquals: { field: 'grantee', value: me } }),
   ]);
-  const apps = memberRows.items
-    .filter(r => r.ownerGaii === NS_MEMBER)
-    .map(r => r.value as AppMemberRecord)
-    .filter(v => v && v.owner === me && typeof v.dev === 'number' && isLive(v, now))
-    .map(v => ({ appId: v.appId, level: v.dev as number }));
-  const owners = blanketRows.items
+  // One right per app: a row under the pre-v2 key and its v2 copy name the same app, and the v2 one
+  // answers, as listAppRecords decides it.
+  const perApp = new Map<string, { appId: string; level: number; v2: boolean }>();
+  for (const r of memberRows) {
+    const v = r.value as AppMemberRecord;
+    if (r.ownerGaii !== NS_MEMBER || !v || v.owner !== me || typeof v.dev !== 'number' || !isLive(v, now)) continue;
+    const id = canonicalAppId(String(v.appId));
+    const v2 = r.key.includes('.v2-');
+    if (perApp.get(id)?.v2 && !v2) continue;
+    perApp.set(id, { appId: v.appId, level: v.dev, v2 });
+  }
+  const apps = [...perApp.values()].map(({ appId, level }) => ({ appId, level }));
+  const owners = blanketRows
     .filter(r => r.ownerGaii === NS_BLANKET)
     .map(r => r.value as AppDevBlanketGrant)
     .filter(v => v && v.grantee === me && blanketLive(v, now))
@@ -462,6 +478,15 @@ export async function listAppsBuiltFor(
         // A specific grant overrides the blanket grant, including when it narrows the right.
         if (seen.has(key)) continue;
         seen.add(key);
+        // The blanket grant does not reach an app bound to an organism, which says who builds it:
+        // the row is listed only with the level the write gate gives, so the list and the gate agree
+        // and an organism app's manifest goes to nobody the gate refuses (F-393f7c3c8c).
+        const identity = await storage.getAppIdentityByName(row.ownerName, row.filename);
+        if (identity?.organismId) {
+          const held = await effectiveDevLevel(storage, { owner: o.owner, filename: row.filename, principal: input.principal });
+          if (held) out.push({ ...row, devLevel: held.level });
+          continue;
+        }
         out.push({ ...row, devLevel: o.level });
       }
       offset += theirs.apps.length;
@@ -602,4 +627,22 @@ export async function resolveAppTarget(
     ownerGhii: target.ghii,
     delegated: held,
   };
+}
+
+/**
+ * The bucket of an app a builder works on beside its code (the design spec, the freshness read, the
+ * structure plan): the filename rule, then resolveAppTarget with act 'draft' for the caller's account
+ * and the `:owner` of the address (`me` is the caller's own). The three services repeated these lines
+ * (security review portion 23, remark 2); each still reads the app as its own answer needs.
+ */
+export async function buildTargetFor(
+  storage: Storage, config: AimeatConfig, caller: { owner: string }, ref: { owner: string; filename: string },
+): Promise<AppTargetResolution> {
+  if (!APP_FILENAME_RE.test(ref.filename)) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'Invalid filename.' };
+  return resolveAppTarget(storage, config, {
+    callerOwner: localAccountName(caller.owner),
+    requestedOwner: ref.owner === 'me' ? '' : ref.owner,
+    filename: ref.filename,
+    act: 'draft',
+  });
 }

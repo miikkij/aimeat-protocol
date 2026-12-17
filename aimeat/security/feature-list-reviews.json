@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:45a4f81690ecafab507621b3"
+      "digest": "sha256:5205f82906e9de2601a51627"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-16",
@@ -1103,24 +1103,24 @@
       "aimeat/src/tool-catalog/definitions/decide.ts": "597e5c74f1e42574"
     },
     "10. Apps": {
-      "aimeat/src/services/app/config.ts": "0d500a70e533fd10",
-      "aimeat/src/routes/apps/read.ts": "7f3802e15b9e6392",
+      "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
+      "aimeat/src/routes/apps/read.ts": "6f7f143bbd6bdb56",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "0dbb7345c86a03ae",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "72b0b6cd64abce44",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/app/lineage.ts": "bbbe00fea06b2c91",
       "aimeat/src/services/app/publish-gate.ts": "5599761335d61220",
-      "aimeat/src/services/app/read-gate.ts": "c6818c6e74502520",
+      "aimeat/src/services/app/read-gate.ts": "fc646aed6302b3f3",
       "aimeat/src/services/app/members.ts": "6acf9e7ce720250a",
       "aimeat/src/services/app/roadmap.ts": "c9cdc11c71b88343",
       "aimeat/src/services/app/design-spec.ts": "3a4634c02ba5809d",
-      "aimeat/src/services/app/dev-grant.ts": "260a8224681bfbfb",
+      "aimeat/src/services/app/dev-grant.ts": "e75dbbd0ec2b530f",
       "aimeat/src/services/app/visitors.ts": "05abcbde702aa99c",
       "aimeat/src/routes/apps-backup.ts": "5e4d1733898781b1",
       "aimeat/src/routes/app-store.ts": "f488878b23581694",
       "aimeat/src/services/dependency-map.ts": "419f34663f94930c",
-      "aimeat/src/services/app/rollback-ops.ts": "28a9a08c2d3dd15b"
+      "aimeat/src/services/app/rollback-ops.ts": "53879d76986379c3"
     },
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "3af164d19b5c9841",

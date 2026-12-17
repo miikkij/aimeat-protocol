@@ -57,6 +57,9 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-16 — Step 'AI settings' reads only the role bindings and OpenRouter settings that name the
+ *     app's filename (listAllMemoryByKeyShape valueContains), not every account's (security review
+ *     portion 23, F-824f202dd5).
  *   v1.8.1 — 2026-12-16 — Step 'held address' also holds a forward a move left to this app
  *     (held-app-labels.ts holdForwardsTo), so a released label never receives an old address's visitors.
  *   v1.8.0 — 2026-12-16 — Step 'ai act register': the app's entry in the node's EU AI Act use-case
@@ -380,7 +383,13 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     name: 'AI settings', run: async c => {
       const { storage, t, appId } = c;
       const names = (owner: string, v: string) => equalAppId(v, appId) || (owner === t.ownerGhii && v === t.filename);
-      for (const r of await refsOf(storage, null, ROLES_KEY)) {
+      // Only the records that name the app's filename somewhere: every entry `names` matches holds it,
+      // so the rest would answer UNCHANGED. Every account's records were read here at each delete
+      // (security review portion 23, F-824f202dd5).
+      const naming = async (key: string): Promise<Ref[]> =>
+        (await storage.listAllMemoryByKeyShape(key, '', { valueContains: t.filename, includeArchived: true }))
+          .filter(r => r.key === key).map(r => ({ ownerGaii: r.ownerGaii, key: r.key }));
+      for (const r of await naming(ROLES_KEY)) {
         // The owner's own bindings stay: the roles view marks the app `gone` and the owner removes
         // them there (services/ai/roles-view.ts; test/e2e-ai-roles.ts test 13 holds it). Another
         // person's binding of this owner's app goes, because that person has no app left to see it by.
@@ -394,7 +403,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
           return { value: { ...v, bindings } };
         });
       }
-      for (const r of await refsOf(storage, null, 'openrouter.settings')) {
+      for (const r of await naming('openrouter.settings')) {
         await updateMemoryRecord(storage, r.ownerGaii, r.key, rec => {
           const v = rec?.value as { app_quotas?: Record<string, unknown>; app_allowlist?: unknown } | null;
           if (!v) return UNCHANGED;

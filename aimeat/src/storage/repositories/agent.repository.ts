@@ -11,6 +11,8 @@
  *   - balance ops: debitBalance, creditBalance, creditBalanceCapped (atomic)
  *
  * @version-history
+ *   2026-12-16 — listAgentsNamed(names): the agents of given names, for the bundled-agent instances read
+ *     (security review portion 23, F-7a0def8bfe).
  *   2026-12-15 — listAgentsManagedBy(connectionId, page): a keyset page of one SSO connection's agents.
  *   2026-12-03 — listAgentsPage: a keyset page, for an operator action that tells every agent.
  *   2026-11-19 — countAgents: the two numbers of the front page counters, counted in the database.
@@ -61,6 +63,12 @@ export interface AgentRepository {
    */
   clearGrantsToIdentity(gaii: string): Promise<GrantsToIdentityCleared>;
   listAgents(): Promise<AgentRecord[]>;
+  /**
+   * The agents whose name is one of `names`, whoever their owner is, in byte order of their GAII. One
+   * filtered query, not the node's whole agent table (the bundled-agent instances read,
+   * services/app/agent-deploy.ts). An empty list selects nothing.
+   */
+  listAgentsNamed(names: readonly string[]): Promise<AgentRecord[]>;
   /**
    * One keyset page of agents in byte order of their GAII, after `after` (exclusive), at most `limit`
    * (1 to 500). A caller that must reach every agent walks the pages instead of reading the table.

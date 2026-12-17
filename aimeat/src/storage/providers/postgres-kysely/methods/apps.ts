@@ -10,6 +10,8 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote: a conditional save on
+ *     the draft that was read (security review portion 23, F-78e98cad49).
  *   2026-12-16 — listApps and listAppsWithContent take `audience` (types/apps.ts appListedTo): an app
  *     opened to signed-in people or to one organism is listed to the readers it admits (decision 2026-12-17).
  *   2026-12-16 — listAppForks takes an optional `limit` (security review portion 22, F-858d178ddc).
@@ -244,23 +246,42 @@ export const appMethods = {
   },
 
   // ── App drafts (staging slot; one per owner+filename) ──
-  async saveAppDraft(this: PostgresKyselyStorage, record: AppDraftRecord): Promise<void> {
-    // Upsert: at most one draft per (ownerGaii, filename); a re-save overwrites it.
+  async saveAppDraft(this: PostgresKyselyStorage, record: AppDraftRecord, opts?: { ifUpdatedAt?: string | null }): Promise<boolean> {
     const shared = {
       ownerName: record.ownerName, manifest: jsonb(record.manifest), mimeType: record.mimeType,
       size: record.size, data: record.data, updatedAt: new Date(record.updatedAt),
     };
-    await this.db.insertInto('AppDraft')
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doUpdateSet(shared as any)).execute();
+    const ifAt = opts?.ifUpdatedAt;
+    if (ifAt === null) {
+      // Only while there is no draft: a draft another writer saved meanwhile stays.
+      const r = await this.db.insertInto('AppDraft')
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
+        .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doNothing()).executeTakeFirst();
+      if (Number(r.numInsertedOrUpdatedRows ?? 0n) === 0) return false;
+    } else if (typeof ifAt === 'string') {
+      // Only while the stored draft is the one that was read.
+      const r = await this.db.updateTable('AppDraft')
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .set(shared as any)
+        .where('ownerGaii', '=', record.ownerGaii).where('filename', '=', record.filename)
+        .where('updatedAt', '=', new Date(ifAt)).executeTakeFirst();
+      if (Number(r.numUpdatedRows ?? 0n) === 0) return false;
+    } else {
+      // Upsert: at most one draft per (ownerGaii, filename); a re-save overwrites it.
+      await this.db.insertInto('AppDraft')
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doUpdateSet(shared as any)).execute();
+    }
     // A first draft gets the app's stable id too, so its preview can use the app space before the
     // first publish; the publish keeps the same id.
     await this.ensureAppIdentity({
       ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
       appId: newAppId(), createdAt: new Date().toISOString(),
     });
+    return true;
   },
 
   async getAppDraft(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<AppDraftRecord | null> {

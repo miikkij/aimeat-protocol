@@ -18,6 +18,7 @@
  * @structure RosterCaller · MembersCtx · rosterContext · rosterBucketOf · rosterAudit
  * @usage const c = await rosterContext(storage, config, caller, owner, filename); if (!c.ok) return c;
  * @version-history
+ *   2026-12-16 — The filename rule is app-ref.ts APP_FILENAME_RE, not a copy (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-10-05 — Moved from routes/app-members-context.ts to a service that takes the caller
  *     as data; a malformed name or a missing app is an AppOpRefusal with the route's status and code.
@@ -33,9 +34,8 @@ import { accountOf, getMember, getCarryPlan, type AppCarryPlan, type AppMemberRe
 import { canManageRoster } from './member-rules.js';
 import { recordAppAudit, type AppAuditAction, type AppAuditEntry } from './audit.js';
 import { refuse, type AppOpRefusal, type AppOpCaller } from './op-outcome.js';
-import { appNotFoundMessage } from './app-ref.js';
+import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage } from './app-ref.js';
 
-const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 const OWNER_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 
 /** Who is calling, as data: a route's verified token, or the MCP session's agent. */

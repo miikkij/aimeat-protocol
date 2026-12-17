@@ -29,6 +29,9 @@
  *   });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-16 — writeAppDraft and replaceInAppDraft save on the draft they read (stageAppDraft
+ *     `ifUpdatedAt`) and make the write again on a draft another writer changed meanwhile, so an append
+ *     or a replacement beside another is no longer lost (security review portion 23, F-78e98cad49).
  *   v1.3.0 — 2026-11-27 — seedAppDraft takes `fromTemplate`: a genre or a shell the node ships is
  *     copied into the slot, so a fork of a genre is made on the node and changed in place.
  *   v1.2.0 — 2026-10-19 — A write and a replace carry the draft's display version forward, so a version
@@ -48,6 +51,7 @@ import {
   stageAppDraft, type DraftManifestRequest, type StagedAppDraft,
 } from './lifecycle.js';
 import { getAppTemplates } from '../../data/app-templates.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 
 /** The owner whose draft slot is being edited, already resolved from the principal at the door. */
 export interface AppDraftEditScope {
@@ -203,26 +207,40 @@ export async function writeAppDraft(
     return refuse(400, 'INVALID_CONTENT', 'content must be a string of UTF-8 text.');
   }
 
-  const draft = await storage.getAppDraft(ownerGhii, filename);
-  const current = draft?.data ?? Buffer.alloc(0);
+  // Written on the draft that was read: a write that met another writer reads again and is made again,
+  // so two appends at the same moment both land (security review portion 23, F-78e98cad49).
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    const draft = await storage.getAppDraft(ownerGhii, filename);
+    const current = draft?.data ?? Buffer.alloc(0);
 
-  if (input.expectedSizeBytes !== undefined && input.expectedSizeBytes !== current.length) {
-    return refuse(
-      409, 'DRAFT_CHANGED',
-      `Draft is ${current.length} bytes, not the expected ${input.expectedSizeBytes}. `
-      + 'Read it again before writing.',
-    );
+    if (input.expectedSizeBytes !== undefined && input.expectedSizeBytes !== current.length) {
+      return refuse(
+        409, 'DRAFT_CHANGED',
+        `Draft is ${current.length} bytes, not the expected ${input.expectedSizeBytes}. `
+        + 'Read it again before writing.',
+      );
+    }
+
+    const addition = Buffer.from(content, 'utf8');
+    const next = mode === 'append' ? Buffer.concat([current, addition]) : addition;
+
+    const staged = await stageAppDraft(storage, config, {
+      ownerName, ownerGhii, filename,
+      data: next,
+      requested: carryManifest(draft, input.requested),
+      ifUpdatedAt: draft?.updatedAt ?? null,
+    });
+    if (!movedMeanwhile(staged)) return staged;
   }
-
-  const addition = Buffer.from(content, 'utf8');
-  const next = mode === 'append' ? Buffer.concat([current, addition]) : addition;
-
-  return stageAppDraft(storage, config, {
-    ownerName, ownerGhii, filename,
-    data: next,
-    requested: carryManifest(draft, input.requested),
-  });
+  return refuse(409, 'DRAFT_CHANGED', BUSY_DRAFT);
 }
+
+/** The draft changed between this write's read and its save: read again and make the write again. */
+function movedMeanwhile(out: StagedAppDraft | PublishAppRefusal): boolean {
+  return 'refusal' in out && out.refusal.code === 'DRAFT_CHANGED';
+}
+
+const BUSY_DRAFT = `The draft changed under each of ${CAS_ATTEMPTS} attempts to write it. Read it again and write from that.`;
 
 /**
  * Replace `oldString` with `newString` inside the draft.
@@ -235,7 +253,7 @@ export async function writeAppDraft(
 export async function replaceInAppDraft(
   storage: Storage, config: AimeatConfig, input: ReplaceInAppDraftInput,
 ): Promise<ReplacedAppDraft | PublishAppRefusal> {
-  const { ownerName, ownerGhii, filename, oldString, newString } = input;
+  const { oldString, newString } = input;
 
   if (!oldString) {
     return refuse(400, 'INVALID_MATCH', 'old_string must not be empty.');
@@ -244,6 +262,20 @@ export async function replaceInAppDraft(
     return refuse(400, 'INVALID_MATCH', 'old_string and new_string are identical; nothing to do.');
   }
 
+  // Made on the draft that was read, as writeAppDraft is: a replacement that met another writer reads
+  // again and replaces in what is there now (security review portion 23, F-78e98cad49).
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    const out = await replaceOnce(storage, config, input);
+    if (!movedMeanwhile(out)) return out;
+  }
+  return refuse(409, 'DRAFT_CHANGED', BUSY_DRAFT);
+}
+
+/** One replacement on the draft as read now, saved only while the slot still holds it. */
+async function replaceOnce(
+  storage: Storage, config: AimeatConfig, input: ReplaceInAppDraftInput,
+): Promise<ReplacedAppDraft | PublishAppRefusal> {
+  const { ownerName, ownerGhii, filename, oldString, newString } = input;
   const found = await requireDraft(storage, ownerGhii, filename);
   if ('refusal' in found) return found;
 
@@ -275,6 +307,7 @@ export async function replaceInAppDraft(
     ownerName, ownerGhii, filename,
     data: Buffer.from(nextText, 'utf8'),
     requested: carryManifest(found),
+    ifUpdatedAt: found.updatedAt,
   });
   if ('refusal' in staged) return staged;
 

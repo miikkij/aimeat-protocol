@@ -33,13 +33,14 @@
  * @structure moveLock · moveAppFor(storage, config, caller, ref, body) · moveLocked
  * @usage const out = await moveAppFor(storage, config, req.auth!, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-16 — The filename rule is app-ref.ts APP_FILENAME_RE, not a copy (security review portion 23, remark 2).
  *   v1.0.0 — 2026-12-16 — Initial (wish-move-an-app-to-a-new-address-and-a-demo-server-s-privacy-lin).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
 import { recordAppAudit } from './audit.js';
-import { appNotFoundMessage, findAppFilename } from './app-ref.js';
+import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage, findAppFilename } from './app-ref.js';
 import { appOriginUrl } from './urls.js';
 import { deleteOwnedApp } from './lifecycle.js';
 import { organismAppRefusal } from './organism-binding/gate.js';
@@ -47,7 +48,6 @@ import { forwardAppLabels, ownAppLabels } from '../held-app-labels.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome } from './op-outcome.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 
-const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 /** How long one owner's move holds the owner's move lock at most, should a move never finish. */
 const MOVE_LOCK_MS = 2 * 60 * 1000;
 

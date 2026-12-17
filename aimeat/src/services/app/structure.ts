@@ -24,6 +24,8 @@
  * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · clearPlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   2026-12-16 — The target asks dev-grant.ts buildTargetFor, the preamble three services repeated
+ *     (security review portion 23, remark 2).
  *   v1.5.1 — 2026-12-14 — The name is resolved to the published app's (`shop` → `shop.html`) on every
  *     call, so GET /v1/app-plans lists a published app as published, once; a plan started under the
  *     bare name becomes the app's plan (adoptBarePlan) when the app is read, written or listed
@@ -48,7 +50,7 @@ import { appListingOf } from '../../storage/types/apps.js';
 import { localAccountName, resolveIdentity, isOwnerInPerson } from '../../utils/gaii.js';
 import { accountOf } from './members.js';
 import { emitChange } from '../event-bus.js';
-import { resolveAppTarget, listDevGrants } from './dev-grant.js';
+import { buildTargetFor, listDevGrants } from './dev-grant.js';
 import { readAppDesignSpec } from './design-spec.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { legalReadiness } from './legal.js';
@@ -57,7 +59,6 @@ import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } 
 import { newAppNameRefusal } from './new-app-name.js';
 import { appDisplayName, resolveAppFilename } from './app-ref.js';
 
-const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
 export const STEP_IDS = ['purpose', 'data', 'layout', 'look', 'build', 'builders', 'visibility', 'requirements'] as const;
 export type StepId = typeof STEP_IDS[number];
@@ -176,13 +177,7 @@ export function nextStep(steps: StructureStep[]): StepId | null {
 
 /** The app this call names, in the bucket the caller may build in, or the refusal. */
 async function target(storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: Ref) {
-  if (!FILENAME_RE.test(ref.filename)) return refuse(400, 'INVALID_INPUT', 'Invalid filename.');
-  const t = await resolveAppTarget(storage, config, {
-    callerOwner: localAccountName(caller.owner),
-    requestedOwner: ref.owner === 'me' ? '' : ref.owner,
-    filename: ref.filename,
-    act: 'draft',
-  });
+  const t = await buildTargetFor(storage, config, caller, ref);
   if (!t.ok) return refuse(t.status, t.code, t.message);
   // The name as the published app has it: a plan started as `shop` belongs to `shop.html` once that
   // is published. The REST path is resolved before it reaches here (middleware/app-ref-path.ts);

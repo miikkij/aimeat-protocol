@@ -23,6 +23,8 @@
  *   if (isAnnounceable(app)) { await postAppBoardAnnouncement(...); recordAppActivity(...); }
  *   await announceAppBecamePublic(storage, config, before, after, callerGaii);
  * @version-history
+ *   2026-12-16 — isAnnounceable and announceAppBecamePublic answer no for an app the operator hid, so a
+ *     hidden app's republish posts nothing to the public feed or the board (security review portion 23, C2).
  *   v1.0.0 — 2026-10-18 — Initial. The board post moved here from services/app-publish.ts by pure
  *     extraction; the public-only rule and the settings announcement are new (plan doc-mvcn6c7e4e5q).
  */
@@ -34,9 +36,15 @@ import { provenanceForWrite } from '../ai/provenance.js';
 import { appIsPublic } from './publish-gate.js';
 import { logger } from '../../utils/logger.js';
 
-/** True when the stored app may be announced: it exists and anyone finds and opens it. */
-export function isAnnounceable(app: Pick<AppRecord, 'accessCode' | 'access' | 'parked' | 'community'> | null | undefined): boolean {
-  return !!app && appIsPublic(app);
+/**
+ * True when the stored app may be announced: it exists, anyone finds and opens it, and the operator
+ * did not hide it. A hidden app is on no public surface of the node, and its owner's next publish
+ * carries the hide onto the new version (publish.ts), so the announcement asks it here (security
+ * review portion 23, C2). appIsPublic itself does not, because the publish gate and the exposure
+ * report ask it about the audience, not about moderation.
+ */
+export function isAnnounceable(app: Pick<AppRecord, 'accessCode' | 'access' | 'parked' | 'community' | 'operatorHidden'> | null | undefined): boolean {
+  return !!app && !app.operatorHidden && appIsPublic(app);
 }
 
 /** The link the feed carries for an app: its owner-scoped path, opened inline. */
@@ -83,7 +91,7 @@ export async function announceAppBecamePublic(
   storage: Storage, config: AimeatConfig,
   before: AppSummaryRecord | null | undefined, after: AppSummaryRecord | null | undefined, callerGaii: string,
 ): Promise<void> {
-  if (!after || !before || appIsPublic(before) || !appIsPublic(after)) return;
+  if (!after || !before || appIsPublic(before) || !isAnnounceable(after)) return;
   try {
     const link = feedLink(after.ownerName, after.filename);
     const seen = await readPublicActivity(storage, config, { category: 'apps', limit: 200 });

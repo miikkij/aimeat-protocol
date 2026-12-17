@@ -6,6 +6,8 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote: a conditional save on
+ *     the draft that was read (security review portion 23, F-78e98cad49).
  *   2026-12-16 — listAppForks takes an optional `limit` (security review portion 22, F-858d178ddc).
  *   2026-12-08 — createApp gives the app its stable id (ensureAppIdentity, app_identity).
  *   2026-11-20 — appFilenamesAmong: which candidate filenames an owner has, apps and drafts, no payload.
@@ -568,26 +570,46 @@ export const appMethods = {
 
   // ── App drafts (staging slot; one per owner+filename) ──
 
-  async saveAppDraft(this: SqliteStorage, record: AppDraftRecord): Promise<void> {
-    // Upsert: at most one draft per (ownerGaii, filename); a re-save overwrites it.
-    this.db.prepare(
-      `INSERT INTO app_drafts (ownerGaii, ownerName, filename, manifest, mimeType, size, data, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(ownerGaii, filename) DO UPDATE SET
-         ownerName = excluded.ownerName, manifest = excluded.manifest,
-         mimeType = excluded.mimeType, size = excluded.size,
-         data = excluded.data, updatedAt = excluded.updatedAt`
-    ).run(
+  async saveAppDraft(this: SqliteStorage, record: AppDraftRecord, opts?: { ifUpdatedAt?: string | null }): Promise<boolean> {
+    const cols = [
       record.ownerGaii, record.ownerName, record.filename,
       JSON.stringify(record.manifest), record.mimeType, record.size,
       record.data, record.updatedAt,
-    );
+    ] as const;
+    const ifAt = opts?.ifUpdatedAt;
+    if (ifAt === null) {
+      // Only while there is no draft: a draft another writer saved meanwhile stays.
+      const r = this.db.prepare(
+        `INSERT INTO app_drafts (ownerGaii, ownerName, filename, manifest, mimeType, size, data, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ownerGaii, filename) DO NOTHING`,
+      ).run(...cols);
+      if (r.changes === 0) return false;
+    } else if (typeof ifAt === 'string') {
+      // Only while the stored draft is the one that was read.
+      const r = this.db.prepare(
+        `UPDATE app_drafts SET ownerName = ?, manifest = ?, mimeType = ?, size = ?, data = ?, updatedAt = ?
+         WHERE ownerGaii = ? AND filename = ? AND updatedAt = ?`,
+      ).run(record.ownerName, JSON.stringify(record.manifest), record.mimeType, record.size, record.data, record.updatedAt,
+        record.ownerGaii, record.filename, ifAt);
+      if (r.changes === 0) return false;
+    } else {
+      // Upsert: at most one draft per (ownerGaii, filename); a re-save overwrites it.
+      this.db.prepare(
+        `INSERT INTO app_drafts (ownerGaii, ownerName, filename, manifest, mimeType, size, data, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(ownerGaii, filename) DO UPDATE SET
+           ownerName = excluded.ownerName, manifest = excluded.manifest,
+           mimeType = excluded.mimeType, size = excluded.size,
+           data = excluded.data, updatedAt = excluded.updatedAt`
+      ).run(...cols);
+    }
     // A first draft gets the app's stable id too, so its preview can use the app space before the
     // first publish; the publish keeps the same id.
     await this.ensureAppIdentity({
       ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
       appId: newAppId(), createdAt: new Date().toISOString(),
     });
+    return true;
   },
 
   async getAppDraft(this: SqliteStorage, ownerGaii: string, filename: string): Promise<AppDraftRecord | null> {

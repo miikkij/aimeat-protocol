@@ -14,6 +14,9 @@
  * @structure readDesignSpecFor · writeDesignSpecFor · writeCriteriaFor · clearDesignSpecFor
  * @usage const out = await writeDesignSpecFor(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-16 — writeCriteriaFor refuses a builder of another account a list that drops an open line
+ *     or changes its words, as it refuses the waiver (security review portion 23, F-8e54090036). The
+ *     target asks dev-grant.ts buildTargetFor (remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
  *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.6.1 — 2026-12-03 — `confirm: true` beside an empty markdown ("") confirms too; it was refused
@@ -34,11 +37,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
-import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
+import { resolveIdentity } from '../../utils/gaii.js';
 import { accountOf } from './members.js';
 import { emitChange } from '../event-bus.js';
 import { recordAppAudit } from './audit.js';
-import { resolveAppTarget } from './dev-grant.js';
+import { buildTargetFor } from './dev-grant.js';
 import {
   APP_DESIGN_SPEC_TEMPLATE, checkDesignSpecMarkdown, deleteAppDesignSpec, designSpecMeaning, designSpecStamp,
   isDesignSpecStale, readAppDesignSpec, writeAppSpecParts, writeAppDesignSpec,
@@ -47,7 +50,6 @@ import { acceptanceOf, checkCriteria, confirmCriteria, criteriaCounts, openCrite
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
 import { appNotFoundMessage } from './app-ref.js';
 
-const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
 /** The app an operation addresses: the `:owner` (`me` or empty for the caller's own) and `:filename`. */
 interface SpecRef { owner: string; filename: string }
@@ -60,13 +62,7 @@ interface SpecRef { owner: string; filename: string }
 async function specTarget(
   storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: SpecRef,
 ): Promise<{ ok: true; app: AppRecord; appId: string; delegated: boolean } | AppOpRefusal> {
-  if (!FILENAME_RE.test(ref.filename)) return refuse(400, 'INVALID_INPUT', 'Invalid filename.');
-  const t = await resolveAppTarget(storage, config, {
-    callerOwner: localAccountName(caller.owner),
-    requestedOwner: ref.owner === 'me' ? '' : ref.owner,
-    filename: ref.filename,
-    act: 'draft',
-  });
+  const t = await buildTargetFor(storage, config, caller, ref);
   if (!t.ok) return refuse(t.status, t.code, t.message);
   const app = await storage.getAppByOwnerName(t.ownerName, ref.filename);
   if (!app) return refuse(404, 'NOT_FOUND', appNotFoundMessage(ref.filename));
@@ -175,10 +171,16 @@ export async function writeCriteriaFor(
   }
   const confirmed = confirming ? confirmCriteria(body.still_hold, live.criteria ?? [], stamp) : null;
   if (confirmed && !confirmed.ok) return refuse(400, 'INVALID_INPUT', confirmed.message);
-  const checked = confirmed?.ok ? { ok: true as const, criteria: confirmed.criteria, newlyWaived: [] as string[] } : checkCriteria(body.criteria, live.criteria ?? [], stamp);
+  const checked = confirmed?.ok
+    ? { ok: true as const, criteria: confirmed.criteria, newlyWaived: [] as string[], openTouched: [] as string[] }
+    : checkCriteria(body.criteria, live.criteria ?? [], stamp);
   if (!checked.ok) return refuse(400, 'INVALID_INPUT', checked.message);
   if (found.delegated && checked.newlyWaived.length) {
     return refuse(403, 'FORBIDDEN', `Only the app owner waives a criterion (${checked.newlyWaived.join(', ')}): shipping without it is their call. Leave it open, or evidence it.`);
+  }
+  // Dropping an open line or changing its words ends what it asked, as a waiver does (F-8e54090036).
+  if (found.delegated && checked.openTouched.length) {
+    return refuse(403, 'FORBIDDEN', `Only the app owner removes an open criterion or changes its words (${checked.openTouched.join(', ')}): that is the same call as a waiver. Keep the line as it reads, and evidence it or leave it open; ask the owner to change it.`);
   }
   const out = await writeAppSpecParts(storage, {
     appId: found.appId, parts: { criteria: checked.criteria }, by: accountOf(principal), principal,

@@ -57,6 +57,8 @@
  *   2026-12-05 -- aimeat-package-fill (builtin-skills.package-fill.ts): after a package that brings a
  *     shared place is installed, the person's AI replaces its example rows with the person's own
  *     details. A new name, so seeding creates it on an existing node too.
+ *   2026-12-16 -- use-app-bound-skills: an app opened to signed-in people or to one organism lists its
+ *     skills only to the people it opens for (security review portion 23).
  *   2026-12-05 -- diagnose-a-workflow: the run, versions and history tools, continuing a partial run from its
  *     failed step (aimeat_workflow_rerun), one run per new row of a workspace workflow, and steps 11 to 13:
  *     `not-taken`, `waiting-doer` and its reasons, and a workspace workflow's run row and event lines.
@@ -646,6 +648,9 @@ Before driving any app, check for them.
 3. Nothing bound? Proceed with the app's own docs. When the app is your owner's own, consider
    authoring a skill once you have learned it (below) so the next agent starts smarter.
    \`GET /v1/apps/{owner}/{filename}/skills\` needs no sign-in, and lists public skills only.
+   An app opened only to signed-in people or to one organism lists its skills, on every one of
+   these calls, only to the people it opens for; anyone else gets an empty list, so sign in, or
+   ask the app's owner to open it to your owner.
    \`aimeat_skill_list\` and \`GET /v1/skills\` read your owner's library and ask \`memory:read\`
    (node 4.0.0 refuses a call without it; before that the call works and says it is deprecated).
    \`GET /v1/agents/{name}/skills\` (an agent's linked skills) asks \`memory:read\` too, except of

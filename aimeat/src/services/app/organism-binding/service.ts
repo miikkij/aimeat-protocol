@@ -23,6 +23,8 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · notifyManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2026-12-16 — The caller test moved to gate.ts mayActOnAppHolding, which the transfer service asks
+ *     too (security review portion 23, remark 5).
  *   v1.1.0 — 2026-12-08 — App space phase 4: the status says what the caller may do (`you`), the
  *     organism's list carries names, `you_manage` and the use of the ceiling, myOrganismApps lists every
  *     organism of the caller's. An organism's list is read only by the person in person or their agent
@@ -40,7 +42,7 @@ import { recordAppAudit } from '../audit.js';
 import { equalAppId } from '../record-keys.js';
 import { organismOwners } from '../../organism/ownership.js';
 import { storedGroupIds } from '../../organism/groups.js';
-import { isActiveMember, managesOrganism } from './gate.js';
+import { isActiveMember, managesOrganism, mayActOnAppHolding } from './gate.js';
 import {
   readRequest, writeRequest, removeRequest, listRequestsOf, listRequestsFor,
   readSettings, writeSettings, setBuildersOn, removeSettings,
@@ -60,10 +62,7 @@ async function appOf(storage: Storage, appId: string): Promise<AppIdentityRow | 
 }
 
 /** A person or their agent holding app:write; never an app's own token, a visitor or the anonymous caller. */
-function mayAct(caller: CallerContext): boolean {
-  if (caller.anonymous || caller.visitor || caller.kind === 'app' || caller.kind === 'ecosystem') return false;
-  return caller.inPerson || caller.has('app:write');
-}
+const mayAct = mayActOnAppHolding;
 
 /** The app's owner, in person or through an agent holding app:write. */
 const actsAsOwner = (caller: CallerContext, app: AppIdentityRow) => mayAct(caller) && caller.ownerGhii === app.ownerGhii;

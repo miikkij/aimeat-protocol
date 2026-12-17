@@ -15,6 +15,8 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-16 — The app grant is checked against the app as served, so a grant minted under an access
+ *     code the owner changed or removed opens nothing (security review portion 23, F-a87dd6fd14).
  *   v1.46.1 — 2026-12-14 — An app whose tool listing answers 404 to everyone (an access code, an
  *     operator hide, a pacing amount) is served without the WebMCP bridge, which could only draw that
  *     404 in its console (fifth package walk).
@@ -698,7 +700,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     // The query grant is accepted once and moved to a host-only cookie, with a 302 to the address
     // without it, so the address a person copies carries no grant (routes/origin-grant-cookie.ts).
     if (appIsRestricted(config, app)) {
-      const grant = await originGrant(req, res, config, { cookie: APP_ACCESS_COOKIE, path: '/', verify: t => appAccessGranted(t, app.ownerName, app.filename) });
+      const grant = await originGrant(req, res, config, { cookie: APP_ACCESS_COOKIE, path: '/', verify: t => appAccessGranted(t, app.ownerName, app.filename, app) });
       if (grant === 'answered') return;
       if (grant === 'refused') return unlockRedirect(req, res, config, app) ? undefined : notFound();
     }
@@ -762,7 +764,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     const restricted = appIsRestricted(config, app);
     // On the shared host a grant cookie is scoped to this app's path, the only part of the address
     // that tells one app from another here.
-    const grantSpec = { cookie: APP_ACCESS_COOKIE, path: req.path, verify: (t: unknown) => appAccessGranted(t, app.ownerName, app.filename) };
+    const grantSpec = { cookie: APP_ACCESS_COOKIE, path: req.path, verify: (t: unknown) => appAccessGranted(t, app.ownerName, app.filename, app) };
     const refuse = () => { if (!unlockRedirect(req, res, config, app)) sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'Unknown app')); };
     // The query grant is not moved here: the per-app origin below receives it and moves it there.
     if (restricted && await originGrant(req, res, config, grantSpec, { moveToCookie: false }) === 'refused') { refuse(); return; }

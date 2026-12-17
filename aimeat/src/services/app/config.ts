@@ -30,6 +30,10 @@
  *   const parsed = parseAppConfigSchema(html);   // null | { schema } | { error }
  *   const out = await setAppConfig(storage, { callerOwnerGhii, ownerName, filename, values: { currency: 'EUR' } });
  * @version-history
+ *   2026-12-16 — getAppConfig asks the app read's sign-in gate (`reader.gate`): an app opened to
+ *     signed-in people or to one organism answers 401 or 403 to a caller it does not admit, as the app
+ *     read does. The values are written on the version read and a patch is merged into the values
+ *     stored at the write (security review portion 23, F-f697b8fc2a, F-b9802553ae).
  *   2026-12-16 — A wrong access code is counted per caller (`reader.guesser`) and per app
  *     (services/app/access-code.ts); past ten in fifteen minutes the caller reads the config without
  *     the workspace ids, the right code included (security review portion 22, F-b23b94a075).
@@ -46,13 +50,16 @@
  *     app declares, by contract (app-workspaces.ts; package sale design, phase 4).
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 2).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import { UNCHANGED, updateMemoryRecord } from '../record-cas.js';
 import { validateValueAgainstSchema, validateSchemaItself } from '../schema-validator.js';
 import { emitChange } from '../event-bus.js';
 import { readAppWorkspaceLinks, type AppWorkspaceLink } from './workspaces.js';
 import { appAccessGranted } from './access-token.js';
 import { appCodeMatches, type AppCodeGuesser } from './access-code.js';
 import { scriptBlockById } from '../../utils/html-blocks.js';
+import { SIGN_IN_REFUSAL, signInGateOf, type AppReader } from './read-gate.js';
+import type { AimeatConfig } from '../../config.js';
 
 /** The declaration an app makes: a flat JSON Schema object of scalar fields. */
 export interface AppConfigSchema {
@@ -173,13 +180,18 @@ export function checkAppConfigValues(schema: AppConfigSchema, values: unknown): 
     return out.ok ? { ok: true } : { ok: false, errors: out.errors ?? ['the values do not match the app\'s config schema'] };
 }
 
+/** The values a stored config record holds: an empty object for none or for a value that is not one. */
+function valuesOf(rec: MemoryRecord | null): AppConfigValues {
+    if (!rec) return {};
+    const raw = typeof rec.value === 'string' ? safeJson(rec.value) : rec.value;
+    return (raw && typeof raw === 'object' && (raw as { values?: unknown }).values && typeof (raw as { values?: unknown }).values === 'object')
+        ? (raw as { values: AppConfigValues }).values : {};
+}
+
 export async function readAppConfigValues(storage: Storage, ownerGhii: string, filename: string): Promise<{ values: AppConfigValues; updatedAt: string | null }> {
     const rec = await storage.getMemory(ownerGhii, appConfigKey(filename));
     if (!rec) return { values: {}, updatedAt: null };
-    const raw = typeof rec.value === 'string' ? safeJson(rec.value) : rec.value;
-    const values = (raw && typeof raw === 'object' && (raw as { values?: unknown }).values && typeof (raw as { values?: unknown }).values === 'object')
-        ? (raw as { values: AppConfigValues }).values : {};
-    return { values, updatedAt: rec.updatedAt ?? null };
+    return { values: valuesOf(rec), updatedAt: rec.updatedAt ?? null };
 }
 
 function safeJson(s: string): unknown {
@@ -188,24 +200,35 @@ function safeJson(s: string): unknown {
     catch { return null; }
 }
 
+/**
+ * Write the stored values as `change` makes them from the values stored now, on the version that was
+ * read (record-cas.ts updateMemoryRecord): a change that met another writer reads again and is made
+ * again, so two changes to different fields at the same moment both stay (security review portion
+ * 23, F-b9802553ae). `change` answers UNCHANGED to write nothing; it may run more than once. Answers
+ * the values as written, or null when nothing was written.
+ */
+async function changeAppConfigValues(
+    storage: Storage, ownerGhii: string, filename: string,
+    change: (current: AppConfigValues) => AppConfigValues | typeof UNCHANGED,
+): Promise<{ values: AppConfigValues; updatedAt: string } | null> {
+    let written: AppConfigValues | null = null;
+    const rec = await updateMemoryRecord(storage, ownerGhii, appConfigKey(filename), stored => {
+        const next = change(valuesOf(stored));
+        if (next === UNCHANGED) return UNCHANGED;
+        written = next;
+        return {
+            value: JSON.stringify({ spec: 'aimeat.app-config/1', values: next }),
+            visibility: 'public', tags: ['app-config'], ttlHours: null, trackable: true,
+        };
+    });
+    if (!rec || !written) return null;
+    emitChange('apps', ownerGhii);
+    return { values: written, updatedAt: rec.updatedAt };
+}
+
 /** Replace the stored values with these. The caller has checked them. */
 export async function writeAppConfigValues(storage: Storage, ownerGhii: string, filename: string, values: AppConfigValues): Promise<void> {
-    const key = appConfigKey(filename);
-    const now = new Date().toISOString();
-    const existing = await storage.getMemory(ownerGhii, key);
-    await storage.setMemory({
-        key,
-        ownerGaii: ownerGhii,
-        value: JSON.stringify({ spec: 'aimeat.app-config/1', values }),
-        visibility: 'public',
-        tags: ['app-config'],
-        ttlHours: null,
-        version: existing ? existing.version + 1 : 1,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
-        trackable: true,
-    });
-    emitChange('apps', ownerGhii);
+    await changeAppConfigValues(storage, ownerGhii, filename, () => values);
 }
 
 export interface AppConfigView {
@@ -249,25 +272,54 @@ export interface AppConfigReader {
     accessToken?: string;
     /** Whom a wrong code is counted against: the request's address, or the account of an MCP call. */
     guesser?: AppCodeGuesser;
+    /**
+     * The caller as the app read's sign-in gate asks it (read-gate.ts AppReader): an app opened to
+     * signed-in people or to one organism gives its config to the readers its audience admits, as
+     * GET /v1/apps/:owner/:filename does (security review portion 23, F-f697b8fc2a). Left out, the
+     * caller reads as nobody signed in, so an app that needs a sign-in is refused to it; the REST
+     * route and the MCP action always give it.
+     */
+    gate?: AppReader;
 }
+
+/** The reader of a caller who named no account: nobody signed in, no operator pass. */
+const NOBODY: AppReader = { auth: undefined, viewerOwner: async () => '', operatorReads: async () => false };
 
 /**
  * The config of one published app, as anyone who may open the app reads it. An app an operator hid
- * is not found except for its owner and operators, as the app itself is (routes/apps/read.ts). The
- * workspace ids of an app behind an access code go only to its owner, an operator, or a caller with
- * the code or the unlock token; the values stay readable, because the app reads them before anyone
- * signs in and they hold nothing secret (secaudit 2026-10, APP-6).
+ * is not found except for its owner and operators, as the app itself is (routes/apps/read.ts). An
+ * app that needs a sign-in (its own audience or the node's) answers the app read's 401 or 403 to a
+ * caller its sign-in gate refuses; the served app's bridge asks again with the person's session on
+ * the 401 (_core/public-fetch.js). The workspace ids of an app behind an access code go only to its
+ * owner, an operator, or a caller with the code or the unlock token; the values stay readable,
+ * because the app reads them before anyone signs in and they hold nothing secret (secaudit 2026-10, APP-6).
  */
-export async function getAppConfig(storage: Storage, ownerName: string, filename: string, reader: AppConfigReader): Promise<AppConfigResult> {
+export async function getAppConfig(
+    storage: Storage, ownerName: string, filename: string, reader: AppConfigReader,
+    config: Partial<Pick<AimeatConfig, 'contentAccess'>> = {},
+): Promise<AppConfigResult> {
     const app = await storage.getAppByOwnerName(ownerName, filename);
     const notFound: AppConfigResult = { ok: false, status: 404, code: 'NOT_FOUND', message: `No published app "${filename}" under "${ownerName}".` };
     if (!app || (app.operatorHidden && !reader.ownerOrOperator)) return notFound;
+    if (!reader.ownerOrOperator) {
+        // An opening grant the apex minted for this app passes the gate, as on the app read.
+        const gate: AppReader = {
+            ...(reader.gate ?? NOBODY),
+            accessGranted: async () => !!reader.accessToken && await appAccessGranted(reader.accessToken, app.ownerName, filename, app),
+        };
+        // The gate reads only the node's content access of the config (access.ts appNeedsSignIn).
+        const refused = await signInGateOf(storage, config as AimeatConfig, app, app, gate);
+        if (refused) {
+            const r = refused.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;
+            return { ok: false, status: r.status, code: r.code, message: r.message };
+        }
+    }
     const schema = (app.manifest.configSchema as AppConfigSchema | undefined) ?? null;
     const { values, updatedAt } = await readAppConfigValues(storage, app.ownerGaii, filename);
     // The code itself is asked last and counted per caller and per app (services/app/access-code.ts):
     // a caller past its limit gets the config without the workspace ids, as for a wrong code.
     const unlocked = !app.accessCode || (reader.passesCode ?? reader.ownerOrOperator)
-        || (!!reader.accessToken && await appAccessGranted(reader.accessToken, app.ownerName, filename))
+        || (!!reader.accessToken && await appAccessGranted(reader.accessToken, app.ownerName, filename, app))
         || (await appCodeMatches(app, reader.code, reader.guesser ?? {})) === 'match';
     // The workspace ids an install made for this copy travel with the config, on the one read an app
     // already makes; an app that declares none gets no field.
@@ -305,17 +357,22 @@ export async function setAppConfig(
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'values must be an object of field: value (null removes a field).' };
     }
-    const { values: current } = await readAppConfigValues(storage, app.ownerGaii, input.filename);
-    const next: AppConfigValues = { ...current };
-    for (const [k, v] of Object.entries(patch as Record<string, unknown>)) {
-        if (v === null) delete next[k];
-        else next[k] = v as string | number | boolean;
+    // The patch is merged into the values stored at the moment of the write, and checked there, so a
+    // change made beside this one to another field is kept (F-b9802553ae).
+    let errors: string[] | null = null;
+    const out = await changeAppConfigValues(storage, app.ownerGaii, input.filename, current => {
+        const next: AppConfigValues = { ...current };
+        for (const [k, v] of Object.entries(patch as Record<string, unknown>)) {
+            if (v === null) delete next[k];
+            else next[k] = v as string | number | boolean;
+        }
+        const checked = checkAppConfigValues(schema, next);
+        errors = checked.ok ? null : checked.errors;
+        return checked.ok ? next : UNCHANGED;
+    });
+    if (errors) {
+        const list = errors as string[];
+        return { ok: false, status: 422, code: 'INVALID_CONFIG', message: `The values do not fit the app's config: ${list.join('; ')}`, details: { errors: list } };
     }
-    const checked = checkAppConfigValues(schema, next);
-    if (!checked.ok) {
-        return { ok: false, status: 422, code: 'INVALID_CONFIG', message: `The values do not fit the app's config: ${checked.errors.join('; ')}`, details: { errors: checked.errors } };
-    }
-    await writeAppConfigValues(storage, app.ownerGaii, input.filename, next);
-    const { updatedAt } = await readAppConfigValues(storage, app.ownerGaii, input.filename);
-    return { ok: true, view: appConfigView(`${input.ownerName}/${input.filename}`, schema, next, updatedAt) };
+    return { ok: true, view: appConfigView(`${input.ownerName}/${input.filename}`, schema, out!.values, out!.updatedAt) };
 }

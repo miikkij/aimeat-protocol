@@ -6,12 +6,15 @@
  *   filled in, and which required ones are still empty; and the owner's change to them. The work is
  *   services/app/config.ts, which the node MCP tool calls too.
  *
- *   READ IS PUBLIC, because the app reads its owner's values in the browser of whoever opened it,
- *   signed in or not (AIMEAT.data.appConfig()). Nothing secret can be there: publish refuses a
+ *   READ IS AS OPEN AS THE APP, because the app reads its owner's values in the browser of whoever
+ *   opened it, signed in or not (AIMEAT.data.appConfig()): an app anyone opens gives its config to
+ *   anyone, and an app opened to signed-in people or to one organism answers the app read's 401 or
+ *   403 to a caller its audience does not admit. Nothing secret can be there: publish refuses a
  *   config field marked secret. WRITE IS THE OWNER'S, and the agents acting for them.
  * @structure registerAppConfigRoutes(router, config, storage)
  *   GET /v1/apps/:owner/:filename/config · PUT /v1/apps/:owner/:filename/config
  * @version-history
+ *   2026-12-16 — The read asks the app read's sign-in gate (security review portion 23, F-f697b8fc2a).
  *   2026-12-16 — A wrong ?code= counts against the request's address (services/app/access-code.ts;
  *     security review portion 22, F-b23b94a075).
  *   2026-12-16 — The access code is passed by read-gate.ts mayPassAppCode or an operator, the test the
@@ -58,11 +61,17 @@ export function registerAppConfigRoutes(router: Router, config: AimeatConfig, st
         const out = await getAppConfig(storage, ownerName, filename, {
             ownerOrOperator,
             passesCode,
+            // The app read's sign-in gate; an opening grant (`?access=`, accessToken) passes it there.
+            gate: {
+                auth: auth ?? undefined,
+                viewerOwner: async () => (auth ? localAccountName(auth.owner) : ''),
+                operatorReads: async () => isOperator,
+            },
             code: typeof req.query.code === 'string' ? req.query.code : header('x-access-code'),
             accessToken: typeof req.query.access === 'string' ? req.query.access : undefined,
             // A wrong code counts against this address (services/app/access-code.ts).
             guesser: { address: req.ip },
-        });
+        }, config);
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));
             return;

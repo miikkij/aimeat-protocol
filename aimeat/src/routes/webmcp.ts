@@ -17,6 +17,8 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-16 — The audience gate builds its reader with read-gate.ts readerOfCaller, so an operator's look at a
+ *     gated app's listing writes the operator trail as the app read does (security review portion 23, remark 10).
  *   2026-12-16 — GET .../webmcp describes an app opened to signed-in people or to one organism only to
  *     the readers its audience admits, its owner and an operator (read-gate.ts signInGateOf): 401
  *     SIGN_IN_REQUIRED with no session, so the in-page bridge asks again with one, and 404 APP_NOT_FOUND
@@ -97,7 +99,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import { requireAuth, optionalAuth } from '../auth/middleware.js';
 import { callerOf } from '../middleware/caller.js';
-import { signInGateOf, SIGN_IN_REFUSAL } from '../services/app/read-gate.js';
+import { readerOfCaller, signInGateOf, SIGN_IN_REFUSAL } from '../services/app/read-gate.js';
 import { callAuthority } from '../auth/effective-scopes.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -215,11 +217,8 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     if (app) {
       const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
       const caller = signedIn ? callerOf(req, config.nodeId, storage) : null;
-      const gate = await signInGateOf(storage, config, app, app, {
-        auth: signedIn ? req.auth : undefined,
-        viewerOwner: async () => caller?.owner ?? '',
-        operatorReads: async () => !!caller && await caller.operator(),
-      });
+      // The reader the other app reads build: an operator's look writes the operator trail.
+      const gate = await signInGateOf(storage, config, app, app, readerOfCaller(storage, config, caller, app.filename)(app.ownerName));
       if (gate?.account) {
         res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No public app "${ownerName}/${filename}"`));
         return;

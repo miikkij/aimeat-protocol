@@ -24,11 +24,13 @@
  *
  *   WHAT IS SHOWN. appDisplayName() is the name people and AIs read: the filename without `.html` or
  *   `.htm`. Stored keys and records keep the filename; they are not rewritten.
- * @structure appDisplayName · appNotFoundMessage · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName ·
+ * @structure APP_FILENAME_RE · appDisplayName · appNotFoundMessage · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName ·
  *   resolveAppFilename · resolveOwnerAppRef · resolveBindingRef · publishFilename · findAppFilename
  * @usage
  *   const filename = await resolveAppFilename(storage, { ownerGaii }, 'lifecycle-central'); // 'lifecycle-central.html'
  * @version-history
+ *   2026-12-16 — APP_FILENAME_RE moved here from lifecycle.ts, so the eight services/app files that
+ *     held a copy of it read the one rule (security review portion 23, remark 2).
  *   2026-12-07 — appNotFoundMessage: the not-found answer names what the caller sent. Seventeen answers
  *     left the name out; sixteen use it now, and the app-party one stays as a recorded fixture holds it
  *     (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -40,6 +42,14 @@ import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 const HTML_EXT = /\.html?$/i;
+
+/**
+ * What a catalogue filename may look like. One spelling, because the doors and the services used to
+ * carry their own copy of it and a rule written many times holds until someone widens one. Here, in a
+ * module every service of an app reads, so none needs to import the lifecycle for it (lifecycle.ts
+ * re-exports it).
+ */
+export const APP_FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
 /** The name a person and an AI use for an app: its filename without `.html` or `.htm`. */
 export function appDisplayName(filename: string): string {

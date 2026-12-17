@@ -7846,6 +7846,7 @@
       "browser": "{{browser}}",
       "handle": "Sovelluksen kehittäjät vastaavat tähän ja käsittelevät palautteen sovelluksen Palaute-osiossa: {{url}}",
       "follow": "Palautteesi sovelluksesta {{app}}: {{url}}",
+      "writtenBy": "Tämän kirjoitti {{who}}. Hän kehittää sovellusta {{app}} yhdessä sen tekijän kanssa.",
       "status": {
         "read": "Tekijä on lukenut palautteesi sovelluksesta {{app}}.",
         "working": "Tekijä työstää palautettasi sovelluksesta {{app}}.",

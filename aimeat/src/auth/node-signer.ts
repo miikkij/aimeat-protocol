@@ -48,11 +48,15 @@
  *   signed with the node key through auth/keypair.ts, for the same reason.
  * @structure TokenPurpose · TOKEN_PURPOSES · TokenPurposeError · LEGACY_NODE_KEY_TOKENS_UNTIL ·
  *   LegacyNodeKeyTokenError · derive / derivedFor (the keys of one
- *   node key) · signFor(purpose, jwt, privateKey) · kidOf(token) · verifyFor(purpose, token, keys, options)
+ *   node key) · signFor(purpose, jwt, privateKey) · kidOf(token) · verifyFor(purpose, token, keys, options) ·
+ *   nodeMac(label, data, privateKey)
  * @usage
  *   const token = await signFor('download', new SignJWT(claims).setSubject(sub).setExpirationTime('1h'), privateKey);
  *   const { payload } = await verifyFor('download', token, { privateKey, publicKey }, {});
  * @version-history
+ *   2026-12-16 — nodeMac(): a keyed digest only this node computes, for a token claim that must name a
+ *     secret without revealing it: an app grant names the access code it was minted under (security
+ *     review portion 23, F-a87dd6fd14).
  *   v2.1.0 — 2026-12-03 — From LEGACY_NODE_KEY_TOKENS_UNTIL (2027-02-03) a token with no kid is
  *     refused with LegacyNodeKeyTokenError (decision of 2026-12-03).
  *   v2.0.0 — 2026-12-03 — New tokens are signed with HMAC-SHA-512 purpose keys; the Ed25519 purpose
@@ -63,6 +67,7 @@
 import { createHash, createHmac, hkdfSync } from 'node:crypto';
 import { decodeProtectedHeader, jwtVerify, type JWTVerifyOptions, type JWTVerifyResult, type SignJWT } from 'jose';
 import * as ed from '@noble/ed25519';
+import { logger } from '../utils/logger.js';
 
 /** The token kinds the node signs and verifies itself, each with a key of its own. */
 export const TOKEN_PURPOSES = [
@@ -204,4 +209,38 @@ export async function verifyFor(
   const result = await jwtVerify(token, signedWith.verifyKey, { ...options, algorithms: [signedWith.alg] });
   if (signedWith.purpose !== purpose) throw new TokenPurposeError(signedWith.purpose, purpose);
   return result;
+}
+
+const SALT_MAC = 'aimeat-node-mac-v1';
+/** The MAC keys of each node key, by label: derived on first use, the same in every process of a node. */
+const macKeysOf = new WeakMap<CryptoKey, Map<string, Promise<Buffer | null>>>();
+
+/**
+ * A keyed digest of `data` that only this node computes: HMAC-SHA-256 under a key of `label`'s own,
+ * HKDF-SHA256 over the node key's seed with the salt `aimeat-node-mac-v1` and the label, so it shares
+ * no key with the token purposes. For a token claim that names a secret without revealing it to
+ * whoever holds the token (an app grant names the access code it was minted under,
+ * services/app/access-token.ts). 22 base64url characters (132 bits). Null when the node key cannot
+ * be exported, as signFor then signs nothing.
+ */
+export async function nodeMac(label: string, data: string, nodePrivateKey: CryptoKey): Promise<string | null> {
+  let byLabel = macKeysOf.get(nodePrivateKey);
+  if (!byLabel) { byLabel = new Map(); macKeysOf.set(nodePrivateKey, byLabel); }
+  let key = byLabel.get(label);
+  if (!key) {
+    key = (async () => {
+      try {
+        const jwk = await crypto.subtle.exportKey('jwk', nodePrivateKey);
+        if (!jwk.d) return null;
+        return Buffer.from(hkdfSync('sha256', Buffer.from(jwk.d, 'base64url'), SALT_MAC, `aimeat node mac: ${label}`, 32));
+      } catch (err) {
+        // A key that cannot be exported gives no MAC key, as derive() gives it no purpose keys.
+        logger.debug('nodeMac: the node key cannot be exported, no MAC key', { error: String(err) });
+        return null;
+      }
+    })();
+    byLabel.set(label, key);
+  }
+  const k = await key;
+  return k ? createHmac('sha256', k).update(data, 'utf8').digest('base64url').slice(0, 22) : null;
 }

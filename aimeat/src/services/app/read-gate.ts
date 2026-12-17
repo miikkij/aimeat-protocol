@@ -14,12 +14,15 @@
  *   mayPassAppCode() is the owner's pass past the app's access code and its raw-download protection,
  *   written once for the app read, the raw download, the catalogue's code column and the config read
  *   (REST and MCP).
- * @structure AppReader · hiddenFromReader() · signInGateOf() · callerAppReader() · accountAppReader() · appReadRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
+ * @structure AppReader · hiddenFromReader() · signInGateOf() · callerAppReader() · readerOfCaller() · boundAppRefusal() · accountAppReader() · appReadRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
  * @usage
  *   const refusal = await appReadRefusal(storage, config, app, current, reader, notFoundMessage);
  *   if (refusal) return refuse(refusal.status, refusal.code, refusal.message);
  *   const exempt = mayPassAppCode(callerOf(req, nodeId, storage), viewerOwner, app, req.auth?.app) || await operatorReads();
  * @version-history
+ *   2026-12-16 — readerOfCaller(): the AppReader of a REST request that may be signed out, for the app's
+ *     skills list and the WebMCP listing; boundAppRefusal(): the app read's gates for the app a skill
+ *     binding names, which the skills lists ask on REST and MCP (security review portion 23).
  *   2026-12-16 — mayPassAppCode(): the owner's pass past the access code and the raw-download
  *     protection was written five times with three tests; the raw download and the config read let any
  *     token in the owner's name past them (security review portion 22, C5, F-b0e022052a, F-8ab61269ac).
@@ -38,6 +41,8 @@ import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { operatorOverride } from '../operator/override.js';
 import type { CallerContext } from '../caller-context.js';
 import { tokenOfThisApp } from './record-keys.js';
+import { resolveBindingRef } from './app-ref.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** The caller of an app read, in the form both the REST routes and the MCP tool can give. */
 export interface AppReader {
@@ -101,6 +106,40 @@ export function callerAppReader(
         storage, config, auth, { ownerOf: appOwnerName, area: 'app', action: 'read', subject: filename })),
     };
   };
+}
+
+/**
+ * The app read's refusal for the app a skill binding names (`app:<owner>/<filename>`, or the name
+ * without `.html`), so an app's skills list follows the app's own gates as its listing does
+ * (decision-the-app-listing-follows-the-app-s-audience): a hidden app's 404, and the sign-in gate's
+ * 401 or 403. Null when the caller may see the app, and when the binding names no published app (the
+ * list of a name with no app stays the empty list). `readerFor` builds the caller's AppReader for
+ * the app's owner and filename.
+ */
+export async function boundAppRefusal(
+  storage: Storage, config: AimeatConfig, binding: string, readerFor: (ownerName: string, filename: string) => AppReader,
+): Promise<{ status: number; code: string; message: string } | null> {
+  if (typeof binding !== 'string' || !binding.startsWith('app:')) return null;
+  const ref = (await resolveBindingRef(storage, binding)).slice('app:'.length);
+  const slash = ref.indexOf('/');
+  if (slash <= 0 || slash === ref.length - 1) return null;
+  const owner = localAccountName(ref.slice(0, slash));
+  const filename = ref.slice(slash + 1);
+  const app = await storage.getAppByOwnerName(owner, filename);
+  if (!app) return null;
+  return appReadRefusal(storage, config, app, app, readerFor(app.ownerName, app.filename), `No published app "${filename}" under "${owner}".`);
+}
+
+/**
+ * callerAppReader for a request that may carry no account (a REST route behind optionalAuth): null,
+ * for a caller signed out or holding the anonymous identity, reads as nobody, with no operator pass.
+ * The operator's pass writes the operator trail, as the app read's does (security review portion 23).
+ */
+export function readerOfCaller(
+  storage: Storage, config: AimeatConfig, caller: CallerContext | null, filename: string,
+): (appOwnerName: string) => AppReader {
+  if (caller) return callerAppReader(storage, config, caller, filename);
+  return () => ({ auth: undefined, viewerOwner: async () => '', operatorReads: async () => false });
 }
 
 /**

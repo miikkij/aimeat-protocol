@@ -14,6 +14,8 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote (security review
+ *     portion 23, F-78e98cad49).
  *   2026-12-16 — listAppForks takes an optional `limit`, so a request reads a bounded page of an
  *     app's fork events (security review portion 22, F-858d178ddc).
  *   2026-11-22 — updateAppMeta takes `tourInviteOff`, the owner's switch for the tour's invitation.
@@ -70,8 +72,13 @@ export interface AppRepository {
      * true if a row was deleted). A draft is owner-only — never listed, never public.
      * Publishing (routes/apps.ts POST .../publish-draft) promotes it to a new version
      * via createApp and then deletes the draft.
+     *
+     * `ifUpdatedAt` makes the save conditional on the draft read before it: a string writes only
+     * while the stored draft's `updatedAt` is that time, null writes only while there is no draft.
+     * Answers whether it wrote; without `ifUpdatedAt` it always writes and answers true. A writer that
+     * read, changed and saved (an append, a replacement) loses no other writer's change this way.
      */
-    saveAppDraft(record: AppDraftRecord): Promise<void>;
+    saveAppDraft(record: AppDraftRecord, opts?: { ifUpdatedAt?: string | null }): Promise<boolean>;
     getAppDraft(ownerGaii: string, filename: string): Promise<AppDraftRecord | null>;
     deleteAppDraft(ownerGaii: string, filename: string): Promise<boolean>;
     /**

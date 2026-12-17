@@ -19,6 +19,11 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-16 -- GET /v1/apps/:owner/:filename/skills and GET /v1/skills?binding= ask the app read's
+ *     gates first (read-gate.ts boundAppRefusal): an app the operator hid, and an app opened to
+ *     signed-in people or to one organism to a caller its audience does not admit, answer the empty
+ *     list a name with no app answers, as the app listing leaves such an app out (security review
+ *     portion 23).
  *   2026-12-14 -- POST /v1/skills with mode "presigned" answers an upload address for a skill directory
  *     ZIP, the one aimeat_skill_publish gives without skill_md (services/upload/skill-upload-mint.ts).
  *   2026-12-06 -- The skill zip is named through attachmentDisposition.
@@ -99,6 +104,7 @@ import { getAgentSkillLinks, linkSkillToAgent, unlinkSkillFromAgent, resolveAgen
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { requireScopeUnlessSelf } from '../auth/self-or-scope.js';
 import { callerOf } from '../middleware/caller.js';
+import { boundAppRefusal, readerOfCaller } from '../services/app/read-gate.js';
 import { skillPublishAsk, userSkillState, fileSkillAsk, closedSkillLevel, boundSkillLevel } from '../services/skill/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
@@ -125,6 +131,20 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       // The workspace WRITE rule for a workspace skill decides on the session (secaudit 2026-10).
       caller: callerOf(req as Request, config.nodeId, storage),
     };
+  }
+
+  /**
+   * The skills bound to an app follow the app's own gates (read-gate.ts boundAppRefusal), as the app
+   * listing does: a caller the app's hide or audience refuses gets the empty list a name with no app
+   * gets, so the list neither shows the skills nor says that the app is there. Answers true after
+   * sending that list.
+   */
+  async function boundAppRefused(req: Request, res: Response, binding: string): Promise<boolean> {
+    const caller = req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null;
+    const refusal = await boundAppRefusal(storage, config, binding, (owner, filename) => readerOfCaller(storage, config, caller, filename)(owner));
+    if (!refusal) return false;
+    res.json(success(config.nodeId, { binding, skills: [] }));
+    return true;
   }
 
   /** The caller the publish gate asks about (services/skill/publish-gate.ts): the session, and an app grant's app. */
@@ -162,6 +182,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       const accessor = await accessorOf(req);
       // 2d: ?binding=app:{owner}/{filename} — skills bound to one app, across scopes.
       if (typeof req.query.binding === 'string') {
+        if (await boundAppRefused(req, res, req.query.binding)) return;
         const skills = await listSkillsByBinding(storage, config, req.query.binding, accessor);
         res.json(success(config.nodeId, { binding: req.query.binding, skills }));
         return;
@@ -600,13 +621,18 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
    *    Mounted before the apps router, so this wins over the greedy app-download route.
    *    Open to a caller who is not signed in: the app's llms.txt, AGENTS.md and agent-discovery
    *    block name this URL as public discovery. accessorOf gives such a caller no owner, so the
-   *    scope read gate lets only public skills through. ── */
+   *    scope read gate lets only public skills through. The app's own gates come first, as the app
+   *    read asks them (read-gate.ts boundAppRefusal): an app the operator hid, and an app opened to
+   *    signed-in people or to one organism to a caller its audience does not admit, answer the empty
+   *    list a name with no published app answers (decision-the-app-listing-follows-the-app-s-audience;
+   *    security review portion 23). ── */
   router.get('/v1/apps/:owner/:filename/skills', async (req, res) => {
     try {
       const ownerParam = req.params.owner as string;
       const owner = localAccountName(ownerParam);
       const filename = req.params.filename as string;
       const binding = `app:${owner}/${filename}`;
+      if (await boundAppRefused(req, res, binding)) return;
       const skills = await listSkillsByBinding(storage, config, binding, await accessorOf(req));
       res.json(success(config.nodeId, { binding, skills }));
     } catch (err) {

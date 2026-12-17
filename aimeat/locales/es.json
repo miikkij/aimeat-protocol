@@ -7844,6 +7844,7 @@
       "browser": "{{browser}}",
       "handle": "Los desarrolladores de la aplicación responden aquí y los atienden en la sección Comentarios de la aplicación: {{url}}",
       "follow": "Tus comentarios sobre {{app}}: {{url}}",
+      "writtenBy": "Esto lo escribió {{who}}, que desarrolla {{app}} junto con su autor.",
       "status": {
         "read": "El autor leyó tus comentarios sobre {{app}}.",
         "working": "El autor está trabajando en tus comentarios sobre {{app}}.",

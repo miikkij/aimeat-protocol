@@ -21,6 +21,9 @@
  *   2026-12-16 — Security review portion 22, F-b23b94a075: POST .../open counts a wrong access code per
  *     caller and per app (services/app/access-code.ts); past ten in fifteen minutes the caller gets 429
  *     TOO_MANY_TRIES.
+ *   2026-12-16 — The opening grant names the app's access code (access-token.ts), and the grant check
+ *     reads the app as stored now, so a changed or removed code ends a grant at once (security review
+ *     portion 23, F-a87dd6fd14).
  *   2026-12-16 — Security review portion 22: the screenshot of an app the operator hid follows the
  *     app's access too (screenshotFollowsAccess), so it answers the missing app's 404 except with a
  *     listing's grant, to its owner or to an operator, and a listing hands that grant to the owner and
@@ -77,7 +80,7 @@ export async function signInGateRefused(
   req: Request, res: Response, config: AimeatConfig, storage: Storage,
   app: AppRecord, current: AppRecord, canonicalOwner: CanonicalOwner, operatorReads: () => Promise<boolean>,
 ): Promise<boolean> {
-  const gate = await signInGateOf(storage, config, app, current, appReaderOf(req, canonicalOwner, operatorReads, app));
+  const gate = await signInGateOf(storage, config, app, current, appReaderOf(req, canonicalOwner, operatorReads, current));
   if (!gate) return false;
   if (!gate.account && (req.headers.accept ?? '').includes('text/html')) {
     res.setHeader('Cache-Control', 'no-store');
@@ -91,17 +94,18 @@ export async function signInGateRefused(
 
 /**
  * The caller of an apex app read, for services/app/read-gate.ts. `app` names the app whose opening
- * grant (`?access=`) counts; without it no grant is read.
+ * grant (`?access=`) counts, as stored now (a grant minted under a code it no longer has does not);
+ * without it no grant is read.
  */
 export function appReaderOf(
   req: Request, canonicalOwner: CanonicalOwner, operatorReads: () => Promise<boolean>,
-  app?: Pick<AppRecord, 'ownerName' | 'filename'>,
+  app?: Pick<AppRecord, 'ownerName' | 'filename' | 'accessCode'>,
 ): AppReader {
   return {
     auth: req.auth,
     viewerOwner: async () => (await canonicalOwner(req)).owner,
     operatorReads,
-    ...(app ? { accessGranted: () => appAccessGranted(req.query.access, app.ownerName, app.filename) } : {}),
+    ...(app ? { accessGranted: () => appAccessGranted(req.query.access, app.ownerName, app.filename, app) } : {}),
   };
 }
 
@@ -211,7 +215,10 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
       : `${config.baseUrl}/v1/apps/${encodeURIComponent(app.ownerName)}/${encodeURIComponent(app.filename)}?mode=inline`;
     // `sub` stays the app owner, which the origin checks; `viewer` names the person the grant was
     // handed to. The app origin moves the grant from the address to a cookie (routes/origin-grant-cookie.ts).
-    const grant = await generateAppAccessToken({ sub: app.ownerGaii, filename: app.filename, viewer: resolveIdentity(req.auth!, config.nodeId), session: req.auth!.sessionId });
+    const grant = await generateAppAccessToken({
+      sub: app.ownerGaii, filename: app.filename, viewer: resolveIdentity(req.auth!, config.nodeId), session: req.auth!.sessionId,
+      accessCode: app.accessCode ?? null,
+    });
     const sep = target.includes('?') ? '&' : '?';
     res.setHeader('Cache-Control', 'no-store');
     res.json(success(config.nodeId, { url: `${target}${sep}access=${encodeURIComponent(grant)}`, expires_in: 3600 }));

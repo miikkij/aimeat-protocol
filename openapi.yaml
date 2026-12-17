@@ -23976,8 +23976,9 @@ paths:
 
         The map of an app that is not public goes only to whoever may see that app: an app an
         operator hid, an app behind an access code and an unlisted app to its owner's account and an
-        operator; an app listed to the community also to every signed-in member of this node.
-        Everyone else gets the same 404 as for an app that does not exist.
+        operator; an app listed to the community also to every signed-in member of this node. An app
+        opened to signed-in people or to one organism goes only to the readers its audience admits,
+        as the app read decides. Everyone else gets the same 404 as for an app that does not exist.
 
         `records_of_processing` is the app's records of processing as its owner wrote them (GDPR
         art. 30; PUT /v1/compliance/docs/registers?scope=app): each register's title, type, purpose,
@@ -50869,8 +50870,11 @@ paths:
         The fields the app declares in its `<script type="application/json" id="aimeat-config">`
         block (a JSON Schema of string, number, integer and boolean fields, stored on the manifest at
         publish), the owner's values with the declared defaults filled in, and the required fields
-        still empty. Public: the app reads its owner's values in the browser of whoever opened it
-        (`AIMEAT.data.appConfig()`), which is why a config field is never a secret. An app that
+        still empty. As open as the app: the app reads its owner's values in the browser of whoever
+        opened it (`AIMEAT.data.appConfig()`), which is why a config field is never a secret. An app
+        opened to signed-in people or to one organism (or on a node whose content needs a sign-in)
+        answers the app read's 401 SIGN_IN_REQUIRED to a caller with no account and 403 ACCESS_DENIED
+        to an account its audience does not admit; an opening grant (`access`) passes. An app that
         declares no config answers `schema: null`. An app that declares workspaces in its
         `aimeat-workspace` block, installed as part of a set, also answers `workspaces`: by contract,
         the `{ organism_id, workspace_id, name }` the install made (`AIMEAT.data.appWorkspace()`).
@@ -50894,6 +50898,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       operationId: setAppConfig
@@ -53586,7 +53592,12 @@ paths:
         with fixed: a published version number, or `next` when the fix is in the draft, in which case
         the next publish stamps its version and tells the giver; absent, the live version. A fixed item
         that was raised into the wish list takes its wish off the list. The giver is told in the item's
-        Messages thread, in their language, with `reply` after the node's line.
+        Messages thread, in their language, with `reply` after the node's line. When the writer's
+        account is not the app owner's (a builder with a development right, or their agent), the line
+        names that account. A line that carries `reply` counts against the writer's account send limit
+        (rate_limits.message_send, 30 a minute by default), the owner's included: past it the answer is
+        429 RATE_LIMITED with `retry_after_sec` and nothing is changed. A status change without `reply`
+        is the node's own line and does not count.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -53622,6 +53633,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     delete:
       operationId: appFeedbackWithdraw
       summary: Withdraw a feedback item
@@ -70798,7 +70810,10 @@ paths:
             enum: [links]
         - name: binding
           in: query
-          description: Filter to skills bound to one app (app:{owner}/{filename}); overrides scope
+          description: >-
+            Filter to skills bound to one app (app:{owner}/{filename}); overrides scope. The app's own
+            gates apply first, as on GET /v1/apps/{owner}/{filename}/skills: an app the operator hid,
+            or one whose audience does not admit the caller, answers the empty list.
           schema:
             type: string
       responses:
@@ -71216,6 +71231,9 @@ paths:
         across node + user scopes. A user-scope skill is listed only when its owner owns the
         app; publishing a user skill bound to another account's app is refused with 422
         BAD_FIELD. Open without sign-in: a caller who is not signed in sees only public skills.
+        The app's own gates come first, as on the app read and the app listing: an app the operator
+        hid, and an app opened to signed-in people or to one organism to a caller its audience does
+        not admit, answer the empty list a name with no published app answers.
       tags: [Skills]
       security:
         - BearerAuth: []

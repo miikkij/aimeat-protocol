@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-16 — stageAppDraft takes `ifUpdatedAt`: the slot is written only while it holds the draft
+ *     the write was made from, else 409 DRAFT_CHANGED (security review portion 23, F-78e98cad49).
  *   v1.18.0 — 2026-12-16 — operatorDeleteApp: the operator's delete of any account's app, moved out of
  *     DELETE /v1/admin/apps/:owner/:filename so aimeat_app_delete with `owner` runs the same function.
  *   v1.17.0 — 2026-12-08 — deleteOwnedApp refuses an organism's app unless the caller is an owner or
@@ -131,11 +133,8 @@ import { refreshAppDependencies, forgetDependencies, appRef as depAppRef } from 
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 
-/**
- * What a catalogue filename may look like. One spelling, because four doors used to carry their own
- * copy of it and a rule that is written four times is a rule that holds until someone widens one.
- */
-export const APP_FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
+/** What a catalogue filename may look like: the one rule, kept in app-ref.ts. */
+export { APP_FILENAME_RE };
 
 /** The refusal for a filename that breaks the rule, or null when it does not. */
 export function appFilenameRefusal(filename: string): PublishAppRefusal | null {
@@ -156,7 +155,7 @@ import { gateFirstPublishExposure, capFirstPublishExposure, fileAppPublishAsk, t
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { removeAppLeftovers } from './delete-sweep.js';
 import { managedIntakeForms } from './intake-forms.js';
-import { appDisplayName, publishFilename } from './app-ref.js';
+import { APP_FILENAME_RE, appDisplayName, publishFilename } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { removeAppSpace } from '../app-space/remove.js';
 import { organismAppRefusal } from './organism-binding/gate.js';
@@ -222,6 +221,12 @@ export interface StageAppDraftInput {
   filename: string;
   data: Buffer;
   requested: DraftManifestRequest;
+  /**
+   * The `updatedAt` of the draft this write was made from, or null for none: the slot is written only
+   * while it still holds that draft, and the answer is 409 DRAFT_CHANGED otherwise (draft-edit.ts reads
+   * again). Absent, the slot is written whatever it holds.
+   */
+  ifUpdatedAt?: string | null;
 }
 
 export interface StagedAppDraft {
@@ -310,11 +315,17 @@ export async function stageAppDraft(
   const { data, removed: servedMarksRemoved } = /html/i.test(mimeType)
     ? stripServedMarks(input.data)
     : { data: Buffer.from(input.data), removed: [] as ServedMarkRemoval[] };
-  const updatedAt = new Date().toISOString();
-  await storage.saveAppDraft({
+  // A conditional write never stamps the time it was made from, so the next writer's condition tells
+  // the two drafts apart.
+  let updatedAt = new Date().toISOString();
+  if (typeof input.ifUpdatedAt === 'string' && updatedAt === input.ifUpdatedAt) updatedAt = new Date(Date.parse(updatedAt) + 1).toISOString();
+  const saved = await storage.saveAppDraft({
     ownerGaii: ownerGhii, ownerName, filename, manifest,
     mimeType, size: data.length, data, updatedAt,
-  });
+  }, input.ifUpdatedAt !== undefined ? { ifUpdatedAt: input.ifUpdatedAt } : undefined);
+  if (!saved) {
+    return { refusal: { status: 409, code: 'DRAFT_CHANGED', message: 'The draft changed while this write ran. Read it again and write from that.' } };
+  }
   emitDraftChange(ownerGhii, filename);
 
   return {

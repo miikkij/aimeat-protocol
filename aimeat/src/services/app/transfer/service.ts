@@ -24,6 +24,8 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-16 — The caller test is organism-binding/gate.ts mayActOnAppHolding, the one the binding
+ *     service asks; this file held a word-for-word copy (security review portion 23, remark 5).
  *   v1.1.2 — 2026-12-16 — custodyAccountOf asks oldestOperatorAccount (utils/operator-account.ts), the
  *     one rule for "the first operator", with the name as the tie-break.
  *   v1.1.1 — 2026-12-12 — The list of what moves names the app's feedback.
@@ -42,7 +44,7 @@ import { notify } from '../../notify.js';
 import { recordAppAudit } from '../audit.js';
 import { runTransferSteps } from './steps.js';
 import { custodySinceOf } from './sweeps.js';
-import { isActiveMember, managesOrganism } from '../organism-binding/gate.js';
+import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../organism-binding/gate.js';
 import { removeSettings } from '../organism-binding/records.js';
 import { bindingRequestsForOwner } from '../organism-binding/service.js';
 import {
@@ -64,10 +66,7 @@ async function appOf(storage: Storage, appId: string): Promise<AppIdentityRow | 
 }
 
 /** A person, or their agent holding app:write; never an app's own token, a visitor or the anonymous caller. */
-function mayAct(caller: CallerContext): boolean {
-  if (caller.anonymous || caller.visitor || caller.kind === 'app' || caller.kind === 'ecosystem') return false;
-  return caller.inPerson || caller.has('app:write');
-}
+const mayAct = mayActOnAppHolding;
 
 const actsAs = (caller: CallerContext, ownerGhii: string): boolean => mayAct(caller) && caller.ownerGhii === ownerGhii;
 

@@ -38,6 +38,10 @@
  *   if (!(await appAccessGranted(req.query.access, app.ownerName, app.filename))) return notFound();
  *   if (!(await pageAccessGranted(req.query.access, { kind: 'company', id: company.id }))) → redirect or 404
  * @version-history
+ *   2026-12-16 — A grant minted for an app with an access code carries a keyed digest of that code
+ *     (`cm`), and appAccessGranted, given the app as stored now, refuses it once the owner changed or
+ *     removed the code; it opened the app for the rest of its hour (security review portion 23,
+ *     F-a87dd6fd14). A grant without the digest is decided as before.
  *   2026-11-04 — The app grant, the screenshot grant and the page grant are each signed with their
  *     purpose's own key (auth/node-signer.ts); a grant signed before, with the node key, opens as
  *     before until it expires (codebase analysis 2026-11-03, item B9).
@@ -58,7 +62,7 @@
  *   v1.0.1 — 2026-09-26 — bare() takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  */
 import { SignJWT, decodeJwt } from 'jose';
-import { signFor, verifyFor, TokenPurposeError } from '../../auth/node-signer.js';
+import { nodeMac, signFor, verifyFor, TokenPurposeError } from '../../auth/node-signer.js';
 import { randomUUID } from 'node:crypto';
 import { getNodeCryptoKeys } from '../../auth/jwt.js';
 import { sessionStorage } from '../../auth/node-auth.js';
@@ -88,6 +92,32 @@ export interface AppAccessTokenPayload {
      * stops opening the app when that session ends, so signing out closes the app on its origin too.
      */
     session?: string;
+    /**
+     * The app's access code when the grant is minted, or none. The grant carries only a keyed digest
+     * of it (`cm`, codeMark), and stops opening the app when the owner changes or removes the code.
+     */
+    accessCode?: string | null;
+}
+
+/** The app as a grant check reads it: its access code now. */
+export type GrantedApp = { accessCode?: string | null | undefined };
+
+/** The keyed digest of an app's access code a grant carries (auth/node-signer.ts nodeMac), or null. */
+async function codeMark(ownerBare: string, filename: string, code: string): Promise<string | null> {
+    return nodeMac('app-access code', `${bare(ownerBare).toLowerCase()}/${filename}\n${code}`, getNodeCryptoKeys().privateKey);
+}
+
+/**
+ * Does the grant's code mark still name the app's code? A grant minted under a code (`cm`) opens the
+ * app only while that code is the app's code: a change or a removal ends it at once, where it opened
+ * the app for the rest of its hour (security review portion 23, F-a87dd6fd14). A grant with no mark,
+ * minted for an app without a code or before marks existed, is decided as before. `current` absent:
+ * the caller asks again where the app is read (the apex guard, middleware/content-access-gate.ts).
+ */
+async function codeStillMatches(cm: unknown, ownerBare: string, filename: string, current: GrantedApp | undefined): Promise<boolean> {
+    if (typeof cm !== 'string' || current === undefined) return true;
+    if (!current.accessCode) return false;
+    return cm === await codeMark(ownerBare, filename, current.accessCode);
 }
 
 /** The owner's account name, with this node's `@node-id` removed; another node's identity stays whole. */
@@ -117,7 +147,11 @@ export async function generateAppAccessToken(
     ttlSeconds: number = APP_ACCESS_TTL_SECONDS,
 ): Promise<string> {
     const { privateKey } = getNodeCryptoKeys();
-    return signFor('app-access', new SignJWT({ typ: 'app-access', filename: payload.filename, ...(payload.viewer ? { viewer: payload.viewer } : {}), ...(payload.session ? { sid: payload.session } : {}) })
+    const cm = payload.accessCode ? await codeMark(payload.sub, payload.filename, payload.accessCode) : null;
+    return signFor('app-access', new SignJWT({
+        typ: 'app-access', filename: payload.filename, ...(payload.viewer ? { viewer: payload.viewer } : {}),
+        ...(payload.session ? { sid: payload.session } : {}), ...(cm ? { cm } : {}),
+    })
         // EdDSA signing is deterministic: without a nonce two grants minted in the same second for
         // the same app would be the same string, which makes one leaked address indistinguishable
         // from another in a log.
@@ -130,11 +164,12 @@ export async function generateAppAccessToken(
 /**
  * Does this token open this app? True only for a grant this node signed, still inside its lifetime,
  * naming this owner and this filename. Every other outcome is false: a missing token, a garbage
- * one, an expired one, a token of some other type, and a valid grant for a different app or a
- * different owner. The caller answers false with whatever it answers an unknown app with, so a
- * failed grant never tells a stranger that the app exists.
+ * one, an expired one, a token of some other type, a valid grant for a different app or a
+ * different owner, and a grant minted under an access code the app (`current`, as stored now) no
+ * longer has. The caller answers false with whatever it answers an unknown app with, so a failed
+ * grant never tells a stranger that the app exists.
  */
-export async function appAccessGranted(token: unknown, ownerBare: string, filename: string): Promise<boolean> {
+export async function appAccessGranted(token: unknown, ownerBare: string, filename: string, current?: GrantedApp): Promise<boolean> {
     if (typeof token !== 'string' || token === '') return false;
     try {
         // Inside the try on purpose: on a node whose key init failed, every gated app must answer
@@ -143,6 +178,7 @@ export async function appAccessGranted(token: unknown, ownerBare: string, filena
         if (payload.typ !== 'app-access') return false;
         if (payload.filename !== filename) return false;
         if (bare(String(payload.sub ?? '')) !== bare(ownerBare)) return false;
+        if (!(await codeStillMatches(payload.cm, ownerBare, filename, current))) return false;
         return !(await grantSessionEnded(payload.sid));
     } catch (err) {
         // A token this node signed for another purpose opens nothing here, as a token of another type never did.

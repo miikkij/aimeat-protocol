@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-16 -- e2e-app-services-gates.ts joins the list (not the guard tier): owner versus builder on
+ *     feedback and criteria, and the app's audience on its config, data map, detail and skills list
+ *     (security review portion 23, fix agent FY2).
  *   2026-12-16 -- e2e-app-audience-gates.ts joins the list (not the guard tier): an app's roadmap, feedback,
  *     workspace links, listing, WebMCP listing and bundled agent follow its hide and its audience
  *     (security review portion 23, the decisions of 2026-12-17).
@@ -2848,6 +2851,10 @@ const ALL_SUITES = [
     // An app's roadmap, feedback, workspace links, listing, WebMCP listing and bundled agent follow
     // its hide and its audience (security review portion 23, the decisions of 2026-12-17).
     'test/e2e-app-audience-gates.ts',
+    // A builder's answer names the builder and counts against a send limit, a builder keeps open
+    // criteria, and the config, data map, detail and skills list follow the app's audience (security
+    // review portion 23).
+    'test/e2e-app-services-gates.ts',
     // An app's access code cannot be guessed, and a hidden app sells nothing new (security review
     // portion 22, F-b23b94a075, F-8caf6a103a).
     'test/e2e-app-code-guesses.ts',

@@ -7707,6 +7707,7 @@
       "browser": "{{browser}}",
       "handle": "The app's builders answer here and handle it in the app's Feedback section: {{url}}",
       "follow": "Your feedback on {{app}}: {{url}}",
+      "writtenBy": "{{who}} wrote this. They build {{app}} with its author.",
       "status": {
         "read": "The author has read your feedback on {{app}}.",
         "working": "The author is working on your feedback on {{app}}.",

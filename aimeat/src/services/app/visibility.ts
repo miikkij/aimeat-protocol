@@ -6,15 +6,19 @@
  *   serves its bytes behind a code) applies before it answers.
  *
  *   A listed app is everyone's. An app listed to the community is also every signed-in member's of
- *   this node (not the anonymous credential, not a session from another node). An app an operator
- *   hid, an app behind an access code and an unlisted app are the owner's account's and an
- *   operator's; the operator's read of another person's app writes the operator trail, as the app
- *   read route does (routes/apps/read.ts). Everyone else is answered as if the app did not exist.
- *   The same rule readProgramMap applies to an app's data map (services/data-map/data-map-access.ts).
+ *   this node (not the anonymous credential, not a session from another node). Either one opened to
+ *   signed-in people or to one organism (its own audience, or the node's signed-in content access) is
+ *   also only the readers' the app read's sign-in gate admits. An app an operator hid, an app behind
+ *   an access code and an unlisted app are the owner's account's and an operator's; the operator's
+ *   read of another person's app writes the operator trail, as the app read route does
+ *   (routes/apps/read.ts). Everyone else is answered as if the app did not exist. readProgramMap asks
+ *   this function for an app's data map (services/data-map/data-map-access.ts).
  * @structure AppViewer · mayViewApp()
  * @usage
  *   if (!(await mayViewApp(storage, config, viewer, app, 'detail'))) return notFound();
  * @version-history
+ *   2026-12-16 — The app's audience is asked (read-gate.ts signInGateOf), and readProgramMap calls this
+ *     in place of its copy (security review portion 23, C3).
  *   2026-10-16 — Initial: aimeat_app_get answered a hidden, access-coded, unlisted or
  *     community-listed app to any caller (QA audit W15, coordinator addition).
  */
@@ -22,6 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appListingOf, type AppRecord } from '../../storage/types/apps.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
+import { accountAppReader, signInGateOf } from './read-gate.js';
 
 /** The caller asking, in the terms the rule needs. */
 export interface AppViewer {
@@ -40,8 +45,10 @@ export async function mayViewApp(
     if (viewer?.member && viewer.ownerName === app.ownerName) return true;
     const listing = appListingOf(app);
     const open = !app.operatorHidden && !app.accessCode;
-    if (open && listing === 'listed') return true;
-    if (open && listing === 'community' && viewer?.member === true) return true;
+    const shown = open && (listing === 'listed' || (listing === 'community' && viewer?.member === true));
+    // The app's audience, as the app read asks it (read-gate.ts signInGateOf): an app opened to one
+    // organism or to signed-in people is described to the readers it admits (security review portion 23, C3).
+    if (shown && !(await signInGateOf(storage, config, app, app, accountAppReader(viewer?.auth, viewer?.ownerName ?? '')))) return true;
     return operatorOverride(storage, config, viewer?.auth ?? null, {
         ownerOf: app.ownerName, area: 'app', action: 'read', subject: `${app.filename} ${what}`,
     });

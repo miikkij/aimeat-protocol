@@ -16,13 +16,21 @@
  *   a duplicate, or an answer alone. The recipient's ordinary message notice (bell and push) comes
  *   with it, and the e-mail digest of unread notices carries it on to a person who asked for that.
  *
+ *   A BUILDER OF ANOTHER ACCOUNT who handles the item is named in the line (`writer`): the line goes
+ *   in the owner's name, and without the name the giver read a builder's words as the owner's.
+ *
  *   TURNING FEEDBACK ON IS THE AUTHOR'S ACCEPTANCE, so the first-contact gate does not hold the
  *   opening message back. The giver's message counts against their account's send limit, taken by
- *   the caller before anything is written; the node's own status lines do not.
+ *   the caller before anything is written. An answer counts against the account of whoever wrote it,
+ *   the owner included: it is words a person or their agent writes, as any message. Only the node's
+ *   own status lines (read, fixed, declined and the like, with no answer) are exempt.
  * @structure openingMessage · sendFeedbackOpening · statusMessage · sendFeedbackStatus · FeedbackStatusLine ·
  *   SendingAgent · feedbackPageUrl · feedbackSectionUrl · feedbackMarkFor
  * @usage const sent = await sendFeedbackOpening(deps, { app, item, ownerGhii, turn });
  * @version-history
+ *   2026-12-16 — statusMessage names a writer from another account (`writer`), and sendFeedbackStatus
+ *     takes the send turn of a line that carries an answer (`turn`); only the node's own status lines
+ *     stay exempt (security review portion 23, F-8e29d26495, F-a7e64ca550).
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -130,23 +138,33 @@ export async function sendFeedbackOpening(deps: FeedbackNoticeDeps, input: {
 export type FeedbackStatusLine = 'read' | 'working' | 'raised' | 'fixed' | 'fixedNext' | 'published'
   | 'declined' | 'duplicate' | 'reopened' | 'reply';
 
-/** A status line's body, in the giver's language: the node's line, the author's answer, the page. */
+/**
+ * A status line's body, in the giver's language: the node's line, the author's answer, who wrote it
+ * when that is not the owner's account (`writer`, the writer's account GHII), the page.
+ */
 export async function statusMessage(deps: FeedbackNoticeDeps, input: {
-  app: FeedbackApp; item: AppFeedbackItem; line: FeedbackStatusLine; reply?: string;
+  app: FeedbackApp; item: AppFeedbackItem; line: FeedbackStatusLine; reply?: string; writer?: string;
 }): Promise<string> {
   const t = await wordsFor(deps.storage, input.item.by);
   const vars = { app: nameOf(input.app), version: input.item.fixedVersion ?? '', url: feedbackPageUrl(deps.config, input.app) };
   const parts = [t(`appFeedback.msg.status.${input.line}`, vars)];
   if (input.reply) parts.push(input.reply);
+  if (input.writer) parts.push(t('appFeedback.msg.writtenBy', { ...vars, who: input.writer }));
   parts.push(t('appFeedback.msg.follow', vars));
   return parts.join('\n\n');
 }
 
+/** Does a status line to this item reach anybody? Not without a thread, and not to the owner's own item. */
+export function statusLineGoesOut(item: Pick<AppFeedbackItem, 'conversationId' | 'by'>, ownerGhii: string): boolean {
+  return !!item.conversationId && item.by !== ownerGhii;
+}
+
 /**
  * A line from the app's owner to the giver, in the item's thread: `body` from statusMessage, or the
- * line composed here. An agent that handled the item is named on the message. Never throws: the
- * record is already written, and a thread that cannot take the line (the giver's account is gone)
- * leaves it. Answers whether the line was delivered.
+ * line composed here. An agent that handled the item is named on the message. `turn` is the send turn
+ * the caller took for a line that carries an answer; without one the line is the node's own and
+ * exempt. Never throws: the record is already written, and a thread that cannot take the line (the
+ * giver's account is gone) leaves it. Answers whether the line was delivered.
  */
 export async function sendFeedbackStatus(deps: FeedbackNoticeDeps, input: {
   app: FeedbackApp;
@@ -154,16 +172,18 @@ export async function sendFeedbackStatus(deps: FeedbackNoticeDeps, input: {
   ownerGhii: string;
   line: FeedbackStatusLine;
   reply?: string;
+  writer?: string;
   body?: string;
   aiProvenanceId?: string;
   agent?: SendingAgent;
+  turn?: SendLimitMark;
 }): Promise<boolean> {
-  if (!input.item.conversationId || input.item.by === input.ownerGhii) return false;
+  if (!statusLineGoesOut(input.item, input.ownerGhii)) return false;
   try {
     const body = input.body ?? await statusMessage(deps, input);
     const sent = await sendDirectMessage({ storage: deps.storage, config: deps.config, peers: new Map() }, {
       senderGhii: input.ownerGhii, recipientGhii: input.item.by, body,
-      conversationId: input.item.conversationId, kind: 'app-feedback-status', skipContactGate: true, sendLimit: 'exempt',
+      conversationId: input.item.conversationId, kind: 'app-feedback-status', skipContactGate: true, sendLimit: input.turn ?? 'exempt',
       ...(input.aiProvenanceId ? { aiProvenanceId: input.aiProvenanceId } : {}),
       ...(input.agent ? { sentByAgent: input.agent.gaii, sentByAgentName: input.agent.name, actingGaii: input.agent.gaii } : {}),
     });

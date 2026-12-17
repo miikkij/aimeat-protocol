@@ -23,6 +23,9 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-16 — config_get asks the app read's sign-in gate for the session, as the REST read does: an
+ *     app opened to one organism or to signed-in people gives its config to the readers it admits
+ *     (security review portion 23, F-f697b8fc2a).
  *   2026-12-16 — Actions agent_deploy, agent_undeploy, agent_status and agent_instances pass the session's
  *     credential, so an app's audience decides them as on REST (services/app/agent-deploy.ts; decision 2026-12-17).
  *   2026-12-16 — Security review portion 22: action lineage asks the app read's gates for the session
@@ -381,7 +384,9 @@ export function registerAppManageTool(
                 const out = await getAppConfig(storage, appOwner, filename, {
                     ownerOrOperator: isSameAccount(appOwner, callerOwner) || isOperator,
                     passesCode: isOperator || mayPassAppCode(caller(), callerOwner, { ownerName: localAccountName(appOwner), filename }),
-                });
+                    // The app read's sign-in gate, as the REST read asks it (F-f697b8fc2a).
+                    gate: callerAppReader(storage, config, caller(), filename)(localAccountName(appOwner)),
+                }, config);
                 return out.ok ? answer(out.view) : toolError(out.code, out.message);
             }
             case 'config_set': {

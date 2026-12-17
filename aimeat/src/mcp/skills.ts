@@ -14,6 +14,9 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-16 — aimeat_skill_list with `binding` asks the bound app's own gates first, as GET
+ *     /v1/skills?binding= does: an app opened to one organism lists its skills to the readers it admits,
+ *     and answers anyone else the empty list (security review portion 23).
  *   2026-12-16 — aimeat_skill_link and aimeat_skill_unlink refuse the shared anonymous principal with
  *     AUTH_REQUIRED, as POST and DELETE /v1/agents/:name/skills do: one visitor's link was read by every
  *     other anonymous visitor (security review portion 16, F-24dce49ac7).
@@ -97,6 +100,7 @@ import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { skillPublishAsk, userSkillState, fileSkillAsk, closedSkillLevel, boundSkillLevel } from '../services/skill/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
+import { boundAppRefusal, callerAppReader } from '../services/app/read-gate.js';
 
 export function registerSkillsTools(
     mcp: McpServer,
@@ -219,6 +223,11 @@ export function registerSkillsTools(
             if (!ownerName) return err('Could not resolve the calling agent\'s owner');
             const acc = await accessor();
             if (binding) {
+                // The app's own gates first, as GET /v1/skills?binding= asks them (read-gate.ts
+                // boundAppRefusal): a caller they refuse gets the empty list a name with no app gets.
+                const session = publishGate().caller;
+                const refused = await boundAppRefusal(storage, config, binding, (owner, filename) => callerAppReader(storage, config, session, filename)(owner));
+                if (refused) return ok({ binding, skills: [] });
                 const skills = await listSkillsByBinding(storage, config, binding, acc);
                 return ok({ binding, skills });
             }

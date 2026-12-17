@@ -8,6 +8,8 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-16 — listAgentsNamed: the agents of given names in one filtered query (security review
+ *     portion 23, F-7a0def8bfe).
  *   v1.17.0 — 2026-12-15 — listOwnersManagedBy and listAgentsManagedBy: keyset pages of one SSO
  *     connection's managed accounts and agents, by name and by GAII.
  *   v1.16.0 — 2026-12-13 — identities, helloFacts and capabilityMap on update and read, JSON in TEXT (migration 0161).
@@ -493,6 +495,13 @@ export const identityMethods = {
 
   async listAgents(this: SqliteStorage): Promise<AgentRecord[]> {
     const rows = this.db.prepare('SELECT * FROM agents').all() as Record<string, unknown>[];
+    return rows.map(r => this.deserializeAgent(r));
+  },
+
+  async listAgentsNamed(this: SqliteStorage, names: readonly string[]): Promise<AgentRecord[]> {
+    if (names.length === 0) return [];
+    const p = names.map(() => '?').join(',');
+    const rows = this.db.prepare(`SELECT * FROM agents WHERE name IN (${p}) ORDER BY gaii`).all(...names) as Record<string, unknown>[];
     return rows.map(r => this.deserializeAgent(r));
   },
 
