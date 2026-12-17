@@ -10,9 +10,13 @@
  *
  *   The caller has already decided WHO may do this and validated the input (role shape, account,
  *   date); this file does the act and reports a refusal it can only find out here (SEATS_FULL).
- * @structure memberAddress · appDeepLink · appStem · ApproveMemberInput · approveMember
+ * @structure memberAddress · appDeepLink · appStem · ApproveMemberInput · approveMember · takeSeatLock ·
+ *   approveInto
  * @usage const r = await approveMember(storage, config.nodeId, { appId, owner, filename, account, role, approvedBy, by, ownerGhii });
  * @version-history
+ *   v1.2.0 — 2026-12-17 — The seat count and the new row are one act under the role's seat lock (a
+ *     window counter every process of the node shares); 409 SEATS_BUSY when the lock stays taken
+ *     (security review portion 24, F-f4bbf15b7a).
  *   v1.1.0 — 2026-11-27 — Re-approving a member into the role they hold continues from the end of the
  *     running term, not from now; a purchase passes its paid term (`paid`) to the row
  *     (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
@@ -23,12 +27,13 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import {
-  getMember, putMember, removeRequest, forgetVisit, getCarryPlan, seatsTaken, type AppMemberRecord, type MemberPaid,
+  getMember, putMember, removeRequest, forgetVisit, getCarryPlan, seatsTaken, slugOf, type AppMemberRecord, type MemberPaid,
 } from './members.js';
 import { syncGrantsForMember } from '../grant-sync.js';
 import { recordAppAudit } from './audit.js';
 import { sendMemberNotice } from './member-notices.js';
 import { appDisplayName } from './app-ref.js';
+import { windowCounter } from '../ephemeral-claims.js';
 
 /**
  * The member's identity for a notification or a grant. A member of THIS node is stored by bare
@@ -81,7 +86,7 @@ export type ApproveMemberResult =
       ok: true; member: AppMemberRecord; created: boolean;
       access: { granted: unknown[]; revoked: unknown[]; unchanged: unknown[]; failed: unknown[] } | null;
     }
-  | { ok: false; status: 409; code: 'SEATS_FULL'; message: string };
+  | { ok: false; status: 409; code: 'SEATS_FULL' | 'SEATS_BUSY'; message: string };
 
 /**
  * Approve the person as `role`, or change their role. Idempotent: approving somebody into the role
@@ -89,7 +94,7 @@ export type ApproveMemberResult =
  * that their role changed; a renewal says nothing. Writes one audit row.
  */
 export async function approveMember(storage: Storage, nodeId: string, input: ApproveMemberInput): Promise<ApproveMemberResult> {
-  const { appId, owner, account, role } = input;
+  const { appId, account, role } = input;
   const before = await getMember(storage, appId, account);
   const plan = await getCarryPlan(storage, appId);
 
@@ -97,18 +102,64 @@ export async function approveMember(storage: Storage, nodeId: string, input: App
   // many are taken, is the difference between a limit and a number in a settings screen.
   // Somebody already holding the role is not taking a new seat: this must not block a renewal.
   const cap = plan?.seats?.[role];
-  if (typeof cap === 'number' && (!before || before.role !== role)) {
-    const taken = await seatsTaken(storage, appId, role);
-    if (taken >= cap) {
-      return {
-        ok: false, status: 409, code: 'SEATS_FULL',
-        message: cap === 0
-          ? `The plan allows no "${role}" seats. Raise the seat count, or approve them into a different role.`
-          : `All ${cap} "${role}" seats are taken (${taken} in use). Remove somebody, raise the seat count, `
-            + 'or approve them into a different role.',
-      };
-    }
+  // The count and the new row are one act under the role's seat lock: counted and written in two
+  // steps, approvals or purchases at the same moment all passed the count (security review portion
+  // 24, F-f4bbf15b7a). The lock is taken before the count and given back once the row is written.
+  const seat = typeof cap === 'number' && (!before || before.role !== role) ? await takeSeatLock(appId, role) : null;
+  if (seat === false) {
+    return {
+      ok: false, status: 409, code: 'SEATS_BUSY',
+      message: `Other approvals into "${role}" are being made right now. Try again in a moment.`,
+    };
   }
+  try {
+    if (seat) {
+      const taken = await seatsTaken(storage, appId, role);
+      if (taken >= cap!) {
+        return {
+          ok: false, status: 409, code: 'SEATS_FULL',
+          message: cap === 0
+            ? `The plan allows no "${role}" seats. Raise the seat count, or approve them into a different role.`
+            : `All ${cap} "${role}" seats are taken (${taken} in use). Remove somebody, raise the seat count, `
+              + 'or approve them into a different role.',
+        };
+      }
+    }
+    return await approveInto(storage, nodeId, input, before, plan);
+  } finally {
+    if (seat) await seat.release();
+  }
+}
+
+/** How long a seat lock stands when its holder never gives it back (a process that stopped). */
+const SEAT_LOCK_MS = 15_000;
+/** How long an approval waits for the seat lock before it answers SEATS_BUSY: past SEAT_LOCK_MS, so a lock left behind has lapsed. */
+const SEAT_WAIT_MS = 20_000;
+
+/**
+ * The seat lock of one role of one app, in the node's shared window counters (services/ephemeral-claims.ts),
+ * so every process of the node takes the same lock: the bump that answers 1 holds it, any other gives
+ * its count back and waits. False when the lock stayed taken for SEAT_WAIT_MS.
+ */
+async function takeSeatLock(appId: string, role: string): Promise<{ release: () => Promise<void> } | false> {
+  const counter = windowCounter('app-seat-lock');
+  const key = `${slugOf(appId)}\n${role}`;
+  const until = Date.now() + SEAT_WAIT_MS;
+  for (;;) {
+    const c = await counter.bump(key, { windowMs: SEAT_LOCK_MS });
+    if (c.count === 1) return { release: () => counter.release(key) };
+    await counter.release(key);
+    if (Date.now() >= until) return false;
+    await new Promise(resolve => setTimeout(resolve, 10 + Math.floor(Math.random() * 30)));
+  }
+}
+
+/** The approval after the seat check: the term, the row, the grants, the notice and the audit row. */
+async function approveInto(
+  storage: Storage, nodeId: string, input: ApproveMemberInput,
+  before: AppMemberRecord | null, plan: Awaited<ReturnType<typeof getCarryPlan>>,
+): Promise<ApproveMemberResult> {
+  const { appId, owner, account, role } = input;
 
   // How long the term runs. An explicit date wins; otherwise the role's declared length applies.
   // Re-approving somebody into the role they hold continues from the end of their running term, so

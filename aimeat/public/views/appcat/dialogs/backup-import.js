@@ -19,10 +19,14 @@
  *     POST /v1/apps/backup/restore { backup_token, selections, extensions }, where an app lists its
  *     versions only when not all are ticked and says its conflict mode only when it exists. Then the
  *     result: "✔ Restore complete", the versions restored, and what was created, appended to,
- *     imported as a copy (from → to), skipped, and the errors in red; the lists are read again.
- * @structure BackupImportDialog({ file, close })
+ *     imported as a copy (from → to), the new access code of each app restored with one (and that
+ *     the code it had before the backup does not open it), skipped, and the errors in red; the lists
+ *     are read again.
+ * @structure BackupImportDialog({ file, close }) · AccessCodes({ codes })
  * @usage openDialog('backup-import', { file })   (file: the picked .zip File)
  * @version-history
+ *   v1.2.0 — 2026-12-17 — The result names each restored app's new access code (the restore answer's
+ *     `access_codes`), since the backup never holds the old one (secaudit 2026-12, portion 24).
  *   v1.1.0 — 2026-09-27 — Parity: the status line holds its room at the top (red when refused), the
  *     source and summary lines in the old grey sizes, the table compact (DataTable compact), each
  *     state word over its conflict choice as the old cell had it.
@@ -113,6 +117,19 @@ function ResultList({ label, items, error }) {
     <strong>${label} (${items.length})</strong>
     <ul>${items.map((it, i) => html`<li key=${i}>${words(it)}</li>`)}</ul>
   <//>`;
+}
+
+/**
+ * The access code of each app the restore created with one (`access_codes`): the backup never holds
+ * the old code, so this result is where the owner reads the new one. Nothing when there is none.
+ */
+function AccessCodes({ codes }) {
+  if (!codes || codes.length === 0) return null;
+  return html`<${Note} kind="report">
+    <strong>${x('backup.resCodes')} (${codes.length})</strong>
+    <ul>${codes.map((c) => html`<li key=${c.filename}>${c.filename}: <${Note} kind="meta" inline mono>${c.access_code}<//></li>`)}</ul>
+  <//>
+  <${Note} kind="aside" size="small">${x('backup.resCodesNote')}<//>`;
 }
 
 export default function BackupImportDialog({ file, close }) {
@@ -216,6 +233,7 @@ export default function BackupImportDialog({ file, close }) {
     <${ResultList} label=${x('backup.resCreated')} items=${[...(s.apps_created || []), ...(s.extensions_created || [])]} />
     <${ResultList} label=${x('backup.resAppended')} items=${s.apps_appended} />
     <${ResultList} label=${x('backup.resCopied')} items=${[...(s.apps_copied || []), ...(s.extensions_copied || [])]} />
+    <${AccessCodes} codes=${s.access_codes} />
     <${ResultList} label=${x('backup.resSkipped')} items=${[...(s.apps_skipped || []), ...(s.extensions_skipped || [])]} />
     <${ResultList} label=${x('backup.resErrors')} items=${s.errors} error />`;
 

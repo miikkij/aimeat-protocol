@@ -29,6 +29,8 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-17 — aimeat_app_organism's bind counts in the limit of POST /v1/apps/:appId/organism
+ *     (security review portion 24, F-0b2946162c).
  *   2026-12-16 — aimeat_provenance_embed, aimeat_company_create, aimeat_company_update (its signatory
  *     proposal and statement only), aimeat_docsign_validate and aimeat_docsign_lookup count in the limits
  *     of their REST routes: over MCP they met only the global limit (security review portion 17,
@@ -122,6 +124,9 @@ const ROUTE_LIMIT_OF_TOOL: ReadonlyMap<string, RouteLimitOfTool> = new Map<strin
   // POST /v1/docsign/validate and GET /v1/docsign/lookup/:sha256, 20 and 120 a minute (F-31ce1d03d7).
   ['aimeat_docsign_validate', { limit: 'docsign.validate' }],
   ['aimeat_docsign_lookup', { limit: 'docsign.lookup' }],
+  // POST /v1/apps/:appId/organism, 30 a minute: a request to bind an app tells the organism's owners and
+  // admins (security review portion 24, F-0b2946162c). Only the bind action is that route's act.
+  ['aimeat_app_organism', { limit: 'apps.organism-request', counts: (a) => a.action === 'bind' }],
 ]);
 
 /** The limit one call of `tool` with `args` counts in: its area's, its route's, or none. */

@@ -21,6 +21,9 @@
  *   setTrustedOpener · openingOf (openingMode and directOpening re-exported from opening-policy.ts)
  * @usage const r = await requestOpening(ctx, actor, { filename: 'page.html', reason: 'Consent form for the event' });
  * @version-history
+ *   2026-12-17 — An opening, an extension and an approval open only the declared intake forms the owner
+ *     manages now (formsTheOwnerManages): an app moved to another account, or an owner who left the
+ *     organism, kept forms the owner no longer manages (secaudit 2026-12, portion 24, leads of u002).
  *   v1.0.1 — 2026-10-31 — checkDays is exported, so the owner's question an agent's opening files
  *     (opening-door.ts) checks `days` with the same rule before it is filed (secaudit 2026-10-31 inv-23).
  *   v1.0.0 — 2026-10-25 — Initial.
@@ -36,6 +39,7 @@ import { refreshOpenings } from './opening-registry.js';
 import { tellOperators, tellOwner } from './opening-notify.js';
 import { openingMode, directOpening } from './opening-policy.js';
 import { REQUEST_DAYS, type InternetOpening, type OpeningRequest } from './opening-types.js';
+import { managedIntakeForms, intakeFormKey, type IntakeFormRef } from '../app/intake-forms.js';
 
 export { openingMode, directOpening };
 
@@ -54,6 +58,23 @@ export type OpeningResult<T> = { ok: true; data: T } | OpeningFail;
 const fail = (status: number, code: string, message: string): OpeningFail => ({ ok: false, status, code, message });
 
 const addDays = (now: Date, days: number) => new Date(now.getTime() + days * 86_400_000).toISOString();
+
+/**
+ * The intake forms of the app's declaration that its owner manages NOW, by the rule a publish applies
+ * (services/app/intake-forms.ts managedIntakeForms). The declaration was checked when the version was
+ * published, by its owner then: an app moved to another account (services/app/transfer/) keeps the
+ * list, and an owner who left the organism or lost its admin role keeps it too. An opening, an
+ * extension and an approval open only these (secaudit 2026-12, portion 24, leads of u002).
+ */
+async function formsTheOwnerManages(ctx: OpeningCtx, owner: string, app: AppRecord): Promise<IntakeFormRef[]> {
+  return (await managedIntakeForms(ctx.storage, owner, app.manifest?.intake ?? [])).kept;
+}
+
+/** The open forms that are still among the managed ones. */
+function stillManaged(open: IntakeFormRef[], managed: IntakeFormRef[]): IntakeFormRef[] {
+  const keep = new Set(managed.map(intakeFormKey));
+  return open.filter(f => keep.has(intakeFormKey(f)));
+}
 
 /** Why this app cannot be opened, or null when it can. */
 export function ineligible(app: AppRecord | null): OpeningFail | null {
@@ -117,6 +138,7 @@ export async function requestOpening(
   const bad = ineligible(app);
   if (bad) return bad;
   const live = app as AppRecord;
+  const forms = await formsTheOwnerManages(ctx, actor.owner, live);
   const direct = await directOpening(ctx, actor.owner, actor.operator);
   const now = new Date();
   const at = now.toISOString();
@@ -126,7 +148,7 @@ export async function requestOpening(
     if (cur && isOpen) {
       if (direct) {
         outcome = 'extended';
-        return withEvent({ ...cur, reason, days, until: addDays(now, days), request: undefined }, { at, kind: 'extended', by: actor.principal, note: reason });
+        return withEvent({ ...cur, forms: stillManaged(cur.forms, forms), reason, days, until: addDays(now, days), request: undefined }, { at, kind: 'extended', by: actor.principal, note: reason });
       }
       outcome = 'extend_requested';
       const request: OpeningRequest = { kind: 'extend', reason, days, by: actor.principal, at, expiresAt: addDays(now, REQUEST_DAYS) };
@@ -141,12 +163,12 @@ export async function requestOpening(
       outcome = 'opened';
       return withEvent({
         ...base, state: 'open', openedUnder: direct, openedAt: at, openedVersion: live.versionNumber,
-        forms: live.manifest?.intake ?? [], until: addDays(now, days),
-      }, { at, kind: 'opened', by: actor.principal, note: reason, version: live.versionNumber, forms: live.manifest?.intake ?? [] });
+        forms, until: addDays(now, days),
+      }, { at, kind: 'opened', by: actor.principal, note: reason, version: live.versionNumber, forms });
     }
     outcome = 'requested';
     const request: OpeningRequest = { kind: 'open', reason, days, by: actor.principal, at, expiresAt: addDays(now, REQUEST_DAYS) };
-    return withEvent({ ...base, request, forms: live.manifest?.intake ?? [] }, { at, kind: 'requested', by: actor.principal, note: reason, version: live.versionNumber });
+    return withEvent({ ...base, request, forms }, { at, kind: 'requested', by: actor.principal, note: reason, version: live.versionNumber });
   });
   const opening = stored as InternetOpening;
   const o = opening;
@@ -206,6 +228,7 @@ export async function decideOpening(
   if (input.decision === 'decline' && note.length < 3) return fail(400, 'INVALID_INPUT', 'A decline names its reason in note; the owner reads it.');
   const which = input.which === 'forms' ? 'forms' : input.which === undefined ? null : 'request';
   const app = await ctx.storage.getApp(`${input.owner}@${ctx.config.nodeId}`, input.filename);
+  const managed = app ? await formsTheOwnerManages(ctx, input.owner, app) : [];
   const now = new Date();
   const at = now.toISOString();
   let decided: OpeningRequest['kind'] | null = null;
@@ -223,15 +246,15 @@ export async function decideOpening(
       return withEvent(next, { at, kind: 'declined', by, note, ...(req.forms ? { forms: req.forms } : {}) });
     }
     if (req.kind === 'forms') {
-      // Only forms the live version still declares open.
-      const declared = new Set((app?.manifest?.intake ?? []).map(f => `${f.org}/${f.ws}/${f.formId}`));
+      // Only forms the live version still declares, and the owner still manages, open.
+      const declared = new Set(managed.map(f => `${f.org}/${f.ws}/${f.formId}`));
       const add = (req.forms ?? []).filter(f => declared.has(`${f.org}/${f.ws}/${f.formId}`));
       const have = new Set(cur.forms.map(f => `${f.org}/${f.ws}/${f.formId}`));
       return withEvent({ ...cur, formsRequest: undefined, forms: [...cur.forms, ...add.filter(f => !have.has(`${f.org}/${f.ws}/${f.formId}`))] },
         { at, kind: 'forms_added', by, note: note || undefined, forms: add });
     }
     if (req.kind === 'extend') {
-      return withEvent({ ...cur, request: undefined, reason: req.reason, days: req.days, until: addDays(now, req.days), decidedBy: by, decidedAt: at, decisionNote: note || undefined },
+      return withEvent({ ...cur, forms: stillManaged(cur.forms, managed), request: undefined, reason: req.reason, days: req.days, until: addDays(now, req.days), decidedBy: by, decidedAt: at, decisionNote: note || undefined },
         { at, kind: 'extended', by, note: req.reason });
     }
     const bad = ineligible(app);
@@ -240,9 +263,9 @@ export async function decideOpening(
     return withEvent({
       ...cur, request: undefined, state: 'open', openedUnder: 'operator-approval', decidedBy: by, decidedAt: at,
       decisionNote: note || undefined, openedAt: at, openedVersion: live.versionNumber, currentVersion: live.versionNumber,
-      forms: live.manifest?.intake ?? [], until: addDays(now, req.days), reason: req.reason, days: req.days,
+      forms: managed, until: addDays(now, req.days), reason: req.reason, days: req.days,
       closedBy: undefined, closedAt: undefined, closeReason: undefined,
-    }, { at, kind: 'approved', by, note: note || undefined, version: live.versionNumber, forms: live.manifest?.intake ?? [] });
+    }, { at, kind: 'approved', by, note: note || undefined, version: live.versionNumber, forms: managed });
   });
   if (refusal) return refusal;
   if (!decided || !stored) return fail(409, 'NOTHING_TO_DECIDE', 'Nothing about this app waits for an operator\'s decision.');

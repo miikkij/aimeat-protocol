@@ -9,6 +9,8 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-17 — deleteMemoryIfVersion: deleteMemory on the version that was read (security review
+ *     portion 24, F-055e57a776).
  *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
  *   2026-12-08 — writtenByApp written through on every write (migration 0154): the app whose grant wrote the value.
  *   2026-11-09 — countMemory counts one owner with count(*) (the key is unique per owner) instead of
@@ -411,6 +413,15 @@ export const memoryMethods = {
     const r = await this.db.updateTable('Memory')
       .set({ deletedAt: new Date(), deletedBy: deletedBy ?? null })
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('deletedAt', 'is', null)
+      .executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
+  },
+
+  /** deleteMemory while the stored version is still the one read; the version is part of the UPDATE. */
+  async deleteMemoryIfVersion(this: PostgresKyselyStorage, ownerGaii: string, key: string, expectedVersion: number, deletedBy?: string): Promise<boolean> {
+    const r = await this.db.updateTable('Memory')
+      .set({ deletedAt: new Date(), deletedBy: deletedBy ?? null })
+      .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('version', '=', expectedVersion).where('deletedAt', 'is', null)
       .executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },

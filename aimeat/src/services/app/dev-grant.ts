@@ -42,6 +42,10 @@
  *   const t = await resolveAppTarget(storage, config, { callerOwner, requestedOwner, filename, act: 'publish' });
  *   if (!t.ok) return res.status(t.status).json(error(config.nodeId, t.code, t.message));
  * @version-history
+ *   2026-12-17 — The `operate` act names what a builder of the full rung may really change (the
+ *     settings and publish fields the code admits), and that the data map, the bound skill, the
+ *     description for AIs, SEO, marks, legal pages and app tools are the owner's own writes
+ *     (decision a of security review portion 23). No rung's reach changed.
  *   2026-12-16 — listRightsHeldBy reads only the caller's roster rows and blanket grants
  *     (listAllMemoryByKeyShape), not every row on the node; listAppsBuiltFor lists an app bound to an
  *     organism only with the level effectiveDevLevel gives (security review portion 23, F-96b2ac347a,
@@ -84,7 +88,7 @@ const NS_BLANKET = 'app-dev-blanket';
  * room to put something between two rungs without renumbering what people already hold.
  */
 export const APP_DEV_LEVELS = {
-  /** Works on the app as if it were their own, short of the three acts no rung carries. */
+  /** Builds, publishes and presents it, and changes how it is offered (`operate`); short of the acts no rung carries and the owner's own writes. */
   full: 0,
   /** Builds and ships it, and keeps how it presents itself. Nothing commercial, nothing legal. */
   publisher: 10,
@@ -126,8 +130,13 @@ export function parseDevLevel(input: unknown): number | null {
  * - `draft`        reading the app's source and writing its draft
  * - `publish`      turning a draft into a live version
  * - `presentation` how the app introduces itself: name, description, icon, tags, screenshot
- * - `operate`      everything else about how it is offered: SEO, marks, legal pages, the data map,
- *                  bundled agents, app tools, parking, protection, forkability
+ * - `operate`      how it is offered: its access code and who may open it (open_to), its listing and
+ *                  parking, forkability, whether its screenshot is public, its protection, and at
+ *                  publish the cortex agents it bundles, the cortexes it uses and its ?format=md
+ *                  handler (fork-manage.ts PATCH, app-manage.ts settings, publish-delegate.ts).
+ *                  The data map, the bound skill, the description for AIs, SEO, marks, legal pages
+ *                  and app tools are written by the owner alone; an update a builder publishes
+ *                  without them goes through and the owner is told (owed-gate.ts).
  */
 export type AppDevAct = 'draft' | 'publish' | 'presentation' | 'operate';
 

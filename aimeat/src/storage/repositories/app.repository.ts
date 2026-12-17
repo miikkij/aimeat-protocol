@@ -14,6 +14,7 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt` (secaudit 2026-12, portion 24, F-7d50e9f90f).
  *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote (security review
  *     portion 23, F-78e98cad49).
  *   2026-12-16 — listAppForks takes an optional `limit`, so a request reads a bounded page of an
@@ -80,7 +81,8 @@ export interface AppRepository {
      */
     saveAppDraft(record: AppDraftRecord, opts?: { ifUpdatedAt?: string | null }): Promise<boolean>;
     getAppDraft(ownerGaii: string, filename: string): Promise<AppDraftRecord | null>;
-    deleteAppDraft(ownerGaii: string, filename: string): Promise<boolean>;
+    /** `ifUpdatedAt`: delete only while the stored draft's `updatedAt` is that time (a promotion of the draft it read). */
+    deleteAppDraft(ownerGaii: string, filename: string, opts?: { ifUpdatedAt?: string }): Promise<boolean>;
     /**
      * Batch: filenames of EVERY app owned by `ownerGaii` that currently has a draft
      * (staging) slot. Lets the catalogue listing badge an owner's apps with a pending

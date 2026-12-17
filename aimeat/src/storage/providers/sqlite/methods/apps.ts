@@ -6,6 +6,8 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt`: a promotion deletes only the draft it published
+ *     (secaudit 2026-12, portion 24, F-7d50e9f90f).
  *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote: a conditional save on
  *     the draft that was read (security review portion 23, F-78e98cad49).
  *   2026-12-16 — listAppForks takes an optional `limit` (security review portion 22, F-858d178ddc).
@@ -628,9 +630,12 @@ export const appMethods = {
     };
   },
 
-  async deleteAppDraft(this: SqliteStorage, ownerGaii: string, filename: string): Promise<boolean> {
-    const result = this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ?')
-      .run(ownerGaii, filename);
+  async deleteAppDraft(this: SqliteStorage, ownerGaii: string, filename: string, opts?: { ifUpdatedAt?: string }): Promise<boolean> {
+    // Only while the stored draft is the one that was read: a draft saved meanwhile stays.
+    const ifAt = opts?.ifUpdatedAt;
+    const result = typeof ifAt === 'string'
+      ? this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ? AND updatedAt = ?').run(ownerGaii, filename, ifAt)
+      : this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ?').run(ownerGaii, filename);
     // A draft that was never published takes the stable id its first save gave it.
     const published = this.db.prepare('SELECT 1 FROM apps WHERE ownerGaii = ? AND filename = ? LIMIT 1').get(ownerGaii, filename);
     if (!published) this.db.prepare('DELETE FROM app_identity WHERE ownerGhii = ? AND filename = ?').run(ownerGaii, filename);

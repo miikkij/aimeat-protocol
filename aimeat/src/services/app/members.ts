@@ -22,6 +22,10 @@
  *   writePrivateRecord
  * @usage const roster = await listMembers(storage, 'alice/app.html');
  * @version-history
+ *   v1.8.0 — 2026-12-17 — removeMember writes its decision on the version it read (the delete with
+ *     storage deleteMemoryIfVersion) and decides again after a write landed meanwhile; `onlyIf` removes
+ *     a row only while a condition holds for it as stored (F-055e57a776). putCarryPlan with `basedOn`
+ *     writes on the version readCarryPlanVersion answered (remark 8; security review portion 24).
  *   v1.7.0 — 2026-10-18 — putMember, removeMember and putRequest read and write the row on its version
  *     (updateAppRecord, over record-cas.ts updateRecord), so a change made to the same row at the same
  *     moment is applied to rather than written over (atomic-write round).
@@ -51,9 +55,9 @@
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2): the roster becomes a platform capability.
  */
 import { appKeySegment, equalAppId, readAppRecord, listAppRecords } from './record-keys.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { updateRecord, UNCHANGED, CAS_ATTEMPTS } from '../record-cas.js';
 
 /**
  * A plan's `access` as it is stored: `members-only`, `free`, or `members-free` for anything else.
@@ -475,9 +479,9 @@ export async function seatsTaken(storage: Storage, appId: string, role: string):
 
 export const planKey = (appId: string) => `appmemplan.${slugOf(appId)}`;
 
-/** The app's carry plan, or null if the owner has not declared one. */
-export async function getCarryPlan(storage: Storage, appId: string): Promise<AppCarryPlan | null> {
-  const rec = await readAppRecord(storage, NS_PLAN, planKey(appId), appId);
+/** The app's carry plan, or null if the owner has not declared one. `read`: the plan's record as already read. */
+export async function getCarryPlan(storage: Storage, appId: string, read?: MemoryRecord | null): Promise<AppCarryPlan | null> {
+  const rec = read !== undefined ? read : await readAppRecord(storage, NS_PLAN, planKey(appId), appId);
   const v = rec?.value as AppCarryPlan | undefined;
   if (!v || !sameApp(v.appId, appId)) return null;
   return {
@@ -524,13 +528,34 @@ export function normalizeSale(raw: unknown): Record<string, RoleSale> {
   return out;
 }
 
-/** Declare (or replace) it. Roles are taken as given: the node has no opinion about their names. */
+/**
+ * The stored carry plan and the version it was read at (null for none), for a caller that decides
+ * from the plan and writes it back on that version (putCarryPlan with `basedOn`).
+ */
+export async function readCarryPlanVersion(storage: Storage, appId: string): Promise<{ plan: AppCarryPlan | null; version: number | null }> {
+  await readAppRecord(storage, NS_PLAN, planKey(appId), appId);
+  const rec = await storage.getMemory(NS_PLAN, planKey(appId));
+  return { plan: await getCarryPlan(storage, appId, rec), version: rec?.version ?? null };
+}
+
+type CarryPlanInput = {
+  appId: string; roles: Record<string, string[]>; rosterVisibility?: 'owner' | 'members';
+  access?: AppCarryPlan['access'] | 'open'; seats?: Record<string, number>; terms?: AppCarryPlan['terms'];
+  manageRoles?: string[]; sale?: Record<string, RoleSale>; setBy: string;
+};
+
+/**
+ * Declare (or replace) it. Roles are taken as given: the node has no opinion about their names.
+ * With `basedOn` (the version readCarryPlanVersion answered, null for no plan) the plan is written
+ * only while it is still that version, and null is answered when another save came first, so the
+ * caller decides again on the plan as it is now. A save that kept the stored sale or managers wrote
+ * back the ones it had read, and a sale saved meanwhile was lost (security review portion 24, remark 8).
+ */
+export async function putCarryPlan(storage: Storage, input: CarryPlanInput): Promise<AppCarryPlan>;
+export async function putCarryPlan(storage: Storage, input: CarryPlanInput, opts: { basedOn: number | null }): Promise<AppCarryPlan | null>;
 export async function putCarryPlan(
-  storage: Storage,
-  input: { appId: string; roles: Record<string, string[]>; rosterVisibility?: 'owner' | 'members';
-    access?: AppCarryPlan['access'] | 'open'; seats?: Record<string, number>; terms?: AppCarryPlan['terms'];
-    manageRoles?: string[]; sale?: Record<string, RoleSale>; setBy: string },
-): Promise<AppCarryPlan> {
+  storage: Storage, input: CarryPlanInput, opts?: { basedOn: number | null },
+): Promise<AppCarryPlan | null> {
   const roles: Record<string, string[]> = {};
   for (const [role, ids] of Object.entries(input.roles || {})) {
     if (!Array.isArray(ids)) continue;
@@ -557,16 +582,32 @@ export async function putCarryPlan(
     sale: normalizeSale(input.sale),
     updatedAt: new Date().toISOString(), setBy: input.setBy,
   };
-  await writePrivateRecord(storage, NS_PLAN, planKey(input.appId), rec);
-  return rec;
+  if (!opts) {
+    await writePrivateRecord(storage, NS_PLAN, planKey(input.appId), rec);
+    return rec;
+  }
+  const key = planKey(input.appId);
+  const now = rec.updatedAt;
+  if (opts.basedOn === null) {
+    const made = await storage.createMemoryIfAbsent({
+      key, ownerGaii: NS_PLAN, value: rec, visibility: 'private', tags: ['app-member'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+    });
+    return made ? rec : null;
+  }
+  const stored = await storage.getMemory(NS_PLAN, key);
+  if (!stored || stored.version !== opts.basedOn) return null;
+  const written = await storage.setMemoryIfVersion({ ...stored, value: rec, visibility: 'private', version: stored.version + 1, updatedAt: now }, opts.basedOn);
+  return written ? rec : null;
 }
 
 /**
  * Remove a member. Returns the row as it was, or null when there was none. A development right on
- * the same row stays unless `keepDevRight` is false.
+ * the same row stays unless `keepDevRight` is false. With `onlyIf`, the row is removed only while the
+ * condition holds for the row as it is stored at the moment of the removal; null otherwise.
  */
 export async function removeMember(
-  storage: Storage, appId: string, principal: string, opts: { keepDevRight?: boolean } = {},
+  storage: Storage, appId: string, principal: string,
+  opts: { keepDevRight?: boolean; onlyIf?: (row: AppMemberRecord) => boolean } = {},
 ): Promise<AppMemberRecord | null> {
   // The RAW row: a lapsed membership is exactly the one the sweep needs to remove, and reading it
   // through getMember — which hides lapsed rows — left the sweep revoking the grants and then
@@ -575,23 +616,28 @@ export async function removeMember(
   // somebody from the member list took it with it, silently. The row stays as a pure builder's row
   // (empty role, nothing carried, no term), which is the shape putDevGrant writes for one. The
   // development-right revoke passes keepDevRight: false, because there the right is what goes.
-  // Decided on the row as it is stored and written on its version, so a revoke of the right at the
-  // same moment is not written back.
-  let prev: AppMemberRecord | null = null;
-  let drop = false;
-  await updateAppRecord<AppMemberRecord>(storage, NS_MEMBER, memberKey(appId, principal), appId, (cur) => {
-    prev = cur;
-    drop = false;
-    if (!cur) return UNCHANGED;
+  // Decided on the row as it is stored, and the decision is written on the version it read: the
+  // builder's row with setMemoryIfVersion, the delete with deleteMemoryIfVersion. A write landed
+  // meanwhile (a development right granted, a renewal paid) fails the version, and the decision is
+  // made again on the row as it is now. The delete was unconditional, so it removed what that write
+  // had just stored (security review portion 24, F-055e57a776).
+  const key = memberKey(appId, principal);
+  await readAppRecord(storage, NS_MEMBER, key, appId);
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    const rec = await storage.getMemory(NS_MEMBER, key);
+    const cur = rec?.value as AppMemberRecord | undefined;
+    if (!rec || !cur || typeof cur !== 'object' || typeof cur.appId !== 'string' || !sameApp(cur.appId, appId)) return null;
+    // A caller's condition on the row as it is now: the sweep removes only a row whose term still ended.
+    if (opts.onlyIf && !opts.onlyIf(cur)) return null;
     if (typeof cur.dev === 'number' && opts.keepDevRight !== false) {
-      return { ...cur, role: '', level: null, offerings: [], expiresAt: null, renewal: null, updatedAt: new Date().toISOString() };
+      const now = new Date().toISOString();
+      const next: AppMemberRecord = { ...cur, role: '', level: null, offerings: [], expiresAt: null, renewal: null, updatedAt: now };
+      if (await storage.setMemoryIfVersion({ ...rec, value: next, version: rec.version + 1, updatedAt: now }, rec.version)) return cur;
+      continue;
     }
-    drop = true;
-    return UNCHANGED;
-  });
-  if (!prev) return null;
-  if (drop) await storage.deleteMemory(NS_MEMBER, memberKey(appId, principal));
-  return prev;
+    if (await storage.deleteMemoryIfVersion(NS_MEMBER, key, rec.version)) return cur;
+  }
+  throw new Error(`${NS_MEMBER} ${key} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
 }
 
 /** Everyone who has asked and not yet been decided on. */

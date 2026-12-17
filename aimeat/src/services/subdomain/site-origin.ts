@@ -14,8 +14,11 @@
  *   - autoLabelCandidates(ownerBare, filename) — the labels ensureAppSubdomain tries, in order
  *   - apexServesSite(site, label, config)     — may the apex namespace serve this row
  *   - classifySiteOrigin(site, nodeId, isOperator) — 'operator' | 'publisher' | null, on evidence only
+ *   - trimDashes(s)                           — leading and trailing dashes off, in linear time
  * @usage import { apexServesSite } from './site-origin.js';
  * @version-history
+ *   v1.0.2 — 2026-12-17 — trimDashes is exported: new-app-name.ts held a copy of it (security review
+ *     portion 24, remark 1). Exported here, not from names.ts, which imports this file.
  *   v1.0.1 — 2026-11-20 — The app name comes from services/app/app-ref.ts (appDisplayName) instead
  *     of a regex of this file's own; no change in behaviour.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22): publisher labels leave the apex namespace.
@@ -41,9 +44,10 @@ export function autoLabelCandidates(ownerBare: string, filename: string): string
 
 /**
  * Leading and trailing dashes removed, in one pass. The regex `/^-+|-+$/g` did the same in quadratic
- * time on a long run of dashes inside a publisher-chosen filename (CodeQL js/polynomial-redos).
+ * time on a long run of dashes inside a publisher-chosen filename (CodeQL js/polynomial-redos). The
+ * new-app name rule (services/app/new-app-name.ts) trims with it too.
  */
-function trimDashes(s: string): string {
+export function trimDashes(s: string): string {
   let start = 0;
   let end = s.length;
   while (start < end && s.charCodeAt(start) === 45) start++;

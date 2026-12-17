@@ -24,9 +24,12 @@
  *   const bad = isUpdate ? null : newAppNameRefusal(filename);
  *   if (bad) return bad;
  * @version-history
+ *   v1.0.1 — 2026-12-17 — The linear trim is subdomain/site-origin.ts trimDashes; this file held a copy
+ *     of it (security review portion 24, remark 1). No change in behaviour.
  *   v1.0.0 — 2026-12-03 — Created (wish-appin-nimi-selke-kuvaava-englanninkielinen-ja-aliverkkotunnu).
  */
 import { SUBDOMAIN_RE, draftBaseLabel } from '../subdomain/names.js';
+import { trimDashes } from '../subdomain/site-origin.js';
 import { appDisplayName, isHtmlAppFile } from './app-ref.js';
 import type { PublishAppRefusal } from './publish-types.js';
 
@@ -37,15 +40,6 @@ export const NEW_APP_NAME_GUIDANCE =
   + 'hyphens (a-z, 0-9 and -, 2 to 63 characters, no hyphen at either end), for example "team-calendar" '
   + 'or "recipe-box", never "app1", "test" or "new-app". The display name is clear, descriptive English too.';
 
-/** Leading and trailing hyphens removed, in linear time. */
-function trimHyphens(s: string): string {
-  let start = 0;
-  let end = s.length;
-  while (start < end && s.charCodeAt(start) === 45) start++;
-  while (end > start && s.charCodeAt(end - 1) === 45) end--;
-  return s.slice(start, end);
-}
-
 /**
  * A name that passes the rule, made from the one given: accents dropped (ä → a), lowercase, every
  * run of other characters one hyphen, cut to 63. `.html` is not part of it.
@@ -54,8 +48,8 @@ export function suggestAppName(filename: string): string {
   const base = appDisplayName(filename)
     .normalize('NFKD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const name = trimHyphens(trimHyphens(base).slice(0, 63));
-  return name.length >= 2 ? name : trimHyphens(`app-${name}`) || 'app-name';
+  const name = trimDashes(trimDashes(base).slice(0, 63));
+  return name.length >= 2 ? name : trimDashes(`app-${name}`) || 'app-name';
 }
 
 /**

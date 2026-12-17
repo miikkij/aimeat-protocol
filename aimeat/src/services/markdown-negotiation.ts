@@ -21,6 +21,12 @@
  *   import { prefersMarkdown, sendMarkdown, htmlToMarkdown } from '../services/markdown-negotiation.js';
  *   if (prefersMarkdown(req)) { sendMarkdown(res, htmlToMarkdown(html), html); return; }
  * @version-history
+ *   2026-12-17 - htmlToMarkdown reads its elements in one pass (utils/html-blocks.ts replaceElements,
+ *     stripTags, withoutComments). It also converts an app's whole page for an agent when the app
+ *     has no description for AIs (services/agent/face.ts), and its lazy patterns cost the square of
+ *     a page of unclosed tags: one second for 128 kB of `<!--` (security review portion 24, found
+ *     by check:page-scan-patterns). A comment now leaves a space, and one that never closes ends
+ *     the text, as a browser reads it.
  *   2026-11-07 - The landing markdown's introduction is the front page's description from
  *     data/public-pages.ts, which follows the story (docs/AIMEAT-Story.md), not a copy of its own.
  *   2026-10-05 - decodeEntities decodes in one pass, with the same answers, and is exported for its
@@ -38,6 +44,7 @@ import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { firstStepsMarkdown } from './first-steps.js';
 import { findPublicPage } from '../data/public-pages.js';
+import { replaceElements, stripTags, withoutComments } from '../utils/html-blocks.js';
 
 /**
  * True when the request prefers text/markdown over text/html. req.accepts() honors
@@ -90,7 +97,22 @@ export function sendMarkdown(res: Response, markdown: string, originalHtml?: str
 
 /** Strip tags + collapse whitespace inside an inline fragment (heading/link/list text). */
 function inlineText(fragment: string): string {
-  return decodeEntities(fragment.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+  return decodeEntities(stripTags(fragment, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The link target in an `<a>` tag's attribute text: the last `href="…"` or `href='…'` whose quote
+ * closes, as `[^>]*href=(?:"([^"]*)"|'([^']*)')` chose it; null when there is none. Each candidate is
+ * tested against the last quote of its kind, so the reading is linear in the tag.
+ */
+function hrefOf(attrs: string): string | null {
+  const lower = attrs.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+  const lastQuote: Record<string, number> = { '"': attrs.lastIndexOf('"'), "'": attrs.lastIndexOf("'") };
+  for (let p = lower.lastIndexOf('href='); p !== -1; p = p === 0 ? -1 : lower.lastIndexOf('href=', p - 1)) {
+    const q = attrs[p + 5];
+    if ((q === '"' || q === "'") && lastQuote[q] > p + 5) return attrs.slice(p + 6, attrs.indexOf(q, p + 6));
+  }
+  return null;
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -123,28 +145,31 @@ export function decodeEntities(s: string): string {
  * for pages we control).
  */
 export function htmlToMarkdown(html: string): string {
+  // Every element read here is found in one pass (utils/html-blocks.ts replaceElements, stripTags,
+  // withoutComments): this converter also reads an app's whole page for an agent (services/agent/face.ts),
+  // and the lazy patterns it used read from every unclosed opener to the end of the page.
   let s = html;
   // Non-content blocks disappear entirely.
-  s = s.replace(/<(script|style|head|svg|noscript|template)\b[\s\S]*?<\/\1>/gi, '');
-  s = s.replace(/<!--[\s\S]*?-->/g, '');
+  s = replaceElements(s, ['script', 'style', 'head', 'svg', 'noscript', 'template'], () => '');
+  s = withoutComments(s);
   // Inline conversions first, while the surrounding tags still delimit them.
-  s = s.replace(/<a\b[^>]*href=(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi,
-    (_m, d, sq, text) => {
-      const href = (d ?? sq ?? '') as string;
-      const label = inlineText(text as string);
-      return label ? `[${label}](${href})` : '';
-    });
-  s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, _t, text) => `**${inlineText(text as string)}**`);
-  s = s.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_m, _t, text) => `*${inlineText(text as string)}*`);
-  s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_m, text) => `\`${inlineText(text as string)}\``);
+  s = replaceElements(s, ['a'], (_n, attrs, text) => {
+    const href = hrefOf(attrs);
+    if (href === null) return null;
+    const label = inlineText(text);
+    return label ? `[${label}](${href})` : '';
+  });
+  s = replaceElements(s, ['strong', 'b'], (_n, _a, text) => `**${inlineText(text)}**`);
+  s = replaceElements(s, ['em', 'i'], (_n, _a, text) => `*${inlineText(text)}*`);
+  s = replaceElements(s, ['code'], (_n, _a, text) => `\`${inlineText(text)}\``);
   // Block structure.
-  s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
-    (_m, n, text) => `\n\n${'#'.repeat(Number(n))} ${inlineText(text as string)}\n\n`);
-  s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_m, text) => `\n- ${inlineText(text as string)}`);
+  s = replaceElements(s, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+    (n, _a, text) => `\n\n${'#'.repeat(Number(n.slice(1)))} ${inlineText(text)}\n\n`);
+  s = replaceElements(s, ['li'], (_n, _a, text) => `\n- ${inlineText(text)}`);
   s = s.replace(/<br\s*\/?>/gi, '\n');
   s = s.replace(/<\/(p|div|section|article|main|header|footer|ul|ol|table|tr|blockquote|figure)>/gi, '\n\n');
   // Whatever tags remain are dropped; entities decoded last.
-  s = decodeEntities(s.replace(/<[^>]+>/g, ' '));
+  s = decodeEntities(stripTags(s, ' '));
   // Normalize whitespace: trim lines, cap blank runs at one.
   return s
     .split('\n')

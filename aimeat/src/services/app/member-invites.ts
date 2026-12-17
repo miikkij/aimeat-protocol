@@ -27,6 +27,9 @@
  *   applyAppInvitesForVerifiedEmail
  * @usage await applyAppInvitesForVerifiedEmail(storage, config.nodeId, emailHash, ghii);
  * @version-history
+ *   v1.6.0 — 2026-12-17 — An invitation is applied only while its sender may still give its role: the
+ *     app's owner, or a member whose live role manages the roster; one whose sender lost that role is
+ *     deleted (security review portion 24, F-a55cc6ddbc).
  *   v1.5.0 — 2026-11-27 — An invitation carries the term the inviter gave (`term`: days or an end date)
  *     to the membership it becomes; it was lost. A paid invitation (`paid`, from a membership bought
  *     without an account or sold on the owner's own Stripe) becomes a membership to the paid end and
@@ -48,7 +51,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { listAppRecords, readAppRecord } from './record-keys.js';
-import { slugOf, sameApp, accountOf, updateAppRecord, type MemberPaid } from './members.js';
+import { slugOf, sameApp, accountOf, updateAppRecord, getCarryPlan, getMember, type MemberPaid } from './members.js';
+import { canManageRoster, isManagerRole } from './member-rules.js';
 import { approveMember, appStem } from './member-approve.js';
 import { appMemberInviteEmail, type NoticeLang } from './member-notices.js';
 import { inviteEmailHash } from '../invitations.js';
@@ -261,12 +265,25 @@ export function memberPaidOf(p: PaidInvite): MemberPaid {
 }
 
 /**
+ * Whether the account that sent `inv` may still give its role: the app's owner (any principal of the
+ * owner's account) always; anyone else while their live row holds a managing role and the role is not
+ * a managing one (roster-write.ts setMember asks the same when the invitation is sent).
+ */
+async function inviterStillMay(storage: Storage, inv: AppMemberInvite, appOwner: string): Promise<boolean> {
+  const inviter = accountOf(inv.invitedBy);
+  if (inviter === accountOf(appOwner)) return true;
+  const [plan, row] = await Promise.all([getCarryPlan(storage, inv.appId), getMember(storage, inv.appId, inviter)]);
+  return canManageRoster(plan, false, row) && !isManagerRole(plan, inv.role);
+}
+
+/**
  * Turn every open invitation of a just-verified address into a membership. Called where a verified
  * address binding is made (routes/ghii/web-verify.ts, routes/ghii/recovery.ts,
  * services/owner/provisioning.ts), beside promoteContactsForVerifiedEmail, and best-effort in the same
  * way: the caller logs a failure and the verification still completes.
  *
- * An invitation whose app is gone, which names the app's own owner, or which has expired is deleted.
+ * An invitation whose app is gone, which names the app's own owner, which has expired, or whose sender
+ * no longer manages the roster is deleted.
  * One the approval refuses (every seat taken) stays open and is tried again at the next verification
  * of the same address. Returns how many memberships were made.
  */
@@ -291,6 +308,10 @@ export async function applyAppInvitesForVerifiedEmail(
     if (!isOpen(inv) || !owner || accountOf(owner) === account) { await drop(); continue; }
     const ownerGhii = await resolveGhii(storage, owner, { nodeId });
     if (!(await storage.getApp(ownerGhii, filename))) { await drop(); continue; }
+    // The inviter's right is asked when the invitation is used, not only when it was sent: a manager
+    // whose managing role the owner took away has no invitation left that still makes members
+    // (security review portion 24, F-a55cc6ddbc). A paid invitation is a purchase, not a roster act.
+    if (!inv.paid && !(await inviterStillMay(storage, inv, owner))) { await drop(); continue; }
     // The term the invitation carries: a paid end, else the inviter's date or days, else the role's own.
     const paidLive = inv.paid && Date.parse(inv.paid.until) > Date.now() ? inv.paid : undefined;
     const result = await approveMember(storage, nodeId, {

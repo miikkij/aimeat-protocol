@@ -10,6 +10,9 @@
  *            token hash, the live (owner, app) lookup, and listing by owner.
  * @usage import type { AppGrantRepository } from './repositories/app-grant.repository.js';
  * @version-history
+ *   2026-12-17 — listAppGrantsForApp: the live grants of one app, compared as revokeAppGrantsForApp
+ *     compares, so an unbind reads that app's grants rather than every grant of the node (security
+ *     review portion 24, F-09ff51d90a).
  *   2026-12-13 — updateAppGrant takes approvedByPat: the access token whose session approved the
  *     grant, or null for an approval the person gave in another way (migration 0163).
  *   2026-12-08 — moveAppGrantsForApp: an organism's app given to another of its members keeps the
@@ -59,6 +62,12 @@ export interface AppGrantRepository {
    * delete sweep (services/app/delete-sweep.ts) reads no grant to do it.
    */
   revokeAppGrantsForApp(appId: string): Promise<number>;
+  /**
+   * Every live grant for the app `appId` ("owner/filename"), whoever gave it, compared as
+   * revokeAppGrantsForApp compares, newest first. At most one per person (the partial unique index
+   * over owner and app), so it grows with the app's users, never with the node.
+   */
+  listAppGrantsForApp(appId: string): Promise<AppGrantRecord[]>;
   /**
    * Re-key every live grant for the app `fromApp` ("owner/filename") to `toApp`, in one statement,
    * compared as revokeAppGrantsForApp compares. Answers how many it moved. An organism's app given to

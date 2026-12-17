@@ -8,7 +8,8 @@
  *                                                  what it should have; the owner also gets the
  *                                                  content, for the editor
  *   GET /v1/apps/:owner/:filename/legal/:kind      the page itself: the owner's HTML verbatim, a
- *                                                  markdown page rendered here, or a redirect
+ *                                                  markdown page rendered here, or the link of a
+ *                                                  page the owner keeps elsewhere (never a redirect)
  *   GET /v1/apps/:owner/:filename/audit            the owner's audit log of the app's settings;
  *                                                  ?archive=<year> reads that year's archive
  *   POST /v1/apps/:owner/:filename/audit/archive   move the entries before a date into the archive
@@ -21,6 +22,10 @@
  *   the MCP tool, both through services/app/legal.ts.
  * @structure registerLegalRoutes(router, config, storage, canonicalOwner)
  * @version-history
+ *   2026-12-17 — GET /v1/apps/:owner/:filename/legal/:kind answers a url-format page as its link
+ *     ({ kind, format: 'url', url }) instead of a 302: the node's own address was an open redirect to
+ *     any https address an app owner set. The app's own origin keeps the redirect (security review
+ *     portion 24, F-1ae89cad5c; decided by Jouni 2026-12-17).
  *   2026-12-15 — GET /v1/apps/me/:filename/seo: the app's search status and own_words, the answer
  *     aimeat_app_manage action seo gives with no field (ownerAppSeoStatus). The CLI dispatch had no read for it
  *     and sent an empty PATCH, which is refused.
@@ -204,8 +209,12 @@ export function registerLegalRoutes(
     const locale = detectLocale(req.headers['accept-language']);
     const organism = await legalOrganismOf(storage, app);
     const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale, ...(organism ? { organism } : {}) });
+    // A page the owner keeps elsewhere is answered as its link, never as a 302: the node's own
+    // address would otherwise send a reader to any https address an app owner names. The app's own
+    // origin keeps the redirect (subdomain-origin-docs.ts), and legalLinksFor already gives the
+    // outside address (decision-a-url-format-legal-page-does-not-redirect-from-the-node-s-ow).
     if ('redirect' in page) {
-      res.redirect(302, page.redirect);
+      res.json(success(config.nodeId, { kind, format: 'url', url: page.redirect }));
       return;
     }
     // The record minted for this text rides out with it, the way an app's own record does: the

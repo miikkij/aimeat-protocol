@@ -16,6 +16,10 @@
  * @structure sweepLapsedMemberships(storage, config) → { swept, revoked, failed }
  * @usage started from server-bootstrap/service-init.ts on a low-frequency timer
  * @version-history
+ *   v1.3.0 — 2026-12-17 — A lapsed membership ends through member-end.ts endMembership: every free grant
+ *     under the app is taken back, also when the row listed no offerings (coherence C3), the notice goes
+ *     to the member's address of whatever node (remark 12), and a row a renewal extended after the list
+ *     was read stays (F-055e57a776; security review portion 24).
  *   v1.2.0 — 2026-12-01 — The sweep also clears old purchases of one product of an app
  *     (commerce/product-sale.ts).
  *   v1.1.0 — 2026-11-27 — A self-serve term's expiry notice leads to the app's join page, where a new
@@ -28,9 +32,9 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { listLapsed, removeMember, type AppMemberRecord } from './members.js';
+import { listLapsed, isLive, type AppMemberRecord } from './members.js';
 import { appDisplayName } from './app-ref.js';
-import { syncGrantsForMember } from '../grant-sync.js';
+import { endMembership } from './member-end.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { sweepGuestPurchases } from '../../commerce/membership-guest.js';
@@ -71,34 +75,30 @@ export async function sweepLapsedMemberships(
     const owner = ownerOf(rec.appId);
     if (!owner) continue;
     try {
-      if (rec.offerings.length) {
-        const sync = await syncGrantsForMember(storage, {
-          providerOwner: owner.toLowerCase(),
-          providerGhii: `${owner}@${config.nodeId}`,
-          consumer: `${rec.owner}@${config.nodeId}`,
-          appId: rec.appId,
-          role: rec.role,
-          // Nothing carried: the declarative form of "take it all back".
-          offeringIds: [],
-          note: 'membership term ended',
+      // The one end of a membership (member-end.ts): the row, and every free grant under the app
+      // whatever the row listed. Only while the row as stored still lapsed: a renewal paid after the
+      // list was read extended it, and it stays (security review portion 24, C3 and F-055e57a776).
+      const ended = await endMembership(storage, config.nodeId, rec.appId, rec.owner, {
+        note: 'membership term ended',
+        onlyIf: (cur) => !!cur.expiresAt && !isLive(cur),
+      });
+      if (!ended) continue;
+      const sync = ended.access;
+      out.revoked += sync.revoked.length;
+      out.failed += sync.failed.length;
+      // A grant that would not come back means this account may still be calling free, which is
+      // worth saying out loud rather than counting as done.
+      if (sync.failed.length) {
+        logger.warn('app-member sweep: a lapsed membership kept some free access', {
+          appId: rec.appId, member: rec.owner, failed: sync.failed.length,
         });
-        out.revoked += sync.revoked.length;
-        out.failed += sync.failed.length;
-        // A grant that would not come back means this account may still be calling free, which is
-        // worth saying out loud rather than counting as done.
-        if (sync.failed.length) {
-          logger.warn('app-member sweep: a lapsed membership kept some free access', {
-            appId: rec.appId, member: rec.owner, failed: sync.failed.length,
-          });
-        }
       }
-      await removeMember(storage, rec.appId, rec.owner);
       out.swept += 1;
 
       try {
         const appFile = rec.appId.split('/')[1];
         const appName = (appFile !== undefined ? appDisplayName(appFile) : undefined) ?? rec.appId;
-        await notify(storage, `${rec.owner}@${config.nodeId}`, {
+        await notify(storage, ended.address, {
           type: 'app_member_expired',
           title: `Your access to ${appName} has ended`,
           body: rec.renewal === 'self-serve'

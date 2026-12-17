@@ -19,6 +19,9 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-17 -- POST /v1/skills: a new skill bound to an app opened only to signed-in people or to
+ *     one organism takes that audience's level (boundSkillLevel), and visibility_default says so
+ *     (decision d of security review portion 23).
  *   2026-12-16 -- GET /v1/apps/:owner/:filename/skills and GET /v1/skills?binding= ask the app read's
  *     gates first (read-gate.ts boundAppRefusal): an app the operator hid, and an app opened to
  *     signed-in people or to one organism to a caller its audience does not admit, answer the empty
@@ -262,8 +265,9 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       // Making a user skill public asks the node's publish gate (plan doc-mvcn6c7e4e5q, V4): on an ask
       // the skill keeps its level (`owner` when new) and the owner gets a request.
       const gate = publishGateOf(req);
-      // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide).
-      const bound = await boundSkillLevel({ storage, config }, gate, scope, level, accessor.ownerName, skill_md);
+      // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide), or for
+      // the app's own audience when the app is open only to signed-in people or one organism.
+      const bound = await boundSkillLevel({ storage, config }, gate, scope, level, accessor.ownerName, skill_md, accessor);
       // Before it, a closed node keeps a user skill asked as public at 'members' (plan V1.6).
       const closed = await closedSkillLevel({ storage, config }, scope, bound.visibility, accessor.ownerName, { skillMd: skill_md });
       const ask = skillPublishAsk({ storage, config }, gate, scope, closed.visibility);
@@ -315,7 +319,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       // 202 when the skill kept its level and making it public waits for the owner.
       res.status(asked.publishRequest ? 202 : 201).json(success(config.nodeId, {
         skill: summary, ai_provenance_id: summary.aiProvenanceId ?? null,
-        ...(bound.note && summary.visibility === 'public' ? { visibility_default: bound.note } : {}),
+        ...(bound.note && summary.visibility === bound.visibility ? { visibility_default: bound.note } : {}),
         ...(asked.publishRequest ? { publish_request: asked.publishRequest } : {}),
         ...(asked.warnings ? { warnings: asked.warnings } : closedNodeWarnings(closed.warning)),
         ...(await provenanceWriteEcho(storage, config, {

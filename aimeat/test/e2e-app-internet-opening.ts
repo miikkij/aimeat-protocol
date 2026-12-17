@@ -19,6 +19,8 @@
  *   Self-spawns its own node (the shared runner keeps the node open), with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-internet-opening
  * @version-history
+ *   2026-12-17 — An app A moved to B opens none of A's forms when B opens it (secaudit 2026-12, portion
+ *     24, lead of u002). Red on the code before the change: the opening opened A's consent form.
  *   2026-12-14 — aimeat_app_internet_close over MCP read back as closed on the owner's REST and MCP reads and the
  *     operators' list; another owner's agent is refused and the request still waits.
  *   2026-12-14 — aimeat_admin_internet_openings read by the operator's agent over MCP: the request the owner's agent
@@ -426,6 +428,34 @@ async function main() {
             const forms = (x: Body) => JSON.stringify(((x.data?.declared_forms ?? []) as Array<{ form_id: string }>).map(f => f.form_id).sort());
             assert(r.status === 200 && forms(src.body).includes('consent') && forms(r.body) === forms(src.body),
                 `the owner's own fork lost its forms: ${forms(r.body)} (the campaign declares ${forms(src.body)})`);
+        });
+
+        // Secaudit 2026-12, portion 24 (lead of u002, transfer/steps.ts). A transfer moves the app with its
+        // declaration, which was checked for its former owner. B, who manages none of A's forms, received
+        // the app and its opening opened A's form to the internet. Now an opening opens only the forms
+        // the owner manages at the time.
+        await test('FAILURE: an app A moved to B keeps its declaration, and B\'s opening opens none of A\'s forms', async () => {
+            const moved = 'campaign-moved.html';
+            const p = await call('/v1/apps', { token: A.token, body: { filename: moved, content: b64(page(`${org}/${ws}/consent`)), name: 'Moved', description: 'd', category: 'utility', tags: [] } });
+            assert(p.status === 201, `publish ${p.status} ${JSON.stringify(p.body.error)}`);
+            const own = await call('/v1/apps?own=true&limit=200', { token: A.token });
+            const appId = ((own.body.data?.apps ?? []) as Body[]).find(a => a.filename === moved)?.stable_id as string | undefined;
+            assert(typeof appId === 'string' && /^app_/.test(appId), `no stable id on A's row: ${JSON.stringify(own.body.error)}`);
+            const offer = await call(`/v1/apps/${appId}/transfer`, { token: A.token, body: { to: B.name } });
+            assert(offer.status === 201, `offer ${offer.status} ${JSON.stringify(offer.body.error)}`);
+            const accept = await call(`/v1/apps/${appId}/transfer/accept`, { token: B.token, body: {} });
+            assert(accept.status === 200, `accept ${accept.status} ${JSON.stringify(accept.body.error)}`);
+            assert((await setConfig('visibility.app_internet_opening', 'self')).status === 200, 'set self');
+            const o = await openIt(B.token, { reason: 'Moved app opening' }, moved, B.name);
+            assert(o.status === 200, `open ${o.status} ${JSON.stringify(o.body.error)}`);
+            assert((o.body.data.opening.forms ?? []).length === 0, `the moved app's opening opens A's forms: ${JSON.stringify(o.body.data.opening.forms)}`);
+            const s = await strangerSubmit('consent');
+            assert(s.status === 401, `a stranger reached A's form through the moved app: ${s.status}`);
+            const read = await opening(B.token, moved, B.name);
+            assert(read.status === 200 && read.body.data.opening?.state === 'open' && Array.isArray(read.body.data.opening.forms) && read.body.data.opening.forms.length === 0,
+                `B's opening as read: ${JSON.stringify(read.body.data?.opening ?? read.body.error)}`);
+            await call(`/v1/apps/${B.name}/${moved}/internet-opening`, { token: B.token, method: 'DELETE' });
+            assert((await setConfig('visibility.app_internet_opening', 'operator')).status === 200, 'set operator');
         });
 
         await test('FAILURE: on an open node nothing needs opening (409 NOT_NEEDED)', async () => {

@@ -10,6 +10,10 @@
  * @structure setCarryPlan · setMember · removeRosterMember
  * @usage const out = await setMember(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-17 — A removal ends the membership through member-end.ts endMembership, the one end the
+ *     sweep and the refund call too, and cancels the app's open invitation to the removed account's
+ *     verified address (remark 10). The carry plan is checked and written on one read of it, on that
+ *     read's version, so a save made meanwhile is not written over (remark 8; security review portion 24).
  *   2026-12-15 — inviteEmailLocale is imported from invitation/email.ts, where it moved.
  *   v1.3.0 — 2026-11-27 — The carry plan takes `sale`, the roles the owner sells (member-sale-rules.ts
  *     checks it; the app's own token may not change it), and keeps the stored one when the request
@@ -27,17 +31,18 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
-import { getMember, getMemberRow, removeMember, accountOf, putCarryPlan, normalizeAccess, normalizeSale, type AppCarryPlan } from './members.js';
+import { getMember, getMemberRow, accountOf, putCarryPlan, readCarryPlanVersion, normalizeAccess, normalizeSale, type AppCarryPlan } from './members.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 import { saleRequestError, saleConflict } from './member-sale-rules.js';
 import { cancelSubscription } from '../../commerce/subscriptions.js';
 import { membershipExt } from '../../commerce/membership-sale.js';
 import { tokenOfThisApp } from './record-keys.js';
-import { syncGrantsForMember } from '../grant-sync.js';
 import { approveMember, memberAddress, appDeepLink, appStem } from './member-approve.js';
 import { ROLE_RE, RESERVED_ROLES, roleShapeError, isManagerRole, sameSet } from './member-rules.js';
 import { displayNamesOf } from './member-roster.js';
 import { sendMemberNotice, noticeLang } from './member-notices.js';
-import { listInvites, sendAppInvite, inviteView, MAX_OPEN_INVITES_PER_APP, INVITE_DAYS } from './member-invites.js';
+import { listInvites, removeInvite, sendAppInvite, inviteView, MAX_OPEN_INVITES_PER_APP, INVITE_DAYS } from './member-invites.js';
+import { endMembership } from './member-end.js';
 import { resolveContactEmail, ContactsError } from '../contacts.js';
 import { inviteEmailHash, InvitationError } from '../invitations.js';
 import { inviteEmailLocale } from '../invitation/email.js';
@@ -66,9 +71,25 @@ const bad = (message: string, code = 'INVALID_INPUT') => refuse(400, code, messa
 export async function setCarryPlan(
   storage: Storage, config: AimeatConfig, caller: RosterCaller, ref: AppRef, body: unknown,
 ): Promise<AppOpOutcome> {
-  const c = await rosterContext(storage, config, caller, ref.owner, ref.filename);
-  if (!c.ok) return c;
-  if (!c.isOwner) return forbidden('Only the app owner sets its carry plan');
+  // Every check and the write are made on one read of the plan, and the write holds only while the
+  // plan is still that version; another save in between makes this one decide again on what it wrote
+  // (security review portion 24, remark 8).
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    const out = await saveCarryPlanOnce(storage, config, caller, ref, body);
+    if (out) return out;
+  }
+  return refuse(409, 'CONFLICT', 'The plan changed under every attempt to save it. Read it again and save once more.');
+}
+
+/** One attempt of setCarryPlan: its answer, or null when another save of the plan came first. */
+async function saveCarryPlanOnce(
+  storage: Storage, config: AimeatConfig, caller: RosterCaller, ref: AppRef, body: unknown,
+): Promise<AppOpOutcome | null> {
+  const ctx = await rosterContext(storage, config, caller, ref.owner, ref.filename);
+  if (!ctx.ok) return ctx;
+  if (!ctx.isOwner) return forbidden('Only the app owner sets its carry plan');
+  const { plan: stored, version } = await readCarryPlanVersion(storage, ctx.appId);
+  const c = { ...ctx, plan: stored };
   const b = (body ?? {}) as {
     roles?: Record<string, unknown>; rosterVisibility?: string; access?: string;
     seats?: Record<string, unknown>; terms?: Record<string, unknown>; manageRoles?: unknown; sale?: unknown;
@@ -148,7 +169,8 @@ export async function setCarryPlan(
     access: b.access as AppCarryPlan['access'] | 'open' | undefined,
     rosterVisibility: b.rosterVisibility === 'members' ? 'members' : 'owner',
     manageRoles: (b.manageRoles as string[] | undefined) ?? c.plan?.manageRoles ?? [],
-  });
+  }, { basedOn: version });
+  if (!plan) return null;
   await rosterAudit(storage, config, c, 'plan.changed', {
     account: null, access: plan.access, rosterVisibility: plan.rosterVisibility, manageRoles: plan.manageRoles.join(',') || null,
   });
@@ -315,19 +337,14 @@ export async function removeRosterMember(
   if (!c.canManage) return forbidden('Only the app owner, or a member who manages its roster, removes its members');
   const account = accountOf(rawAccount);
   if (!c.isOwner && isManagerRole(c.plan, (await getMemberRow(storage, c.appId, account))?.role)) return forbidden(MANAGER_ROLE_MSG);
-  const gone = await removeMember(storage, c.appId, account);
-  // Taking the role away takes the access with it. Leaving the grants behind would mean a removed
-  // member keeps calling free and the owner keeps paying for it.
-  // Unconditional: the row's own list can be empty while grants issued another way (an earlier
-  // approval that named offerings, a plan that changed since) are still live.
-  if (gone) {
-    await syncGrantsForMember(storage, {
-      providerOwner: c.owner.toLowerCase(), providerGhii: `${c.owner}@${config.nodeId}`,
-      consumer: memberAddress(account, config.nodeId), appId: c.appId, role: gone.role,
-      offeringIds: [],
-    });
-  }
-  if (!gone) return refuse(404, 'NOT_FOUND', 'No such member');
+  // Taking the role away takes the access with it, every grant under the app whatever the row listed
+  // (member-end.ts). Leaving the grants behind would mean a removed member keeps calling free and the
+  // owner keeps paying for it.
+  const ended = await endMembership(storage, config.nodeId, c.appId, account);
+  if (!ended) return refuse(404, 'NOT_FOUND', 'No such member');
+  const gone = ended.gone;
+  // An open invitation addressed to the removed person would make them a member again from its link.
+  await cancelInvitesTo(storage, c, account);
   // A membership the person bought stops renewing when the owner removes them: nothing charges a
   // card for a role its holder no longer has (commerce/membership-sale.ts).
   if (gone.paid?.via === 'checkout' && gone.paid.renews) {
@@ -337,4 +354,20 @@ export async function removeRosterMember(
   if (!account.startsWith('party:')) await sendMemberNotice(storage, memberAddress(account, config.nodeId), 'revoked', { app: appStem(c.filename), by: c.callerAccount }, { link: appDeepLink(c.appId) });
   await rosterAudit(storage, config, c, 'member.removed', { account, from: gone.role || null, to: null });
   return done({ removed: true, member: gone });
+}
+
+/**
+ * Cancel the app's open invitation to the verified address of a removed account, as the account's
+ * erasure does (member-erasure.ts). An invitation names an address, so the account's address hash is
+ * the one tie. A paid invitation stays (a purchase is no roster act), and a manager leaves an
+ * invitation into a managing role, as roster-ops.ts cancelInvite does (security review portion 24,
+ * remark 10).
+ */
+async function cancelInvitesTo(storage: Storage, c: MembersCtx, account: string): Promise<void> {
+  if (account.includes('@') || account.startsWith('party:')) return;
+  const emailHash = (await storage.getGHIIByOwner(account))?.emailHash;
+  if (!emailHash) return;
+  const open = (await listInvites(storage, c.appId)).find(i => i.emailHash === emailHash);
+  if (!open || open.paid || (!c.isOwner && isManagerRole(c.plan, open.role))) return;
+  await removeInvite(storage, c.appId, emailHash);
 }

@@ -20,6 +20,9 @@
  *   summarizeSessions(sessions, ownerName, currentSessionId, now) — pure, unit-tested
  * @usage const access = await createAccessTabService(storage, config).overview(owner, `${owner}@${nodeId}`, req.auth.sessionId);
  * @version-history
+ *   v2.2.1 — 2026-12-17 — The app grants are GET /v1/app-grants's own list (services/app/grant-list.ts
+ *     listActiveAppGrants), so a grant given to an app of an earlier holder of the author's name is left
+ *     out, and each grant carries owner_added_scopes (security review portion 24, coherence C5).
  *   v2.2.0 — 2026-12-05 — token_presets and token_scopes: the tasks a token is made for and every word a
  *     token may be given on this node, so the token form reads them from the node
  *     (services/scope/token-presets.ts; wish-p-syavain-joka-saa-vain-julkaista-paketit).
@@ -35,6 +38,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { SessionRecord } from '../../storage/repositories/session.repository.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
+import { listActiveAppGrants, type AppGrantListEntry } from '../app/grant-list.js';
 import { GRANDFATHERED_SCOPES } from '../scope/vocabulary-migration.js';
 import { presetsFor, tokenScopeFamilies, type TokenPreset, type TokenScopeFamily } from '../scope/token-presets.js';
 import { buildOutboundProviders, listProviderMeta, type OutboundProvider } from '../connections/providers.js';
@@ -44,7 +48,7 @@ import { listOwnConnections, listAgentsConnections, toPublicClient } from '../co
 export interface AccessOverview {
   consent: { consents: Array<Record<string, unknown>>; total: number };
   publicKey: string | null;
-  appGrants: { grants: Array<Record<string, unknown>>; total: number };
+  appGrants: { grants: AppGrantListEntry[]; total: number };
   accessTokens: { tokens: Array<Record<string, unknown>>; total: number };
   groups: { groups: unknown[] };
   agentDefaults: { defaults: Record<string, unknown> };
@@ -165,10 +169,10 @@ export class AccessTabService {
    */
   overview(ownerName: string, ownerGhii: string, currentSessionId?: string, opts: { isOperator?: boolean } = {}): Promise<AccessOverview> {
     return runInReadScope(async () => {
-      const [consents, owner, grantsRaw, pats, ownedGroups, memberGroups, defaults, ghiiRecord, passkeys, sessions] = await Promise.all([
+      const [consents, owner, appGrantsListed, pats, ownedGroups, memberGroups, defaults, ghiiRecord, passkeys, sessions] = await Promise.all([
         this.storage.listConsents(ownerGhii),
         this.storage.getOwner(ownerName),
-        this.storage.listAppGrantsByOwner(ownerName),
+        listActiveAppGrants(this.storage, ownerName),
         this.storage.listPats(ownerName),
         this.storage.listSharingGroups(ownerGhii),
         this.storage.listSharingGroupsByMember(ownerGhii),
@@ -188,19 +192,9 @@ export class AccessTabService {
         total: consents.length,
       };
 
-      // ── app-grants (mirrors GET /v1/app-grants: non-revoked only) ──
-      const grants = grantsRaw.filter(g => !g.revoked);
-      const appGrants = {
-        grants: grants.map(g => ({
-          grant_id: g.grantId, app: g.app, app_name: g.appName, app_origin: g.appOrigin,
-          scopes: g.scopes, granted_at: g.createdAt, last_used_at: g.lastUsedAt,
-          can_spend: (g.scopes ?? []).includes('contract:spend'),
-          spend_cap_morsels: g.spendCapMorsels ?? null,
-          spent_morsels: g.spentMorsels ?? 0,
-          scopes_fixed_at: g.scopesFixedAt ?? null,
-        })),
-        total: grants.length,
-      };
+      // ── app-grants: GET /v1/app-grants's own list (services/app/grant-list.ts), so a grant given to an
+      // app of an earlier holder of the author's name is left out here too (security review portion 24, C5) ──
+      const appGrants = appGrantsListed;
 
       // ── access tokens (mirrors GET /v1/access/tokens) ──
       const accessTokens = {

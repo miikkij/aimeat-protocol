@@ -23,6 +23,11 @@
  * @structure HAND_ROLLED_RULES · handRolledFindings(html)
  * @usage const hints = handRolledFindings(html);
  * @version-history
+ *   2026-12-17 — withoutStrings's reader moved to utils/quoted-runs.ts blankQuotedRuns by extraction,
+ *     shared with services/extension/email.ts and services/provenance-embed/pdf.ts (portion 24).
+ *   2026-12-17 — withoutStrings blanks the string literals in one pass; the pattern it replaces was
+ *     quadratic on a script of unclosed escaped literals (secaudit 2026-12, portion 24, F-943ecf5717).
+ *     Same output, exported for its unit test.
  *   2026-12-16 — The chart rule's `createElementNS(` test and the register read are linear
  *     (drawsInCode, metaMatchAfterName): both patterns were quadratic on a page an uploader chose
  *     (secaudit 2026-12, portion 23, C1). Same answers.
@@ -47,6 +52,7 @@ import type { AppArtifactFinding } from './artifact-lint.js';
 import { GENRE_BODIES } from '../../data/app-templates/genres.js';
 import { elementBodies, withoutBlockComments } from '../../utils/html-blocks.js';
 import { metaMatchAfterName } from '../../utils/html-tag-scan.js';
+import { blankQuotedRuns } from '../../utils/quoted-runs.js';
 
 const PITFALL = 'hand-rolled';
 
@@ -97,9 +103,19 @@ function codeOf(html: string): string {
     .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, '$1 ');
 }
 
-/** `fetch("/v1/memory")` needs its string, `"Uses AudioContext"` must lose its own: strings go only for the word rules. */
-function withoutStrings(code: string): string {
-  return code.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""');
+/**
+ * `fetch("/v1/memory")` needs its string, `"Uses AudioContext"` must lose its own: strings go only
+ * for the word rules. Each string literal becomes `""`, exactly as
+ * `code.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`/g, '""')` did, in one pass.
+ *
+ * WHY. That pattern tried every quote, and from a quote whose literal never closes it read to the
+ * end of the line (a template literal: of the code) before trying the next quote, so a script of
+ * backtick-backslash pairs cost the square of its size: 128 kB took 4 to 6 s and 1 MB 160 s, on
+ * every HTML publish (secaudit 2026-12, portion 24, F-943ecf5717). The one-pass reader is
+ * utils/quoted-runs.ts, which two other code paths of the same shape share.
+ */
+export function withoutStrings(code: string): string {
+  return blankQuotedRuns(code, { '"': true, "'": true, '`': false });
 }
 
 /**

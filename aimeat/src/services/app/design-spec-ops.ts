@@ -14,6 +14,10 @@
  * @structure readDesignSpecFor · writeDesignSpecFor · writeCriteriaFor · clearDesignSpecFor
  * @usage const out = await writeDesignSpecFor(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-17 — writeCriteriaFor refuses a builder of another account a list that removes a line in
+ *     any status, an evidenced or waived one too, with the 403 FORBIDDEN of the other owner-only acts
+ *     here; the owner and the owner's agents remove lines as before (decision e of security review
+ *     portion 23).
  *   2026-12-16 — writeCriteriaFor refuses a builder of another account a list that drops an open line
  *     or changes its words, as it refuses the waiver (security review portion 23, F-8e54090036). The
  *     target asks dev-grant.ts buildTargetFor (remark 2).
@@ -172,15 +176,19 @@ export async function writeCriteriaFor(
   const confirmed = confirming ? confirmCriteria(body.still_hold, live.criteria ?? [], stamp) : null;
   if (confirmed && !confirmed.ok) return refuse(400, 'INVALID_INPUT', confirmed.message);
   const checked = confirmed?.ok
-    ? { ok: true as const, criteria: confirmed.criteria, newlyWaived: [] as string[], openTouched: [] as string[] }
+    ? { ok: true as const, criteria: confirmed.criteria, newlyWaived: [] as string[], removed: [] as string[], openTouched: [] as string[] }
     : checkCriteria(body.criteria, live.criteria ?? [], stamp);
   if (!checked.ok) return refuse(400, 'INVALID_INPUT', checked.message);
   if (found.delegated && checked.newlyWaived.length) {
     return refuse(403, 'FORBIDDEN', `Only the app owner waives a criterion (${checked.newlyWaived.join(', ')}): shipping without it is their call. Leave it open, or evidence it.`);
   }
-  // Dropping an open line or changing its words ends what it asked, as a waiver does (F-8e54090036).
+  // Removing a line, in any status, is the owner's act (decision e of portion 23, 2026-12-17).
+  if (found.delegated && checked.removed.length) {
+    return refuse(403, 'FORBIDDEN', `Only the app owner removes a criterion (${checked.removed.join(', ')}): send the whole list with every line in it. You may evidence a line, and reword one that is evidenced; ask the owner to remove one.`);
+  }
+  // Changing the words of an open line ends what it asked, as a waiver does (F-8e54090036).
   if (found.delegated && checked.openTouched.length) {
-    return refuse(403, 'FORBIDDEN', `Only the app owner removes an open criterion or changes its words (${checked.openTouched.join(', ')}): that is the same call as a waiver. Keep the line as it reads, and evidence it or leave it open; ask the owner to change it.`);
+    return refuse(403, 'FORBIDDEN', `Only the app owner changes the words of an open criterion (${checked.openTouched.join(', ')}): that is the same call as a waiver. Keep the line as it reads, and evidence it or leave it open; ask the owner to change it.`);
   }
   const out = await writeAppSpecParts(storage, {
     appId: found.appId, parts: { criteria: checked.criteria }, by: accountOf(principal), principal,

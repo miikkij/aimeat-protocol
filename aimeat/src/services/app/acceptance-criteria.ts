@@ -20,8 +20,9 @@
  *
  *   WHO. Everybody inside the build writes the list (the owner, the owner's agents, a development
  *   right), as they write the spec. A waiver says "we ship without this", which is the owner's call,
- *   so a builder of another account is refused when a line it writes is newly waived, and when it
- *   drops an open line or changes its words, which ends the line as a waiver does.
+ *   so a builder of another account is refused when a line it writes is newly waived, when it
+ *   changes the words of an open line, which ends the line as a waiver does, and when it removes a
+ *   line in any status, which is the owner's act.
  *
  *   NO GATE, A STATE. An open line never refuses a publish. From 2026-11-26 to 2026-11-28 it did, at
  *   the finest level (APP_OWES_ITEMS, item `criteria`): a line is evidenced on the published app, so
@@ -32,6 +33,8 @@
  * @structure AppCriterion · checkCriteria(input, live) · confirmCriteria(ids, live) ·
  *   criteriaCounts(list) · openCriteriaIds(spec) · acceptanceOf(list, appVersion)
  * @version-history
+ *   2026-12-17 — checkCriteria answers `removed`: the stored lines in any status the written list
+ *     leaves out; `openTouched` is the open lines it rewords (decision e of security review portion 23).
  *   2026-12-16 — checkCriteria answers `openTouched`: the open lines the written list drops or
  *     rewords (security review portion 23, F-8e54090036).
  *   v1.2.0 — 2026-11-28 — acceptanceOf: accepted or not accepted at the live version, said by the
@@ -74,11 +77,14 @@ export interface AppCriterion {
 }
 
 /**
- * `openTouched`: the ids of lines open in the stored list that the written list drops or words
- * differently. Dropping or rewording an open line ends what it asked as a waiver does, so a builder
- * of another account is refused it as they are refused the waiver (design-spec-ops.ts).
+ * `removed`: the ids of stored lines, in any status, that the written list leaves out. Removing a
+ * line is the app owner's act (decision e of security review portion 23, 2026-12-17), so a builder of
+ * another account is refused it (design-spec-ops.ts).
+ * `openTouched`: the ids of lines open in the stored list that the written list words differently.
+ * Rewording an open line ends what it asked as a waiver does, so a builder of another account is
+ * refused it as they are refused the waiver.
  */
-type Checked = { ok: true; criteria: AppCriterion[]; newlyWaived: string[]; openTouched: string[] } | { ok: false; message: string };
+type Checked = { ok: true; criteria: AppCriterion[]; newlyWaived: string[]; removed: string[]; openTouched: string[] } | { ok: false; message: string };
 
 /**
  * Read a written list against the stored one: shapes and bounds, unique ids, evidence for every
@@ -130,8 +136,9 @@ export function checkCriteria(
     out.push(line);
   }
   const written = new Map(out.map(c => [c.id, c]));
-  const openTouched = live.filter(c => c.status === 'open' && written.get(c.id)?.text !== c.text).map(c => c.id);
-  return { ok: true, criteria: out, newlyWaived, openTouched };
+  const removed = live.filter(c => !written.has(c.id)).map(c => c.id);
+  const openTouched = live.filter(c => c.status === 'open' && written.has(c.id) && written.get(c.id)?.text !== c.text).map(c => c.id);
+  return { ok: true, criteria: out, newlyWaived, removed, openTouched };
 }
 
 /**

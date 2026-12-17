@@ -24,6 +24,8 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-17 — The preview counts the app's grants with storage listAppGrantsForApp, compared as the
+ *     revoke compares, instead of reading every grant of the node (security review portion 24, F-09ff51d90a).
  *   2026-12-16 — The caller test is organism-binding/gate.ts mayActOnAppHolding, the one the binding
  *     service asks; this file held a word-for-word copy (security review portion 23, remark 5).
  *   v1.1.2 — 2026-12-16 — custodyAccountOf asks oldestOperatorAccount (utils/operator-account.ts), the
@@ -280,7 +282,7 @@ export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; 
   const manager = !!(await organismSide(deps, ask.caller, app))?.manager;
   if (!recipient && !manager && !actsAs(ask.caller, app.ownerGhii) && !(await operatorFor(ask.caller, app))) return refuse(404, 'NOT_FOUND', 'No such app among yours or your offers.');
   const ref = `${app.ownerName}/${app.filename}`;
-  const grants = (await storage.listAppGrants()).filter(g => !g.revoked && g.app.toLowerCase() === ref.toLowerCase()).length;
+  const grants = (await storage.listAppGrantsForApp(ref)).length;
   const stays = !!app.organismId && (offer ? !!offer.keepOrganism : true);
   return {
     ok: true as const, app_id: app.appId, app: ref, ...(offer ? { offer: offerView(offer) } : {}),

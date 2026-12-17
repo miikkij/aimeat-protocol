@@ -19,12 +19,17 @@
  *   - scriptElements(html, { unclosed? }) — every `<script>` with its attributes, body and position
  *   - scriptBlockById(html, id, { json? }) — the body of an app's declaration block
  *   - withoutComments(text) — HTML with its `<!-- … -->` comments blanked
+ *   - replaceElements(html, names, fn) — each `<name …>body</name>` replaced, left to right
+ *   - stripTags(text, by) — every tag replaced by `by`
  *   - withoutBlockComments(code) — JavaScript with its `/* … *\/` comments blanked
  * @usage
  *   import { elementBodies } from '../utils/html-blocks.js';
  *   const css = elementBodies(html, 'style').join('\n');
  *   const js = elementBodies(html, 'script', attrs => !/\bsrc\s*=/i.test(attrs)).join('\n');
  * @version-history
+ *   v1.3.0 — 2026-12-17 — replaceElements and stripTags, for services/markdown-negotiation.ts
+ *     htmlToMarkdown, which converts an app's whole page for an agent and whose patterns were
+ *     quadratic on a page of unclosed tags (security review portion 24, check:page-scan-patterns).
  *   v1.2.0 — 2026-12-16 — withoutComments moved here from services/app/format-md.ts, for the operator's
  *     copy scan (services/app/similarity.ts), whose regex strips were quadratic on a page of unclosed
  *     comments (secaudit 2026-12, portion 23, C1).
@@ -151,6 +156,83 @@ export function withoutComments(text: string): string {
         if (close === -1) return out;
         at = close + 3;
     }
+}
+
+/** The text with A-Z lowered and nothing else changed, so an index into it is an index into the text. */
+function asciiLower(text: string): string {
+    return text.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+}
+
+/** True when `ch` would continue a tag name (the `\b` of a pattern: a letter, a digit or `_`). */
+const isNameChar = (ch: string | undefined): boolean => ch !== undefined && /[A-Za-z0-9_]/.test(ch);
+
+/**
+ * Each `<name …>body</name>` of the given names replaced by what `fn` answers, left to right, as
+ * `html.replace(/<(n1|n2)\b[^>]*>([\s\S]*?)<\/\1>/gi, …)` replaces them, in one pass: the opening
+ * tag ends at its first `>`, the body at the next `</name>` (any case), and an element with no
+ * closing tag is left as it is. `fn` answers null to leave one element as it is.
+ *
+ * WHY. That pattern tries every `<` and, from an opener with no closer, reads to the end of the
+ * text, so a page of openers costs the square of its size (security review portion 24: one
+ * second for 128 kB of `<!--`, on the markdown an agent is served for an app with no description
+ * for AIs). Here the next `>` and the next closer of each name are found once and reused, because
+ * every later opener asks from a later position.
+ */
+export function replaceElements(
+    html: string, names: readonly string[], fn: (name: string, attrs: string, body: string) => string | null,
+): string {
+    const lower = asciiLower(html);
+    const wanted = names.map((n) => n.toLowerCase());
+    let gt = -2;
+    const nextGt = (from: number): number => {
+        if (gt !== -1 && gt < from) gt = html.indexOf('>', from);
+        return gt;
+    };
+    const closers = new Map<string, number>();
+    const nextClose = (name: string, from: number): number => {
+        let at = closers.get(name) ?? -2;
+        if (at !== -1 && at < from) { at = lower.indexOf(`</${name}>`, from); closers.set(name, at); }
+        return at;
+    };
+    let out = '';
+    let at = 0;
+    for (let i = html.indexOf('<', at); i !== -1; i = html.indexOf('<', i + 1)) {
+        if (i < at) continue;
+        const name = wanted.find((n) => lower.startsWith(n, i + 1) && !isNameChar(html[i + 1 + n.length]));
+        if (!name) continue;
+        const end = nextGt(i + 1 + name.length);
+        // No `>` after this opener means none after any later one either.
+        if (end === -1) break;
+        const close = nextClose(name, end + 1);
+        if (close === -1) continue;
+        const replaced = fn(name, html.slice(i + 1 + name.length, end), html.slice(end + 1, close));
+        if (replaced === null) continue;
+        out += html.slice(at, i) + replaced;
+        at = close + name.length + 3;
+        i = at - 1;
+    }
+    return out + html.slice(at);
+}
+
+/**
+ * Each tag (`<` up to the next `>`, at least one character between) replaced by `by`, as
+ * `text.replace(/<[^>]+>/g, by)` does, in one pass: that pattern read from every `<` of a text that
+ * closed none to its end. (utils/html-tag-scan.ts replaceTags rewrites the tags of one name.)
+ */
+export function stripTags(text: string, by: string): string {
+    let out = '';
+    let at = 0;
+    let gt = -2;
+    for (let i = text.indexOf('<'); i !== -1; i = text.indexOf('<', i + 1)) {
+        if (i < at) continue;
+        if (gt !== -1 && gt <= i) gt = text.indexOf('>', i + 1);
+        if (gt === -1) break;
+        if (gt === i + 1) continue;
+        out += text.slice(at, i) + by;
+        at = gt + 1;
+        i = gt;
+    }
+    return out + text.slice(at);
 }
 
 /**

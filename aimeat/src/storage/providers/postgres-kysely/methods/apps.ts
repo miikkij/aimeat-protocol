@@ -12,6 +12,8 @@
  * @version-history
  *   2026-12-17 — A search reads a manifest without a name or a description as not matching, instead
  *     of throwing (CI run 50065983769).
+ *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt`: a promotion deletes only the draft it published
+ *     (secaudit 2026-12, portion 24, F-7d50e9f90f).
  *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote: a conditional save on
  *     the draft that was read (security review portion 23, F-78e98cad49).
  *   2026-12-16 — listApps and listAppsWithContent take `audience` (types/apps.ts appListedTo): an app
@@ -293,8 +295,11 @@ export const appMethods = {
     return r ? toDraft(r) : null;
   },
 
-  async deleteAppDraft(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('AppDraft').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+  async deleteAppDraft(this: PostgresKyselyStorage, ownerGaii: string, filename: string, opts?: { ifUpdatedAt?: string }): Promise<boolean> {
+    let q = this.db.deleteFrom('AppDraft').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename);
+    // Only while the stored draft is the one that was read: a draft saved meanwhile stays.
+    if (typeof opts?.ifUpdatedAt === 'string') q = q.where('updatedAt', '=', new Date(opts.ifUpdatedAt));
+    const r = await q.executeTakeFirst();
     // A draft that was never published takes the stable id its first save gave it.
     const published = await this.db.selectFrom('App').select('id').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).limit(1).executeTakeFirst();
     if (!published) await this.db.deleteFrom('AppIdentity').where('ownerGhii', '=', ownerGaii).where('filename', '=', filename).execute();

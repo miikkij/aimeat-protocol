@@ -19,7 +19,8 @@
  *   except one its owner made unlisted or the operator hid (the signed-in listing rules,
  *   AppListOptions.viewerGhii with includeCommunity). Per app: the opens since it was published
  *   (the same count the App Catalog shows everyone), the opens today as one number (a day's
- *   rollup, summed over every viewer, so no person who opened it is named), the author's teams,
+ *   rollup, summed over every viewer, so no person who opened it is named), the author's teams that
+ *   the reader shares (this organism, or one the reader is an active member of),
  *   and the capabilities it is made of: the served libraries and cortexes its source loads and its
  *   extensions (services/dependency-map.ts), by their titles in the reader's language.
  *
@@ -29,6 +30,8 @@
  * @structure WALL_LIMIT · WallApp · OrganismWall · organismWall(deps, who, organismId, lang)
  * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi');
  * @version-history
+ *   v1.1.1 — 2026-12-17 — An author's teams are named only in this organism and the organisms the
+ *     reader is an active member of (security review portion 24, F-018c85ad76).
  *   v1.1.0 — 2026-12-08 — The organism's own apps first, marked `own` with their custody (app space phase 4).
  *   v1.0.0 — 2026-11-20 — Initial (wish-organisaation-oma-appisein-kollegoiden-apit-n-kyviin-eri-kul).
  */
@@ -123,7 +126,12 @@ export async function organismWall(
   ]);
 
   const titles = new Map(getLibraryPackIndex(lang).map(p => [p.id, p.title]));
-  const teamsOf = await authorTeams(storage, [...new Set(apps.map(a => a.ownerName))].slice(0, TEAM_AUTHORS), lang);
+  // The teams an author is in are named only where the reader is in the same organism.
+  const shared = new Set<string>([organismId]);
+  if (who.owner) {
+    for (const m of await storage.listMembershipsByGhii(who.owner)) if (m.status === 'active') shared.add(m.organismId);
+  }
+  const teamsOf = await authorTeams(storage, [...new Set(apps.map(a => a.ownerName))].slice(0, TEAM_AUTHORS), lang, shared);
 
   const wall: WallApp[] = apps.map(a => {
     const ref = `${a.ownerName}/${a.filename}`;
@@ -171,12 +179,17 @@ async function opensToday(storage: Storage, day: string, apps: Set<string>): Pro
   return out;
 }
 
-/** Each author's teams (organisms with a team record they are an active member of), by name in `lang`. */
-async function authorTeams(storage: Storage, authors: string[], lang: string): Promise<Map<string, string[]>> {
+/**
+ * Each author's teams (organisms with a team record they are an active member of), by name in `lang`,
+ * among the organisms `shared` holds: this wall's organism and the ones the reader is an active member
+ * of. Every team of the author was listed, so a member of one organism learned the private teams a
+ * colleague is in elsewhere on the node (security review portion 24, F-018c85ad76).
+ */
+async function authorTeams(storage: Storage, authors: string[], lang: string, shared: Set<string>): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   await Promise.all(authors.map(async (author) => {
     try {
-      const teams = await listTeamsOf(storage, author);
+      const teams = (await listTeamsOf(storage, author)).filter(t => shared.has(t.organism.id));
       out.set(author, teams.map(t => teamDisplayName(t.team, lang, t.organism.name)));
     } catch (err) {
       logger.warn('[organism-wall] an author\'s teams could not be read', { author, error: String(err) });

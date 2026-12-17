@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-17 — Somebody else builds it too: `full` names what it changes, and the data map, the
+ *     app's skill and its description for AIs stay the owner's (decision a of security review portion 23).
  *   2026-12-15 — An app's controls come from the Atelier kit (AIMEAT.atelier, its words through
  *     AIMEAT.atelier.i18n); the interface component tools are the node's own pages (ninth walk, 15.12).
  *   2026-12-14 — The package line: a skill component may ask that its set's organism's members read it (meta.skill.visibility "organism").
@@ -547,7 +549,10 @@ it in the data map: \`registers-parties\` in machinery, or \`registers: { who, k
 **Somebody else builds it too.** When the owner says "let Bob develop this app too", that is a
 development right, not a membership: \`aimeat_app_manage\` \`builder_set\` with \`filename\`, \`account\`
 and \`dev_level\` (\`drafter\` writes drafts the owner publishes, \`publisher\` also publishes, \`full\`
-works on it as on their own; use \`drafter\` unless the owner asked for more). It needs app:manage.
+also changes how the app is offered: who may open it, its access code, listing, parking, forkability
+and protection; use \`drafter\` unless the owner asked for more). The data map, the app's skill and
+its description for AIs stay the owner's to write: an update Bob publishes without them goes through,
+and the owner gets a notice. It needs app:manage.
 The answer says what Bob's AI does next and gives the settings page (\`page.url\`) where the owner sees
 and takes back every right: give the owner both. \`builders\` lists who holds a right, \`builder_remove\`
 takes one back. Bob needs an account on this server; when the owner knows only his email address,

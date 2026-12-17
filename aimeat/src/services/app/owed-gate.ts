@@ -17,9 +17,22 @@
  *
  *   THE FIRST PUBLISH ALWAYS GOES THROUGH: a data map, a design spec and a bound skill can only be
  *   written once the app exists, so the gate starts at the second version.
- * @structure OwedFacts · owedMissing(storage, config, facts) · owedRefusal(missing)
- * @usage const missing = await owedMissing(storage, config, facts); if (missing.length && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal(missing, ...) };
+ *
+ *   A BUILDER IS REFUSED ONLY FOR WHAT A BUILDER CAN WRITE. The data map, the bound skill and the
+ *   description for AIs are written by the app's owner alone, so a builder of another account who
+ *   publishes an update is not refused for them: the publish goes through, its answer says so in
+ *   `next_steps.owner_owes`, and the owner gets one notice naming each item and how to write it. The
+ *   owner's own publish, and that of the owner's agents, is refused for every item as before
+ *   (decision a of security review portion 23, 2026-12-17).
+ * @structure OwedFacts · owedMissing(storage, config, facts) · OWNER_ONLY_ITEMS · splitOwed(missing, delegated) ·
+ *   tellOwnerOwed(...) · withOwnerOwes(steps, items) · owedRefusal(missing)
+ * @usage const missing = await owedMissing(storage, config, facts); const owed = splitOwed(missing, delegated);
+ *   if (owed.refuse.length && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal(owed.refuse, ...) };
  * @version-history
+ *   v1.4.0 — 2026-12-17 — A builder of another account is not refused for the items only the owner
+ *     writes (splitOwed); the owner is told once per such publish (tellOwnerOwed, notice
+ *     `app_owes_owner_items`), and the publish answer names them (withOwnerOwes). Decision a of
+ *     security review portion 23.
  *   v1.3.1 — 2026-12-07 — The refusal says "the app's description for AIs" without the project's own
  *     name for it; `details.missing` keeps the code `agent_face`.
  *   v1.3.0 — 2026-12-07 — The agent face counts at the signed-in level on a closed node, where every
@@ -43,6 +56,7 @@ import { agentFaceKey } from '../agent/face.js';
 import { appDataMapId } from './app-ref.js';
 import { declaredLevel } from './build-level.js';
 import { declaresNoAiPath } from './ai-path-step.js';
+import { notify } from '../notify.js';
 
 /** The permission words that mean the app writes data somewhere. */
 const DATA_WRITE_WORDS = ['memory:write', 'organism:write', 'organism:rows', 'storage:write', 'files:write'];
@@ -103,6 +117,66 @@ const ITEM_LABEL: Record<OwedItem['item'], string> = {
   agent_face: 'the app\'s description for AIs',
   roadmap: 'a line on what this update changes',
 };
+
+/**
+ * The items only the app's owner can write: the data map (data-map-access.ts admits the owner's
+ * name), the bound skill (skill/refs.ts assertSkillBinding binds a user skill to its publisher's own
+ * app) and the description for AIs (written into the caller's own account). The design spec and the
+ * roadmap line a builder writes too.
+ */
+export const OWNER_ONLY_ITEMS: ReadonlySet<OwedItem['item']> = new Set(['data_map', 'bound_skill', 'agent_face']);
+
+/**
+ * What a publish's caller is refused for, and what only the owner can write. A builder of another
+ * account is not refused for an item they cannot write (decision a of security review portion 23,
+ * 2026-12-17): the publish goes through and the owner is told (tellOwnerOwed). The owner and the
+ * owner's own agents are refused for every item, as before.
+ */
+export function splitOwed(missing: OwedItem[], delegated: boolean): { refuse: OwedItem[]; ownerOnly: OwedItem[] } {
+  if (!delegated) return { refuse: missing, ownerOnly: [] };
+  return { refuse: missing.filter(m => !OWNER_ONLY_ITEMS.has(m.item)), ownerOnly: missing.filter(m => OWNER_ONLY_ITEMS.has(m.item)) };
+}
+
+/**
+ * The owner hears, in one notice, that a builder published a version of their app that still lacks
+ * the items only they can write, and how to write each. Never throws (notify logs its own failure).
+ */
+export async function tellOwnerOwed(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>,
+  input: { ownerName: string; filename: string; version: number; publisher: string; items: OwedItem[] },
+): Promise<void> {
+  const app = `${input.ownerName}/${input.filename}`;
+  const what = input.items.map(m => ITEM_LABEL[m.item]).join('; ');
+  // The bell's words name the three kinds; the English body below names the items this version lacks.
+  const vars = { app, publisher: input.publisher, version: input.version };
+  await notify(storage, `${input.ownerName}@${config.nodeId}`, {
+    type: 'app_owes_owner_items',
+    title: `Your app ${app} still lacks what only you can write`,
+    body: `${input.publisher} published version ${input.version} with the right you gave. The app still lacks: ${what}. `
+      + `Only you can write these: ${input.items.map(m => m.how).join('; ')}.`,
+    link: `/v1/apps/${app}`,
+    i18n: { key: 'app_owes_owner_items', vars },
+  });
+}
+
+/**
+ * The publish answer's next steps with `owner_owes` when a builder's publish went through owing
+ * items only the owner writes: the builder's AI reads that the owner was told and that nothing is
+ * theirs to do about these items.
+ */
+export function withOwnerOwes(
+  steps: Record<string, unknown> | undefined, items: OwedItem[],
+): Record<string, unknown> | undefined {
+  if (!items.length) return steps;
+  return {
+    ...(steps ?? {}),
+    owner_owes: {
+      items: items.map(m => m.item),
+      owner_notified: true,
+      meaning: `The app still lacks ${items.map(m => ITEM_LABEL[m.item]).join('; ')}. Only the app's owner can write these, so this publish was not refused for them, and the owner got a notice.`,
+    },
+  };
+}
 
 /** The refusal of a publish that owes items, naming each and how to write it. */
 export function owedRefusal(missing: OwedItem[], app: string): { status: number; code: string; message: string; details: Record<string, unknown> } {

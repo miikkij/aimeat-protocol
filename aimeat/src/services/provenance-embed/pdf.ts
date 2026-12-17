@@ -14,10 +14,14 @@
  *
  *   The new cross-reference section has the shape the file already uses: a classic `xref` table after
  *   a classic one, an uncompressed cross-reference stream after a stream.
- * @structure markPdf
+ * @structure markPdf · withoutKey
  * @version-history
+ *   2026-12-17 — withoutKey reads a string value with utils/quoted-runs.ts in one pass; its pattern cost
+ *     the square of an /Info of unclosed strings in the caller's own file (128 kB: 1 s on the event
+ *     loop; secaudit 2026-12, portion 24). Same output; exported for its unit test.
  *   v1.0.0 — 2026-10-18 — Initial (Comicland v3 A-8).
  */
+import { quotedRunReader } from '../../utils/quoted-runs.js';
 
 /** A PDF text string any reader decodes, whatever characters it holds: UTF-16BE with a BOM, as hex. */
 function pdfText(s: string): string {
@@ -56,9 +60,39 @@ function refIn(dict: string, key: string): { num: number; gen: number } | null {
   return m ? { num: Number(m[1]), gen: Number(m[2]) } : null;
 }
 
-/** Remove one entry (`/Key value`) of a simple value kind from a dictionary body. */
-function withoutKey(dict: string, key: string): string {
-  return dict.replace(new RegExp(`/${key}\\s*(\\d+\\s+\\d+\\s+R|<[0-9A-Fa-f\\s]*>|\\((?:\\\\.|[^\\\\)])*\\)|/[^\\s/<>\\[\\]()]+)`, 'g'), '');
+/** A value of `/Key value` that is not a string: an indirect reference, a hex string or a name. */
+const OTHER_VALUE = /\d+\s+\d+\s+R|<[0-9A-Fa-f\s]*>|\/[^\s/<>[\]()]+/y;
+
+/**
+ * Remove one entry (`/Key value`) of a simple value kind from a dictionary body, exactly as
+ * `dict.replace(/\/Key\s*(\d+\s+\d+\s+R|<[0-9A-Fa-f\s]*>|\((?:\\.|[^\\)])*\)|\/[^\s/<>[\]()]+)/g, '')`
+ * did. That pattern read to the end of the dictionary from every `/Key(` whose string never closes,
+ * so an /Info of `/Subject(` repeats cost the square of its size (128 kB: 1 s; secaudit 2026-12,
+ * portion 24). The string value is read by utils/quoted-runs.ts, which reads each stretch once.
+ * Exported for its unit test.
+ */
+export function withoutKey(dict: string, key: string): string {
+  const name = `/${key}`;
+  const stringEnd = quotedRunReader(dict, ')', false);
+  let out = '';
+  let at = 0;
+  for (let k = dict.indexOf(name); k >= 0; k = dict.indexOf(name, k + 1)) {
+    let v = k + name.length;
+    while (v < dict.length && /\s/.test(dict[v]!)) v++;
+    let end = -1;
+    if (dict[v] === '(') {
+      const close = stringEnd(v);
+      if (close >= 0) end = close + 1;
+    } else {
+      OTHER_VALUE.lastIndex = v;
+      if (OTHER_VALUE.test(dict)) end = OTHER_VALUE.lastIndex;
+    }
+    if (end < 0) continue;
+    out += dict.slice(at, k);
+    at = end;
+    k = end - 1;
+  }
+  return out + dict.slice(at);
 }
 
 /** The PDF with the facts appended; throws when its end-of-file structure cannot be read. */

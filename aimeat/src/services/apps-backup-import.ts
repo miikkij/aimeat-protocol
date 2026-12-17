@@ -13,6 +13,10 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-17 — An app the restore creates (free name or copy) takes the exposure a first publish
+ *     takes: the node's new-app defaults and the label's audience cap (newAppExposure; secaudit 2026-12,
+ *     portion 24, C1). It was stored listed and open to anyone. An app the archive marks `protected`
+ *     gets a fresh access code, named in the answer's `access_codes` (decided 2026-12-17).
  *   2026-12-07 — A restore selection names an app of the archive without `.html` too
  *     (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-04 — The preview counts an app's existing versions with listAppVersionSizes, not with every
@@ -40,6 +44,8 @@ import { cortexInstallRefusal } from './install/quotas.js';
 import { libsWithoutContent, missingLibsMessage } from './cortex/lifecycle.js';
 import { managedIntakeForms } from './app/intake-forms.js';
 import { appFilenameCandidates } from './app/app-ref.js';
+import { firstStoreExposure } from './app/publish-gate.js';
+import { generateAccessCode } from './app/publish-exposure.js';
 
 const APP_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -68,6 +74,8 @@ export interface ParsedBackupApp {
   filename: string;
   name: string;
   versions: ParsedBackupVersion[];   // ascending by version number
+  /** The app had an access code when it was exported (app.json `protected`); the code itself is never in the archive. */
+  protected: boolean;
 }
 
 export interface ParsedBackupExtension {
@@ -107,7 +115,7 @@ export async function parseAppsBackup(zip: Buffer): Promise<ParsedAppsBackup> {
     const appJsonBuf = files.get(`${folder}/app.json`);
     if (!appJsonBuf) throw new Error(`${folder}/app.json missing`);
     const appJson = JSON.parse(appJsonBuf.toString('utf8')) as {
-      filename?: string; name?: string;
+      filename?: string; name?: string; protected?: unknown;
       versions?: Array<{ version?: number; file?: string; mimeType?: string; size?: number; createdAt?: string; manifest?: AppManifest }>;
     };
 
@@ -132,7 +140,7 @@ export async function parseAppsBackup(zip: Buffer): Promise<ParsedAppsBackup> {
     if (new Set(versions.map(v => v.version)).size !== versions.length) {
       throw new Error(`Duplicate version numbers for app "${filename}"`);
     }
-    apps.push({ filename, name: String(appJson.name ?? filename), versions });
+    apps.push({ filename, name: String(appJson.name ?? filename), versions, protected: appJson.protected === true });
   }
 
   const extensions: ParsedBackupExtension[] = [];
@@ -237,6 +245,12 @@ export interface RestoreSummary {
   extensions_copied: Array<{ from: string; to: string }>;
   extensions_skipped: string[];
   errors: Array<{ item: string; message: string }>;
+  /**
+   * Each app the restore created (a free name or a copy) that has an access code, with the code: a
+   * fresh one for an app the archive marks `protected`, or the node's default code. The old code is
+   * never in the archive, so this answer is where the owner learns the new one.
+   */
+  access_codes: Array<{ filename: string; access_code: string }>;
 }
 
 /** "name.html" → "name-restored.html" (then -restored-2, -3, … until free). */
@@ -295,6 +309,31 @@ function carriedState(live: AppRecord): Partial<AppRecord> {
     operatorSeoBlockedBy: live.operatorSeoBlockedBy,
     operatorSeoBlockedAt: live.operatorSeoBlockedAt,
     operatorSeoBlockReason: live.operatorSeoBlockReason,
+  };
+}
+
+/**
+ * The exposure of an app the restore creates (a free name or a copy), as a first publish of the same
+ * bytes takes it (services/app/publish-gate.ts firstStoreExposure): the node's new-app defaults for
+ * listing, who may open it and a default access code, narrowed to the label's audience cap. The owner
+ * restores in person, so no publish gate is asked. A new app took none of this before 2026-12-17 and
+ * was stored listed and open to anyone (secaudit 2026-12, portion 24, C1).
+ *
+ * An app the archive marks `protected` (it had an access code when exported) gets a fresh code, since
+ * the old one is never exported; the restore's answer names it (`access_codes`), and the owner reads or
+ * changes it as for any app (decided 2026-12-17).
+ */
+async function newAppExposure(
+  storage: Storage, config: AimeatConfig, ownerGhii: string, filename: string, protectedInArchive: boolean,
+): Promise<Partial<AppRecord>> {
+  const gated = await firstStoreExposure({ storage, config }, ownerGhii, filename, { mode: 'carry' }, null);
+  // With nobody to ask the gate never refuses; a refusal here would be a change in that rule.
+  if ('refusal' in gated) throw new Error(`${gated.refusal.code}: ${gated.refusal.message}`);
+  const e = gated.exposure;
+  const accessCode = e.accessCode ?? (protectedInArchive ? generateAccessCode() : undefined);
+  return {
+    parked: e.parked, community: e.community, access: e.access, forkable: e.forkable,
+    ...(accessCode ? { accessCode } : {}),
   };
 }
 
@@ -382,7 +421,7 @@ export async function restoreAppsBackup(
     apps_created: [], apps_appended: [], apps_copied: [], apps_skipped: [],
     versions_restored: 0,
     extensions_created: [], extensions_copied: [], extensions_skipped: [],
-    errors: [],
+    errors: [], access_codes: [],
   };
 
   const byFilename = new Map(parsed.apps.map(a => [a.filename, a]));
@@ -407,8 +446,11 @@ export async function restoreAppsBackup(
       if (versions.length === 0) { summary.apps_skipped.push(sel.filename); continue; }
 
       // `live` is the app the versions stack on (append), whose moderation and exposure state they
-      // carry as a publish carries it; a new app (free name, copy) starts with none of it.
+      // carry as a publish carries it; a new app (free name, copy) starts with none of the moderation
+      // state and with the exposure a first publish takes (newAppExposure), the same for every version.
       const writeVersions = async (filename: string, renumberFrom?: number, live?: AppRecord | null) => {
+        const state = live ? carriedState(live) : await newAppExposure(storage, config, ownerGhii, filename, app.protected);
+        if (!live && state.accessCode) summary.access_codes.push({ filename, access_code: state.accessCode });
         let next = renumberFrom ?? 0;
         const named = new Set<string>();
         for (const v of versions) {
@@ -436,7 +478,7 @@ export async function restoreAppsBackup(
             size: v.data.length,
             data: v.data,
             createdAt: v.createdAt,
-            ...(live ? carriedState(live) : {}),
+            ...state,
           });
           summary.versions_restored++;
         }

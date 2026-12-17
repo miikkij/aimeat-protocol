@@ -8,6 +8,8 @@
  *   the owner's grant list, and revoke. Translated 1:1 from the SQLite/Prisma implementations — `scopes`
  *   is a native Postgres text[] column; timestamps are ISO on the record, Date in the column.
  * @version-history
+ *   v1.9.0 — 2026-12-17 — listAppGrantsForApp: the live grants of one app in one SELECT (security review
+ *     portion 24, F-09ff51d90a).
  *   v1.8.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session
  *     approved the grant (migration 0163).
  *   v1.7.0 — 2026-12-08 — moveAppGrantsForApp: one UPDATE re-keys every live grant of one app.
@@ -111,6 +113,13 @@ export const appGrantMethods = {
         .executeTakeFirst();
       return Number(r.numUpdatedRows ?? 0);
     } catch (err) { throw dbError('revokeAppGrantsForApp', err); }
+  },
+  async listAppGrantsForApp(this: PostgresKyselyStorage, appId: string): Promise<AppGrantRecord[]> {
+    try {
+      return (await this.db.selectFrom('AppGrant').selectAll()
+        .where('revoked', '=', false).where(appIdIs('app', appId))
+        .orderBy('createdAt', 'desc').execute()).map(toGrant);
+    } catch (err) { throw dbError('listAppGrantsForApp', err); }
   },
 
   async moveAppGrantsForApp(this: PostgresKyselyStorage, fromApp: string, toApp: string): Promise<number> {

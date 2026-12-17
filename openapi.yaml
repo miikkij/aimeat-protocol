@@ -5541,6 +5541,17 @@ components:
             properties:
               item: { type: string }
               message: { type: string }
+        access_codes:
+          type: array
+          description: >-
+            Each app the restore created (a free name or a copy) that has an access code, with the code.
+            An app the archive marks protected gets a fresh code, because the old code is never exported;
+            a new app also takes the node's default code and the label's audience cap, as a first publish does.
+          items:
+            type: object
+            properties:
+              filename: { type: string }
+              access_code: { type: string }
 
     SubdomainSiteRecord:
       type: object
@@ -5833,7 +5844,7 @@ components:
         stable_id: { type: string, description: "The app's stable identity (`app_<uuid>`), which its own space, its organism binding and its transfers are keyed by. Absent for an app that has none yet." }
         organism:
           type: object
-          description: The organism the app belongs to, when it belongs to one, and whether the viewer is an owner or admin of it.
+          description: The organism the app belongs to, when it belongs to one and the viewer may see it, and whether the viewer is an owner or admin of it. A private organism is named to its members and managers, the app's owner and the operator only; anybody else, an anonymous reader included, gets the row without it.
           properties:
             id: { type: string }
             name: { type: string }
@@ -12589,8 +12600,9 @@ paths:
       summary: Who holds a key to this account, and how far each key reaches
       description: >
         The Access page in one read, and the answer behind `aimeat_access_list`: the consents, the
-        public key, the apps' grants with their rights (`can_spend`, `spend_cap_morsels`,
-        `scopes_fixed_at` like GET /v1/app-grants), the tokens (labels and levels, never the token),
+        public key, the apps' grants as GET /v1/app-grants lists them (`can_spend`,
+        `spend_cap_morsels`, `scopes_fixed_at`, `owner_added_scopes`; a grant given to an app of an
+        earlier holder of the author's name is left out), the tokens (labels and levels, never the token),
         the sharing groups, the agent defaults, `base_package` (the eight scopes the boot migration
         wrote onto every grant made before 2026-08-10), `access_ttl_seconds` (how long an app's
         issued token outlives a narrowing), `sign_in` (password set, organisation-managed or not,
@@ -47787,7 +47799,13 @@ paths:
                 category: { type: string }
                 tags: { type: array, items: { type: string } }
                 icon: { type: string }
-                access_code: { type: string, description: 4-64 chars; gates downloads }
+                access_code:
+                  type: string
+                  description: >-
+                    4-64 chars; gates downloads. An empty string on a new version of an app that has a code removes the code,
+                    asked as PATCH /v1/apps/{filename} asks it: past the app's label's audience cap it is refused with 409
+                    LABEL_CAPS_AUDIENCE, and when it would make the app public by a caller the node asks the owner about,
+                    the version is stored with its code kept and the answer is 202 with `publish_request`.
                 screenshot: { type: string, description: 'Base64 PNG, JPEG, WebP, GIF or AVIF image, checked by its bytes before anything is published; anything else is refused with 400' }
                 screenshot_mime_type: { type: string, description: 'Optional. When given, image/png, image/jpeg or image/webp; the bytes decide what is stored' }
                 toll_morsels: { type: integer, minimum: 0, maximum: 100, description: 'Pacing amount in morsels a licence takes (stored in the manifest as tollMorsels). Not a price.' }
@@ -47924,7 +47942,11 @@ paths:
                                   growth per day and the date that rate meets the ceiling, with a
                                   `note` once it is worth saying out loud. `register`, only when the
                                   app's data map says it keeps personal data and the app has no
-                                  register: the calls that draft and write one. Best-effort, so it can
+                                  register: the calls that draft and write one. `owner_owes`, only on
+                                  an update a builder of another account published while the app
+                                  lacks what only its owner writes: `items` (data_map, bound_skill,
+                                  agent_face), `owner_notified` and `meaning`; the publish was not
+                                  refused for them and the owner got a notice. Best-effort, so it can
                                   be absent.
         '200':
           description: Presigned upload URL (when mode=presigned)
@@ -49532,7 +49554,8 @@ paths:
         an owner or admin of the organism accepts, or an owner or admin of the organism asks and the
         app's owner accepts; a person who is both binds at once (200 `bound: true`). The app's owner
         must be an active member. A request expires after apps.transfer_offer_days; the other side is
-        told.
+        told once: a repeat of the open request renews it (note and expiry) and tells nobody again.
+        At most 30 requests a minute per caller, counted with the MCP tool's `bind` (429 RATE_LIMITED).
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -49556,12 +49579,15 @@ paths:
         '403': { description: FORBIDDEN }
         '404': { description: 'APP_NOT_FOUND or ORGANISM_NOT_FOUND' }
         '409': { description: 'ALREADY_BOUND, APP_IN_CUSTODY, NOT_A_MEMBER or REQUEST_OPEN' }
+        '429': { description: RATE_LIMITED }
     delete:
       operationId: unbindAppOrganism
       summary: Unbind an app from its organism
       description: >-
         An owner or admin of the organism unbinds the app (403 ORGANISM_APP for anyone else, the
-        responsible person alone included). The app stays with its responsible person as a personal app;
+        responsible person alone included). When the organism no longer exists, the app's owner (in
+        person or through an agent holding app:write) or an operator unbinds it, and anyone else gets
+        403 FORBIDDEN. The app stays with its responsible person as a personal app;
         the grants people gave it are revoked and each person is told.
       tags: [Apps]
       security:
@@ -52616,6 +52642,9 @@ paths:
 
         Refused with `409 SEATS_FULL` when the app's plan caps that role and every seat is taken.
         Somebody already holding the role is not taking a new one, so a renewal never hits the cap.
+        The seats are counted and the member written as one act, so approvals and purchases at the
+        same moment never pass the cap; `409 SEATS_BUSY` when other approvals into the role kept it
+        taken for 20 seconds (try again).
 
 
         A role starts with a letter and holds only letters, digits, `.`, `_` or `-`, at most 40
@@ -52670,7 +52699,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: SEATS_FULL - every seat of that role is taken.
+          description: SEATS_FULL - every seat of that role is taken; SEATS_BUSY - other approvals into the role held it, try again.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -52867,7 +52896,9 @@ paths:
         nobody" are different facts. The free-access grants the membership included are withdrawn. A
         development right the owner gave the same person stays: it was granted through `dev-grants`
         and is taken back there. A manager may not remove somebody who holds a managing role (403).
-        Writes a `member.removed` audit row. Returns `{ removed, member }`.
+        The app's open invitation to the removed account's verified address is cancelled with its
+        sign-up link (a paid invitation stays). Writes a `member.removed` audit row. Returns
+        `{ removed, member }`.
 
         Who may call: the owner's own session; the app's own token (role `app`, minted for this
         same app), which is the app managing its own roster; or another principal of the owner that
@@ -63044,7 +63075,8 @@ paths:
         organism), each part newest first, for its members and their agents: each with `owner`, `filename`, `name`, `description`, `icon`, `url`,
         `published_at` (the latest version), `opens` (since it was first published, the count the App
         Catalog shows), `opens_today` (today's UTC day, summed over every viewer, so nobody who opened it
-        is named), `teams` (the author's teams, in `lang`) and `capabilities` (the served libraries,
+        is named), `teams` (the author's teams in this organism and in the organisms the reader is an
+        active member of, in `lang`) and `capabilities` (the served libraries,
         cortexes and extensions its source uses, each `{ id, title, kind }`). An app its owner made
         unlisted, or the operator hid, is left out. There is no popularity order. A training is an
         organism of its own, so the apps of a training are this app list of that organism. The MCP tool
@@ -100740,8 +100772,9 @@ paths:
       summary: One of the app's own legal pages, as a page
       description: |
         The page a reader gets: the owner's HTML verbatim, a markdown page rendered by the node
-        (which says whose page it is and that the app, not the node, answers for it), or a 302 to
-        the URL the owner named. A page is served under the CSP the app's own bytes get in the
+        (which says whose page it is and that the app, not the node, answers for it), or, for a
+        page the owner keeps elsewhere (format url), its link as JSON. The node's own address never
+        redirects to the owner's URL; the app's own origin does (/{kind} there answers 302). A page is served under the CSP the app's own bytes get in the
         isolated frame, `sandbox` directive included, so it runs in an opaque origin and never as
         the node's; its script runs, and it reads no cookie or stored data of the node. Served without the app's access code — a
         legal page is pre-contract information — and for an unlisted app; an operator-hidden app is
@@ -100756,12 +100789,21 @@ paths:
         - { in: path, name: kind, required: true, schema: { type: string, enum: [terms, privacy, imprint, refunds, accessibility, cookies, support] } }
       responses:
         '200':
-          description: The page
+          description: The page, or the link of a page the owner keeps elsewhere
           content:
             text/html:
               schema: { type: string }
-        '302':
-          description: The page is elsewhere; Location gives the URL the owner named
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: object
+                    properties:
+                      kind: { type: string }
+                      format: { type: string, enum: [url] }
+                      url: { type: string, format: uri }
         '404':
           $ref: '#/components/responses/NotFound'
   /v1/apps/{owner}/{filename}/audit:

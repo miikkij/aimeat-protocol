@@ -12,6 +12,15 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-17 -- e2e-app-organism-reads.ts joins the list (not the guard tier): the app list names a
+ *     private organism only to who may see it, and the organism's wall names only the teams the reader
+ *     shares with an author (security review portion 24, fix agent FY2).
+ *   2026-12-17 -- e2e-app-exposure-paths.ts joins the list (not the guard tier): a republish that removes
+ *     the access code, a backup restored as a new app and a fork under a label's cap take the exposure
+ *     a publish takes (security review portion 24, fix agent FY1).
+ *   2026-12-17 -- e2e-app-owner-acts.ts joins the list (not the guard tier): a builder's update and the
+ *     owner-only items, a bound skill's default level, the removal of a criterion (security review
+ *     portion 24, fix agent FYD).
  *   2026-12-16 -- e2e-app-services-gates.ts joins the list (not the guard tier): owner versus builder on
  *     feedback and criteria, and the app's audience on its config, data map, detail and skills list
  *     (security review portion 23, fix agent FY2).
@@ -2865,6 +2874,15 @@ const ALL_SUITES = [
     // criteria, and the config, data map, detail and skills list follow the app's audience (security
     // review portion 23).
     'test/e2e-app-services-gates.ts',
+    // A builder's update is not refused for what only the owner writes, a bound skill takes the app's
+    // audience, and removing a criterion is the owner's act (security review portion 24, decisions a, d, e).
+    'test/e2e-app-owner-acts.ts',
+    // One exposure decision on every path that stores an app: a republish that removes the code, a
+    // backup restored as a new app, a fork under a label's cap (security review portion 24, fix agent FY1).
+    'test/e2e-app-exposure-paths.ts',
+    // What a reader learns of an organism through apps: the app list names a private organism to its
+    // members only, and the wall names the teams the reader shares (security review portion 24, FY2).
+    'test/e2e-app-organism-reads.ts',
     // An app's access code cannot be guessed, and a hidden app sells nothing new (security review
     // portion 22, F-b23b94a075, F-8caf6a103a).
     'test/e2e-app-code-guesses.ts',

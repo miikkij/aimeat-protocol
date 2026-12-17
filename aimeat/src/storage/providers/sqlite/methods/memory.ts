@@ -8,6 +8,8 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-17 — deleteMemoryIfVersion: deleteMemory on the version that was read (security review
+ *     portion 24, F-055e57a776).
  *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
  *   2026-12-10 — bulkSetMemory, bulkDeleteMemory and bulkBinMemory begin IMMEDIATE (the reason is in
  *     ../index.ts, the constructor).
@@ -391,6 +393,14 @@ export const memoryMethods = {
     const result = this.db.prepare(
       'UPDATE memory SET deletedAt = ?, deletedBy = ? WHERE ownerGaii = ? AND key = ? AND deletedAt IS NULL'
     ).run(new Date().toISOString(), deletedBy ?? null, ownerGaii, key);
+    return result.changes > 0;
+  },
+
+  /** deleteMemory while the stored version is still the one read; the version is part of the UPDATE. */
+  async deleteMemoryIfVersion(this: SqliteStorage, ownerGaii: string, key: string, expectedVersion: number, deletedBy?: string): Promise<boolean> {
+    const result = this.db.prepare(
+      'UPDATE memory SET deletedAt = ?, deletedBy = ? WHERE ownerGaii = ? AND key = ? AND version = ? AND deletedAt IS NULL'
+    ).run(new Date().toISOString(), deletedBy ?? null, ownerGaii, key, expectedVersion);
     return result.changes > 0;
   },
 

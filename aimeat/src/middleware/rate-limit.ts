@@ -10,6 +10,8 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-17 — RouteLimit names the limit of POST /v1/apps/:appId/organism ('apps.organism-request'),
+ *     so aimeat_app_organism's bind counts in it (security review portion 24, F-0b2946162c).
  *   2026-12-16 — RouteLimit names the limit POST /v1/provenance and /v1/provenance/embed share, the limits of
  *     POST /v1/companies, /signatories/proposal and /statement, and of POST /v1/docsign/validate and
  *     GET /v1/docsign/lookup/:sha256, so their MCP twins count in them (security review portion 17).
@@ -109,7 +111,8 @@ export type RouteLimit =
     | 'appdev.templates' | 'appdev.proofs'
     | 'provenance.declare'
     | 'companies.create' | 'companies.signatories-proposal' | 'companies.statement'
-    | 'docsign.validate' | 'docsign.lookup';
+    | 'docsign.validate' | 'docsign.lookup'
+    | 'apps.organism-request';
 
 /** One count against an area's limit, with the window the limit counts in. */
 export type AreaTake = RateTake & { windowMs: number };

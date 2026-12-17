@@ -37,6 +37,8 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-17 — The grants step reads the app's own live grants (listAppGrantsForApp), not every
+ *     grant of the node (security review portion 24, F-09ff51d90a).
  *   v1.2.0 — 2026-12-12 — The app's feedback record moves with it (namespace app-feedback).
  *   v1.1.0 — 2026-12-08 — `keepGrants`: an organism's app given to another member keeps its grants
  *     (app space phase 3b).
@@ -308,7 +310,9 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
     // organism's app that stays in the organism keeps them, re-keyed to its new name (spec §19, rule 5).
     name: 'grants', run: async c => {
       if (c.keepGrants) return c.storage.moveAppGrantsForApp(c.fromRef, c.toRef);
-      const live = (await c.storage.listAppGrants()).filter(g => !g.revoked && equalAppId(g.app, c.fromRef));
+      // The one app's live grants, compared as the revoke compares; the whole grant table was read
+      // once per transfer before (security review portion 24, F-09ff51d90a).
+      const live = await c.storage.listAppGrantsForApp(c.fromRef);
       await c.storage.revokeAppGrantsForApp(c.fromRef);
       const people = [...new Set(live.map(g => g.gaii).filter(p => p && p !== c.to.ownerGhii))];
       for (const p of people) {

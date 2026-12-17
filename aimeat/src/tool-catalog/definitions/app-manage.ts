@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-17 — dev_level: full names what it changes (how the app is offered) and what stays the
+ *     owner's to write; it said "works on it as on their own app" (decision a of security review portion 23).
  *   2026-12-16 — move (filename, to): the app's addresses forward for good to another of the owner's apps and
  *     the app is deleted (services/app/move-ops.ts).
  *   2026-12-14 — icon_upload's storage_key may name a PNG of the owner, `<owner@node>/<key>`, for the owner's own agent.
@@ -201,7 +203,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     values: { type: 'object', description: 'For config_set: the fields to change, { "<field>": value }. A null puts a field back to its default; fields not named keep their values.' },
     // members (routes/app-members.ts)
     account: { type: 'string', description: 'For member_set, member_remove, member_decline, member_dismiss, builder_set and builder_remove: the person, as an account name ("bob"), their identity ("bob@node") or one of their agents. All three mean the same person. The person needs an account on this server; aimeat_contact_resolve_email finds the account name from an email address.' },
-    dev_level: { type: 'string', enum: ['full', 'publisher', 'drafter'], description: 'For builder_set: how much the person may do to the app. drafter writes drafts and you publish them; publisher also publishes and keeps the app\'s name, description and look; full works on it as on their own app. No level deletes the app, changes its price or licence, or passes the right on. Use drafter unless the person asked for more.' },
+    dev_level: { type: 'string', enum: ['full', 'publisher', 'drafter'], description: 'For builder_set: how much the person may do to the app. drafter writes drafts and you publish them; publisher also publishes and keeps the app\'s name, description and look; full also changes how the app is offered (who may open it, its access code, listing, parking, forkability, protection). The data map, the app\'s skill, its description for AIs, search settings, marks and legal pages stay the owner\'s to write. No level deletes the app, changes its price or licence, or passes the right on. Use drafter unless the person asked for more.' },
     role: { type: 'string', description: 'For member_set: the role to give, in the app\'s own words (e.g. "member", "editor"). It starts with a letter and holds letters, digits, ".", "_" or "-", at most 40 characters. "owner" is refused: the owner already reaches everything.' },
     level: { type: 'number', description: 'For member_set: an optional rank inside the app, where a lower number is more power. Most apps leave it out.' },
     offerings: { type: 'array', description: 'For member_set: the offering ids this membership gives free access to. Omit it to use what the app\'s plan says for the role (member_plan_get).', zod: z.array(z.string().max(INPUT_LIMITS.id)) },

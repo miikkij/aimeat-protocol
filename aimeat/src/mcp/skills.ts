@@ -14,6 +14,9 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-17 — aimeat_skill_publish: a new skill bound to an app opened only to signed-in people or
+ *     to one organism takes that audience's level (boundSkillLevel), and visibility_default says so
+ *     (decision d of security review portion 23).
  *   2026-12-16 — aimeat_skill_list with `binding` asks the bound app's own gates first, as GET
  *     /v1/skills?binding= does: an app opened to one organism lists its skills to the readers it admits,
  *     and answers anyone else the empty list (security review portion 23).
@@ -163,8 +166,9 @@ export function registerSkillsTools(
 
             // Making a user skill public asks the node's publish gate, as POST /v1/skills does.
             const gate = publishGate();
-            // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide).
-            const bound = await boundSkillLevel({ storage, config }, gate, targetScope, visibility, ownerName, skill_md);
+            // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide), or
+            // for the app's own audience when the app is open only to signed-in people or one organism.
+            const bound = await boundSkillLevel({ storage, config }, gate, targetScope, visibility, ownerName, skill_md, acc);
             // Before it, a closed node keeps a user skill asked as public at 'members' (plan V1.6).
             const closed = await closedSkillLevel({ storage, config }, targetScope, bound.visibility, ownerName, { skillMd: skill_md });
             const ask = skillPublishAsk({ storage, config }, gate, targetScope, closed.visibility);
@@ -199,7 +203,7 @@ export function registerSkillsTools(
                 const asked = ask ? await fileSkillAsk({ storage, config }, gate, ask, summary) : {};
                 return ok({
                     published: true, skill: summary, ...(await writeProvenanceEcho(storage, config, summary.aiProvenanceId)),
-                    ...(bound.note && summary.visibility === 'public' ? { visibility_default: bound.note } : {}),
+                    ...(bound.note && summary.visibility === bound.visibility ? { visibility_default: bound.note } : {}),
                     ...(asked.publishRequest ? { publish_request: asked.publishRequest } : {}),
                     ...(asked.warnings ? { warnings: asked.warnings } : closedNodeWarnings(closed.warning)),
                 });

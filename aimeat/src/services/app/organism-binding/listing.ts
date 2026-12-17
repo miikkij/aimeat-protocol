@@ -9,9 +9,14 @@
  *
  *   WHO SEES CUSTODY. That an app waits for someone to answer for it is told to its owner, the
  *   operator and the members of its organism; anyone else sees the app as it serves.
+ *
+ *   WHO SEES THE ORGANISM. A private organism is named (id and name) to its members and managers, the
+ *   app's owner and the operator, as the organism's own read answers; a listed or public one to anyone.
  * @structure ListingFacts · listingFactsOf
  * @usage const facts = await listingFactsOf(storage, nodeId, apps, { principal, owner, operator });
  * @version-history
+ *   v1.0.1 — 2026-12-17 — A private organism is named only to a reader who may see it: GET /v1/apps
+ *     gave its id and name to every reader, anonymous included (security review portion 24, coherence C4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
@@ -60,10 +65,17 @@ export async function listingFactsOf(
           member: !!viewer.owner && await isActiveMember(storage, record, viewer.owner),
         } : null);
       }
-      const o = organisms.get(id.organismId);
-      if (o) facts.organism = { id: o.record.id, name: o.record.name || o.record.id, manages: o.manages };
     }
     const own = !!viewer.owner && id.ownerGhii === `${viewer.owner}@${nodeId}`;
+    if (id.organismId) {
+      const o = organisms.get(id.organismId);
+      // The organism's own read rule: a private organism is named to its members, its managers, the
+      // app's owner and the operator; anybody else gets the app without it (security review portion
+      // 24, coherence C4; decided 2026-12-17: no public organisation badge).
+      if (o && (o.record.visibility !== 'private' || own || viewer.operator || o.member || o.manages)) {
+        facts.organism = { id: o.record.id, name: o.record.name || o.record.id, manages: o.manages };
+      }
+    }
     const member = !!(id.organismId && organisms.get(id.organismId)?.member);
     if (id.custody && (own || viewer.operator || member)) facts.custody = id.custody;
     out.set(key, facts);

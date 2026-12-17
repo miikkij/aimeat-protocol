@@ -23,6 +23,10 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · notifyManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2026-12-17 — Security review portion 24: a repeat of an open binding request tells the other side
+ *     nothing again (F-0b2946162c); unbinding an app whose organism is gone is its owner's or an
+ *     operator's act (F-10c3f96dde); an unbind reads the one app's grants (F-09ff51d90a); the owner's
+ *     list of binding requests asks the organism lists' caller test (remark 16).
  *   2026-12-16 — The caller test moved to gate.ts mayActOnAppHolding, which the transfer service asks
  *     too (security review portion 23, remark 5).
  *   v1.1.0 — 2026-12-08 — App space phase 4: the status says what the caller may do (`you`), the
@@ -39,7 +43,6 @@ import { isAppId } from '../../../utils/app-id.js';
 import { logger } from '../../../utils/logger.js';
 import { notify } from '../../notify.js';
 import { recordAppAudit } from '../audit.js';
-import { equalAppId } from '../record-keys.js';
 import { organismOwners } from '../../organism/ownership.js';
 import { storedGroupIds } from '../../organism/groups.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from './gate.js';
@@ -185,9 +188,14 @@ export async function myOrganismApps(deps: Deps, ask: { caller: CallerContext })
   return { ok: true as const, organisms: out };
 }
 
-/** The open requests about the caller's own apps, for the owner's list of what waits for them. */
+/**
+ * The open requests about the caller's own apps, for the owner's list of what waits for them
+ * (transfer/service.ts listTransfers). Read by whoever reads the organisms' lists (readsOrganismLists):
+ * the list tells which organisations the person deals with, and it answered an app's own token too
+ * (security review portion 24, remark 16).
+ */
 export async function bindingRequestsForOwner(deps: Deps, caller: CallerContext) {
-  if (caller.anonymous) return [];
+  if (!readsOrganismLists(caller)) return [];
   return (await listRequestsFor(deps.storage, caller.ownerGhii)).map(requestView);
 }
 
@@ -221,6 +229,9 @@ export async function requestBinding(deps: Deps, ask: { caller: CallerContext; a
   }
   const open = await readRequest(storage, app.appId);
   if (open && open.organismId !== organism.id) return refuse(409, 'REQUEST_OPEN', 'The app has an open request to another organism. It is answered or withdrawn first.');
+  // A repeat of the open request (same organism, same side) renews it and tells nobody again: each
+  // repeat told every owner and admin once more (security review portion 24, F-0b2946162c).
+  const repeat = !!open && open.askedBy === (isOwner ? 'app' : 'organism');
   const note = typeof ask.note === 'string' ? ask.note.trim().slice(0, NOTE_MAX) : '';
   const now = new Date();
   const req: BindingRequest = {
@@ -229,6 +240,7 @@ export async function requestBinding(deps: Deps, ask: { caller: CallerContext; a
     askedAt: now.toISOString(), expiresAt: new Date(now.getTime() + config.appTransferOfferDays * 86_400_000).toISOString(),
   };
   await writeRequest(storage, req);
+  if (repeat) return { ok: true as const, bound: false, request: requestView(req) };
   if (req.askedBy === 'app') {
     await notifyManagers(deps, organism, {
       type: 'app_organism_request', title: `${app.ownerName} asks to make ${app.filename} an app of ${orgName(organism)}`,
@@ -309,7 +321,9 @@ export async function cancelBinding(deps: Deps, ask: { caller: CallerContext; ap
 /** Revoke every live grant of the app and tell each person why. The number revoked. */
 export async function revokeGrantsWithNotice(deps: Deps, app: AppIdentityRow, why: string): Promise<number> {
   const ref = `${app.ownerName}/${app.filename}`;
-  const live = (await deps.storage.listAppGrants()).filter(g => !g.revoked && equalAppId(g.app, ref));
+  // The one app's live grants, compared as the revoke compares; every grant of the node was read once
+  // per app, so an organism's archive read the whole table once per bound app (F-09ff51d90a).
+  const live = await deps.storage.listAppGrantsForApp(ref);
   await deps.storage.revokeAppGrantsForApp(ref);
   for (const p of [...new Set(live.map(g => g.gaii).filter(p => p && p !== app.ownerGhii))]) {
     await notify(deps.storage, p, {
@@ -347,6 +361,13 @@ export async function unbindApp(deps: Deps, ask: { caller: CallerContext; appId:
   const organism = await storage.getOrganism(app.organismId);
   if (organism && !(await actsAsManager(deps, ask.caller, organism))) {
     return refuse(403, 'ORGANISM_APP', `${app.filename} belongs to the organism ${orgName(organism)}. Only its owners and admins unbind it.`);
+  }
+  // With the organism gone nobody manages it, and the act is the app's: its owner's, or an operator's.
+  // It was asked of nobody, so any signed-in caller released the app and revoked the grants people gave
+  // it (security review portion 24, F-10c3f96dde).
+  if (!organism && !(mayAct(ask.caller) && (actsAsOwner(ask.caller, app) || await ask.caller.operator()))) {
+    return refuse(ask.caller.anonymous ? 401 : 403, ask.caller.anonymous ? 'AUTH_REQUIRED' : 'FORBIDDEN',
+      `The organism of ${app.filename} is gone. The app's owner unbinds it, or an operator.`);
   }
   if (app.custody === 'organism') return refuse(409, 'APP_IN_CUSTODY', 'The app waits for a new responsible person. Give it to a member or keep it first; then unbind it.');
   await releaseApp(deps, app, organism, ask.caller.principal, `${organism ? orgName(organism) : 'The organism'} released the app ${app.filename}.`);

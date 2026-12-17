@@ -236,11 +236,19 @@ await test('Every legal page runs sandboxed, with the app frame\'s flags and nev
     }
 });
 
-await test('Support as a URL: redirects', async () => {
+// Decided 2026-12-17 (security review portion 24, F-1ae89cad5c): the node's own address answers a
+// url-format page as its link, never as a 302, so it is no open redirect to an address an app owner
+// names. The app's own origin keeps the redirect.
+await test('Support as a URL: the node answers its link, with no redirect', async () => {
     const { status } = await patchA({ legal: { support: { format: 'url', content: 'https://example.org/help' } } });
     assert(status === 200, `status ${status}`);
     const p = await page('support');
-    assert(p.status === 302 && p.headers.get('location') === 'https://example.org/help', `redirect: ${p.status} ${p.headers.get('location')}`);
+    assert(p.status === 200 && p.headers.get('location') === null, `no redirect: ${p.status} ${p.headers.get('location')}`);
+    const body = JSON.parse(p.text);
+    assert(body.data?.format === 'url' && body.data?.url === 'https://example.org/help' && body.data?.kind === 'support', `the link: ${p.text.slice(0, 200)}`);
+    const listed = await json(`${appPath}/legal`);
+    const support = JSON.stringify(listed.body).includes('https://example.org/help');
+    assert(listed.status === 200 && support, `the legal list still carries the outside address: ${listed.status}`);
 });
 
 await test('Bounds: unknown kind, unknown format, http URL, empty, non-object', async () => {

@@ -41,6 +41,9 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-17 — forkApp takes its exposure from publish-gate.ts firstStoreExposure and stores the
+ *     access code the label's audience cap adds (C2); publishAppDraft deletes only the draft it
+ *     published (F-7d50e9f90f). Secaudit 2026-12, portion 24.
  *   2026-12-16 — stageAppDraft takes `ifUpdatedAt`: the slot is written only while it holds the draft
  *     the write was made from, else 409 DRAFT_CHANGED (security review portion 23, F-78e98cad49).
  *   v1.18.0 — 2026-12-16 — operatorDeleteApp: the operator's delete of any account's app, moved out of
@@ -150,8 +153,7 @@ export function appFilenameRefusal(filename: string): PublishAppRefusal | null {
 // The owner scope and its resolver live in app-owner-scope.ts, below this file and the publish,
 // so the services that only need them do not depend on publishing. Re-exported for every importer.
 import type { AppOwnerScope } from './owner-scope.js';
-import { publishExposure } from './publish-exposure.js';
-import { gateFirstPublishExposure, capFirstPublishExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
+import { firstStoreExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { removeAppLeftovers } from './delete-sweep.js';
 import { managedIntakeForms } from './intake-forms.js';
@@ -434,7 +436,9 @@ export async function publishAppDraft(
   // the staging slot would delete the only copy of it.
   if ('refusal' in out) return out;
 
-  await storage.deleteAppDraft(ownerGhii, filename);
+  // Only the draft that was published: a newer one another builder saved meanwhile stays in the slot
+  // (secaudit 2026-12, portion 24, F-7d50e9f90f).
+  await storage.deleteAppDraft(ownerGhii, filename, { ifUpdatedAt: draft.updatedAt });
   emitDraftChange(ownerGhii, filename);
   return out;
 }
@@ -606,11 +610,12 @@ export async function forkApp(
   const forkProvenanceId = await forkProvenance(storage, config, source, callerGhii);
 
   // A fork is a new app of the forker's, so it is listed and opened the way a first publish is: the
-  // node's new-app defaults (services/app/publish-exposure.ts). No code: the fork answer has no place
-  // to tell the forker one, and the source's code is never copied.
-  // Narrowed first to the fork's label's audience cap (plan doc-mvdipuyqraas, L3.5).
-  const capped = await capFirstPublishExposure({ storage, config }, callerGhii, newFilename, publishExposure(config, null, { mode: 'explicit', value: undefined }), true);
-  const gated = gateFirstPublishExposure(capped, true, input.publishGate);
+  // node's new-app defaults (services/app/publish-exposure.ts). No default code: the fork answer has
+  // no place to tell the forker one, and the source's code is never copied.
+  // Narrowed first to the fork's label's audience cap (plan doc-mvdipuyqraas, L3.5). A code the cap
+  // adds is stored: without it the fork was wider than its cap (secaudit 2026-12, portion 24, C2). The
+  // forker reads it on their own catalogue row (`access_code`).
+  const gated = await firstStoreExposure({ storage, config }, callerGhii, newFilename, { mode: 'explicit', value: undefined }, input.publishGate);
   if ('refusal' in gated) return gated;
   const { exposure } = gated;
   await storage.createApp({
@@ -625,6 +630,7 @@ export async function forkApp(
     parked: exposure.parked,
     community: exposure.community,
     access: exposure.access,
+    ...(exposure.accessCode ? { accessCode: exposure.accessCode } : {}),
     forkable: false,   // the forker decides their own copy's forkability later
     createdAt: now,
     // The record describes how these BYTES were made, and a fork copies the bytes exactly, so the

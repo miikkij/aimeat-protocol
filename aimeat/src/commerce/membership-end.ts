@@ -19,17 +19,20 @@
  * @structure removePaidMember · endMembershipsByCharge
  * @usage const ended = await endMembershipsByCharge(storage, config, sellerGhii, ['pi_…', 'ch_…']);
  * @version-history
+ *   v1.0.1 — 2026-12-17 — removePaidMember ends the membership through services/app/member-end.ts
+ *     endMembership, the one end the removal and the term-end sweep call too (security review portion
+ *     24, coherence C3); what it does is unchanged.
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { SUBSCRIPTION_PREFIX, updateSubscription, type SubscriptionRecord } from './subscriptions.js';
 import { MEMBERSHIP_EXT_PREFIX } from './membership-sale.js';
-import { listOwnerSalePlans, listMembers, removeMember, accountOf, type AppMemberRecord } from '../services/app/members.js';
+import { listOwnerSalePlans, listMembers, accountOf, type AppMemberRecord } from '../services/app/members.js';
 import { listInvites, removeInvite } from '../services/app/member-invites.js';
-import { syncGrantsForMember } from '../services/grant-sync.js';
+import { endMembership } from '../services/app/member-end.js';
 import { sendMemberNotice } from '../services/app/member-notices.js';
-import { memberAddress, appDeepLink, appStem } from '../services/app/member-approve.js';
+import { appDeepLink, appStem } from '../services/app/member-approve.js';
 import { recordAppAudit } from '../services/app/audit.js';
 import { localAccountName } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
@@ -44,15 +47,12 @@ export async function removePaidMember(
   storage: Storage, config: AimeatConfig, appId: string, principal: string, why: { by: string; reference: string },
 ): Promise<boolean> {
   const [owner = '', filename = ''] = appId.split('/');
-  const gone: AppMemberRecord | null = await removeMember(storage, appId, principal);
-  if (!gone) return false;
+  // The one end of a membership (services/app/member-end.ts): the row and every grant under the app.
+  const ended = await endMembership(storage, config.nodeId, appId, principal, { note: 'membership payment refunded' });
+  if (!ended) return false;
+  const gone: AppMemberRecord = ended.gone;
   const account = accountOf(principal);
-  await syncGrantsForMember(storage, {
-    providerOwner: owner.toLowerCase(), providerGhii: `${owner}@${config.nodeId}`,
-    consumer: memberAddress(account, config.nodeId), appId, role: gone.role, offeringIds: [],
-    note: 'membership payment refunded',
-  });
-  await sendMemberNotice(storage, memberAddress(account, config.nodeId), 'refunded', { app: appStem(filename), role: gone.role }, { link: appDeepLink(appId) });
+  await sendMemberNotice(storage, ended.address, 'refunded', { app: appStem(filename), role: gone.role }, { link: appDeepLink(appId) });
   await recordAppAudit(storage, {
     ownerGhii: `${owner}@${config.nodeId}`, filename, by: why.by, action: 'member.removed',
     detail: { account, from: gone.role || null, to: null, via: 'refund', reference: why.reference },

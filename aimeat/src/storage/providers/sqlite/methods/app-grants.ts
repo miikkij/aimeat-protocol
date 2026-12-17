@@ -8,6 +8,8 @@
  * @structure appGrantMethods
  * @usage Object.assign(SqliteStorage.prototype, appGrantMethods) in ../index.ts
  * @version-history
+ *   v1.5.0 — 2026-12-17 — listAppGrantsForApp: the live grants of one app in one SELECT (security review
+ *     portion 24, F-09ff51d90a).
  *   v1.4.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session
  *     approved the grant (migration 0163).
  *   v1.3.0 — 2026-12-08 — moveAppGrantsForApp: one UPDATE re-keys every live grant of one app.
@@ -122,6 +124,12 @@ export const appGrantMethods = {
       `UPDATE app_grants SET revoked = 1, refreshTokenHash = NULL WHERE revoked = 0 AND ${appIdIsSql('app')}`,
     ).run({ appId });
     return result.changes;
+  },
+
+  async listAppGrantsForApp(this: SqliteStorage, appId: string): Promise<AppGrantRecord[]> {
+    const rows = this.db.prepare(`SELECT * FROM app_grants WHERE revoked = 0 AND ${appIdIsSql('app')} ORDER BY createdAt DESC`)
+      .all({ appId }) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeAppGrant(r));
   },
 
   async moveAppGrantsForApp(this: SqliteStorage, fromApp: string, toApp: string): Promise<number> {

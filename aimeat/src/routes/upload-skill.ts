@@ -9,6 +9,8 @@
  * @structure SKILL_ZIP_LIMITS · handleSkillUpload(res, config, storage, sub, meta, data)
  * @usage await handleSkillUpload(res, config, storage, verified.sub, verified.meta, data);
  * @version-history
+ *   2026-12-17 — A new skill bound to an app opened only to signed-in people or to one organism takes
+ *     that audience's level (boundSkillLevel), as the inline publish does (decision d of portion 23).
  *   2026-12-14 — A token minted for an owner name carries the publish gate's answer (`publish_ask`), and
  *     the upload asks with it: an app grant's address made a skill public that the inline publish
  *     holds for the owner's approval.
@@ -119,8 +121,9 @@ export async function handleSkillUpload(
     const gate: SkillGate | undefined = await uploadPublishGate(storage, config.nodeId, sub) ?? carriedGateOf(carried, ownerName);
     // Before it, a closed node keeps a user skill asked as public at 'members' (plan V1.6).
     const skillMd = files.get('SKILL.md');
-    // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide).
-    const bound = await boundSkillLevel({ storage, config }, gate, scope, visibility, ownerName, skillMd === undefined ? undefined : String(skillMd));
+    // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide), or for
+    // the app's own audience when the app is open only to signed-in people or one organism.
+    const bound = await boundSkillLevel({ storage, config }, gate, scope, visibility, ownerName, skillMd === undefined ? undefined : String(skillMd), { ownerName, sub });
     const closed = await closedSkillLevel({ storage, config }, scope, bound.visibility, ownerName, { skillMd: skillMd === undefined ? undefined : String(skillMd) });
     const ask = skillPublishAsk({ storage, config }, gate, scope, closed.visibility);
     if (ask?.kind === 'refused') {
@@ -152,7 +155,7 @@ export async function handleSkillUpload(
         const asked = ask && gate ? await fileSkillAsk({ storage, config }, gate, ask, summary) : {};
         res.status(asked.publishRequest ? 202 : 200).json({
             success: true, type: 'skill', skill: summary, ai_provenance_id: summary.aiProvenanceId ?? null,
-            ...(bound.note && summary.visibility === 'public' ? { visibility_default: bound.note } : {}),
+            ...(bound.note && summary.visibility === bound.visibility ? { visibility_default: bound.note } : {}),
             ...(asked.publishRequest ? { publish_request: asked.publishRequest } : {}),
             ...(asked.warnings ? { warnings: asked.warnings } : closedNodeWarnings(closed.warning)),
         });

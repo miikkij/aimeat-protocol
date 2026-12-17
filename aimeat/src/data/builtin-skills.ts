@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-17 -- use-app-bound-skills: a new bound skill of an app opened only to signed-in people or to
+ *     one organism takes that audience's level (decision d of security review portion 23).
  *   2026-12-16 -- aimeat-node-guide: device-authorize answers 404 NO_ACCOUNT for an account name with no
  *     account, as for an email, and stores nothing (security review portion 18).
  *   2026-12-15 -- aimeat-msc-applications (public): an application on a Microservices Central's own address,
@@ -668,7 +670,9 @@ Put the binding in the SKILL.md frontmatter so it is part of the skill:
 
 Publish with \`aimeat_skill_publish\`. A guide the app's public pages list needs
 \`visibility: "public"\`, and a NEW skill with a binding is public when you name no visibility (the
-answer's \`visibility_default\` says so; pass \`visibility: "owner"\` to keep it to your owner). When
+answer's \`visibility_default\` says so; pass \`visibility: "owner"\` to keep it to your owner). An
+app opened only to signed-in people gives a new bound skill \`members\`, and an app opened to one
+organism gives it that organism, so the guide reaches the people who open the app. When
 the node asks the owner before making something public, the answer
 contains \`publish_request\` and the skill becomes public once they approve at its \`approve_url\`.
 On a node that shows its content to its signed-in accounts only, the skill is saved for the

@@ -9,6 +9,9 @@
  * @structure buildExtensionEmail() · MULTI_RECIPIENT_REFUSAL · isSingleRecipient() · unavailableEmail()
  * @usage email: buildExtensionEmail({ storage, config, extName, extConfig, ownerName, emailService })
  * @version-history
+ *   2026-12-17 — isSingleRecipient blanks the quoted names with utils/quoted-runs.ts in one pass; the
+ *     pattern it replaces cost the square of a `to` of unclosed escaped quotes, which a script passes
+ *     at up to its memory limit (128 kB: 2.5 s on the event loop; secaudit 2026-12, portion 24). Same answers.
  *   v1.1.3 — 2026-11-04 — A send goes through mail-gate.ts sendMail: the owner's own address as an owner
  *     mail, any other as a third-party mail bounded by the hourly allowance (codebase analysis
  *     2026-11-03, item B3).
@@ -38,6 +41,7 @@ import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail, type MailIntent } from '../mail-gate.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { EXT_EMAIL_PER_HOUR_DEFAULT } from '../../config/extension-load.js';
+import { blankQuotedRuns } from '../../utils/quoted-runs.js';
 
 /**
  * The tiered email capability, which is the one place a sandboxed script can reach a stranger.
@@ -111,7 +115,9 @@ export const MULTI_RECIPIENT_REFUSAL = 'INVALID_INPUT: ctx.email sends one messa
  */
 export function isSingleRecipient(to: unknown): boolean {
     if (typeof to !== 'string') return false;
-    const bare = to.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\([^()]*\)/g, '');
+    // The quoted names are blanked in one pass: `/"(?:[^"\\]|\\.)*"/g` read to the end of `to` from
+    // every quote of an unclosed run, the square of a `to` the script chose (utils/quoted-runs.ts).
+    const bare = blankQuotedRuns(to, { '"': false }).replace(/\([^()]*\)/g, '');
     if (/[,;:\r\n]/.test(bare) || (bare.match(/@/g)?.length ?? 0) !== 1) return false;
     return addressparser(to, { flatten: true }).length === 1;
 }

@@ -42,6 +42,14 @@
  * @version-history
  *   2026-12-17 — A published page with a password field or hidden code is signalled to the usage
  *     watch (services/usage-watch/app-signal.ts; kind 7).
+ *   2026-12-17 — The exposure of a first publish is publish-gate.ts firstStoreExposure, which the fork and
+ *     a backup restore share; a republish whose explicit `access_code` removes the code asks the label's
+ *     cap and the publish gate as the settings route does (gateRepublishExposure; secaudit 2026-12,
+ *     portion 24, F-373b133daf).
+ *   2026-12-17 — The owed gate refuses a builder of another account only for what a builder can write
+ *     (owed-gate.ts splitOwed); the data map, the bound skill and the description for AIs are told to
+ *     the owner in one notice after the version is stored, and named in next_steps.owner_owes
+ *     (decision a of security review portion 23). The owner's own publish is refused as before.
  *   2026-12-16 — The register meta is read with metaMatchAfterName (utils/html-tag-scan.ts), not a
  *     pattern that ran `[^>]*` twice per tag (secaudit 2026-12, portion 23). Same answer.
  *   2026-12-16 — The result carries `listing` (listed, community, unlisted) beside `parked`, so every
@@ -165,7 +173,7 @@ import { effectiveDevLevel, mayAct, isSharedApp } from './dev-grant.js';
 import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
 import { stampPendingFixes } from './feedback-ops.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
-import { owedMissing, owedRefusal } from './owed-gate.js';
+import { owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './owed-gate.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppManifest, AppManifestCortex, AppListing } from '../../storage/interface.js';
@@ -215,7 +223,7 @@ import { onAppVersionPublished } from '../internet-opening/opening-version.js';
 import { parseFormatMdMeta, formatMdRefusal } from './format-md.js';
 import { delegatedSettingsRefusal } from './publish-delegate.js';
 import { publishExposure } from './publish-exposure.js';
-import { gateFirstPublishExposure, capFirstPublishExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
+import { firstStoreExposure, gateRepublishExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
 export type { RequestedManifest, PublishAppInput, PublishAppRefusal } from './publish-types.js';
 import type { PublishAppInput, PublishAppRefusal } from './publish-types.js';
 import { byAnotherAuthorsApp, tellOwnerAppPublishedByApp } from './published-by-app.js';
@@ -459,12 +467,16 @@ export async function publishApp(
   }
 
   // What every app owes, from its second version on (owed-gate.ts): refused before anything is written.
-  // A rollback is not held to it: it names what is owed in its own answer (rollback-ops.ts).
+  // A rollback is not held to it: it names what is owed in its own answer (rollback-ops.ts). A builder
+  // of another account is not refused for what only the owner can write; the owner is told below.
+  let ownerOwes: OwedItem[] = [];
   if (isUpdate && isHtml && input.source !== 'package-install' && input.source !== 'rollback' && config.appOwedOnPublish === 'refuse') {
     const missing = await owedMissing(storage, config, {
       ownerName, ownerGhii, filename, html, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
     });
-    if (missing.length) return { refusal: owedRefusal(missing, `${ownerName}/${filename}`) };
+    const owed = splitOwed(missing, delegated);
+    if (owed.refuse.length) return { refusal: owedRefusal(owed.refuse, `${ownerName}/${filename}`) };
+    ownerOwes = owed.ownerOnly;
   }
 
   // A DRY RUN STOPS HERE, and this line is only correct because of how the rest of the function is
@@ -606,8 +618,10 @@ export async function publishApp(
   // parked app, opens forking, or escapes an operator hide by re-uploading.
   // A first publish the node's defaults make public waits for the owner when the gate asks (V4).
   // Before it, the defaults are narrowed to the app's label's audience cap (plan doc-mvdipuyqraas, L3.5).
-  const capped = await capFirstPublishExposure({ storage, config }, ownerGhii, filename, publishExposure(config, live, input.accessCode), !live);
-  const gated = gateFirstPublishExposure(capped, !live, input.publishGate);
+  // A republish that removes the code asks the cap and the gate the settings route asks (F-373b133daf).
+  const gated = live
+    ? await gateRepublishExposure({ storage, config }, live, publishExposure(config, live, input.accessCode), input.publishGate, callerGaii)
+    : await firstStoreExposure({ storage, config }, ownerGhii, filename, input.accessCode, input.publishGate);
   if ('refusal' in gated) return gated;
   const { parked, community, forkable, accessCode, access } = gated.exposure;
 
@@ -778,6 +792,10 @@ export async function publishApp(
   if (byAnotherAuthorsApp(input.publishingApp, ownerName)) {
     void tellOwnerAppPublishedByApp(storage, config, { ownerName, filename, version: newVersion, publisher: input.publishingApp });
   }
+  // A builder's update that the owed gate let through: the owner hears what only they can write.
+  if (ownerOwes.length) {
+    void tellOwnerOwed(storage, config, { ownerName, filename, version: newVersion, publisher: callerGaii, items: ownerOwes });
+  }
 
   // Activation (05-mittaus.md): a published app is one of the three ways an account first
   // produces something durable of its own. Write-once and fire-and-forget — measuring a publish
@@ -859,7 +877,7 @@ export async function publishApp(
     servedMarksRemoved,
     // Every door returns this now. It used to exist only on the MCP inline branch, so the two
     // things an app most often lacks went unmentioned on the door most apps come through.
-    nextSteps: bookParts ? { ...(steps ?? {}), design_book_parts: bookParts } : steps,
+    nextSteps: withOwnerOwes(bookParts ? { ...(steps ?? {}), design_book_parts: bookParts } : steps, ownerOwes),
     ...(publishAsked ? { publishAsked } : {}),
   };
 }

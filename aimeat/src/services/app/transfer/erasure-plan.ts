@@ -20,6 +20,8 @@
  * @structure ErasureChoice · otherUsersOf · OutsideRow · outsideOf · erasurePlanOf · readErasureChoices
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   v1.3.1 — 2026-12-17 — The app's grants are counted with storage listAppGrantsForApp instead of a read
+ *     of every grant of the node (security review portion 24, F-09ff51d90a).
  *   v1.3.0 — 2026-12-16 — `outside` also names the map's `elsewhere` rows whose data has already left
  *     this server, with who decides there and what deleting does
  *     (wish-tilin-poiston-suunnitelma-kertoo-my-s-tietokartan-elsewhere-).
@@ -32,7 +34,6 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
-import { equalAppId } from '../record-keys.js';
 import { listAppRecords } from '../record-keys.js';
 import { NS_MEMBER } from '../members.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../../usage/usage-read.js';
@@ -61,7 +62,7 @@ export async function otherUsersOf(storage: Storage, app: AppIdentityRow): Promi
     cut: 'call.app.visitor', grain: 'day', from: dayNDaysAgo(OTHER_USERS_DAYS), to: dayNDaysAgo(0), appId: ref, limit: 50_000,
   }, 'call');
   const signedInOpens = rows.filter(r => r.surface === 'app' && r.ownerGhii && r.ownerGhii !== app.ownerGhii).reduce((n, r) => n + r.calls, 0);
-  const grants = (await storage.listAppGrants()).filter(g => !g.revoked && equalAppId(g.app, ref) && g.gaii !== app.ownerGhii).length;
+  const grants = (await storage.listAppGrantsForApp(ref)).filter(g => g.gaii !== app.ownerGhii).length;
   const members = (await listAppRecords(storage, NS_MEMBER, 'appmember.', ref)).items.length;
   const parties = await storage.countAppParties(ref);
   return { signedInOpens, grants, members, parties, any: signedInOpens + grants + members + parties > 0 };

@@ -20,27 +20,33 @@
  *   defaults (services/app/publish-exposure.ts). When those make the app public and the caller is asked
  *   about, the app is published unlisted (still opened by its address when the default is anyone) and
  *   the request is to list it. A republish carries what the owner chose and asks nothing.
- * @structure appIsPublic · appAudienceOf · AppPublishChange · gateFirstPublishExposure · capFirstPublishExposure · AppPublishAsked · askedOf ·
+ * @structure appIsPublic · appAudienceOf · AppPublishChange · gateFirstPublishExposure · capFirstPublishExposure · GatedExposure ·
+ *   firstStoreExposure · gateRepublishExposure · AppPublishAsked · askedOf ·
  *   PageGate · publishAskedFields · askedStatus · appAskedNote · fileAppPublishAsk · publishAskFromMeta
  * @usage
  *   const gated = gateFirstPublishExposure(publishExposure(config, live, code), !live, input.publishGate);
  *   ... store with gated.exposure ...; if (gated.asked) asked = await fileAppPublishAsk(ctx, app, gated.asked);
  *   res.status(askedStatus(asked, 201)).json(success(nodeId, { ...publishAskedFields(asked), ... }));
  * @version-history
+ *   2026-12-17 — firstStoreExposure(): the defaults, the cap and the gate of a first store, for
+ *     publishApp, the fork (which now keeps the code the cap adds) and a backup restored as a new app
+ *     (which took none of them). gateRepublishExposure(): a republish that removes the access code asks
+ *     the cap and the gate the settings route asks (secaudit 2026-12, portion 24, F-373b133daf, C1, C2).
  *   v1.1.0 — 2026-10-18 — appAudienceOf(): the level an app's facts give, for its label's audience cap;
  *     capFirstPublishExposure(): a first publish's defaults narrowed to that cap (plan
  *     doc-mvdipuyqraas, L3.5).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4: apps).
  */
-import type { AppListing } from '../../storage/interface.js';
+import type { AppListing, AppRecord } from '../../storage/interface.js';
 import { appListingOf } from '../../storage/interface.js';
 import { appAccessOf } from './access.js';
-import { generateAccessCode, type PublishExposure } from './publish-exposure.js';
+import { generateAccessCode, publishExposure, type PublishAccessCodeInput, type PublishExposure } from './publish-exposure.js';
 import { fileAsk, publishRequestedBody, type PublishAsk } from '../publish-requests/ask.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';
 import type { AudienceLevel } from '../classification/audience-levels.js';
-import { audienceCapOf } from '../classification/audience-cap.js';
+import { audienceCapOf, capRefusalOf, type CapOptions } from '../classification/audience-cap.js';
 import { appTarget } from '../classification/containers.js';
+import { isGEAI, isValidGAII } from '../../utils/gaii.js';
 
 /** The facts that decide whether anyone opens and finds an app. */
 export interface AppExposureFacts {
@@ -111,6 +117,53 @@ export async function capFirstPublishExposure(
   if (answer.cap === 'link') return { ...exposure, parked: true, community: false };
   if (answer.cap === 'signed-in') return { ...exposure, access: 'signed-in' };
   return { ...exposure, accessCode: generateAccessCode() };
+}
+
+/** The exposure a store may write, with the request to file after it; or the refusal to answer. */
+export type GatedExposure =
+  | { exposure: PublishExposure; asked?: { requester: PublishRequester; change: AppPublishChange } }
+  | { refusal: { status: 403 | 409; code: string; message: string } };
+
+/**
+ * The exposure of a FIRST STORE of an app, in one place for every path that stores a new app:
+ * publishApp, the fork (services/app/lifecycle.ts) and a backup restored as a new app
+ * (services/apps-backup-import.ts). The node's new-app defaults (publishExposure), narrowed to the
+ * label's audience cap, then the publish gate. A fork passes `{ mode: 'explicit', value: undefined }`
+ * so the node's default code is not applied (decided 2026-10-17); a code the cap adds is kept.
+ * `ask` is null where nobody is asked (the owner in person, a package install).
+ */
+export async function firstStoreExposure(
+  ctx: PublishStoreCtx, owner: string, filename: string, codeInput: PublishAccessCodeInput, ask: PublishAsk | null,
+): Promise<GatedExposure> {
+  const capped = await capFirstPublishExposure(ctx, owner, filename, publishExposure(ctx.config, null, codeInput), true);
+  return gateFirstPublishExposure(capped, true, ask);
+}
+
+/**
+ * The exposure of a REPUBLISH, held to what the settings route asks for the same change
+ * (services/app/settings-gate.ts). A republish carries the live exposure, so the one change it can
+ * make is the inline publish's explicit `access_code`; removing the code widens who reads the app.
+ * That is refused past the label's audience cap (409 LABEL_CAPS_AUDIENCE, as appSettingsCapRefusal),
+ * and when it makes the app public by a caller the owner is asked about, the version is stored with
+ * the live code kept and a request to remove the code is filed (as appSettingsGate); refused when
+ * nobody can be asked. A republish that keeps or sets a code, or the owner's own, passes as it came
+ * (secaudit 2026-12, portion 24, F-373b133daf).
+ */
+export async function gateRepublishExposure(
+  ctx: PublishStoreCtx, live: AppRecord, exposure: PublishExposure, ask: PublishAsk | null, publisher: string,
+): Promise<GatedExposure> {
+  // Who asked, for the audit row a refusal writes: an agent or an ecosystem app is an AI (capByOf).
+  const by: NonNullable<CapOptions['by']> = { principal: publisher, kind: isValidGAII(publisher) || isGEAI(publisher) ? 'ai' : 'human' };
+  const capped = capRefusalOf(await audienceCapOf(ctx, appTarget(live.ownerGaii, live.filename), appAudienceOf(exposure), {
+    from: appAudienceOf(live), by, where: 'app republish',
+  }));
+  if (capped) return { refusal: capped };
+  if (!ask || ask.kind === 'allowed' || appIsPublic(live) || !appIsPublic(exposure)) return { exposure };
+  if (ask.kind === 'refused') return { refusal: { status: ask.status, code: ask.code, message: ask.message } };
+  return {
+    exposure: { ...exposure, accessCode: live.accessCode ?? undefined },
+    asked: { requester: ask.requester, change: { field: 'access_code', from: 'set', to: null } },
+  };
 }
 
 /** What a door adds to its answer: the filed request, or a warning when it could not be filed. */

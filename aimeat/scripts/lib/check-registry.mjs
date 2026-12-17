@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-17: check:page-scan-patterns, no regular expression on the app publish and serve code paths reads past a tag from every unclosed `<meta`/`<script` or runs lazily to a closing literal; bounded ones in security/page-scan-patterns-baseline.json.
  *  - 2026-12-16: check:locale-keys-used, every literal t() key under public/ is in locales/en.json; check:jwt-session-row, a token minted with a session id writes its session row in the same function; check:test-types (slow, githubOnly), so CI runs the test typecheck that only `pnpm gate` ran before.
  *  - 2026-12-16: check:json-text-compare, no test under test/ compares two values as JSON text when an object can be on either side (PostgreSQL reorders a JSONB value's keys); sameJson in test/helpers/same-json.ts instead.
  *  - 2026-12-15: check:mail-mint-routes (slow), a route a caller with no credential reaches that sends mail or mints a credential or a session asks three questions (deactivated, two-step, a limiter), or the skip is listed in security/mail-mint-routes.json.
@@ -146,6 +147,9 @@ export const FAST_CHECKS = [
     // Wish wish-tarkistus-luokalle-jsonb-key-order-text-compare (2026-12-16): e2e-help and
     // e2e-refusals-ai-3 compared JSON text, and PostgreSQL's JSONB key order turned them red.
     { script: 'check:json-text-compare', label: 'No test compares two values as JSON text when an object can be on either side; sameJson instead' },
+    // Security review portion 23, decision f (2026-12-17): eleven app page readers had a pattern that
+    // read from every unclosed `<meta`, `<script` or `<!--` to the end of a page a publisher chose.
+    { script: 'check:page-scan-patterns', label: 'No regular expression on the app publish and serve code paths scans a page in more than linear time; bounded ones are listed (security/page-scan-patterns-baseline.json)' },
     // Pitfall review 2026-12-16 (docs/pitfalls.md §5): t() shows the raw key when en.json lacks it,
     // and common.remove had been the tooltip of every removable tag with no label of its own.
     { script: 'check:locale-keys-used', label: 'Every literal t() key a page asks for exists in locales/en.json' },

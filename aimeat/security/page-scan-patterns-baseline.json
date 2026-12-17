@@ -1,0 +1,7 @@
+{
+  "_header": "scripts/check-page-scan-patterns.ts: a regular expression on the app publish or serve code path that has the shape the check refuses and reads an input whose size bounds its cost. Key: '<file> <shape> <pattern as written>'. Each entry is an ANSWER: why this pattern costs at most a linear read. The list only shrinks; an entry no pattern matches any more fails until it is deleted.",
+  "entries": {
+    "src/routes/subdomain-app-html.ts lazy-close /content\\s*=\\s*([\"'])([\\s\\S]*?)\\1/i": "Reads one <meta> tag that utils/html-tag-scan.ts replaceTags found, with exec (first match only): the first content= whose quote closes ends the read, and a start whose quote never closes again can only be the last quote of its kind, so at most two starts read to the end of the tag.",
+    "src/services/app/seo.ts after-tag /<meta\\s+name=\"aimeat-locales\"\\s+content=\"([^\"]*)\"/i": "Reads the first 4 kB of the page only (appDeclaredLocales slices the head before the match); measured under 1 ms in security review portion 23 (remark 9)."
+  }
+}

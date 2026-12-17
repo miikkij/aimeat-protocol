@@ -14,6 +14,8 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-17 — deleteMemoryIfVersion: the delete that the record-cas read decided, bound to the version
+ *     it read, so a write landed meanwhile is not removed (security review portion 24, F-055e57a776).
  *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
  *   2026-11-09 — pruneMemoryHistory; purgeDeletedMemory also deletes the purged keys' archived versions.
  *   2026-11-04 — The 14 memory methods that were optional are required: both providers implement
@@ -303,6 +305,12 @@ export interface MemoryRepository {
    * cannot restart the clock.
    */
   deleteMemory(ownerGaii: string, key: string, deletedBy?: string): Promise<boolean>;
+  /**
+   * deleteMemory only while the stored version is still `expectedVersion`: the delete a read decided,
+   * in one statement, so a write made after the read is never removed with it. False when the record
+   * changed, is gone or is already in the bin; the caller reads again and decides again.
+   */
+  deleteMemoryIfVersion(ownerGaii: string, key: string, expectedVersion: number, deletedBy?: string): Promise<boolean>;
   /** Out of the bin, whole. False when nothing of that key is in it — including after the sweeper
    *  has been past, which is the honest answer to "can I have it back". With `visibility`, the record
    *  comes back at that level in the same UPDATE (version + 1, groupId cleared), so it is never

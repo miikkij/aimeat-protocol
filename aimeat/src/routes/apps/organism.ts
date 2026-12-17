@@ -9,6 +9,8 @@
  * @structure appOrganismRouter(config, storage)
  * @usage app.use(appOrganismRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.1.1 — 2026-12-17 — POST /v1/apps/{appId}/organism has a limit of its own, 30 a minute per caller,
+ *     named so the MCP tool's bind counts in it (security review portion 24, F-0b2946162c).
  *   v1.1.0 — 2026-12-08 — GET /v1/me/organism-apps: the caller's organisms' apps (app space phase 4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
@@ -18,6 +20,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth } from '../../auth/middleware.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
 import { callerOf } from '../../middleware/caller.js';
 import { validateBody } from '../../models/schemas.js';
 import { isAppId } from '../../utils/app-id.js';
@@ -54,7 +57,11 @@ export function appOrganismRouter(config: AimeatConfig, storage: Storage): Route
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/organism', requireAuth(), validateBody(BindSchema, config.nodeId), async (req, res) => {
+  // A request tells every owner and admin of the organism, so it is counted per caller; the MCP twin's
+  // bind counts in the same limit (mcp/area-rate-limit.ts; security review portion 24, F-0b2946162c).
+  const requestLimit = rateLimit({ windowMs: 60_000, max: 30 }, undefined, 'apps.organism-request');
+
+  router.post('/v1/apps/:appId/organism', requireAuth(), requestLimit, validateBody(BindSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof BindSchema> }).validated;
     const out = await requestBinding(deps, { ...ask(req), organismId: body.organism_id, note: body.note });
     if (!out.ok) return refuse(res, out);

@@ -142,7 +142,11 @@ because no app listing reads workspace skills.
 A NEW user skill with a binding, published with no `visibility`, is `public` (since 2026-11-21): it is
 the app's guide, written for the people who use the app. It goes through the closed-node level and
 the publish gate like any public skill, and the answer's `visibility_default` says so when it was
-stored public. An explicit `visibility` wins, and a skill already in the registry keeps its level.
+stored public. When the bound app's own setting opens it only to signed-in people, the new skill is
+`members`, and when it opens it to one organism, the new skill is `organism:<id>` (or `owner` when
+the publisher is not a member of that organism), so the guide reaches the same people as the app
+(since 2026-12-17); `visibility_default` says which. An explicit `visibility` wins, and a skill
+already in the registry keeps its level.
 
 **Owner shortcut:** the app's page in the app catalog (`/v1/appcat`) has the section **Skills for
 this app**. On the owner's own published app it has **+ Attach skill**, a picker of the owner's
