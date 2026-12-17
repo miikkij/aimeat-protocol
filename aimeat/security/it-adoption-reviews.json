@@ -156,7 +156,7 @@
       "digest": "sha256:27c78a596f74e57939ac6b67"
     },
     "07-security.md": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -170,7 +170,7 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:2fc4b3dc16cf3dfd1f4003ed"
+      "digest": "sha256:a6e0316802deb2ba240d3862"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-17",
@@ -253,7 +253,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:a780aabcde5a5b4cee905e0e"
+      "digest": "sha256:1f9a3286b9d5758f09385f13"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-17",
@@ -292,7 +292,7 @@
       "digest": "sha256:00079495036a339843f214e4"
     },
     "17-exit-plan.md": {
-      "reviewedOn": "2026-12-16",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "docs/data-ownership.md",
         "LICENSE",
@@ -300,7 +300,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:ebc1c5c263384025f7006c75"
+      "digest": "sha256:eeb5b792841669e58cff5005"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-17",
@@ -333,7 +333,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:f1a8cece363475415262af94"
+      "digest": "sha256:f28617232adc38ce40de1a81"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -534,7 +534,7 @@
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
       "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
-      "aimeat/src/services/skill/publish-gate.ts": "4a133b9ae052b36a",
+      "aimeat/src/services/skill/publish-gate.ts": "b62c4bb75f7fa027",
       "aimeat/src/auth/node-enc-key.ts": "46485cdb6a0a137a",
       "aimeat/src/services/federation/network/relay-envelope.ts": "f2e00398bce4f9af"
     },
@@ -603,7 +603,7 @@
       "aimeat/src/routes/agents/mandates.ts": "60eb95175974ea51",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
       "aimeat/src/services/app-space/overview.ts": "02a9ee9b419cbbcb",
-      "aimeat/src/services/app/organism-binding/service.ts": "cb2eac668017a832",
+      "aimeat/src/services/app/organism-binding/service.ts": "df7690d7a10416bf",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "14-compliance-mapping.md": {
@@ -635,7 +635,7 @@
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "b1ceeaa6849fb41e",
-      "aimeat/src/services/app/transfer/erasure-plan.ts": "ce05192a0addc22f"
+      "aimeat/src/services/app/transfer/erasure-plan.ts": "2ea29eae6fdf1f07"
     },
     "README.md": {
       "docs/operations/README.md": "e1a38a7cccb9e0c5"
@@ -669,7 +669,7 @@
       "aimeat/src/mcp/oauth.ts": "c47ecede0e7563e8",
       "aimeat/src/mcp/legacy-sessions.ts": "c64171f26905685b",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
-      "aimeat/src/middleware/rate-limit.ts": "58d0199ce21809d0",
+      "aimeat/src/middleware/rate-limit.ts": "794f8514d560a21b",
       "aimeat/src/services/ai-jobs/service.ts": "41f763a75666368e",
       "aimeat/src/services/config/apply.ts": "a50009bed31d0cf1",
       "aimeat/src/services/operator/access-audit.ts": "6a6ef13e19197094",

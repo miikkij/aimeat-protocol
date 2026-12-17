@@ -124,7 +124,7 @@
       "digest": "sha256:730d9f4519eb087cb35a34ef"
     },
     "node:aimeat-goal-recipes": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-17",
       "watches": [
         "aimeat/src/tool-catalog/definitions/goals.ts",
         "aimeat/src/services/journey-state.ts",
@@ -132,7 +132,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:2805e48d0fe394daa1ff6486"
+      "digest": "sha256:3436dbb4051489d32a3c2939"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-12-17",
@@ -623,7 +623,7 @@
       "watches": [
         "aimeat/src/routes/skills.ts"
       ],
-      "digest": "sha256:4d9085b44093c30e1b2e309c"
+      "digest": "sha256:be25c330f8693951b4f19ea9"
     },
     "node:install-skills-locally": {
       "reviewedOn": "2026-11-15",
@@ -666,7 +666,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:6a1fe46f2663819408b8b1df",
+      "digest": "sha256:eedc0d579d4f8c595e81a566",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -768,7 +768,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:54a76485fed67c200d3e36be",
+      "digest": "sha256:007c762cec36a4d2ad413f4a",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -795,7 +795,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:aace322f2828651c2ab7f542",
+      "digest": "sha256:de5635425c47e5db3822b2f8",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -960,7 +960,7 @@
       "aimeat/src/services/ai/routing.ts": "2afc4763d5e75031"
     },
     "node:use-app-bound-skills": {
-      "aimeat/src/routes/skills.ts": "c01a63eb1f2c204c"
+      "aimeat/src/routes/skills.ts": "5952a8f1bfb2685e"
     },
     "node:install-skills-locally": {
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
@@ -983,7 +983,7 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13",
-      "aimeat/src/services/app/publish.ts": "6cd2c3ccf0f3f7b6",
+      "aimeat/src/services/app/publish.ts": "83ca28e12251b2fd",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "4d793546689d58e3",
@@ -1203,7 +1203,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "f7bfb74f546b19aa"
+      "aimeat/test/run-e2e-ci.ts": "0a77a87f122870e8"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "9c8e27949d061db2"
@@ -1211,7 +1211,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "f7bfb74f546b19aa"
+      "aimeat/test/run-e2e-ci.ts": "0a77a87f122870e8"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1231,7 +1231,7 @@
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/services/journey-state.ts": "c28751945d885f84",
       "aimeat/src/services/ai-standing/view.ts": "4745ec5c41af7335",
-      "aimeat/src/services/app/organism-wall.ts": "9ec403ce2f1d5565",
+      "aimeat/src/services/app/organism-wall.ts": "a2ffc2014664a5a2",
       "aimeat/public/views/goal-start.js": "8b792e8fafb6271f"
     },
     "node:aimeat-game-sounds": {
