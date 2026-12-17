@@ -30,6 +30,8 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-17 — validateSpaceRequest refuses a space's schema whose pattern has a shape that can take
+ *     exponential time (SCHEMA_PATTERN_UNSAFE, secaudit 2026-12, portion 25, F-266b9b6454).
  *   2026-12-16 — writeSections keeps the former places of deleted documents (sections.ts FormerPlace)
  *     in the index record, those within the bin's grace window, and changes them with `places` on the
  *     same version (wish-a-restored-workspace-document-returns-to-its-place-in-its-se). existingDocIds
@@ -76,6 +78,7 @@ import { attachedAsParticipant } from '../organism/agent-access.js';
 import { fenceChangeRefusal } from '../fenced-space.js';
 import { workspaceHolder } from '../organism/own-namespace.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
+import { schemaPatternRefusal } from '../schema-pattern.js';
 
 /**
  * Who is asking, in the terms the rules decide on. `principal` is the full identity (GHII or GAII).
@@ -207,6 +210,10 @@ export function validateSpaceRequest(rawSpaces: unknown, rawSchemas: unknown): S
             if (!adding.has(ns)) return { error: `A schema was sent for "${ns}", which this change does not add. A schema goes only with a space added in the same change.` };
             if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return { error: `The schema for "${ns}" must be a JSON Schema object.` };
             if (JSON.stringify(schema).length > MAX_SCHEMA_CHARS) return { error: `The schema for "${ns}" is larger than ${MAX_SCHEMA_CHARS} characters.` };
+            // Every member's write runs the schema's patterns (F-266b9b6454): a shape that can take
+            // exponential time is refused here, with its reason (services/schema-pattern.ts).
+            const unsafe = schemaPatternRefusal(schema, `The schema for "${ns}"`);
+            if (unsafe) return { error: `${unsafe.code}: ${unsafe.message}` };
             schemas[ns] = schema as Record<string, unknown>;
         }
     }

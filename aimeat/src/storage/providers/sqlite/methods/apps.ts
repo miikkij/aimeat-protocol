@@ -6,6 +6,8 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-17 — getAppForWrite: getApp, since a transaction here already keeps every other write out
+ *     (the PostgreSQL twin takes the app's write lock; F-34f87f51fd).
  *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt`: a promotion deletes only the draft it published
  *     (secaudit 2026-12, portion 24, F-7d50e9f90f).
  *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote: a conditional save on
@@ -103,6 +105,12 @@ export const appMethods = {
         .get(ownerGaii, filename) as Record<string, unknown> | undefined;
     }
     return row ? this.deserializeApp(row) : null;
+  },
+
+  async getAppForWrite(this: SqliteStorage, ownerGaii: string, filename: string): Promise<AppRecord | null> {
+    // No lock to take: a transaction here holds the one write lock of the database (BEGIN IMMEDIATE),
+    // transactions run one at a time, and a write started outside it waits until it commits.
+    return this.getApp(ownerGaii, filename);
   },
 
   async getAppByOwnerName(this: SqliteStorage, ownerName: string, filename: string, version?: number): Promise<AppRecord | null> {

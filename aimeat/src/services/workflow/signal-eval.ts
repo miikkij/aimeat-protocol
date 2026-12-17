@@ -20,6 +20,8 @@
  *   import { evaluateSignal } from '../workflow/signal-eval.js';
  *   const { ok, observed } = await evaluateSignal(step.success_signal, ctx);
  * @version-history
+ *   2026-12-17 — globToRegExp's walk moved to utils/glob-match.ts unchanged, so the data map's families
+ *     and the consent's domain globs use it too (secaudit 2026-12, portion 25, coherence review C2).
  *   2026-12-08 — SignalEvalCtx.sequential: a composite's children one at a time, so each judge call of a paid loop
  *     or fan-out is held against the cap after the one before it (security review of L4b, F2).
  *   v1.0.0 — 2026-06-13 — Initial: deterministic ops + llm leaf (degrades when disabled) + composites.
@@ -33,6 +35,7 @@
  */
 import type { Signal, DeterministicSignal } from '../../models/workflow-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { lit, starPart, walkGlob } from '../../utils/glob-match.js';
 
 /** A value read from owner memory (just the parts the evaluator needs). */
 export interface MemoryValue { key: string; value: unknown; }
@@ -86,9 +89,6 @@ function templateKey(template: string, vars: Record<string, string>): string {
 /** What globToRegExp answers: one question, does the whole string match the glob. */
 export interface GlobMatcher { test(s: string): boolean }
 
-/** The characters a RegExp `.` does not match without the `s` flag, so a `*` does not match them either. */
-const LINE_END = new Set(['\n', '\r', ' ', ' ']);
-
 /**
  * Match a `key_glob` ('*' is the only wildcard) against a whole string. Exported so the engine's
  * `listGlob` implementation (Phase 4, over listMemory) matches keys exactly the same way.
@@ -106,28 +106,13 @@ export function globToRegExp(glob: string): GlobMatcher {
   // A glob comes from a workflow, an event filter or an offer: a key pattern, never longer than a key.
   // Anything else, or anything longer, matches nothing, so the walk below has a known bound.
   if (typeof glob !== 'string' || glob.length > INPUT_LIMITS.key) return { test: () => false };
-  const pat = [...glob.replace(/\*{2,}/g, '*')];
+  // The walk is utils/glob-match.ts, shared with the data map's families and the consent's domain
+  // globs: a star is a run of anything but a line end, every other character itself.
+  const parts = glob.replace(/\*{2,}/g, '*').split('').map(ch => (ch === '*' ? starPart : lit(ch)));
   return {
     test(s: string): boolean {
       if (typeof s !== 'string' || s.length > INPUT_LIMITS.text) return false;
-      // live[i]: the glob's first i characters match the string read so far. A star may match nothing,
-      // so a position before a star also makes the position after it live.
-      let live = new Array<boolean>(pat.length + 1).fill(false);
-      const close = (set: boolean[]) => { for (let i = 0; i < pat.length; i++) if (set[i] && pat[i] === '*') set[i + 1] = true; };
-      live[0] = true;
-      close(live);
-      for (const ch of s) {
-        const next = new Array<boolean>(pat.length + 1).fill(false);
-        let any = false;
-        for (let i = 0; i < pat.length; i++) {
-          if (!live[i]) continue;
-          if (pat[i] === '*') { if (!LINE_END.has(ch)) { next[i] = true; any = true; } } else if (pat[i] === ch) { next[i + 1] = true; any = true; }
-        }
-        if (!any) return false;
-        close(next);
-        live = next;
-      }
-      return live[pat.length];
+      return walkGlob(parts, s);
     },
   };
 }

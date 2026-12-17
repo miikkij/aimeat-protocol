@@ -14,6 +14,8 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-17 — getAppForWrite: the live row read under the app's write lock, which every writer of
+ *     the app's rows takes too (F-34f87f51fd).
  *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt` (secaudit 2026-12, portion 24, F-7d50e9f90f).
  *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote (security review
  *     portion 23, F-78e98cad49).
@@ -98,6 +100,16 @@ export interface AppRepository {
      */
     appFilenamesAmong(owner: { ownerGaii: string } | { ownerName: string }, candidates: string[]): Promise<string[]>;
     getApp(ownerGaii: string, filename: string, version?: number): Promise<AppRecord | null>;
+    /**
+     * The latest version row of an app, read by a write that stores a new version on top of it. Call
+     * it inside storage.transaction(). On PostgreSQL it first takes the app's write lock, held until
+     * the transaction ends; every writer of the app's rows (deleteApp, updateAppAccessCode,
+     * updateAppMeta, setAppListing, setAppAccess, setAppForkable, setAppOperatorHidden,
+     * setAppOperatorSeoBlocked, moveAppOwnership) takes the same lock, so none of them commits between
+     * this read and the new version row and then misses that row (F-34f87f51fd). SQLite runs one
+     * write transaction at a time and makes a write from outside it wait, so there it is getApp.
+     */
+    getAppForWrite(ownerGaii: string, filename: string): Promise<AppRecord | null>;
     getAppByOwnerName(ownerName: string, filename: string, version?: number): Promise<AppRecord | null>;
     /**
      * Catalogue listing: the latest version of each app, WITHOUT its bytes. A listing renders

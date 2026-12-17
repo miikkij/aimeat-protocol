@@ -25,6 +25,8 @@
  *   - checkAppWorkspaces(storage, declarations) — each manifest and schema as provisioning will take it
  *   - appWorkspacesKey() · readAppWorkspaceLinks() · writeAppWorkspaceLinks() — the installed copy's ids
  * @version-history
+ *   2026-12-17 — writeAppWorkspaceLinks merges on the record's version (updateMemoryRecord), so a
+ *     concurrent install keeps its link (security review portion 25, F-b9e3f810ac).
  *   v1.0.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
  *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 4).
@@ -34,6 +36,7 @@ import { scriptBlockById } from '../../utils/html-blocks.js';
 import { checkWorkspaceManifest } from '../workspace/provision.js';
 import { validateSchemaItself } from '../schema-validator.js';
 import { emitChange } from '../event-bus.js';
+import { updateMemoryRecord } from '../record-cas.js';
 
 export interface AppWorkspaceDeclaration {
     /** What apps match on, e.g. "aimeat.backoffice/1". */
@@ -125,8 +128,12 @@ export function appWorkspacesKey(filename: string): string {
 
 /** The workspaces made for an installed app, by contract. Empty when none were. */
 export async function readAppWorkspaceLinks(storage: Storage, ownerGhii: string, filename: string): Promise<Record<string, AppWorkspaceLink>> {
-    const rec = await storage.getMemory(ownerGhii, appWorkspacesKey(filename));
-    const v = rec?.value as { links?: unknown } | undefined;
+    return linksOf((await storage.getMemory(ownerGhii, appWorkspacesKey(filename)))?.value);
+}
+
+/** The well-formed links of a stored record's value. */
+function linksOf(value: unknown): Record<string, AppWorkspaceLink> {
+    const v = value as { links?: unknown } | undefined;
     if (!isObject(v?.links)) return {};
     const out: Record<string, AppWorkspaceLink> = {};
     for (const [contract, l] of Object.entries(v.links)) {
@@ -137,16 +144,15 @@ export async function readAppWorkspaceLinks(storage: Storage, ownerGhii: string,
     return out;
 }
 
-/** Add these links to the app's record; a contract linked before is pointed at the new workspace. */
+/**
+ * Add these links to the app's record; a contract linked before is pointed at the new workspace.
+ * Merged on the record's version (record-cas.ts), so two installs at once both keep their links
+ * (F-b9e3f810ac).
+ */
 export async function writeAppWorkspaceLinks(storage: Storage, ownerGhii: string, filename: string, links: Record<string, AppWorkspaceLink>): Promise<void> {
-    const key = appWorkspacesKey(filename);
-    const now = new Date().toISOString();
-    const existing = await storage.getMemory(ownerGhii, key);
-    const merged = { ...(await readAppWorkspaceLinks(storage, ownerGhii, filename)), ...links };
-    await storage.setMemory({
-        key, ownerGaii: ownerGhii, value: { spec: 'aimeat.app-workspaces/1', links: merged },
+    await updateMemoryRecord(storage, ownerGhii, appWorkspacesKey(filename), existing => ({
+        value: { spec: 'aimeat.app-workspaces/1', links: { ...linksOf(existing?.value), ...links } },
         visibility: 'public', tags: ['app-workspaces'], ttlHours: null,
-        version: existing ? existing.version + 1 : 1, createdAt: existing?.createdAt ?? now, updatedAt: now,
-    });
+    }));
     emitChange('apps', ownerGhii);
 }

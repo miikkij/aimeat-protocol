@@ -24,17 +24,22 @@
  * @structure LegalConsent · LegalRecordsConsentRequired · handAppsOnBeforeErasure
  * @usage const log = await handAppsOnBeforeErasure(deps, { name, ghii, pseudonym, choices, consent });
  * @version-history
+ *   2026-12-17 — An app planned for a holder who cannot take it (no custody account, the holder already
+ *     has an app of that name, an organism with no interim holder) stays with the person and is deleted
+ *     with the account: its records a law asks to keep are now held, or counted in the consent, as for
+ *     an app planned for deletion, and the log names it (`app_deleted_no_holder`). They were deleted
+ *     without a hold (security review portion 25, u007 note).
  *   v1.1.0 — 2026-12-08 — An organism's app goes to its interim holder (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import { createHash } from 'node:crypto';
-import { handBoundAppOnErasure } from '../organism-binding/hooks.js';
+import { handBoundAppOnErasure, interimHolderOf } from '../organism-binding/hooks.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import { appKeySegment } from '../record-keys.js';
 import { appTarget } from '../../classification/containers.js';
 import { erasurePlanOf, type ErasureChoice } from './erasure-plan.js';
-import { placeInCustody } from './service.js';
+import { placeInCustody, custodyAccountOf } from './service.js';
 import { writeOffer } from './offers.js';
 import { notify } from '../../notify.js';
 import { logger } from '../../../utils/logger.js';
@@ -95,6 +100,51 @@ function pseudonymised(value: unknown, name: string, ghii: string, pseudonym: st
   return JSON.parse(text) as unknown;
 }
 
+/** Copy `held` into the node's legal hold, pseudonymised, named for `holder`. The count of records held. */
+async function holdRecords(
+  deps: { storage: Storage; config: AimeatConfig }, input: { name: string; ghii: string; pseudonym: string },
+  held: Array<{ filename: string; records: MemoryRecord[] }>, holder: 'node' | 'operator', now: Date,
+): Promise<number> {
+  const { storage, config } = deps;
+  const system = `system@${config.nodeId}`;
+  const retainUntil = new Date(now.getTime() + HOLD_YEARS * 365 * 86_400_000).toISOString();
+  let n = 0;
+  for (const h of held) {
+    for (const rec of h.records) {
+      const id = createHash('sha256').update(`${rec.ownerGaii}\u0000${rec.key}`).digest('hex').slice(0, 24);
+      await storage.setMemory({
+        key: `${HOLD_PREFIX}${input.pseudonym}.${id}`, ownerGaii: system, visibility: 'private', tags: ['legal-hold'], ttlHours: null, version: 1,
+        createdAt: now.toISOString(), updatedAt: now.toISOString(),
+        value: {
+          holder, heldAt: now.toISOString(), retainUntil, app: `${input.pseudonym}/${h.filename}`,
+          source: { namespace: rec.ownerGaii === input.ghii ? 'owner' : rec.ownerGaii, key: String(pseudonymised(rec.key, input.name, input.ghii, input.pseudonym, config.nodeId)) },
+          value: pseudonymised(rec.value, input.name, input.ghii, input.pseudonym, config.nodeId),
+        },
+      });
+      n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Whether the app planned for a holder can be handed on, asked as the hand-on asks it: the custody
+ * account exists and has no app of that name (service.ts placeInCustody), or the organism has an interim
+ * holder (organism-binding/hooks.ts handBoundAppOnErasure).
+ */
+async function handOnPossible(
+  deps: { storage: Storage; config: AimeatConfig }, p: { app_id: string; filename: string; will: string }, erasedName: string,
+): Promise<boolean> {
+  const app = await deps.storage.getAppIdentity(p.app_id);
+  if (!app) return false;
+  if (p.will === 'organism') {
+    const organism = app.organismId ? await deps.storage.getOrganism(app.organismId) : null;
+    return !!organism && !!(await interimHolderOf(deps, organism, app.filename, erasedName));
+  }
+  const holder = await custodyAccountOf(deps);
+  return !!holder && !(await deps.storage.getAppIdentityByApp(`${holder.name}@${deps.config.nodeId}`, app.filename));
+}
+
 export async function handAppsOnBeforeErasure(
   deps: { storage: Storage; config: AimeatConfig },
   input: { name: string; ghii: string; pseudonym: string; choices?: Record<string, ErasureChoice>; consent?: LegalConsent | null; by: string },
@@ -102,7 +152,13 @@ export async function handAppsOnBeforeErasure(
   const { storage, config } = deps;
   const log: string[] = [];
   const plan = await erasurePlanOf(deps, input.ghii, input.choices ?? {});
-  const deleting = plan.filter(p => p.will === 'delete');
+  // The apps the erasure deletes: those planned for it, and those planned for a holder who cannot take
+  // them (no custody account, or the holder already has an app of that name), which stay with the person
+  // and are deleted with the rest. Their records were not held before 2026-12-17 (u007 note).
+  const deleting: Array<{ filename: string }> = plan.filter(p => p.will === 'delete');
+  for (const p of plan.filter(x => x.will !== 'delete')) {
+    if (!(await handOnPossible(deps, p, input.name))) deleting.push(p);
+  }
 
   // Records a law asks to keep, of the apps the erasure deletes.
   const held: Array<{ filename: string; records: MemoryRecord[] }> = [];
@@ -110,45 +166,43 @@ export async function handAppsOnBeforeErasure(
     const records = await legalRecordsOf(storage, config.nodeId, input.name, input.ghii, p.filename);
     if (records.length) held.push({ filename: p.filename, records });
   }
-  const system = `system@${config.nodeId}`;
   const now = new Date();
   if (held.length && config.appLegalRecords === 'export-and-consent') {
     if (!input.consent?.exported || !input.consent.accepts_duty) throw new LegalRecordsConsentRequired(held.map(h => h.filename));
     const text = 'I downloaded the export of these records and take on the legal duty to keep them; none stays with the operator.';
     await storage.setMemory({
-      key: `${CONSENT_PREFIX}${input.pseudonym}`, ownerGaii: system, visibility: 'private', tags: ['legal-consent'], ttlHours: null, version: 1,
+      key: `${CONSENT_PREFIX}${input.pseudonym}`, ownerGaii: `system@${config.nodeId}`, visibility: 'private', tags: ['legal-consent'], ttlHours: null, version: 1,
       createdAt: now.toISOString(), updatedAt: now.toISOString(),
       value: { by: input.pseudonym, at: now.toISOString(), text, apps: held.map(h => h.filename), records: held.reduce((n, h) => n + h.records.length, 0) },
     });
     log.push(`legal_records_consent:${held.length}`);
   } else if (held.length) {
-    const holder = config.appLegalRecords === 'operator-holds' ? 'operator' : 'node';
-    const retainUntil = new Date(now.getTime() + HOLD_YEARS * 365 * 86_400_000).toISOString();
-    let n = 0;
-    for (const h of held) {
-      for (const rec of h.records) {
-        const id = createHash('sha256').update(`${rec.ownerGaii}\u0000${rec.key}`).digest('hex').slice(0, 24);
-        await storage.setMemory({
-          key: `${HOLD_PREFIX}${input.pseudonym}.${id}`, ownerGaii: system, visibility: 'private', tags: ['legal-hold'], ttlHours: null, version: 1,
-          createdAt: now.toISOString(), updatedAt: now.toISOString(),
-          value: {
-            holder, heldAt: now.toISOString(), retainUntil, app: `${input.pseudonym}/${h.filename}`,
-            source: { namespace: rec.ownerGaii === input.ghii ? 'owner' : rec.ownerGaii, key: String(pseudonymised(rec.key, input.name, input.ghii, input.pseudonym, config.nodeId)) },
-            value: pseudonymised(rec.value, input.name, input.ghii, input.pseudonym, config.nodeId),
-          },
-        });
-        n++;
-      }
-    }
-    log.push(`legal_records_held:${n}`);
+    log.push(`legal_records_held:${await holdRecords(deps, input, held, config.appLegalRecords === 'operator-holds' ? 'operator' : 'node', now)}`);
   }
+  // What stays with the person, and so is deleted with the account, though planned for a holder.
+  const staying = new Set(deleting.map(p => p.filename));
+  for (const p of plan) if (p.will !== 'delete' && staying.has(p.filename)) log.push(`app_deleted_no_holder:${p.filename}`);
+
+  /**
+   * A hand-on refused although it looked possible above (another app took the holder's name in
+   * between): the app is deleted with the account, so its records are held now, by the node under
+   * export-and-consent too, because the person confirmed nothing for this app.
+   */
+  const refusedLate = async (filename: string) => {
+    if (staying.has(filename)) return;
+    log.push(`app_deleted_no_holder:${filename}`);
+    const records = await legalRecordsOf(storage, config.nodeId, input.name, input.ghii, filename);
+    if (records.length) {
+      log.push(`legal_records_held:${await holdRecords(deps, input, [{ filename, records }], config.appLegalRecords === 'operator-holds' ? 'operator' : 'node', now)}`);
+    }
+  };
 
   // An organism's apps: to the one who holds them until the organism names a new responsible person.
   let organismApps = 0;
   for (const p of plan.filter(x => x.will === 'organism')) {
     const app = await storage.getAppIdentity(p.app_id);
     if (app && await handBoundAppOnErasure(deps, app, input.name, input.by)) organismApps++;
-    else log.push(`app_organism_refused:${p.filename}`);
+    else { log.push(`app_organism_refused:${p.filename}`); await refusedLate(p.filename); }
   }
   if (organismApps) log.push(`apps_to_organism:${organismApps}`);
 
@@ -158,7 +212,7 @@ export async function handAppsOnBeforeErasure(
     const app = await storage.getAppIdentity(p.app_id);
     if (!app) continue;
     const placed = await placeInCustody(deps, app, input.by);
-    if (!placed) { log.push(`app_custody_refused:${p.filename}`); continue; }
+    if (!placed) { log.push(`app_custody_refused:${p.filename}`); await refusedLate(p.filename); continue; }
     custody++;
     if (p.will === 'give' && p.give_to) {
       const to = await storage.getOwner(p.give_to);

@@ -31,6 +31,9 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-17 — cortexLibRefs skips an address whose name or file is not well-formed percent-encoding
+ *     instead of throwing URIError out of the publish lint and the keep-working step (secaudit 2026-12,
+ *     portion 25, F-c50329bd2e).
  *   v1.3.2 — 2026-11-28 — Five rules bounded (secaudit2026nov26): the agent list query, the organism id
  *     before /workspace-access and the instance path at 512 characters, the name before createRoom(
  *     and schedule( at 65. Unbounded they were quadratic: a 512 kB page took 26.9 s at publish. A
@@ -64,6 +67,7 @@
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { decodeUriSegment } from '../../utils/uri-decode.js';
 import { appScopesOf } from '../protected-resource.js';
 
 /** One word the code needs, the text that shows it, and where that text is. */
@@ -292,6 +296,16 @@ export function scanScopeNeeds(sources: ReadonlyArray<{ source: string; text: st
   return [...seen.values()];
 }
 
+/**
+ * One percent-encoded part of a cortex library address, decoded, or null when it is not well-formed
+ * percent-encoding or its escapes are not UTF-8 (decodeURIComponent threw on both).
+ */
+function decodedPart(part: string): string | null {
+  const decoded = decodeUriSegment(part);
+  if (decoded === null) return null;
+  return decoded.includes('�') && !part.includes('�') ? null : decoded;
+}
+
 /** The cortex libs an app loads, as the paths a `<script src>` or a loader names. */
 export function cortexLibRefs(html: string): Array<{ name: string; file: string; path: string }> {
   const out = new Map<string, { name: string; file: string; path: string }>();
@@ -300,8 +314,12 @@ export function cortexLibRefs(html: string): Array<{ name: string; file: string;
   // A cortex installed since 2026-10-25 is named `<owner>/<name>` and loads from two segments
   // (services/component/address.ts cortexLibPath); the optional first group is the owner.
   for (const m of html.matchAll(/\/v1\/cortex\/(?:([a-z0-9][a-z0-9-]{0,62}[a-z0-9])\/)?([^/'"\x60\s?#]{1,128})\/libs\/([^'"\x60\s?#)]{1,256}\.js)/g)) {
-    const name = (m[1] ? `${m[1]}/` : '') + decodeURIComponent(m[2]);
-    const file = decodeURIComponent(m[3]);
+    // A part that is not well-formed percent-encoding names no library, so the match is skipped:
+    // decodeURIComponent threw out of the publish lint and the keep-working step (F-c50329bd2e).
+    const decodedName = decodedPart(m[2] as string);
+    const file = decodedPart(m[3] as string);
+    if (decodedName === null || file === null) continue;
+    const name = (m[1] ? `${m[1]}/` : '') + decodedName;
     out.set(`${name}/${file}`, { name, file, path: `/v1/cortex/${m[1] ? `${m[1]}/` : ''}${m[2]}/libs/${m[3]}` });
   }
   return [...out.values()];

@@ -12,6 +12,12 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-17 -- e2e-schema-pattern-safety.ts and e2e-serve-marks-placed.ts join the list (not the guard
+ *     tier): a schema's pattern cannot hold the node, and marker text in an app does not turn the node's
+ *     marks off (security review portion 25, fix agent FY1).
+ *   2026-12-17 -- e2e-app-transfer-offer-binding.ts joins the list (not the guard tier): an accept names the
+ *     offer it read, a repeated offer tells nobody again, the offer limit, a private name clash is not
+ *     named to the offerer (security review portion 25, fix agent FY2).
  *   2026-12-17 -- e2e-app-organism-reads.ts joins the list (not the guard tier): the app list names a
  *     private organism only to who may see it, and the organism's wall names only the teams the reader
  *     shares with an author (security review portion 24, fix agent FY2).
@@ -971,6 +977,8 @@ const ALL_SUITES = [
     'test/e2e-app-space-live-export.ts',
     // Moving an app to another owner, the erasure's choices, operator custody and the legal records (2026-12-08).
     'test/e2e-app-transfer.ts',
+    // The offer a recipient accepts is the one they read; offers are limited and not repeated (2026-12-17).
+    'test/e2e-app-transfer-offer-binding.ts',
     // An organism's app: binding, the organism's rights, custody and the organism's ceiling (2026-12-08).
     'test/e2e-app-organism.ts',
     // An earlier version back in one call, and the change-failure count (2026-11-26).
@@ -2332,6 +2340,10 @@ const ALL_SUITES = [
     'test/e2e-app-tool-free-mcp.ts',
     // The app-tool invoke asks exchange:write of an agent or ecosystem app, as its MCP twin (secaudit 2026-10, v72).
     'test/e2e-app-tool-invoke-scope.ts',
+    // A schema's pattern runs under a time limit and a backtracking one is refused where it is
+    // written; marker text in an app does not turn the node's serve marks off (portion 25, FY1).
+    'test/e2e-schema-pattern-safety.ts',
+    'test/e2e-serve-marks-placed.ts',
     // An MCP OAuth token on REST routes: counted with Deprecation on 3.x, and the three MCP tools
     // that reach REST over loopback carry the node's pass, so they count nothing.
     'test/e2e-mcp-token-rest.ts',

@@ -21,7 +21,13 @@
  *   A knowledge package manifest (`packages/{id}/manifest`) is checked here too: its
  *   `sharing.morsel_price` is the deprecated name of `sharing.toll_morsels` (counted, refused only on a
  *   mismatch or from MORSEL_PRICE_NAMES_REMOVED_IN; services/toll-morsels-names.ts).
+ *
+ *   An app tool manifest is also refused when a tool's inputSchema holds a pattern with a shape that
+ *   can take exponential time (400 SCHEMA_PATTERN_UNSAFE, services/schema-pattern.ts), on every node
+ *   version: the doors that write the manifest are the ones listed above.
  * @version-history
+ *   2026-12-17 — A tool manifest whose inputSchema holds an unsafe pattern is refused with
+ *     SCHEMA_PATTERN_UNSAFE (secaudit 2026-12, portion 25, F-266b9b6454).
  *   v1.1.0 — 2026-10-13 — A knowledge package manifest's sharing.morsel_price is counted as a deprecated
  *     use and a mismatch with sharing.toll_morsels is refused
  *     (decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll).
@@ -30,12 +36,31 @@
 import { MORSEL_PRICE_FIELDS_REMOVED_IN, legacyMorselFieldsLive } from '../config/pacing.js';
 import { legacyToolPriceRefusal } from '../models/app-tool-schemas.js';
 import { normalizeKnowledgeSharing, type TollNameRefusal } from './toll-morsels-names.js';
+import { schemaPatternRefusal, type SCHEMA_PATTERN_UNSAFE } from './schema-pattern.js';
 
 export interface LegacyPacingWriteRefusal {
   ok: false;
   status: 400;
-  code: 'MORSEL_PRICE_REMOVED' | TollNameRefusal['code'];
+  code: 'MORSEL_PRICE_REMOVED' | TollNameRefusal['code'] | typeof SCHEMA_PATTERN_UNSAFE;
   message: string;
+}
+
+/**
+ * An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take
+ * exponential time (services/schema-pattern.ts). The node checks every call's input against that
+ * schema, so such a pattern let one publisher hold the node with one call (F-266b9b6454). Every door
+ * that writes `apps.{app}.tools` asks this function, aimeat_app_tools_publish and its REST and CLI
+ * twins through the shared memory write, so the refusal is the same on each. Only the inputSchema is
+ * read: the outputSchema documents the answer and is never run.
+ */
+function toolSchemaPatternRefusal(doc: Record<string, unknown> | null): LegacyPacingWriteRefusal | null {
+  const tools = Array.isArray(doc?.tools) ? doc!.tools as Array<{ name?: unknown; inputSchema?: unknown }> : [];
+  for (const t of tools) {
+    if (!t || typeof t !== 'object' || !t.inputSchema) continue;
+    const refused = schemaPatternRefusal(t.inputSchema, `The inputSchema of tool ${JSON.stringify(String(t.name ?? '?'))}`);
+    if (refused) return { ok: false, ...refused };
+  }
+  return null;
 }
 
 const record = (v: unknown): Record<string, unknown> | null =>
@@ -57,6 +82,10 @@ export function legacyPacingWriteRefusal(key: string, value: unknown): LegacyPac
   }
   const isTools = /^apps\..+\.tools$/.test(key);
   const isOffers = /^agents\..+\.offers$/.test(key);
+  if (isTools) {
+    const unsafe = toolSchemaPatternRefusal(record(value));
+    if (unsafe) return unsafe;
+  }
   if ((!isTools && !isOffers) || legacyMorselFieldsLive()) return null;
   const doc = record(value);
   if (isTools) {

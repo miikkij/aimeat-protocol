@@ -57,6 +57,10 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-17 — Step 'platform records' reaches the legacy segment of every namespace the shared list
+ *     (platform-records.ts) says the delete removes: the roster's members, requests, visits and plan as
+ *     well as the scope allowance and the plan, which were the only two (security review portion 25,
+ *     remark 8). The transfer reads the same list.
  *   2026-12-16 — Step 'AI settings' reads only the role bindings and OpenRouter settings that name the
  *     app's filename (listAllMemoryByKeyShape valueContains), not every account's (security review
  *     portion 23, F-824f202dd5).
@@ -105,7 +109,8 @@ import { DesignBookReasons, OWNER_NOTES_PREFIX } from '../design-book/reasons.js
 import { appPlanKey } from './plan.js';
 import { appProductsKey } from './products.js';
 import { deleteProductPurchasesOfApp } from '../../commerce/product-sale.js';
-import { appKeySegment, equalAppId, legacyAppSegment } from './record-keys.js';
+import { appKeySegment, equalAppId } from './record-keys.js';
+import { APP_PLATFORM_RECORDS, legacyRowsOf } from './platform-records.js';
 import { appConfigKey } from './config.js';
 import { appWorkspacesKey } from './workspaces.js';
 import { appIconKey } from './seo.js';
@@ -199,16 +204,6 @@ async function planRefs(c: SweepCtx): Promise<Ref[]> {
 /** The App Catalog's checkpoint slug (public/views/appcat/workcopy.js slugFor), written in one place there. */
 function catalogSlug(owner: string, filename: string): string {
   return `${owner}-${filename}`.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 80);
-}
-
-/** A record keyed by a legacy (lossy) app segment, removed only when its own appId says it is this app. */
-async function legacyRefs(storage: Storage, key: string, appId: string): Promise<Ref[]> {
-  const out: Ref[] = [];
-  for (const r of await refsOf(storage, null, key)) {
-    const rec = await storage.getMemory(r.ownerGaii, r.key);
-    if (equalAppId((rec?.value as { appId?: string } | null)?.appId ?? '', appId)) out.push(r);
-  }
-  return out;
 }
 
 /**
@@ -317,9 +312,11 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
       const refs: Ref[] = [...invites];
       for (const k of [appScopeAllowanceKey(appId), `appmemplan.${seg}`]) refs.push(...await refsOf(storage, null, k));
       for (const p of ['appmember.', 'appmemreq.', 'appmemseen.']) refs.push(...await refsOf(storage, null, `${p}${seg}`, true));
-      // Records written before the v2 segment, which a read would migrate on sight.
-      const legacy = legacyAppSegment(appId);
-      for (const p of ['appscopeallowance.', 'appplan.']) refs.push(...await legacyRefs(storage, `${p}${legacy}`, appId));
+      // Records written before the v2 segment, which a read would migrate on sight: every namespace of
+      // the shared list the delete removes, the roster's included (platform-records.ts).
+      for (const { ns, prefix } of APP_PLATFORM_RECORDS.filter(r => r.deletedWithApp)) {
+        refs.push(...(await legacyRowsOf(storage, ns, prefix, appId)).rows.map(r => ({ ownerGaii: r.ownerGaii, key: r.key })));
+      }
       await dropRefs(storage, refs);
     },
   },

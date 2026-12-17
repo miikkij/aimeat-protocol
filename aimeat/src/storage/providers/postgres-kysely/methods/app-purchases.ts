@@ -6,6 +6,7 @@
  *   purchase receipt a buyer holds for a paid app, plus the license-validity check the fork/download gate
  *   uses. Translated 1:1 from the SQLite/Prisma implementations — appManifest is a jsonb column.
  * @version-history
+ *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
  *   2026-10-15 — hasValidLicense takes the version being served: a single licence covers it only when bought at that version or later (feature-list audit #110).
  *   v1.1.0 — 2026-10-11 — A morsel is pacing, never a price: the columns priceMorsels /
  *     transactionFeeMorsels map to AppPurchaseRecord.tollMorsels / operatorShareMorsels, and the receipt's
@@ -57,11 +58,15 @@ export const appPurchaseMethods = {
   async listAppPurchasesBySeller(this: PostgresKyselyStorage, sellerGaii: string): Promise<AppPurchaseRecord[]> {
     return (await this.db.selectFrom('AppPurchase').selectAll().where('sellerGaii', '=', sellerGaii).orderBy('purchasedAt', 'desc').execute()).map(toPurchase);
   },
-  async hasValidLicense(this: PostgresKyselyStorage, buyerGaii: string, sellerGaii: string, filename: string, licenseType?: 'single' | 'lifetime', versionNumber?: number): Promise<boolean> {
+  async hasValidLicense(this: PostgresKyselyStorage, buyerGaii: string, sellerGaii: string, filename: string, licenseType?: 'single' | 'lifetime', versionNumber?: number, purchasedUntil?: string): Promise<boolean> {
+    // Only the purchases made by `purchasedUntil`, when given: a licence under a name the app had before a move.
+    const until = purchasedUntil ? new Date(purchasedUntil) : null;
     // Lifetime license: any lifetime purchase of this app grants access to all versions.
-    const lifetime = await this.db.selectFrom('AppPurchase').select('transactionId')
+    let lq = this.db.selectFrom('AppPurchase').select('transactionId')
       .where('buyerGaii', '=', buyerGaii).where('sellerGaii', '=', sellerGaii).where('appFilename', '=', filename)
-      .where('licenseType', '=', 'lifetime').limit(1).executeTakeFirst();
+      .where('licenseType', '=', 'lifetime');
+    if (until) lq = lq.where('purchasedAt', '<=', until);
+    const lifetime = await lq.limit(1).executeTakeFirst();
     if (lifetime) return true;
     // Single license: locked to the version bought. Given the version being served, a purchase of that
     // version or a later one is needed; a later app version needs the update service (feature-list
@@ -70,6 +75,7 @@ export const appPurchaseMethods = {
       let q = this.db.selectFrom('AppPurchase').select('transactionId')
         .where('buyerGaii', '=', buyerGaii).where('sellerGaii', '=', sellerGaii).where('appFilename', '=', filename);
       if (versionNumber !== undefined) q = q.where('appVersionNumber', '>=', versionNumber);
+      if (until) q = q.where('purchasedAt', '<=', until);
       const single = await q.limit(1).executeTakeFirst();
       return !!single;
     }

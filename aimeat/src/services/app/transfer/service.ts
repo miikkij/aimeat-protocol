@@ -13,7 +13,8 @@
  *
  *   AN APP IS NOT PUSHED ON ANYONE. The recipient accepts; an offer expires after the operator's
  *   `apps.transfer_offer_days`. A recipient who already has an app of the same file name is refused at
- *   the offer and again at the accept, naming the name.
+ *   the offer when the offerer may see that app, and always at the accept, naming the name. The
+ *   recipient accepts the offer they read: a changed offer is read again first.
  *
  *   AN ORGANISM'S APP (spec §19). Only an owner or admin of the organism offers it and withdraws the
  *   offer; the responsible person alone is refused unless they are one (rule 2). By default it stays in
@@ -24,6 +25,12 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-17 — An accept names the offer it read (`offered_at`); an offer the owner changed since is
+ *     refused 409 OFFER_CHANGED, and an accept that names none is taken only while the offer was never
+ *     changed (F-fdcc8dfd91). The same terms offered again change nothing and notify nobody (`repeated`),
+ *     changed terms tell the recipient the offer changed (F-fec0967db1). FILENAME_TAKEN is answered at
+ *     the offer only for a colliding app the offerer may see (visibility.ts mayViewApp); a private one is
+ *     left to the accept, which tells the recipient (F-c6dc170c3b).
  *   2026-12-17 — The preview counts the app's grants with storage listAppGrantsForApp, compared as the
  *     revoke compares, instead of reading every grant of the node (security review portion 24, F-09ff51d90a).
  *   2026-12-16 — The caller test is organism-binding/gate.ts mayActOnAppHolding, the one the binding
@@ -49,8 +56,9 @@ import { custodySinceOf } from './sweeps.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../organism-binding/gate.js';
 import { removeSettings } from '../organism-binding/records.js';
 import { bindingRequestsForOwner } from '../organism-binding/service.js';
+import { mayViewApp } from '../visibility.js';
 import {
-  readOffer, writeOffer, removeOffer, listOffersTo, listOffersFrom,
+  readOffer, writeOffer, removeOffer, listOffersTo, listOffersFrom, sameTerms,
   TRANSFER_DOMAIN_CHOICES, TRANSFER_OPENING_CHOICES, TRANSFER_FORMER_OWNER_CHOICES,
   type AppTransferChoices, type AppTransferOffer,
 } from './offers.js';
@@ -113,15 +121,22 @@ const offerView = (o: AppTransferOffer) => ({
   ...(o.keepOrganism ? { keep_organism: o.keepOrganism } : {}),
 });
 
-/** The recipient as an account of this node, and whether they already hold an app of that file name. */
-async function recipientOf(deps: Deps, name: unknown, filename: string, currentOwnerGhii: string): Promise<{ owner: OwnerRecord; ghii: string } | TransferRefusal> {
+/**
+ * The recipient as an account of this node, and whether they already hold an app of that file name
+ * that the offerer may see. A colliding app the offerer may not see (unlisted, hidden, behind a code,
+ * for an audience the offerer is not in) is not named to them: the offer is written, and the accept
+ * refuses FILENAME_TAKEN to the recipient, who can rename theirs (F-c6dc170c3b).
+ */
+async function recipientOf(deps: Deps, caller: CallerContext, name: unknown, filename: string, currentOwnerGhii: string): Promise<{ owner: OwnerRecord; ghii: string } | TransferRefusal> {
   const account = typeof name === 'string' ? name.trim() : '';
   if (!/^[A-Za-z0-9_.-]{1,64}$/.test(account)) return refuse(400, 'INVALID_INPUT', 'to is the account name of the person the app goes to.');
   const owner = await deps.storage.getOwner(account);
   if (!owner) return refuse(404, 'RECIPIENT_NOT_FOUND', `No account ${account} on this node.`);
   const ghii = `${owner.name}@${deps.config.nodeId}`;
   if (ghii === currentOwnerGhii) return refuse(400, 'INVALID_INPUT', 'The app is already theirs.');
-  if (await deps.storage.getAppIdentityByApp(ghii, filename)) {
+  const theirs = await deps.storage.getApp(ghii, filename);
+  const viewer = { ownerName: caller.owner, member: !caller.anonymous && !caller.visitor };
+  if (theirs && await mayViewApp(deps.storage, deps.config, viewer, theirs, 'transfer offer')) {
     return refuse(409, 'FILENAME_TAKEN', `${owner.name} already has an app named ${filename}. One of the two is renamed first.`);
   }
   return { owner, ghii };
@@ -144,7 +159,7 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
   const choices = readChoices(ask.choices);
   if ('ok' in choices) return choices;
   const note = typeof ask.note === 'string' ? ask.note.trim().slice(0, NOTE_MAX) : '';
-  const rcpt = await recipientOf(deps, ask.to, app.filename, app.ownerGhii);
+  const rcpt = await recipientOf(deps, ask.caller, ask.to, app.filename, app.ownerGhii);
   if ('ok' in rcpt) return rcpt;
   // An organism's app stays in the organism unless the offer says otherwise; then the recipient is a member (rule 4).
   const keepOrganism = side && ask.keepOrganism !== false ? side.organism.id : undefined;
@@ -159,8 +174,18 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
     ...(keepOrganism ? { keepOrganism } : {}),
     offeredAt: now.toISOString(), expiresAt: new Date(now.getTime() + config.appTransferOfferDays * 86_400_000).toISOString(),
   };
+  // The open offer, if any. The same terms again change nothing and tell nobody again (F-fec0967db1);
+  // changed terms to the same recipient are a new revision, which an accept naming the offer it read
+  // no longer matches, and the recipient is told the offer changed (F-fdcc8dfd91).
+  const open = await readOffer(storage, app.appId);
+  if (open && sameTerms(open, offer)) return { ok: true as const, offer: offerView(open), repeated: true };
+  const changed = !!open && open.to.ownerGhii === offer.to.ownerGhii;
+  if (changed) offer.revision = (open!.revision ?? 1) + 1;
   await writeOffer(storage, offer);
-  await notify(storage, rcpt.ghii, {
+  await notify(storage, rcpt.ghii, changed ? {
+    type: 'app_transfer_offer', title: `${app.ownerName} changed the offer of the app ${app.filename}`,
+    body: `Read the offer again before you accept: what was offered before no longer holds. It is open until ${offer.expiresAt.slice(0, 10)}. Nothing moves until you accept.`,
+  } : {
     type: 'app_transfer_offer', title: `${app.ownerName} offers you the app ${app.filename}`,
     body: `Read what moves with it and accept or decline before ${offer.expiresAt.slice(0, 10)}. Nothing moves until you accept.`,
   }).catch((err: unknown) => logger.warn('app transfer: the recipient was not told of the offer', { appId: app.appId, error: String(err) }));
@@ -214,10 +239,19 @@ export async function moveApp(
   return result;
 }
 
-export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; appId: string }) {
+/**
+ * Accept the offer of one app. `offeredAt` names the offer the recipient read (its `offered_at`): when the
+ * owner changed the offer since, the accept is refused OFFER_CHANGED and nothing moves (F-fdcc8dfd91).
+ * Without it, the offer is taken only while it was never changed, as an accept was taken before.
+ */
+export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; appId: string; offeredAt?: unknown }) {
   const { storage } = deps;
   const offer = await readOffer(storage, ask.appId);
   if (!offer || !actsAs(ask.caller, offer.to.ownerGhii)) return refuse(404, 'NOT_FOUND', 'You have no open offer of this app.');
+  const named = typeof ask.offeredAt === 'string' && ask.offeredAt ? ask.offeredAt : undefined;
+  if (named ? named !== offer.offeredAt : (offer.revision ?? 1) > 1) {
+    return refuse(409, 'OFFER_CHANGED', `The owner changed this offer after ${named ? 'the one you read' : 'it was first made'}. Read it again (preview or list) and accept with its offered_at, ${offer.offeredAt}, if you still want it.`);
+  }
   const app = await storage.getAppIdentity(offer.appId);
   if (!app || app.ownerGhii !== offer.from.ownerGhii) {
     await removeOffer(storage, offer.appId);

@@ -46,6 +46,10 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-12-17 — Whether a mark is already in the page is the strip's answer (placedServedMarks in
+ *     serve-marks-strip.ts): the node's own placed element, not the marker text anywhere, so an app
+ *     that names a marker in a script no longer turns its AI disclosure or another mark off
+ *     (secaudit 2026-12, portion 25, F-4d087be644). REVIEWED_MARK moved there and is re-exported.
  *   2026-12-15 — The app-info mark passes `gated` on to the script, for an app a visitor may not follow.
  *   2026-12-12 — `feedback`: the feedback mark after the app-info mark (utils/app-feedback-badge.ts).
  *   2026-12-12 — The app-info mark passes `closed` on to the script, for a node that shows its content
@@ -108,26 +112,23 @@
 import type { AimeatConfig } from '../../config.js';
 import { createT, type Locale } from '../../i18n.js';
 import { findOpenTag, injectBeforeClosingTag } from '../../utils/html-inject.js';
-import { BADGE_MARK, BADGE_WORDS_EN, badgeSnippet, type BadgeWords } from '../../utils/app-badge.js';
-import { AI_USE_MARK, aiUseBadgeSnippet, type AppAiUse } from '../../utils/app-ai-use-badge.js';
-import { APP_INFO_MARK, appInfoBadgeSnippet } from '../../utils/app-info-badge.js';
-import { FEEDBACK_MARK, feedbackBadgeSnippet } from '../../utils/app-feedback-badge.js';
-import { INTERNET_OPEN_MARK, internetOpenSnippet, type InternetOpenBadgeSpec } from '../../utils/app-internet-open-badge.js';
+import { BADGE_WORDS_EN, badgeSnippet, type BadgeWords } from '../../utils/app-badge.js';
+import { aiUseBadgeSnippet, type AppAiUse } from '../../utils/app-ai-use-badge.js';
+import { appInfoBadgeSnippet } from '../../utils/app-info-badge.js';
+import { feedbackBadgeSnippet } from '../../utils/app-feedback-badge.js';
+import { internetOpenSnippet, type InternetOpenBadgeSpec } from '../../utils/app-internet-open-badge.js';
 import { formatForPerson } from '../display-prefs.js';
 import type { AppNews } from './news.js';
-import { RESERVE_MARK, reserveSnippet } from '../../utils/app-chrome-reserve.js';
-import {
-  APP_REF_MARK, DISCOVERY_MARK, agentDiscoverySnippet, appRefSnippet, type AppDiscoverySpec,
-} from '../../utils/app-agent-discovery.js';
+import { reserveSnippet } from '../../utils/app-chrome-reserve.js';
+import { agentDiscoverySnippet, appRefSnippet, type AppDiscoverySpec } from '../../utils/app-agent-discovery.js';
 import { applyAppHeadMeta, type AppHeadSpec } from '../../utils/app-head-meta.js';
-import { APP_BODY_MARK, appPageBodySnippet, type AppPageBodySpec } from '../../utils/app-page-body.js';
+import { appPageBodySnippet, type AppPageBodySpec } from '../../utils/app-page-body.js';
 import { escapeHtml } from '../../utils/html-escape.js';
-import {
-  PROVENANCE_HTML_MARK, aiDisclosureParts, markDocumentElement, type ServedProvenance,
-} from '../ai/provenance-marks.js';
+import { aiDisclosureParts, markDocumentElement, type ServedProvenance } from '../ai/provenance-marks.js';
+import { REVIEWED_MARK, placedServedMarks } from './serve-marks-strip.js';
 
-/** The attribute that names the reviewer tag, and the idempotency marker for it. */
-export const REVIEWED_MARK = 'name="aimeat-reviewed-by"';
+/** The attribute that names the reviewer tag (defined in serve-marks-strip.ts, which this file asks). */
+export { REVIEWED_MARK };
 
 /** The host part of an address ("aimeat.io", "localhost:40050"), or the address itself when it is not one. */
 function siteName(baseUrl: string): string {
@@ -382,20 +383,23 @@ export function applyServeMarks(data: Buffer | Uint8Array | string, spec: ServeM
   let out = text;
   if (isDocument) {
     // Idempotency is decided against the ORIGINAL text for every mark, which is what the four
-    // injectors did in effect: none of them emits another's marker, so a chain of `.includes`
-    // checks over progressively longer strings gave the same answers.
+    // injectors did in effect: none of them emits another's marker. A mark counts as already there
+    // only as the node's own placed element, the one the publish strip would take out: the marker
+    // written as text in a script, a style, a comment or a textarea is the app's, and it used to turn
+    // the mark off, the AI disclosure and its visible label included (F-4d087be644).
+    const placed = placedServedMarks(text);
     const parts: string[] = [];
     // The reserved-strip contract rides along whenever VISIBLE chrome does (the badge or the AI
     // label): it declares `--aimeat-chrome-bottom` so the app can lift its own bottom UI clear of
     // the marks. Declaration only — an app that ignores it renders exactly as before.
     const visibleChrome = spec.badge || (spec.provenance && spec.visibleLabel) || spec.aiUse || spec.info || spec.feedback;
-    if (visibleChrome && !text.includes(RESERVE_MARK)) parts.push(reserveSnippet());
-    if (spec.badge && !text.includes(BADGE_MARK)) parts.push(badgeSnippet(badgeWords(spec.visibleLabel?.locale ?? spec.aiUse?.locale, spec.badgeSite)));
-    if (spec.aiUse && !text.includes(AI_USE_MARK)) parts.push(aiUseMarkup(spec.aiUse.use, spec.aiUse.locale));
-    if (spec.info && !text.includes(APP_INFO_MARK)) parts.push(infoMarkup(spec.info));
-    if (spec.feedback && !text.includes(FEEDBACK_MARK)) parts.push(feedbackMarkup(spec.feedback));
-    if (spec.internetOpen && !text.includes(INTERNET_OPEN_MARK)) parts.push(internetOpenSnippet(spec.internetOpen));
-    if (spec.provenance && !text.includes(PROVENANCE_HTML_MARK)) {
+    if (visibleChrome && !placed.has('chrome-reserve')) parts.push(reserveSnippet());
+    if (spec.badge && !placed.has('badge')) parts.push(badgeSnippet(badgeWords(spec.visibleLabel?.locale ?? spec.aiUse?.locale, spec.badgeSite)));
+    if (spec.aiUse && !placed.has('ai-use')) parts.push(aiUseMarkup(spec.aiUse.use, spec.aiUse.locale));
+    if (spec.info && !placed.has('app-info')) parts.push(infoMarkup(spec.info));
+    if (spec.feedback && !placed.has('feedback')) parts.push(feedbackMarkup(spec.feedback));
+    if (spec.internetOpen && !placed.has('internet-open')) parts.push(internetOpenSnippet(spec.internetOpen));
+    if (spec.provenance && !placed.has('ai-disclosure')) {
       const { block, w3c } = aiDisclosureParts(spec.provenance,
         spec.visibleLabel ? { ...spec.visibleLabel, reviewedBy: spec.reviewedBy } : undefined, text);
       parts.push(block);
@@ -403,13 +407,13 @@ export function applyServeMarks(data: Buffer | Uint8Array | string, spec: ServeM
       // generated `<html>` element unmarked, as it has always been.
       if (w3c) out = markDocumentElement(out, w3c);
     }
-    if (spec.discovery && !text.includes(DISCOVERY_MARK)) parts.push(agentDiscoverySnippet(spec.discovery));
+    if (spec.discovery && !placed.has('agent-discovery')) parts.push(agentDiscoverySnippet(spec.discovery));
     // ONE splice, through the one helper that knows about the last-`</body>` rule.
     if (parts.length) out = injectBeforeClosingTag(out, parts.join(''));
     // The app's name and description open the body, where a reader meets them first. A document
     // whose body does not directly follow its head gets them at the end of the body instead, with
     // the same one helper, because guessing where such a body starts could write into content.
-    if (spec.appBody && !text.includes(APP_BODY_MARK)) {
+    if (spec.appBody && !placed.has('app-body')) {
       // An app with its own <h1> keeps the page's one main heading; the block names it in an <h2>.
       const block = appPageBodySnippet({ ...spec.appBody, appHasH1: findOpenTag(text, 'h1') !== null });
       const at = bodyOpenEnd(out);
@@ -418,7 +422,7 @@ export function applyServeMarks(data: Buffer | Uint8Array | string, spec: ServeM
     // The app's own identity block goes to the START of the head instead, because an app reads it
     // from its first line of script (AIMEAT.atelier.appRef(), the mosaic's own boot). At the end of
     // the body it arrived after every inline script and read as null at parse time.
-    if (spec.discovery && !text.includes(APP_REF_MARK)) {
+    if (spec.discovery && !placed.has('app-ref')) {
       const at = headStart(out);
       out = out.slice(0, at) + appRefSnippet(spec.discovery) + out.slice(at);
     }
@@ -426,7 +430,7 @@ export function applyServeMarks(data: Buffer | Uint8Array | string, spec: ServeM
     // document gets it inside the `<head>` that pass opens, and so that pass's own "already has
     // an author" checks see it. Two tags: the standard one every crawler reads, and the one that
     // says what it means here — a person reviewed this and answers for it.
-    if (spec.reviewedBy && !text.includes(REVIEWED_MARK)) {
+    if (spec.reviewedBy && !placed.has('reviewed-by')) {
       const name = escapeHtml(spec.reviewedBy);
       out = injectIntoHead(out,
         `<meta name="author" content="${name}"><meta ${REVIEWED_MARK} content="${name}">`);

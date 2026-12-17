@@ -14,6 +14,8 @@
  *   - removeWorkspaceRegistration(): the entry out of every registry copy that lists it
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   2026-12-17 — A schema whose pattern has a shape that can take exponential time is refused before
+ *     anything is written (SCHEMA_PATTERN_UNSAFE, secaudit 2026-12, portion 25, F-266b9b6454).
  *   v1.9.0 -- 2026-12-07 -- The maker holds a new workspace again (v1.7.0 undone): held by the
  *     organism from the start, the maker's own GET /v1/memory of the manifest and of the registry
  *     answered 404, and every client reading them by key lost the workspace. A departure or an erasure
@@ -58,6 +60,7 @@ import { validateMemoryWrite } from '../schema-validator.js';
 import { classifyContainerAfterWrite } from '../classify-on-write.js';
 import { workspaceTarget } from '../classification/containers.js';
 import { updateRecord } from '../record-cas.js';
+import { schemaPatternRefusal } from '../schema-pattern.js';
 
 /** An organism's workspace registry record, as stored. */
 const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
@@ -162,6 +165,12 @@ export async function provisionWorkspace(
   man.objectTypes = normalizeObjectTypes(man.objectTypes as Array<Record<string, unknown>>) as unknown[];
 
   const schemaMap = input.schemas ?? {};
+  // Every member's write runs the schemas' patterns (F-266b9b6454): a shape that can take exponential
+  // time is refused before anything is written (services/schema-pattern.ts).
+  for (const [namespace, schema] of Object.entries(schemaMap)) {
+    const unsafe = schema && typeof schema === 'object' ? schemaPatternRefusal(schema, `The schema for "${namespace}"`) : null;
+    if (unsafe) throw new WorkspaceProvisionError(`${unsafe.code}: ${unsafe.message}`);
+  }
   // Read before the envelope backfill fills in a default schemaRef, so only what the caller wrote is named.
   const ignored = ignoredProvisionFields(man.objectTypes, schemaMap);
   // Same shape as before (`ws-` + base-36 time + three base-36 characters), drawn from crypto.

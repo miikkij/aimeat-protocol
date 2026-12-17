@@ -41,6 +41,7 @@ e2e-app-space-overview
 e2e-app-space-rows
 e2e-app-task-start
 e2e-app-transfer
+e2e-app-transfer-offer-binding
 e2e-app-versions-access
 e2e-appdev-overview
 e2e-approval-context
@@ -158,6 +159,7 @@ e2e-rows-schema
 e2e-schedule-ai-input-reach
 e2e-schedule-sibling-instruction
 e2e-scheduled-ext-files
+e2e-schema-pattern-safety
 e2e-search-visibility
 e2e-secret-shares
 e2e-secrets-approvals

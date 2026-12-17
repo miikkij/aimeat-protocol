@@ -10,6 +10,8 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-17 — The refusal code SCHEMA_PATTERN_UNSAFE: an app tool manifest whose inputSchema holds a
+ *     pattern that can take exponential time (secaudit 2026-12, portion 25, F-266b9b6454).
  *   2026-12-14 — MemoryWriteInput.writtenByApp: the app mark of bytes another writer made, for an
  *     approved held change of a public record (F-e3bb6cd709).
  *   2026-12-13 — The refusal code OPERATOR_REVIEW_LIMIT: a knowledge package manifest wider than the
@@ -195,6 +197,9 @@ export type MemoryWriteResult =
             | 'ODPS_FIELD_TOO_LONG'
             // The same source carrying the old morsel price on a node at 4.0.0 or later.
             | 'MORSEL_PRICE_REMOVED'
+            // An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take
+            // exponential time (services/schema-pattern.ts, legacy-pacing-write.ts).
+            | 'SCHEMA_PATTERN_UNSAFE'
             // A knowledge package manifest whose sharing.toll_morsels and deprecated
             // sharing.morsel_price disagree, or whose amount is not a number of at least 0.
             | 'TOLL_MORSELS_MISMATCH' | 'INVALID_INPUT'

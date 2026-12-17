@@ -29,6 +29,8 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-17 — aimeat_app_transfer's offer counts in the limit of POST /v1/apps/:appId/transfer
+ *     (security review portion 25, F-fec0967db1).
  *   2026-12-17 — aimeat_app_organism's bind counts in the limit of POST /v1/apps/:appId/organism
  *     (security review portion 24, F-0b2946162c).
  *   2026-12-16 — aimeat_provenance_embed, aimeat_company_create, aimeat_company_update (its signatory
@@ -127,6 +129,9 @@ const ROUTE_LIMIT_OF_TOOL: ReadonlyMap<string, RouteLimitOfTool> = new Map<strin
   // POST /v1/apps/:appId/organism, 30 a minute: a request to bind an app tells the organism's owners and
   // admins (security review portion 24, F-0b2946162c). Only the bind action is that route's act.
   ['aimeat_app_organism', { limit: 'apps.organism-request', counts: (a) => a.action === 'bind' }],
+  // POST /v1/apps/:appId/transfer, 10 a minute: an offer tells the named account (security review
+  // portion 25, F-fec0967db1). Only the offer action is that route's act.
+  ['aimeat_app_transfer', { limit: 'apps.transfer-offer', counts: (a) => a.action === 'offer' }],
 ]);
 
 /** The limit one call of `tool` with `args` counts in: its area's, its route's, or none. */

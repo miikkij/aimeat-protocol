@@ -37,6 +37,10 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-17 — The platform records are the list in services/app/platform-records.ts, which the delete
+ *     reads too, and a record still under the legacy segment moves with the app; it stayed under the
+ *     former name, where the former owner's next app of that name took it over (security review
+ *     portion 25, u007 open item, remark 8).
  *   2026-12-17 — The grants step reads the app's own live grants (listAppGrantsForApp), not every
  *     grant of the node (security review portion 24, F-09ff51d90a).
  *   v1.2.0 — 2026-12-12 — The app's feedback record moves with it (namespace app-feedback).
@@ -49,6 +53,7 @@ import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { inSavepoint } from '../../tolerant-step.js';
 import { appKeySegment, equalAppId } from '../record-keys.js';
+import { APP_PLATFORM_RECORDS, legacyRowsOf } from '../platform-records.js';
 import { appConfigKey } from '../config.js';
 import { appWorkspacesKey } from '../workspaces.js';
 import { appIconKey } from '../seo.js';
@@ -76,19 +81,6 @@ import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 
-/** The platform namespaces whose records of an app are keyed by its key segment. */
-const PLATFORM_RECORDS: ReadonlyArray<{ ns: string; prefix: string }> = [
-  { ns: 'app-design-spec', prefix: 'appdesignspec.' },
-  { ns: 'app-roadmap', prefix: 'approadmap.' },
-  { ns: 'app-feedback', prefix: 'appfeedback.' },
-  { ns: 'app-plan', prefix: 'appplan.' },
-  { ns: 'app-scope-allowance', prefix: 'appscopeallowance.' },
-  { ns: 'app-product', prefix: 'appprod.' },
-  { ns: 'app-member', prefix: 'appmember.' },
-  { ns: 'app-member-request', prefix: 'appmemreq.' },
-  { ns: 'app-member-seen', prefix: 'appmemseen.' },
-  { ns: 'app-member-plan', prefix: 'appmemplan.' },
-];
 const INVITE_NS = 'app-member-invite';
 const INVITE_PREFIX = 'appmeminv.';
 /** The App Catalog's checkpoint slug (public/views/appcat/workcopy.js slugFor), as delete-sweep.ts writes it. */
@@ -236,10 +228,20 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
       const fromSeg = appKeySegment(c.fromRef);
       const toSeg = appKeySegment(c.toRef);
       let n = 0;
-      for (const { ns, prefix } of PLATFORM_RECORDS) {
+      for (const { ns, prefix } of APP_PLATFORM_RECORDS) {
         const head = `${prefix}${fromSeg}`;
         for (const rec of await rowsOf(c.storage, ns, head, true)) {
           await rekey(c.storage, rec, ns, `${prefix}${toSeg}${rec.key.slice(head.length)}`, fixAppId(c.fromRef, c.toRef));
+          n++;
+        }
+        // A record still under the legacy segment moves too, to the v2 key, unless the v2 record moved
+        // above already holds that key; left, the former owner's next app of this name would take it
+        // over on its first read (platform-records.ts).
+        const legacy = await legacyRowsOf(c.storage, ns, prefix, c.fromRef);
+        for (const rec of legacy.rows) {
+          const toKey = `${prefix}${toSeg}${rec.key.slice(legacy.head.length)}`;
+          if (await c.storage.getMemory(ns, toKey)) await dropRefs(c.storage, [{ ownerGaii: rec.ownerGaii, key: rec.key }]);
+          else await rekey(c.storage, rec, ns, toKey, fixAppId(c.fromRef, c.toRef));
           n++;
         }
       }

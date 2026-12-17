@@ -20,6 +20,8 @@
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-17 -- `apptool.iface.` is reserved: the frozen versions of a sold tool, which a contract and
+ *     the paywall act on (security review portion 25, F-f3f1bab4ba, F-21bf3e0d18).
  *   2026-12-16 -- `commerce.agent-limits` and `commerce.agent-spend` are service-owned keys, removable by the
  *     account holder in person: an agent with memory:write-as-owner and memory:write-reserved wrote its own
  *     daily money limit past PUT /v1/agents/{name}/purchase-limit's in-person rule (security review portion
@@ -364,6 +366,14 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // memory:write could otherwise reset it and hand out more free calls than the manifest promises.
   // Searched 2026-12-17: new.
   'ext.trial.',
+  // 2026-12-17: `apptool.iface.<hash>.v<n>` is a frozen version of a tool an owner sells, and `.latest`
+  // its pointer (services/app/tool-interfaces.ts). The node ACTS on it: a contract that pins a version
+  // runs that version's binding, and the paywall accepts an internal pass whose action a frozen version
+  // binds. An app or agent the owner granted memory:write could otherwise rewrite a version a contract
+  // pinned, or plant one that binds a dearer action (security review portion 25, F-f3f1bab4ba,
+  // F-21bf3e0d18). Only ensureInterfaceVersion writes it, straight to storage. Searched 2026-12-17:
+  // nothing writes it through the memory API.
+  'apptool.iface.',
 ] as const;
 
 /**

@@ -29,6 +29,11 @@
  *   const iface = await ensureInterfaceVersion(storage, providerGhii, appId, tool, { inputSchema, outputSchema, binding });
  *   const pinned = await getInterfaceVersion(storage, providerGhii, appId, tool, ent.surface.ifaceVersion);
  * @version-history
+ *   2026-12-17 — listInterfaceVersions reads the provider's own namespace only; it read every account's
+ *     records under the key, so any account could plant a frozen version the paywall's internal pass
+ *     accepted (F-f3f1bab4ba). A version is created only where none is stored, and the latest pointer
+ *     only moves forward, so two concurrent writes cannot store two snapshots under one number
+ *     (F-21bf3e0d18). The prefix is reserved (utils/reserved-keys.ts).
  *   v1.0.0 — 2026-07-21 — Initial pinned-interface versioning (append-only snapshots + latest pointer + freeze).
  *   v1.0.2 — 2026-11-01 — hashDef is exported: a data package's Table Schemas are an interface too, and its
  *     versions are matched to a contract's interface by the same hash (services/exchange-datapackage.ts; plan D5.1).
@@ -37,6 +42,7 @@
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 
 /** One frozen, content-addressed version of a sellable app-tool interface — the integration contract. */
 export interface AppToolInterface {
@@ -92,20 +98,34 @@ export async function ensureInterfaceVersion(
   const latest = await getLatestInterface(storage, providerGhii, appId, tool);
   if (latest && latest.schemaHash === hash) return latest;   // unchanged → reuse the pinned version
 
-  const nextVersion = (latest?.ifaceVersion ?? 0) + 1;
+  // A version number is taken only where none is stored (create-if-absent): two writes that both read
+  // the same latest cannot both store version N, so the version a caller was given is the one that
+  // stays (F-21bf3e0d18). A number another write took is skipped; one holding this same snapshot is it.
+  let nextVersion = (latest?.ifaceVersion ?? 0) + 1;
   const now = new Date().toISOString();
-  const iface: AppToolInterface = {
-    appId, ownerName: ownerNameOf(providerGhii), tool, ifaceVersion: nextVersion, schemaHash: hash,
-    inputSchema: def.inputSchema ?? {}, outputSchema: def.outputSchema ?? {}, binding: def.binding ?? null,
-    createdAt: now,
-  };
-  await storage.setMemory({
-    key: versionKey(base, nextVersion), ownerGaii: providerGhii, value: iface,
-    visibility: 'public', tags: ['apptool-interface'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
-  });
-  await storage.setMemory({
-    key: latestKey(base), ownerGaii: providerGhii, value: { version: nextVersion, updatedAt: now },
-    visibility: 'public', tags: ['apptool-interface-latest'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+  let iface: AppToolInterface | null = null;
+  for (let tries = 0; tries < 16 && !iface; tries++, nextVersion++) {
+    const candidate: AppToolInterface = {
+      appId, ownerName: ownerNameOf(providerGhii), tool, ifaceVersion: nextVersion, schemaHash: hash,
+      inputSchema: def.inputSchema ?? {}, outputSchema: def.outputSchema ?? {}, binding: def.binding ?? null,
+      createdAt: now,
+    };
+    const created = await storage.createMemoryIfAbsent({
+      key: versionKey(base, nextVersion), ownerGaii: providerGhii, value: candidate,
+      visibility: 'public', tags: ['apptool-interface'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
+    });
+    if (created) { iface = candidate; break; }
+    const taken = (await storage.getMemory(providerGhii, versionKey(base, nextVersion)))?.value as AppToolInterface | undefined;
+    if (taken?.schemaHash === hash) { iface = taken; break; }
+  }
+  if (!iface) throw new Error(`interface ${appId}/${tool}: no free version number after 16 tries`);
+  // The pointer only moves forward: a slower write of a lower version never takes it back.
+  const pinned = iface.ifaceVersion;
+  await updateMemoryRecord(storage, providerGhii, latestKey(base), existing => {
+    const at = (existing?.value as { version?: number } | undefined)?.version ?? 0;
+    return at >= pinned ? UNCHANGED : {
+      value: { version: pinned, updatedAt: now }, visibility: 'public', tags: ['apptool-interface-latest'], ttlHours: null,
+    };
   });
   return iface;
 }
@@ -136,8 +156,12 @@ export async function listInterfaceVersions(
   storage: Storage, providerGhii: string, appId: string, tool: string,
 ): Promise<AppToolInterface[]> {
   const base = ifaceKeyBase(providerGhii, appId, tool);
-  const { items } = await storage.listAllMemory({ prefix: `${base}.v`, limit: 500 });
+  // The provider's own namespace only, as getInterfaceVersion reads it: a record another account wrote
+  // under the same key in its own namespace is no version of this provider's tool, and the paywall
+  // trusts this list (F-f3f1bab4ba).
+  const { items } = await storage.listAllMemory({ prefix: `${base}.v`, ownerPrefix: providerGhii, limit: 500 });
   return items
+    .filter(r => r.ownerGaii === providerGhii)
     .map(r => r.value as AppToolInterface)
     .filter(v => v && typeof v.ifaceVersion === 'number')
     .sort((a, b) => a.ifaceVersion - b.ifaceVersion);

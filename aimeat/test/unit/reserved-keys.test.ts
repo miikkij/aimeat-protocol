@@ -21,6 +21,7 @@
  *   - appMayWriteKey: owner passes, app refused, delegated agent refused, reserved grant passes
  * @usage cd aimeat && pnpm exec vitest run test/unit/reserved-keys.test.ts
  * @version-history
+ *   v1.x — 2026-12-17 — `apptool.iface.` makes thirty-one: the frozen versions of a sold app tool (security review portion 25).
  *   v1.x — 2026-12-17 — `ext.trial.` makes thirty: the free-trial counts of a money-priced extension action.
  *   v1.x — 2026-12-15 — `federation.work.` makes twenty-nine: a person's daily limit on work from other servers.
  *   v1.x — 2026-11-01 — `dataproducts.` makes twenty-eight: a data product definition, written only by services/dataproduct.
@@ -74,7 +75,7 @@ const ACCOUNTANTS_KEY = 'finance.accountants';
 const PSP_KEY = 'commerce.psp';
 
 describe('the list holds every prefix the server reads and acts on', () => {
-    it('carries all thirty, and a removal is a test failure rather than a silent regression', () => {
+    it('carries all thirty-one, and a removal is a test failure rather than a silent regression', () => {
         // `messages.organize.` (2026-09-13): the owner's archive and rules for their Messages list.
         // The server composes the list with it, so an app that could write it could archive the
         // message warning the owner about that very app.
@@ -122,7 +123,7 @@ describe('the list holds every prefix the server reads and acts on', () => {
         // `dataproducts.` (2026-11-01, data products): a schedule fires as its maker and reads every
         // source the definition names, an extension action among them.
         expect([...RESERVED_OWNER_KEY_PREFIXES].sort()).toEqual(
-            ['agent-goals.', 'agent-workplace.', 'agents.connectors.', 'agents.proposals.', 'ai-usage.', 'ai.apikey.', 'ai.jobs.', 'ai.policy.', 'ai.providers.', 'ai.roles.', 'ai.routing.', 'audit.', 'chat.', 'classification.policy.', 'commerce.', 'contentclass.', 'crews.llm.', 'dataproducts.', 'decide.', 'ext.trial.', 'federation.work.', 'finance.', 'messages.organize.', 'notifications.', 'openrouter.', 'packages.install-requests.', 'profile.', 'publish.requests.', 'signals.', 'workflows.'],
+            ['agent-goals.', 'agent-workplace.', 'agents.connectors.', 'agents.proposals.', 'ai-usage.', 'ai.apikey.', 'ai.jobs.', 'ai.policy.', 'ai.providers.', 'ai.roles.', 'ai.routing.', 'apptool.iface.', 'audit.', 'chat.', 'classification.policy.', 'commerce.', 'contentclass.', 'crews.llm.', 'dataproducts.', 'decide.', 'ext.trial.', 'federation.work.', 'finance.', 'messages.organize.', 'notifications.', 'openrouter.', 'packages.install-requests.', 'profile.', 'publish.requests.', 'signals.', 'workflows.'],
         );
     });
 

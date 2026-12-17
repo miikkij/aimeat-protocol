@@ -1,0 +1,250 @@
+/**
+ * @file src/services/schema-pattern.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The one way a JSON schema's `pattern` (and a `patternProperties` or `propertyNames`
+ *   pattern) runs on this node: checked where a schema is written, and bounded in time where it runs
+ *   (secaudit 2026-12, portion 25, F-266b9b6454 and the coherence review's C1).
+ *
+ *   WHY. A schema is written by one account and enforced against what another sends: an app tool's
+ *   inputSchema against every caller, a lock on a key against every write under it, a workspace's
+ *   schemas against every member, a receiver's schema against the outside program. Ajv compiled each
+ *   pattern into a native RegExp and ran it on the node's main thread with no limit, so `^(a+)+$`
+ *   against 30 characters held every request on the node for seconds, and 40 characters for hours.
+ *   The node already had the two defences for an account's regular expression
+ *   (services/classification/regex-safety.ts); a schema's pattern did not go through them.
+ *
+ *   WHERE A SCHEMA IS WRITTEN: schemaPatternReason() and unsafeSchemaPatterns() refuse a pattern with
+ *   a shape that can take exponential time (a repeat inside a repeat, overlapping alternatives under a
+ *   repeat, adjacent overlapping repeats; unsafeRegexReason) or a back reference, with the code
+ *   SCHEMA_PATTERN_UNSAFE, the pattern and the reason in the words. validateSchemaItself
+ *   (services/schema-validator.ts) asks it, and so do the other places a schema is stored
+ *   (an app's tool manifest, a workspace's spaces, a cortex's components).
+ *
+ *   WHERE IT RUNS: schemaRegExp() is Ajv's `code.regExp` engine for both validators in
+ *   schema-validator.ts, so every schema path follows, and intake.ts asks the same answer.
+ *   - A pattern that passes the check runs natively on an input short enough that its worst case is
+ *     small: regexDegree() gives the power of the length that bounds one match (a pattern the check
+ *     passes can still be polynomial: `.*a.*a.*b` took 24 s on 1 024 characters), and the input may
+ *     be as long as PLAIN_STEPS allows at that power, at most PLAIN_MAX. A longer input runs under
+ *     testWithin with MATCH_LIMIT_MS.
+ *   - A pattern stored before this check that fails it is not refused and does not stop compiling:
+ *     every match runs under testWithin, and the owner's log hears of the pattern once. Its ordinary
+ *     inputs match in microseconds, so the tool, the lock or the receiver keeps working; only the input
+ *     that would have held the node is cut off. The next write of that schema is refused with the reason.
+ *   - A match that reaches its limit answers "does not match", so the value is refused with the
+ *     schema's own violation. One validation (withPatternBudget, which schema-validator.ts wraps
+ *     around every run) has VALUE_BUDGET_MS of timed matching, and one turn of the event loop
+ *     TURN_BUDGET_MS whatever it validates; past either, a match that would need the time limit
+ *     answers "does not match" at once, so a value or a batch with thousands of hostile strings
+ *     cannot multiply the limit. A native match on a short input is not counted: its length already
+ *     bounds it, and an ordinary batch of five hundred rows is never cut short.
+ * @structure SCHEMA_PATTERN_UNSAFE · schemaPatternReason() · unsafeSchemaPatterns() · schemaPatternRefusal() ·
+ *   schemaRegExp() (Ajv's code.regExp engine) · withPatternBudget() · SchemaRegExp
+ * @usage
+ *   new Ajv({ code: { regExp: schemaRegExp } });
+ *   const refused = schemaPatternRefusal(schema, 'The schema'); if (refused) return fail(refused.status, refused.code, refused.message);
+ * @version-history
+ *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 25, F-266b9b6454).
+ */
+import { performance } from 'node:perf_hooks';
+import { logger } from '../utils/logger.js';
+import { regexBackReferences, regexDegree, testWithin, unsafeRegexReason } from './classification/regex-safety.js';
+
+/** The code a refused pattern is named with, in every message that refuses one. */
+export const SCHEMA_PATTERN_UNSAFE = 'SCHEMA_PATTERN_UNSAFE' as const;
+
+/** The work one native match may do: the input length to the pattern's degree stays under this. */
+const PLAIN_STEPS = 50_000;
+/** The longest input any pattern runs natively on. */
+const PLAIN_MAX = 4096;
+/** The time limit of one timed match, in milliseconds. */
+const MATCH_LIMIT_MS = 25;
+/** The timed matching one validation may do, in milliseconds. */
+const VALUE_BUDGET_MS = 100;
+/** The timed matching one turn of the event loop may do, in milliseconds, whatever validations it runs. */
+const TURN_BUDGET_MS = 500;
+/** How much of a pattern a message or a log line quotes. */
+const QUOTE_MAX = 200;
+
+const quote = (pattern: string): string => JSON.stringify(pattern.length > QUOTE_MAX ? `${pattern.slice(0, QUOTE_MAX)}…` : pattern);
+
+/**
+ * Why a schema's pattern may not be stored, as the end of a sentence that starts with "The pattern",
+ * or null when it may. `flags` are the ones Ajv compiles with. The empty pattern matches everything
+ * and is allowed.
+ */
+export function schemaPatternReason(pattern: string, flags = 'u'): string | null {
+  if (pattern === '') return null;
+  const why = unsafeRegexReason(pattern, flags);
+  if (why) return why;
+  const refs = regexBackReferences(pattern, flags);
+  if (refs === null) return 'could not be read by the safety check, so it is not run.';
+  if (refs > 0) return 'uses a back reference (\\1 or \\k<name>), which can take a very long time. Match the repeated text without one.';
+  return null;
+}
+
+/** One pattern in a schema that may not be stored: where it is, the pattern, and why. */
+export interface SchemaPatternProblem { at: string; pattern: string; reason: string }
+
+/** Keys whose values are data or annotations, never a schema, so a `pattern` under them is not one. */
+const NOT_SCHEMA = new Set(['enum', 'const', 'default', 'examples', 'example', 'description', 'title', '$comment']);
+/** The most schema nodes one walk reads; a schema past it has its first part checked (the run time still bounds the rest). */
+const WALK_MAX = 50_000;
+
+/**
+ * Every pattern in `schema` that schemaPatternReason refuses: the `pattern` keyword at any depth and
+ * every key of a `patternProperties`. Data and annotations (`enum`, `default`, `x-messages` and the
+ * other `x-` keys) are not read.
+ */
+export function unsafeSchemaPatterns(schema: unknown): SchemaPatternProblem[] {
+  const out: SchemaPatternProblem[] = [];
+  const stack: Array<{ v: unknown; at: string }> = [{ v: schema, at: '' }];
+  let seen = 0;
+  while (stack.length && seen++ < WALK_MAX) {
+    const { v, at } = stack.pop() as { v: unknown; at: string };
+    if (!v || typeof v !== 'object') continue;
+    if (Array.isArray(v)) {
+      v.forEach((child, i) => stack.push({ v: child, at: `${at}/${i}` }));
+      continue;
+    }
+    for (const [key, child] of Object.entries(v as Record<string, unknown>)) {
+      if (NOT_SCHEMA.has(key) || key.startsWith('x-')) continue;
+      if (key === 'pattern' && typeof child === 'string') {
+        const reason = schemaPatternReason(child);
+        if (reason) out.push({ at: `${at}/pattern`, pattern: child, reason });
+        continue;
+      }
+      if (key === 'patternProperties' && child && typeof child === 'object' && !Array.isArray(child)) {
+        for (const p of Object.keys(child)) {
+          const reason = schemaPatternReason(p);
+          if (reason) out.push({ at: `${at}/patternProperties`, pattern: p, reason });
+        }
+      }
+      stack.push({ v: child, at: `${at}/${key}` });
+    }
+  }
+  return out.reverse();
+}
+
+/**
+ * The refusal for storing `schema`, naming the first pattern that may not be stored, or null when
+ * every pattern may. `what` names the schema for the reader ("The schema", "The inputSchema of tool
+ * \"search\""). A caller with a code of its own for a bad schema puts `code` in front of `message`.
+ */
+export function schemaPatternRefusal(schema: unknown, what = 'The schema'): { status: 400; code: typeof SCHEMA_PATTERN_UNSAFE; message: string } | null {
+  const problems = unsafeSchemaPatterns(schema);
+  if (problems.length === 0) return null;
+  const first = problems[0] as SchemaPatternProblem;
+  const more = problems.length > 1 ? ` ${problems.length - 1} more pattern${problems.length > 2 ? 's' : ''} in it ${problems.length > 2 ? 'have' : 'has'} the same problem.` : '';
+  return {
+    status: 400,
+    code: SCHEMA_PATTERN_UNSAFE,
+    message: `${what} has the pattern ${quote(first.pattern)} at ${first.at || '/'}, which ${first.reason}`
+      + ` The node runs a schema's patterns against what other people send, so such a pattern could stop it for everyone.`
+      + ` Rewrite the pattern and send the schema again.${more}`,
+  };
+}
+
+// ─── Running a pattern ──────────────────────────────────────────────────────────────────────────
+
+/** What Ajv needs of a compiled pattern. */
+export interface SchemaRegExp {
+  test(s: string): boolean;
+  readonly source: string;
+  readonly flags: string;
+  toString(): string;
+}
+
+// process-local: the budget bounds this process's own main thread; a second process has its own thread and budget, so nothing breaks.
+let turnSpentMs = 0;
+// process-local: whether this thread's budget reset is queued; per thread by design.
+let resetQueued = false;
+// process-local: one log line per turn of this thread; a second process logs its own.
+let overBudgetNoted = false;
+/** The timed matching of the validation running now (withPatternBudget), or null outside one. */
+// process-local: lives only while one synchronous validation runs on this thread.
+let scope: { spentMs: number } | null = null;
+
+/**
+ * Runs one validation with its own share of timed matching, VALUE_BUDGET_MS, inside the turn's
+ * TURN_BUDGET_MS. Validation is synchronous, so the share is the module's while `fn` runs.
+ */
+export function withPatternBudget<T>(fn: () => T): T {
+  const outer = scope;
+  scope = { spentMs: 0 };
+  try { return fn(); } finally { scope = outer; }
+}
+
+/** The timed matching left now: the smaller of this validation's share and this turn's. */
+function timeLeft(): number {
+  return Math.min(TURN_BUDGET_MS - turnSpentMs, scope ? VALUE_BUDGET_MS - scope.spentMs : TURN_BUDGET_MS);
+}
+
+/** Adds `ms` of timed matching; the turn's count starts again on the next turn of the event loop. */
+function charge(ms: number): void {
+  turnSpentMs += ms;
+  if (scope) scope.spentMs += ms;
+  if (resetQueued) return;
+  resetQueued = true;
+  setImmediate(() => { turnSpentMs = 0; resetQueued = false; overBudgetNoted = false; }).unref();
+}
+
+/** The patterns already logged as stored before the check, so each is logged once per process. */
+// process-local: each process logs a stored unsafe pattern once; a second process logs it once more, nothing breaks.
+const noted = new Set<string>();
+const NOTED_MAX = 1000;
+
+function noteOnce(pattern: string, what: string, extra: Record<string, unknown> = {}): void {
+  const key = `${what}\u0000${pattern}`;
+  if (noted.has(key)) return;
+  if (noted.size >= NOTED_MAX) noted.clear();
+  noted.add(key);
+  logger.warn(`schema pattern: ${what}`, { pattern: pattern.slice(0, QUOTE_MAX), ...extra });
+}
+
+/** The input length a pattern of this degree may run natively on. */
+function plainMaxFor(degree: number | null): number {
+  if (degree === null) return 0;
+  return Math.min(PLAIN_MAX, Math.floor(PLAIN_STEPS ** (1 / Math.max(1, degree))));
+}
+
+/**
+ * Ajv's `code.regExp` engine: a schema pattern compiled once, matched natively on a short input and
+ * under a time limit on a longer one, and always under the limit when the pattern fails the check
+ * (a pattern stored before it existed). An invalid pattern throws, as Ajv's default engine does, so a
+ * schema that did not compile still does not.
+ */
+export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
+  const re = new RegExp(pattern, flags);
+  const unsafe = schemaPatternReason(pattern, flags) !== null;
+  const plainMax = unsafe ? 0 : plainMaxFor(regexDegree(pattern, flags));
+  return {
+    source: re.source,
+    flags: re.flags,
+    toString: () => re.toString(),
+    test(s: string): boolean {
+      if (s.length <= plainMax) return re.test(s);
+      if (unsafe) noteOnce(pattern, 'a stored schema has a pattern the safety check refuses; it runs under a time limit until the schema is written again');
+      const left = timeLeft();
+      if (left < 1) {
+        if (!overBudgetNoted) {
+          overBudgetNoted = true;
+          logger.warn('schema pattern: this turn spent its time on pattern matches; the rest answer "does not match"', { pattern: pattern.slice(0, QUOTE_MAX), budgetMs: TURN_BUDGET_MS });
+        }
+        return false;
+      }
+      const started = performance.now();
+      try {
+        const hit = testWithin(re, s, Math.min(MATCH_LIMIT_MS, left));
+        if (hit === null) noteOnce(pattern, 'a match reached its time limit and answers "does not match"', { length: s.length, limitMs: MATCH_LIMIT_MS });
+        return hit === true;
+      } finally {
+        charge(performance.now() - started);
+      }
+    },
+  };
+}
+// Ajv reads `code` when it writes standalone validation code, which this node never does; it is set
+// so that Ajv's code generation has a name to hold.
+(schemaRegExp as unknown as { code: string }).code = 'schemaRegExp';

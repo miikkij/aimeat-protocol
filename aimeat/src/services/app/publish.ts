@@ -40,6 +40,15 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-17 — The row read at the write is getAppForWrite, which on PostgreSQL holds the app's write
+ *     lock to the commit, so a settings change, a delete or a transfer cannot commit between that read
+ *     and the new version row and then miss the row (F-34f87f51fd, the PostgreSQL half).
+ *   2026-12-17 — The new version keeps the operator's search block (it was dropped, so a republish or a
+ *     rollback put a blocked app back in search; F-40d0b32454), and takes the carried columns and the
+ *     owner's manifest settings from the row read again inside the transaction, so an operator hide or
+ *     an owner's code, listing, audience or settings change made while the publish ran is kept
+ *     (services/app/publish-carry.ts; F-34f87f51fd, remark 9). An update whose app left the owner
+ *     meanwhile stores nothing, 409 APP_CHANGED (coherence C4).
  *   2026-12-17 — A published page with a password field or hidden code is signalled to the usage
  *     watch (services/usage-watch/app-signal.ts; kind 7).
  *   2026-12-17 — The exposure of a first publish is publish-gate.ts firstStoreExposure, which the fork and
@@ -222,7 +231,8 @@ import { decideBundledCrews } from './bundled-crews.js';
 import { onAppVersionPublished } from '../internet-opening/opening-version.js';
 import { parseFormatMdMeta, formatMdRefusal } from './format-md.js';
 import { delegatedSettingsRefusal } from './publish-delegate.js';
-import { publishExposure } from './publish-exposure.js';
+import { publishExposure, type PublishExposure } from './publish-exposure.js';
+import { carriedExposure, carriedOperatorState, carriedOwnerManifest } from './publish-carry.js';
 import { firstStoreExposure, gateRepublishExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
 export type { RequestedManifest, PublishAppInput, PublishAppRefusal } from './publish-types.js';
 import type { PublishAppInput, PublishAppRefusal } from './publish-types.js';
@@ -548,36 +558,16 @@ export async function publishApp(
   if (typeof tollMorsels === 'number' && tollMorsels > 0) manifest.tollMorsels = tollMorsels;
   const licenseType = requested.licenseType ?? prev?.licenseType;
   if (licenseType) manifest.licenseType = licenseType;
-  const protection = requested.protection ?? prev?.protection;
-  if (protection && Object.values(protection).some(Boolean)) manifest.protection = protection;
   // A fork stays a fork: the badge lives on the manifest and nothing in a re-publish restates it.
   if (prev?.forkedFrom) manifest.forkedFrom = prev.forkedFrom;
-  // Search visibility survives a republish, and it has to. No publish door accepts this field —
+  // Search visibility survives a republish, and it has to. No publish route accepts this field —
   // it is set through PATCH, from the app's own details view — so a manifest rebuilt without it
   // would silently switch an app back out of search every time its author shipped a new version,
-  // and they would find out weeks later from their traffic.
-  //
-  // The operator's approval carries too, in review mode. What they approved is this app being
-  // findable under this name and this description, not one particular build of its HTML; making
-  // every version bump re-enter the queue would make the mode unusable and would teach owners to
-  // stop shipping. An operator who wants to withdraw it has the seo-approve door, and the block
-  // is a column that a republish cannot touch at all.
-  if (prev?.seo) manifest.seo = prev.seo;
-  // The owner's chrome switches and the named reviewer travel the same road, for the same reason:
-  // PATCH-only fields that a rebuilt manifest would otherwise silently reset. The reviewer's
-  // declaration and its log survive a new version on purpose — the person answers for the app,
-  // and withdrawing that is their explicit act, never a side effect of shipping.
-  if (prev?.marks) manifest.marks = prev.marks;
-  if (prev?.authorship) manifest.authorship = prev.authorship;
-  if (prev?.authorshipLog?.length) manifest.authorshipLog = prev.authorshipLog;
-  // The app's legal pages are the owner's standing statements about the app, not about one build.
-  if (prev?.legal) manifest.legal = prev.legal;
-  // The owner's "show the screenshot to everyone" is a settings choice no publish door carries.
-  if (prev?.screenshotPublic) manifest.screenshotPublic = true;
-  // And the owner's switch for the tour's invitation: a new version does not invite again unasked.
-  if (prev?.tourInviteOff) manifest.tourInviteOff = true;
-  // So is the owner's text about the app (TARGET-093): a new build does not unsay it.
-  if (prev?.about) manifest.about = prev.about;
+  // and they would find out weeks later from their traffic. The owner's chrome switches, the named
+  // reviewer, the legal pages, protection, about and the screenshot and tour switches are the same
+  // kind: settings no publish states (services/app/publish-carry.ts). Taken here from the row read
+  // above, and again from the row read at the write below, so a setting changed meanwhile stays.
+  carriedOwnerManifest(manifest, prev, requested.protection);
 
   // What the app DECLARES survives a version whose author forgot the meta tag; what the node
   // OBSERVES is re-measured from the bytes being published, never carried. HTML only — there is
@@ -623,7 +613,8 @@ export async function publishApp(
     ? await gateRepublishExposure({ storage, config }, live, publishExposure(config, live, input.accessCode), input.publishGate, callerGaii)
     : await firstStoreExposure({ storage, config }, ownerGhii, filename, input.accessCode, input.publishGate);
   if ('refusal' in gated) return gated;
-  const { parked, community, forkable, accessCode, access } = gated.exposure;
+  // What this publish stores; replaced field by field from the row read at the write (publish-carry.ts).
+  const exposure: PublishExposure = { ...gated.exposure };
 
   // The bytes changed → drop any cached obfuscated/locked base.
   invalidateProtectionCache(ownerName, filename);
@@ -643,7 +634,7 @@ export async function publishApp(
     declared: input.declaredProvenance,
     pipeline: 'app.publish',
     surface: {
-      visibility: accessCode || parked || access ? 'private' : 'public',
+      visibility: exposure.accessCode || exposure.parked || exposure.access ? 'private' : 'public',
       humanAudience: true,
       // THE APP'S OWN ANSWER, finally asked. `<meta name="aimeat-ai" content="… public-interest=yes">`
       // was parsed into the posture and then never reached the disclosure decision, so no publish on
@@ -660,7 +651,22 @@ export async function publishApp(
     enabled: config.aiProvenance,
   });
 
+  // THE ROW AS IT IS AT THE WRITE. Everything above ran on `live`, read before the checks; a setting
+  // or an operator act since then is on the live row and not on that copy. Read again here, the
+  // columns and the owner's manifest settings a new version keeps come from this read
+  // (publish-carry.ts), and an update whose app left this owner meanwhile (a transfer, a delete) stores
+  // nothing: it would otherwise put a one-version app back under the former name (coherence C4).
+  let gone = false as boolean;
   await storage.transaction(async () => {
+    // Under the app's write lock until this transaction commits (storage getAppForWrite): a settings
+    // change, a delete or a transfer either committed before this read or runs after the new version
+    // row is in and reaches it.
+    const latest = live ? await storage.getAppForWrite(ownerGhii, filename) : null;
+    if (live && !latest) { gone = true; return; }
+    if (live && latest) {
+      carriedOwnerManifest(manifest, latest.manifest, requested.protection);
+      Object.assign(exposure, carriedExposure(gated.exposure, live, latest));
+    }
     if (road.line) {
       const updatedRoadmap = await addRoadmapEntry(storage, {
         appId: `${ownerName}/${filename}`, state: 'done', what: road.line,
@@ -680,17 +686,15 @@ export async function publishApp(
       mimeType,
       size: data.length,
       data,
-      accessCode,
-      parked, community, access,
-      forkable,
-      operatorHidden: !!live?.operatorHidden,
-      operatorHiddenBy: live?.operatorHiddenBy,
-      operatorHiddenAt: live?.operatorHiddenAt,
-      operatorHideReason: live?.operatorHideReason,
+      ...exposure,
+      ...carriedOperatorState(latest ?? live),
       createdAt: new Date().toISOString(),
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
   });
+  if (gone) {
+    return { refusal: { status: 409, code: 'APP_CHANGED', message: `${filename} left ${ownerName}'s apps (moved to another owner or deleted) while this version was being published, so nothing was stored. Read the app again before publishing.` } };
+  }
 
   // The detection rules written for apps read its name and description (plan doc-mvdipuyqraas, L1.6).
   classifyContainerAfterWrite({ storage, config }, appTarget(ownerGhii, filename), String(manifest.name || filename), manifest.description);
@@ -818,7 +822,7 @@ export async function publishApp(
     ? await recordBookParts(storage, config, {
       ownerName, ownerGaii: ownerGhii, filename, html, provenance: { principal: callerGaii },
       // An app behind an access code, or parked, keeps its reasons to its owner.
-      version: newVersion, shareable: !parked && !accessCode,
+      version: newVersion, shareable: !exposure.parked && !exposure.accessCode,
     })
     : undefined;
   const steps = await buildPublishNextSteps(
@@ -844,10 +848,10 @@ export async function publishApp(
     manifest,
     size: data.length,
     mimeType,
-    accessCode,
-    parked,
-    listing: appListingOf({ parked, community }),
-    forkable,
+    accessCode: exposure.accessCode,
+    parked: exposure.parked,
+    listing: appListingOf({ parked: exposure.parked, community: exposure.community }),
+    forkable: exposure.forkable,
     downloadUrl,
     mobileHints: isHtml ? lintAppHtmlForMobile(data.toString('utf8')) : [],
     dataMap,

@@ -35,6 +35,8 @@
  *   const words = await appAllowanceWords(storage, 'alice/notes.html');
  *   const asked = withAllowance(requested, words);
  * @version-history
+ *   2026-12-17 — Removing a word writes each grant's list through changeScopeList, on the list it read,
+ *     so a holder's narrowing meanwhile is kept (security review portion 25, F-ebd7207191).
  *   2026-12-16 — The target asks dev-grant.ts buildTargetFor, the same preamble the design spec, the
  *     freshness read and the structure plan ask (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
@@ -224,10 +226,12 @@ export async function removeScopeAllowanceFor(
   let grants = 0;
   for (const grant of await liveGrantsOf(storage, found.appId)) {
     const own = heldOwnerAdded(grant);
-    const next = grant.scopes.filter(s => !taking.includes(s) || own.includes(s));
-    if (next.length === grant.scopes.length) continue;
-    await storage.updateAppGrant(grant.grantId, { scopes: next });
-    grants++;
+    // Written on the list that was read, so the holder's own narrowing meanwhile is kept (F-ebd7207191).
+    const changed = await changeScopeList(storage, { kind: 'app-grant', id: grant.grantId }, grant.scopes, held => {
+      const next = held.filter(s => !taking.includes(s) || own.includes(s));
+      return next.length === held.length ? null : next;
+    });
+    if (changed) grants++;
   }
   await recordAppAudit(storage, {
     ownerGhii: found.app.ownerGaii, filename: found.app.filename, by: resolveIdentity(caller, config.nodeId),

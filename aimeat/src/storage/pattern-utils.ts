@@ -10,6 +10,8 @@
  * @usage
  *   import { consentMatchPattern } from '../storage/pattern-utils.js';
  * @version-history
+ *   2026-12-17 -- globMatchSimple walks the glob over the value once (utils/glob-match.ts) instead of a
+ *     backtracking RegExp, with the same answers (secaudit 2026-12, portion 25, coherence review C2).
  *   v1.3.1 -- 2026-11-03 -- consentMatchPattern answers false for a pattern or key that is not a string,
  *     before it sizes anything by key.length (CodeQL js/loop-bound-injection, alert 1776).
  *   v1.3.0 -- 2026-10-31 -- consentMatchPattern evaluates the same pattern meaning as a set of
@@ -23,6 +25,7 @@
  *     literal structural separators, '*' = one segment (spans neither), so slash-keyed grants
  *     like 'packages/{id}/*' and 'storage:images/*' resolve. Strictly non-widening vs v1.0.0.
  */
+import { lit, starPart, walkGlob } from '../utils/glob-match.js';
 
 /**
  * Wildcard pattern matching for schema key patterns.
@@ -73,10 +76,10 @@ export function matchWildcardPattern(pattern: string, key: string): boolean {
  *          'aimeat-*-001-*' matches 'aimeat-fi-001-genesis'
  */
 export function globMatchSimple(pattern: string, value: string): boolean {
-  const regex = pattern
-    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*');
-  return new RegExp(`^${regex}$`).test(value);
+  // Walked once over the value (utils/glob-match.ts), with the answers of the RegExp `^…$` that had
+  // `.*` per star: that RegExp backtracked over every split of the value among the stars, 14 s for
+  // eight stars against a 60-character node id (secaudit 2026-12, portion 25, coherence review C2).
+  return walkGlob(pattern.split('').map(ch => (ch === '*' ? starPart : lit(ch))), value);
 }
 
 /**

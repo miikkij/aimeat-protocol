@@ -51,6 +51,12 @@
  *   const { data, removed } = stripServedMarks(upload);
  *   res.json({ ...fields, ...servedMarksResponse(out) });
  * @version-history
+ *   2026-12-17 — One pass per closer: each closer's positions are listed once and an end is a binary
+ *     search, the app body's `>` is looked for only as far as its longest tag, and the AI-disclosure
+ *     companions are found at the last `<` before the block; each scan started again from every
+ *     opener, which was quadratic in a page of up to 5 MB (secaudit 2026-12, portion 25,
+ *     F-29f90cd135). placedServedMarks() tells the serve pass which marks a page carries as placed
+ *     elements (F-4d087be644), and REVIEWED_MARK is defined here so serve-marks.ts can ask it.
  *   2026-12-12 — The feedback mark (utils/app-feedback-badge.ts) is stripped like the app-info mark.
  *   v1.6.0 — 2026-11-06 — The app body (#aimeat-app-body, utils/app-page-body.ts): the app's name and
  *     description the serve pass writes for a search-visible app (TARGET-089).
@@ -80,7 +86,6 @@ import { INTERNET_OPEN_MARK } from '../../utils/app-internet-open-badge.js';
 import { RESERVE_MARK } from '../../utils/app-chrome-reserve.js';
 import { APP_REF_MARK, DISCOVERY_MARK } from '../../utils/app-agent-discovery.js';
 import { PROVENANCE_HTML_MARK } from '../ai/provenance-marks.js';
-import { REVIEWED_MARK } from './serve-marks.js';
 import { FRAME_SUPPORT_MARK } from '../../utils/app-frame-assets.js';
 import { BEHAVIOUR_MARK } from '../visibility/behaviour-script.js';
 import { APP_BODY_MARK } from '../../utils/app-page-body.js';
@@ -108,6 +113,13 @@ export interface StrippedServedMarks {
 }
 
 // ── The exact markup the serve pass writes ─────────────────────────────────────────────────────
+
+/**
+ * The attribute that names the reviewer tag. Defined here and re-exported by serve-marks.ts, because
+ * the serve pass asks this file which marks a page already carries (placedServedMarks), and an import
+ * the other way would close a cycle.
+ */
+export const REVIEWED_MARK = 'name="aimeat-reviewed-by"';
 
 const RESERVE_OPEN = `<style ${RESERVE_MARK}>`;
 const BADGE_OPEN = `<div ${BADGE_MARK}>`;
@@ -153,6 +165,8 @@ const OWNER_TAGS_BANNER = /(?:<script data-aimeat-cookie-banner>|<link rel="styl
 const BEHAVIOUR_OPEN = `<script ${BEHAVIOUR_MARK}>`;
 /** The app body opens with its marker and, when the app declares a language, a `lang` after it. */
 const APP_BODY_OPEN = `<div ${APP_BODY_MARK}`;
+/** The longest app-body opening tag: the opener, ` lang="` with a value of 12 characters and `">`. */
+const APP_BODY_TAG_MAX = APP_BODY_OPEN.length + ' lang="'.length + 12 + '">'.length;
 
 /** The order removals are reported in, so one upload always reads the same way. */
 const ORDER: ReadonlyArray<{ mark: ServedMarkKind; marker: string; words: string }> = [
@@ -216,6 +230,23 @@ export function stripServedMarks(input: Buffer | Uint8Array): StrippedServedMark
   return { data: Buffer.from(text, 'latin1'), removed };
 }
 
+/** Every marker one of the node's marks is recognised by; a page with none of them carries no mark. */
+const MARKERS = [...ORDER.map(o => o.marker), BADGE_MARK, PROVENANCE_HTML_MARK, APP_BODY_MARK];
+
+/**
+ * Which of the node's marks a page already carries as placed elements: the kinds the strip would take
+ * out of it. The serve pass asks this before it adds a mark (services/app/serve-marks.ts), so the
+ * marker written as text in a script, a style, a comment or a textarea does not count as the mark
+ * (F-4d087be644). A page in which no marker occurs at all is answered without a scan.
+ *
+ * The text is read as the strip reads it, one character per byte: a page decoded as UTF-8 can hold a
+ * character whose lower case is two characters long, which would move the raw-text ranges.
+ */
+export function placedServedMarks(page: string): ReadonlySet<ServedMarkKind> {
+  if (!MARKERS.some(m => page.includes(m))) return new Set();
+  return new Set(findCuts(Buffer.from(page, 'utf-8').toString('latin1')).map(c => c.mark));
+}
+
 /** Every mark in one pass over the text, sorted and with no overlaps. */
 function findCuts(text: string): Cut[] {
   const raw = rawTextRanges(text);
@@ -240,16 +271,43 @@ function findCuts(text: string): Cut[] {
     }
     return found;
   };
+  // EVERY CLOSER IS FOUND ONCE PER PASS. The end of a mark used to be searched from its opener:
+  // past each closer inside raw text until one sat in markup, or to the end of the page when none
+  // came, so a page of openers before a long run of raw-text closers cost the product of the two
+  // (F-29f90cd135). Each closer's positions are listed once, in order, and an end is a binary search.
+  const listed = new Map<string, number[]>();
+  /** The start of every `needle` in the text, ascending; with `markupOnly`, only those in markup. */
+  const positionsOf = (needle: string, markupOnly: boolean): number[] => {
+    const key = `${markupOnly ? 'm' : 'a'}${needle}`;
+    let found = listed.get(key);
+    if (found) return found;
+    found = [];
+    // A closer cannot overlap itself, so stepping past each one finds them all.
+    for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+      if (!markupOnly || !inRaw(at)) found.push(at);
+    }
+    listed.set(key, found);
+    return found;
+  };
+  /** The first position in the ascending list at or after `from`, or -1. */
+  const firstFrom = (list: number[], from: number): number => {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((list[mid] as number) < from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < list.length ? list[lo] as number : -1;
+  };
   /** One past the first `close` at or after `from` that sits in markup, or -1. */
   const endOf = (from: number, close: string): number => {
-    for (let at = text.indexOf(close, from); at !== -1; at = text.indexOf(close, at + close.length)) {
-      if (!inRaw(at)) return at + close.length;
-    }
-    return -1;
+    const at = firstFrom(positionsOf(close, true), from);
+    return at === -1 ? -1 : at + close.length;
   };
   /** One past `</script>` for a script element whose opening tag ends at `from`. */
   const scriptEnd = (from: number): number => {
-    const at = text.indexOf('</script>', from);
+    const at = firstFrom(positionsOf('</script>', false), from);
     return at === -1 ? -1 : at + '</script>'.length;
   };
 
@@ -400,9 +458,11 @@ function findCuts(text: string): Cut[] {
   // script, never a `<div>`. The style and the script are raw text and the words are escaped, so the
   // first `</div>` in markup is its end.
   for (const at of anchors(APP_BODY_OPEN)) {
-    const tagEnd = text.indexOf('>', at);
-    if (tagEnd < 0 || !/^<div id="aimeat-app-body"(?: lang="[A-Za-z0-9-]{2,12}")?>$/.test(text.slice(at, tagEnd + 1))) continue;
-    const end = endOf(tagEnd + 1, '</div>');
+    // The `>` is looked for only as far as the longest tag the shape admits: searched to the end of
+    // the page, a page of openers with no `>` cost the page's size per opener.
+    const tagEnd = text.slice(at, at + APP_BODY_TAG_MAX).indexOf('>');
+    if (tagEnd < 0 || !/^<div id="aimeat-app-body"(?: lang="[A-Za-z0-9-]{2,12}")?>$/.test(text.slice(at, at + tagEnd + 1))) continue;
+    const end = endOf(at + tagEnd + 1, '</div>');
     if (end > 0) cut('app-body', at, end);
   }
 
@@ -425,11 +485,17 @@ function precededBy(text: string, at: number, literal: string): boolean {
 
 /**
  * Where a tag opening with `open` ends exactly at `before`, validated against `shape`, or -1.
- * Found with lastIndexOf and checked on that one slice, so the cost does not grow with the document.
+ *
+ * Every shape this is asked with holds no `<` or `>` between its first and its last character, so
+ * the tag, when it is there, starts at the last `<` before `before`. That `<` is the only place
+ * looked at. lastIndexOf(open) searched back to the start of the page when the tag was missing, once
+ * per AI-disclosure block (F-29f90cd135); the last `<` is found within the stretch since the
+ * previous `<`, and every block starts with one, so the stretches of all the blocks do not overlap.
  */
 function endsWithTag(text: string, before: number, open: string, shape: RegExp): number {
-  const at = text.lastIndexOf(open, before - open.length);
-  if (at < 0) return -1;
+  if (before < 1 || text[before - 1] !== '>') return -1;
+  const at = text.lastIndexOf('<', before - 1);
+  if (at < 0 || !text.startsWith(open, at)) return -1;
   return shape.test(text.slice(at, before)) ? at : -1;
 }
 

@@ -42185,7 +42185,9 @@ paths:
       summary: Publish (replace) the sellable tool manifest of one of your apps
       description: >
         Validates the manifest (every tool's name, schema, action and prices; 400 INVALID_TOOL_MANIFEST
-        otherwise), stores each tool's pacing in its current field, raises the manifest's version and
+        otherwise; 400 SCHEMA_PATTERN_UNSAFE, naming the pattern, when a tool's inputSchema holds a
+        `pattern` whose shape can take exponential time, such as a repeat inside a repeat, overlapping
+        alternatives under a repeat or a back reference), stores each tool's pacing in its current field, raises the manifest's version and
         writes it as your public record apps.{app}.tools, which reconciles your EXCHANGE listings. The
         answer names each tool's sku, whether it is priced, its pacing, and what the reconcile listed,
         delisted or skipped. The same function as the MCP tool `aimeat_app_tools_publish`; the CLI and
@@ -47985,6 +47987,7 @@ paths:
                                 items: { $ref: '#/components/schemas/AppArtifactFinding' }
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409': { description: 'APP_CHANGED — the app was moved to another owner or deleted while this version was being published; nothing was stored.' }
         '413': { description: File too large }
         '429': { description: Per-owner app quota exceeded }
 
@@ -49409,6 +49412,11 @@ paths:
         move with it. `choices`: `domains` remove (default) or move, `opening` end (default) or keep,
         `formerOwner` none (default), drafter, publisher or full. The offer expires after
         apps.transfer_offer_days and the recipient is told. Nothing moves until the recipient accepts.
+        The same terms offered again while the offer is open change nothing and tell nobody again
+        (`repeated: true`); changed terms to the same recipient are a new offer the recipient is told
+        about, and an accept naming the earlier one is refused. A recipient's app of the same name is
+        answered FILENAME_TAKEN here only when the caller may see that app; otherwise at the accept.
+        At most 10 offers a minute per caller (429 RATE_LIMITED), counted with the MCP tool's offers.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -49432,12 +49440,13 @@ paths:
                 note: { type: string, maxLength: 500 }
                 keep_organism: { type: boolean }
       responses:
-        '201': { description: '`{ offer: { app_id, filename, from, to, choices, note?, offered_at, expires_at, from_custody?, keep_organism? } }`' }
+        '201': { description: '`{ offer: { app_id, filename, from, to, choices, note?, offered_at, expires_at, from_custody?, keep_organism? }, repeated? }`' }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN or ORGANISM_APP' }
         '404': { description: 'APP_NOT_FOUND or RECIPIENT_NOT_FOUND' }
         '409': { description: 'FILENAME_TAKEN or NOT_A_MEMBER' }
+        '429': { description: RATE_LIMITED }
     delete:
       operationId: cancelAppTransfer
       summary: Withdraw the open offer of an app
@@ -49460,17 +49469,28 @@ paths:
         registered people, address and compliance documents (marked for review). Every grant people gave
         the app is revoked and each person is told the new owner; an organism's app that stays in the
         organism keeps its grants and ends its custody, and one given out of it is unbound. A buyer's
-        licence and purchases follow the app through its former names. The answer names what each step
-        moved and any step that failed.
+        licence and purchases follow the app through its former names, when bought before the app left
+        that name. The answer names what each step moved and any step that failed. Body
+        `{ offered_at? }`: the offered_at of the offer the recipient read (preview or list); when the
+        owner changed the offer since, the accept is refused 409 OFFER_CHANGED and nothing moves.
+        Without it, only an offer never changed is accepted.
       tags: [Apps]
       security:
         - BearerAuth: []
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                offered_at: { type: string, maxLength: 64 }
       responses:
         '200': { description: '`{ app_id, app, moved, failed }`' }
         '404': { description: NOT_FOUND }
-        '409': { description: 'FILENAME_TAKEN or OFFER_STALE' }
+        '409': { description: 'FILENAME_TAKEN, OFFER_STALE or OFFER_CHANGED' }
   /v1/apps/{appId}/transfer/decline:
     post:
       operationId: declineAppTransfer
@@ -53338,7 +53358,9 @@ paths:
       description: >
         Any authenticated caller. The OWNER is notified, which is the direction an extension can
         never reach: there the caller is the applicant, so the applicant would only notify
-        themselves. Asking again updates the note rather than queueing a second ask. Somebody who is
+        themselves. Asking again updates the note rather than queueing a second ask, and while the ask
+        is open the owner is not notified again: the answer is 200 `{ recorded: true, request,
+        alreadyAsked: true }`. Somebody who is
         already a member is told so instead of joining a queue. Body `{ note? }` (max 400 chars).
         Returns `{ recorded, request }` or `{ recorded: false, alreadyMember: true, member }`. The
         owner's notification is in the owner's language and has Approve and Decline buttons;
@@ -56689,6 +56711,11 @@ paths:
           - the same pattern locked by someone else, under either apply_to, or a key
             another account's lock already governs, is refused
             (403 SCHEMA_LOCKED_BY_OTHER) unless the operator overrides it.
+        A schema whose `pattern` (or `patternProperties` key) has a shape that can take
+        exponential time, such as a repeat inside a repeat, overlapping alternatives under
+        a repeat or a back reference, is refused with 400 INVALID_SCHEMA, the message
+        starting with SCHEMA_PATTERN_UNSAFE and naming the pattern. A stored schema's
+        patterns run under a time limit on a long input.
       tags: [Schema]
       security:
         - BearerAuth: []

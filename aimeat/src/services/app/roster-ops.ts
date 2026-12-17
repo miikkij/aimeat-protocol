@@ -14,6 +14,9 @@
  *   declineRequest · rosterAuditTrail · cancelInvite
  * @usage const out = await listRoster(storage, config, caller, { owner, filename }, req.query);
  * @version-history
+ *   2026-12-17 — A membership request that is already open updates its note and notifies the owner
+ *     no more: each repeat rang the owner's bell again (security review portion 25, F-9a2c4a0879). The
+ *     answer says `alreadyAsked`, with 200.
  *   v1.0.0 — 2026-10-05 — Moved out of the handlers of routes/app-members.ts and
  *     routes/app-members-extra.ts by extraction; aimeat_app_manage calls the service in place of the
  *     route over loopback HTTP (secaudit 2026-10, M6).
@@ -170,11 +173,15 @@ export async function requestMembership(
   if (already) return done({ recorded: false, alreadyMember: true, member: already });
   // A declined person waits 7 days before asking again, and is refused before anything is written
   // or anybody is notified: the owner already said no, and a repeat ask must not ring them again.
-  const retryAt = reaskRetryAt(await getRequest(storage, c.appId, c.callerAccount));
+  const prior = await getRequest(storage, c.appId, c.callerAccount);
+  const retryAt = reaskRetryAt(prior);
   if (retryAt) return refuse(429, 'REASK_TOO_SOON', `Your request was declined. You can ask again from ${retryAt}.`, { retryAt });
 
   const note = typeof rawNote === 'string' ? rawNote.slice(0, 400) : '';
   const rec = await putRequest(storage, { appId: c.appId, account: c.callerAccount, note });
+  // An ask that is already open was told to the owner when it was made: asking again updates its note,
+  // which the owner reads in the requests list, and rings nobody (F-9a2c4a0879).
+  if (prior?.state === 'pending') return done({ recorded: true, request: rec, alreadyAsked: true });
   // The OWNER is the one who needs to know, and this is the direction an extension could never
   // reach: there the caller is the applicant, so the applicant would notify themselves.
   // The one-click approval offers the role the app's members hold most, read from one bounded page

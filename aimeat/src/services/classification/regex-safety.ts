@@ -28,11 +28,17 @@
  *      call). This is the backstop for the polynomial shapes the static check lets through: the
  *      default e-mail rule takes 342 ms on 20 000 letters with no @ and 35 s on 200 000, which is
  *      what a base64 image in a JSON value looks like.
- * @structure unsafeRegexReason() · testWithin() · internal: Ranges, Atom, parser, checks
+ *
+ *   3. regexDegree(pattern, flags): the power of the input length that bounds one match of a pattern
+ *      the static check passes, so a caller can run a short input natively and a longer one under
+ *      testWithin (services/schema-pattern.ts, for a JSON schema's `pattern`).
+ * @structure unsafeRegexReason() · testWithin() · regexDegree() · regexBackReferences() · internal: Ranges, Atom, parser, checks
  * @usage
  *   const why = unsafeRegexReason(rule.pattern, rule.flags); if (why) problems.push(why);
  *   const hit = testWithin(re, text, 25);   // true, false, or null when the limit was reached
  * @version-history
+ *   2026-12-17 — regexDegree() and regexBackReferences(), read by services/schema-pattern.ts, which runs
+ *     a JSON schema's `pattern` (secaudit 2026-12, portion 25, F-266b9b6454).
  *   v1.0.2 — 2026-10-27 — The parser throws when a closing character it moves to is missing (\k<, \p{,
  *     \u{, (?< and (? without a closer) and when a pass of alts() or klass() reads nothing, so the check
  *     refuses such a pattern instead of reading it again from the start without end
@@ -418,6 +424,87 @@ export function unsafeRegexReason(pattern: string, flags = ''): string | null {
     return 'could not be read by the safety check, so it is not run.';
   }
   return walk(alts);
+}
+
+// ─── How fast the work of a match can grow ──────────────────────────────────────────────────────
+
+/** Every atom inside `alts`, at any depth, whose length varies (lookarounds included): each counts. */
+function variablesWithin(alts: Atom[][]): number {
+  let n = 0;
+  for (const a of alts.flat()) {
+    if (a.t === 'zero') continue;
+    if (a.t === 'ref' || a.q.min !== a.q.max) n++;
+    if (a.t === 'group') n += variablesWithin(a.alts);
+  }
+  return n;
+}
+
+/** The characters that can come right after atom `i` of `seq`: the first of the rest, up to one that must match. */
+function nextOf(seq: Atom[], i: number): Ranges {
+  let out: Ranges = [];
+  for (const a of seq.slice(i + 1)) {
+    if (zeroWidth(a)) continue;
+    out = union(out, firstOf(a));
+    if (!nullable(a)) return out;
+  }
+  return out;   // the end of the pattern: no character follows
+}
+
+/**
+ * The power of the input length that bounds the work of one match, for a pattern unsafeRegexReason
+ * lets through, or null when the pattern cannot be read. That check refuses the exponential shapes;
+ * a pattern it passes can still be polynomial (`.*a.*a.*b` took 24 s on 1 024 characters, measured
+ * 2026-12-17), and the power is what tells a caller how long an input may run without a time limit.
+ *
+ * Conservative: one for the scan, one more when the pattern is not anchored at its start (each start
+ * is tried), and one per part of varying length, except a repeat of the top-level sequence whose
+ * characters none of the next characters share (`[^@]+@`): it cannot give back anything the next
+ * part could use, so its retreat adds to the work instead of multiplying it.
+ */
+export function regexDegree(pattern: string, flags = ''): number | null {
+  let alts: Atom[][];
+  try {
+    const p = new Parser(pattern, flags);
+    alts = p.alts();
+    if (p.i < pattern.length) return null;
+  } catch (e) {
+    logger.debug('regex-safety: the degree of a pattern could not be read', { length: pattern.length, error: (e as Error).message });
+    return null;
+  }
+  // Anchored: one alternative that starts with `^`, and no m flag (with it, every line start is a start).
+  const single = alts.length === 1;
+  const anchored = single && !flags.includes('m') && pattern.startsWith('^');
+  let degree = 1 + (anchored ? 0 : 1);
+  for (const seq of alts) {
+    seq.forEach((a, i) => {
+      if (a.t === 'zero') return;
+      if (a.t === 'ref') { degree++; return; }
+      if (a.t === 'group') {
+        const retreatAdds = single && !a.look && !intersects(firstOf(a), nextOf(seq, i));
+        if (a.q.min !== a.q.max && !retreatAdds) degree++;
+        degree += variablesWithin(a.alts);
+        return;
+      }
+      if (a.q.min === a.q.max) return;
+      if (single && !intersects(a.set, nextOf(seq, i))) return;
+      degree++;
+    });
+  }
+  return degree;
+}
+
+/** How many back references a pattern holds, or null when it cannot be read. */
+export function regexBackReferences(pattern: string, flags = ''): number | null {
+  try {
+    const p = new Parser(pattern, flags);
+    const alts = p.alts();
+    if (p.i < pattern.length) return null;
+    const count = (as: Atom[][]): number => as.flat().reduce((n, a) => n + (a.t === 'ref' ? 1 : a.t === 'group' ? count(a.alts) : 0), 0);
+    return count(alts);
+  } catch (e) {
+    logger.debug('regex-safety: the back references of a pattern could not be read', { length: pattern.length, error: (e as Error).message });
+    return null;
+  }
 }
 
 // ─── A match with a time limit ──────────────────────────────────────────────────────────────────

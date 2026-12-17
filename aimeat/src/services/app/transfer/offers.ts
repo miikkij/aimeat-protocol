@@ -9,10 +9,14 @@
  *
  *   AN EXPIRED OFFER IS NO OFFER. A read past `expiresAt` answers null and removes the record, so an
  *   offer nobody answered never moves an app weeks later.
- * @structure AppTransferChoices · AppTransferOffer · TRANSFER_DOMAIN_CHOICES · TRANSFER_OPENING_CHOICES ·
+ * @structure AppTransferChoices · AppTransferOffer · sameTerms · TRANSFER_DOMAIN_CHOICES · TRANSFER_OPENING_CHOICES ·
  *   TRANSFER_FORMER_OWNER_CHOICES · readOffer · writeOffer · removeOffer · listOffersTo · listOffersFrom
  * @usage const offer = await readOffer(storage, appId);
  * @version-history
+ *   2026-12-17 — `revision` counts the changes of an open offer to the same recipient, and sameTerms says
+ *     whether two offers read the same (F-fdcc8dfd91, F-fec0967db1). listOffersTo and listOffersFrom read
+ *     the offers that name the account and cap after that filter; they read the first 500 offers of the
+ *     whole node and filtered after the cut (F-8d38de4177).
  *   v1.1.0 — 2026-12-08 — `keepOrganism`: an organism's app given to another member (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
@@ -20,7 +24,7 @@ import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 
 const NS = 'app-transfer';
 const PREFIX = 'apptransfer.';
-/** How many open offers one listing reads; the open offers of a node are few. */
+/** How many open offers one account's listing answers, counted after the filter by account. */
 const LIST_CAP = 500;
 
 export const TRANSFER_DOMAIN_CHOICES = ['remove', 'move'] as const;
@@ -55,8 +59,22 @@ export interface AppTransferOffer {
    * keeps its grants (spec §19, rule 5). Absent when the app is personal or moves out of the organism.
    */
   keepOrganism?: string;
+  /**
+   * How many times the owner changed this offer to the same recipient while it was open: 1 (or absent,
+   * on an offer written before 2026-12-17) for an offer never changed. An accept that does not name the
+   * offer it read is taken only while this is 1 (service.ts acceptTransfer).
+   */
+  revision?: number;
   offeredAt: string;
   expiresAt: string;
+}
+
+/** The terms the recipient reads: a change of any of them is a changed offer. */
+export function sameTerms(a: AppTransferOffer, b: AppTransferOffer): boolean {
+  return a.to.ownerGhii === b.to.ownerGhii && a.from.ownerGhii === b.from.ownerGhii
+    && a.choices.domains === b.choices.domains && a.choices.opening === b.choices.opening
+    && a.choices.formerOwner === b.choices.formerOwner && (a.note ?? '') === (b.note ?? '')
+    && (a.keepOrganism ?? '') === (b.keepOrganism ?? '') && !!a.fromCustody === !!b.fromCustody;
 }
 
 const keyOf = (appId: string) => `${PREFIX}${appId}`;
@@ -91,22 +109,32 @@ export async function removeOffer(storage: Storage, appId: string): Promise<void
   await storage.pruneMemoryHistory(NS, keyOf(appId), 0);
 }
 
-async function allOffers(storage: Storage, now: number): Promise<AppTransferOffer[]> {
-  const refs = (await storage.listMemoryKeysByPrefix(PREFIX)).filter(r => r.ownerGaii === NS).slice(0, LIST_CAP);
+/**
+ * The open offers that name one account, read by that account: the records whose value holds its GHII
+ * (a coarse filter in storage that may select a namesake's too, never fewer), then `side` decides. The
+ * cap is applied after the filter, so the offers of other accounts never push this account's out of
+ * its own list (F-8d38de4177). An expired offer is removed on the way, as readOffer removes it.
+ */
+async function offersNaming(storage: Storage, ownerGhii: string, side: (o: AppTransferOffer) => boolean, now: number): Promise<AppTransferOffer[]> {
+  const rows = await storage.listAllMemoryByKeyShape(PREFIX, '', { valueContains: ownerGhii });
   const out: AppTransferOffer[] = [];
-  for (const r of refs) {
-    const offer = await readOffer(storage, r.key.slice(PREFIX.length), now);
-    if (offer) out.push(offer);
+  for (const r of rows) {
+    if (r.ownerGaii !== NS) continue;
+    const offer = asOffer(r);
+    if (!offer || !side(offer)) continue;
+    if (Date.parse(offer.expiresAt) <= now) { await removeOffer(storage, offer.appId); continue; }
+    out.push(offer);
+    if (out.length >= LIST_CAP) break;
   }
   return out;
 }
 
 /** The open offers made to one owner (their GHII). */
 export async function listOffersTo(storage: Storage, ownerGhii: string, now = Date.now()): Promise<AppTransferOffer[]> {
-  return (await allOffers(storage, now)).filter(o => o.to.ownerGhii === ownerGhii);
+  return offersNaming(storage, ownerGhii, o => o.to.ownerGhii === ownerGhii, now);
 }
 
 /** The open offers one owner made (their GHII). */
 export async function listOffersFrom(storage: Storage, ownerGhii: string, now = Date.now()): Promise<AppTransferOffer[]> {
-  return (await allOffers(storage, now)).filter(o => o.from.ownerGhii === ownerGhii);
+  return offersNaming(storage, ownerGhii, o => o.from.ownerGhii === ownerGhii, now);
 }

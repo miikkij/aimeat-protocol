@@ -865,6 +865,26 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/schema-pattern.ts :: let :: turnSpentMs": {
+      "count": 1,
+      "reason": "The time this process's main thread spent on timed schema pattern matches in the current turn of its event loop. The bound is per thread by design: a second process has its own thread and its own budget; nothing breaks."
+    },
+    "src/services/schema-pattern.ts :: let :: resetQueued": {
+      "count": 1,
+      "reason": "Whether this process has queued the reset of its own turn budget. Per thread by design; nothing breaks with a second process."
+    },
+    "src/services/schema-pattern.ts :: let :: overBudgetNoted": {
+      "count": 1,
+      "reason": "Whether this process logged that its turn budget ran out, so the log has one line per turn. Per thread; a second process logs its own; nothing breaks."
+    },
+    "src/services/schema-pattern.ts :: let :: scope": {
+      "count": 1,
+      "reason": "The budget of the synchronous validation running now on this thread (withPatternBudget). It lives only while that validation runs; nothing breaks with a second process."
+    },
+    "src/services/schema-pattern.ts :: set :: noted": {
+      "count": 1,
+      "reason": "The stored patterns this process already logged as refused by the safety check, so each is logged once per process. A second process logs each once more; nothing breaks."
+    },
     "src/services/classify-on-write.ts :: let :: classifier": {
       "count": 1,
       "reason": "DEBT"

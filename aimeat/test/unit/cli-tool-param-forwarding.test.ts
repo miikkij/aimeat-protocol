@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-17 — aimeat_app_transfer's offered_at rides only on the accept, measured in
+ *     test/unit/app-transfer-cli-dispatch.test.ts (security review portion 25).
  *   2026-12-17 — The usage watch's four tools are probed on findings, correct, take and review; the other
  *     branches are measured in usage-watch-dispatch.test.ts.
  *   2026-12-15 — aimeat_federation_network's anchor_url, serial, tier and days ride on the anchor actions, measured in federation-network-dispatch.test.ts.
@@ -447,6 +449,10 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
     aimeat_skill_list: {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',
         workspace_id: 'Same condition.',
+    },
+    aimeat_app_transfer: {
+        offered_at: "Conditional, not dropped: it rides only on action='accept', in the body of POST /v1/apps/{appId}/transfer/accept, "
+            + "and the probe holds `action` at 'offer'. The accept is measured in test/unit/app-transfer-cli-dispatch.test.ts.",
     },
     aimeat_app_organism: Object.fromEntries(['app_id', 'group', 'level', 'note'].map(p => [p,
         'Conditional, not dropped: the probe holds `action` at its last value "list", which names no app. '

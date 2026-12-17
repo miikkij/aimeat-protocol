@@ -13,6 +13,11 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-17 — An append reads the app with getAppForWrite and stores its versions in one transaction,
+ *     so a change made to the app meanwhile is carried, not undone; an app gone meanwhile gets no
+ *     version and an entry in errors (F-34f87f51fd).
+ *   2026-12-17 — carriedState moved to services/app/publish-carry.ts, the one list a publish reads too
+ *     (coherence review portion 25, C3). Same columns.
  *   2026-12-17 — An app the restore creates (free name or copy) takes the exposure a first publish
  *     takes: the node's new-app defaults and the label's audience cap (newAppExposure; secaudit 2026-12,
  *     portion 24, C1). It was stored listed and open to anyone. An app the archive marks `protected`
@@ -45,6 +50,7 @@ import { libsWithoutContent, missingLibsMessage } from './cortex/lifecycle.js';
 import { managedIntakeForms } from './app/intake-forms.js';
 import { appFilenameCandidates } from './app/app-ref.js';
 import { firstStoreExposure } from './app/publish-gate.js';
+import { carriedState } from './app/publish-carry.js';
 import { generateAccessCode } from './app/publish-exposure.js';
 
 const APP_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -293,25 +299,6 @@ function restoredManifest(manifest: AppManifest, owner: string, live: AppRecord 
   return out;
 }
 
-/** The moderation and exposure columns a new version of `live` keeps, as a publish keeps them. */
-function carriedState(live: AppRecord): Partial<AppRecord> {
-  return {
-    accessCode: live.accessCode,
-    parked: !!live.parked,
-    community: !!live.parked && !!live.community,
-    access: live.access,
-    forkable: !!live.forkable,
-    operatorHidden: !!live.operatorHidden,
-    operatorHiddenBy: live.operatorHiddenBy,
-    operatorHiddenAt: live.operatorHiddenAt,
-    operatorHideReason: live.operatorHideReason,
-    operatorSeoBlocked: !!live.operatorSeoBlocked,
-    operatorSeoBlockedBy: live.operatorSeoBlockedBy,
-    operatorSeoBlockedAt: live.operatorSeoBlockedAt,
-    operatorSeoBlockReason: live.operatorSeoBlockReason,
-  };
-}
-
 /**
  * The exposure of an app the restore creates (a free name or a copy), as a first publish of the same
  * bytes takes it (services/app/publish-gate.ts firstStoreExposure): the node's new-app defaults for
@@ -501,7 +488,19 @@ export async function restoreAppsBackup(
         // code (services/packages/install/package-managed.ts). `copy` restores it beside the app instead.
         const managed = await managedChangeRefusal(storage, owner, 'app', sel.filename, 'code');
         if (managed) { summary.errors.push({ item: sel.filename, message: `${managed.code}: ${managed.message}` }); continue; }
-        await writeVersions(sel.filename, latest, await storage.getApp(ownerGhii, sel.filename));   // backup versions stack on top
+        // Backup versions stack on top of the app as it is at the write: read under its write lock
+        // (storage getAppForWrite) and stored in the same transaction, so a setting, an operator hide,
+        // a delete or a transfer made meanwhile is carried or reaches the new rows (F-34f87f51fd).
+        const stacked = await storage.transaction(async () => {
+          const live = await storage.getAppForWrite(ownerGhii, sel.filename);
+          if (!live) return false;
+          await writeVersions(sel.filename, live.versionNumber, live);
+          return true;
+        });
+        if (!stacked) {
+          summary.errors.push({ item: sel.filename, message: 'The app left your apps (moved to another owner or deleted) while the backup was being restored, so no version was stacked on it' });
+          continue;
+        }
         summary.apps_appended.push(sel.filename);
       } else if (mode === 'copy') {
         const quota = await appQuotaRefusal(storage, ownerGhii, config);

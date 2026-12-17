@@ -9,6 +9,9 @@
  * @structure appMoveMethods · toIdentity · toFormer
  * @usage Object.assign(PostgresKyselyStorage.prototype, appMoveMethods) in ../index.ts
  * @version-history
+ *   2026-12-17 — moveAppOwnership takes the app's write lock first (../helpers.ts lockAppWrites), so a
+ *     version a publish stores meanwhile moves too instead of staying under the former owner
+ *     (F-34f87f51fd).
  *   v1.1.0 — 2026-12-08 — Custody 'organism'; listAppsInCustody reads one kind; a row reads its organism.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
@@ -16,6 +19,7 @@ import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
 import type { AppFormerName } from '../../../types/app-moves.js';
+import { lockAppWrites } from '../helpers.js';
 
 /** Only `db` and `transaction` are used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Kysely<DB>; transaction<T>(fn: () => Promise<T>): Promise<T> };
@@ -44,6 +48,9 @@ export const appMoveMethods = {
     this: Db, from: { ownerGhii: string; filename: string }, to: { ownerGhii: string; ownerName: string },
   ): Promise<{ versions: number; drafts: number; downloads: number; identity: boolean }> {
     return this.transaction(async () => {
+      // The app's write lock first: a publish in flight commits its new version before the move
+      // reads the rows, and that version moves with the others (F-34f87f51fd).
+      await lockAppWrites(this.db, from.ownerGhii, from.filename);
       const versions = n(await this.db.updateTable('App').set({ ownerGaii: to.ownerGhii, ownerName: to.ownerName })
         .where('ownerGaii', '=', from.ownerGhii).where('filename', '=', from.filename).executeTakeFirst());
       const drafts = n(await this.db.updateTable('AppDraft').set({ ownerGaii: to.ownerGhii, ownerName: to.ownerName })

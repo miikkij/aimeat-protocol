@@ -7,6 +7,8 @@
  *   same way (matching the Mongo/SQLite backends: byteSize = utf8 bytes of the JSON value; searchBlob =
  *   key + tags + recursively-collected scalar values, which the DB turns into the ranked tsvector).
  * @version-history
+ *   2026-12-17 — lockAppWrites: the app's write lock, held by a publish from its read of the live row
+ *     to its commit and taken by every writer of the app's rows (F-34f87f51fd).
  *   2026-12-08 — rowToRecord carries writtenByApp.
  *   2026-11-19 — appIdIs: the app-id compare of the app delete's grant and device removals.
  *   2026-10-18 — scopeListIs: the condition of the scope-list compare-and-swap (check:atomic-writes, boot migrations).
@@ -14,10 +16,25 @@
  *   v1.0.0 — 2026-07-15 — Phase 5: memory-domain mappers + jsonb param helper.
  */
 import { sql } from 'kysely';
-import type { Selectable } from 'kysely';
+import type { Kysely, Selectable } from 'kysely';
 import type { MemoryRecord } from '../../interface.js';
 import type { MemoryMetaRow } from '../../repositories/memory.repository.js';
-import type { Memory } from './db-types.js';
+import type { DB, Memory } from './db-types.js';
+
+/**
+ * Take one app's write lock in the open transaction: a transaction-scoped advisory lock on the owner
+ * and the filename, released at COMMIT or ROLLBACK. An app is several version rows, and a publish adds
+ * one. A read inside a transaction takes no lock here, and an UPDATE of the app's rows that started
+ * before the new row was committed does not see that row, so without this a settings change made
+ * while a publish ran reached only the older rows and was missing from the new latest one
+ * (F-34f87f51fd). A publish holds the lock from its read of the live row to its commit
+ * (getAppForWrite) and every writer of the app's rows takes it first; each writer's own statements
+ * then start after the publish committed and see its row. Outside a transaction the lock would end
+ * with its statement, so a caller runs this inside `transaction()`.
+ */
+export async function lockAppWrites(db: Kysely<DB>, ownerGaii: string, filename: string): Promise<void> {
+  await sql`SELECT pg_advisory_xact_lock(hashtext(${`app-write:${ownerGaii}/${filename}`}))`.execute(db);
+}
 
 /** utf8 byte length of a value's JSON encoding — the stored per-row byteSize (quota accounting). */
 export const byteSize = (value: unknown): number => Buffer.byteLength(JSON.stringify(value ?? null), 'utf8');

@@ -8,6 +8,7 @@
  * @structure registerAppTransferTools(mcp, storage, config, caller)
  * @usage import { registerAppTransferTools } from './app-transfer.js';
  * @version-history
+ *   2026-12-17 — The accept passes offered_at, the offer the recipient read (F-fdcc8dfd91).
  *   v1.1.0 — 2026-12-08 — The offer takes keep_organism (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
@@ -48,7 +49,7 @@ export function registerAppTransferTools(
       case 'preview': return answer(await previewTransfer(deps, ask));
       case 'offer': return answer(await offerTransfer(deps, { ...ask, to: input.to, choices: input.choices, note: input.note, keepOrganism: input.keep_organism }));
       case 'cancel': return answer(await cancelTransfer(deps, ask));
-      case 'accept': return answer(await acceptTransfer(deps, ask));
+      case 'accept': return answer(await acceptTransfer(deps, { ...ask, offeredAt: input.offered_at }));
       case 'decline': return answer(await declineTransfer(deps, ask));
       case 'list': return answer(await listTransfers(deps, { caller: ask.caller }));
       default: return toolError('INVALID_INPUT', 'action is one of preview, offer, cancel, accept, decline, list.');

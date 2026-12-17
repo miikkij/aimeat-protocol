@@ -9,6 +9,7 @@
  * @structure appTransferCliTools[]
  * @usage import { appTransferCliTools } from './tool-call-defs-app-transfer.js';
  * @version-history
+ *   2026-12-17 — The accept forwards offered_at (security review portion 25, F-fdcc8dfd91).
  *   v1.1.0 — 2026-12-08 — The offer forwards keep_organism (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
@@ -28,7 +29,10 @@ export const appTransferCliTools: ConnectCliToolDefinition[] = [
       const at = base(requiredString(input, 'app_id'));
       if (action === 'preview') return client.get(at);
       if (action === 'cancel') return client.delete(at);
-      if (action === 'accept') return client.post(`${at}/accept`, {});
+      if (action === 'accept') {
+        const offeredAt = optionalString(input, 'offered_at');
+        return client.post(`${at}/accept`, offeredAt ? { offered_at: offeredAt } : {});
+      }
       if (action === 'decline') return client.post(`${at}/decline`, {});
       const choices = optionalRecord(input, 'choices');
       const note = optionalString(input, 'note');

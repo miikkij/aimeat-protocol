@@ -10,6 +10,8 @@
  * @structure formerNamesOf · formerRefsOf · hasLicenseUnderAnyName
  * @usage if (await hasLicenseUnderAnyName(storage, buyer, app.ownerGaii, filename)) …
  * @version-history
+ *   2026-12-17 — A licence under a former name counts only when bought at or before the app left that
+ *     name; one sold later belongs to the next app of that name (security review portion 25, F-14919e36d0).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -29,14 +31,16 @@ export async function formerRefsOf(storage: Storage, ownerGhii: string, filename
 
 /**
  * A licence for the app, under its name now or under a name it had: what a buyer bought from a former
- * owner still opens the app.
+ * owner still opens the app. Under a former name only a purchase made while this app held that name
+ * counts (at or before its `movedAt`): the name is free again after the move, and a later app the former
+ * owner publishes under it, with the licences sold for that app, is another app (F-14919e36d0).
  */
 export async function hasLicenseUnderAnyName(
   storage: Storage, buyer: string, ownerGhii: string, filename: string, licenseType?: 'single' | 'lifetime', version?: number,
 ): Promise<boolean> {
   if (await storage.hasValidLicense(buyer, ownerGhii, filename, licenseType, version)) return true;
   for (const n of await formerNamesOf(storage, ownerGhii, filename)) {
-    if (await storage.hasValidLicense(buyer, n.ownerGhii, n.filename, licenseType, version)) return true;
+    if (await storage.hasValidLicense(buyer, n.ownerGhii, n.filename, licenseType, version, n.movedAt)) return true;
   }
   return false;
 }

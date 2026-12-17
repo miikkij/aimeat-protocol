@@ -10,6 +10,11 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-17 — getAppForWrite: the live row read under the app's write lock (../helpers.ts
+ *     lockAppWrites), and every writer of the app's rows (deleteApp, the access code, updateAppMeta, the
+ *     listing, the audience, forking, the operator's hide and search block) takes that lock in its own
+ *     transaction first, so a change made while a publish runs reaches the new version row
+ *     (F-34f87f51fd).
  *   2026-12-17 — A search reads a manifest without a name or a description as not matching, instead
  *     of throwing (CI run 50065983769).
  *   2026-12-17 — deleteAppDraft takes `ifUpdatedAt`: a promotion deletes only the draft it published
@@ -59,11 +64,11 @@ import { newAppId } from '../../../../utils/app-id.js';
 import type { Selectable } from 'kysely';
 import type {
   AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppDraftRecord, AppListOptions, AppForkRecord, AppManifest, AppManifestCortex, AppProtection, AppSeo,
-  AppMarks, AppAuthorship, AppAuthorshipLogEntry, AppLegalKind, AppLegalDoc, AppListing,
+  AppMarks, AppAuthorship, AppAuthorshipLogEntry, AppLegalKind, AppLegalDoc, AppListing, Storage,
 } from '../../../interface.js';
 import type { App, AppDraft, AppFork } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
-import { jsonb } from '../helpers.js';
+import { jsonb, lockAppWrites } from '../helpers.js';
 import { normalizeAppManifestPacing } from '../../../app-manifest-pacing.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
@@ -223,6 +228,73 @@ async function finishAppListing<T extends AppSummaryRecord>(
   return { apps: apps.slice(offset, offset + limit), total };
 }
 
+/** Run `fn` holding the app's write lock (../helpers.ts lockAppWrites), in the caller's transaction or a new one. */
+function underAppLock<T>(s: PostgresKyselyStorage, ownerGaii: string, filename: string, fn: () => Promise<T>): Promise<T> {
+  return s.transaction(async () => {
+    await lockAppWrites(s.db, ownerGaii, filename);
+    return fn();
+  });
+}
+
+type AppMetaPatch = Parameters<Storage['updateAppMeta']>[2];
+
+/** The body of updateAppMeta, run under the app's write lock. */
+async function writeAppMeta(s: PostgresKyselyStorage, ownerGaii: string, filename: string, meta: AppMetaPatch): Promise<boolean> {
+  // Rename/re-describe in place on the LATEST version (the one the catalogue shows). Read the current
+  // manifest, merge only the supplied fields, write it back — the URL (owner/filename) is untouched.
+  const latest = await s.db.selectFrom('App').selectAll().where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).orderBy('versionNumber', 'desc').limit(1).executeTakeFirst();
+  if (!latest) return false;
+  const manifest = { ...(latest.manifest as unknown as AppManifest) };
+  if (meta.name !== undefined) manifest.name = meta.name;
+  if (meta.description !== undefined) manifest.description = meta.description;
+  if (meta.descriptions !== undefined) manifest.descriptions = meta.descriptions;
+  if (meta.protection !== undefined) manifest.protection = meta.protection;
+  if (meta.dataMap !== undefined) manifest.dataMap = meta.dataMap;
+  // MERGED, not replaced: a route flipping the search-visibility switch must not silently drop
+  // the title and keywords the owner wrote on a previous visit.
+  if (meta.seo !== undefined) manifest.seo = { ...manifest.seo, ...meta.seo };
+  // The chrome switches merge like `seo`; the reviewer is one declaration, replaced whole or
+  // withdrawn with null; the log is written as the service assembled it.
+  if (meta.marks !== undefined) manifest.marks = { ...manifest.marks, ...meta.marks };
+  if (meta.authorship !== undefined) {
+    if (meta.authorship === null) delete manifest.authorship;
+    else manifest.authorship = meta.authorship;
+  }
+  if (meta.authorshipLog !== undefined) manifest.authorshipLog = meta.authorshipLog;
+  // Legal pages merge per kind: a document replaces that kind, null removes it, absent leaves it.
+  if (meta.legal !== undefined) manifest.legal = mergeLegal(manifest.legal, meta.legal);
+  // Agent-Bundled Apps: replace the crew-def section in place (null clears it).
+  if (meta.cortex !== undefined) {
+    if (meta.cortex === null || !meta.cortex.agents?.length) delete manifest.cortex;
+    else manifest.cortex = meta.cortex;
+  }
+  // The design spec's stamp: replaced whole by every write of the spec, taken off with null.
+  if (meta.designSpec !== undefined) {
+    if (meta.designSpec === null) delete manifest.designSpec;
+    else manifest.designSpec = meta.designSpec;
+  }
+  // The owner's "show the screenshot to everyone": stored only when on.
+  if (meta.screenshotPublic !== undefined) {
+    if (meta.screenshotPublic === true) manifest.screenshotPublic = true;
+    else delete manifest.screenshotPublic;
+  }
+  // The owner's "no invitation to the tour": stored only when on.
+  if (meta.tourInviteOff !== undefined) {
+    if (meta.tourInviteOff === true) manifest.tourInviteOff = true;
+    else delete manifest.tourInviteOff;
+  }
+  // The owner's text about the app: replaced whole, taken off with null.
+  if (meta.about !== undefined) {
+    if (meta.about === null) delete manifest.about;
+    else manifest.about = meta.about;
+  }
+  await s.db.updateTable('App')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .set({ manifest: jsonb(manifest) } as any)
+    .where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).where('versionNumber', '=', latest.versionNumber).execute();
+  return true;
+}
+
 export const appMethods = {
   // ── App Catalog ──
   async createApp(this: PostgresKyselyStorage, record: AppRecord): Promise<AppRecord> {
@@ -330,6 +402,15 @@ export const appMethods = {
     return r ? toApp(r) : null;
   },
 
+  async getAppForWrite(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<AppRecord | null> {
+    // Inside the caller's transaction (joined): the lock is held until it ends, and the read is a new
+    // statement after the lock, so it sees every change committed before the lock was granted.
+    return this.transaction(async () => {
+      await lockAppWrites(this.db, ownerGaii, filename);
+      return this.getApp(ownerGaii, filename);
+    });
+  },
+
   async getAppByOwnerName(this: PostgresKyselyStorage, ownerName: string, filename: string, version?: number): Promise<AppRecord | null> {
     let q = this.db.selectFrom('App').selectAll().where('ownerName', '=', ownerName).where('filename', '=', filename);
     if (version !== undefined) q = q.where('versionNumber', '=', version);
@@ -429,18 +510,22 @@ export const appMethods = {
   },
 
   async deleteApp(this: PostgresKyselyStorage, ownerGaii: string, filename: string, version?: number): Promise<boolean> {
-    if (version !== undefined) {
-      const r = await this.db.deleteFrom('App').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).where('versionNumber', '=', version).executeTakeFirst();
+    return underAppLock(this, ownerGaii, filename, async () => {
+      if (version !== undefined) {
+        const r = await this.db.deleteFrom('App').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).where('versionNumber', '=', version).executeTakeFirst();
+        return Number(r.numDeletedRows ?? 0) > 0;
+      }
+      const r = await this.db.deleteFrom('App').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+      await this.db.deleteFrom('AppDownload').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).execute();
       return Number(r.numDeletedRows ?? 0) > 0;
-    }
-    const r = await this.db.deleteFrom('App').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
-    await this.db.deleteFrom('AppDownload').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).execute();
-    return Number(r.numDeletedRows ?? 0) > 0;
+    });
   },
 
   async updateAppAccessCode(this: PostgresKyselyStorage, ownerGaii: string, filename: string, accessCode?: string): Promise<boolean> {
-    const r = await this.db.updateTable('App').set({ accessCode: accessCode ?? null }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
-    return Number(r.numUpdatedRows ?? 0) > 0;
+    return underAppLock(this, ownerGaii, filename, async () => {
+      const r = await this.db.updateTable('App').set({ accessCode: accessCode ?? null }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    });
   },
 
   async updateAppMeta(
@@ -456,77 +541,33 @@ export const appMethods = {
       about?: AppManifest['about'] | null;
     },
   ): Promise<boolean> {
-    // Rename/re-describe in place on the LATEST version (the one the catalogue shows). Read the current
-    // manifest, merge only the supplied fields, write it back — the URL (owner/filename) is untouched.
-    const latest = await this.db.selectFrom('App').selectAll().where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).orderBy('versionNumber', 'desc').limit(1).executeTakeFirst();
-    if (!latest) return false;
-    const manifest = { ...(latest.manifest as unknown as AppManifest) };
-    if (meta.name !== undefined) manifest.name = meta.name;
-    if (meta.description !== undefined) manifest.description = meta.description;
-    if (meta.descriptions !== undefined) manifest.descriptions = meta.descriptions;
-    if (meta.protection !== undefined) manifest.protection = meta.protection;
-    if (meta.dataMap !== undefined) manifest.dataMap = meta.dataMap;
-    // MERGED, not replaced: a route flipping the search-visibility switch must not silently drop
-    // the title and keywords the owner wrote on a previous visit.
-    if (meta.seo !== undefined) manifest.seo = { ...manifest.seo, ...meta.seo };
-    // The chrome switches merge like `seo`; the reviewer is one declaration, replaced whole or
-    // withdrawn with null; the log is written as the service assembled it.
-    if (meta.marks !== undefined) manifest.marks = { ...manifest.marks, ...meta.marks };
-    if (meta.authorship !== undefined) {
-      if (meta.authorship === null) delete manifest.authorship;
-      else manifest.authorship = meta.authorship;
-    }
-    if (meta.authorshipLog !== undefined) manifest.authorshipLog = meta.authorshipLog;
-    // Legal pages merge per kind: a document replaces that kind, null removes it, absent leaves it.
-    if (meta.legal !== undefined) manifest.legal = mergeLegal(manifest.legal, meta.legal);
-    // Agent-Bundled Apps: replace the crew-def section in place (null clears it).
-    if (meta.cortex !== undefined) {
-      if (meta.cortex === null || !meta.cortex.agents?.length) delete manifest.cortex;
-      else manifest.cortex = meta.cortex;
-    }
-    // The design spec's stamp: replaced whole by every write of the spec, taken off with null.
-    if (meta.designSpec !== undefined) {
-      if (meta.designSpec === null) delete manifest.designSpec;
-      else manifest.designSpec = meta.designSpec;
-    }
-    // The owner's "show the screenshot to everyone": stored only when on.
-    if (meta.screenshotPublic !== undefined) {
-      if (meta.screenshotPublic === true) manifest.screenshotPublic = true;
-      else delete manifest.screenshotPublic;
-    }
-    // The owner's "no invitation to the tour": stored only when on.
-    if (meta.tourInviteOff !== undefined) {
-      if (meta.tourInviteOff === true) manifest.tourInviteOff = true;
-      else delete manifest.tourInviteOff;
-    }
-    // The owner's text about the app: replaced whole, taken off with null.
-    if (meta.about !== undefined) {
-      if (meta.about === null) delete manifest.about;
-      else manifest.about = meta.about;
-    }
-    await this.db.updateTable('App')
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .set({ manifest: jsonb(manifest) } as any)
-      .where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).where('versionNumber', '=', latest.versionNumber).execute();
-    return true;
+    // Under the app's write lock: the latest row is read after a publish in flight committed, so the
+    // merge lands on the new version and not on the one before it.
+    return underAppLock(this, ownerGaii, filename, () => writeAppMeta(this, ownerGaii, filename, meta));
   },
 
   async setAppListing(this: PostgresKyselyStorage, ownerGaii: string, filename: string, listing: AppListing): Promise<boolean> {
     // The listing applies to the whole app — flag every version row, both columns in one write.
-    const r = await this.db.updateTable('App').set({ parked: listing !== 'listed', community: listing === 'community' }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
-    return Number(r.numUpdatedRows ?? 0) > 0;
+    return underAppLock(this, ownerGaii, filename, async () => {
+      const r = await this.db.updateTable('App').set({ parked: listing !== 'listed', community: listing === 'community' }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    });
   },
 
   async setAppAccess(this: PostgresKyselyStorage, ownerGaii: string, filename: string, access: string | null): Promise<boolean> {
     // Who may open the app applies to the whole app — every version row. Stored as given.
-    const r = await this.db.updateTable('App').set({ access }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
-    return Number(r.numUpdatedRows ?? 0) > 0;
+    return underAppLock(this, ownerGaii, filename, async () => {
+      const r = await this.db.updateTable('App').set({ access }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    });
   },
 
   async setAppForkable(this: PostgresKyselyStorage, ownerGaii: string, filename: string, forkable: boolean): Promise<boolean> {
     // Fork-permission applies to the whole app — flag every version row.
-    const r = await this.db.updateTable('App').set({ forkable }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
-    return Number(r.numUpdatedRows ?? 0) > 0;
+    return underAppLock(this, ownerGaii, filename, async () => {
+      const r = await this.db.updateTable('App').set({ forkable }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    });
   },
 
   async setAppOperatorHidden(
@@ -535,13 +576,15 @@ export const appMethods = {
   ): Promise<boolean> {
     // Operator moderation applies to the whole app — flag every version row. On un-hide, clear the
     // audit fields so a stale "hidden by" never lingers.
-    const r = await this.db.updateTable('App').set({
-      operatorHidden: hidden,
-      operatorHiddenBy: hidden ? (meta?.by ?? null) : null,
-      operatorHiddenAt: hidden ? (meta?.at ? new Date(meta.at) : null) : null,
-      operatorHideReason: hidden ? (meta?.reason ?? null) : null,
-    }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
-    return Number(r.numUpdatedRows ?? 0) > 0;
+    return underAppLock(this, ownerGaii, filename, async () => {
+      const r = await this.db.updateTable('App').set({
+        operatorHidden: hidden,
+        operatorHiddenBy: hidden ? (meta?.by ?? null) : null,
+        operatorHiddenAt: hidden ? (meta?.at ? new Date(meta.at) : null) : null,
+        operatorHideReason: hidden ? (meta?.reason ?? null) : null,
+      }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    });
   },
 
   async setAppOperatorSeoBlocked(
@@ -550,13 +593,15 @@ export const appMethods = {
   ): Promise<boolean> {
     // Applies to the whole app — flag every version row, as the other three do. On unblock, clear
     // the audit fields so a stale "blocked by" never lingers next to a live app.
-    const r = await this.db.updateTable('App').set({
-      operatorSeoBlocked: blocked,
-      operatorSeoBlockedBy: blocked ? (meta?.by ?? null) : null,
-      operatorSeoBlockedAt: blocked ? (meta?.at ? new Date(meta.at) : null) : null,
-      operatorSeoBlockReason: blocked ? (meta?.reason ?? null) : null,
-    }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
-    return Number(r.numUpdatedRows ?? 0) > 0;
+    return underAppLock(this, ownerGaii, filename, async () => {
+      const r = await this.db.updateTable('App').set({
+        operatorSeoBlocked: blocked,
+        operatorSeoBlockedBy: blocked ? (meta?.by ?? null) : null,
+        operatorSeoBlockedAt: blocked ? (meta?.at ? new Date(meta.at) : null) : null,
+        operatorSeoBlockReason: blocked ? (meta?.reason ?? null) : null,
+      }).where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+      return Number(r.numUpdatedRows ?? 0) > 0;
+    });
   },
 
   async getAppDownloads(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<number> {

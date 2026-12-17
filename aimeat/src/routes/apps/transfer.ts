@@ -10,6 +10,8 @@
  * @structure appTransferRouter(config, storage)
  * @usage app.use(appTransferRouter(config, storage)); // before the apps routers
  * @version-history
+ *   2026-12-17 — The accept takes `offered_at`, the offer the recipient read (F-fdcc8dfd91); an offer
+ *     counts in the named limit apps.transfer-offer, 10 a minute per caller (F-fec0967db1).
  *   v1.1.0 — 2026-12-08 — An offer takes `keep_organism` (an organism's app given out of the organism
  *     with false; app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
@@ -22,6 +24,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth } from '../../auth/middleware.js';
 import { callerOf } from '../../middleware/caller.js';
 import { validateBody } from '../../models/schemas.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
 import {
   offerTransfer, cancelTransfer, declineTransfer, acceptTransfer, listTransfers, previewTransfer, type TransferRefusal,
 } from '../../services/app/transfer/service.js';
@@ -39,8 +42,11 @@ const OfferSchema = z.object({
   keep_organism: z.boolean().optional(),
 }).strict();
 
-/** An accept or a decline carries no body of its own; an empty object is all it takes. */
+/** A decline carries no body of its own; an empty object is all it takes. */
 const EmptySchema = z.object({}).strict().optional();
+
+/** An accept names the offer the recipient read, by its offered_at (F-fdcc8dfd91); without it, an offer never changed. */
+const AcceptSchema = z.object({ offered_at: z.string().min(1).max(64).optional() }).strict().optional();
 
 export function appTransferRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -57,7 +63,11 @@ export function appTransferRouter(config: AimeatConfig, storage: Storage): Route
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/transfer', requireAuth(), validateBody(OfferSchema, config.nodeId), async (req, res) => {
+  // Each offer tells the named account, so offers are counted per caller; the MCP twin's offer counts in
+  // the same limit (mcp/area-rate-limit.ts; security review portion 25, F-fec0967db1).
+  const offerLimit = rateLimit({ windowMs: 60_000, max: 10 }, undefined, 'apps.transfer-offer');
+
+  router.post('/v1/apps/:appId/transfer', requireAuth(), offerLimit, validateBody(OfferSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof OfferSchema> }).validated;
     const out = await offerTransfer(deps, { ...ask(req), to: body.to, choices: body.choices, note: body.note, keepOrganism: body.keep_organism });
     if (!out.ok) return refuse(res, out);
@@ -70,8 +80,9 @@ export function appTransferRouter(config: AimeatConfig, storage: Storage): Route
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/transfer/accept', requireAuth(), validateBody(EmptySchema, config.nodeId), async (req, res) => {
-    const out = await acceptTransfer(deps, ask(req));
+  router.post('/v1/apps/:appId/transfer/accept', requireAuth(), validateBody(AcceptSchema, config.nodeId), async (req, res) => {
+    const body = (req as Request & { validated?: z.infer<typeof AcceptSchema> }).validated;
+    const out = await acceptTransfer(deps, { ...ask(req), offeredAt: body?.offered_at });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
   });

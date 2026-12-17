@@ -8,6 +8,10 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-17 — Both validators compile a schema's patterns with schemaRegExp (services/schema-pattern.ts):
+ *     a short input runs natively and a longer one, or any input of a pattern stored with an unsafe
+ *     shape, under a time limit; validateSchemaItself refuses such a shape with SCHEMA_PATTERN_UNSAFE
+ *     (secaudit 2026-12, portion 25, F-266b9b6454).
  *   2026-12-13 — explainStrictClose() folds the extra fields a strict lock closed into one refusal that
  *     names them all and says once what the writer can do; it named a schemaMode "open" no tool takes.
  *   2026-12-08 — fromCache returns a cached entry only when it is a function (CodeQL alerts 1865-1867).
@@ -48,6 +52,7 @@ import { logger } from '../utils/logger.js';
 import { registerInputFormats } from './input-formats.js';
 import type { AudienceAuth } from './audience.js';
 import { csmLockHiddenFromWriter } from './csm/readers.js';
+import { schemaPatternRefusal, schemaRegExp, withPatternBudget } from './schema-pattern.js';
 
 // CJS-ESM interop: ajv and ajv-formats are CJS packages
 const require = createRequire(import.meta.url);
@@ -59,8 +64,12 @@ const formatsPkg = require('ajv-formats');
 const AjvClass = ajvPkg.default ?? ajvPkg;
 const addFormats = formatsPkg.default ?? formatsPkg;
 
- 
-const ajv = new AjvClass({ allErrors: true, verbose: true }) as {
+
+// Every `pattern`, `patternProperties` key and `propertyNames` pattern a schema holds is compiled by
+// schemaRegExp (services/schema-pattern.ts), not by a native RegExp: a schema is written by one account
+// and run against what another sends, and a pattern with a nested repeat held the main thread for
+// seconds on 30 characters (F-266b9b6454). Both validators below take it.
+const ajv = new AjvClass({ allErrors: true, verbose: true, code: { regExp: schemaRegExp } }) as {
   compile: (schema: object) => ValidateFunction;
   addKeyword: (def: Record<string, unknown>) => void;
   addFormat: (name: string, format: { type: 'string'; validate: (value: string) => boolean }) => void;
@@ -76,7 +85,7 @@ registerInputFormats(ajv);
 // The same validator without allErrors: it stops at the first violation, so its cost does not grow
 // with the number of things wrong in the value. See getFirstErrorValidator for why the untrusted
 // door asks this one first.
-const ajvFirstError = new AjvClass({ allErrors: false, verbose: true }) as {
+const ajvFirstError = new AjvClass({ allErrors: false, verbose: true, code: { regExp: schemaRegExp } }) as {
   compile: (schema: object) => ValidateFunction;
   addKeyword: (def: Record<string, unknown>) => void;
   addFormat: (name: string, format: { type: 'string'; validate: (value: string) => boolean }) => void;
@@ -204,25 +213,28 @@ export function validateValueAgainstSchema(
   if (exceedsMaxDepth(value, 64)) {
     return { ok: false, errors: ['/ value is nested too deeply (max 64 levels)'] };
   }
-  if (first(value) as boolean) return { ok: true };
+  // One share of timed pattern matching for both passes over this value (services/schema-pattern.ts).
+  return withPatternBudget(() => {
+    if (first(value) as boolean) return { ok: true };
 
-  // It is wrong, so the caller wants to know everything that is wrong with it — but only for a
-  // value small enough that the answer cannot be turned into a denial of service. Above the
-  // ceiling the first violation is what comes back, with a line saying the rest was not counted.
-  const firstViolations = toViolations(first.errors);
-  if (sizeOf(value) > FULL_ERRORS_MAX_BYTES) {
-    return {
-      ok: false,
-      errors: [...firstViolations.map(v => `${v.path} ${v.message}`),
-        `(only the first violation is listed: the value is over ${FULL_ERRORS_MAX_BYTES / 1024} kB)`],
-      violations: firstViolations,
-    };
-  }
-  const validate = getValidator(schema);
-  const ok = validate(value) as boolean;
-  if (ok) return { ok: true };
-  const violations = toViolations(validate.errors);
-  return { ok: false, errors: violations.map(v => `${v.path} ${v.message}`), violations };
+    // It is wrong, so the caller wants to know everything that is wrong with it — but only for a
+    // value small enough that the answer cannot be turned into a denial of service. Above the
+    // ceiling the first violation is what comes back, with a line saying the rest was not counted.
+    const firstViolations = toViolations(first.errors);
+    if (sizeOf(value) > FULL_ERRORS_MAX_BYTES) {
+      return {
+        ok: false,
+        errors: [...firstViolations.map(v => `${v.path} ${v.message}`),
+          `(only the first violation is listed: the value is over ${FULL_ERRORS_MAX_BYTES / 1024} kB)`],
+        violations: firstViolations,
+      };
+    }
+    const validate = getValidator(schema);
+    const ok = validate(value) as boolean;
+    if (ok) return { ok: true };
+    const violations = toViolations(validate.errors);
+    return { ok: false, errors: violations.map(v => `${v.path} ${v.message}`), violations };
+  });
 }
 
 /**
@@ -364,7 +376,7 @@ export async function validateMemoryWrite(
   }
 
   const validate = getValidator(schemaToValidate);
-  const isValid = validate(value);
+  const isValid = withPatternBudget(() => validate(value));
 
   getStats()?.increment('schema_validations');
   if (!isValid) getStats()?.increment('schema_validation_failures');
@@ -401,11 +413,18 @@ export function exceedsMaxDepth(value: unknown, max: number): boolean {
   return false;
 }
 
+/**
+ * Why a schema may not be stored, or null: it does not compile, or it holds a pattern whose shape can
+ * take exponential time (SCHEMA_PATTERN_UNSAFE, services/schema-pattern.ts). Asked where a schema is
+ * written (a lock on a key, an app's workspace schemas and config, an AI function), never where a
+ * stored one runs: a stored pattern keeps compiling and runs under a time limit.
+ */
 export function validateSchemaItself(schema: Record<string, unknown>): string | null {
   try {
     ajv.compile(schema);
-    return null;
   } catch (err: unknown) {
     return (err as Error).message;
   }
+  const unsafe = schemaPatternRefusal(schema);
+  return unsafe ? `${unsafe.code}: ${unsafe.message}` : null;
 }

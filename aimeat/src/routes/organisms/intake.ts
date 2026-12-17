@@ -19,6 +19,8 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-17 — namesTheSchemaRefuses compiles the lock's patternProperties keys with the validator's
+ *     engine, schemaRegExp (secaudit 2026-12, portion 25, coherence review C1).
  *   2026-12-16 — A stored submission's answer names the fields the form did not take
  *     (`ignored_fields`, only when there are some): the node already dropped them, and said nothing
  *     (pitfall review 2026-12-16, appdev pitfall intake-form-drops-fields-its-list-lacks).
@@ -88,6 +90,7 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
+import { schemaRegExp, type SchemaRegExp } from '../../services/schema-pattern.js';
 import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
 import { readWorkspaceMetaRecord, workspaceMetaReader } from '../../services/workspace/meta.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/fenced-space.js';
@@ -199,10 +202,12 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
     const closed = schema.additionalProperties === false || (lock.schemaMode === 'strict' && schema.type === 'object');
     if (!closed) return [];
     const listed = new Set(Object.keys((schema.properties as Record<string, unknown> | undefined) ?? {}));
-    const patterns: RegExp[] = [];
+    const patterns: SchemaRegExp[] = [];
     for (const p of Object.keys((schema.patternProperties as Record<string, unknown> | undefined) ?? {})) {
+      // The validator's own engine (services/schema-pattern.ts), so this answer is the one the submit
+      // gets, and a pattern with a shape that can take exponential time runs under a time limit here too.
       // A pattern this engine cannot compile cannot admit a name at submit time either, so it admits none here.
-      try { patterns.push(new RegExp(p, 'u')); } catch (err) { logger.warn('intake form: uncompilable patternProperties key admits nothing', { namespace, pattern: p, error: String(err) }); }
+      try { patterns.push(schemaRegExp(p, 'u')); } catch (err) { logger.warn('intake form: uncompilable patternProperties key admits nothing', { namespace, pattern: p, error: String(err) }); }
     }
     return [...new Set(names)].filter(n => !listed.has(n) && !patterns.some(re => re.test(n)));
   }

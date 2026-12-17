@@ -8,6 +8,8 @@
  * @structure parseCortexManifest() entry point; validate*Component() per type; validateNamespaceOwnership().
  * @usage import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
  * @version-history
+ *   2026-12-17 — A schema component whose pattern has a shape that can take exponential time is a
+ *     validation error (SCHEMA_PATTERN_UNSAFE, secaudit 2026-12, portion 25, F-266b9b6454).
  *   v1.2.0 — 2026-09-13 — A lib component's `api_surface` that is not a string, and `exports` that is
  *     not a list of strings, are validation errors naming the field. A list-shaped api_surface threw
  *     "apiSurface.trim is not a function" and the install failed as a processing error.
@@ -18,6 +20,7 @@
  */
 import { parse as parseYaml } from 'yaml';
 import { createRequire } from 'node:module';
+import { schemaPatternRefusal } from '../schema-pattern.js';
 import type {
   CortexExtensionRecord,
   CortexComponent,
@@ -262,6 +265,13 @@ function validateSchemaComponent(
     ajv.compile(comp.schema);
   } catch (err) {
     warnings.push(`components[${index}]: embedded JSON Schema has issues: ${(err as Error).message}`);
+  }
+  // The schema becomes a lock that every write under its key runs (F-266b9b6454): a pattern with a
+  // shape that can take exponential time is an error, with its reason (services/schema-pattern.ts).
+  const unsafe = schemaPatternRefusal(comp.schema, `components[${index}]: the schema`);
+  if (unsafe) {
+    errors.push(`${unsafe.code}: ${unsafe.message}`);
+    return;
   }
 
   components.push(comp as CortexSchemaComponent);

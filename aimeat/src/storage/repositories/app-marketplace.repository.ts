@@ -11,6 +11,7 @@
  *   - hasValidLicense(): license validity check for a buyer/seller/filename pair
  *
  * @version-history
+ *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
  *   2026-10-15 — hasValidLicense takes the version being served: a single licence covers it only when bought at that version or later (feature-list audit #110).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
@@ -21,6 +22,10 @@ export interface AppMarketplaceRepository {
     getAppPurchase(transactionId: string): Promise<AppPurchaseRecord | null>;
     listAppPurchasesByBuyer(buyerGaii: string): Promise<AppPurchaseRecord[]>;
     listAppPurchasesBySeller(sellerGaii: string): Promise<AppPurchaseRecord[]>;
-    /** A lifetime licence covers every version. A single one, given versionNumber, covers that version only when bought at it or later. */
-    hasValidLicense(buyerGaii: string, sellerGaii: string, filename: string, licenseType?: 'single' | 'lifetime', versionNumber?: number): Promise<boolean>;
+    /**
+     * A lifetime licence covers every version. A single one, given versionNumber, covers that version only when bought at it or later.
+     * `purchasedUntil` (ISO 8601) counts only purchases made at or before that time: a licence under a name an app had
+     * before a move, which a later app of the same name must not inherit (services/app/transfer/former-names.ts).
+     */
+    hasValidLicense(buyerGaii: string, sellerGaii: string, filename: string, licenseType?: 'single' | 'lifetime', versionNumber?: number, purchasedUntil?: string): Promise<boolean>;
 }
