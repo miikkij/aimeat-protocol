@@ -236,6 +236,8 @@ async function run() {
         const other = await addAgent(b.owner, b.token, ['organism:read', 'catalogue:read']);
         const theirs = await invoke(other.token, 'aimeat_organism_list', {});
         assert(theirs.status === 200 && !names(theirs).includes(name), `another owner's agent does not list it: ${JSON.stringify(names(theirs))}`);
+        const back = await json(`/v1/organisms/${made.body.data.organism.id}`, { headers: auth(a.token) });
+        assert(back.status === 200 && back.body.data.organism.visibility === 'private', `the organism stays private: ${back.status} ${JSON.stringify(back.body?.data?.organism?.visibility)}`);
     });
 
     // ── the edges ─────────────────────────────────────────────────────────────
