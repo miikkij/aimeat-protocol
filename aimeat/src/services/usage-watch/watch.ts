@@ -21,6 +21,8 @@
  * @structure configureUsageWatch · ingestWatchEvent · watchStatus · currentRules · resetUsageWatchForTest ·
  *   watchContext
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A new finding goes out through the security export (export.ts), and a
+ *     transport that stops delivering comes back as the signal export_failed (H2).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import { randomBytes } from 'node:crypto';
@@ -33,6 +35,7 @@ import { onUsageRecorded } from '../usage/usage-buffer.js';
 import { onAuthFailureRecorded } from '../auth-audit.js';
 import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput, type WatchContext } from './events.js';
 import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-store.js';
+import { exportFinding, watchExportFailures } from './export.js';
 import { describeWindow, effectiveRules, judged, matches as matchesRule, RuleCounter, type Trigger } from './rules-engine.js';
 import type { WatchEvent, WatchFinding, WatchRule } from './types.js';
 
@@ -50,6 +53,7 @@ const active = new Map<string, { finding: WatchFinding; until: number }>();
 const stats = { events: 0, matched: 0, findings: 0, updated: 0, errors: 0, last_event_at: '', last_error: '' };
 let offUsage: (() => void) | null = null;
 let offRefusal: (() => void) | null = null;
+let offExport: (() => void) | null = null;
 
 /** The context events are made in: the node, the address precision and the known sources, read now. */
 export function watchContext(config: WatchConfig): WatchContext {
@@ -146,6 +150,8 @@ function onTrigger(config: WatchConfig, t: Trigger): void {
   if (active.size > 20_000) active.delete(active.keys().next().value as string);
   stats.findings++;
   queueFinding(finding);
+  // A finding that grows inside its window is not sent again: the SOC has its id from the first.
+  exportFinding(config, finding, 'new');
 }
 
 /**
@@ -225,6 +231,8 @@ export function configureUsageWatch(config: WatchConfig, storage: Storage): void
   startFindingsFlush(storage, config.nodeId, () => bound?.usageWatchRetentionDays ?? 14);
   offUsage?.();
   offRefusal?.();
+  offExport?.();
+  offExport = watchExportFailures(watchSignal);
   offUsage = onUsageRecorded(call => {
     if (!watchTracking()) return;
     ingest(() => fromUsageCall(watchContext(config), call, currentClient()));

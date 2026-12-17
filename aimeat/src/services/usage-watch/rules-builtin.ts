@@ -250,6 +250,13 @@ export const BUILTIN_RULES: readonly WatchRule[] = [
     correlation: { type: 'event_count', group_by: ['actor'], timespan: 60, gte: 1 },
   },
   {
+    id: 'uw-export-broken', title: 'The security export stopped reaching its receiver', kind: 12, class: 'suspicious', severity: 'high',
+    reason: 'The security export could not deliver its events to the receiver it is set to, so the organisation\'s monitoring is not getting them.',
+    tags: { attack: ['T1562.006'], appsensor: ['AE4'] },
+    detection: { selection: { stream: 'signal', act: 'watch_config', code: 'export_failed' } },
+    correlation: { type: 'event_count', group_by: ['target'], timespan: 600, gte: 1 },
+  },
+  {
     id: 'uw-incident-deleted', title: 'A security incident was deleted', kind: 12, class: 'suspicious', severity: 'medium',
     reason: 'A security incident and the evidence kept with it were deleted.',
     tags: { attack: ['T1070'] },

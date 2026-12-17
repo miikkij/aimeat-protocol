@@ -1,6 +1,6 @@
 # 10 Logging and monitoring
 
-> Checked against AIMEAT node 4.7.0 (commit e65f30b69) on 2026-12-16. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.7.0 (commit 42086b81c) on 2026-12-17. Maintained with the code: see the README for how.
 
 This page is for the sysadmin and the SOC that must watch a node. It lists what the node records, where each record lives and how long it is kept, what the process log looks like and what it masks, how to get the records into a SIEM, which health and metrics endpoints exist, what to alert on, and which compliance reports the node keeps. The operator's own monitoring guide is [aimeat/docs/observability-guide.md](../../aimeat/docs/observability-guide.md); health checks are in [Production deployment](../operations/production-deployment.md#health-checks).
 
@@ -24,6 +24,7 @@ This page is for the sysadmin and the SOC that must watch a node. It lists what 
 | **Hook calls** | Each call to a bound hook and what came back | Database | `aimeat_admin_hooks`, admin Hooks tab | `aimeat/src/services/hooks.ts` |
 | **Rate limit hits** | Counted per tier; the caller gets 429. Not written as a log line per hit | Counters | `/v1/metrics`, `/v1/stats` | `aimeat/src/middleware/rate-limit.ts`, [observability guide](../../aimeat/docs/observability-guide.md) |
 | **Sign-in guessing** | Tarpit delays and blocks are written to the refusal log; reaching the block threshold writes a warning to the process log; counters `login_tarpit_delayed_total`, `login_tarpit_blocked_total` | Refusal log, process log, counters | as above | `aimeat/src/middleware/login-tarpit.ts`, [Incident response](../security/incident-response.md) |
+| **Usage watch findings** | Off by default (`AIMEAT_USAGE_WATCH`). On, the node judges every act it already records (the trail, the refusal log, 404 and 429 answers, and signals from registration, outgoing mail, app publishing, content risk marks, payments, exports and the watch's own settings) against rules kept as settings, and records a finding: the rule, its class and severity, the caller, the account, the source network, the reason with its numbers, up to 20 evidence lines that point to the original records, and the MITRE ATT&CK, ATLAS and OWASP LLM ids. Shadow mode records and does nothing else. Reading a finding or a timeline is itself written to the operator's usage stream | One record a day in the node's own namespace | Admin Security page, `GET /v1/admin/usage-watch`, `aimeat_admin_usage_watch`, `aimeat_admin_usage_watch_decide`; a confirmed finding becomes a security incident of type `usage_watch` | `aimeat/src/services/usage-watch/`, `aimeat/src/routes/admin/usage-watch.ts` |
 
 Faults: an MCP tool that failed inside the node logs `[mcp-fault]`, a REST request that failed inside the node logs `[500]`, each with the request id the caller was shown ([Incident response](../security/incident-response.md)).
 
@@ -33,6 +34,8 @@ Faults: an MCP tool that failed inside the node logs `[mcp-fault]`, a REST reque
 |---|---|---|---|
 | Process log | whatever journald or the container runtime keeps | outside the node | `aimeat/deploy/aimeat.service` |
 | Refusal log | rotates at 5 MiB and keeps one older generation | `AIMEAT_AUTH_LOG_MAX_BYTES` | `aimeat/src/config/security.ts` |
+| Usage watch findings | 14 days, then the day's record expires by itself; a finding confirmed as an incident stays with the incident until the operator deletes it | `AIMEAT_USAGE_WATCH_RETENTION_DAYS` (1 to 365) | `aimeat/src/config/usage-watch.ts`, `aimeat/src/services/usage-watch/findings-store.ts` |
+| Source addresses in the refusal log, the SIEM export and the usage watch | written with as many leading bits as set; by default the whole address | `AIMEAT_IP_PRECISION_V4` (8 to 32), `AIMEAT_IP_PRECISION_V6` (16 to 128) | `aimeat/src/utils/ip-precision.ts` |
 | Consent audit | 365 days | `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS` (1 to 3650) | `aimeat/src/config/data-access.ts` |
 | Classification audit | 365 days, or none (keep all) | the classification policy's audit retention | `aimeat/src/services/core-jobs.ts` |
 | Account events | the newest 100 per account in the live window, of which one app's own events hold at most a fifth; older ones are archived, not deleted | `AIMEAT_ACCOUNT_EVENT_WINDOW` | `aimeat/src/services/account/events.ts` |
@@ -59,7 +62,7 @@ Records in the database are in every database backup, so the backup retention in
 
 ## Export to a SIEM
 
-The node pushes its security events to your SIEM as they happen, as syslog lines (RFC 5424 over UDP or TCP, facility 13 log audit) to `AIMEAT_SIEM_SYSLOG` and as OTLP log records (JSON over HTTP) to `AIMEAT_SIEM_OTLP_URL`. Both are off while empty, and both can be changed on the admin Config page without a restart (`aimeat/src/services/node-admin/siem-export.ts`). An event contains names, codes, routes and ids, never a record's content and never a credential (a refusal contains the same truncated digest as the refusal log). A collector that is down never slows or refuses a request: the events are dropped and the process log warns once. A Wazuh decoder and rules for the syslog stream are in [SIEM and Wazuh](../operations/siem-wazuh.md).
+The node pushes its security events to your SIEM as they happen, as syslog lines (RFC 5424 over UDP or TCP, facility 13 log audit) to `AIMEAT_SIEM_SYSLOG`, as OTLP log records (JSON over HTTP) to `AIMEAT_SIEM_OTLP_URL`, and as a JSON batch a second to an HTTPS webhook `AIMEAT_SIEM_WEBHOOK_URL`, signed with HMAC-SHA256 under `AIMEAT_SIEM_WEBHOOK_SECRET` when one is set. Each is off while empty, and each can be changed on the admin Config page without a restart (`aimeat/src/services/node-admin/siem-export.ts`). `AIMEAT_SIEM_FORMAT` picks the shape of each event: the node's own JSON (default), OCSF 1.9.0, Elastic Common Schema 9.4.0, or a CEF line, which Microsoft Sentinel reads through the Azure Monitor Agent (`aimeat/src/services/node-admin/siem-formats.ts`). An event contains names, codes, routes and ids, never a record's content and never a credential (a refusal contains the same truncated digest as the refusal log). A collector that is down never slows or refuses a request: the events are dropped and the process log warns once; with the usage watch on, a failed transport is also recorded as a finding. A Wazuh decoder and rules for the syslog stream, tested on Wazuh 4.14.8, and the Sentinel fields are in [SIEM and Wazuh](../operations/siem-wazuh.md).
 
 | Kind (`AIMEAT_SIEM_EVENTS`) | Trigger | Default |
 |---|---|---|
@@ -69,6 +72,7 @@ The node pushes its security events to your SIEM as they happen, as syslog lines
 | `team` | a team's approval gate holding an AI's delete, send or payment, and a lead's decision | on |
 | `agent` | an agent created, approved, its permissions changed, stopped, started or deleted, whatever code path wrote it: the agent's identifier, its account, who did it, the permission words (cut at 40, with the full count), the mode and the AI program's name; never a description, key, webhook address or anything the agent stored | on |
 | `stop` | agents stopped or started on a reach wider than one agent (an account, a shared place, the node), a dry run and a drill: the act, the reach, who, the place, how many agents and the incident that reports it | on |
+| `finding` | a finding of the usage watch recorded, and the operator's correction, confirmation or dismissal of one: the rule, class, severity, caller, account, source network, reason and the ATT&CK, ATLAS and OWASP LLM ids; never an evidence line. Only while the watch's part `export` runs | on |
 | `trail` | MCP tool call and authenticated REST change (who, what, outcome) | off: name it to send it |
 | `gateway` | call the node passed on to an attached MCP server, and call it stopped (who, the server's short name and the tool, the outcome and its code, the classification label and rule ids when a rule matched) | off: name it to send it |
 
@@ -113,6 +117,8 @@ Other sources to collect from:
 | Security incident opened | admin Security page open count | any |
 | Agents stopped, or a drill | SIEM kind `stop`; an open incident of type `agent_misuse` | every occurrence outside an agreed drill |
 | An agent given more permissions | SIEM kind `agent`, event `permissions_changed` | a word outside the wildcard, or an operator word |
+| Attacking or harmful use | SIEM kind `finding` with `act` new; the admin Security page | class `attack` or `malicious` at severity high or critical; a harmless finding (a person's own automation) never |
+| The monitoring itself touched | SIEM kind `finding` of kind 12: the watch, the refusal log or the export switched off, its rules changed, an incident deleted, or the export no longer reaching its receiver (`uw-export-broken`) | every occurrence |
 | Federation peer offline or relay refused | federation heartbeat log lines | per [Federation](../operations/federation.md) |
 | Failing hook gate | `failing` in `aimeat_admin_hooks` | any |
 | Hook gate with a missing action | `missing` in `aimeat_admin_hooks`; the operator notification `hook_action_missing_pass` or `hook_action_missing_refuse` | any |
@@ -130,7 +136,8 @@ The compliance register and records of processing are described in [Data classif
 
 ## Limits
 
-- The SIEM export keeps no queue. An event that arrives while the collector is down, or while the TCP connection to it is being made, is dropped; syslog over UDP has no delivery confirmation; the OTLP export sends at most 500 events per second from each process and drops the rest (`aimeat/src/services/node-admin/siem-export.ts`). The usage trail goes out only when `trail` is named in `AIMEAT_SIEM_EVENTS`.
+- The SIEM export keeps no queue. An event that arrives while the collector is down, or while the TCP connection to it is being made, is dropped; syslog over UDP has no delivery confirmation; the OTLP export and the webhook each send at most 500 events per second from each process and drop the rest (`aimeat/src/services/node-admin/siem-export.ts`). The usage trail goes out only when `trail` is named in `AIMEAT_SIEM_EVENTS`.
+- The usage watch counts in each process's memory: with several node processes behind one address, each judges the acts it served, so a threshold is reached per process. A finding that grows inside its window is sent to the SIEM once, when it is new. At most 300 findings are written per day; the rest are counted as dropped on the overview.
 - The shipped systemd unit does not set `NODE_ENV=production`, so the process log is not JSON under it until the operator adds the variable.
 - The refusal log keeps one older generation after 5 MiB; under a long attack the oldest refusals are lost.
 - The consent audit and the classification audit wait in memory for up to one second before they are written. A stop of the node (a deploy, SIGTERM) writes them first; a process that ends without stopping (a kill, a crash) loses at most that last second. A failed database write is tried again every 60 s.

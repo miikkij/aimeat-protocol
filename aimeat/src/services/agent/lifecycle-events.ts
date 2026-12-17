@@ -29,6 +29,7 @@
  *   watchAgentLifecycle(storage);                       // once, at boot (server-bootstrap/process-buffers.ts)
  *   agentApproved(gaii, approvedBy, grantedScopes);     // where an approval is decided
  * @version-history
+ *   v1.0.4 — 2026-12-17 — The last line and the sample are in the export's chosen format (security.siem_format).
  *   v1.0.0 — 2026-12-05 — Initial (wish-agentit-n-kyviin-tunnistuspalveluun-ja-siemiin).
  *   v1.0.3 — 2026-12-07 — agentEventSample builds its invented account from a variable, so the scan
  *     for owner names the server writes under does not count a sample line.
@@ -38,7 +39,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
-import { siemEmit, syslogLine } from '../node-admin/siem-export.js';
+import { siemEmit, siemFormatNow, syslogLine } from '../node-admin/siem-export.js';
 import { requestContext } from '../../utils/request-context.js';
 import { ownerGhiiOf, parseGaiiLoose, localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -90,7 +91,7 @@ function emit(event: AgentLifecycleEvent, gaii: string, facts: Record<string, un
     try {
         const actor = actorOf(gaii);
         const out = siemEmit('agent', { event, agent: gaii, account: ownerGhiiOf(gaii), ...(actor ? { actor } : {}), ...facts });
-        if (out) { last = { at: out.at, event, line: syslogLine(out) }; sent++; }
+        if (out) { last = { at: out.at, event, line: syslogLine(out, undefined, siemFormatNow()) }; sent++; }
     } catch (err) {
         logger.warn('agent-lifecycle: an event could not be built', { event, gaii, error: String(err) });
     }
@@ -223,5 +224,5 @@ export function agentEventSample(nodeId: string): string {
             event: 'permissions_changed', agent: `research-helper#${account}`, account,
             actor: account, added: 'workspace:write', removed: 'memory:delete', scopes_count: 6,
         },
-    }, 'node-host');
+    }, 'node-host', siemFormatNow());
 }

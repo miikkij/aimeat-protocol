@@ -8,6 +8,7 @@
  *   operator left out; the trail is out unless named; the OTLP body is the logs signal's shape; a
  *   target that is not udp:// or tcp:// sends nothing and throws nothing.
  * @version-history
+ *   v1.1.2 — 2026-12-17 — The default kinds include `finding` (the usage watch).
  *   v1.1.1 — 2026-12-06 — The default kinds include `agent` and `stop` (an agent's life and a stop of
  *     agents); the trail and the gateway still go out only when named.
  *   v1.1.0 — 2026-12-05 — The kind `gateway`: a call passed on to an attached MCP server goes out only
@@ -46,7 +47,7 @@ describe('siem export', () => {
         configureSiem({ ...cfg });
         expect(() => siemEmit('refusal', { code: 'X' })).not.toThrow();
         expect(siemStatus().sent.syslog).toBe(0);
-        expect([...enabledKinds('')].sort()).toEqual(['agent', 'incident', 'operator', 'refusal', 'stop', 'team']);
+        expect([...enabledKinds('')].sort()).toEqual(['agent', 'finding', 'incident', 'operator', 'refusal', 'stop', 'team']);
         expect(enabledKinds('refusal, trail').has('trail')).toBe(true);
     });
 

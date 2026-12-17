@@ -260,6 +260,7 @@
  *   2026-11-20 -- e2e-ai-standing.ts joins the list (not the guard tier): the owner's "Allow always" setting
  *     (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
  *   2026-11-19 -- `--retry-red`: a red suite runs once more, alone; one that passes alone is read as timing and printed with the [e2e-flaky] mark (test/run-e2e-retry.ts). pnpm ready's sweep passes it, the nightly does not.
+ *   2026-12-17 -- test/e2e-usage-watch.ts and test/e2e-usage-watch-export.ts join ALL_SUITES (not the guard tier): the usage watch's simulated attacks, investigation and export.
  *   2026-12-15 -- test/e2e-memory-read-back-as-owner.ts joins ALL_SUITES (not the guard tier): an agent reads back the person's memory it wrote, or is told it lacks memory:read-as-owner.
  *   2026-12-05 -- test/e2e-workspace-survives-erasure.ts joins ALL_SUITES (not the guard tier): a workspace and its content after the writer's erasure or departure.
  *   2026-12-06 -- NextGen 2026-12 E2E coverage joins ALL_SUITES (not the guard tier): e2e-privacy-proof,
@@ -2785,6 +2786,12 @@ const ALL_SUITES = [
     // Agents in an organisation's security tools: the SIEM kinds agent and stop on a syslog receiver
     // (29117), and the read-only SCIM agent list fenced to each connection (NextGen 2026-12 #14).
     'test/e2e-siem-agent-events.ts',
+    // The usage watch on a node of its own: a simulated attack of each of the twelve kinds gives its
+    // finding, harmless traffic does not, and the operator investigates on REST, MCP and the CLI.
+    'test/e2e-usage-watch.ts',
+    // The usage watch's findings out through the security export: the four formats on syslog, the
+    // signed webhook, the part export off, and a broken receiver recorded as a finding.
+    'test/e2e-usage-watch-export.ts',
     // A leaving person's handover: topics, the decision in person, the team's documents, the
     // operator's counts and the topics it cannot open (NextGen 2026-12 #18).
     'test/e2e-handover.ts',

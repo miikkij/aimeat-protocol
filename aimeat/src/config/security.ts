@@ -81,6 +81,12 @@ export interface SecurityDoorConfig {
   siemOtlpUrl: string;
   /** Which kinds go out: refusal, operator, incident, team, trail. Empty: every kind but trail. AIMEAT_SIEM_EVENTS. */
   siemEvents: string;
+  /** The shape each event leaves in: aimeat (default), ocsf, ecs or cef. AIMEAT_SIEM_FORMAT. */
+  siemFormat: string;
+  /** HTTPS webhook for security events, a JSON batch a second; empty sends nothing. AIMEAT_SIEM_WEBHOOK_URL. */
+  siemWebhookUrl: string;
+  /** Signs each webhook batch with HMAC-SHA256 (X-AIMEAT-Signature); a secret. AIMEAT_SIEM_WEBHOOK_SECRET. */
+  siemWebhookSecret: string;
 
   // ── Credential-door tarpit (per IP, growing with each refusal) ──
   loginTarpitEnabled: boolean;
@@ -183,6 +189,9 @@ export function securityDoorDefaults(): SecurityDoorConfig {
     siemSyslog: process.env.AIMEAT_SIEM_SYSLOG ?? '',
     siemOtlpUrl: process.env.AIMEAT_SIEM_OTLP_URL ?? '',
     siemEvents: process.env.AIMEAT_SIEM_EVENTS ?? '',
+    siemFormat: process.env.AIMEAT_SIEM_FORMAT ?? 'aimeat',
+    siemWebhookUrl: process.env.AIMEAT_SIEM_WEBHOOK_URL ?? '',
+    siemWebhookSecret: process.env.AIMEAT_SIEM_WEBHOOK_SECRET ?? '',
     loginTarpitEnabled: process.env.AIMEAT_LOGIN_TARPIT_ENABLED !== 'false',
     loginTarpitFreeFailures: parseInt(process.env.AIMEAT_LOGIN_TARPIT_FREE ?? '2', 10),
     loginTarpitStepMs: parseInt(process.env.AIMEAT_LOGIN_TARPIT_STEP_MS ?? '4000', 10),

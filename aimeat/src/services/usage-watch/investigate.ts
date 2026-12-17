@@ -15,6 +15,8 @@
  * @structure WatchActor · watchOverview · readFindings · readFinding · readTimeline · correctFinding ·
  *   confirmFinding · dismissFinding · demoProfileChanges
  * @version-history
+ *   v1.1.0 — 2026-12-17 — A correction, confirmation or dismissal goes out through the security
+ *     export as a `finding` event (export.ts).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
 import type { AimeatConfig } from '../../config-types.js';
@@ -29,6 +31,8 @@ import { readUsageCalls } from '../usage/calls-read.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
 import { getFinding, listFindings, readCorrections, recordCorrection, storeStatus, updateFinding, type FindingFilter } from './findings-store.js';
 import { currentRules, watchStatus } from './watch.js';
+import { exportFinding } from './export.js';
+import { siemStatus } from '../node-admin/siem-export.js';
 import { actorKindOf, principalId } from './events.js';
 import { CLASSES, type EvidenceLine, type WatchClass, type WatchFinding } from './types.js';
 
@@ -57,6 +61,10 @@ export async function watchOverview(config: AimeatConfig, storage: Storage, by: 
       retention_days: config.usageWatchRetentionDays, ip_precision: { v4: config.ipPrecisionV4, v6: config.ipPrecisionV6 },
       known_sources: config.usageWatchKnownSources.length,
     },
+    // Where findings go and how many went: the security export's own status, no secret in it.
+    export: (({ syslog, otlp_url, webhook_url, webhook_signed, format, events, sent }) => ({
+      syslog, otlp_url, webhook_url, webhook_signed, format, sends_findings: events.includes('finding'), sent,
+    }))(siemStatus()),
     rules: rules.map(r => ({
       id: r.id, title: r.title, kind: r.kind, class: r.class, severity: r.severity, mode: r.mode ?? null,
       threshold: r.correlation.gte, window_s: r.correlation.timespan, tags: r.tags,
@@ -153,6 +161,7 @@ export async function correctFinding(config: AimeatConfig, storage: Storage, by:
   if (!f) return { ok: false, code: 'NOT_FOUND', message: 'No finding has this id; findings older than the retention are gone.' };
   await recordCorrection(storage, config.nodeId, f.rule, cls as WatchClass);
   logLook(by, 'usage_watch.correct', { finding: id, class: String(cls) });
+  exportFinding(config, f, 'corrected');
   return { ok: true, finding: f };
 }
 
@@ -174,6 +183,7 @@ export async function confirmFinding(config: AimeatConfig, storage: Storage, by:
   // The Security page's incident list reads again on this domain, as it does when a stop opens one.
   emitChange('security');
   logLook(by, 'usage_watch.confirm', { finding: id, incident: inc.id });
+  if (f) exportFinding(config, f, 'confirmed');
   return f ? { ok: true, finding: f, incident: inc.id } : { ok: false, code: 'NOT_FOUND', message: 'The finding went while it was confirmed.' };
 }
 
@@ -184,6 +194,7 @@ export async function dismissFinding(config: AimeatConfig, storage: Storage, by:
   }));
   if (!f) return { ok: false, code: 'NOT_FOUND', message: 'No finding has this id; findings older than the retention are gone.' };
   logLook(by, 'usage_watch.dismiss', { finding: id });
+  exportFinding(config, f, 'dismissed');
   return { ok: true, finding: f };
 }
 
