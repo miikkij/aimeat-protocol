@@ -14,6 +14,8 @@
  *   security-tab.refusals.js, security-tab.sections.js and security-tab.classification.js · the
  *   actions (resolve, delete, payload)
  * @version-history
+ *   2026-12-17 -- The usage watch after the incidents (security-tab.usage-watch.js): what it found, one
+ *     finding with its evidence and decisions, a network's or caller's timeline.
  *   2026-12-05 -- An entry's "rebuild" (a workspace that lost its settings with a deleted account)
  *     deletes nothing, so its confirmation is not a warning.
  *   2026-12-05 -- The section on outside MCP servers after the security classes (security-tab.mcp-gateway.js):
@@ -79,6 +81,7 @@ import { PacksSection } from './security-tab.packs.js';
 import { PostQuantumSection } from './security-tab.pq.js';
 import { McpGatewaySection } from './security-tab.mcp-gateway.js';
 import { AgentStopSection } from './security-tab.agent-stop.js';
+import { UsageWatchSection } from './security-tab.usage-watch.js';
 import { Section } from '/components/Section.js';
 import { Verdict, Readings } from '/components/Readings.js';
 import { FigureStrip } from '/components/FigureStrip.js';
@@ -251,6 +254,7 @@ export default function SecurityTab(props) {
     <${RefusalsSection} ov=${ov} switchPage=${switchPage} onError=${showErr} />
     ${held.length ? html`<${HeldSection} items=${held} number=${n()} onResolve=${resolve} onDelete=${remove} onDecide=${decide} switchPage=${switchPage} />` : null}
     <${IncidentsSection} items=${refused} number=${n()} appHost=${ov.apps?.app_origin?.enabled ? ov.apps.app_origin.host : null} onResolve=${resolve} onDelete=${remove} onPayload=${downloadQuarantine} onDecideCap=${decideCap} onDecideEntry=${decideEntry} />
+    <${UsageWatchSection} number=${n()} confirm=${confirm} onOk=${showOk} onError=${showErr} />
     <${Columns}>
       <${AccountsSection} ov=${ov} number=${n()} switchPage=${switchPage} />
       <${SettingsSection} ov=${ov} number=${n()} switchPage=${switchPage} />

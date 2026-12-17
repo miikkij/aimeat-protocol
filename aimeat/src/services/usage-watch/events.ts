@@ -103,13 +103,15 @@ export function fromUsageCall(ctx: WatchContext, call: UsageCallRecord, client?:
 export interface RefusalFields {
   status: number; code: string; reason: string; method: string; path: string; ip: string; ua: string;
   credential: string; credential_digest: string;
-  principal?: { sub: string; owner: string; roles: string[] };
+  principal?: { sub: string; owner: string; roles: string[]; anonymous?: boolean };
 }
 
 /** A line of the refusal log. A wrong password names the account tried as its target. */
 export function fromRefusal(ctx: WatchContext, f: RefusalFields, at = Date.now()): WatchEvent {
   const source = truncateIp(f.ip, ctx.precision);
-  const sub = f.principal?.sub ?? '';
+  // The shared anonymous identity a node without sign-in gives every visitor names nobody: the caller
+  // is unidentified, and the network is what the rules count by.
+  const sub = f.principal && !f.principal.anonymous ? f.principal.sub : '';
   const kind = actorKindOf(f.principal?.roles, sub);
   const actor = principalId(sub, kind, ctx.nodeId);
   const tried = /for "([^"]{1,200})"/.exec(f.reason)?.[1] ?? /was trying "([^"]{1,200})"/.exec(f.reason)?.[1];
@@ -117,7 +119,7 @@ export function fromRefusal(ctx: WatchContext, f: RefusalFields, at = Date.now()
     ...base(), stream: 'refusal', at,
     entry: f.path.startsWith('/v1/mcp') || f.path === '/mcp' ? 'mcp' : 'http',
     actor, actor_kind: kind,
-    owner: f.principal?.owner ? ownerOf(f.principal.owner, ctx.nodeId) : '',
+    owner: sub && f.principal?.owner ? ownerOf(f.principal.owner, ctx.nodeId) : '',
     act: `${f.method} ${f.path}`.slice(0, 300), target: tried ? `account:${tried.toLowerCase()}` : f.path.slice(0, 300),
     outcome: 'refused', status: f.status, code: f.code, source, ua: f.ua.slice(0, 200),
     credential: f.credential, credential_digest: f.credential_digest,

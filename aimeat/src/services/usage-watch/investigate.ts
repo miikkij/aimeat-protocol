@@ -24,6 +24,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { truncateIp } from '../../utils/ip-precision.js';
 import { readRecentAuthFailures } from '../auth-audit.js';
 import { recordSecurityIncident } from '../security-incident.js';
+import { emitChange } from '../event-bus.js';
 import { readUsageCalls } from '../usage/calls-read.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
 import { getFinding, listFindings, readCorrections, recordCorrection, storeStatus, updateFinding, type FindingFilter } from './findings-store.js';
@@ -170,6 +171,8 @@ export async function confirmFinding(config: AimeatConfig, storage: Storage, by:
     report: { finding: current as unknown as Record<string, unknown>, confirmed_by: by.principal, confirmed_at: new Date().toISOString() },
   });
   const f = await updateFinding(storage, config.nodeId, config.usageWatchRetentionDays, id, cur => ({ ...cur, status: 'confirmed', incident: inc.id }));
+  // The Security page's incident list reads again on this domain, as it does when a stop opens one.
+  emitChange('security');
   logLook(by, 'usage_watch.confirm', { finding: id, incident: inc.id });
   return f ? { ok: true, finding: f, incident: inc.id } : { ok: false, code: 'NOT_FOUND', message: 'The finding went while it was confirmed.' };
 }

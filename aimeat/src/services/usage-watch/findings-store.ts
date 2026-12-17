@@ -26,6 +26,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { emitChange } from '../event-bus.js';
 import { securityOwner } from '../security-incident.js';
 import { SEVERITY_RANK, type WatchClass, type WatchFinding, type WatchSeverity } from './types.js';
 
@@ -109,6 +110,9 @@ export async function flushFindings(): Promise<void> {
     }
   }
   status.last_flush_at = new Date().toISOString();
+  // The Security page reads the findings again on this domain (security-tab.usage-watch.js): an event
+  // that carries only the domain's name, at most once a flush, never a poll.
+  if (batch.length) emitChange('usage-watch');
 }
 
 /** The days from today backwards, `days` of them. */
@@ -194,6 +198,7 @@ export async function updateFinding(storage: Storage, nodeId: string, retentionD
     out = findings[i];
     return { ...cur, findings };
   }, { tag: 'security', ttlHours: (retentionDays + 1) * 24 });
+  if (out) emitChange('usage-watch');
   return out;
 }
 
