@@ -21,7 +21,8 @@
  * @version-history
  *   v1.1.1 — 2026-12-17 — ackOp and notifyOp refuse a holder id or a serial that is an inherited name
  *     (`__proto__`, `constructor`, `prototype`) before they write it as a key (CodeQL #1894,
- *     js/prototype-polluting-assignment).
+ *     js/prototype-polluting-assignment); ackOp also checks inside the write's callback, where the
+ *     row is taken only as the record's own entry.
  *   v1.1.0 — 2026-12-17 — A credential older than its publication opens nothing; a holder revokes only a credential
  *     narrowed below its own (change-prover run on phase E).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase E).
@@ -187,10 +188,16 @@ export async function ackOp(deps: PublisherDeps, ctx: HolderCtx, seq: number): P
     return refuse(404, 'CHANGE_NOT_FOUND', `Change ${seq} is not a safety notice of your audience.`);
   }
   const at = new Date().toISOString();
+  const holder = ctx.holder;
   const f = await changeFollowers(deps.storage, ctx.owner, ctx.id, fl => {
-    const row = fl.acks[String(seq)] ?? {};
-    if (!row[ctx.holder]) row[ctx.holder] = at;
-    fl.acks[String(seq)] = row;
+    // Checked here, where the write is: the row is the record's own entry, never an inherited one, and
+    // the holder id is not an inherited name (CodeQL js/prototype-polluting-assignment, #1894).
+    const key = String(seq);
+    const row: Record<string, string> = Object.hasOwn(fl.acks, key) ? fl.acks[key] : {};
+    if (holder !== '__proto__' && holder !== 'constructor' && holder !== 'prototype' && !Object.hasOwn(row, holder)) {
+      row[holder] = at;
+    }
+    fl.acks[key] = row;
   });
   return { ok: true, change: seq, acknowledged_at: f.acks[String(seq)][ctx.holder] };
 }
