@@ -24,6 +24,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=usage-watch-steps
  * @version-history
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
+ *   v1.0.1 — 2026-12-17 — 9b: an agent its owner stopped stays stopped when a stop step ends; 9c: a blocked act in another letter case, and an actor outside the step's account (change-prover findings).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -161,7 +162,7 @@ async function main() {
       assert(s && s.status === 'proposed', `a proposal: ${short(s)}`);
       suspendId = s.id;
       const write = await api('/v1/memory', mallory.token, { body: { key: `before.${stamp}`, value: { n: 1 } } });
-      assert(write.status === 201 || write.status === 200, `a proposal holds nothing: ${write.status} ${short(write.body)}`);
+      assert(write.status === 201, `a proposal holds nothing: ${write.status} ${short(write.body)}`);
       assert((await notificationsOf(operator.token)).includes('usage_watch_step_proposed'), 'the operator is told of the proposal');
     });
 
@@ -227,7 +228,7 @@ async function main() {
       const r = await api(`/v1/admin/usage-watch/steps/${suspendId}/decide`, operator.token, { body: { decision: 'lift' } });
       assert(r.status === 200 && r.body.data.step.status === 'lifted', `lift: ${short(r.body)}`);
       const write = await api('/v1/memory', mallory.token, { body: { key: `lifted.${stamp}`, value: { n: 4 } } });
-      assert(write.status === 201 || write.status === 200, `writes work again: ${write.status} ${short(write.body)}`);
+      assert(write.status === 201, `writes work again: ${write.status} ${short(write.body)}`);
       assert((await notificationsOf(mallory.token)).includes('usage_watch_step_ended'), 'the person is told it ended');
     });
 
@@ -258,6 +259,37 @@ async function main() {
       assert(started && started.stopped !== true, `the agent runs again: ${short(started)}`);
     });
 
+    await test('9b. An agent its owner stopped stays stopped when a stop step on it ends: starting it is the owner\'s own press', async () => {
+      const held = await makeAgent(BASE, bob, ['memory:read'], `usheld${stamp}`);
+      const own = await api(`/v1/agents/${held.name}/stop`, bob.token, { body: {} });
+      assert(own.status === 200, `the owner stops the agent: ${own.status} ${short(own.body)}`);
+      const take = await api('/v1/admin/usage-watch/steps', operator.token, { body: { kind: 'stop_agent', target: { actor: held.gaii }, reason: 'test', hours: 1 } });
+      assert(take.status === 200 && take.body.data.step.status === 'active', `the step holds: ${take.status} ${short(take.body)}`);
+      const lift = await api(`/v1/admin/usage-watch/steps/${take.body.data.step.id}/decide`, operator.token, { body: { decision: 'lift' } });
+      assert(lift.status === 200 && lift.body.data.step.status === 'lifted', `lift: ${short(lift.body)}`);
+      const body = (await api('/v1/agents', bob.token)).body.data;
+      const list: any[] = Array.isArray(body) ? body : body?.agents ?? body?.items ?? [];
+      const after = list.find(a => a.gaii === held.gaii || a.name === held.name);
+      assert(after?.stopped === true && after.stopped_by === bob.ghii, `still stopped by its owner: ${short({ stopped: after?.stopped, by: after?.stopped_by })}`);
+    });
+
+    await test('9c. A blocked act holds in any letter case, and a step cannot name an agent outside its account', async () => {
+      const take = await api('/v1/admin/usage-watch/steps', operator.token, { body: { kind: 'block_action', target: { account: carol.ghii, act: 'POST /v1/memory' }, reason: 'test', hours: 1 } });
+      assert(take.status === 200 && take.body.data.step.status === 'active', `the block holds: ${take.status} ${short(take.body)}`);
+      try {
+        expectRefusal(await api('/v1/memory', carol.token, { body: { key: `low.${stamp}`, value: 1 } }), 403, 'ACTION_BLOCKED');
+        expectRefusal(await api('/V1/Memory', carol.token, { body: { key: `up.${stamp}`, value: 1 } }), 403, 'ACTION_BLOCKED');
+        assert((await api(`/v1/memory/up.${stamp}`, carol.token)).status === 404, 'the refused write left nothing');
+      } finally {
+        // Lifted whatever happened, so the later tests find carol free to write.
+        await api(`/v1/admin/usage-watch/steps/${take.body.data.step.id}/decide`, operator.token, { body: { decision: 'lift' } });
+      }
+      const across = await api('/v1/admin/usage-watch/steps', operator.token, { body: { kind: 'block_action', target: { account: carol.ghii, actor: malloryAgent.gaii, act: 'POST /v1/memory' }, reason: 'test', hours: 1 } });
+      assert(across.status === 400 && /not an agent of target.account/.test(across.body.error.message), `an agent of another account: ${across.status} ${short(across.body)}`);
+      const mw = await api('/v1/memory', malloryAgent.token, { body: { key: `across.${stamp}`, value: 1 } });
+      assert(mw.status === 201, `and nothing holds the other account's agent: ${mw.status} ${short(mw.body)}`);
+    });
+
     await test('10. An outside tool\'s request holds at once only for a step the watch may take itself (F9), over MCP and the CLI', async () => {
       const s = await openSession(BASE, opAgent.token, 'e2e-usage-watch-steps-op');
       const block = await callTool(s, 'aimeat_admin_usage_watch_steps', { action: 'request', kind: 'block_source', target: { source: '198.18.0.0/24' }, reason: 'A SOC tool saw this network attack another service.', hours: 1 });
@@ -265,7 +297,7 @@ async function main() {
       const limit = await callTool(s, 'aimeat_admin_usage_watch_steps', { action: 'request', kind: 'suspend', target: { account: carol.ghii }, reason: 'A SOC tool asks to limit this account.', hours: 1 });
       assert(!limit.isError && limit.data.step.status === 'proposed', `a limit waits for a person: ${limit.text.slice(0, 300)}`);
       const carolWrite = await api('/v1/memory', carol.token, { body: { key: `carol.${stamp}`, value: 1 } });
-      assert(carolWrite.status === 201 || carolWrite.status === 200, `the proposal holds nothing: ${carolWrite.status}`);
+      assert(carolWrite.status === 201, `the proposal holds nothing: ${carolWrite.status}`);
       const session = { base: BASE, token: opAgent.token, label: 'e2e-usage-watch-steps-cli' } as unknown as McpSession;
       const decline = await callToolOnCli(session, 'aimeat_admin_usage_watch_steps', { action: 'decline', id: limit.data.step.id });
       assert(decline && !decline.isError && decline.data.step.status === 'declined', `decline on the CLI: ${decline?.text.slice(0, 300)}`);
@@ -319,7 +351,7 @@ async function main() {
 
     await test('12. A flag a moderator upholds tells the content\'s owner why and how to appeal (E6)', async () => {
       const w = await api('/v1/memory', bob.token, { body: { key: `note.${stamp}`, value: { text: 'x' }, visibility: 'public' } });
-      assert(w.status === 201 || w.status === 200, `bob's record: ${w.status}`);
+      assert(w.status === 201, `bob's record: ${w.status}`);
       const flag = await api('/v1/flags', carol.token, { body: { targetType: 'memory', targetId: `${bob.ghii}::note.${stamp}`, reason: 'spam', description: 'the steps suite' } });
       assert(flag.status === 201, `flag: ${flag.status} ${short(flag.body)}`);
       assert(!(await notificationsOf(bob.token)).includes('flag_actioned'), 'nothing before a decision');

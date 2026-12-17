@@ -80,4 +80,10 @@ describe('the checks a request meets', () => {
     expect(isReadingRequest('DELETE', '/v1/memory/x')).toBe(false);
     expect(isReadingRequest('POST', '/v1/messages')).toBe(false);
   });
+  it('a write to a record named like a reading route is still a write', () => {
+    expect(isReadingRequest('PUT', '/v1/memory/read')).toBe(false);
+    expect(isReadingRequest('DELETE', '/v1/memory/read')).toBe(false);
+    expect(isReadingRequest('DELETE', '/v1/memory/search')).toBe(false);
+    expect(isReadingRequest('POST', '/V1/Memory/Search')).toBe(true);
+  });
 });

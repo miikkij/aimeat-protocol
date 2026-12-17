@@ -16,9 +16,11 @@
  * @structure configureEnforce · sourceBlock · slowFor · accountHold · actionHold · isReadingRequest · STAYS_OPEN_TOOLS
  * @version-history
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
+ *   v1.0.1 — 2026-12-17 — Paths compared as the router folds them; the read suffixes stay open for POST only.
  */
 import type { AimeatConfig } from '../../config-types.js';
 import { usageWatchPartsOn } from '../../config/usage-watch.js';
+import { routePathKey } from '../../middleware/route-path-key.js';
 import { truncateIp } from '../../utils/ip-precision.js';
 import { holdingSteps } from './steps-store.js';
 import type { WatchStep } from './types.js';
@@ -73,7 +75,8 @@ function actMatches(list: string, act: string): boolean {
     if (!a.includes(' ')) return a === act;
     const [method, prefix] = a.split(/\s+/, 2);
     const [am, ap] = act.split(/\s+/, 2);
-    return !!ap && method.toUpperCase() === (am ?? '').toUpperCase() && ap.startsWith(prefix);
+    // The router folds letter case, so the path is compared as the router reads it (route-path-key.ts).
+    return !!ap && method.toUpperCase() === (am ?? '').toUpperCase() && routePathKey(ap).startsWith(routePathKey(prefix));
   });
 }
 
@@ -89,13 +92,16 @@ export function actionHold(account: string, principal: string, act: string): Wat
 
 /** The routes a limited account keeps: signing in and out, its own export, notices, appeals, review. */
 const OPEN_PREFIXES = ['/v1/auth/', '/v1/ghii/', '/v1/oauth/', '/v1/notifications', '/v1/usage-watch/mine', '/v1/exports/download/'];
-const OPEN_PATTERNS = [/^\/v1\/owners\/[^/]+\/exports(\/|$)/, /^\/v1\/flags\/[^/]+\/appeal$/, /\/(search|query|read|preview)$/];
+const OPEN_PATTERNS = [/^\/v1\/owners\/[^/]+\/exports(\/|$)/, /^\/v1\/flags\/[^/]+\/appeal$/];
+/** A read sent as a POST because its question is a body. Only POST: a PUT or a DELETE on a record named `read` writes. */
+const POST_READ = /\/(search|query|read|preview)$/;
 
 /** Whether a request only reads, or is one of the doors a limited account keeps (E5). */
 export function isReadingRequest(method: string, path: string): boolean {
   const m = method.toUpperCase();
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return true;
-  return OPEN_PREFIXES.some(p => path.startsWith(p)) || OPEN_PATTERNS.some(r => r.test(path));
+  const p = routePathKey(path);
+  return OPEN_PREFIXES.some(x => p.startsWith(x)) || OPEN_PATTERNS.some(r => r.test(p)) || (m === 'POST' && POST_READ.test(p));
 }
 
 /** MCP tools a limited account keeps beside the read-only ones: its export, its own steps, an appeal. */

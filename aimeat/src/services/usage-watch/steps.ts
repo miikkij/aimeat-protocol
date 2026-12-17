@@ -26,6 +26,7 @@
  *   listSteps · stepsOfPerson · sweepSteps
  * @version-history
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
+ *   v1.0.1 — 2026-12-17 — The end of a stop_agent starts the agent only when the step's stop still holds it; an actor must belong to the step's account.
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config-types.js';
@@ -140,6 +141,11 @@ async function inputProblem(d: Deps, i: TakeInput & { target: WatchStep['target'
   if ((i.kind === 'block_source' || i.kind === 'slow') && isLoopbackNetwork(t.source)) {
     return 'the network is the node\'s own loopback: behind a proxy the node does not trust, every caller comes from it. Set AIMEAT_TRUST_PROXY so the watch sees the real address';
   }
+  // A step holds one account: an agent it names is one of that account's own, so a step written on
+  // one person cannot hold another person's agent.
+  if (t.account && t.actor && t.actor.includes('#') && ownerGhiiOf(t.actor) !== t.account) {
+    return 'target.actor is not an agent of target.account: name the agent\'s own account, or the agent alone';
+  }
   // An operator's account is never limited by the watch: the people who could lift a step would be
   // the ones it holds.
   const account = t.account || (t.actor ? ownerGhiiOf(t.actor) : '');
@@ -175,6 +181,9 @@ export async function takeStep(i: TakeInput): Promise<StepAnswer> {
   return activate(d, step.id, i.by);
 }
 
+/** Whom an agent's record names as the one who stopped it for a step: the operator, or the watch itself. */
+const stopperOf = (d: Deps, by: string) => (by === 'watch' ? `usage-watch@${d.config.nodeId}` : by);
+
 /** Make a proposed step hold: its time starts now. */
 async function activate(d: Deps, id: string, by: string): Promise<StepAnswer> {
   const now = Date.now();
@@ -190,7 +199,7 @@ async function activate(d: Deps, id: string, by: string): Promise<StepAnswer> {
   if (step.kind === 'stop_agent' && step.target.actor) {
     const agentOwner = (await d.storage.getAgent(step.target.actor))?.owner;
     if (agentOwner) {
-      const out = await setAgentStopped(d, agentOwner, by === 'watch' ? `usage-watch@${d.config.nodeId}` : by, step.target.actor, true);
+      const out = await setAgentStopped(d, agentOwner, stopperOf(d, by), step.target.actor, true);
       if (!out.ok) logger.warn('usage-watch: the agent could not be stopped', { step: id, code: out.code });
     }
   }
@@ -215,10 +224,13 @@ async function end(d: Deps, id: string, by: string, status: 'lifted' | 'expired'
   const was = before as WatchStep | null;
   const step = after as WatchStep | null;
   if (!was || !step) return refuse(409, 'CONFLICT', status === 'declined' ? 'The step is not waiting for approval.' : 'The step does not hold now.');
+  // The step starts the agent again only when the step's own stop still holds it. An agent its owner
+  // stopped, before the step or during it, stays stopped: starting it again is the person's own press
+  // (services/agent/stop-all.ts), and an agent the owner's stop-all holds is refused here too.
   if (was.status === 'active' && step.kind === 'stop_agent' && step.target.actor) {
-    const agentOwner = (await d.storage.getAgent(step.target.actor))?.owner;
-    if (agentOwner) {
-      const out = await setAgentStopped(d, agentOwner, by === 'watch' ? `usage-watch@${d.config.nodeId}` : by, step.target.actor, false, { asNode: true });
+    const agent = await d.storage.getAgent(step.target.actor);
+    if (agent?.owner && agent.stoppedBy === stopperOf(d, was.activated_by ?? '')) {
+      const out = await setAgentStopped(d, agent.owner, stopperOf(d, by), step.target.actor, false);
       if (!out.ok) logger.warn('usage-watch: the agent could not be started again', { step: id, code: out.code });
     }
   }

@@ -19,13 +19,15 @@
  * @usage app.use(optionalAuth(...)); app.use(usageWatchGuard(config.nodeId));
  * @version-history
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
+ *   v1.0.1 — 2026-12-17 — The purpose surfaces /v2/mcp/<role> are held in the tool wrapper like /v1/mcp; paths are read as the router folds them.
  */
 import type { Request, Response, NextFunction } from 'express';
 import { error } from './envelope.js';
+import { routePathKey } from './route-path-key.js';
 import { accountHold, actionHold, holdMessage, isReadingRequest, slowFor, sourceBlock } from '../services/usage-watch/steps-enforce.js';
 
-/** The MCP endpoints: their calls are held per tool in the tool wrapper. */
-const MCP_PATHS = ['/v1/mcp', '/mcp'];
+/** The MCP endpoints, the purpose surfaces /v2/mcp/<role> included: their calls are held per tool in the tool wrapper. */
+const MCP_PATHS = ['/v1/mcp', '/mcp', '/v2/mcp'];
 
 export function usageWatchGuard(nodeId: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
@@ -42,7 +44,8 @@ export function usageWatchGuard(nodeId: string) {
         return;
       }
     }
-    if (signedIn && !MCP_PATHS.some(p => req.path === p || req.path.startsWith(`${p}/`))) {
+    const key = routePathKey(req.path);
+    if (signedIn && !MCP_PATHS.some(p => key === p || key.startsWith(`${p}/`))) {
       if (!isReadingRequest(req.method, req.path)) {
         const hold = accountHold(account);
         if (hold) {
