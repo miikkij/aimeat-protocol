@@ -172,6 +172,8 @@ e2e-team-governance
 e2e-tool-coverage-admin
 e2e-tool-coverage-agents
 e2e-tool-coverage-skills
+e2e-usage-watch
+e2e-usage-watch-steps
 e2e-value-owner-report
 e2e-value-report-data
 e2e-value-signals

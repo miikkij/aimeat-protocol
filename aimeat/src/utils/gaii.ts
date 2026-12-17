@@ -20,6 +20,7 @@
  *   - Chat instance + device-auth user-code helpers
  * @usage import { resolveIdentity, parseGEAI, isGEAI } from '../utils/gaii.js';
  * @version-history
+ *   2026-12-17 -- 'usage-watch' is a reserved name: the usage watch acts as usage-watch@<node>.
  *   2026-12-16 -- mayActOnAgent: the node's shared anonymous agent is not "the agent itself" to any
  *     holder of its token, because every visitor holds that token; what one visitor wrote as it, every
  *     other visitor read (security review portion 20, F-f52e89ead2, coherence C2). agentOfCallerAccount:
@@ -120,6 +121,9 @@ export const RESERVED_NAMES = new Set([
   'startup',
   // The node's own Content Classifier labels content as classifier@<node> (TARGET-082).
   'classifier',
+  // The usage watch stops an agent and records its own steps as usage-watch@<node>
+  // (services/usage-watch/steps.ts): an account of this name would read as the watch.
+  'usage-watch',
 ]);
 
 export interface ParsedGAII {
