@@ -14,6 +14,7 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-app-audience.test.ts
  * @version-history
+ *   2026-12-17 — A search lists an app whose manifest has no description (CI run 50065983769).
  *   2026-12-16 — Initial (security review portion 23).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -96,5 +97,25 @@ describe('AppListOptions.audience on both providers', () => {
       owner: { names: ['open.html', 'other.html', 'signed.html', 'team.html'], total: 4 },
       withContent: 2,
     });
+  });
+
+  it('a search lists an app whose manifest has no description, and an older app beside it does not stop the search', async () => {
+    // On a shared database (CI's guard tier) another file's app without a description made the
+    // PostgreSQL search throw for every caller (CI run 50065983769).
+    const r = await onEach(async (s, p) => {
+      const tag = `nodesc${p}`;
+      const body = Buffer.from('<html><body>x</body></html>');
+      const make = (filename: string, manifest: Record<string, unknown>) => s.createApp({
+        ownerGaii: `bob${p}@n`, ownerName: `bob${p}`, filename, versionNumber: 1,
+        manifest: { version: '1.0.0', author: `bob${p}`, category: 'tool', tags: [], ...manifest } as never,
+        mimeType: 'text/html', size: body.length, data: body, createdAt: new Date().toISOString(),
+      });
+      // Neither its file name nor its name matches the search, so the search reads its description.
+      await make(`other${p}-bare.html`, { name: `other${p} bare` });
+      await make(`${tag}-found.html`, { name: `${tag} found`, description: 'the one searched for' });
+      const { apps, total } = await s.listApps({ q: tag, limit: 50 });
+      return { names: apps.map(a => a.filename.slice(tag.length + 1)), total };
+    });
+    expect(same(r)).toEqual({ names: ['found.html'], total: 1 });
   });
 });

@@ -10,6 +10,8 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-17 — A search reads a manifest without a name or a description as not matching, instead
+ *     of throwing (CI run 50065983769).
  *   2026-12-16 — saveAppDraft takes `ifUpdatedAt` and answers whether it wrote: a conditional save on
  *     the draft that was read (security review portion 23, F-78e98cad49).
  *   2026-12-16 — listApps and listAppsWithContent take `audience` (types/apps.ts appListedTo): an app
@@ -182,7 +184,9 @@ async function finishAppListing<T extends AppSummaryRecord>(
   if (opts?.tag) apps = apps.filter(a => a.manifest.tags.includes(opts.tag!));
   if (opts?.q) {
     const query = opts.q.toLowerCase();
-    apps = apps.filter(a => a.filename.toLowerCase().includes(query) || a.manifest.name.toLowerCase().includes(query) || a.manifest.description.toLowerCase().includes(query));
+    // A stored manifest may lack a name or a description (an older app), and one such row must not stop the search.
+    const has = (v: unknown) => typeof v === 'string' && v.toLowerCase().includes(query);
+    apps = apps.filter(a => has(a.filename) || has(a.manifest.name) || has(a.manifest.description));
   }
   // The rows were mapped through normalizeAppManifestPacing, so an old `priceMorsels` is `tollMorsels` here.
   if (opts?.freeOnly) apps = apps.filter(a => !a.manifest.tollMorsels);
