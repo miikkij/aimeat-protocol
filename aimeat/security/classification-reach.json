@@ -2327,6 +2327,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Tool manifests, read to list the priced tool bindings."
     },
+    "src/services/extension-access/trial.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-17 (federation phase A.6), the node's own read: forgetTrials lists the uninstalled extension's own trial-count records (ext.trial.<ext>.*) in its holder's namespace, to delete them. Counts and caller digests, no content, nothing shown to anyone."
+    },
     "src/services/extension/ctx.ts": {
       "reads": {
         "getMemory": 6,

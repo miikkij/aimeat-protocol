@@ -24,6 +24,8 @@
  *     account holder in person: an agent with memory:write-as-owner and memory:write-reserved wrote its own
  *     daily money limit past PUT /v1/agents/{name}/purchase-limit's in-person rule (security review portion
  *     18, remark 9). Reads stay open.
+ *   2026-12-17 -- `ext.trial.` is reserved: the free-trial counts of a money-priced extension action (services/extension-access/
+ *     trial.ts), which the paywall acts on.
  *   2026-12-15 -- `federation.work.` is reserved, for `federation.work.budget`: the person's own daily limit on work from other
  *     servers, which a granted app or agent must not raise (federation phase 5.4).
  *   2026-12-08 -- `workflows.` is service-owned: no memory route writes, restores or deletes a workflow
@@ -356,6 +358,12 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // own spending. The person writes it in person, or an agent they granted memory:write-reserved.
   // Searched 2026-12-15: new.
   'federation.work.',
+  // 2026-12-17: `ext.trial.<extension>.<action>` counts the free trial calls of a money-priced action
+  // (services/extension-access/trial.ts), kept in its holder's memory so it goes with the account. The
+  // paywall ACTS on it: a call is free while the count allows. An app or agent the holder granted
+  // memory:write could otherwise reset it and hand out more free calls than the manifest promises.
+  // Searched 2026-12-17: new.
+  'ext.trial.',
 ] as const;
 
 /**
