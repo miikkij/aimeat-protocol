@@ -20,6 +20,7 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-use-across
  * @version-history
+ *   v1.9.0 — 2026-12-17 — A.2 free: the owner's Overview counts the free call.
  *   v1.8.0 — 2026-12-17 — A.6 trial: V's action gives each caller one free call and all callers two a day, through H
  *     and on V; the feed names the trial, and the third caller is told the day's trial calls are used.
  *   v1.7.0 — 2026-12-16 — B.3: a group on V with the person's member account: the invitation and the messages reach home, the
@@ -239,10 +240,15 @@ try {
     await test('A.2: a tool that does not pace leaves the person\'s balance and the counters as they were', async () => {
         const before = await balanceOn(H, personGhii);
         const was = await counters();
+        const useOf = async () => ((await V.json('/v1/overview?range=24h', { headers: auth(V.ownerToken) })).body.data.items as any[]).find(i => i.id === `tools:${FILE}`)?.use ?? 0;
+        const used = await useOf();
         const r = await callTool(session, 'aimeat_app_tool_invoke', invokeInput('free'));
         assert(!r.isError && r.data.paced === 0, `free call: ${r.text.slice(0, 400)}`);
         assert(await balanceOn(H, personGhii) === before, 'balance unchanged');
         await countersMoved(was, 0, 0);
+        // The free call is use all the same: the owner's Overview counts it.
+        const now = await useOf();
+        assert(now === used + 1, `the Overview counts the free call: ${used} → ${now}`);
     });
 
     await test('refusal: a day limit that leaves less than the toll is refused on V, and nothing moves on either node', async () => {

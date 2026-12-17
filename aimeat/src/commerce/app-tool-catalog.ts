@@ -17,6 +17,9 @@
  *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-17 — paceFreeToolUse records an unpaced call of a free tool in the usage stream, as a paced or a paid
+ *     call is recorded, so the provider's Overview counts it: a free tool's calls showed 0 there, from this node
+ *     and from other servers alike.
  *   2026-12-16 — paceFreeToolUse notes the use of a member account's forwarded call for the provider's view (federation phase A.4).
  *   2026-12-14 — The owner listings read the manifests in key order (ownPublicManifests): on
  *     PostgreSQL they came in heap order, so a republished manifest moved to the end and was the one
@@ -70,10 +73,12 @@ import type { ContentAccess } from '../config/visibility.js';
 import { publicLevelsServed, servedAsPublic } from '../services/closed-node-level.js';
 import { cached, TTL } from '../services/cache.js';
 import { AppToolsDocSchema, appIdFromToolsKey, isToolOffered, presentToolPacing, toolMoneyPrices, toolTollMorsels, type AppTool } from '../models/app-tool-schemas.js';
-import { localAccountName } from '../utils/gaii.js';
+import { localAccountName, ownerGhiiOf } from '../utils/gaii.js';
 import { chargePacing, resolvePacingToll, type PacingCharge } from '../services/metered/settlement.js';
 import { commerceFeePercent } from '../services/marketplace-fee.js';
 import { noteMemberUse } from '../services/federation/member-act/money.js';
+import { recordUsageCall } from '../services/usage/usage-buffer.js';
+import { usageActorOfPrincipal } from '../services/caller-facts.js';
 
 /** One sellable app-tool as every discovery surface sees it. */
 export interface PricedAppTool {
@@ -437,7 +442,17 @@ export async function paceFreeToolUse(args: {
     // market.ts from this file closes an import cycle through team/action-gate.ts and agent/ties.ts.
     noteMemberUse(caller, `${ownerName}@${config.nodeId}`, `apptool:${ownerName}/${appId}/${tool.name}`);
   };
-  if (toll <= 0) { noteUse(); return { kind: 'run', pass: 'unpriced', charge: null }; }
+  if (toll <= 0) {
+    noteUse();
+    // A free call is use too: the provider's Overview reads its calls from the usage stream, where a paced
+    // or paid call is recorded when it is charged (services/metered/access.ts).
+    recordUsageCall({
+      ownerGhii: ownerGhiiOf(caller), actorGaii: caller, actorKind: usageActorOfPrincipal(caller), surface: 'apptool',
+      coordinate: `apptool:${ownerName}/${appId}/${tool.name}`, appId: `${ownerName}/${appId}`,
+      counterpartyGhii: `${ownerName}@${config.nodeId}`, outcome: 'ok', reason: 'free',
+    });
+    return { kind: 'run', pass: 'unpriced', charge: null };
+  }
   if (args.anonymous) return { kind: 'anonymous', toll };
   const pass = (await actionSellsForMoney(storage, args.capRef)) ? 'unpriced' : 'settled';
   const charge = await chargePacing({

@@ -20,6 +20,7 @@
  * @structure usageByActor · appUse · providerUse · workspaceActivity · ownOfferings · OwnOffering
  * @usage const calls = await usageByActor(storage, ownerGhii, fromDay, toDay);
  * @version-history
+ *   2026-12-17 — appUse keeps the newest day's write time (lastAt) beside the day.
  *   v1.2.0 — 2026-12-16 — ownOfferings sums the calls from other servers per offering (`fromServers`, federation phase A.4).
  *   v1.1.3 — 2026-12-07 — The offerings lane passes the node's content access (ownPublicManifests).
  *   v1.1.2 — 2026-11-20 — The app file of a data map or a tool manifest comes from htmlFilenameOf.
@@ -61,7 +62,8 @@ export async function usageByActor(storage: Storage, ownerGhii: string, fromDay:
 }
 
 /** Opens and tool calls of one app: in the period, and the last day it saw any in the 30-day window. */
-export interface AppUse { range: number; lastDay: string | null }
+/** An app's opens in the period, and its newest open: the day, and the time that day's count was last written. */
+export interface AppUse { range: number; lastDay: string | null; lastAt: string | null }
 
 /**
  * Use of the owner's own apps, by filename. `call.app` is keyed by app id (`<owner>/<filename>`) and
@@ -74,9 +76,10 @@ export async function appUse(storage: Storage, ownerName: string, windowFromDay:
   for (const r of rows) {
     if (!r.appId || !r.appId.startsWith(prefix)) continue;
     const filename = r.appId.slice(prefix.length);
-    const cur = out.get(filename) ?? { range: 0, lastDay: null };
+    const cur = out.get(filename) ?? { range: 0, lastDay: null, lastAt: null };
     if (r.bucket >= sinceDay) cur.range += r.calls;
-    if (r.calls > 0 && (!cur.lastDay || r.bucket > cur.lastDay)) cur.lastDay = r.bucket;
+    if (r.calls > 0 && (!cur.lastDay || r.bucket > cur.lastDay)) { cur.lastDay = r.bucket; cur.lastAt = r.updatedAt ?? null; }
+    else if (r.calls > 0 && r.bucket === cur.lastDay && r.updatedAt && (!cur.lastAt || r.updatedAt > cur.lastAt)) cur.lastAt = r.updatedAt;
     out.set(filename, cur);
   }
   return out;

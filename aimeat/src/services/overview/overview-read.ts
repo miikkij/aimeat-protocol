@@ -30,6 +30,7 @@
  * @structure readOverview · trimOverview · OverviewCaller
  * @usage const view = await readOverview({ config, storage }, caller, '7d');
  * @version-history
+ *   v1.2.0 — 2026-12-17 — An app's last_at is when its newest day's count was written, never later than now; the day's end read as an open in the future.
  *   v1.1.0 — 2026-12-16 — An offering names the other servers its calls came from (`from_servers`, federation phase A.4).
  *   v1.0.1 — 2026-12-10 — An agent's card, and an offer from an agent, open the page that shows that
  *     agent (agentPageHref): a connected agent's card in Settings & Controls, since the home's agent
@@ -191,7 +192,9 @@ async function readOverviewNow(
   for (const app of listed.apps) {
     ownApps.add(app.filename);
     const u = appsUse.get(app.filename);
-    const lastDay = u?.lastDay ? `${u.lastDay}T23:59:59.000Z` : null;
+    // The newest open: when that day's count was last written, never later than now. The day's end stood here
+    // and read as an open in the future ("opened in 18 hours").
+    const lastDay = u?.lastDay ? latestNotAfterNow(u.lastAt, `${u.lastDay}T23:59:59.000Z`, nowMs) : null;
     items.push({
       id: `app:${app.filename}`, lane: 'apps', kind: 'app', name: app.manifest?.name || app.filename, parent: null,
       use: u?.range ?? 0, unit: 'opens', last_at: lastDay, quiet_days: quietDays(lastDay, nowMs, app.createdAt),
@@ -341,4 +344,10 @@ export function trimOverview(view: OverviewView, opts: { focus?: string; limit?:
     items: view.items.filter(i => keep.has(i.id)),
     edges: view.edges.filter(e => keep.has(e.from) && keep.has(e.to)),
   };
+}
+
+/** The time a day's newest use was written, else the day's end; never later than `nowMs`. */
+function latestNotAfterNow(writtenAt: string | null, dayEnd: string, nowMs: number): string {
+  const t = Date.parse(writtenAt ?? '') || Date.parse(dayEnd);
+  return new Date(Math.min(t, nowMs)).toISOString();
 }

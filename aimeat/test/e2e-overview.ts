@@ -11,6 +11,7 @@
  *   without organism:read sees the organisms but not the workspace names inside them.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=overview
  * @version-history
+ *   v1.2.0 — 2026-12-17 — An app opened today has a last_at that is not in the future.
  *   v1.1.0 — 2026-11-02 — aimeat_home_feed: the home's rows over MCP, and its refusal without memory:read.
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
  */
@@ -171,6 +172,16 @@ const overview = (tok: string, q = '') => json(`/v1/overview${q}`, { headers: au
     });
 
     // FAILED FIRST: before storage.listKeyActivity the overview had no writes per workspace at all.
+    await test('an app opened today says when it was opened, never a time to come', async () => {
+        const opened = await json(`/v1/apps/${encodeURIComponent(a.name)}/mapped.html`, { headers: auth(b.token) });
+        assert(opened.status === 200, `the app opens: ${opened.status}`);
+        const before = Date.now();
+        const r = await overview(a.token, '?range=24h');
+        const item = (r.body.data.items as any[]).find(i => i.id === 'app:mapped.html');
+        assert(item?.use >= 1 && typeof item.last_at === 'string', `the open is counted: ${JSON.stringify(item)}`);
+        assert(Date.parse(item.last_at) <= before + 1000, `last_at ${item.last_at} is not after now (${new Date(before).toISOString()})`);
+    });
+
     await test('an agent\'s writes into a workspace are counted, and draw its line to that workspace', async () => {
         const v = (await overview(a.token)).body.data;
         const w = v.items.find((i: any) => i.id === `workspace:${orgId}/${ws}`);
