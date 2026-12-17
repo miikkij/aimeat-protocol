@@ -10,6 +10,8 @@
  *   updateStats, navigate, renderTab) rendering LandingPage + a toast pill.
  * @usage Lazy-loaded route component for /v1/profile.
  * @version-history
+ *   2026-12-17 — The "Publications" tab (views/profile/publications-tab.js, id 'publications'): what the
+ *     person publishes to partner companies, the feedback partners sent back, and what they follow (federation phase E).
  *   2026-12-04 — The "My parts" tab (views/profile/cultivar-parts.js, id 'cultivar'): the person's
  *     Cultivar parts, who may take each one and the apps that use it.
  *   2026-11-20 — The "Reports" tab (views/profile/reports-tab.js, id 'reports'): the person's report
@@ -168,6 +170,7 @@ const TABS = [
   { id: 'exposure',      key: 'profile.tabs.exposure',       load: () => import('./profile/exposure-tab.js').then(byDefault),       minTier: 'new' },
   { id: 'agreements',    key: 'profile.tabs.agreements',     load: () => import('./profile/agreements-tab.js').then(byDefault),     minTier: 'new' },
   { id: 'sharedData',    key: 'profile.tabs.sharedData',     load: () => import('./profile/shared-data-tab.js').then(byDefault),    minTier: 'new' },
+  { id: 'publications',  key: 'profile.tabs.publications',   load: () => import('./profile/publications-tab.js').then(byDefault),   minTier: 'active' },
   { id: 'dataWallet',    key: 'profile.tabs.dataWallet',     load: () => import('./profile/data-wallet-tab.js').then(byDefault),    minTier: 'active' },
   // Customer due diligence (KYC) in an obliged organism, and one's own verification history.
   { id: 'kyc',           key: 'profile.tabs.kyc',            load: () => import('./profile/kyc-tab.js').then(byDefault),            minTier: 'active' },

@@ -18,6 +18,8 @@
  * @structure default OverviewView({ navigate }) · DetailStrip · PhoneList
  * @usage routed at /v1/home?overview=1[&focus=<item id>] by spa.html
  * @version-history
+ *   v1.1.0 — 2026-12-17 — An offering's detail names the other servers its calls came from, with the networks this
+ *     server shares with each (`from_servers`, federation phase A.4).
  *   v1.0.2 — 2026-12-12 — The agents lane's "+N" card opens the Agents page (/v1/home?agents=1), the one
  *     page for agents; it opened the fleet list.
  *   v1.0.1 — 2026-11-21 — A count's short form comes from compact() (/js/format.js) in the reader's
@@ -371,6 +373,9 @@ function DetailStrip({ node, near, cardText, rangeLabel, open, onToggle, onClear
       <div class="ovp-detail-facts">
         <div class="ovp-mono">${quiet && item.use === 0 ? o('detail.unused', 'Not used for {n} days', { n: item.quiet_days }) : use}</div>
         <div>${near.size ? o('detail.links', 'Tied to {n} things. They are highlighted in the overview.', { n: near.size }) : o('detail.noLinks', 'No ties in this period.')}</div>
+        ${(item?.from_servers || []).map((f) => html`<div key=${f.node}>${f.networks.length
+          ? o('detail.fromServer', '{calls} calls from people of {node}, network {networks}', { calls: fmt(f.calls), node: f.node, networks: f.networks.join(', ') })
+          : o('detail.fromServerDirect', '{calls} calls from people of {node}', { calls: fmt(f.calls), node: f.node })}</div>`)}
         ${quiet ? html`<div class="poster-aside poster-aside--small">${o('detail.quiet', 'Nothing has used this for {n} days. You can remove or archive it.', { n: item.quiet_days })}</div>` : null}
       </div>
       <div class="ovp-detail-acts">

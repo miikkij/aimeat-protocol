@@ -51,6 +51,10 @@
  *     It went straight on before, so most invited people never typed the code, and a forgotten
  *     password later found no proven address to send a reset code to (reported from an organisation
  *     node on 4.3.0).
+ *   v1.7.0 — 2026-12-17 — An invitation that names how its person signs in (federation phase D.1) offers
+ *     only that way: their own AIMEAT (one press to the sign-in there, which comes back here signed in),
+ *     Google, or a username and a password. The days an outsider stays are said in the box. A home
+ *     invitation is not refused for the invited address, as the server does not bind it to one.
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback } from 'preact/hooks';
@@ -297,6 +301,7 @@ export default function InviteAccept() {
           ${workspaces.map((w) => html`<span key=${w.ws}>${w.name || w.ws} — ${w.role}</span>`)}
         <//>` : null}
       ${inv.message ? html`<${Note} kind="quiet">“${inv.message}”<//>` : null}
+      ${inv.external_days ? html`<${Note} kind="quiet">${fill(tr('invite.daysBody', 'You join for {days} days and see only what you were invited to.'), { days: String(inv.external_days) })}<//>` : null}
     <//>`;
 
   // The account was just made here: confirm the invited address with the code mailed to it. Asked
@@ -326,7 +331,9 @@ export default function InviteAccept() {
   // Signed in, but this account is NOT the invited party (verified email doesn't match) — OR the
   // server refused a POST with EMAIL_MISMATCH. Never let a wrong account absorb an operator-curated
   // invitation: explain, and offer to sign out / switch account rather than showing an accept button.
-  const wrongAccount = authed && (mismatch || (viewer && viewer.email_matches === false));
+  // A home invitation is bound to the person's home address, not to the invited email (the server's own rule).
+  const way = inv.sign_in || null;
+  const wrongAccount = authed && (mismatch || (way !== 'home' && viewer && viewer.email_matches === false));
   if (wrongAccount) {
     const who = (viewer && viewer.owner) || session?.owner || '';
     return html`
@@ -351,6 +358,53 @@ export default function InviteAccept() {
             ${submitting ? tr('invite.joining', 'Joining…') : tr('invite.acceptCta', 'Accept & join')}
           <//>`}>
         ${summary}
+        ${formError ? html`<${Note} kind="message" error>${formError}<//>` : null}
+      <//>`;
+  }
+
+  // Not signed in, and the invitation names the way (federation phase D.1): only that way is offered.
+  // Their own AIMEAT: one press to the sign-in there (GET /v1/ghii/login/federated/start), which comes
+  // back to this page signed in, where "Accept & join" is the page above.
+  if (way === 'home' && inv.home) {
+    // A node id holds no '@', so the home node is what follows the last one in the home address.
+    const node = inv.home.slice(inv.home.lastIndexOf('@') + 1);
+    const back = encodeURIComponent(window.location.pathname + window.location.search);
+    return html`
+      <${AskPage} tag=${tag} title=${tr('invite.acceptTitle', "You're invited")}
+        doors=${html`<${Loud} href=${'/v1/ghii/login/federated/start?home=' + encodeURIComponent(node) + '&back=' + back}>${fill(tr('invite.homeCta', 'Sign in on {node}'), { node })}<//>`}>
+        ${summary}
+        <${Note} kind="lead">${fill(tr('invite.homeBody', 'Accept with your own AIMEAT account, {ghii}. You sign in on your own AIMEAT, {node}, and your password stays there.'), { ghii: inv.home, node })}<//>
+        ${formError ? html`<${Note} kind="message" error>${formError}<//>` : null}
+      <//>`;
+  }
+  // Google: the Google button alone.
+  if (way === 'google') {
+    const google = providers.find((p) => p.id === 'google');
+    return html`
+      <${AskPage} tag=${tag} title=${tr('invite.acceptTitle', "You're invited")}
+        doors=${google ? html`<${Loud} onClick=${() => socialSignIn(google)}>${fill(tr('invite.continueWith', 'Continue with {label}'), { label: google.label || 'Google' })}<//>` : null}>
+        ${summary}
+        <${Note} kind="lead">${google ? tr('invite.googleBody', 'Accept by signing in with Google. The person who invited you chose this way.') : tr('invite.googleMissing', 'This AIMEAT does not offer Google sign-in, so this invitation cannot be accepted here. Ask the person who invited you for a new one.')}<//>
+      <//>`;
+  }
+  // A password: a username and a password for a new account, or a sign-in with an account that has one.
+  if (way === 'password') {
+    return html`
+      <${AskPage} tag=${tag} title=${tr('invite.acceptTitle', "You're invited")}
+        doors=${html`<${Loud} onClick=${acceptAsNew} disabled=${submitting}>${submitting ? tr('invite.creating', 'Creating account…') : tr('invite.registerCta', 'Create account & join')}<//>`}
+        or=${tr('invite.or', 'OR')}
+        ways=${html`<${Action} onClick=${signInInstead}>${tr('invite.signInInstead', 'Already have an account? Sign in')}<//>`}>
+        ${summary}
+        <${Note} kind="lead">${tr('invite.passwordBody', 'Choose a username and a password. You sign in here with them.')}<//>
+        <${Fields}>
+          <${TextField} label=${tr('invite.emailLabel', 'Your email')} type="email" value=${inv.email || ''} readOnly />
+          <${TextField} label=${tr('invite.usernameLabel', 'Choose a username')} autoFocus value=${form.username}
+            onInput=${(v) => setForm((f) => ({ ...f, username: v }))} placeholder=${tr('invite.usernamePlaceholder', 'e.g. alice')} />
+          <${TextField} label=${tr('invite.displayNameLabel', 'Display name (optional)')} value=${form.display_name}
+            onInput=${(v) => setForm((f) => ({ ...f, display_name: v }))} />
+          <${TextField} label=${tr('invite.passwordLabel', 'Choose a password')} type="password" value=${form.password}
+            onInput=${(v) => setForm((f) => ({ ...f, password: v }))} placeholder=${tr('invite.passwordPlaceholder', 'At least 8 characters')} />
+        <//>
         ${formError ? html`<${Note} kind="message" error>${formError}<//>` : null}
       <//>`;
   }

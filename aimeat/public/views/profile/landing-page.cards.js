@@ -20,6 +20,7 @@
  *     there now (components/ContentsRail.js), and an emoji is no part of the interface.
  *   2026-11-20 — The business group lists Reports (report subscriptions) after Usage.
  *   2026-11-19 — The account group lists Knowing the customer (kyc) after the data wallet.
+ *   v1.35.0 -- 2026-12-17 -- "Publications" under Account, after Data you share: what the person publishes to partner companies and what they follow (federation phase E).
  *   v1.34.0 -- 2026-11-14 -- "Vault" under Account, after Access: the secrets a person shares and receives (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  *   v1.33.0 -- 2026-11-08 -- "Contexts" under Information, after Memory: the things a person keeps working on with their AI, each one record their AI shapes in chat (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
  *   v1.32.0 -- 2026-11-07 -- "Receivers" under Automation, after Workflows: the addresses and keys outside programs write into one place of the person's data with (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
@@ -697,6 +698,9 @@ export const SIDEBAR_GROUPS = [
     /* Every data package the person shares, who reads it, and the data products that build them
      * (WP11, board Jakamasi-data), beside the Data Wallet and What others can see. */
     { id: 'sharedData', labelKey: 'profile.tabs.sharedData', mark: 'share' },
+    /* What the person publishes to partner companies with a signed use right, and what they follow
+     * on other servers (federation phase E). */
+    { id: 'publications', labelKey: 'profile.tabs.publications', mark: 'send' },
     { id: 'dataWallet', labelKey: 'profile.tabs.dataWallet', mark: 'idcard' },
     { id: 'kyc', labelKey: 'profile.tabs.kyc', mark: 'person-check' },
     { id: 'storage', labelKey: 'profile.tabs.storage', mark: 'drive' },
