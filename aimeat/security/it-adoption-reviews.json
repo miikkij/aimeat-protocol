@@ -206,7 +206,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:efd6c67c77758d0b4a56b5d0"
+      "digest": "sha256:1a6199e68a5a0d9b9af47b2b"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-03",
@@ -333,7 +333,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:e7f5dab48d8770b3f9a0e6c5"
+      "digest": "sha256:f1a8cece363475415262af94"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -564,7 +564,7 @@
       "aimeat/src/services/node-admin/password.ts": "db5e6071dd8480a4",
       "aimeat/src/services/node-admin/restore.ts": "5f7e914244ba1c78",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
-      "aimeat/src/services/node-admin/siem-export.ts": "74d243687787556e",
+      "aimeat/src/services/node-admin/siem-export.ts": "bf440d7e60e95135",
       "aimeat/src/services/node-admin/siem-formats.ts": "3dfab2ca08e8f6e1",
       "aimeat/src/services/node-admin/teams-view.ts": "54307d42939f63cb",
       "aimeat/src/services/hooks.ts": "aaec9808b811243b",
@@ -676,7 +676,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "7edc99f6692c9862",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "589bdbb8b4a188cb",
+      "aimeat/security/process-local-baseline.json": "499f1c820f4e1969",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
