@@ -32,6 +32,7 @@
  * @structure invokeRouter(config, storage)
  * @usage app.use(invokeRouter(config, storage));
  * @version-history
+ *   2026-12-17 — The capability runs with the caller's own account name (services/node/invoke.ts InvokeArgs.owner).
  *   v1.1.0 — 2026-11-14 — Route capabilities: listed with kind, method, path and permission; a contract
  *     read gives the body schema; an invoke answer carries the route's status.
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V2: discover + invoke).
@@ -112,6 +113,7 @@ export function invokeRouter(config: AimeatConfig, _storage: Storage): Router {
       input: (req.body ?? {}).input,
       bearer,
       agentName,
+      owner: req.auth!.owner,
     });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));

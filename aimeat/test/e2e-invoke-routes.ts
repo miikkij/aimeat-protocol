@@ -18,6 +18,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=invoke-routes
  * @version-history
+ *   2026-12-17 — A tool invoked by id gets the caller's account name: the owner's private organism is listed, to no other owner.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-11-14 — Initial, with route capabilities.
  */
@@ -220,6 +221,21 @@ async function run() {
         assert(r.status === 200, `expected 200, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
         const back = await json('/v1/memory/invr.note', { headers: auth(withWallet.token) });
         assert(back.status === 200 && back.body.data.value.hello === 'tool', 'the write is there');
+    });
+
+    await test('(f) a tool invoked by id knows the caller: the owner\'s private organism is listed, to no other owner', async () => {
+        const name = `Invr private ${Date.now().toString(36)}`;
+        const made = await json('/v1/organisms', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ name, description: 'x', type: 'team', visibility: 'private' }) });
+        assert(made.status === 201, `organism: ${made.status} ${JSON.stringify(made.body?.error)}`);
+        const names = (r: { body: any }) => ((r.body?.data?.result?.data?.organisms ?? r.body?.data?.result?.organisms ?? []) as { name: string }[]).map(o => o.name);
+        const reader = await addAgent(a.owner, a.token, ['organism:read', 'catalogue:read']);
+        const mine = await invoke(reader.token, 'aimeat_organism_list', {});
+        assert(mine.status === 200 && names(mine).includes(name), `the owner's agent lists the private organism over REST invoke: ${JSON.stringify(names(mine))}`);
+        const overMcp = await callTool(reader.token, 'aimeat_invoke', { capability: 'aimeat_organism_list', input: {} });
+        assert(!overMcp.isError && overMcp.text.includes(name), `and over MCP aimeat_invoke: ${overMcp.text.slice(0, 300)}`);
+        const other = await addAgent(b.owner, b.token, ['organism:read', 'catalogue:read']);
+        const theirs = await invoke(other.token, 'aimeat_organism_list', {});
+        assert(theirs.status === 200 && !names(theirs).includes(name), `another owner's agent does not list it: ${JSON.stringify(names(theirs))}`);
     });
 
     // ── the edges ─────────────────────────────────────────────────────────────

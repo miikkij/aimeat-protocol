@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-17 — registerInvokeTool gets the caller's account name, so a tool run with aimeat_invoke reads the caller's own things.
  *   2026-12-16 — registerAgentV2MessagingTools gets credentialIssuedAt, so a delivery target set over
  *     MCP records the request token's issue time (security review portion 19).
  *   2026-12-16 — registerExchangeRunTools takes the session's caller, whose roles go with a metered app-tool call.
@@ -362,7 +363,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerCapabilitiesTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, getToken, scopes, caller);
     // The second primitive, beside aimeat_discover: run what you found. Needs the session's
     // raw bearer, because the call is dispatched as the caller through the node's own routes.
-    registerInvokeTool(mcp, config, getToken, agentGaii);
+    registerInvokeTool(mcp, config, getToken, agentGaii, () => caller().owner);
     // The chat surface's way to the tools it registers switched off (mcp/tool-loader.ts). Only there:
     // on every other surface everything registered is already on.
     if (deps.role === 'chat') registerToolLoader(mcp, { stateless: deps.stateless === true });

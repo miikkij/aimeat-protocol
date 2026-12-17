@@ -33,6 +33,8 @@
  * @usage
  *   const out = await invokeNodeCapability(config, { id, input, bearer, agentName });
  * @version-history
+ *   2026-12-17 — The handler gets the caller's own account name (InvokeArgs.owner), not an empty one: a
+ *     handler that lists the caller's own organisms or apps read nothing (local federation check).
  *   2026-12-14 — An id that names a library (its .js file, a /v1/libs path or a library id) is refused
  *     with the capability that answers the library's guide, route:GET /v1/library-packs/{id}, and its input.
  *   2026-11-14 — A route capability runs through services/invoke/route-invoke.ts; its answer carries the
@@ -71,6 +73,12 @@ export interface InvokeArgs {
   bearer: string | undefined;
   /** The caller's agent name, for the handful of handlers that address `/v1/agents/:name/…`. */
   agentName: string;
+  /**
+   * The caller's own account name: the handlers that address the caller's own things read it (their
+   * organisms as a member, their apps, their export). It was always empty, so aimeat_organism_list run
+   * this way listed only public organisms, a forwarded call too (local federation check 2026-12-17).
+   */
+  owner?: string;
 }
 
 /** How close a suggestion has to be before naming it is help rather than noise. */
@@ -170,7 +178,7 @@ export async function invokeNodeCapability(
     try {
       const response = await tool.handler({
         client,
-        config: { node_url: origin, agent: args.agentName, owner: '' },
+        config: { node_url: origin, agent: args.agentName, owner: args.owner ?? '' },
         agentPath: encodeURIComponent(args.agentName),
       }, input);
       const duration = Date.now() - started;

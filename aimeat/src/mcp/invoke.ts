@@ -13,9 +13,10 @@
  *   through the node's real routes, so this tool can do exactly what its caller can do and nothing
  *   more. That is also why there is no scope on it — the scope that matters belongs to whatever it
  *   dispatches to, and is checked there.
- * @structure registerInvokeTool(mcp, config, getToken, getAgentGaii)
+ * @structure registerInvokeTool(mcp, config, getToken, getAgentGaii, getOwner)
  * @usage registerInvokeTool(mcp, config, getToken, () => agentGaii);
  * @version-history
+ *   2026-12-17 — The capability runs with the caller's own account name (getOwner; services/node/invoke.ts).
  *   2026-11-14 — A route capability's answer carries the route's own status (services/invoke/route-invoke.ts).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
@@ -35,6 +36,8 @@ export function registerInvokeTool(
     config: AimeatConfig,
     getToken: () => string | undefined,
     getAgentGaii: () => string,
+    /** The session's caller: its account name goes to the handler (services/node/invoke.ts InvokeArgs.owner). */
+    getOwner: () => string = () => '',
 ): void {
     mcp.registerTool(
         'aimeat_invoke',
@@ -50,6 +53,7 @@ export function registerInvokeTool(
                 input,
                 bearer: getToken(),
                 agentName: parseGaiiLoose(agentGaii).agent || agentGaii,
+                owner: getOwner(),
             });
             if (!out.ok) {
                 // The refusal text plus its code, because a model reading this has to be able to

@@ -31,6 +31,8 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   2026-12-17 — The forwarded tool runs with the member account's name as its owner (services/node/invoke.ts
+ *     InvokeArgs.owner): aimeat_organism_list listed no private organism of the member account.
  *   2026-12-16 — A forwarded call of a tool its home node's role does not name is refused, CALL_NOT_IN_ROLE (federation phase D.2).
  *   2026-12-16 — The offerings a call used are recorded under their providers with the home server and its networks
  *     (use-from.ts, federation phase A.4).
@@ -209,7 +211,7 @@ export async function runMemberAct(deps: { config: AimeatConfig; storage: Storag
   // Money the call is charged is collected for the receipt and held to the person's room at home (phase A.3).
   const ran = await withLentHold({ config, storage }, { accountGhii: account.ghii, home: peer.nodeId, hold, requestId: body.request_id },
     () => withMemberMoney({ relayGaii: relay.gaii, home: peer.nodeId, requestId: body.request_id, room: body.money_room ?? null },
-      () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name })));
+      () => invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name, owner: account.name })));
   const out: Awaited<ReturnType<typeof invokeNodeCapability>> = ran.refused
     ? { ok: false, status: ran.status, code: ran.code, message: ran.message }
     : ran.result.result;
