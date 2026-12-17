@@ -60,7 +60,22 @@ describe('aimeat_admin_usage_watch reaches its four reads', () => {
     });
 });
 
+describe('aimeat_admin_usage_watch reaches the bundle, the rules and STIX', () => {
+    it('a bundle by id, the rules as Sigma, and STIX with its filters', async () => {
+        expect(await run('aimeat_admin_usage_watch', { view: 'bundle', id: 'uwf-1' })).toEqual([{ method: 'GET', path: '/v1/admin/usage-watch/findings/uwf-1/bundle' }]);
+        expect(await run('aimeat_admin_usage_watch', { view: 'rules', format: 'sigma' })).toEqual([{ method: 'GET', path: '/v1/admin/usage-watch/rules?format=sigma' }]);
+        const [s] = await run('aimeat_admin_usage_watch', { view: 'stix', status: 'open', days: 3 });
+        expect(s.path.startsWith('/v1/admin/usage-watch/stix?')).toBe(true);
+        expect(Object.fromEntries(new URL(`http://x${s.path}`).searchParams)).toEqual({ status: 'open', days: '3' });
+    });
+});
+
 describe('aimeat_admin_usage_watch_decide', () => {
+    it('import_rule carries the Sigma text and save', async () => {
+        expect(await run('aimeat_admin_usage_watch_decide', { decision: 'import_rule', sigma: 'title: x', save: true })).toEqual([{
+            method: 'POST', path: '/v1/admin/usage-watch/rules/import', body: { sigma: 'title: x', save: true },
+        }]);
+    });
     it('correct carries class and note to the finding\'s decide route', async () => {
         expect(await run('aimeat_admin_usage_watch_decide', { decision: 'correct', id: 'uwf-1', class: 'harmless', note: 'n' })).toEqual([{
             method: 'POST', path: '/v1/admin/usage-watch/findings/uwf-1/decide', body: { decision: 'correct', class: 'harmless', note: 'n' },

@@ -131,7 +131,10 @@ async function main() {
       const r = await api('/v1/admin/usage-watch/profile', operator.token, { body: { profile: 'demo' } });
       assert(r.status === 200, `profile: ${r.status} ${short(r.body)}`);
       const paths = (r.body.data.applied as any[]).map(a => a.path);
-      for (const p of ['usage_watch.mode', 'security.ip_precision_v4', 'security.ip_precision_v6', 'usage_watch.known_sources']) assert(paths.includes(p), `${p} applied: ${short(paths)}`);
+      for (const p of ['usage_watch.mode', 'security.ip_precision_v4', 'security.ip_precision_v6', 'usage_watch.known_sources', 'usage_watch.auto_steps']) assert(paths.includes(p), `${p} applied: ${short(paths)}`);
+      // Decision 4: the demo profile sends nothing of the watch to an outside AI.
+      const cfg = await api('/v1/admin/config', operator.token);
+      assert(/"usage_watch\.model_assist"[^}]*"value":false/.test(JSON.stringify(cfg.body)) || JSON.stringify(cfg.body).includes('"model_assist":false'), `model assist is off: ${JSON.stringify(cfg.body).match(/model_assist[^,}]*/)?.[0]}`);
       const o = await api('/v1/admin/usage-watch', operator.token);
       assert(o.body.data.settings.mode === 'shadow' && o.body.data.settings.ip_precision.v4 === 24 && o.body.data.settings.ip_precision.v6 === 48, `settings: ${short(o.body.data.settings)}`);
       assert(o.body.data.rules.length >= 25 && new Set(o.body.data.rules.map((x: any) => x.kind)).size === 12, `a rule for every one of the twelve kinds: ${o.body.data.rules.length}`);

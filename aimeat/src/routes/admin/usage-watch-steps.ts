@@ -21,6 +21,7 @@
  *   - GET  /v1/usage-watch/mine
  *   - POST /v1/usage-watch/mine/:id/review             { note }
  * @version-history
+ *   v1.1.0 — 2026-12-17 — GET /v1/usage-watch/mine also answers the findings about the person (G6).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 5).
  */
 import { Router, type Request, type Response } from 'express';
@@ -32,6 +33,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { autoStepsOf } from '../../services/usage-watch/steps-policy.js';
 import { answerReview, decideStep, listSteps, requestReview, stepsOfPerson, takeStep, type StepAnswer } from '../../services/usage-watch/steps.js';
 import { NEVER_AUTOMATIC, type StepKind } from '../../services/usage-watch/types.js';
+import { findingsOfPerson } from '../../services/usage-watch/bundle.js';
 
 const STATUSES = ['proposed', 'active', 'lifted', 'declined', 'expired'];
 const str = (v: unknown, max = 500) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
@@ -83,7 +85,10 @@ export function usageWatchStepsRouter(config: AimeatConfig, storage: Storage): R
   router.get('/v1/usage-watch/mine', requireAuth(), async (req, res) => {
     const ghii = personOf(req);
     if (!ghii) { res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the account holder or their own agent reads the steps on an account.')); return; }
-    res.json(success(config.nodeId, { steps: await stepsOfPerson(storage, config.nodeId, ghii) }));
+    res.json(success(config.nodeId, {
+      steps: await stepsOfPerson(storage, config.nodeId, ghii),
+      findings: await findingsOfPerson(storage, config, ghii),
+    }));
   });
 
   router.post('/v1/usage-watch/mine/:id/review', requireAuth(), async (req, res) => {

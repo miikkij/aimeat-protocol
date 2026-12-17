@@ -15,7 +15,9 @@
  *   - GET  /v1/admin/usage-watch/timeline
  *   - POST /v1/admin/usage-watch/profile               { profile: "demo" }
  *   - the steps' endpoints, mounted from usage-watch-steps.ts
+ *   - the bundle, Sigma, STIX and TAXII endpoints, mounted from usage-watch-intel.ts
  * @version-history
+ *   v1.2.0 — 2026-12-17 — Mounts the bundle, Sigma, STIX and TAXII endpoints (usage-watch-intel.ts).
  *   v1.1.0 — 2026-12-17 — Mounts the steps' endpoints (usage-watch-steps.ts).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
  */
@@ -34,6 +36,7 @@ import {
 } from '../../services/usage-watch/investigate.js';
 import { CLASSES, SEVERITIES, type WatchClass, type WatchSeverity } from '../../services/usage-watch/types.js';
 import { usageWatchStepsRouter } from './usage-watch-steps.js';
+import { usageWatchIntelRouter } from './usage-watch-intel.js';
 
 const STATUS_OF = { NOT_FOUND: 404, INVALID_INPUT: 400, CONFLICT: 409 } as const;
 const str = (v: unknown, max = 300) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
@@ -108,6 +111,8 @@ export function adminUsageWatchRouter(config: AimeatConfig, storage: Storage): R
 
   // The steps, the operator's and the person's endpoints (usage-watch-steps.ts).
   router.use(usageWatchStepsRouter(config, storage));
+  // The bundle, Sigma, STIX and TAXII (usage-watch-intel.ts).
+  router.use(usageWatchIntelRouter(config, storage));
 
   return router;
 }

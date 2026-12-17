@@ -11,7 +11,7 @@
  *   v1.0.0 -- 2026-12-17 -- Initial: aimeat_admin_usage_watch and aimeat_admin_usage_watch_decide.
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalNumber, optionalRecord, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalNumber, optionalBoolean, optionalRecord, query } from './tool-call-helpers.js';
 
 export const usageWatchCliTools: ConnectCliToolDefinition[] = [
     {
@@ -20,6 +20,9 @@ export const usageWatchCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => {
             const view = optionalString(input, 'view') ?? 'overview';
             if (view === 'finding') return client.get(`/v1/admin/usage-watch/findings/${encodeURIComponent(requiredString(input, 'id'))}`);
+            if (view === 'bundle') return client.get(`/v1/admin/usage-watch/findings/${encodeURIComponent(requiredString(input, 'id'))}/bundle`);
+            if (view === 'rules') return client.get(`/v1/admin/usage-watch/rules${query({ format: optionalString(input, 'format') })}`);
+            if (view === 'stix') return client.get(`/v1/admin/usage-watch/stix${query({ status: optionalString(input, 'status'), days: optionalNumber(input, 'days') })}`);
             if (view === 'findings') {
                 return client.get(`/v1/admin/usage-watch/findings${query({
                     status: optionalString(input, 'status'), class: optionalString(input, 'class'),
@@ -44,6 +47,11 @@ export const usageWatchCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => {
             const decision = requiredString(input, 'decision');
             if (decision === 'demo_profile') return client.post('/v1/admin/usage-watch/profile', { profile: 'demo' });
+            if (decision === 'import_rule') {
+                const body: JsonObject = { sigma: requiredString(input, 'sigma') };
+                const save = optionalBoolean(input, 'save'); if (save !== undefined) body.save = save;
+                return client.post('/v1/admin/usage-watch/rules/import', body);
+            }
             const body: JsonObject = { decision };
             const cls = optionalString(input, 'class'); if (cls !== undefined) body.class = cls;
             const note = optionalString(input, 'note'); if (note !== undefined) body.note = note;

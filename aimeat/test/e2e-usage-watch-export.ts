@@ -15,6 +15,10 @@
  *   - A receiver that refuses becomes a finding of uw-export-broken, which still reaches syslog (H2).
  *   - A webhook address over plain http to another machine is refused, and the secret is never shown.
  *   - With the watch off, an attack sends no finding.
+ *   - For tools outside the node (D5, F4, F6): the confirmed finding as a bundle whose SHA-256 the node
+ *     signed and the signature checks; the rules out as Sigma and a Sigma rule in, saved, finding its
+ *     acts; the confirmed network as a STIX 2.1 indicator with its ATT&CK pattern, and the same over a
+ *     read-only TAXII 2.1 collection; another account refused all of it.
  *   - The privacy notice (en, fi) states the watch's mode, retention and address precision from the
  *     settings, and the sign-in dialog's prelude says whether to show its line (G1); both follow the
  *     switch at once.
@@ -23,7 +27,8 @@
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 4).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
+import { canonicalJson } from '../src/services/attestation.js';
 import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -34,7 +39,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
-import { exploitPaths, passwordGuessing, pathScanning, type Sim } from './helpers/attack-sim.js';
+import { exploitPaths, hit, passwordGuessing, pathScanning, type Sim } from './helpers/attack-sim.js';
 
 const RUNNER_PORT = Number(new URL(process.env.E2E_BASE ?? 'http://localhost:40251').port) || 40251;
 const PORT = String(process.env.E2E_USAGE_WATCH_EXPORT_PORT ?? RUNNER_PORT + 7001);
@@ -261,6 +266,70 @@ async function main() {
       const text = JSON.stringify(c.body);
       assert(c.status === 200 && !text.includes(SECRET), 'the secret is not in the config read');
       assert(text.includes(`http://127.0.0.1:${hookPort}/hook`), 'the address is unchanged');
+    });
+
+    console.log('\nFor tools outside the node: a signed bundle, Sigma, STIX and TAXII');
+    await test('9b. The confirmed finding as a signed bundle: its SHA-256 is the one the node signed, and the signature holds (D5)', async () => {
+      const r = await api(`/v1/admin/usage-watch/findings/${firstFindingId}/bundle`, operator.token);
+      assert(r.status === 200 && r.body.data.bundle.finding.id === firstFindingId, `bundle: ${r.status} ${short(r.body).slice(0, 300)}`);
+      const { bundle, sha256, attestation } = r.body.data;
+      assert(bundle.timeline.lines.length >= 8 && bundle.steps !== undefined, `the timeline is in it: ${bundle.timeline.lines.length}`);
+      assert(createHash('sha256').update(canonicalJson(bundle)).digest('hex') === sha256, 'the SHA-256 is the canonical JSON\'s');
+      // Anyone who holds the attestation id checks it, without signing in.
+      const attRes = await fetch(`${BASE}/v1/attestations/${attestation}`, { headers: { Accept: 'application/json' } });
+      const att = { status: attRes.status, body: await attRes.json() as any };
+      assert(att.status === 200 && att.body.data.verified === true && att.body.data.attestation.payload.bundle_sha256 === sha256, `the signature holds: ${short(att.body).slice(0, 300)}`);
+      // One changed byte and the hash no longer matches what the node signed.
+      const changed = { ...bundle, made_by: 'someone else' };
+      assert(createHash('sha256').update(canonicalJson(changed)).digest('hex') !== sha256, 'a changed bundle does not match');
+    });
+
+    await test('9c. Sigma: the rules go out, a rule of the operator\'s own comes in and saved, and it finds its acts (F4)', async () => {
+      const sig = await fetch(`${BASE}/v1/admin/usage-watch/rules?format=sigma`, { headers: { Authorization: `Bearer ${operator.token}` } });
+      const yaml = await sig.text();
+      assert(sig.status === 200 && yaml.includes('name: uw-password-guessing') && yaml.includes('type: event_count'), `sigma export: ${yaml.slice(0, 200)}`);
+      const rule = [
+        'title: Probing a test path', 'name: zz-watch-probe', 'level: medium', 'description: Someone asks for the test path again and again.',
+        'logsource:', '  product: aimeat', '  service: usage-watch', 'detection:', '  selection:', '    stream: response', '    status: 404',
+        '    act|contains: /zzwatch', '  condition: selection', 'tags:', '  - aimeat.class.suspicious', '  - attack.t1595', '---',
+        'title: Probing a test path (correlation)', 'correlation:', '  type: event_count', '  rules:', '    - zz-watch-probe',
+        '  group-by:', '    - source', '  timespan: 60s', '  condition:', '    gte: 2',
+      ].join('\n');
+      const dry = await api('/v1/admin/usage-watch/rules/import', operator.token, { body: { sigma: rule } });
+      assert(dry.status === 200 && dry.body.data.saved === false && dry.body.data.rule.correlation.gte === 2, `checked only: ${short(dry.body)}`);
+      const saved = await api('/v1/admin/usage-watch/rules/import', operator.token, { body: { sigma: rule, save: true } });
+      assert(saved.status === 200 && saved.body.data.saved === true, `saved: ${short(saved.body)}`);
+      const cfg = await api('/v1/admin/config', operator.token);
+      assert(JSON.stringify(cfg.body).includes('zz-watch-probe'), 'the rule is in usage_watch.custom_rules');
+      await hit(sim, '/zzwatch-a', { ip: '192.0.2.77' });
+      await hit(sim, '/zzwatch-b', { ip: '192.0.2.77' });
+      const f = await waitFor(async () => (await api('/v1/admin/usage-watch/findings?rule=zz-watch-probe', operator.token)).body.data?.items?.[0]);
+      assert(f && f.source === '192.0.2.0/24' && f.class === 'suspicious', `the imported rule finds: ${short(f)}`);
+      const badRule = await api('/v1/admin/usage-watch/rules/import', operator.token, { body: { sigma: 'title: Bad\nname: zz-bad\ndetection:\n  selection:\n    path: /x\n  condition: selection\n', save: true } });
+      assert(badRule.status === 400 && /not a field/.test(badRule.body.error.message), `a wrong field is refused: ${short(badRule.body)}`);
+    });
+
+    await test('9d. STIX 2.1 and TAXII 2.1: the confirmed network is an indicator with T1110, and another account is refused (F6)', async () => {
+      const stix = await fetch(`${BASE}/v1/admin/usage-watch/stix`, { headers: { Authorization: `Bearer ${operator.token}` } });
+      const b = await stix.json() as any;
+      assert(stix.headers.get('content-type')?.includes('application/stix+json') && b.type === 'bundle', `stix: ${stix.status} ${stix.headers.get('content-type')}`);
+      const ind = b.objects.find((o: any) => o.type === 'indicator' && o.pattern.includes('203.0.113.0/24'));
+      assert(ind && b.objects.some((o: any) => o.type === 'attack-pattern' && o.external_references[0].external_id === 'T1110.001'), `indicator and pattern: ${short(b.objects.map((o: any) => o.type))}`);
+      assert(!JSON.stringify(b).includes('evidence'), 'no evidence leaves');
+      const taxii = async (path: string, token = operator.token) => { const r = await fetch(`${BASE}/v1/admin/usage-watch/taxii2${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/taxii+json;version=2.1' } }); return { status: r.status, type: r.headers.get('content-type') ?? '', body: await r.json().catch(() => null) as any }; };
+      const disc = await taxii('');
+      assert(disc.status === 200 && disc.type.includes('application/taxii+json') && disc.body.api_roots[0].endsWith('/taxii2/api/'), `discovery: ${short(disc)}`);
+      const cols = await taxii('/api/collections');
+      const id = cols.body.collections[0].id;
+      assert(cols.body.collections[0].can_read === true && cols.body.collections[0].can_write === false, 'one read-only collection');
+      const objs = await taxii(`/api/collections/${id}/objects`);
+      assert(objs.status === 200 && objs.body.more === false && objs.body.objects.some((o: any) => o.id === ind.id), `objects: ${short(objs.body).slice(0, 300)}`);
+      const later = await taxii(`/api/collections/${id}/objects?added_after=2099-01-01T00:00:00Z`);
+      assert(later.body.objects.filter((o: any) => o.type === 'indicator').length === 0, 'added_after filters');
+      const stranger = await registerOwner(BASE, `uxst${stamp}`);
+      for (const p of ['', '/api/collections', `/api/collections/${id}/objects`]) assert((await taxii(p, stranger.token)).status === 403, `another account is refused ${p}`);
+      assert((await api('/v1/admin/usage-watch/stix', stranger.token)).status === 403, 'and STIX too');
+      assert((await api(`/v1/admin/usage-watch/findings/${firstFindingId}/bundle`, stranger.token)).status === 403, 'and the bundle');
     });
 
     await test('10. With the watch off, an attack sends no finding', async () => {

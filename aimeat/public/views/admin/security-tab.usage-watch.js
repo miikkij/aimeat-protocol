@@ -64,6 +64,7 @@ function FindingPanel({ f, busy, decide, openTimeline, run, confirm }) {
       { k: U('f.tags'), v: [...(f.tags.attack ?? []), ...(f.tags.atlas ?? []), ...(f.tags.owasp_llm ?? []), ...(f.tags.appsensor ?? [])].join(' · ') || '·', mono: true },
       f.incident && { k: U('f.incident'), v: f.incident, mono: true },
       f.corrected && { k: U('f.corrected'), v: U('class.' + f.corrected.class), sub: [f.corrected.by, f.corrected.note].filter(Boolean).join(' · ') },
+      f.model && { k: U('f.model'), v: U('f.modelValue', { cls: U('class.' + f.model.class), pct: Math.round(f.model.confidence * 100) }), sub: f.model.why },
     ]} />
     <${SubHeading} level=${4}>${tn('admin.usageWatch.evidence', f.evidence.length)}<//>
     <${List} cols="when-kind-name-who" dense

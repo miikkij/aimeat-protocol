@@ -178,6 +178,11 @@ export interface WatchFinding {
    * what live mode would do (A6).
    */
   steps?: Array<{ kind: StepKind; auto: boolean; hours: number; step?: string }>;
+  /**
+   * A model's second view of the finding (C4), when usage_watch.model_assist is on: the class it would
+   * give, how sure it is (0 to 1) and why. It never changes the finding's class or severity.
+   */
+  model?: { class: WatchClass; confidence: number; why: string; model: string; at: string };
 }
 
 /**

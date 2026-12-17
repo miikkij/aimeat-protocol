@@ -40,6 +40,7 @@ import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-
 import { exportFinding, watchExportFailures } from './export.js';
 import { configureSteps, stepsForFinding } from './steps.js';
 import { configureEnforce } from './steps-enforce.js';
+import { assessFinding } from './model-assist.js';
 
 /** Whether the config handed in is the node's whole config (it carries the step policy). */
 function isFullConfig(c: WatchConfig): c is AimeatConfig {
@@ -55,6 +56,7 @@ type WatchConfig = Pick<AimeatConfig, 'nodeId' | 'usageWatchMode' | 'usageWatchP
 let bound: WatchConfig | null = null;
 // The whole config, for the step policy; null when a test binds only the watch's own settings.
 let full: AimeatConfig | null = null;
+let storageRef: Storage | null = null;
 // process-local: the counters of the rules in force, rebuilt when the rule settings change.
 let counters: RuleCounter[] = [];
 let builtFrom: { settings: unknown; custom: unknown } | null = null;
@@ -168,6 +170,8 @@ function onTrigger(config: WatchConfig, t: Trigger): void {
   queueFinding(finding);
   // A finding that grows inside its window is not sent again: the SOC has its id from the first.
   exportFinding(config, finding, 'new');
+  // A model's second view, when the operator switched it on (model-assist.ts); never awaited.
+  if (full && storageRef && full.usageWatchModelAssist) void assessFinding(full, storageRef, finding);
 }
 
 /**
@@ -244,6 +248,7 @@ export function watchResponse(r: Parameters<typeof fromResponse>[1]): void {
  */
 export function configureUsageWatch(config: WatchConfig, storage: Storage): void {
   bound = config;
+  storageRef = storage;
   if (isFullConfig(config)) {
     full = config;
     configureSteps(config, storage);

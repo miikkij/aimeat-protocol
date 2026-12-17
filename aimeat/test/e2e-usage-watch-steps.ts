@@ -192,6 +192,10 @@ async function main() {
       assert((await notificationsOf(mallory.token)).includes('usage_watch_step_started'), 'the person is told');
       const mine = await api('/v1/usage-watch/mine', mallory.token);
       assert(mine.status === 200 && mine.body.data.steps.some((x: any) => x.id === suspendId && x.kind === 'suspend' && x.status === 'active'), `the person reads the step: ${short(mine.body)}`);
+      // And what the watch recorded about the account (G6), without evidence or anyone else's address.
+      const probing = mine.body.data.findings.find((x: any) => x.title && x.reason && x.class === 'attack');
+      assert(probing && !('evidence' in probing) && !('source' in probing) && !('related' in probing), `the person's own findings: ${short(mine.body.data.findings)}`);
+      assert(!JSON.stringify((await api('/v1/usage-watch/mine', carol.token)).body.data.findings).includes(probing.id), 'another person does not see them');
       const s = await openSession(BASE, malloryAgent.token, 'e2e-usage-watch-steps-mine');
       const viaMcp = await callTool(s, 'aimeat_usage_watch_mine', {});
       assert(!viaMcp.isError && viaMcp.data.steps.some((x: any) => x.id === suspendId), `and over MCP: ${viaMcp.text.slice(0, 200)}`);

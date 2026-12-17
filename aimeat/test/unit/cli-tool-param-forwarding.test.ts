@@ -377,6 +377,11 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         act: "Conditional, not dropped: it rides only on view='timeline'. The same test.",
         from: "Conditional, not dropped: it rides only on view='timeline'. The same test.",
         to: "Conditional, not dropped: it rides only on view='timeline'. The same test.",
+        format: "Conditional, not dropped: it rides only on view='rules'. The same test.",
+    },
+    aimeat_admin_usage_watch_decide: {
+        sigma: "Conditional, not dropped: it rides only on decision='import_rule', in the body of POST /v1/admin/usage-watch/rules/import, and the probe holds `decision` at 'correct'. Measured in test/unit/usage-watch-dispatch.test.ts.",
+        save: "Conditional, not dropped: it rides only on decision='import_rule'. The same test.",
     },
     aimeat_admin_usage_watch_steps: {
         id: "Conditional, not dropped: it names the step of approve, decline, lift and answer, in the path of POST /v1/admin/usage-watch/steps/:id/decide, and the probe holds `action` at 'take'. Measured in test/unit/usage-watch-dispatch.test.ts.",

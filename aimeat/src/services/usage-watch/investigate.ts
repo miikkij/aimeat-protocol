@@ -39,7 +39,8 @@ import { CLASSES, type EvidenceLine, type WatchClass, type WatchFinding } from '
 /** Who is looking or deciding: the operator in person, or their agent holding operator:admin. */
 export interface WatchActor { principal: string }
 
-function logLook(by: WatchActor, coordinate: string, meta: Record<string, unknown>): void {
+/** Write an operator's look at the watch to the operator's own usage stream (G8). */
+export function logLook(by: WatchActor, coordinate: string, meta: Record<string, unknown>): void {
   recordUsageCall({
     ownerGhii: ownerGhiiOf(by.principal), actorGaii: by.principal, actorKind: 'operator', surface: 'operator',
     coordinate, counterpartyGhii: typeof meta.inspected === 'string' ? meta.inspected : '', outcome: 'ok', meta,
@@ -214,5 +215,7 @@ export function demoProfileChanges(): Array<{ path: string; value: unknown }> {
     // Decision 2 of 2026-12-17: once live, the demo node itself only marks, slows, and blocks for a
     // day a network with no account behind its acts; every other step waits for a person.
     { path: 'usage_watch.auto_steps', value: 'mark,slow,block_source' },
+    // Decision 4 of 2026-12-17: the demo node sends nothing of the watch to an outside AI.
+    { path: 'usage_watch.model_assist', value: false },
   ];
 }

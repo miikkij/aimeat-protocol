@@ -30,6 +30,12 @@ import {
 } from '../services/usage-watch/investigate.js';
 import { NEVER_AUTOMATIC, type StepKind, type WatchClass, type WatchSeverity } from '../services/usage-watch/types.js';
 import { autoStepsOf } from '../services/usage-watch/steps-policy.js';
+import { findingsOfPerson, investigationBundle } from '../services/usage-watch/bundle.js';
+import { listFindings } from '../services/usage-watch/findings-store.js';
+import { logLook } from '../services/usage-watch/investigate.js';
+import { fromSigma, rulesToSigma } from '../services/usage-watch/sigma.js';
+import { stixBundle } from '../services/usage-watch/stix.js';
+import { currentRules } from '../services/usage-watch/watch.js';
 import { answerReview, decideStep, listSteps, requestReview, stepsOfPerson, takeStep, type StepAnswer } from '../services/usage-watch/steps.js';
 import type { CallerContext } from '../services/caller-context.js';
 
@@ -39,6 +45,7 @@ const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: 
 interface ReadInput {
   view?: string; id?: string; status?: string; class?: string; min_severity?: string; rule?: string; kind?: number;
   actor?: string; source?: string; target?: string; act?: string; from?: string; to?: string; days?: number; limit?: number;
+  format?: string;
 }
 
 export function registerAdminUsageWatchTools(
@@ -79,16 +86,42 @@ export function registerAdminUsageWatchTools(
           actor: input.actor, source: input.source, target: input.target, act: input.act, from: input.from, to: input.to, limit: input.limit,
         }));
       }
-      return toolError('INVALID_INPUT', 'view is overview, findings, finding or timeline.');
+      if (view === 'bundle') {
+        if (!input.id) return toolError('INVALID_INPUT', 'view "bundle" takes `id`, from view "findings".');
+        const b = await investigationBundle(config, storage, by(), input.id);
+        return b ? text(b) : toolError('NOT_FOUND', 'No finding has this id; findings older than the retention are gone.');
+      }
+      if (view === 'rules') {
+        const { rules, problems } = currentRules(config);
+        return text(input.format === 'sigma' ? { sigma: rulesToSigma(rules) } : { rules, problems });
+      }
+      if (view === 'stix') {
+        const { items } = await listFindings(storage, config.nodeId, config.usageWatchRetentionDays, { days: input.days, limit: 1000, status: input.status === 'open' ? 'open' : 'confirmed' });
+        logLook(by(), 'usage_watch.stix', { returned: items.length });
+        return text(stixBundle(items, config));
+      }
+      return toolError('INVALID_INPUT', 'view is overview, findings, finding, timeline, bundle, rules or stix.');
     });
 
   mcp.registerTool('aimeat_admin_usage_watch_decide', { description: descriptionFor('aimeat_admin_usage_watch_decide'),
     inputSchema: zodShapeFor('aimeat_admin_usage_watch_decide'), annotations: annotationsFor('aimeat_admin_usage_watch_decide') },
-    async ({ decision, id, class: cls, note }: { decision: string; id?: string; class?: string; note?: string }) => {
+    async ({ decision, id, class: cls, note, sigma, save }: { decision: string; id?: string; class?: string; note?: string; sigma?: string; save?: boolean }) => {
       if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
       if (decision === 'demo_profile') {
         const r = await changeNodeSettings({ config, storage, provenance: provenanceOf(config), closeMcpSessions: closeMcpSessionsForGaii }, caller().auth, demoProfileChanges());
         return r.ok ? text({ applied: r.applied, errors: r.errors }) : toolError(r.code, r.message);
+      }
+      if (decision === 'import_rule') {
+        if (!sigma?.trim() || sigma.length > 100_000) return toolError('INVALID_INPUT', 'sigma is the rule\'s YAML, at most 100 000 characters.');
+        const out = fromSigma(sigma);
+        if (!out.ok) return toolError('INVALID_INPUT', out.message);
+        if (save !== true) return text({ rule: out.rule, saved: false });
+        const current = (Array.isArray(config.usageWatchCustomRules) ? config.usageWatchCustomRules : []) as Array<{ id?: string }>;
+        const r = await changeNodeSettings({ config, storage, provenance: provenanceOf(config), closeMcpSessions: closeMcpSessionsForGaii }, caller().auth,
+          [{ path: 'usage_watch.custom_rules', value: [...current.filter(x => x?.id !== out.rule.id), out.rule] }]);
+        if (!r.ok) return toolError(r.code, r.message);
+        if (r.errors?.length) return toolError('INVALID_INPUT', String((r.errors[0] as { message?: string }).message ?? 'the rule was refused'));
+        return text({ rule: out.rule, saved: true });
       }
       if (!id) return toolError('INVALID_INPUT', `decision "${decision}" takes \`id\`, from aimeat_admin_usage_watch.`);
       const r = decision === 'correct' ? await correctFinding(config, storage, by(), id, cls, note)
@@ -132,7 +165,9 @@ export function registerAdminUsageWatchTools(
     async (input: { action?: string; id?: string; note?: string }) => {
       const c = caller();
       if (c.visitor || (c.kind !== 'owner' && c.kind !== 'agent')) return toolError('FORBIDDEN', 'Only the account holder or their own agent reads the steps on an account.');
-      if ((input.action ?? 'list') === 'list') return text({ steps: await stepsOfPerson(storage, config.nodeId, c.ownerGhii) });
+      if ((input.action ?? 'list') === 'list') {
+        return text({ steps: await stepsOfPerson(storage, config.nodeId, c.ownerGhii), findings: await findingsOfPerson(storage, config, c.ownerGhii) });
+      }
       if (input.action !== 'review') return toolError('INVALID_INPUT', 'action is list or review.');
       if (!input.id) return toolError('INVALID_INPUT', 'action "review" takes `id`, from action "list".');
       const r = await requestReview(c.ownerGhii, input.id, input.note);

@@ -97858,6 +97858,222 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           description: The step is in another state
+  /v1/admin/usage-watch/findings/{id}/bundle:
+    get:
+      operationId: adminUsageWatchBundle
+      tags: [Admin]
+      summary: One finding as a signed investigation bundle (operator)
+      description: |
+        Operator-only. The finding, its steps and its caller's or network's timeline an hour either side,
+        as one JSON document. The node signs the SHA-256 of the bundle's canonical JSON with its Ed25519
+        and ML-DSA-65 keys; GET /v1/attestations/{id} checks it. The making is written to the operator's log.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The bundle, its SHA-256 and the attestation that signs it
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          bundle: { type: object }
+                          sha256: { type: string }
+                          attestation: { type: string }
+                          verify_url: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/usage-watch/rules:
+    get:
+      operationId: adminUsageWatchRules
+      tags: [Admin]
+      summary: The usage watch's rules in force, as JSON or Sigma 2.1 YAML (operator)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, sigma] } }
+      responses:
+        '200':
+          description: The rules; with format=sigma one YAML stream, a detection and a correlation document per rule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+            application/yaml:
+              schema: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/rules/import:
+    post:
+      operationId: adminUsageWatchImportRule
+      tags: [Admin]
+      summary: Read a Sigma 2.1 rule as one of the operator's own rules (operator)
+      description: |
+        Operator-only. The detection document and, optionally, the correlation that names it. Checked as
+        a rule written by hand; with `save: true` added to usage_watch.custom_rules through the same
+        settings change as the Config page (written to the operator's log with its old and new value).
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sigma]
+              properties:
+                sigma: { type: string, maxLength: 100000 }
+                save: { type: boolean }
+      responses:
+        '200':
+          description: The rule, and whether it was saved
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { type: object, properties: { rule: { type: object }, saved: { type: boolean } } }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/stix:
+    get:
+      operationId: adminUsageWatchStix
+      tags: [Admin]
+      summary: The findings that name a network, as a STIX 2.1 bundle (operator)
+      description: |
+        Operator-only. An indicator per finding (its network as a STIX pattern, valid 30 days), an
+        attack-pattern per MITRE ATT&CK id and the relationships between them; the node is the identity
+        that made them. Never a person's account, an agent, a path or evidence.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [confirmed, open, all] } }
+        - { name: days, in: query, required: false, schema: { type: integer } }
+      responses:
+        '200':
+          description: A STIX 2.1 bundle
+          content:
+            application/stix+json:
+              schema: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/taxii2:
+    get:
+      operationId: adminUsageWatchTaxiiDiscovery
+      tags: [Admin]
+      summary: TAXII 2.1 discovery of the usage watch's collection (operator)
+      description: Operator-only. A read-only TAXII 2.1 server with one API root and one collection; the operator's token authenticates.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: TAXII discovery
+          content:
+            application/taxii+json:
+              schema: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/taxii2/api:
+    get:
+      operationId: adminUsageWatchTaxiiApiRoot
+      tags: [Admin]
+      summary: TAXII 2.1 API root (operator)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: TAXII API root information
+          content:
+            application/taxii+json:
+              schema: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/taxii2/api/collections:
+    get:
+      operationId: adminUsageWatchTaxiiCollections
+      tags: [Admin]
+      summary: TAXII 2.1 collections (operator)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The one read-only collection
+          content:
+            application/taxii+json:
+              schema: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/usage-watch/taxii2/api/collections/{id}:
+    get:
+      operationId: adminUsageWatchTaxiiCollection
+      tags: [Admin]
+      summary: TAXII 2.1 collection (operator)
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The collection
+          content:
+            application/taxii+json:
+              schema: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such collection
+  /v1/admin/usage-watch/taxii2/api/collections/{id}/objects:
+    get:
+      operationId: adminUsageWatchTaxiiObjects
+      tags: [Admin]
+      summary: TAXII 2.1 objects of the usage watch's collection (operator)
+      description: Operator-only. The STIX objects of the confirmed findings (or `status`), newer than `added_after`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: added_after, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [confirmed, open, all] } }
+      responses:
+        '200':
+          description: A TAXII envelope of STIX objects
+          content:
+            application/taxii+json:
+              schema: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No such collection
   /v1/usage-watch/mine:
     get:
       operationId: usageWatchMine
@@ -97865,7 +98081,9 @@ paths:
       summary: The usage watch's steps on your own account
       description: |
         The account holder, or their own agent: the steps the usage watch took on this account or its
-        agents that the person has been told of, what holds now and what held, why and until when.
+        agents that the person has been told of, what holds now and what held, why and until when; and
+        the findings about the account (title, reason, class, severity, times), never another caller's
+        details.
         An app, a visitor from another node and another account are refused.
       security:
         - BearerAuth: []

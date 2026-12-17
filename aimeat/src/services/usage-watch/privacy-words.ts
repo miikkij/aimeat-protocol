@@ -8,6 +8,7 @@
  *   every page load, so the notice a person reads before signing up is never behind the switch (G1).
  * @structure usageWatchPrivacyVars
  * @version-history
+ *   v1.1.0 — 2026-12-17 — usageWatchModel: whether a model gives a second view (usage_watch.model_assist).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, G1).
  */
 import type { AimeatConfig } from '../../config-types.js';
@@ -35,7 +36,7 @@ const STATE: Record<'off' | 'shadow' | 'live', Words> = {
 
 /** usageWatchState, usageWatchRetentionDays and usageWatchPrecision for the privacy notice. */
 export function usageWatchPrivacyVars(
-  config: Pick<AimeatConfig, 'usageWatchMode' | 'usageWatchRetentionDays' | 'ipPrecisionV4' | 'ipPrecisionV6'>,
+  config: Pick<AimeatConfig, 'usageWatchMode' | 'usageWatchRetentionDays' | 'ipPrecisionV4' | 'ipPrecisionV6' | 'usageWatchModelAssist'>,
   locale: Locale,
 ): Record<string, string> {
   const mode = config.usageWatchMode === 'shadow' || config.usageWatchMode === 'live' ? config.usageWatchMode : 'off';
@@ -47,7 +48,19 @@ export function usageWatchPrivacyVars(
       fi: `IP-osoitteesta säilytetään vain verkko: IPv4-osoitteen ${v4} ensimmäistä bittiä ja IPv6-osoitteen ${v6} ensimmäistä bittiä.`,
       es: `De una dirección IP solo se guarda la red: los primeros ${v4} bits de una dirección IPv4 y los primeros ${v6} bits de una IPv6.`,
     };
+  const model: Words = config.usageWatchModelAssist
+    ? {
+      en: 'The rules run on this server. An AI model the operator chose also gives a second view of a finding; it reads the rule and the kinds of acts, never your address or your account, and it decides nothing.',
+      fi: 'Säännöt toimivat tällä palvelimella. Ylläpitäjän valitsema tekoälymalli antaa lisäksi havainnosta toisen näkemyksen. Malli lukee säännön ja tekojen lajit, mutta ei osoitettasi eikä tiliäsi, eikä se päätä mitään.',
+      es: 'Las reglas funcionan en este servidor. Un modelo de IA que eligió el operador da además una segunda opinión sobre un hallazgo; lee la regla y los tipos de actos, nunca tu dirección ni tu cuenta, y no decide nada.',
+    }
+    : {
+      en: 'The rules run on this server, and no AI outside it reads what they read.',
+      fi: 'Säännöt toimivat tällä palvelimella, eikä mikään palvelimen ulkopuolinen tekoäly lue niiden aineistoa.',
+      es: 'Las reglas funcionan en este servidor, y ninguna IA de fuera lee lo que ellas leen.',
+    };
   return {
+    usageWatchModel: model[locale],
     usageWatchState: STATE[mode][locale],
     usageWatchRetentionDays: String(config.usageWatchRetentionDays),
     usageWatchPrecision: precision[locale],
