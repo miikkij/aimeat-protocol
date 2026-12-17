@@ -33,6 +33,7 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-17 -- The usage watch's settings (usage_watch) stand with Identity and security.
  *   2026-12-14 -- A text setting's field is kept out of password managers (TextField noManager), and a
  *     secret's field says new-password (TextField v1.9.0): the browser filled the operator's sign-in
  *     name and password into two Support settings.
@@ -177,7 +178,7 @@ const SOURCE_BADGE = {
 const DOMAINS = [
   { id: 'ai', groups: ['ai', 'decide', 'content_class', 'content_risk', 'agent','agents', 'tasks', 'mcp', 'cortex', 'proactive'] },
   { id: 'money', groups: ['morsel_policy', 'help', 'commerce', 'marketplace', 'work', 'portfolio'] },
-  { id: 'identity', groups: ['auth', 'passkey', 'totp', 'eudiw', 'docsign', 'sso', 'registration', 'scopes', 'consent', 'classification', 'compliance', 'companies', 'security', 'moderation', 'account_events', 'echat'] },
+  { id: 'identity', groups: ['auth', 'passkey', 'totp', 'eudiw', 'docsign', 'sso', 'registration', 'scopes', 'consent', 'classification', 'compliance', 'companies', 'security', 'usage_watch', 'moderation', 'account_events', 'echat'] },
   { id: 'data_out', groups: ['data_out'] },
   { id: 'node', groups: ['node', 'operator', 'storage', 'setup', 'consul', 'stats', 'metrics', 'usage', 'features', 'packages'] },
   { id: 'limits', groups: ['quota', 'file_store', 'rate_limits', 'boards', 'extensions', 'realtime', 'schedules'] },
