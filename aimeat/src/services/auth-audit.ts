@@ -35,7 +35,9 @@
  * @version-history
  *   2026-12-17 — The address is cut to security.ip_precision_v4 / _v6 before the line is written or
  *     sent, and onAuthFailureRecorded tells the usage watch of every refusal
- *     (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-).
+ *     (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-). The file and its ceiling are
+ *     read from the running config on every line, so a change on the Config page applies at once, as
+ *     the two settings promised; they were copied at boot and a change waited for a restart.
  *   2026-11-15 — recordAuthFailure sends the same fields to the organisation's monitoring
  *     (services/node-admin/siem-export.ts, team setup T10), also when the file is off.
  *   2026-10-16 — markRefusalRecorded/refusalMarkOf: a writer marks the response it recorded, so the
@@ -135,20 +137,30 @@ export function onAuthFailureRecorded(listener: (fields: RefusalLineFields, ts: 
   return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
 }
 
+// process-local: the running config the file and its ceiling are read from on every line, so a change
+// of security.auth_log_path or auth_log_max_bytes on the Config page applies at once, as the settings
+// say. Until 2026-12-17 both were copied at boot and a change waited for the next start.
+let liveLog: Pick<AimeatConfig, 'authLogPath' | 'authLogMaxBytes'> | null = null;
+
 /** Wire the log at boot. Called once; an unset path disables the log entirely. */
 export function configureAuthAudit(config: Pick<AimeatConfig, 'authLogPath' | 'authLogMaxBytes' | 'ipPrecisionV4' | 'ipPrecisionV6'>): void {
-  filePath = config.authLogPath ?? '';
-  maxBytes = config.authLogMaxBytes ?? 0;
+  liveLog = config;
   precisionFrom = config;
   warned = false;
 }
 
 /** Test seam: the same wiring without a whole config. */
 export function configureAuthAuditForTest(path: string, bytes: number): void {
+  liveLog = null;
   filePath = path;
   maxBytes = bytes;
   warned = false;
 }
+
+/** The log file now: the running config's, or the test seam's. Empty: the log is off. */
+function logPath(): string { return liveLog ? (liveLog.authLogPath ?? '') : filePath; }
+/** The rotation ceiling now. */
+function logMax(): number { return liveLog ? (liveLog.authLogMaxBytes ?? 0) : maxBytes; }
 
 /**
  * A short, stable digest of the credential that was presented.
@@ -180,10 +192,11 @@ function credentialOf(ctx: AuthFailureContext): { kind: string; digest: string }
 }
 
 /** Rotate when the file has grown past the ceiling. One generation, then the oldest is dropped. */
-function rotateIfNeeded(): void {
-  if (maxBytes <= 0 || !existsSync(filePath)) return;
-  if (statSync(filePath).size < maxBytes) return;
-  renameSync(filePath, `${filePath}.1`);
+function rotateIfNeeded(path: string): void {
+  const max = logMax();
+  if (max <= 0 || !existsSync(path)) return;
+  if (statSync(path).size < max) return;
+  renameSync(path, `${path}.1`);
 }
 
 /**
@@ -217,12 +230,13 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
     // The same line to the organisation's monitoring when the operator named one (services/node-admin/siem-export.ts),
     // whether or not the file is kept.
     siemEmit('refusal', fields as unknown as Record<string, unknown>);
-    if (filePath) {
+    const path = logPath();
+    if (path) {
       const line = JSON.stringify({ ts, ...fields });
-      const dir = dirname(filePath);
+      const dir = dirname(path);
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-      rotateIfNeeded();
-      appendFileSync(filePath, line + '\n', 'utf-8');
+      rotateIfNeeded(path);
+      appendFileSync(path, line + '\n', 'utf-8');
     }
     // The usage watch judges the refusal (services/usage-watch/watch.ts) after the line is written; it
     // catches and counts its own faults, and ignores the refusal while it is off.
@@ -233,7 +247,7 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
     if (!warned) {
       warned = true;
       logger.warn('auth-audit: cannot write the refusal log; refusals still happen, they are just not recorded', {
-        path: filePath, error: String(err),
+        path: logPath(), error: String(err),
       });
     }
   }
@@ -292,10 +306,11 @@ function tailOf(path: string): string {
  * which the caller renders as "turn it on", never as an error.
  */
 export function readRecentAuthFailures(limit: number): { enabled: boolean; items: AuthFailureLine[] } {
-  if (!filePath) return { enabled: false, items: [] };
+  const path = logPath();
+  if (!path) return { enabled: false, items: [] };
   const items: AuthFailureLine[] = [];
   // Oldest generation first so the array ends newest; a malformed line is skipped, not fatal.
-  for (const text of [tailOf(`${filePath}.1`), tailOf(filePath)]) {
+  for (const text of [tailOf(`${path}.1`), tailOf(path)]) {
     for (const line of text.split('\n')) {
       if (!line) continue;
       try {
@@ -314,12 +329,13 @@ export function readRecentAuthFailures(limit: number): { enabled: boolean; items
  * operator needs before deciding whether "mean per day" covers enough history to mean anything.
  */
 export function authLogStatus(): { enabled: boolean; path: string; bytes: number; max_bytes: number; rotated_bytes: number } {
-  if (!filePath) return { enabled: false, path: '', bytes: 0, max_bytes: maxBytes, rotated_bytes: 0 };
+  const file = logPath();
+  if (!file) return { enabled: false, path: '', bytes: 0, max_bytes: logMax(), rotated_bytes: 0 };
   const sizeOf = (path: string): number => {
     try {
       return existsSync(path) ? statSync(path).size : 0;
     // eslint-disable-next-line aimeat/no-silent-catch -- a file that vanished between exists and stat reads as empty, by design
     } catch { return 0; }
   };
-  return { enabled: true, path: filePath, bytes: sizeOf(filePath), max_bytes: maxBytes, rotated_bytes: sizeOf(`${filePath}.1`) };
+  return { enabled: true, path: file, bytes: sizeOf(file), max_bytes: logMax(), rotated_bytes: sizeOf(`${file}.1`) };
 }

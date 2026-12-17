@@ -28,6 +28,8 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-17 — Each ctx.fetch is signalled to the usage watch with the host it calls (kind 6;
+ *     services/usage-watch/watch.ts).
  *   2026-12-15 — ctx.fetch sends a `{{secret:NAME}}` header only over https, or over http to a loopback
  *     host of this machine, as the provider key already went; refused before any secret is resolved or
  *     bound (refuseSecretOverClearText; F-22d920a3ae).
@@ -175,6 +177,7 @@ import { capabilityNotDeclared, type ExtensionCapabilitySet } from './capability
 import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';
 import { CALLER_HEADER, assertAttestable, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from './caller-attestation.js';
+import { watchSignal } from '../usage-watch/watch.js';
 
 /** How long one guest-initiated outbound call may take. Same ceiling every copy used. */
 const FETCH_TIMEOUT_MS = 30_000;
@@ -703,6 +706,13 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             // The caller's deadline when it has one — the sandbox road hands over the run's own
             // timeout and its teardown signal — and this file's ceiling when it does not.
             const outer = host?.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS);
+            // An outside call an extension makes: the usage watch counts them per extension (kind 6 of
+            // the brief: attack traffic from the node). The host only, never the path, headers or body.
+            watchSignal({
+                name: 'extension_fetch', actor: deps.caller.gaii, entry: 'extension',
+                target: `ext:${deps.extension?.owner ?? ''}/${deps.extension?.name ?? 'unknown'}`,
+                code: URL.canParse(url) ? new URL(url).host : '',
+            });
             let resp: Response;
             let text = '';
             let bytes: Buffer | null = null;

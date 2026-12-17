@@ -21,6 +21,8 @@
  *   const got = await loadWorkspaceContent({ storage, config }, reader, { sub, ownerName, accessorGaii }, { organismId, ws });
  *   if (!got.ok) return refuse(got.status, got.code, got.message);
  * @version-history
+ *   2026-12-17 — A read the decision allows is signalled to the usage watch as which place was read
+ *     (kind 11; services/usage-watch/watch.ts).
  *   2026-12-16 — archived:'only' asks storage for archived rows alone and reads the active manifest
  *     and readme by their keys. One window of 5000 rows held active and archived rows together and
  *     the archived ones were kept after it, so past 5000 active rows the archive read and the
@@ -59,6 +61,7 @@ import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { readOrganismMetaCopy } from '../organism/record-helpers.js';
+import { watchSignal } from '../usage-watch/watch.js';
 
 export interface WorkspaceContentArgs {
   organismId: string;
@@ -184,6 +187,13 @@ export async function loadWorkspaceContent(
   const shownOne = async (r: MemoryRecord | null): Promise<MemoryRecord | null> => (r ? (await reader.show([r], target))[0] ?? null : null);
   const shownManifest = await shownOne(manifest);
   const manRec = !decision.canRead ? null : decision.manRec === manifest ? shownManifest : await shownOne(decision.manRec);
+  // A shared place's content read: the usage watch counts the places one caller reads in a short time
+  // (kind 11 of the brief: a member taking shared data out in bulk). Only which place, never its content.
+  if (decision.canRead && ws) {
+    // An agent by its own identity; a person by their full identity (an owner's token names the bare account).
+    const actor = who.sub && (who.sub.includes('#') || who.sub.includes('@')) ? who.sub : who.accessorGaii;
+    watchSignal({ name: 'shared_read', actor, target: `${organism.id}/${ws}`, entry: 'workspace', n: items.length });
+  }
   return {
     ok: true, organism, root, manager: decision.manager, canRead: decision.canRead,
     manRec, items, meta,

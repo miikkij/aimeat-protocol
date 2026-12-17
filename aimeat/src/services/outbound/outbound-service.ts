@@ -24,6 +24,8 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-17 — Every logged attempt, a refused daily limit and a bounce are signalled to the usage
+ *     watch, with no subject, body or address (services/usage-watch/watch.ts; kind 6).
  *   2026-12-06 — An invoice's PDF travels under the name a download of it gets (finance/invoice-pdf.ts
  *     invoiceSaveName), not "lasku-<n>.pdf".
  *   2026-11-15 — sendOutbound asks the team approval gate before the send turn (services/team/action-gate.ts, T7).
@@ -108,6 +110,7 @@ import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import { takeMailSendOnNode } from '../account/limits.js';
 import { sendMail } from '../mail-gate.js';
 import { teamAgentGate } from '../team/action-gate.js';
+import { watchSignal } from '../usage-watch/watch.js';
 
 /**
  * Where a refused or failed attempt was recorded, so a caller can find it again.
@@ -316,6 +319,8 @@ export async function recordBounce(storage: Storage, contact: OutboundContactRec
     updatedAt: new Date().toISOString(),
   };
   await storage.updateOutboundContact(updated);
+  // A bounce is a message that did not arrive: the usage watch counts it with the refused sends.
+  watchSignal({ name: 'mail_refused', actor: contact.ownerGhii, owner: contact.ownerGhii, target: contact.id, code: 'bounce', entry: 'mail', outcome: 'refused' });
   return updated;
 }
 
@@ -587,6 +592,7 @@ export async function sendOutbound(config: AimeatConfig, storage: Storage, owner
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const sentToday = await storage.countOutboundMessagesSince(bookOwner, since, organismId ?? undefined);
   if (sentToday >= config.outboundDailyLimit) {
+    watchSignal({ name: 'mail_refused', actor: ownerGhii, owner: bookOwner, target: contact.id, code: 'daily_limit', entry: 'mail', outcome: 'refused' });
     throw new OutboundError('DAILY_LIMIT', 429, `Outbound daily limit reached (${config.outboundDailyLimit}/24h)`);
   }
 
@@ -812,5 +818,12 @@ async function writeLog(
     createdAt: new Date().toISOString(),
   };
   await storage.createOutboundMessage(log);
+  // Every attempt is an act the usage watch counts per account (kind 6 of the brief: the node used to
+  // send spam or phishing): a message sent, or one that failed, bounced or was refused. No subject,
+  // body or address goes to it, only that a message of this account went or did not.
+  watchSignal({
+    name: status === 'sent' ? 'mail_sent' : 'mail_refused', actor: sentBy ?? ownerGhii, owner: ownerGhii,
+    target: contactId, code: status, entry: 'mail', outcome: status === 'sent' ? 'ok' : 'refused',
+  });
   return log;
 }

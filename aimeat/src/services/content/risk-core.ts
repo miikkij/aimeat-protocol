@@ -27,6 +27,8 @@
  *   behaviourAt · placeOf · markText
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   2026-12-17 — New marked words at a shared write are signalled to the usage watch, once per write
+ *     with the strongest kind (services/usage-watch/watch.ts; kind 8).
  *   v1.2.1 — 2026-11-22 — A read never overwrites a kept entry of the same words (a read queued before the
  *     shared-write point ran replaced its writer and point, seen as a flaky e2e-content-risk on
  *     Postgres); a re-mark of the same words keeps the entry's writer.
@@ -55,6 +57,7 @@ import { detectRiskRules } from './risk-rules.js';
 import { detectRiskModel } from './risk-model.js';
 import { homeOf, getRiskMarks, putRiskMarks, subjectIdOf, type RiskHome, type RiskSubject } from './risk-store.js';
 import type { ResolvedRisk, RiskAccepted, RiskBehaviour, RiskMarks, RiskPoint } from './risk-types.js';
+import { watchSignal } from '../usage-watch/watch.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -287,6 +290,16 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
     ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
   };
   await putRiskMarks(deps, input.subject, kept, input.measure);
+  // New words someone wrote into another person's or a shared place that try to steer an AI: the
+  // usage watch counts them per writer (kind 8 of the brief). Once per write, with the strongest kind.
+  if (input.writer && !sameContent && open.length > 0 && input.point === 'shared-write') {
+    const order = ['ai-instruction', 'false-role', 'exfil-link', 'hidden-text'];
+    const kind = order.find(k => open.some(m => m.kind === k)) ?? open[0].kind;
+    watchSignal({
+      name: 'content_risk_mark', actor: input.writer, code: kind, entry: 'shared-write',
+      target: home.kind === 'person' ? `person:${home.owner}` : `workspace:${home.org}/${home.ws}`,
+    });
+  }
   await emitRiskChange(deps, home).catch((e: unknown) => logger.warn('contentrisk: the live change was not sent', { error: String((e as Error)?.message ?? e) }));
   const told = sameContent && (before?.marks.length ?? 0) > 0;
   // A read does not notify: the reading AI tells its own person (risk-read.ts contentRiskWarning).

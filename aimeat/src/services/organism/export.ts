@@ -10,6 +10,7 @@
  *   organism's creator and chooses whether the people are invited.
  * @structure ORG_EXPORT_VERSION; exportOrganism(storage, config, { orgId, exporterGaii, callerSub, exportedAt })
  * @version-history
+ *   2026-12-17 -- An export is signalled to the usage watch (kind 11; services/usage-watch/watch.ts).
  *   2026-11-15 -- organism.json carries `people` and, for a team, `team` (team setup T12).
  *   2026-10-20 -- `callerSub`, the caller's resolved principal, goes to every workspace's collection.
  *     The bundle reads as the member's owner GHII, so without it an ecosystem app's workspace read
@@ -42,6 +43,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { teamTransferOf } from '../team/transfer.js';
 import type { ContentReader } from '../classification/reader.js';
 import type { LeftOut } from '../classification-exits.js';
+import { watchSignal } from '../usage-watch/watch.js';
 
 export const ORG_EXPORT_VERSION = '1.0';
 
@@ -120,5 +122,7 @@ export async function exportOrganism(
   const buffer = await done;
   const safe = String(org.name).replace(/[^a-z0-9_-]+/gi, '-').slice(0, 40) || 'organism';
   const prefix = 'organism';
+  // A whole shared place taken out is an act the usage watch counts per caller (kind 11).
+  watchSignal({ name: 'organism_exported', actor: callerSub, target: `organism:${orgId}`, entry: 'export', n: count, code: 'organism' });
   return { buffer, filename: `${prefix}-${safe}.zip`, workspaces: count, leftOut, truncated };
 }

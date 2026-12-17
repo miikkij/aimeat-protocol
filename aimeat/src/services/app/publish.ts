@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-17 — A published page with a password field or hidden code is signalled to the usage
+ *     watch (services/usage-watch/app-signal.ts; kind 7).
  *   2026-12-16 — The register meta is read with metaMatchAfterName (utils/html-tag-scan.ts), not a
  *     pattern that ran `[^>]*` twice per tag (secaudit 2026-12, portion 23). Same answer.
  *   2026-12-16 — The result carries `listing` (listed, community, unlisted) beside `parked`, so every
@@ -219,6 +221,7 @@ import type { PublishAppInput, PublishAppRefusal } from './publish-types.js';
 import { byAnotherAuthorsApp, tellOwnerAppPublishedByApp } from './published-by-app.js';
 import { appDataMapId, appDisplayName, isHtmlAppFile } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
+import { watchAppPublished } from '../usage-watch/app-signal.js';
 
 export interface PublishAppResult {
   roadmapHint?: string;
@@ -811,6 +814,8 @@ export async function publishApp(
     isHtml ? { versionNumber: newVersion, ...(live && /html/i.test(live.mimeType) ? { earlierHtml: Buffer.from(live.data).toString('utf8') } : {}) } : undefined);
 
   const specHint = designSpecHint({ stamp: designSpec, newVersion, shared });
+  // A password field or hidden code in the page is a shape the usage watch looks at (kind 7).
+  if (isHtml) watchAppPublished({ ownerGhii, callerGaii, ownerName, filename, html });
 
   return {
     ...('warning' in road ? { roadmapHint: road.warning } : {}),

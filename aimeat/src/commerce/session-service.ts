@@ -17,6 +17,7 @@
  *   updateSessionItems · cancelSession · removeSession · completeSession
  * @usage import { createSession, completeSession } from '../commerce/session-service.js';
  * @version-history
+ *   2026-12-17 -- A failed completion is signalled to the usage watch with its code (kind 9; services/usage-watch/watch.ts).
  *   v3.2.0 -- 2026-11-28 -- The session record carries ttlHours while unfinished and none once completed, on every write; createSession and updateSessionItems refuse a line input or a record past the memory value limit, and a new one past the key limit or byte quota (413 QUOTA_EXCEEDED); createSession counts one turn of the memory write tier against the buyer's account (429 RATE_LIMITED); removeSession removes an unfinished session (commerce/session-record.ts; secaudit2026nov26).
  *   2026-11-27 -- A line whose sellable says `platformFee: false` (an app's own membership) books no platform fee; fulfil gets the collect's tracking code (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  *   2026-11-25 -- The spend question is checkoutSpendRefusal (app-checkout-reach.ts): an app without contract:spend completes its own subscription on the card page.
@@ -106,6 +107,7 @@ import { agentPurchaseRefusal, reserveAgentPurchase, releaseAgentPurchase } from
 import { recordPurchase, recordCheckoutStage } from '../services/visibility/visibility-counter.js';
 import { claimSessionForCompletion, releaseSessionClaim, releaseAfterRefund, refundedPaymentRefusal, recordCollected, invoiceRailRefusal, expireOverdueSession, changeOpenSession } from './session-claim.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
+import { watchSignal } from '../services/usage-watch/watch.js';
 
 export { CommerceError } from './errors.js';
 // Moved to platform-fee.ts (2026-10-11); re-exported for the callers that import it from here.
@@ -514,6 +516,11 @@ export async function completeSession(
     if (typeof code === 'string' && code !== 'SESSION_NOT_OPEN') {
       if (code === 'SESSION_EXPIRED') agentStage(storage, config, session, 'expired');
       else agentStage(storage, config, session, 'failed', code);
+      // A checkout that failed is an act the usage watch counts per buyer (kind 9: misusing payments).
+      watchSignal({
+        name: 'payment_failed', actor: caller?.sub && caller.sub.includes('#') ? caller.sub : session.buyerGhii, owner: session.buyerGhii,
+        target: session.id, code, entry: 'checkout', outcome: 'refused',
+      });
     }
     throw e;
   }

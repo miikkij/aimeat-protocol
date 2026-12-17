@@ -83,7 +83,8 @@ export const BUILTIN_RULES: readonly WatchRule[] = [
     id: 'uw-cross-access-probing', title: 'Many refused targets by one caller', kind: 3, class: 'attack', severity: 'high',
     reason: 'One caller was refused at {count} different places in {window}; the limit is {threshold}.',
     tags: { attack: ['T1087', 'T1530'], appsensor: ['ACE2', 'ACE3'] },
-    detection: { selection: { stream: ['refusal', 'usage'], outcome: 'refused', 'actor|exists': true, code: NOT_ALLOWED } },
+    // By the code, not the outcome: an MCP tool that refuses a permission is recorded as an error result.
+    detection: { selection: { stream: ['refusal', 'usage'], 'actor|exists': true, code: NOT_ALLOWED } },
     correlation: { type: 'value_count', field: 'target', group_by: ['actor'], timespan: 600, gte: 10 },
   },
   {
@@ -97,7 +98,7 @@ export const BUILTIN_RULES: readonly WatchRule[] = [
     id: 'uw-own-automation-refused', title: 'Own automation repeats a refused call', kind: 3, class: 'harmless', severity: 'info',
     reason: 'An agent or app was refused {count} times in {window}, at the same few places: its own setup most likely needs fixing.',
     tags: { appsensor: ['ACE3'] },
-    detection: { selection: { stream: ['refusal', 'usage'], outcome: 'refused', actor_kind: ['agent', 'app', 'eco'] } },
+    detection: { selection: { stream: ['refusal', 'usage'], actor_kind: ['agent', 'app', 'eco'], code: NOT_ALLOWED } },
     correlation: { type: 'event_count', group_by: ['actor'], timespan: 3600, gte: 20 },
   },
   // ── 4. Mapping the interfaces and scanning for holes ──
@@ -206,7 +207,8 @@ export const BUILTIN_RULES: readonly WatchRule[] = [
     id: 'uw-agent-scope-probing', title: 'An agent tries tools it was not given', kind: 10, class: 'suspicious', severity: 'medium',
     reason: 'An agent was refused {count} different tools or calls in {window}; the limit is {threshold}.',
     tags: { atlas: ['AML.T0053'], owasp_llm: ['LLM03'], appsensor: ['ACE2'] },
-    detection: { selection: { stream: 'usage', outcome: 'refused', actor_kind: 'agent', code: NOT_ALLOWED } },
+    // A REST route refuses with 403 (the refusal log), an MCP tool with an error result (the usage stream).
+    detection: { selection: { stream: ['usage', 'refusal'], actor_kind: 'agent', code: NOT_ALLOWED } },
     correlation: { type: 'value_count', field: 'act', group_by: ['actor'], timespan: 600, gte: 8 },
   },
   {

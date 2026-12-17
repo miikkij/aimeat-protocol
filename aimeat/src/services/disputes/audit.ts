@@ -10,10 +10,12 @@
  * @structure canonicalJson · computeAuditHash · appendAuditEntry · ACTIVE_DISPUTE · DISPUTED_WORK · resolveDisputeOnce
  * @usage await appendAuditEntry(storage, dispute.id, 'escalated', me, {});
  * @version-history
+ *   2026-12-17 — An opened dispute is signalled to the usage watch (kind 9; services/usage-watch/watch.ts).
  *   v1.0.0 — 2026-11-15 — Moved from routes/disputes.ts without change (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  */
 import { createHash } from 'node:crypto';
 import type { Storage, DisputeAuditEntry } from '../../storage/interface.js';
+import { watchSignal } from '../usage-watch/watch.js';
 
 /**
  * JSON with object keys in a fixed order, at every depth.
@@ -69,7 +71,10 @@ export async function appendAuditEntry(
     const hash = computeAuditHash(entry, previousHash);
     const full: DisputeAuditEntry = { ...entry, hash };
 
-    return storage.addDisputeAuditEntry(disputeId, full);
+    const added = await storage.addDisputeAuditEntry(disputeId, full);
+    // A dispute opened is an act the usage watch counts per person (kind 9): no reason text goes to it.
+    if (event === 'dispute_opened') watchSignal({ name: 'dispute_opened', actor, target: disputeId, entry: 'work', code: event });
+    return added;
 }
 
 /** The statuses of a dispute that is still open to a resolution or a move. */
