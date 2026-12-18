@@ -303,7 +303,7 @@
       "digest": "sha256:eeb5b792841669e58cff5005"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-18",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -333,7 +333,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:b1b3cc84519be634ea92f7a4"
+      "digest": "sha256:30cf8e94a83e4db725f24325"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -386,6 +386,19 @@
         "docs/security/threat-model.md"
       ],
       "digest": "sha256:c7f6dc3ef23eba5885c20636"
+    },
+    "19-microsoft-copilot-studio.md": {
+      "reviewedOn": "2026-12-18",
+      "watches": [
+        "aimeat/src/services/protected-resource.ts",
+        "aimeat/src/mcp/oauth-metadata.ts",
+        "aimeat/src/mcp/unauthenticated-answer.ts",
+        "aimeat/src/services/oauth/client-metadata.ts",
+        "aimeat/src/mcp/oauth-register.ts",
+        "aimeat/src/mcp/oauth-jwt-bearer.ts",
+        "aimeat/src/tool-catalog/surfaces.ts"
+      ],
+      "digest": "sha256:32d58e88ff1686873e0fd179"
     }
   },
   "fileDigests": {
@@ -666,7 +679,7 @@
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
       "aimeat/src/services/event-bus.ts": "4c24cd6f1b564768",
-      "aimeat/src/mcp/oauth.ts": "c47ecede0e7563e8",
+      "aimeat/src/mcp/oauth.ts": "6c90527fac1e14f2",
       "aimeat/src/mcp/legacy-sessions.ts": "c64171f26905685b",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/middleware/rate-limit.ts": "b66dfad7254f77d5",
@@ -689,6 +702,15 @@
       "aimeat/src/services/ephemeral-claims.ts": "74d9857f74a11e6c",
       "aimeat/src/services/agent/stop-state.ts": "2a28f58d26512ab6",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "da5fbb7d0af90207"
+    },
+    "19-microsoft-copilot-studio.md": {
+      "aimeat/src/services/protected-resource.ts": "470ef7650067c6d2",
+      "aimeat/src/mcp/oauth-metadata.ts": "8874b035675f422c",
+      "aimeat/src/mcp/unauthenticated-answer.ts": "82f4baeec2605f1b",
+      "aimeat/src/services/oauth/client-metadata.ts": "b34fe2cc17e15dbe",
+      "aimeat/src/mcp/oauth-register.ts": "e1e4204d521d1b0c",
+      "aimeat/src/mcp/oauth-jwt-bearer.ts": "f8fc6334dc106b4e",
+      "aimeat/src/tool-catalog/surfaces.ts": "2f50466315ae0c21"
     }
   }
 }

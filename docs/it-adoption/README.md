@@ -37,6 +37,7 @@ Then the go-live checklist, which is the work itself, and the rest by topic.
 | [11 Backup and recovery](11-backup-recovery.md) | What to back up, restore, proposed RTO and RPO, the restore test |
 | [12 Updates and releases](12-updates-releases.md) | Releases, integrity, updating, rollback, security fixes |
 | [13 Apps, agents and endpoints](13-apps-agents-endpoints.md) | Who publishes apps, the connector on workstations, MCP connections from AI chats |
+| [19 Microsoft Copilot Studio](19-microsoft-copilot-studio.md) | A Copilot Studio agent on the node over MCP: Microsoft's two DLP checks, what the tenant and the node need, the steps, the pitfalls (HTTP 444 is Microsoft's DLP), finding the real error, and the cost |
 | [14 Compliance mapping](14-compliance-mapping.md) | GDPR, EU AI Act, ISO/IEC 27001 Annex A and NIS2, with AIMEAT's support and the organisation's part |
 | [15 Operations runbook](15-operations-runbook.md) | Installation, the settings to decide, routines, troubleshooting, RACI |
 | [17 Exit plan](17-exit-plan.md) | Export, shutdown, data destruction, running without a vendor, continuing the development yourselves |
@@ -158,6 +159,10 @@ What the repository does not answer. Each one names who can answer it; most are 
 - OPEN: Has the project run one node with two processes, active and standby or both active, under load, and with which load balancer rules? The maintainer named in `.github/SECURITY.md` can answer.
 - OPEN: Will the idempotency keys, the request rate limits and the AI key hold move to the database, so that several active processes need no divided limits? The short sign-in steps, the replay caches, the per-account limits, the event bus, the leases of AI jobs and workflow runs, and the sweeps moved on 2026-11-04. The maintainer can answer.
 - OPEN: Can a person signed in from a peer node through cross-node sign-in be a member of an organism on this node, and which workspace operations are open to such a member? The maintainer can answer.
+
+### [19 Microsoft Copilot Studio](19-microsoft-copilot-studio.md)
+
+- OPEN: How long does the Copilot Studio connector runtime keep a tenant DLP policy in its cache before a change takes effect? Microsoft's documentation does not say; Microsoft support can answer.
 
 ### [Template: record of processing activities (GDPR Article 30)](templates/processing-record.md)
 
