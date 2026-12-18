@@ -1,6 +1,6 @@
 # 19 Microsoft Copilot Studio as an MCP client
 
-> Checked against AIMEAT node 4.7.0 (commit 485f86265) on 2026-12-18. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.7.0 (commit 4842337c2) on 2026-12-18. Maintained with the code: see the README for how.
 
 How an organisation connects a Microsoft Copilot Studio agent to its node over MCP, so that each person who talks to the agent signs in to the node with their own account and the agent works in that person's name. Written from the first adoption on an organisation node on 2026-12-18. The node side is read from the code; the Microsoft side is what was observed that day, with Microsoft's documentation under [Sources](#sources). Microsoft changes its products without notice, so treat the Microsoft-side steps as observations with a date.
 
@@ -126,7 +126,7 @@ Copilot Studio is billed in Copilot Credits; pay-as-you-go is 0.01 USD a credit.
 | Build and publish a calculator app | 15 tool calls | 80 to 140 |
 | A to-do list app that saves its data, with a premium model | 62 steps, one question back to the person | 200 to 350 |
 
-Reading the handbook at the start of each conversation adds about 10 credits to every conversation. A Copilot Studio agent suits the **front door**: questions, search, and starting workflows that already exist. Building apps and workflows costs less with tools at a fixed price (for example Claude Code or a Claude team plan) connected to the same node over MCP.
+Reading the handbook at the start of each conversation adds about 10 credits to every conversation. A Copilot Studio agent suits **the first contact**: questions, search, and starting workflows that already exist. Building apps and workflows costs less with tools at a fixed price (for example Claude Code or a Claude team plan) connected to the same node over MCP.
 
 ## Limits
 
